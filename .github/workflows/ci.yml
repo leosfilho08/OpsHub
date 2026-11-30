@@ -1,0 +1,20 @@
+name: CI - Terabits Deploy Platform
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  validacao-inicial:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Verificar estrutura do projeto
+        run: |
+          echo "Pipeline inicial ativa com sucesso!"
+          ls -la
