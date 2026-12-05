@@ -1,0 +1,19 @@
+
+[project]
+name = "terabits-deploy-platform"
+version = "0.1.0"
+description = "Aplicacao base do Projeto Integrador de DevOps"
+requires-python = ">=3.12"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-v"
+
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+
