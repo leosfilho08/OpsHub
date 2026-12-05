@@ -1,3 +1,4 @@
+import os
 
 from fastapi import FastAPI
 
@@ -30,4 +31,12 @@ def application_info():
         "application": "Terabits Deploy Platform",
         "version": "0.1.0",
         "environment": "development",
+    }
+
+
+@app.get("/version", tags=["Informações"])
+def application_version():
+    return {
+        "application": app.title,
+        "version": os.getenv("APP_VERSION", app.version),
     }
