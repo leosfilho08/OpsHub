@@ -32,6 +32,32 @@ class VersionEndpointTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["version"], app.version)
 
+    def test_home_endpoint(self):
+        response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "online")
+
+    def test_health_endpoint(self):
+        response = self.client.get("/health")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["status"], "healthy")
+        self.assertEqual(response.json()["service"], "terabits-api")
+
+    def test_application_info_endpoint(self):
+        response = self.client.get("/api/v1/info")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json(),
+            {
+                "application": "Terabits Deploy Platform",
+                "version": "0.1.0",
+                "environment": "development",
+            },
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
