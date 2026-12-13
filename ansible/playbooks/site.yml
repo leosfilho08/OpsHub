@@ -1,0 +1,59 @@
+---
+# Configura todos os servidores da plataforma Terabits (Ubuntu/Debian).
+#   ansible-playbook playbooks/site.yml -e panel_admin_password='...' -e grafana_admin_password='...'
+#   ansible-playbook playbooks/site.yml --check    # simula sem alterar
+#   ansible-playbook playbooks/site.yml --tags panel
+- name: Base comum, segurança e Docker (todos os servidores)
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Este playbook suporta apenas Debian/Ubuntu
+      ansible.builtin.assert:
+        that: ansible_facts['os_family'] == 'Debian'
+        fail_msg: "Sistema {{ ansible_facts['distribution'] }} não suportado; use Ubuntu Server 24.04."
+  roles:
+    - { role: common, tags: [common] }
+    - { role: docker, tags: [docker] }
+
+- name: Servidor de controle (Terabits Panel + monitoramento)
+  hosts: control
+  become: true
+  roles:
+    - { role: panel, tags: [panel] }
+    - { role: monitoring, tags: [monitoring] }
+
+- name: Servidores de aplicação (workers)
+  hosts: workers
+  become: true
+  vars:
+    panel_public_key: "{{ hostvars[groups['control'][0]].panel_key.public_key | default('') }}"
+  roles:
+    - { role: worker, tags: [worker] }
+
+- name: Registrar os workers no painel (Servidores)
+  hosts: control
+  become: false
+  tags: [register]
+  tasks:
+    - name: Entrar no painel
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/login"
+        method: POST
+        body_format: json
+        body: { username: "{{ panel_admin_user | default('admin') }}", password: "{{ panel_admin_password }}" }
+      register: tb_login
+      no_log: true
+    - name: Cadastrar cada worker
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/servers"
+        method: POST
+        headers: { Authorization: "Bearer {{ tb_login.json.token }}" }
+        body_format: json
+        body:
+          name: "{{ item }}"
+          host: "{{ hostvars[item].ansible_host }}"
+          ssh_user: "{{ deploy_user | default('deploy') }}"
+          ssh_port: 22
+        status_code: [200, 400, 409]   # 409 = já cadastrado
+      loop: "{{ groups['workers'] | default([]) }}"
+      no_log: true

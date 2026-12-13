@@ -1,0 +1,59 @@
+---
+- name: Instalar pacotes básicos
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Atualizações automáticas de segurança
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Fail2ban ativo
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+
+- name: SSH sem senha e sem login de root
+  ansible.builtin.lineinfile:
+    path: /etc/ssh/sshd_config.d/99-terabits.conf
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+    line: "{{ item }}"
+  loop:
+    - "PasswordAuthentication no"
+    - "PermitRootLogin no"
+  notify: Reiniciar sshd
+
+- name: UFW - política padrão (negar entrada)
+  community.general.ufw:
+    default: deny
+    direction: incoming
+
+- name: UFW - SSH apenas do admin_cidr
+  community.general.ufw:
+    rule: allow
+    port: "22"
+    proto: tcp
+    src: "{{ admin_cidr }}"
+
+- name: UFW - portas públicas (HTTP/HTTPS)
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ common_public_ports }}"
+
+- name: UFW ativo
+  community.general.ufw:
+    state: enabled

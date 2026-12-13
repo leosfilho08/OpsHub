@@ -1,0 +1,27 @@
+name: Teste de escalabilidade (AWS emulada)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["infra/**"]
+  schedule:
+    - cron: "0 6 * * 1"   # toda segunda
+
+permissions:
+  contents: read
+
+jobs:
+  scale:
+    runs-on: ubuntu-latest
+    services:
+      aws-emulator:
+        image: floci/floci:latest      # troque por localstack/localstack + LOCALSTACK_AUTH_TOKEN se preferirem
+        ports: ["4566:4566"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+      - run: pip install awscli
+      - name: Aguardar emulador
+        run: |
+          for i in $(seq 1 30); do curl -fs http://localhost:4566/ >/dev/null 2>&1 && break || sleep 2; done
+      - run: infra/scripts/scale-test.sh

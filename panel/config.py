@@ -1,0 +1,40 @@
+import os
+from pathlib import Path
+
+
+class Config:
+    def __init__(self, **over):
+        self.data_dir = Path(over.get("data_dir") or os.environ.get("PANEL_DATA", "panel/data")).resolve()
+        self.bind = over.get("bind") or os.environ.get("PANEL_BIND", "127.0.0.1")
+        self.port = int(over.get("port") or os.environ.get("PANEL_PORT", "8090"))
+        self.allow_local_repos = over.get("allow_local_repos", os.environ.get("PANEL_ALLOW_LOCAL_REPOS", "0") == "1")
+        self.network = over.get("network") or os.environ.get("PANEL_NETWORK", "terabits")
+        self.port_base = int(over.get("port_base") or os.environ.get("PANEL_PORT_BASE", "13100"))
+        self.poll_seconds = int(over.get("poll_seconds") or os.environ.get("PANEL_POLL_SECONDS", "60"))
+        self.sample_seconds = int(over.get("sample_seconds") or os.environ.get("PANEL_SAMPLE_SECONDS", "15"))
+        self.session_hours = int(over.get("session_hours") or os.environ.get("PANEL_SESSION_HOURS", "12"))
+        self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")
+        self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
+        self.background = over.get("background", True)
+        self.admin_user = os.environ.get("PANEL_ADMIN_USER", "admin")
+        self.admin_password = os.environ.get("PANEL_ADMIN_PASSWORD", "")
+
+    @property
+    def db_path(self):
+        return self.data_dir / "panel.db"
+
+    @property
+    def repos_dir(self):
+        return self.data_dir / "repos"
+
+    @property
+    def backups_dir(self):
+        return self.data_dir / "backups"
+
+    def ensure_dirs(self):
+        for d in (self.data_dir, self.repos_dir, self.backups_dir):
+            d.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.data_dir, 0o700)
+        except OSError:
+            pass

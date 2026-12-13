@@ -1,0 +1,22 @@
+---
+- name: Usuário de deploy (grupo docker)
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    shell: /bin/bash
+    groups: docker
+    append: true
+
+- name: Autorizar a chave SSH do painel
+  ansible.posix.authorized_key:
+    user: "{{ deploy_user }}"
+    key: "{{ panel_public_key }}"
+    key_options: "no-port-forwarding,no-agent-forwarding,no-X11-forwarding"
+  when: panel_public_key | length > 0
+
+- name: Liberar as portas das réplicas somente para o servidor de controle
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "{{ replica_ports }}"
+    from_ip: "{{ hostvars[groups['control'][0]].ansible_host }}"
+  when: groups['control'] | length > 0

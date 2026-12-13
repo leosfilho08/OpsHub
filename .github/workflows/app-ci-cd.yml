@@ -1,0 +1,98 @@
+name: App — CI/CD (hello-api)
+
+on:
+  push:
+    branches: [main]
+    paths: ["apps/hello-api/**", ".github/workflows/app-ci-cd.yml"]
+  pull_request:
+    paths: ["apps/hello-api/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  test:
+    name: 1. Testes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm test
+        working-directory: apps/hello-api
+
+  build:
+    name: 2. Build, scan e push (GHCR)
+    needs: test
+    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request'
+    outputs:
+      tag: ${{ steps.vars.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: vars
+        run: |
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/hello-api" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build (local) para escanear
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/hello-api
+          load: true
+          tags: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+          build-args: APP_VERSION=${{ steps.vars.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Scan de vulnerabilidades (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+          severity: CRITICAL
+          exit-code: "1"
+          ignore-unfixed: true
+      - name: Push (tag imutável por commit + latest)
+        uses: docker/build-push-action@v6
+        with:
+          context: apps/hello-api
+          push: true
+          tags: |
+            ${{ steps.vars.outputs.image }}:${{ steps.vars.outputs.tag }}
+            ${{ steps.vars.outputs.image }}:latest
+          build-args: APP_VERSION=${{ steps.vars.outputs.tag }}
+          cache-from: type=gha
+
+  deploy:
+    name: 3. Deploy pelo Terabits Panel (aprovação, smoke test e rollback automático)
+    needs: build
+    runs-on: ubuntu-latest
+    environment: production        # configure "Required reviewers" para exigir aprovação manual no GitHub também
+    steps:
+      - name: Pedir deploy ao painel e acompanhar o pipeline
+        env:
+          PANEL_URL: ${{ secrets.PANEL_URL }}          # ex.: https://painel.empresa.com.br
+          PANEL_TOKEN: ${{ secrets.PANEL_TOKEN }}      # Configurações > Token de API (perfil dev)
+          PANEL_APP_ID: ${{ secrets.PANEL_APP_ID }}
+        run: |
+          set -euo pipefail
+          H=(-H "Authorization: Bearer $PANEL_TOKEN" -H "Content-Type: application/json")
+          ID=$(curl -fsS -X POST "${H[@]}" "$PANEL_URL/api/apps/$PANEL_APP_ID/deploy" | python3 -c 'import sys,json;print(json.load(sys.stdin)["deployment"])')
+          echo "Pipeline #$ID iniciado"
+          for i in $(seq 1 180); do
+            R=$(curl -fsS "${H[@]}" "$PANEL_URL/api/deployments/$ID")
+            S=$(echo "$R" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d["status"])')
+            echo "status: $S"
+            case "$S" in
+              success) exit 0 ;;
+              failed) echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin)["note"])'; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "tempo esgotado"; exit 1

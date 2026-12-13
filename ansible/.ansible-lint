@@ -1,0 +1,3 @@
+# admin_cidr e grafana_admin_password são variáveis compartilhadas entre papéis (vêm do inventário/linha de comando)
+skip_list:
+  - var-naming[no-role-prefix]

@@ -1,0 +1,17 @@
+__pycache__/
+.pytest_cache/
+.coverage
+node_modules/
+.terraform/
+*.tfstate*
+*.tfvars
+!floci.tfvars
+.env
+.venv/
+ansible/inventory/hosts.ini
+.venv-ansible/
+lab/.ssh/
+.env.lab
+panel/data/
+
+monitoring/panel.token

@@ -1,0 +1,5 @@
+---
+admin_cidr: "0.0.0.0/0"
+common_packages: [curl, ca-certificates, ufw, fail2ban, unattended-upgrades, jq]
+# Portas liberadas ao mundo em todos os servidores
+common_public_ports: ["80", "443"]

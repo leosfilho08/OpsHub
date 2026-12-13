@@ -1,1 +1,49 @@
-# Terabits-software
+# Plataforma de Deploy e Automação de Infraestrutura — Terabits
+
+[![Plataforma CI](https://github.com/leosfilho08/Terabits-software/actions/workflows/platform-ci.yml/badge.svg)](https://github.com/leosfilho08/Terabits-software/actions/workflows/platform-ci.yml)
+[![App CI/CD](https://github.com/leosfilho08/Terabits-software/actions/workflows/app-ci-cd.yml/badge.svg)](https://github.com/leosfilho08/Terabits-software/actions/workflows/app-ci-cd.yml)
+
+**Projeto Integrador DevOps — Grupo 01** (Leonardo, Emerson, Halanna, Emanuella)
+
+O **Terabits Panel** é uma plataforma de deploy própria (no estilo Render/Vercel/Railway), open source, de baixo custo e portátil. **Tudo fica em um só painel**: deploy automático, rollback, backups, monitoramento, alertas, bancos de dados e configuração das aplicações.
+
+| Área | O que o painel faz |
+|---|---|
+| **Deploy** | Detecta commits (webhook do GitHub ou consulta a cada minuto) → testes → build → segurança (Trivy) → aprovação opcional → backup → release (migrações) → candidato → deploy gradual → smoke test |
+| **Rollback** | Automático se algo falhar (volta todas as réplicas) e manual com um clique para qualquer versão anterior, sem rebuild |
+| **Backup** | Bancos (Postgres, MySQL, Redis), volumes das aplicações e o próprio painel; agendados, antes de cada deploy, com restauração protegida |
+| **Monitoramento** | Servidor, servidores remotos, réplicas, bancos, backups, deploys (DORA) e alertas numa tela só; métricas em `/metrics` para Prometheus + Grafana |
+| **Configuração** | Modelos por linguagem, `terabits.toml` no repositório, grupos de variáveis compartilhadas, volumes, comando de release, exportar/importar |
+| **Infraestrutura** | OpenTofu/Terraform (VPC, servidores, balanceador) e Ansible (instala o painel, o monitoramento e prepara os servidores) |
+
+Dependências do painel: **somente Python 3.10+, Docker e git** (nenhum pacote extra, nenhuma etapa de build do front-end).
+
+## Começar
+
+```bash
+make panel-demo   # conhecer a interface agora, sem Docker (dados de exemplo): http://127.0.0.1:8090
+make panel-check  # confere Docker e git
+make panel        # painel de verdade (peça a senha do admin ao subir)
+make test         # 251 testes do painel + testes da aplicação de exemplo (não precisam de Docker)
+```
+
+Monitoramento completo: `make monitoring-up` (Prometheus + Grafana + cAdvisor, já ligados ao painel).
+Servidores reais: `make ansible-setup && make configure PANEL_PASSWORD=... GRAFANA_PASSWORD=...`.
+
+## Documentação
+
+1. [Instalação (Linux, Fedora, WSL, servidor, Ansible, OpenTofu)](docs/01-INSTALACAO.md)
+2. [Painel — visão geral e arquitetura](docs/11-PAINEL.md)
+3. [Fase 2 — pipeline como código, aprovação, réplicas, domínios e HTTPS](docs/12-PAINEL-FASE-2.md)
+4. [Fase 3 — backups, monitoramento central e configuração profissional](docs/13-BACKUPS-MONITORAMENTO-CONFIG.md)
+5. [GitHub e CI/CD](docs/14-GITHUB-E-CI.md)
+6. [O que foi verificado e o que ainda precisa ser testado](docs/15-VERIFICACAO-E-LIMITES.md)
+
+> Antes de apresentar, leia o [documento 15](docs/15-VERIFICACAO-E-LIMITES.md): ele diz com honestidade o que foi testado (simulação) e o que precisa ser rodado em Docker de verdade.
+
+
+## Começar no Ubuntu (um comando)
+
+`make install` instala tudo e sobe painel + Prometheus + Alertmanager + Grafana. Veja `docs/17-UBUNTU-UM-COMANDO.md` e `docs/16-FASE-4-ALERTAS-GITHUB-ANSIBLE-VERIFICACOES.md`.
+
+**Fase 5** (OpenTofu no painel, diagrama novo, previews de PR, templates, clientes/status/uso, notificações com botões, canário/blue-green, cron/workers, diagnóstico e IA): veja `docs/20-FASE-5-INFRA-PREVIEWS-CANARIO-CLIENTES.md`.

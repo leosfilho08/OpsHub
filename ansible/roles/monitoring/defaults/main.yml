@@ -1,0 +1,4 @@
+---
+monitoring_dir: /opt/terabits/monitoring
+# Defina em um vault ou pela linha de comando: -e grafana_admin_password=...
+grafana_admin_password: ""

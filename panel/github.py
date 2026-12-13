@@ -1,0 +1,291 @@
+"""Integração com o GitHub: status no commit, porta de qualidade do CI, métricas de Actions/PRs e verificação do webhook.
+
+Usa apenas a API REST (urllib). O token fica em settings (github_token) ou, se faltar, no token Git da aplicação.
+O transporte HTTP é injetável (panel.github_transport) para os testes não dependerem da rede.
+"""
+import json
+import re
+import time
+import urllib.error
+import urllib.request
+
+API = "https://api.github.com"
+CONTEXT = "terabits/deploy"
+CACHE_TTL = 300
+
+
+def parse_repo(url: str):
+    """https://github.com/org/repo(.git) ou git@github.com:org/repo.git -> (org, repo); outro host -> None."""
+    m = re.match(r"^(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url or "")
+    return (m.group(1), m.group(2)) if m else None
+
+
+def urllib_transport(method, url, headers, body, timeout=15):
+    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read().decode(errors="replace"), dict(r.headers)
+    except urllib.error.HTTPError as e:
+        return e.code, e.read().decode(errors="replace"), dict(e.headers)
+    except Exception as e:  # noqa: BLE001
+        return 0, str(e), {}
+
+
+class GitHub:
+    def __init__(self, token, transport=None):
+        self.token, self.transport = token, transport or urllib_transport
+
+    def request(self, method, path, payload=None):
+        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "terabits-panel",
+                   "Authorization": f"Bearer {self.token}"}
+        body = None
+        if payload is not None:
+            body = json.dumps(payload).encode()
+            headers["Content-Type"] = "application/json"
+        status, text, hdr = self.transport(method, API + path, headers, body)
+        try:
+            data = json.loads(text) if text else {}
+        except ValueError:
+            data = {"message": text[:200]}
+        return status, data, hdr
+
+    def whoami(self):
+        st, d, hdr = self.request("GET", "/user")
+        return st, d, hdr
+
+    def set_status(self, owner, repo, sha, state, target_url="", description=""):
+        payload = {"state": state, "context": CONTEXT, "description": description[:140]}
+        if target_url:
+            payload["target_url"] = target_url
+        return self.request("POST", f"/repos/{owner}/{repo}/statuses/{sha}", payload)
+
+    def ci_state(self, owner, repo, sha):
+        """Resume o CI do commit: success | failure | pending | none, ignorando o status do próprio painel."""
+        checks, st1 = [], 0
+        st1, d1, _ = self.request("GET", f"/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100")
+        if st1 == 200:
+            checks = d1.get("check_runs", [])
+        st2, d2, _ = self.request("GET", f"/repos/{owner}/{repo}/commits/{sha}/status")
+        statuses = [s for s in d2.get("statuses", []) if s.get("context") != CONTEXT] if st2 == 200 else []
+        if st1 not in (200, 404) and st2 not in (200, 404):
+            return "error", f"GitHub respondeu {st1 or st2}: {(d1 or d2).get('message', 'sem resposta')}"
+        if not checks and not statuses:
+            return "none", "nenhum check ou status de CI neste commit"
+        bad = [c["name"] for c in checks if c.get("status") == "completed" and c.get("conclusion") in ("failure", "timed_out", "cancelled", "action_required", "startup_failure")]
+        bad += [s["context"] for s in statuses if s.get("state") in ("failure", "error")]
+        if bad:
+            return "failure", "CI falhou: " + ", ".join(sorted(set(bad))[:5])
+        pending = [c["name"] for c in checks if c.get("status") != "completed"] + [s["context"] for s in statuses if s.get("state") == "pending"]
+        if pending:
+            return "pending", "aguardando: " + ", ".join(sorted(set(pending))[:5])
+        return "success", f"{len(checks) + len(statuses)} verificação(ões) do CI aprovada(s)"
+
+    def runs(self, owner, repo, branch, n=20):
+        st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/actions/runs?branch={branch}&per_page={n}")
+        return d.get("workflow_runs", []) if st == 200 else None
+
+    def open_pulls(self, owner, repo):
+        st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/pulls?state=open&per_page=100")
+        return len(d) if st == 200 and isinstance(d, list) else None
+
+    def list_pulls(self, owner, repo):
+        st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/pulls?state=open&per_page=100")
+        return d if st == 200 and isinstance(d, list) else None
+
+    def comment(self, owner, repo, number, text):
+        st, d, _ = self.request("POST", f"/repos/{owner}/{repo}/issues/{number}/comments", {"body": text})
+        return d.get("id") if st in (200, 201) else None
+
+    def edit_comment(self, owner, repo, cid, text):
+        st, _, _ = self.request("PATCH", f"/repos/{owner}/{repo}/issues/comments/{cid}", {"body": text})
+        return st == 200
+
+    def hooks(self, owner, repo):
+        st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/hooks")
+        return d if st == 200 and isinstance(d, list) else None
+
+
+def a_enabled(app):
+    return bool(app.get("previews_enabled"))
+
+
+class GitHubMixin:
+    github_transport = None
+    ci_timeout = 15 * 60
+    ci_poll = 10
+
+    # ------------------------------------------------------------------ configuração
+    def github_token(self, app=None):
+        return self.db.setting("github_token") or (app["git_token"] if app and app["git_token"] else "")
+
+    def github_for(self, app):
+        """(cliente, owner, repo) ou None se o repositório não é do GitHub ou falta token."""
+        pr = parse_repo(app["repo_url"])
+        tok = self.github_token(app)
+        if not pr or not tok:
+            return None
+        return GitHub(tok, self.github_transport), pr[0], pr[1]
+
+    def github_settings(self):
+        t = self.db.setting("github_token")
+        return {"token_set": bool(t), "token_hint": ("…" + t[-4:]) if t else "", "public_url": self.db.setting("public_url")}
+
+    def github_configure(self, actor, d):
+        self.require(actor, "admin")
+        if "token" in d:
+            tok = str(d["token"]).strip()
+            if tok and not re.match(r"^[\w-]{20,255}$", tok):
+                raise self.Error("token do GitHub com formato inválido")
+            self.db.set_setting("github_token", tok)
+        if "public_url" in d:
+            u = str(d["public_url"]).strip().rstrip("/")
+            if u and not re.match(r"^https?://[^\s]+$", u):
+                raise self.Error("public_url: use http:// ou https://")
+            self.db.set_setting("public_url", u)
+        self.db.audit(actor["username"], "github.configurado", "", ",".join(k for k in d if k != "token") + (" token" if "token" in d else ""))
+        return self.github_settings()
+
+    def github_test(self, actor):
+        self.require(actor, "admin")
+        tok = self.db.setting("github_token")
+        if not tok:
+            raise self.Error("cadastre o token do GitHub primeiro")
+        st, d, hdr = GitHub(tok, self.github_transport).whoami()
+        if st != 200:
+            raise self.Error(f"o GitHub recusou o token ({st}): {d.get('message', '')}")
+        return {"login": d.get("login"), "rate_remaining": hdr.get("X-RateLimit-Remaining"), "scopes": hdr.get("X-OAuth-Scopes", "")}
+
+    # ------------------------------------------------------------------ status do commit (aparece no PR e no commit)
+    def github_report(self, app, dep_id, state, description, sha=None):
+        sha = sha or (self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (dep_id,)) or {}).get("commit_sha")
+        gh = self.github_for(app)
+        if not gh or not sha:
+            return False
+        client, owner, repo = gh
+        base = self.db.setting("public_url")
+        target = f"{base}/#/apps/{app['id']}/pipelines/{dep_id}" if base else ""
+        try:
+            st, d, _ = client.set_status(owner, repo, sha, state, target, f"Terabits #{dep_id}: {description}")
+        except Exception as e:  # noqa: BLE001
+            st, d = 0, {"message": str(e)}
+        if st not in (200, 201):
+            self.db.audit("sistema", "github.status.falhou", app["name"], f"{st} {d.get('message', '')}"[:200])
+            return False
+        return True
+
+    # ------------------------------------------------------------------ porta de qualidade (estágio "ci")
+    def github_wait_ci(self, app, sha, log):
+        gh = self.github_for(app)
+        if not gh:
+            return "failure", "CI obrigatório, mas o GitHub não está configurado (cadastre o token em Configurações; o repositório precisa ser do github.com)"
+        client, owner, repo = gh
+        end = time.time() + self.ci_timeout
+        last = ""
+        while True:
+            state, detail = client.ci_state(owner, repo, sha)
+            if detail != last:
+                log(f"CI do commit {sha[:7]}: {state} — {detail}")
+                last = detail
+            if state == "success":
+                return "success", detail
+            if state == "failure":
+                return "failure", detail
+            if state == "none":
+                log("nenhum CI encontrado para este commit; seguindo (crie um workflow no GitHub Actions para ter a porta de qualidade)")
+                return "skipped", detail
+            if state == "error":
+                return "failure", detail
+            if time.time() >= end or self.stop_flag.is_set():
+                return "failure", f"tempo esgotado esperando o CI ({self.ci_timeout // 60} min): {detail}"
+            time.sleep(self.ci_poll)
+
+    # ------------------------------------------------------------------ métricas e saúde do CI por aplicação
+    def github_refresh(self, app):
+        gh = self.github_for(app)
+        if not gh:
+            return None
+        client, owner, repo = gh
+        runs = client.runs(owner, repo, app["branch"], 20)
+        if runs is None:
+            data = {"error": "não foi possível ler o GitHub Actions (token sem permissão ou repositório privado?)", "repo": f"{owner}/{repo}"}
+        else:
+            done = [r for r in runs if r.get("status") == "completed"]
+            ok = [r for r in done if r.get("conclusion") == "success"]
+            last = done[0] if done else None
+            data = {"repo": f"{owner}/{repo}", "runs": len(done), "success_ratio": round(len(ok) / len(done), 3) if done else None,
+                    "last": {"name": last.get("name"), "conclusion": last.get("conclusion"), "url": last.get("html_url"), "sha": (last.get("head_sha") or "")[:7],
+                             "at": last.get("updated_at")} if last else None,
+                    "running": len([r for r in runs if r.get("status") in ("queued", "in_progress")]), "open_pulls": client.open_pulls(owner, repo)}
+        data["updated_at"] = time.time()
+        self.db.x("INSERT INTO gh_state(app_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(app_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
+                  (app["id"], json.dumps(data), time.time()))
+        failing = bool(data.get("last")) and data["last"]["conclusion"] not in ("success", "skipped", "neutral")
+        self.set_alert(f"github.ci:{app['id']}", failing, "warning", f"CI do GitHub falhando em {app['name']}",
+                       f"último workflow “{(data.get('last') or {}).get('name')}” em {app['branch']} terminou com {(data.get('last') or {}).get('conclusion')}")
+        return data
+
+    def github_tick(self):
+        for a in self.db.q("SELECT * FROM apps"):
+            try:
+                self.github_refresh(a)
+            except Exception:  # noqa: BLE001
+                continue
+
+    def github_overview(self, refresh=False):
+        rows = []
+        for a in self.db.q("SELECT * FROM apps ORDER BY name"):
+            row = self.db.one("SELECT data, updated_at FROM gh_state WHERE app_id=?", (a["id"],))
+            if refresh or (not row and self.github_for(a)) or (row and time.time() - row["updated_at"] > CACHE_TTL * 4):
+                try:
+                    data = self.github_refresh(a)
+                except Exception:  # noqa: BLE001
+                    data = None
+            else:
+                data = json.loads(row["data"]) if row else None
+            rows.append({"app_id": a["id"], "app": a["name"], "repo_url": a["repo_url"], "is_github": bool(parse_repo(a["repo_url"])),
+                         "require_ci": bool(a["require_ci"]), "state": data})
+        return {"settings": self.github_settings(), "apps": rows}
+
+    def github_check_webhook(self, app):
+        """True/False se o webhook do painel está cadastrado no repositório; None se não deu para saber."""
+        gh = self.github_for(app)
+        base = self.db.setting("public_url")
+        if not gh or not base:
+            return None
+        hooks = gh[0].hooks(gh[1], gh[2])
+        if hooks is None:
+            return None
+        want = f"/api/webhooks/github/{app['id']}"
+        return any(want in (h.get("config", {}).get("url", "")) and h.get("active") for h in hooks)
+
+    def github_webhook_event(self, app, event, payload):
+        """workflow_run/check_suite concluídos atualizam o estado do CI na hora."""
+        if event == "pull_request" and a_enabled(app):
+            try:
+                self.previews_sync(app["id"])
+            except Exception:  # noqa: BLE001
+                pass
+            return {"ok": True, "msg": "previews sincronizados"}
+        if event in ("workflow_run", "check_suite", "check_run") and (payload.get("action") == "completed"):
+            try:
+                self.github_refresh(app)
+            except Exception:  # noqa: BLE001
+                pass
+            return {"ok": True, "msg": "estado do CI atualizado"}
+        return None
+
+    def github_prometheus(self):
+        rows = {"ratio": [], "ok": [], "pulls": []}
+        for a in self.db.q("SELECT * FROM apps"):
+            r = self.db.one("SELECT data FROM gh_state WHERE app_id=?", (a["id"],))
+            if not r:
+                continue
+            d = json.loads(r["data"])
+            lab = {"app": a["name"]}
+            if d.get("success_ratio") is not None:
+                rows["ratio"].append((lab, d["success_ratio"]))
+            if d.get("last"):
+                rows["ok"].append((lab, 1 if d["last"]["conclusion"] in ("success", "skipped", "neutral") else 0))
+            if d.get("open_pulls") is not None:
+                rows["pulls"].append((lab, d["open_pulls"]))
+        return rows
