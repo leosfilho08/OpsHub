@@ -1,5 +1,6 @@
 """Motor Docker SIMULADO (modo demonstração e testes): cada 'container' é um servidor HTTP real em uma porta, então os health checks são reais."""
 import json
+import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -20,12 +21,25 @@ class SimulatedEngine:
     def for_server(self, server):
         if not server:
             return self
+        if server.get("kind") == "kubernetes":
+            from .kube import KubeEngine
+            k = self.shared.setdefault("kubectl", FakeKubectl(self))
+            self.shared.setdefault("kube_engines", {})
+            if server["name"] not in self.shared["kube_engines"]:
+                self.shared["kube_engines"][server["name"]] = KubeEngine(server, runner=k)
+            return self.shared["kube_engines"][server["name"]]
         key = server["name"]
         if key not in self.shared["servers"]:
             self.shared["servers"][key] = SimulatedEngine(key, self.shared)
         return self.shared["servers"][key]
 
+    def _run(self, args, timeout=0, input_=None):
+        self.history.append(("docker", *args))
+        return 0, "ok"
+
     def push_image_to(self, image, dest):
+        if getattr(dest, "kind", "docker") == "kubernetes":
+            return dest.receive_image(image, self)
         if dest is self:
             return True, "mesmo servidor"
         if image not in self.images:
@@ -89,7 +103,7 @@ class SimulatedEngine:
         self.images.pop(image, None)
 
     # --- containers
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None):
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
@@ -195,6 +209,17 @@ class SimulatedEngine:
         if args[:2] == ["redis-cli", "SAVE"]:
             return True, "OK"
         return True, f"-- dump de {name} ({args[0]})\nCREATE TABLE t();\n"
+
+    def terminal_command(self, name):
+        """Shell FALSO para demonstração/testes: nunca executa o que o usuário digita."""
+        import sys
+        code = ("import sys\n"
+                "print('terminal simulado de ' + sys.argv[1]); sys.stdout.write('$ '); sys.stdout.flush()\n"
+                "for line in sys.stdin:\n"
+                "    line = line.strip()\n"
+                "    if line == 'exit': break\n"
+                "    print('simulado: recebi ' + repr(line)); sys.stdout.write('$ '); sys.stdout.flush()\n")
+        return [sys.executable, "-I", "-c", code, name], None
 
     def stop(self, name):
         c = self.containers.pop(name, None)
@@ -306,3 +331,122 @@ class SimulatedTofu:
         elif verb == "state":
             on_line("aws_vpc.main\naws_instance.control\naws_instance.worker[0]")
         return 0
+
+
+class FakeKubectl:
+    """kubectl SIMULADO (demo e testes): guarda os manifestos aplicados e responde como um cluster saudável.
+    A saúde da versão vem do cadastro de imagens do motor simulado (broken / wrong_version / sha), como no Docker simulado."""
+
+    def __init__(self, sim):
+        self.sim = sim
+        self.deploys, self.secrets, self.services, self.ingresses, self.pvcs, self.pdbs, self.jobs = {}, {}, {}, {}, {}, {}, {}
+        self.namespaces, self.calls, self.history = set(), [], {}
+        self.can_i = True
+        self.fail_rollout = False
+
+    def _meta(self, image):
+        for k, v in self.sim.images.items():
+            if image == k or image.endswith("/" + k):
+                return v
+        return {"broken": False, "wrong_version": False, "sha": "0000000"}
+
+    def __call__(self, argv, input_):
+        a = list(argv[1:])
+        ns = "terabits"
+        for flag in ("--context", "-n"):
+            if flag in a:
+                i = a.index(flag)
+                if flag == "-n":
+                    ns = a[i + 1]
+                del a[i:i + 2]
+        self.calls.append((a, ns))
+        verb = a[0] if a else ""
+        if verb == "auth":
+            return (0, "yes") if self.can_i else (1, "no - sem permissão")
+        if verb == "apply":
+            doc = json.loads(input_)
+            for it in (doc["items"] if doc.get("kind") == "List" else [doc]):
+                self._apply(it)
+            return 0, "configured"
+        if verb == "rollout":
+            kind, name = a[1], a[2].split("/")[-1]
+            d = self.deploys.get(name)
+            if not d:
+                return 1, f'Error from server (NotFound): deployments.apps "{name}" not found'
+            if kind == "status":
+                return (1, f'error: deployment "{name}" exceeded its progress deadline') if (self._meta(d["image"])["broken"] or self.fail_rollout) else (0, f'deployment "{name}" successfully rolled out')
+            if kind == "restart":
+                d["restarts"] += 1
+                return 0, "restarted"
+            if kind == "undo":
+                if len(self.history.get(name, [])) < 2:
+                    return 1, "error: no rollout history"
+                self.history[name].pop()
+                d["image"] = self.history[name][-1]
+                return 0, "rolled back"
+        if verb == "scale":
+            name = a[1].split("/")[-1]
+            n = int(a[2].split("=")[1])
+            if name not in self.deploys:
+                return 1, "NotFound"
+            self.deploys[name]["replicas"] = n
+            return 0, "scaled"
+        if verb == "delete":
+            if "-l" in a:
+                sel = a[a.index("-l") + 1].split("=", 1)[1]
+                for store in (self.deploys, self.services, self.ingresses, self.pdbs):
+                    store.pop(sel, None)
+                self.secrets.pop(sel + "-env", None)
+                self.jobs.pop(sel, None)
+                self.secrets.pop(sel, None)
+            return 0, "deleted"
+        if verb == "get" and a[1] == "--raw":
+            m = re.match(r"/api/v1/namespaces/[^/]+/services/([^:]+):(\d+)/proxy(/.*)", a[2])
+            name, path = m.group(1), m.group(3)
+            d = self.deploys.get(name)
+            if not d or d["replicas"] == 0 or self._meta(d["image"])["broken"]:
+                return 1, "Error from server (ServiceUnavailable): no endpoints available"
+            if path.startswith("/health"):
+                return 0, '{"status":"ok"}'
+            meta = self._meta(d["image"])
+            return 0, json.dumps({"version": "zzz" if meta["wrong_version"] else meta["sha"]})
+        if verb == "get" and a[1] in ("deployment", "deployments"):
+            if a[1] == "deployment":
+                d = self.deploys.get(a[2])
+                return (0, json.dumps(self._view(a[2], d))) if d else (1, f'Error from server (NotFound): deployments.apps "{a[2]}" not found')
+            return 0, json.dumps({"items": [self._view(n, d) for n, d in self.deploys.items()]})
+        if verb == "logs":
+            return 0, "[pod/app-1] servidor iniciado\n[pod/app-1] GET /health 200"
+        if verb == "top":
+            return 0, "\n".join(f"{n}-5d8f7c9b6d-abcde 12m 34Mi" for n in self.deploys)
+        if verb == "wait":
+            return 0, "condition met"
+        return 0, ""
+
+    def _apply(self, it):
+        k, name = it["kind"], it["metadata"]["name"]
+        if k == "Namespace":
+            self.namespaces.add(name)
+        elif k == "Secret":
+            self.secrets[name] = dict(it.get("stringData", {}))
+        elif k == "Deployment":
+            c = it["spec"]["template"]["spec"]["containers"][0]
+            self.deploys[name] = {"image": c["image"], "replicas": it["spec"]["replicas"], "manifest": it, "restarts": 0, "env_hash": it["spec"]["template"]["metadata"]["annotations"]["terabits/env-hash"]}
+            self.history.setdefault(name, []).append(c["image"])
+        elif k == "Service":
+            self.services[name] = it
+        elif k == "Ingress":
+            self.ingresses[name] = it
+        elif k == "PersistentVolumeClaim":
+            self.pvcs[name] = it
+        elif k == "PodDisruptionBudget":
+            self.pdbs[name] = it
+        elif k == "Job":
+            self.jobs[name] = it
+
+    def _view(self, name, d):
+        m = d["manifest"]
+        want = d["replicas"]
+        ok = not self._meta(d["image"])["broken"]
+        return {"metadata": {"name": name, "uid": "abcdef123456789", "labels": m["metadata"]["labels"], "annotations": m["metadata"]["annotations"], "creationTimestamp": "2026-12-13T12:00:00Z"},
+                "spec": {"replicas": want, "template": m["spec"]["template"]}, "status": {"availableReplicas": want if ok else 0}}

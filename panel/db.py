@@ -1,6 +1,9 @@
 import sqlite3
 import threading
 import time
+from pathlib import Path
+
+from .vault import Vault, VaultError
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, pass_hash TEXT NOT NULL,
@@ -57,6 +60,10 @@ CREATE TABLE IF NOT EXISTS infra_workspaces(id INTEGER PRIMARY KEY, name TEXT UN
 CREATE TABLE IF NOT EXISTS infra_runs(id INTEGER PRIMARY KEY, workspace_id INTEGER NOT NULL, action TEXT, status TEXT, started_at REAL, finished_at REAL, created_by TEXT, summary TEXT DEFAULT '', log TEXT DEFAULT '', plan_hash TEXT DEFAULT '', applied_by TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, app_id INTEGER, deployment_id INTEGER, image TEXT, ts REAL, ok INTEGER, ran INTEGER, summary TEXT);
 CREATE INDEX IF NOT EXISTS ix_scans ON scans(app_id,id);
+CREATE TABLE IF NOT EXISTS migration_runs(id INTEGER PRIMARY KEY, name TEXT, status TEXT, created_by TEXT, created_at REAL, started_at REAL, finished_at REAL, endpoint TEXT, region TEXT, prefix TEXT, options TEXT DEFAULT '{}', summary TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS migration_steps(id INTEGER PRIMARY KEY, run_id INTEGER NOT NULL, ord INTEGER, area TEXT, service TEXT, title TEXT, ref TEXT, status TEXT DEFAULT 'pendente', detail TEXT DEFAULT '', started REAL, finished REAL, verify TEXT DEFAULT '', verify_detail TEXT DEFAULT '', params TEXT DEFAULT '{}', undo TEXT DEFAULT '{}');
+CREATE INDEX IF NOT EXISTS ix_mig_steps ON migration_steps(run_id,ord);
+CREATE TABLE IF NOT EXISTS terminal_sessions(id TEXT PRIMARY KEY, user TEXT, app_id INTEGER, app_name TEXT, container TEXT, server TEXT, ip TEXT, started REAL, ended REAL, bytes_out INTEGER DEFAULT 0, bytes_in INTEGER DEFAULT 0, reason TEXT DEFAULT '', rec_file TEXT DEFAULT '');
 """
 
 
@@ -93,11 +100,32 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE deployments ADD COLUMN diagnosis TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN preview_opts TEXT DEFAULT '{}'",
     "ALTER TABLE apps ADD COLUMN preview_db INTEGER",
+    "ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN totp_last INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN recovery TEXT DEFAULT '[]'",
+    "ALTER TABLE apps ADD COLUMN terminal_enabled INTEGER DEFAULT 0",
+    "ALTER TABLE servers ADD COLUMN kind TEXT DEFAULT 'docker'",
+    "ALTER TABLE servers ADD COLUMN kube_context TEXT DEFAULT ''",
+    "ALTER TABLE servers ADD COLUMN kube_namespace TEXT DEFAULT ''",
+    "ALTER TABLE servers ADD COLUMN kube_registry TEXT DEFAULT ''",
+    "ALTER TABLE servers ADD COLUMN kube_load_mode TEXT DEFAULT ''",
+    "ALTER TABLE servers ADD COLUMN kube_ingress_class TEXT DEFAULT ''",
+    "ALTER TABLE servers ADD COLUMN kube_issuer TEXT DEFAULT ''",
+    "ALTER TABLE tokens ADD COLUMN created_at REAL",
+    "ALTER TABLE tokens ADD COLUMN last_seen REAL",
+    "ALTER TABLE tokens ADD COLUMN ip TEXT DEFAULT ''",
+    "ALTER TABLE tokens ADD COLUMN ua TEXT DEFAULT ''",
 ]
 
 
+# colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
+SEALED_COLUMNS = [("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
+SEALED_SETTINGS = {"github_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token"}
+
+
 class DB:
-    def __init__(self, path):
+    def __init__(self, path, vault=None):
         self.conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.lock = threading.RLock()
@@ -110,10 +138,58 @@ class DB:
                     self.conn.execute(m)
                 except sqlite3.OperationalError:
                     pass  # coluna já existe
+        self.vault, self.key_source = vault, ""
+        if self.vault is None and str(path) != ":memory:":
+            has = self._has_sealed()
+            self.vault, self.key_source = Vault.load(Path(path).parent, create=not has)
+            if self.vault is None:
+                raise VaultError("o banco tem segredos cifrados, mas a chave mestra não foi encontrada. Restaure data/master.key ou defina PANEL_MASTER_KEY.")
+        if self.vault:
+            self._selfcheck()
+            self.seal_existing()
+
+    def _has_sealed(self):
+        for t, c in SEALED_COLUMNS:
+            if self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} LIKE 'enc:%' LIMIT 1").fetchone():
+                return True
+        return bool(self.conn.execute("SELECT 1 FROM settings WHERE value LIKE 'enc:%' LIMIT 1").fetchone())
+
+    def _selfcheck(self):
+        """Falha cedo (e com mensagem clara) se a chave não corresponder ao banco."""
+        for t, c in SEALED_COLUMNS:
+            r = self.conn.execute(f"SELECT {c} FROM {t} WHERE {c} LIKE 'enc:%' LIMIT 1").fetchone()
+            if r:
+                self.vault.open(r[0])
+                return
+
+    def seal(self, v):
+        return self.vault.seal(v) if (self.vault and isinstance(v, str)) else v
+
+    def seal_existing(self):
+        """Cifra o que ainda estiver em texto puro (bancos criados antes da criptografia). Idempotente."""
+        n = 0
+        with self.lock:
+            for t, c in SEALED_COLUMNS:
+                for rowid, val in self.conn.execute(f"SELECT rowid, {c} FROM {t} WHERE {c} IS NOT NULL AND {c}<>'' AND {c} NOT LIKE 'enc:%'").fetchall():
+                    self.conn.execute(f"UPDATE {t} SET {c}=? WHERE rowid=?", (self.vault.seal(val), rowid))
+                    n += 1
+            for key in SEALED_SETTINGS:
+                r = self.conn.execute("SELECT value FROM settings WHERE key=? AND value<>'' AND value NOT LIKE 'enc:%'", (key,)).fetchone()
+                if r:
+                    self.conn.execute("UPDATE settings SET value=? WHERE key=?", (self.vault.seal(r[0]), key))
+                    n += 1
+        return n
+
+    def _open(self, row):
+        if self.vault:
+            for k, v in row.items():
+                if isinstance(v, str) and v.startswith("enc:"):
+                    row[k] = self.vault.open(v)
+        return row
 
     def q(self, sql, args=()):
         with self.lock:
-            return [dict(r) for r in self.conn.execute(sql, args).fetchall()]
+            return [self._open(dict(r)) for r in self.conn.execute(sql, args).fetchall()]
 
     def one(self, sql, args=()):
         rows = self.q(sql, args)
@@ -128,6 +204,8 @@ class DB:
         return r["value"] if r else default
 
     def set_setting(self, key, value):
+        if key in SEALED_SETTINGS:
+            value = self.seal(value)
         self.x("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
 
     def audit(self, user, action, target="", detail="", ip=""):

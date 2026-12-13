@@ -224,7 +224,7 @@ class InfraMixin:
         if vf:
             self._check_var_file(path, vf)
         wid = self.db.x("INSERT INTO infra_workspaces(name,path,vars,secret_vars,var_file,backend,created_at) VALUES(?,?,?,?,?,?,?)",
-                        (name, str(path), "{}", "[]", vf, "local", time.time()))
+                        (name, str(path), self.db.seal("{}"), "[]", vf, "local", time.time()))
         self.db.audit(actor["username"], "infra.workspace_criado", name, str(path))
         return self.infra_view(wid)
 
@@ -320,7 +320,7 @@ class InfraMixin:
             if vf:
                 self._check_var_file(self._ws_dir(w), vf)
             self.db.x("UPDATE infra_workspaces SET var_file=? WHERE id=?", (vf, wid))
-        self.db.x("UPDATE infra_workspaces SET vars=?, secret_vars=? WHERE id=?", (json.dumps(vals), json.dumps(sorted(secrets)), wid))
+        self.db.x("UPDATE infra_workspaces SET vars=?, secret_vars=? WHERE id=?", (self.db.seal(json.dumps(vals)), json.dumps(sorted(secrets)), wid))
         self.db.audit(actor["username"], "infra.variaveis", w["name"], ", ".join(sorted((d.get("values") or {}).keys())))
         return self.infra_view(wid)
 

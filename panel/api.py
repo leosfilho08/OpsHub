@@ -2,10 +2,15 @@
 import json
 import mimetypes
 import re
+import socket
+import ssl
 import time
+import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import security, websocket
+from .logs import get_logger
 from .service import Panel, PanelError
 
 STATIC = Path(__file__).parent / "static"
@@ -14,6 +19,9 @@ MAX_BODY = 1_000_000
 
 def make_handler(panel: Panel):
     routes = []
+    nets = security.parse_nets(panel.cfg.trusted_proxies)
+    rl_pub, rl_auth, rl_hook = security.RateLimiter(panel.cfg.rate_public), security.RateLimiter(panel.cfg.rate_auth), security.RateLimiter(max(600, panel.cfg.rate_public))
+    access, errlog = get_logger(panel.cfg.logs_dir, "access"), get_logger(panel.cfg.logs_dir, "panel")
 
     def route(method, pattern, role=None):
         rx = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", pattern) + "$")
@@ -24,7 +32,54 @@ def make_handler(panel: Panel):
 
     # ------------------------------------------------------------------ rotas
     @route("GET", "/api/me", "viewer")
-    def me(ctx): return {"username": ctx.user["username"], "role": ctx.user["role"]}
+    def me(ctx): return {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+
+    @route("GET", "/api/me/2fa", "viewer")
+    def twofa_get(ctx): return panel.twofa_status(ctx.user)
+
+    @route("POST", "/api/me/2fa/setup", "viewer")
+    def twofa_setup(ctx): return panel.twofa_setup(ctx.user, str(ctx.body.get("password", "")))
+
+    @route("POST", "/api/me/2fa/enable", "viewer")
+    def twofa_enable(ctx): return panel.twofa_enable(ctx.user, str(ctx.body.get("code", "")))
+
+    @route("POST", "/api/me/2fa/disable", "viewer")
+    def twofa_disable(ctx): return panel.twofa_disable(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("code", "")))
+
+    @route("POST", "/api/me/2fa/recovery", "viewer")
+    def twofa_recovery(ctx): return panel.twofa_regenerate_codes(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("code", "")))
+
+    @route("GET", "/api/me/sessions", "viewer")
+    def sessions_get(ctx): return panel.sessions(ctx.user)
+
+    @route("DELETE", "/api/me/sessions/{sid}", "viewer")
+    def sessions_del(ctx, sid):
+        panel.session_revoke(ctx.user, sid)
+        return {"ok": True}
+
+    @route("POST", "/api/me/sessions/revoke-others", "viewer")
+    def sessions_others(ctx):
+        panel.sessions_revoke_others(ctx.user)
+        return {"ok": True}
+
+    @route("POST", "/api/users/{name}/2fa/reset", "admin")
+    def user_2fa_reset(ctx, name):
+        panel.twofa_reset(ctx.user, name)
+        return {"ok": True}
+
+    @route("POST", "/api/users/{name}/sessions/revoke", "admin")
+    def user_sessions_revoke(ctx, name):
+        panel.sessions_revoke_user(ctx.user, name)
+        return {"ok": True}
+
+    @route("GET", "/api/security/policy", "admin")
+    def policy_get(ctx): return panel.security_policy()
+
+    @route("PUT", "/api/security/policy", "admin")
+    def policy_put(ctx): return panel.security_policy_set(ctx.user, ctx.body or {})
+
+    @route("GET", "/api/readiness", "viewer")
+    def readiness(ctx): return panel.readiness()
 
     @route("GET", "/api/overview", "viewer")
     def overview(ctx): return panel.overview(ctx.user)
@@ -357,7 +412,7 @@ def make_handler(panel: Panel):
     def audit(ctx): return panel.audit_log()
 
     @route("GET", "/api/users", "admin")
-    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at FROM users ORDER BY username")
+    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled FROM users ORDER BY username")
 
     @route("POST", "/api/users", "admin")
     def users_create(ctx):
@@ -397,6 +452,13 @@ def make_handler(panel: Panel):
 
     @route("GET", "/healthz")
     def healthz(ctx): return {"ok": True}
+
+    @route("GET", "/readyz")
+    def readyz(ctx):
+        r = panel.ready()
+        if not r["ready"]:
+            raise PanelError("não está pronto", 503, r)
+        return r
 
     @route("GET", "/metrics")
     def prom(ctx):
@@ -538,6 +600,85 @@ def make_handler(panel: Panel):
     @route("GET", "/api/export", "admin")
     def export_all(ctx): return panel.export_all(ctx.user)
 
+    @route("GET", "/api/brand")
+    def brand_get(ctx): return panel.brand()
+
+    @route("PUT", "/api/brand", "admin")
+    def brand_put(ctx): return panel.brand_set(ctx.user, ctx.body)
+
+    @route("PUT", "/api/brand/logo", "admin")
+    def brand_logo_put(ctx): return panel.brand_logo_set(ctx.user, ctx.body.get("data", ""), str(ctx.body.get("filename", "")))
+
+    @route("DELETE", "/api/brand/logo", "admin")
+    def brand_logo_del(ctx): return panel.brand_logo_clear(ctx.user)
+
+    @route("POST", "/api/brand/reset", "admin")
+    def brand_reset(ctx): return panel.brand_reset(ctx.user)
+
+    @route("POST", "/api/clusters", "admin")
+    def cluster_add(ctx): return {"id": panel.add_cluster(ctx.user, ctx.body)}
+
+    # ---- terminal web
+    @route("GET", "/api/terminal", "admin")
+    def term_sessions(ctx): return panel.terminal_sessions(ctx.user)
+
+    @route("PUT", "/api/terminal", "admin")
+    def term_policy(ctx): return panel.terminal_policy_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/terminal/sessions/{sid}/kill", "admin")
+    def term_kill(ctx, sid): return panel.terminal_kill(ctx.user, sid)
+
+    @route("GET", "/api/terminal/sessions/{sid}/text", "admin")
+    def term_text(ctx, sid): return panel.terminal_recording(ctx.user, sid)
+
+    @route("GET", "/api/terminal/sessions/{sid}/cast", "admin")
+    def term_cast(ctx, sid):
+        data, name = panel.terminal_cast_file(ctx.user, sid)
+        return data, "application/x-asciicast"
+
+    @route("GET", "/api/apps/{id}/terminal", "viewer")
+    def term_info(ctx, id): return panel.terminal_info(ctx.user, int(id))
+
+    @route("PUT", "/api/apps/{id}/terminal", "admin")
+    def term_app(ctx, id): return panel.terminal_app_set(ctx.user, int(id), bool(ctx.body.get("enabled")))
+
+    @route("POST", "/api/apps/{id}/terminal/ticket", "admin")
+    def term_ticket(ctx, id): return panel.terminal_ticket(ctx.user, int(id), ctx.body, ctx.ip)
+
+    # ---- migração para a AWS (simulada)
+    @route("GET", "/api/migration", "admin")
+    def mig_overview(ctx): return {"settings": panel.migration_settings(), "runs": panel.migration_runs(ctx.user)}
+
+    @route("PUT", "/api/migration/settings", "admin")
+    def mig_settings(ctx): return panel.migration_settings_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/migration/probe", "admin")
+    def mig_probe(ctx): return panel.migration_probe(ctx.user)
+
+    @route("GET", "/api/migration/inventory", "admin")
+    def mig_inv(ctx): return panel.migration_inventory(ctx.user)
+
+    @route("POST", "/api/migration/plans", "admin")
+    def mig_plan(ctx): return panel.migration_plan(ctx.user, ctx.body)
+
+    @route("GET", "/api/migration/runs/{id}", "admin")
+    def mig_view(ctx, id): return panel.migration_view(int(id))
+
+    @route("POST", "/api/migration/runs/{id}/execute", "admin")
+    def mig_exec(ctx, id): return panel.migration_execute(ctx.user, int(id), bool(ctx.body.get("dry_run")))
+
+    @route("POST", "/api/migration/runs/{id}/verify", "admin")
+    def mig_verify(ctx, id): return panel.migration_verify(ctx.user, int(id))
+
+    @route("POST", "/api/migration/runs/{id}/rollback", "admin")
+    def mig_rollback(ctx, id): return panel.migration_rollback(ctx.user, int(id))
+
+    @route("DELETE", "/api/migration/runs/{id}", "admin")
+    def mig_del(ctx, id): return panel.migration_delete(ctx.user, int(id))
+
+    @route("GET", "/api/migration/runs/{id}/report", "admin")
+    def mig_report(ctx, id): return panel.migration_report(ctx.user, int(id)), "text/markdown"
+
     @route("POST", "/api/webhooks/github/{id}")
     def gh(ctx, id): return panel.webhook(int(id), ctx.headers, ctx.raw)
 
@@ -551,6 +692,15 @@ def make_handler(panel: Panel):
 
         def log_message(self, *a):
             pass
+
+        def send_response(self, code, message=None):
+            self._status = code
+            super().send_response(code, message)
+
+        def end_headers(self):
+            if getattr(self, "_secure", False):
+                self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+            super().end_headers()
 
         def _send(self, code, payload, ctype="application/json"):
             if isinstance(payload, tuple):
@@ -571,10 +721,46 @@ def make_handler(panel: Panel):
             self.wfile.write(data)
 
         def _handle(self, method):
+            t0 = time.time()
+            self._status, self._uid = 0, "-"
+            peer = self.client_address[0]
+            self._ip = security.real_ip(peer, self.headers.get("X-Forwarded-For", ""), nets)
+            trusted = any(_in(peer, n) for n in nets)
+            self._secure = bool(getattr(self.server, "is_tls", False) or (trusted and self.headers.get("X-Forwarded-Proto", "").lower() == "https"))
+            try:
+                self._handle_inner(method)
+            finally:
+                try:
+                    access.info("%s %s %s %s %s %dms", self._ip, self._uid, method, self.path.partition("?")[0], self._status, (time.time() - t0) * 1000)
+                except Exception:  # noqa: BLE001
+                    pass
+
+        def _handle_inner(self, method):
             path, _, qs = self.path.partition("?")
-            if method == "GET" and not path.startswith("/api/") and not path.startswith("/status/") and path not in ("/healthz", "/metrics"):
+            if method == "GET" and path == "/ws/terminal":
+                return self._terminal_ws(qs)
+            if method == "GET" and not path.startswith("/api/") and not path.startswith("/status/") and path not in ("/healthz", "/readyz", "/metrics") and path != "/brand/logo":
                 return self._static(path)
+            if method == "GET" and path == "/brand/logo":
+                return self._logo()
+            auth_h = self.headers.get("Authorization", "")
+            if path.startswith(("/api/", "/status/")) or path == "/brand/logo":
+                if path.startswith("/api/webhooks/"):
+                    ok = rl_hook.hit(self._ip)
+                elif auth_h:
+                    ok = rl_auth.hit(security.token_hash(auth_h[7:]))
+                else:
+                    ok = rl_pub.hit(self._ip)
+                if not ok:
+                    self.send_response(429)
+                    body = b'{"error": "muitas requisi\xc3\xa7\xc3\xb5es; aguarde alguns segundos"}'
+                    self.send_header("Content-Type", "application/json; charset=utf-8")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.send_header("Retry-After", "10")
+                    self.end_headers()
+                    return self.wfile.write(body)
             ctx = Ctx()
+            ctx.ip = self._ip
             ctx.query = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
             ctx.headers = {k: v for k, v in self.headers.items()}
             n = int(self.headers.get("Content-Length") or 0)
@@ -594,7 +780,7 @@ def make_handler(panel: Panel):
                     except PanelError:
                         return self._send(404, ("<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>", "text/html"))
                 if method == "POST" and path == "/api/login":
-                    tok, u = panel.login(str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), self.client_address[0])
+                    tok, u = panel.login(str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), self._ip, str(ctx.body.get("code", "")), self.headers.get("User-Agent", ""))
                     return self._send(200, {"token": tok, "user": u})
                 if method == "POST" and path == "/api/logout":
                     panel.logout(self.headers.get("Authorization", "")[7:])
@@ -608,16 +794,72 @@ def make_handler(panel: Panel):
                         ctx.user = panel.auth(self.headers.get("Authorization", "")[7:])
                         if not ctx.user:
                             return self._send(401, {"error": "não autenticado"})
+                        self._uid = ctx.user["username"]
+                        if ctx.user.get("must_2fa") and not path.startswith(("/api/me", "/api/brand")):
+                            return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações → Minha conta", "must_2fa": True})
                         panel.require(ctx.user, role)
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)
                     return self._send(200, res)
                 return self._send(404, {"error": "rota não encontrada"})
             except PanelError as e:
-                return self._send(e.status, {"error": str(e)})
+                return self._send(e.status, {"error": str(e), **e.extra})
             except (ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": f"requisição inválida: {e}"})
             except Exception as e:  # noqa: BLE001
-                return self._send(500, {"error": f"erro interno: {type(e).__name__}"})
+                ref = uuid.uuid4().hex[:8]
+                errlog.error("ref=%s %s %s usuario=%s", ref, method, path, self._uid, exc_info=True)
+                return self._send(500, {"error": f"erro interno (ref {ref}); detalhes em data/logs/panel.log"})
+
+        def _terminal_ws(self, qs):
+            """Upgrade para WebSocket; a autenticação é o ticket de uso único (navegadores não enviam cabeçalhos no WebSocket)."""
+            def refuse(code, msg):
+                return self._send(code, {"error": msg})
+            if not rl_pub.hit(self._ip):
+                return refuse(429, "muitas requisições")
+            key = self.headers.get("Sec-WebSocket-Key", "")
+            if "websocket" not in self.headers.get("Upgrade", "").lower() or not key or self.headers.get("Sec-WebSocket-Version") != "13":
+                return refuse(400, "requisição WebSocket inválida")
+            origin = self.headers.get("Origin", "")
+            if origin and origin.split("://", 1)[-1].rstrip("/") != self.headers.get("Host", ""):
+                return refuse(403, "origem não permitida")
+            ticket = dict(p.split("=", 1) for p in qs.split("&") if "=" in p).get("ticket", "")
+            try:
+                sess = panel.terminal_session(ticket, self._ip)
+            except PanelError as e:
+                return refuse(e.status, str(e))
+            self._uid = sess.user
+            self.send_response(101, "Switching Protocols")
+            self.send_header("Upgrade", "websocket")
+            self.send_header("Connection", "Upgrade")
+            self.send_header("Sec-WebSocket-Accept", websocket.accept_key(key))
+            self.end_headers()
+            self.wfile.flush()
+            self.close_connection = True
+            ws = websocket.WebSocket(self.rfile, self.wfile)
+
+            def abort():
+                try:
+                    self.connection.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+            try:
+                panel.terminal_run(sess, ws, abort)
+            except Exception:  # noqa: BLE001
+                errlog.error("terminal sessão=%s", sess.id, exc_info=True)
+
+        def _logo(self):
+            r = panel.brand_logo_file()
+            if not r:
+                return self._send(404, {"error": "sem logo"})
+            data, ct = r
+            self.send_response(200)
+            self.send_header("Content-Type", ct)
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+            self.end_headers()
+            self.wfile.write(data)
 
         def _static(self, path):
             rel = "index.html" if path in ("/", "") else path.lstrip("/")
@@ -625,7 +867,20 @@ def make_handler(panel: Panel):
             if not str(f).startswith(str(STATIC.resolve())) or not f.is_file():
                 f = STATIC / "index.html"
             ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
-            self._send(200, f.read_bytes(), ctype)
+            body = f.read_bytes()
+            if f.name == "index.html":
+                body = body.decode().replace("<!--BRAND-->", panel.brand_head()).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:; connect-src 'self'")
+                self.end_headers()
+                return self.wfile.write(body)
+            self._send(200, body, ctype)
 
         def do_GET(self): self._handle("GET")
         def do_POST(self): self._handle("POST")
@@ -688,7 +943,22 @@ def serve_metrics(panel: Panel):
     return srv
 
 
+def _in(ip, net):
+    import ipaddress
+    try:
+        return ipaddress.ip_address(ip) in net
+    except ValueError:
+        return False
+
+
 def serve(panel: Panel, bind=None, port=None):
     srv = ThreadingHTTPServer((bind or panel.cfg.bind, port or panel.cfg.port), make_handler(panel))
     srv.daemon_threads = True
+    srv.is_tls = False
+    if panel.cfg.tls_cert and panel.cfg.tls_key:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        ctx.load_cert_chain(panel.cfg.tls_cert, panel.cfg.tls_key)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        srv.is_tls = True
     return srv

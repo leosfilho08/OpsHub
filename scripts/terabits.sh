@@ -20,7 +20,7 @@ install_deps() {
   . /etc/os-release; [ "${ID}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || die "Pensado para Ubuntu/Debian."
   say "Instalando dependências (git, python3, openssl, curl, make)"
   sudo apt-get update -y
-  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv
+  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography
   if ! command -v docker >/dev/null; then
     say "Instalando Docker"
     if ! (curl -fsSL https://get.docker.com | sudo sh); then
@@ -81,6 +81,8 @@ EnvironmentFile=$ENVF
 ExecStart=/usr/bin/python3 -m panel
 Restart=on-failure
 RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=40
 NoNewPrivileges=true
 PrivateTmp=true
 

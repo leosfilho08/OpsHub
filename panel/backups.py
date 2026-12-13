@@ -157,9 +157,31 @@ class BackupsMixin:
         tmp.unlink(missing_ok=True)
         row = self._close(bid, path, ok, note)
         if ok:
+            self._copy_panel_backup(path)
             self.db.set_setting("panel_last_backup", str(time.time()))
             self.prune_backups("panel", None, int(self.db.setting("panel_backup_keep") or 7))
         return row
+
+    def _copy_panel_backup(self, path):
+        """Copia o backup para a pasta externa configurada (disco/rede montado), confere o hash e mantém só os mais recentes."""
+        dest = self.db.setting("panel_backup_copy_to")
+        if not dest:
+            return
+        try:
+            d = Path(dest)
+            d.mkdir(parents=True, exist_ok=True)
+            target = d / Path(path).name
+            shutil.copyfile(path, target)
+            os.chmod(target, 0o600)
+            h = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()  # noqa: E731
+            if h(path) != h(target):
+                raise OSError("a cópia não confere com o original")
+            keep = int(self.db.setting("panel_backup_keep") or 7)
+            for old in sorted(d.glob("*.sqlite.gz"), key=lambda p: p.stat().st_mtime, reverse=True)[keep:]:
+                old.unlink(missing_ok=True)
+            self.set_alert("backup.copy_failed", False, "warning", "Cópia externa do backup do painel", "")
+        except OSError as e:
+            self.set_alert("backup.copy_failed", True, "warning", "Cópia externa do backup do painel falhou", f"{dest}: {e}")
 
     def backup_panel_now(self, actor):
         self.require(actor, "admin")

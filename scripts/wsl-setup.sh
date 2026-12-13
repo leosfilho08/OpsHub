@@ -13,7 +13,7 @@ esac
 
 say "Pacotes básicos"
 sudo apt-get update -y
-sudo apt-get install -y git make curl jq ca-certificates unzip python3 python3-venv python3-pip
+sudo apt-get install -y git make curl jq ca-certificates unzip python3 python3-venv python3-pip python3-cryptography
 
 say "Node.js (precisa de 20 ou superior)"
 NODE_MAJOR=0; command -v node >/dev/null 2>&1 && NODE_MAJOR="$(node -v | sed 's/v\([0-9]*\).*/\1/')"

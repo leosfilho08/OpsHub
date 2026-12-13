@@ -23,6 +23,10 @@ from .jobs import JobsMixin
 from .previews import PreviewsMixin
 from .templates import TemplatesMixin
 from .clients import ClientsMixin
+from .brand import BrandMixin
+from .accounts import AccountMixin
+from .terminal import TerminalMixin
+from .migration import MigrationMixin
 from .infra import InfraMixin
 from . import jobs as jobsmod, rollout as rolloutmod
 from .rollout import TrafficMixin
@@ -33,9 +37,10 @@ from .engine import DockerEngine, port_free
 
 
 class PanelError(Exception):
-    def __init__(self, msg, status=400):
+    def __init__(self, msg, status=400, extra=None):
         super().__init__(msg)
         self.status = status
+        self.extra = extra or {}
 
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -47,7 +52,7 @@ DB_ENGINES = {
 }
 
 
-class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin):
+class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):
@@ -56,6 +61,9 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.db = DB(self.cfg.db_path)
         self.engine = engine or DockerEngine(self.cfg.network)
         self.limiter = security.LoginLimiter()
+        self._terminal_init()
+        self._migration_init()
+        self.started_at = time.time()
         self._running, self._mu = set(), threading.Lock()
         self.threads = []
         self.health_timeout = 45
@@ -80,7 +88,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.generated_admin_password = None if self.cfg.admin_password else pw
         self.db.audit("sistema", "usuario.admin_criado", self.cfg.admin_user)
 
-    def login(self, username, password, ip=""):
+    def login(self, username, password, ip="", code="", ua=""):
         key = (username.lower(), ip)
         if self.limiter.blocked(key):
             raise PanelError("muitas tentativas; aguarde 15 minutos", 429)
@@ -89,19 +97,37 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             self.limiter.fail(key)
             self.db.audit(username, "login.falhou", "", "", ip)
             raise PanelError("usuário ou senha inválidos", 401)
+        if u["totp_enabled"]:
+            if not code:
+                raise PanelError("informe o código de verificação em duas etapas", 401, {"need_2fa": True})
+            if not self._check_2fa(u, code):
+                self.limiter.fail(key)
+                self.db.audit(username, "login.2fa_falhou", "", "", ip)
+                raise PanelError("código de verificação inválido", 401, {"need_2fa": True})
         self.limiter.ok(key)
         tok, h = security.new_token()
-        self.db.x("INSERT INTO tokens(token_hash,user_id,expires_at,kind) VALUES(?,?,?, 'session')", (h, u["id"], time.time() + self.cfg.session_hours * 3600))
-        self.db.audit(username, "login.ok", "", "", ip)
-        return tok, {"username": u["username"], "role": u["role"]}
+        now = time.time()
+        self.db.x("INSERT INTO tokens(token_hash,user_id,expires_at,kind,created_at,last_seen,ip,ua) VALUES(?,?,?, 'session',?,?,?,?)",
+                  (h, u["id"], now + self.cfg.session_hours * 3600, now, now, ip, (ua or "")[:160]))
+        self.db.audit(username, "login.ok", "", "2fa" if u["totp_enabled"] else "", ip)
+        return tok, {"username": u["username"], "role": u["role"], "totp": bool(u["totp_enabled"]), "must_2fa": self._must_2fa(u)}
 
     def auth(self, token):
         if not token:
             return None
-        r = self.db.one("SELECT u.username, u.role, u.id, t.expires_at FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0",
-                        (security.token_hash(token),))
-        if not r or r["expires_at"] < time.time():
+        th = security.token_hash(token)
+        r = self.db.one("SELECT u.username, u.role, u.id, u.totp_enabled, t.expires_at, t.token_hash, t.last_seen, t.kind FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0", (th,))
+        now = time.time()
+        if not r or r["expires_at"] < now:
             return None
+        if r["kind"] == "session":
+            idle = self.cfg.idle_minutes * 60
+            if idle and r["last_seen"] and now - r["last_seen"] > idle:
+                self.db.x("DELETE FROM tokens WHERE token_hash=?", (th,))
+                return None
+            if not r["last_seen"] or now - r["last_seen"] > 60:
+                self.db.x("UPDATE tokens SET last_seen=? WHERE token_hash=?", (now, th))
+        r["must_2fa"] = r["kind"] == "session" and self._must_2fa(r)
         return r
 
     def logout(self, token):
@@ -157,7 +183,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         if err:
             raise PanelError(err)
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_password(new), u["id"]))
-        self.db.audit(actor["username"], "senha.alterada")
+        self.db.x("DELETE FROM tokens WHERE user_id=? AND kind='session' AND token_hash<>?", (u["id"], actor.get("token_hash", "")))
+        self.db.audit(actor["username"], "senha.alterada", "", "outras sessões encerradas")
 
     def create_api_token(self, actor, label):
         self.require(actor, "dev")
@@ -279,9 +306,14 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 ids = sorted({int(x) for x in ids})
             except (TypeError, ValueError):
                 raise PanelError("servidores inválidos")
+            kinds = []
             for i in ids:
-                if not self.db.one("SELECT id FROM servers WHERE id=?", (i,)):
+                sv = self.db.one("SELECT id, kind FROM servers WHERE id=?", (i,))
+                if not sv:
                     raise PanelError(f"servidor {i} não existe")
+                kinds.append(sv["kind"])
+            if "kubernetes" in kinds and len(ids) > 1:
+                raise PanelError("um cluster Kubernetes não pode ser combinado com outros servidores: escolha só o cluster")
             out["server_ids"] = ",".join(str(i) for i in ids)
         if need("domain"):
             dom = str(d["domain"]).strip().lower()
@@ -318,6 +350,9 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         port = self.free_port(self.cfg.port_base)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
         cols.setdefault("auto_deploy", 1)
+        cols["webhook_secret"] = self.db.seal(cols["webhook_secret"])
+        if cols.get("git_token"):
+            cols["git_token"] = self.db.seal(cols["git_token"])
         aid = self.db.x(f"INSERT INTO apps({','.join(cols)}) VALUES({','.join('?' * len(cols))})", tuple(cols.values()))
         self.db.audit(actor["username"], "app.criada", name, gitops.redact_url(v["repo_url"]))
         return aid
@@ -342,7 +377,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self._check_kind(v, cur)
         if v:
-            self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
+            sv = {k: (self.db.seal(x) if k == "git_token" and x else x) for k, x in v.items()}
+            self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
         self.db.audit(actor["username"], "app.alterada", str(app_id), ",".join(k for k in v if k != "git_token"))
         if "domain" in v:
             self.sync_proxy()
@@ -420,7 +456,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             if str(it.get("value", "")) == "••••••••":
                 continue  # não alterado na interface
             self.db.x("INSERT INTO envs(app_id,key,value,secret) VALUES(?,?,?,?) ON CONFLICT(app_id,key) DO UPDATE SET value=excluded.value, secret=excluded.secret",
-                      (app_id, k, str(it.get("value", "")), 1 if it.get("secret", True) else 0))
+                      (app_id, k, self.db.seal(str(it.get("value", ""))), 1 if it.get("secret", True) else 0))
         for k in delete:
             self.db.x("DELETE FROM envs WHERE app_id=? AND key=?", (app_id, k))
         self.db.audit(actor["username"], "env.alterada", str(app_id), ",".join([i["key"] for i in items] + [f"-{k}" for k in delete]))
@@ -439,9 +475,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 raise PanelError("já existe um pipeline em andamento para esta aplicação", 409)
             self._running.add(app_id)
 
-    @staticmethod
-    def _stages_for(a):
-        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), strategy=a["strategy"] if a.get("kind", "web") == "web" else "rolling")
+    def _stages_for(self, a):
+        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
 
     def _new_deployment(self, a, trigger, user, stages, **extra):
         did = self.db.x("INSERT INTO deployments(app_id,branch,trigger,status,started_at,created_by,commit_sha,commit_msg,commit_author,image,rollback_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -539,7 +574,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         act, _ = self.placements(a, persist=False)
         fails = []
         for pl in act:
-            ok, out = self.engine.for_server(pl["server"]).start(pl["name"], cur["image"], env, pl["port"], a["container_port"], memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id))
+            kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
+            ok, out = self.engine.for_server(pl["server"]).start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id), **kw)
             if not ok:
                 fails.append(f"{pl['name']}: {out[:120]}")
         self.db.audit(actor["username"], "app.reiniciada", a["name"], "ok" if not fails else "; ".join(fails))
@@ -587,20 +623,44 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
 
     # ------------------------------------------------------------------ réplicas e servidores
     def placements(self, a, persist=True):
-        """Onde cada réplica roda: distribui em rodízio entre os servidores escolhidos (vazio = este computador)."""
+        """Onde cada réplica roda: distribui em rodízio entre os servidores escolhidos (vazio = este computador).
+        Em um cluster Kubernetes há UM só item (o Deployment), e o número de réplicas vai dentro dele."""
         ids = [int(x) for x in (a["server_ids"] or "").split(",") if x]
         servers = [self.db.one("SELECT * FROM servers WHERE id=?", (i,)) for i in ids]
         servers = [x for x in servers if x] or [None]
         rows = {r["idx"]: r for r in self.db.q("SELECT * FROM replicas WHERE app_id=?", (a["id"],))}
+        if servers[0] and servers[0].get("kind") == "kubernetes":
+            kube = servers[0]
+            r0 = rows.get(0)
+            port = r0["host_port"] if r0 else a["host_port"]
+            if persist and (not r0 or r0["server_id"] != kube["id"]):
+                self.db.x("INSERT OR REPLACE INTO replicas(app_id,idx,server_id,host_port) VALUES(?,?,?,?)", (a["id"], 0, kube["id"], port))
+            pl = self._placement(a, 0, kube, port)
+            pl.update(k8s=True, replicas=a["replicas"], where=f"cluster {kube['name']}", host=kube["name"])
+            stale = []
+            for idx, r in rows.items():
+                if idx >= 1 or (idx == 0 and r["server_id"] != kube["id"]):
+                    srv = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],)) if r["server_id"] else None
+                    sp = self._placement(a, idx, srv, r["host_port"])
+                    if idx == 0:
+                        sp["keep_row"] = True
+                    stale.append(sp)
+            return [pl], stale
         act = []
+        stale = []
         for idx in range(a["replicas"]):
             srv = servers[idx % len(servers)]
             r = rows.get(idx)
             port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.free_port(self.cfg.port_base))
+            if r and r["server_id"] and r["server_id"] != (srv["id"] if srv else None):
+                old = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],))
+                if old and old.get("kind") == "kubernetes":      # a aplicação saiu do cluster: remove o Deployment antigo
+                    sp = self._placement(a, idx, old, r["host_port"])
+                    sp.update(keep_row=True, k8s=True)
+                    stale.append(sp)
             if persist and (not r or r["server_id"] != (srv["id"] if srv else None) or r["host_port"] != port):
                 self.db.x("INSERT OR REPLACE INTO replicas(app_id,idx,server_id,host_port) VALUES(?,?,?,?)", (a["id"], idx, srv["id"] if srv else None, port))
             act.append(self._placement(a, idx, srv, port))
-        stale = []
         for idx, r in rows.items():
             if idx >= a["replicas"]:
                 srv = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],)) if r["server_id"] else None
@@ -615,7 +675,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
     def remove_replicas(self, app_id, stale):
         for pl in stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
-            self.db.x("DELETE FROM replicas WHERE app_id=? AND idx=?", (app_id, pl["idx"]))
+            if not pl.get("keep_row"):
+                self.db.x("DELETE FROM replicas WHERE app_id=? AND idx=?", (app_id, pl["idx"]))
 
     HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
@@ -639,6 +700,44 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             raise PanelError("já existe um servidor com esse nome", 409)
         sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (name, host, ssh_user, ssh_port, time.time()))
         self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}")
+        self.check_server(actor, sid)
+        return sid
+
+    KUBE_CTX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,127}$")
+    KUBE_REG = re.compile(r"^[a-z0-9][a-z0-9.:/_-]{0,200}$")
+    KUBE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+    def add_cluster(self, actor, d):
+        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de deploy."""
+        self.require(actor, "admin")
+        name = str(d.get("name", "")).strip().lower()
+        if not SLUG.match(name):
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+        ctx = str(d.get("context", "")).strip()
+        if not self.KUBE_CTX.match(ctx):
+            raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)")
+        ns = str(d.get("namespace") or "terabits").strip()
+        if not self.KUBE_NAME.match(ns):
+            raise PanelError("namespace inválido")
+        reg = str(d.get("registry", "")).strip().rstrip("/")
+        if reg and (not self.KUBE_REG.match(reg) or "://" in reg):
+            raise PanelError("registry inválido (ex.: ghcr.io/empresa ou localhost:5001)")
+        mode = str(d.get("load_mode") or ("registry" if reg else "none"))
+        if mode not in ("registry", "kind", "minikube", "none"):
+            raise PanelError("modo de envio de imagem inválido")
+        if mode == "registry" and not reg:
+            raise PanelError("informe o registry para enviar as imagens")
+        ing = str(d.get("ingress_class", "")).strip()
+        if ing and not self.KUBE_NAME.match(ing):
+            raise PanelError("classe de Ingress inválida")
+        iss = str(d.get("issuer", "")).strip()
+        if iss and not self.KUBE_NAME.match(iss):
+            raise PanelError("ClusterIssuer inválido")
+        if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
+            raise PanelError("já existe um servidor com esse nome", 409)
+        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at,kind,kube_context,kube_namespace,kube_registry,kube_load_mode,kube_ingress_class,kube_issuer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (name, ctx, "-", 0, time.time(), "kubernetes", ctx, ns, reg, mode, ing, iss))
+        self.db.audit(actor["username"], "cluster.adicionado", name, f"contexto={ctx} namespace={ns}")
         self.check_server(actor, sid)
         return sid
 
@@ -705,6 +804,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND kind='web' ORDER BY name"):
             ups = []
             act, _ = self.placements(a, persist=False)
+            if act and act[0].get("k8s"):
+                continue                      # em cluster, o domínio é servido pelo Ingress
             for pl in act:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
             ups, weights = self.traffic_entry(a["id"], ups)
@@ -854,7 +955,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             env = {"REDISCLI_AUTH": pw}
             cmd = ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
         did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (name, engine_name, container, volume, dbn, user, pw, port, "starting", time.time()))
+                        (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time()))
         ok, out = self.engine.start_db(container, spec["image"], env, volume, spec["mount"], port, spec["port"], cmd)
         self.db.x("UPDATE databases SET status=? WHERE id=?", ("running" if ok else "error", did))
         self.db.audit(actor["username"], "banco.criado", name, engine_name)
@@ -1028,6 +1129,14 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         return {"ok": True, "deployment": did}
 
     # ------------------------------------------------------------------ rotinas em segundo plano
+    def _probe(self, a, pl):
+        """(status HTTP, ms) do health check: direto na porta do container ou pelo proxy do API server quando é cluster."""
+        if pl.get("k8s"):
+            st, _, ms = self.engine.for_server(pl["server"]).probe(pl["name"], a["container_port"], a["health_path"], 3)
+            return st, ms
+        st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
+        return st, ms
+
     def sample_once(self):
         now = time.time()
         stats_by = {}
@@ -1044,7 +1153,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 if a["kind"] == "worker":
                     st, ms = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0), 0.0
                 else:
-                    st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
+                    st, ms = self._probe(a, pl)
                 if 200 <= st < 400:
                     up += 1
                     lat = max(lat, ms)
@@ -1053,7 +1162,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             total = len(act)
             for pl in act:
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
-                code = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0) if a["kind"] == "worker" else pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])[0]
+                code = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0) if a["kind"] == "worker" else self._probe(a, pl)[0]
                 self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)",
                           (now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
             self.db.x("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", (now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
@@ -1067,6 +1176,12 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         for t in ("samples", "host_samples", "ctr_samples"):
             self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
+        self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
+        try:
+            self.terminal_cleanup()
+        except Exception:  # noqa: BLE001
+            pass
+        self.db.seal_existing()   # rede de segurança: cifra qualquer segredo que tenha entrado em texto puro
         self.evaluate_alerts()
 
     def _health_alert(self, a, up, total):

@@ -126,7 +126,7 @@ class Run:
             self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
             log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
-        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self.app["strategy"] if self.app["kind"] == "web" else "rolling"))
+        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy()))
         if self.extra:
             log(f"{repoconfig.FILENAME}: {len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app
@@ -140,7 +140,14 @@ class Run:
         env.setdefault("PORT", str(self.app["container_port"]))
         return env
 
-    def _start(self, name, image, port, log, eng=None, bind="127.0.0.1", volumes=None, noport=False):
+    def _k8s_pl(self):
+        act, _ = self.p.placements(self.app, persist=False)
+        return act[0] if act and act[0].get("k8s") else None
+
+    def _strategy(self):
+        return "rolling" if (self.app["kind"] != "web" or self._k8s_pl()) else self.app["strategy"]
+
+    def _start(self, name, image, port, log, eng=None, bind="127.0.0.1", volumes=None, noport=False, k8s=None):
         worker = noport or self.app["kind"] == "worker"
         env = self.env()
         if worker:
@@ -148,7 +155,7 @@ class Run:
         ok, out = (eng or self.engine).start(name, image, env, port, 0 if worker else self.app["container_port"],
                                              labels={"terabits.app": self.slug, "terabits.deployment": str(self.id)},
                                              memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
-                                             command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None)
+                                             command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, **({"k8s": k8s} if k8s else {}))
         if not ok:
             log(out)
             raise StageFailed(f"não foi possível iniciar o container {name}")
@@ -174,7 +181,7 @@ class Run:
                 self._finish("checked", "validação concluída (testes e segurança); nada foi publicado")
                 return
             self._candidate(image)
-            if a["kind"] == "web" and a["strategy"] in ("canary", "bluegreen") and not image_override:
+            if a["kind"] == "web" and a["strategy"] in ("canary", "bluegreen") and not image_override and not self._k8s_pl():
                 rollout.run_stage(self, image, http_get, wait_healthy, StageFailed)
             self._deploy_and_smoke(image)
         except StageFailed as e:
@@ -304,7 +311,13 @@ class Run:
         def release(log):
             cmd = self.app["release_command"]
             log(f"$ {cmd}")
-            ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]))
+            kp = self._k8s_pl()
+            if kp:
+                keng = self.engine.for_server(kp["server"])
+                ok, out = self.engine.push_image_to(image, keng)
+                ok, out = keng.run_release(image, cmd, self.env()) if ok else (ok, out)
+            else:
+                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]))
             log(out)
             if not ok:
                 raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")
@@ -398,6 +411,9 @@ class Run:
             for pl in plc:
                 eng = self.engine.for_server(pl["server"])
                 self.touched.append(pl)
+                if pl.get("k8s"):
+                    self._deploy_k8s(pl, eng, image, log, worker)
+                    continue
                 if pl["server"]:
                     ok, msg = self.engine.push_image_to(image, eng)
                     log(f"imagem enviada para {pl['server']['name']}" if ok else f"falha ao enviar a imagem para {pl['server']['name']}: {msg}")
@@ -418,6 +434,9 @@ class Run:
 
         def smoke(log):
             for pl in plc:
+                if pl.get("k8s"):
+                    self._smoke_k8s(pl, self.engine.for_server(pl["server"]), worker, log)
+                    continue
                 if worker:
                     eng = self.engine.for_server(pl["server"])
                     if eng.status(pl["name"]) != "running":
@@ -440,6 +459,44 @@ class Run:
         self._finish("success")
         self.p.prune_images(a["id"])
         self.p.sync_proxy()
+
+    def _deploy_k8s(self, pl, eng, image, log, worker):
+        a = self.app
+        log(f"destino: cluster Kubernetes {pl['server']['name']} (namespace {eng.ns}); {pl['replicas']} réplica(s) dentro de um Deployment, com atualização progressiva nativa")
+        ok, msg = self.engine.push_image_to(image, eng)
+        log(f"imagem disponível para o cluster ({eng.load_mode})" if ok else f"falha ao enviar a imagem ao cluster: {msg}")
+        if not ok:
+            raise StageFailed("não foi possível enviar a imagem para o cluster")
+        if self.db.one("SELECT 1 FROM app_databases WHERE app_id=?", (a["id"],)):
+            log("aviso: os bancos vinculados são containers deste servidor e não são alcançáveis de dentro do cluster; aponte as variáveis de conexão para um banco acessível pelo cluster")
+        k8s = {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"], "deadline": max(120, int(self.p.health_timeout) * 10)}
+        self._start(pl["name"], image, pl["port"], log, eng=eng, volumes=self.p.volume_mounts(a["id"]), k8s=k8s)
+        ok, out = eng.wait_ready(pl["name"], timeout=max(60, int(self.p.health_timeout) * 10))
+        log(out)
+        if not ok:
+            log(eng.logs(pl["name"], 30))
+            raise StageFailed(f"o Deployment {pl['name']} não ficou pronto: o Kubernetes mantém as réplicas da versão anterior atendendo")
+        log(f"✔ {pl['name']} no cluster {pl['server']['name']} ({pl['replicas']} réplica(s))")
+
+    def _smoke_k8s(self, pl, eng, worker, log):
+        a = self.app
+        if worker:
+            if eng.status(pl["name"]) != "running":
+                raise StageFailed(f"smoke test falhou: worker {pl['name']} não está rodando")
+            log(f"✔ {pl['name']} rodando")
+            return
+        st, _, ms = eng.probe(pl["name"], a["container_port"], a["health_path"])
+        if not 200 <= st < 400:
+            raise StageFailed(f"smoke test falhou em {pl['name']} (health check pelo API server)")
+        st, body, ms2 = eng.probe(pl["name"], a["container_port"], "/version")
+        if st == 200:
+            try:
+                v = json.loads(body).get("version")
+            except Exception:  # noqa: BLE001
+                v = None
+            if v is not None and self.sha7 and v != self.sha7:
+                raise StageFailed(f"/version de {pl['name']} devolveu {v}, esperado {self.sha7}")
+        log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
 
     def _cron_deploy(self, image):
         a = self.app

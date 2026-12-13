@@ -136,13 +136,13 @@ async function viewDiagram() {
   search.oninput = () => { const q = search.value.trim().toLowerCase(); Object.entries(nodeEls).forEach(([id, el]) => { const n = byId[id]; el.classList.toggle('dim', !!q && !(n.label + ' ' + n.sub).toLowerCase().includes(q)); }); };
   const bar = h('div', { class: 'dg-bar' }, h('button', { class: 'btn sm', title: 'Aproximar', onclick: () => zoom(1.2) }, '＋'), h('button', { class: 'btn sm', title: 'Afastar', onclick: () => zoom(1 / 1.2) }, '－'), h('button', { class: 'btn sm', onclick: fit }, '⤢ Ajustar à tela'),
     can('dev') && h('button', { class: 'btn sm', title: 'Volta os blocos para a organização automática', onclick: async () => { if (await act(() => api('DELETE', '/api/diagram'), 'Reorganizado')) { sessionStorage.removeItem('tb_dgview'); render(); } } }, '↺ Reorganizar'), search,
-    h('details', { class: 'dg-filt' }, h('summary', { class: 'btn sm' }, '☰ Mostrar'), h('div', { class: 'dg-fm' }, FILTERS.map(([k, l]) => { const i = h('input', { type: 'checkbox', checked: !off.has(k), style: 'width:auto', onchange: (e) => setOff(k, e.target.checked) }); return h('label', { class: 'row', style: 'margin:0;color:inherit' }, i, l); }))));
+    h('details', { class: 'dg-filt' }, h('summary', { class: 'btn sm' }, 'Filtros'), h('div', { class: 'dg-fm' }, FILTERS.map(([k, l]) => { const i = h('input', { type: 'checkbox', checked: !off.has(k), style: 'width:auto', onchange: (e) => setOff(k, e.target.checked) }); return h('label', { class: 'row', style: 'margin:0;color:inherit' }, i, l); }))));
   const legend = h('div', { class: 'dg-legend' }, Object.entries({ deploy: 'pipeline', http: 'domínio', data: 'banco', runs: 'executa em', preview: 'preview de PR', provision: 'provisionado' }).map(([k, t]) => h('span', {}, h('i', { style: `background:${EC[k]}` }), t)));
   const strip = h('div', { class: 'dg-strip' }, (g.integrations || []).map(i => h('a', { href: i.link, class: 'dg-chip ' + (i.ok ? 'ok' : 'off'), title: i.detail }, h('i', {}), i.label, h('small', {}, i.detail))));
-  const showEmpty = () => fill(insp, h('div', { class: 'dg-empty' }, h('div', { class: 'big' }, '👆'), h('h3', {}, 'Clique em um bloco'), h('p', { class: 'muted' }, 'O painel lateral mostra o estado real, as integrações (✔ funcionando · ✘ com problema · ○ não configurado), a configuração rápida e as ações.'),
+  const showEmpty = () => fill(insp, h('div', { class: 'dg-empty' }, h('h3', {}, 'Clique em um bloco'), h('p', { class: 'muted' }, 'O painel lateral mostra o estado real, as integrações (✔ funcionando · ✘ com problema · ○ não configurado), a configuração rápida e as ações.'),
     h('ul', { class: 'muted' }, h('li', {}, 'Arraste um bloco para reorganizar (a posição é salva).'), h('li', {}, 'Em aplicações web, puxe a bolinha da direita até um banco para vincular.'), h('li', {}, 'Clique numa linha para ver o que ela significa.'), h('li', {}, 'Roda do mouse dá zoom; arraste o fundo para mover.'))));
   showEmpty();
-  const node = h('div', {}, head('Diagrama da plataforma', 'Mapa ao vivo do que está rodando e de como as peças se ligam. Clique em qualquer bloco para ver detalhes, integrações e configurar.'), strip,
+  const node = h('div', {}, head('Diagrama da plataforma', 'Componentes em execução e como se ligam. Clique em um bloco para ver detalhes e ações.'), strip,
     h('div', { class: 'dg-layout' }, h('div', { class: 'dg-wrap' }, wrap, bar, legend), insp));
   drawEdges(); apply(); if (!hadView) setTimeout(fit, 0);
   if (selected && byId[selected]) setTimeout(() => showInsp(byId[selected]), 0);
@@ -167,7 +167,7 @@ async function viewInfra(parts) {
     : empty('Nenhum workspace ainda. Escolha uma pasta de código abaixo.');
   const avail = h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', {}, 'Código de infraestrutura encontrado'), h('p', { class: 'muted' }, 'Pastas com arquivos .tf em infra/ do projeto. O laboratório (emulador Floci) não tem custo; para a AWS real preencha as variáveis e use as credenciais do ambiente.'),
     d.available.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Pasta', 'Arquivos', ''].map(x => h('th', {}, x)))), h('tbody', {}, d.available.map(a => h('tr', {}, h('td', { class: 'mono' }, a.label), h('td', { class: 'muted' }, a.files.join(', ')), h('td', {}, a.registered ? badge('success', 'em uso') : can('admin') && [h('button', { class: 'btn sm', onclick: () => create(a.path, false) }, 'Usar'), ' ', h('button', { class: 'btn sm', onclick: () => create(a.path, true) }, 'Copiar e editar')]))))) : empty('Nenhuma pasta com .tf em infra/.'));
-  return { node: h('div', {}, head('Infraestrutura como código', 'OpenTofu/Terraform integrado: configure variáveis, revise o plano e aplique, sem sair do painel'), bin, list, avail), poll: d.workspaces.some(w => w.busy) };
+  return { node: h('div', {}, head('Infraestrutura como código', 'Workspaces OpenTofu/Terraform: variáveis, plano revisado e aplicação'), bin, list, avail), poll: d.workspaces.some(w => w.busy) };
 }
 
 async function viewInfraWs(id) {
@@ -196,7 +196,7 @@ async function viewInfraWs(id) {
   if (pr && lp) { const s = lp.summary; const destroyMode = s.mode === 'destroy';
     add(planCard, h('div', { class: 'row', style: 'gap:18px' }, h('span', {}, h('b', { style: 'color:var(--green)' }, '+' + s.add), ' criar'), h('span', {}, h('b', { style: 'color:var(--amber)' }, '~' + s.change), ' alterar'), h('span', {}, h('b', { style: 'color:var(--red)' }, '−' + s.destroy), ' destruir'), h('span', { class: 'muted' }, `plan #${lp.id} · ${ago(lp.started_at)}`), destroyMode && badge('failed', 'DESTRUIÇÃO')),
       s.changes && s.changes.length ? h('table', { style: 'margin-top:10px' }, h('thead', {}, h('tr', {}, ['Recurso', 'Tipo', 'O que acontece'].map(x => h('th', {}, x)))), h('tbody', {}, s.changes.map(c => h('tr', {}, h('td', { class: 'mono' }, c.address), h('td', { class: 'muted' }, c.type), h('td', {}, badge(ACT[c.action][1], ACT[c.action][0])))))) : h('p', { class: 'muted' }, s.no_changes ? 'A infraestrutura já está como o código descreve. Nada a fazer.' : 'Sem detalhe de recursos (o plano foi gerado, mas a listagem não está disponível).'),
-      (s.destroy > 0 && !destroyMode) && h('p', { class: 'badbox card', style: 'margin-top:10px' }, '⚠ Este plano destrói ou recria recursos. Confira a lista acima: dados desses recursos podem ser perdidos.'),
+      (s.destroy > 0 && !destroyMode) && h('p', { class: 'badbox card', style: 'margin-top:10px' }, 'Atenção: este plano destrói ou recria recursos. Confira a lista acima: dados desses recursos podem ser perdidos.'),
       can('admin') ? h('div', { class: 'row', style: 'margin-top:12px' }, btn(destroyMode ? 'Destruir tudo…' : 'Aplicar este plano', async () => { let confirmTxt;
         if (destroyMode) { confirmTxt = prompt(`Isto DESTRÓI os recursos. Digite o nome do workspace "${w.name}" para confirmar:`); if (confirmTxt !== w.name) return; } else if (!confirm(`Aplicar o plano #${lp.id}? ${s.add} criar · ${s.change} alterar · ${s.destroy} destruir.`)) return;
         const r = await act(() => api('POST', `/api/infra/${id}/action`, { action: 'apply', plan_id: lp.id, confirm: confirmTxt }), 'Aplicando…'); if (r) setTimeout(render, 600); }, destroyMode ? 'dan' : 'pri'), h('span', { class: 'muted' }, 'Só este plano é aplicado; se as variáveis mudarem, gere outro.')) : h('p', { class: 'muted' }, 'Somente um administrador aplica.'));
@@ -219,7 +219,7 @@ async function viewInfraWs(id) {
 EXTRA.views.infra = viewInfra;
 
 // ================================================================== TIPO, ESTRATÉGIA, CRON, PREVIEWS
-EXTRA.tabs = (a) => [...(a.preview_of ? [] : [['deploy', 'Tipo e estratégia']]), ...(a.kind === 'cron' ? [['jobs', 'Execuções']] : []), ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Previews de PR']] : [])];
+EXTRA.tabs = (a) => [...(a.preview_of ? [] : [['deploy', 'Tipo e estratégia']]), ...(a.kind === 'cron' ? [['jobs', 'Execuções']] : []), ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Previews de PR']] : []), ...(can('admin') && a.kind !== 'cron' ? [['terminal', 'Terminal']] : [])];
 
 EXTRA.handlers.deploy = async (a) => {
   const f = {}, dis = !can('dev'), clients = can('dev') ? await api('GET', '/api/clients').catch(() => []) : [], ro = a.rollout || {};
@@ -280,10 +280,10 @@ EXTRA.pipelineExtras = (d, a) => {
     h('tbody', {}, d.rollout.map(r => h('tr', {}, h('td', {}, r.step), h('td', {}, r.weight + '%'), h('td', {}, r.probes), h('td', {}, `${r.errors} (${r.probes ? Math.round(100 * r.errors / r.probes) : 0}%)`), h('td', {}, Math.round(r.avg_ms) + ' ms'), h('td', {}, Math.round(r.p95_ms) + ' ms'), h('td', {}, badge(r.ok ? 'success' : 'failed', r.ok ? 'ok' : 'reprovou'))))))));
   const g = d.diagnosis;
   if (g && d.status === 'failed') { const box = h('div', { class: 'card diag', style: 'margin-bottom:12px' });
-    const paint = (g) => fill(box, h('div', { class: 'row' }, h('b', {}, '🩺 Causa provável'), h('span', { class: 'badge b-' + (g.confidence === 'alta' ? 'success' : g.confidence === 'média' ? 'warning' : 'skipped') }, 'confiança ' + g.confidence), g.stage && h('span', { class: 'muted' }, 'estágio: ' + g.stage)),
+    const paint = (g) => fill(box, h('div', { class: 'row' }, h('b', {}, 'Causa provável'), h('span', { class: 'badge b-' + (g.confidence === 'alta' ? 'success' : g.confidence === 'média' ? 'warning' : 'skipped') }, 'confiança ' + g.confidence), g.stage && h('span', { class: 'muted' }, 'estágio: ' + g.stage)),
       h('p', {}, g.cause), g.fix && g.fix.length ? h('div', {}, h('b', {}, 'Como corrigir'), h('ol', {}, g.fix.map(x => h('li', {}, x)))) : null, g.evidence && g.evidence.length ? h('details', {}, h('summary', { class: 'muted' }, 'Trechos do log que levaram a esta conclusão'), h('pre', { class: 'log' }, g.evidence.join('\n'))) : null,
       g.hint && h('p', { class: 'muted' }, g.hint), g.last_good && can('dev') && h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, '↶ Ver versões para rollback'),
-      g.ai ? h('div', { class: 'card', style: 'margin-top:10px' }, h('b', {}, '🤖 Análise da IA ' + (g.ai.model ? `(${g.ai.model})` : '')), h('p', { style: 'white-space:pre-wrap' }, g.ai.text), h('div', { class: 'muted', style: 'font-size:12px' }, 'Segredos foram removidos do log antes do envio.')) : can('dev') && h('button', { class: 'btn sm', style: 'margin-left:6px', onclick: async (e) => { const b = e.target; b.disabled = true; b.textContent = 'Consultando IA…'; const r = await act(() => api('POST', `/api/deployments/${d.id}/diagnosis`)); if (r && r.diagnosis) paint(r.diagnosis); else { b.disabled = false; b.textContent = '🤖 Pedir ajuda da IA'; } } }, '🤖 Pedir ajuda da IA'));
+      g.ai ? h('div', { class: 'card', style: 'margin-top:10px' }, h('b', {}, 'Análise assistida ' + (g.ai.model ? `(${g.ai.model})` : '')), h('p', { style: 'white-space:pre-wrap' }, g.ai.text), h('div', { class: 'muted', style: 'font-size:12px' }, 'Segredos foram removidos do log antes do envio.')) : can('dev') && h('button', { class: 'btn sm', style: 'margin-left:6px', onclick: async (e) => { const b = e.target; b.disabled = true; b.textContent = 'Consultando IA…'; const r = await act(() => api('POST', `/api/deployments/${d.id}/diagnosis`)); if (r && r.diagnosis) paint(r.diagnosis); else { b.disabled = false; b.textContent = 'Analisar com IA'; } } }, 'Analisar com IA'));
     paint(g); out.push(box); }
   return out.length ? h('div', {}, out) : null;
 };
@@ -306,13 +306,116 @@ EXTRA.notifyCard = (nt, nf) => {
       b.events = [...document.querySelectorAll('[data-ev]')].filter(c => c.checked).map(c => c.dataset.ev); await act(() => api('PUT', '/api/notifications', b), 'Notificações salvas'); }, 'pri'), btn('Enviar teste', () => act(() => api('POST', '/api/notifications/test'), 'Teste enviado'))));
 };
 
+
+// ================================================================== MARCA
+EXTRA.brandCard = () => {
+  const b = S.brand, name = h('input', { value: b.name, maxlength: 40 }), tag = h('input', { value: b.tagline, maxlength: 140, placeholder: 'Texto abaixo do logo na tela de entrada' }), foot = h('input', { value: b.footer || '', maxlength: 140, placeholder: 'Ex.: Suporte: ti@empresa.com.br' });
+  const picker = h('input', { type: 'color', value: b.color }), hex = h('input', { value: b.color, maxlength: 7, style: 'width:110px', class: 'mono' });
+  const mode = sel([['mark', 'Ícone + nome'], ['wordmark', 'Somente o logo (imagem larga)']], b.logo_mode);
+  picker.oninput = () => { hex.value = picker.value.toUpperCase(); paint(); }; hex.oninput = () => { if (/^#[0-9a-fA-F]{6}$/.test(hex.value)) { picker.value = hex.value; paint(); } };
+  const prev = h('div', { class: 'brandprev' });
+  let pending = null;
+  const paint = () => { const logo = pending ? pending.url : b.logo; fill(prev, h('span', { class: 'sw', style: `background:${hex.value}` }), logo ? h('img', { src: logo, alt: '' }) : h('span', { class: 'muted' }, 'Sem logo (usa o ícone padrão)'), mode.value === 'mark' && h('b', {}, name.value || b.name)); };
+  [name, mode].forEach(e => e.addEventListener('input', paint)); paint();
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml' });
+  file.onchange = () => { const f = file.files[0]; if (!f) return; if (f.size > 400000) { toast('Logo muito grande (máximo 400 KB)', true); file.value = ''; return; } const r = new FileReader(); r.onload = () => { pending = { url: r.result, name: f.name }; paint(); }; r.readAsDataURL(f); };
+  const save = async () => {
+    const ok = await act(async () => {
+      if (pending) await api('PUT', '/api/brand/logo', { data: pending.url, filename: pending.name });
+      await api('PUT', '/api/brand', { name: name.value, tagline: tag.value, footer: foot.value, color: hex.value, logo_mode: mode.value });
+      return true;
+    }, 'Marca salva');
+    if (ok) setTimeout(() => location.reload(), 400);
+  };
+  return h('div', { class: 'card' }, h('h2', {}, 'Marca'), h('p', { class: 'muted' }, 'Nome, logo e cor aparecem na navegação, na tela de entrada, na aba do navegador e na página pública de status.'),
+    h('div', { class: 'form' }, field('Nome do produto', name), field('Cor de destaque', h('div', { class: 'row' }, picker, hex)),
+      field('Logo (PNG, JPG, WebP ou SVG, até 400 KB)', file), field('Exibição', mode), h('div', { class: 'full' }, field('Texto da tela de entrada', tag)), h('div', { class: 'full' }, field('Rodapé da tela de entrada', foot))),
+    h('div', { style: 'margin-top:12px' }, prev),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: save }, 'Salvar'),
+      b.logo && h('button', { class: 'btn', onclick: async () => { if (await act(async () => { await api('DELETE', '/api/brand/logo'); return true; }, 'Logo removido')) setTimeout(() => location.reload(), 300); } }, 'Remover logo'),
+      b.custom && h('button', { class: 'btn dan', onclick: async () => { if (confirm('Voltar nome, cor, logo e textos para o padrão?') && await act(async () => { await api('POST', '/api/brand/reset'); return true; }, 'Marca restaurada')) setTimeout(() => location.reload(), 300); } }, 'Restaurar padrão')));
+};
+
+
+// ================================================================== CONTA, SESSÕES E PRONTIDÃO
+const CODES_TXT = (codes) => 'Códigos de recuperação (' + S.brand.name + ')\n' + 'Cada código vale uma vez.\n\n' + codes.join('\n') + '\n';
+function showRecovery(codes, then) {
+  const dl = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([CODES_TXT(codes)], { type: 'text/plain' })); a.download = 'codigos-de-recuperacao.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+  const close = modal('Códigos de recuperação', h('div', {}, h('p', {}, 'Guarde estes códigos em local seguro (gerenciador de senhas). Cada um vale uma vez e substitui o aplicativo caso você perca o celular. ', h('b', {}, 'Eles não serão mostrados de novo.')),
+    h('pre', { class: 'log', style: 'letter-spacing:.05em;font-size:14px' }, codes.join('\n')),
+    h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(codes.join('\n')); toast('Copiado'); } }, 'Copiar'), h('button', { class: 'btn', onclick: dl }, 'Baixar .txt'))), null);
+  const m = document.body.lastElementChild, b = m.querySelector('.row:last-child .btn');
+  m.onclick = null; b.textContent = 'Já guardei'; b.onclick = () => { close(); then && then(); };
+}
+function setup2fa(done) {
+  const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+  modal('Ativar verificação em duas etapas', h('div', {}, h('p', { class: 'muted' }, 'Use um aplicativo autenticador (Google Authenticator, Microsoft Authenticator, Authy, 1Password...). Confirme sua senha para gerar a chave.'), field('Sua senha', pw)), async () => {
+    const r = await act(() => api('POST', '/api/me/2fa/setup', { password: pw.value })); if (!r) return false;
+    const code = h('input', { inputmode: 'numeric', maxlength: 6, placeholder: '000000', autocomplete: 'one-time-code' });
+    const spaced = r.secret.replace(/(.{4})/g, '$1 ').trim();
+    setTimeout(() => modal('Cadastre a chave no aplicativo', h('div', {}, h('ol', { style: 'padding-left:20px' }, h('li', {}, 'No aplicativo, escolha adicionar conta e "inserir chave de configuração".'), h('li', {}, 'Conta: ', h('b', {}, r.account), ' · Emissor: ', h('b', {}, r.issuer), ' · Tipo: baseado em tempo.'), h('li', {}, 'Digite a chave abaixo e depois o código de 6 dígitos que o aplicativo mostrar.')),
+      h('div', { class: 'mono', style: 'font-size:17px;letter-spacing:.08em;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--surface-2);user-select:all' }, spaced),
+      h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn sm', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(r.secret); toast('Chave copiada'); } }, 'Copiar chave'), h('a', { class: 'btn sm', href: r.uri }, 'Abrir no aplicativo do celular')),
+      field('Código de 6 dígitos', code)), async () => { const x = await act(() => api('POST', '/api/me/2fa/enable', { code: code.value })); if (!x) return false; setTimeout(() => showRecovery(x.recovery_codes, done), 50); }, 'Ativar'), 60);
+  }, 'Continuar');
+}
+EXTRA.force2fa = () => {
+  const app = document.getElementById('app'); app.replaceChildren();
+  app.append(h('div', { class: 'login' }, h('div', { class: 'card', style: 'width:min(460px,100%)' }, S.brand && h('h2', {}, 'Ative a verificação em duas etapas'),
+    h('p', { class: 'muted' }, 'A política de segurança desta instalação exige verificação em duas etapas para administradores. Ative agora para continuar.'),
+    h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: () => setup2fa(() => location.reload()) }, 'Ativar agora'), h('button', { class: 'btn', onclick: () => { api('POST', '/api/logout').catch(() => {}); sessionStorage.removeItem('tb_token'); location.reload(); } }, 'Sair')))));
+};
+const when_ = (t) => t ? ago(t) : '—';
+const uaName = (ua) => { ua = ua || ''; const br = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : /curl|python|urllib|Go-http/i.test(ua) ? 'Script / API' : 'Navegador';
+  const os = /Windows/.test(ua) ? 'Windows' : /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS X/.test(ua) ? 'macOS' : /Linux/.test(ua) ? 'Linux' : ''; return br + (os ? ' em ' + os : ''); };
+EXTRA.accountCard = () => {
+  const box = h('div', { class: 'card' }, h('h2', {}, 'Acesso e sessões'), h('p', { class: 'muted' }, 'Carregando…'));
+  const paint = async () => {
+    const [st, ss] = await Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/me/sessions')]);
+    const pwc = (title, extra) => { const pw = h('input', { type: 'password' }), code = h('input', { inputmode: 'numeric', placeholder: 'código do aplicativo', maxlength: 16 }); modal(title, h('div', {}, field('Sua senha', pw), field('Código atual do aplicativo (ou de recuperação)', code)), async () => { const x = await act(() => extra(pw.value, code.value)); if (!x) return false; if (x.recovery_codes) setTimeout(() => showRecovery(x.recovery_codes), 50); paint(); }, 'Confirmar'); };
+    fill(box, h('h2', {}, 'Acesso e sessões'),
+      h('h3', {}, 'Verificação em duas etapas'),
+      st.enabled ? h('div', {}, h('p', {}, badge('success', 'ativa'), ' Códigos de recuperação restantes: ', h('b', {}, st.recovery_left), st.recovery_left <= 2 ? ' (gere novos)' : ''),
+        h('div', { class: 'row' }, h('button', { class: 'btn', onclick: () => pwc('Gerar novos códigos de recuperação', async (p, c) => await api('POST', '/api/me/2fa/recovery', { password: p, code: c })) }, 'Gerar novos códigos'),
+          !st.required && h('button', { class: 'btn dan', onclick: () => pwc('Desativar verificação em duas etapas', async (p, c) => { await api('POST', '/api/me/2fa/disable', { password: p, code: c }); return { ok: true }; }) }, 'Desativar')))
+        : h('div', {}, h('p', { class: 'muted' }, 'Pede um código do aplicativo autenticador além da senha. Recomendado para todos, obrigatório para administradores em produção.'), h('button', { class: 'btn pri', onclick: () => setup2fa(paint) }, 'Ativar')),
+      h('h3', { style: 'margin-top:20px' }, 'Sessões abertas'),
+      h('table', { class: 'rt' }, h('thead', {}, h('tr', {}, ['Dispositivo', 'IP', 'Última atividade', ''].map(x => h('th', {}, x)))),
+        h('tbody', {}, ss.map(s => h('tr', {}, h('td', { 'data-label': 'Dispositivo' }, (s.kind === 'api' ? 'Token de API' + (s.label ? ': ' + s.label : '') : uaName(s.ua)), s.current && [' ', badge('success', 'esta sessão')]), h('td', { 'data-label': 'IP', class: 'mono' }, s.ip || '—'), h('td', { 'data-label': 'Atividade' }, when_(s.last_seen || s.created_at)),
+          h('td', {}, !s.current && h('button', { class: 'btn sm', onclick: async () => { if (await act(async () => { await api('DELETE', '/api/me/sessions/' + s.id); return true; }, 'Sessão encerrada')) paint(); } }, 'Encerrar')))))),
+      ss.length > 1 && h('button', { class: 'btn', style: 'margin-top:10px', onclick: async () => { if (await act(async () => { await api('POST', '/api/me/sessions/revoke-others'); return true; }, 'Outras sessões encerradas')) paint(); } }, 'Encerrar todas as outras'));
+  };
+  paint().catch(e => fill(box, h('h2', {}, 'Acesso e sessões'), h('p', { class: 'muted' }, e.message)));
+  return box;
+};
+EXTRA.policyCard = () => {
+  const box = h('div', { class: 'card' }, h('h2', {}, 'Política de segurança'), h('p', { class: 'muted' }, 'Carregando…'));
+  api('GET', '/api/security/policy').then(p => {
+    const req = h('input', { type: 'checkbox', checked: p.require_2fa }), dir = h('input', { value: p.backup_copy_to || '', placeholder: '/mnt/backup-externo/terabits' });
+    fill(box, h('h2', {}, 'Política de segurança'),
+      h('label', { class: 'switch' }, req, h('span', { class: 'sw' }), h('span', {}, h('b', {}, 'Exigir verificação em duas etapas dos administradores'), h('span', { class: 'hint', style: 'display:block' }, 'Quem ainda não ativou só vê a tela de configuração do 2FA ao entrar.'))),
+      field('Cópia externa do backup do painel (pasta de disco externo ou rede já montada)', dir),
+      h('p', { class: 'hint' }, `Sessões expiram após ${p.idle_minutes} min sem atividade e em ${p.session_hours} h no máximo. Proxy confiável: ${p.trusted_proxies || 'nenhum'} · TLS direto: ${p.tls ? 'sim' : 'não'}.`),
+      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: () => act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked, backup_copy_to: dir.value }), 'Política salva') }, 'Salvar'));
+  }).catch(e => fill(box, h('h2', {}, 'Política de segurança'), h('p', { class: 'muted' }, e.message)));
+  return box;
+};
+EXTRA.readinessCard = async () => {
+  const r = await api('GET', '/api/readiness');
+  const areas = [...new Set(r.checks.map(c => c.area))];
+  const tone = r.critical_open ? 'var(--red)' : (r.score < 100 ? 'var(--amber)' : 'var(--green)');
+  return h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Prontidão para produção'), h('span', { class: 'right muted' }, `${r.checks.filter(c => c.ok).length} de ${r.total} itens em dia` + (r.critical_open ? ` · ${r.critical_open} crítico(s) em aberto` : ''))),
+    h('div', { style: 'height:6px;border-radius:3px;background:var(--neutral-bg);margin:10px 0 14px;overflow:hidden' }, h('div', { style: `height:100%;width:${r.score}%;background:${tone}` })),
+    h('div', { class: 'grid g2' }, areas.map(a => h('div', {}, h('h3', {}, a), r.checks.filter(c => c.area === a).map(c => h('div', { class: 'check' }, h('span', { class: 'badge b-' + (c.ok ? 'success' : (c.level === 'crit' ? 'failed' : 'warning')) }, c.ok ? '✓' : '!'), h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint))))))));
+};
+
 EXTRA.aiCard = () => {
   const box = h('div', { class: 'card' }, h('p', { class: 'muted' }, 'Carregando…')); const f = {};
   api('GET', '/api/ai').then(s => { const prov = f.provider = sel(s.providers.map(p => [p.id, p.label]), s.provider), [auto, autoI] = chk('Analisar sozinha toda falha de pipeline (usa a IA a cada falha)', s.auto);
     fill(box, h('h2', {}, 'Assistente de IA (opcional)'), h('p', { class: 'muted' }, 'O diagnóstico por regras já funciona sem IA. Com um provedor configurado, o botão “Pedir ajuda da IA” explica a falha com mais contexto. O log é enviado com senhas, tokens e chaves removidos. Fica desligada até você configurar.'),
       h('div', { class: 'form' }, field('Provedor', prov), field('Modelo', f.model = h('input', { value: s.model, placeholder: 'claude-sonnet-5-5 · gpt-4o · llama3.1' })), field('URL (para Ollama/vLLM, ex.: http://localhost:11434/v1)', f.url = h('input', { value: s.url })), field('Chave de API', f.key = h('input', { type: 'password', placeholder: s.has_key ? `•••••• (${s.key_hint})` : 'não definida' }))), auto,
       h('div', { class: 'row', style: 'margin-top:12px' }, btn('Salvar', async () => { if (await act(() => api('PUT', '/api/ai', { provider: prov.value, model: f.model.value, url: f.url.value, key: f.key.value, auto: autoI.checked }), 'IA configurada')) render(); }, 'pri'), s.has_key && btn('Remover chave', async () => { if (await act(() => api('PUT', '/api/ai', { provider: 'none', clear_key: true }), 'Chave removida')) render(); }, 'dan')),
-      h('p', { class: 'muted', style: 'margin-top:10px' }, 'A chave fica guardada no banco do painel (arquivo com permissão restrita), sem criptografia em repouso por enquanto — use uma chave com limite de gasto.')); }).catch(() => fill(box, h('p', {}, 'Sem permissão.')));
+      h('p', { class: 'muted', style: 'margin-top:10px' }, 'A chave é guardada cifrada no banco do painel (AES-256-GCM). Prefira uma chave com limite de gasto.')); }).catch(() => fill(box, h('p', {}, 'Sem permissão.')));
   return box;
 };
 
@@ -353,7 +456,7 @@ async function viewClients() {
       c.status_public && h('div', { class: 'row', style: 'margin:10px 0;flex-wrap:wrap' }, h('a', { class: 'btn sm', href: c.status_path, target: '_blank', rel: 'noopener' }, 'Abrir página de status'), h('input', { readonly: true, value: c.status_url || full, style: 'flex:1;min-width:220px', onfocus: (e) => e.target.select() }), h('button', { class: 'btn sm', onclick: () => { navigator.clipboard && navigator.clipboard.writeText(c.status_url || full); toast('Link copiado'); } }, 'Copiar'),
         can('admin') && h('button', { class: 'btn sm', onclick: async () => { if (confirm('Gerar um link novo? O link atual deixa de funcionar.') && await act(() => api('POST', `/api/clients/${c.id}/rotate`), 'Link renovado')) render(); } }, 'Renovar link')),
       h('div', { class: 'row' }, h('b', {}, 'Relatório de uso'), (per.style.width = 'auto', per), btn('Gerar', load, 'sm pri')), out); };
-  const node = h('div', {}, head('Clientes', 'Agrupe aplicações por cliente: página de status pública (sem login) e relatório de uso de recursos para cobrança', can('admin') && h('button', { class: 'btn pri', onclick: () => edit(null) }, '+ Novo cliente')),
+  const node = h('div', {}, head('Clientes', 'Status público e relatório de uso por cliente', can('admin') && h('button', { class: 'btn pri', onclick: () => edit(null) }, '+ Novo cliente')),
     cs.length ? h('div', { class: 'grid' }, cs.map(card)) : empty('Nenhum cliente ainda. Crie um e associe as aplicações dele.'), h('p', { class: 'muted' }, 'A página pública mostra só o nome das aplicações, se estão no ar, a disponibilidade de 30 dias e incidentes — nunca endereços, versões, logs ou variáveis. Quem tem o link pode ver; renove o link se ele vazar.'));
   return { node };
 }
@@ -363,8 +466,8 @@ EXTRA.views.clients = viewClients;
 async function viewAction(parts) {
   const token = decodeURIComponent(parts.slice(1).join('/')); let info;
   try { info = await api('GET', '/api/actions/preview?token=' + encodeURIComponent(token)); } catch (e) { return { node: h('div', { class: 'card', style: 'max-width:560px;margin:40px auto' }, h('h2', {}, 'Link inválido ou expirado'), h('p', {}, e.message), h('a', { class: 'btn', href: '#/' }, 'Ir para o painel')) }; }
-  const icon_ = { approve: '✅', reject: '⛔', rollback: '↩️' }[info.action] || '•', result = h('div', {});
-  const node = h('div', { class: 'card', style: 'max-width:620px;margin:40px auto' }, h('h2', {}, `${icon_} ${info.label}`), kv({ Aplicação: info.app, Pipeline: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ' — ' + info.message : '') }),
+  const icon_ = '', result = h('div', {});
+  const node = h('div', { class: 'card', style: 'max-width:620px;margin:40px auto' }, h('h2', {}, `${info.label}`), kv({ Aplicação: info.app, Pipeline: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ' — ' + info.message : '') }),
     info.checks && h('div', { style: 'margin-top:12px' }, h('h3', {}, 'Verificações do rollback'), h('ul', {}, info.checks.map(c => h('li', {}, (c.level === 'ok' ? '✔ ' : c.level === 'warn' ? '⚠ ' : '✘ ') + c.title + (c.detail ? ' — ' + c.detail : ''))))),
     info.can ? h('div', { class: 'row', style: 'margin-top:16px' }, btn('Confirmar: ' + info.label, async () => { const r = await act(() => api('POST', '/api/actions/execute', { token }), 'Feito'); if (r) { fill(result, h('p', { class: 'card okbox' }, r.message || 'Ação executada.'), h('a', { class: 'btn', href: `#/apps/${info.app_id}/pipelines${r.deployment ? '/' + r.deployment : ''}` }, 'Abrir pipeline')); } }, info.action === 'reject' ? 'dan' : 'pri'), h('a', { class: 'btn', href: '#/' }, 'Cancelar'))
       : h('div', { class: 'card warnbox', style: 'margin-top:16px' }, h('b', {}, 'Não é possível executar: '), info.reason, h('div', { style: 'margin-top:10px' }, h('a', { class: 'btn', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline'))), result,

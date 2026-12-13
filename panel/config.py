@@ -16,6 +16,13 @@ class Config:
         self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")
         self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
         self.background = over.get("background", True)
+        self.trusted_proxies = over.get("trusted_proxies", os.environ.get("PANEL_TRUSTED_PROXIES", ""))
+        self.tls_cert = over.get("tls_cert") or os.environ.get("PANEL_TLS_CERT", "")
+        self.tls_key = over.get("tls_key") or os.environ.get("PANEL_TLS_KEY", "")
+        self.idle_minutes = int(over.get("idle_minutes") or os.environ.get("PANEL_SESSION_IDLE_MINUTES", "240"))
+        self.log_dir = over.get("log_dir") or os.environ.get("PANEL_LOG_DIR", "")
+        self.rate_public = int(over.get("rate_public") or os.environ.get("PANEL_RATE_PUBLIC", "120"))
+        self.rate_auth = int(over.get("rate_auth") or os.environ.get("PANEL_RATE_AUTH", "1500"))
         self.admin_user = os.environ.get("PANEL_ADMIN_USER", "admin")
         self.admin_password = os.environ.get("PANEL_ADMIN_PASSWORD", "")
 
@@ -28,11 +35,15 @@ class Config:
         return self.data_dir / "repos"
 
     @property
+    def logs_dir(self):
+        return Path(self.log_dir) if self.log_dir else self.data_dir / "logs"
+
+    @property
     def backups_dir(self):
         return self.data_dir / "backups"
 
     def ensure_dirs(self):
-        for d in (self.data_dir, self.repos_dir, self.backups_dir):
+        for d in (self.data_dir, self.repos_dir, self.backups_dir, self.logs_dir):
             d.mkdir(parents=True, exist_ok=True)
         try:
             os.chmod(self.data_dir, 0o700)

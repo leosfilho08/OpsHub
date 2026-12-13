@@ -49,6 +49,96 @@ def verify_github_signature(secret: str, body: bytes, header: str) -> bool:
     return hmac.compare_digest(calc, header)
 
 
+# ----------------------------------------------------------- 2FA (TOTP, RFC 6238)
+import base64 as _b64
+import ipaddress
+import struct
+
+
+def totp_new_secret() -> str:
+    return _b64.b32encode(os.urandom(20)).decode().rstrip("=")
+
+
+def _hotp(secret: str, counter: int, digits=6) -> str:
+    key = _b64.b32decode(secret + "=" * (-len(secret) % 8), casefold=True)
+    h = hmac.new(key, struct.pack(">Q", counter), hashlib.sha1).digest()
+    o = h[-1] & 15
+    return str((struct.unpack(">I", h[o:o + 4])[0] & 0x7FFFFFFF) % 10 ** digits).zfill(digits)
+
+
+def totp_now(secret: str, t=None, step=30) -> str:
+    return _hotp(secret, int((t if t is not None else time.time()) // step))
+
+
+def totp_verify(secret: str, code: str, t=None, window=1, last=0, step=30):
+    """Devolve o contador aceito (para impedir reutilização do mesmo código) ou None."""
+    code = re.sub(r"\s", "", str(code or ""))
+    if not re.fullmatch(r"\d{6}", code):
+        return None
+    now = int((t if t is not None else time.time()) // step)
+    for c in range(now - window, now + window + 1):
+        if c > last and hmac.compare_digest(_hotp(secret, c), code):
+            return c
+    return None
+
+
+def new_recovery_codes(n=10):
+    return [secrets.token_hex(3) + "-" + secrets.token_hex(3) for _ in range(n)]
+
+
+def recovery_hash(code: str) -> str:
+    return hashlib.sha256(re.sub(r"[^0-9a-f]", "", code.lower()).encode()).hexdigest()
+
+
+def parse_nets(text: str):
+    nets = []
+    for part in re.split(r"[,\s]+", text or ""):
+        if part:
+            try:
+                nets.append(ipaddress.ip_network(part, strict=False))
+            except ValueError:
+                pass
+    return nets
+
+
+def real_ip(peer: str, xff: str, nets) -> str:
+    """IP do cliente: só confia em X-Forwarded-For quando a conexão vem de um proxy confiável."""
+    try:
+        p = ipaddress.ip_address(peer)
+    except ValueError:
+        return peer
+    if not any(p in n for n in nets):
+        return peer
+    for hop in reversed([x.strip() for x in (xff or "").split(",") if x.strip()]):
+        try:
+            h = ipaddress.ip_address(hop)
+        except ValueError:
+            break
+        if not any(h in n for n in nets):
+            return str(h)
+    return peer
+
+
+class RateLimiter:
+    """Janela deslizante em memória: no máximo `limit` eventos por `window` segundos para cada chave."""
+
+    def __init__(self, limit, window=60):
+        self.limit, self.window, self.hits, self._n = limit, window, {}, 0
+
+    def hit(self, key) -> bool:
+        now = time.time()
+        q = [t for t in self.hits.get(key, ()) if now - t < self.window]
+        ok = len(q) < self.limit
+        if ok:
+            q.append(now)
+        self.hits[key] = q
+        self._n += 1
+        if self._n % 2000 == 0:   # limpeza ocasional
+            for k in [k for k, v in self.hits.items() if not v or now - v[-1] > self.window]:
+                self.hits.pop(k, None)
+        return ok
+
+
 class LoginLimiter:
     """Bloqueia por 15 min depois de 5 falhas (usuário+IP). Em memória."""
 

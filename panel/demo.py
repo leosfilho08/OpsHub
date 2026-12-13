@@ -74,6 +74,10 @@ def seed_phase2(p: Panel, admin, repo: Path):
 
     s1 = p.add_server(admin, "srv-recife", "127.0.0.1", "deploy", 22)
     s2 = p.add_server(admin, "srv-natal", "127.0.0.1", "deploy", 22)
+    try:   # cluster Kubernetes simulado (kubectl de mentira), só para a equipe ver o fluxo na interface
+        p.add_cluster(admin, {"name": "k8s-lab", "context": "kind-terabits", "namespace": "terabits", "load_mode": "none", "ingress_class": "nginx"})
+    except Exception:  # noqa: BLE001
+        pass
     commit("Site novo com página de matrículas", "Carla Dias")
     aid = p.create_app(admin, {"name": "site-institucional", "repo_url": str(repo), "container_port": 80, "replicas": 3, "server_ids": [s1, s2], "domain": "site.cab.localhost"})
     p.proxy_configure(admin, True, 8080, 8443, "ti@exemplo.com.br")
@@ -163,6 +167,9 @@ def main():
     seed_phase4(p, p.db.one("SELECT * FROM users WHERE role='admin'") and {"username": "admin", "role": "admin"})
     p.db.set_setting("grafana_url", "")
     seed_phase5(p, {"username": "admin", "role": "admin"}, tmp)
+    from .simulated_aws import SimulatedAws
+    p.sim_aws = SimulatedAws().start()          # emulador AWS embutido para a tela de migração
+    p.db.set_setting("migration_endpoint", p.sim_aws.endpoint)
     srv = serve(p)
     p.start_background()
     print(f"\nModo DEMONSTRAÇÃO (Docker simulado)  →  http://{cfg.bind}:{cfg.port}\nUsuário: admin   Senha: {PASSWORD}\nCtrl+C para sair.")

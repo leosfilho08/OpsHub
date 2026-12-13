@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: install up down status logs panel panel-demo panel-check test-panel lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test metrics-token monitoring-up monitoring-down fmt
+.PHONY: install up down status logs panel panel-demo panel-check test-panel lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -42,6 +42,15 @@ aws-up:         ## sobe o emulador AWS (Floci) em :4566
 
 aws-down:
 	$(COMPOSE) -f infra/floci/docker-compose.yml down
+
+k8s-lab-up:     ## cluster Kubernetes local (kind + Ingress NGINX) para testar o deploy em cluster
+	bash scripts/k8s-lab.sh up
+
+k8s-lab-down:
+	bash scripts/k8s-lab.sh down
+
+tb:             ## mostra a ajuda da CLI (use: ./scripts/tb ...)
+	python3 scripts/tb --help
 
 scale-test:     ## escala 1→3→1 workers na AWS emulada e confere o resultado
 	bash infra/scripts/scale-test.sh

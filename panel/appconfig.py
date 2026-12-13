@@ -80,7 +80,7 @@ class AppConfigMixin:
             if v == "••••••••":
                 continue
             self.db.x("INSERT INTO env_group_vars(group_id,key,value,secret) VALUES(?,?,?,?) ON CONFLICT(group_id,key) DO UPDATE SET value=excluded.value, secret=excluded.secret",
-                      (gid, k, v, 1 if it.get("secret", True) else 0))
+                      (gid, k, self.db.seal(v), 1 if it.get("secret", True) else 0))
         for k in delete:
             self.db.x("DELETE FROM env_group_vars WHERE group_id=? AND key=?", (gid, k))
         self.db.audit(actor["username"], "grupo_env.alterado", g["name"], ",".join([i["key"] for i in items] + [f"-{k}" for k in delete]))

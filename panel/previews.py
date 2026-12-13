@@ -91,7 +91,7 @@ class PreviewsMixin:
             if DB_URL.match(e["value"]):
                 skipped.append(e["key"])
                 continue
-            self.db.x("INSERT OR REPLACE INTO envs(app_id,key,value,secret) VALUES(?,?,?,?)", (child, e["key"], e["value"], e["secret"]))
+            self.db.x("INSERT OR REPLACE INTO envs(app_id,key,value,secret) VALUES(?,?,?,?)", (child, e["key"], self.db.seal(e["value"]), e["secret"]))
         return skipped
 
     def previews_sync(self, app_id):

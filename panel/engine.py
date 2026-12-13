@@ -40,6 +40,12 @@ class DockerEngine:
         """Motor apontado para outro servidor (Docker via SSH). server=None devolve o local."""
         if not server:
             return self
+        if server.get("kind") == "kubernetes":
+            from .kube import KubeEngine
+            key = "k8s:" + server["name"]
+            if key not in self._views:
+                self._views[key] = KubeEngine(server)
+            return self._views[key]
         host = f"ssh://{server['ssh_user']}@{server['host']}:{server['ssh_port']}"
         if host not in self._views:
             self._views[host] = DockerEngine(self.network, host=host, name=server["name"])
@@ -55,6 +61,8 @@ class DockerEngine:
 
     def push_image_to(self, image, dest):
         """Copia a imagem para outro servidor sem precisar de registry: docker save | docker load."""
+        if getattr(dest, "kind", "docker") == "kubernetes":
+            return dest.receive_image(image, self)
         if dest is self or dest.host == self.host:
             return True, "mesmo servidor"
         try:
@@ -143,7 +151,7 @@ class DockerEngine:
         self._run(["rmi", image], timeout=60)
 
     # ------------------------------------------------------------- containers
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None):
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None):
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
                 "--memory", memory, "--cpus", cpus]
@@ -246,6 +254,11 @@ class DockerEngine:
     def exec(self, name, args, timeout=600, input_=None):
         rc, out = self._run(["exec", *(["-i"] if input_ is not None else []), name, *args], timeout=timeout, input_=input_)
         return rc == 0, out
+
+    def terminal_command(self, name):
+        """Comando (argv, env) que abre um shell interativo dentro do container; roda sob um pty do painel."""
+        script = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
+        return ["docker", "exec", "-it", "-e", "TERM=xterm-256color", name, "sh", "-c", script], self._env()
 
     def stop(self, name):
         self._run(["rm", "-f", name], timeout=60)

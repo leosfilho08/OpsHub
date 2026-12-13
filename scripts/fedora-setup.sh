@@ -9,7 +9,7 @@ if [ "$(id -u)" -eq 0 ]; then echo "Rode como usuário normal (sem sudo na frent
 say() { printf '\n== %s\n' "$*"; }
 
 say "Pacotes básicos (git, make, python, node)"
-sudo dnf install -y git make curl jq python3 python3-pip nodejs npm
+sudo dnf install -y git make curl jq python3 python3-pip python3-cryptography nodejs npm
 
 say "Docker"
 if command -v docker >/dev/null 2>&1; then

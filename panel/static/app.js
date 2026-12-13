@@ -28,7 +28,7 @@ async function api(method, path, body) {
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
   if (r.status === 401 && path !== '/api/login') { logout(true); throw new Error('sessão expirada'); }
-  if (!r.ok) throw new Error((data && data.error) || ('erro ' + r.status));
+  if (!r.ok) { const e = new Error((data && data.error) || ('erro ' + r.status)); e.data = data; throw e; }
   return data;
 }
 const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); } };
@@ -87,12 +87,15 @@ function logout(silent) { if (!silent && S.token) api('POST', '/api/logout').cat
 function renderLogin() {
   const app = document.getElementById('app'); app.replaceChildren();
   const u = h('input', { placeholder: 'usuário', autocomplete: 'username' }), p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
-  const go = async () => { try { const r = await api('POST', '/api/login', { username: u.value, password: p.value }); S.token = r.token; S.user = r.user; sessionStorage.setItem('tb_token', r.token); boot(); } catch (e) { toast(e.message, true); } };
-  p.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  const code = h('input', { placeholder: '000000 ou código de recuperação', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 16 }), codeBox = h('div', { style: 'display:none' }, field('Código de verificação', code));
+  const go = async () => { try { const r = await api('POST', '/api/login', { username: u.value, password: p.value, code: code.value }); S.token = r.token; S.user = r.user; sessionStorage.setItem('tb_token', r.token); boot(); }
+    catch (e) { if (e.data && e.data.need_2fa) { codeBox.style.display = ''; code.focus(); if (code.value) toast(e.message, true); } else toast(e.message, true); } };
+  p.onkeydown = code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   app.append(h('div', { class: 'login' }, h('div', { class: 'card' },
-    h('div', { class: 'brand' }, h('i'), 'Terabits Panel'),
-    h('p', { class: 'muted' }, 'Deploy, pipeline, monitoramento e segurança em um só lugar.'), field('Usuário', u), field('Senha', p),
-    h('button', { class: 'btn pri', style: 'width:100%;margin-top:16px', onclick: go }, 'Entrar'))));
+    brandEl(),
+    S.brand.tagline && h('p', { class: 'muted', style: 'margin:0 0 6px' }, S.brand.tagline), field('Usuário', u), field('Senha', p), codeBox,
+    h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Entrar'),
+    S.brand.footer && h('div', { class: 'foot' }, S.brand.footer))));
   u.focus();
 }
 const IC = { '#/infra': 'M12 2l9 5v10l-9 5-9-5V7z M12 12l9-5 M12 12v10 M12 12L3 7', '#/clients': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8', '#/': 'M3 3h7v9H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 16h7v5H3z', '#/apps': 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8', '#/diagram': 'M6 3h5v5H6z M13 16h5v5h-5z M3 16h5v5H3z M8.5 8v4h7v4 M8.5 12v4',  '#/docker': 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5',
@@ -102,7 +105,7 @@ const IC = { '#/infra': 'M12 2l9 5v10l-9 5-9-5V7z M12 12l9-5 M12 12v10 M12 12L3 
   '#/ansible': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   '#/users': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8', '#/settings': 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6', more: 'M4 6h16 M4 12h16 M4 18h16' };
 const icon = (k) => { const s = svg('svg', { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.append(svg('path', { d: IC[k] || IC.more })); return s; };
-const NAV = [['#/', 'Visão geral', '◧'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'],
+const NAV = [['#/', 'Visão geral', '◧'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'], ['#/migration', 'Migração AWS', '☁', 'admin'],
   ['#/audit', 'Auditoria', '☰', 'admin'], ['#/users', 'Usuários', '☺', 'admin'], ['#/settings', 'Configurações', '⚙']];
 const PRIMARY = ['#/', '#/apps', '#/docker', '#/monitoring'];
 function applyTheme(t) { try { localStorage.setItem('tb_theme', t); } catch { /* ignore */ } if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
@@ -121,14 +124,24 @@ function shell() {
   const app = document.getElementById('app'); app.replaceChildren();
   const items = NAV.filter(n => !n[3] || can(n[3]));
   app.append(h('div', { class: 'shell' },
-    h('aside', { class: 'side' }, h('div', { class: 'brand' }, h('i'), 'Terabits Panel'),
+    h('aside', { class: 'side' }, brandEl(),
       h('nav', { class: 'nav', id: 'nav' }, items.map(n => h('a', { href: n[0], 'data-h': n[0], class: PRIMARY.includes(n[0]) ? '' : 'hide-m' }, h('span', {}, icon(n[0])), n[1])), h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, h('span', {}, icon('more')), 'Mais')),
       h('div', { class: 'sp' }), h('div', { class: 'who' }, h('div', { class: 'row', style: 'gap:8px' }, S.user.username, badge(S.user.role, S.user.role), h('a', { href: '#', class: 'right', onclick: (e) => { e.preventDefault(); logout(); } }, 'Sair')))),
     h('main', { class: 'main', id: 'main' })));
 }
+S.brand = { name: 'Terabits Panel', tagline: '', logo: '', logo_mode: 'mark', color: '#0F766E', footer: '' };
+function brandEl() {
+  const b = S.brand, el = h('div', { class: 'brand' });
+  if (b.logo && b.logo_mode === 'wordmark') el.append(h('img', { class: 'logo', src: b.logo, alt: b.name }));
+  else { el.append(b.logo ? h('img', { class: 'mark', src: b.logo, alt: '' }) : h('i'), h('span', { class: 'bn' }, b.name)); }
+  return el;
+}
+async function loadBrand() { try { S.brand = await api('GET', '/api/brand'); } catch { /* usa o padrão */ } }
 async function boot() {
+  await loadBrand();
   if (!S.token) return renderLogin();
   try { S.user = await api('GET', '/api/me'); S.settings = await api('GET', '/api/settings'); } catch { return renderLogin(); }
+  if (S.user.must_2fa) return EXTRA.force2fa();
   shell(); render();
 }
 
@@ -171,7 +184,7 @@ async function viewOverview() {
       h('div', { class: 'row', style: 'margin-top:10px' }, a.current && h('a', { class: 'btn sm', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir'),
         can('dev') && h('button', { class: 'btn sm pri', disabled: run, onclick: () => act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`)) }, 'Deploy agora')));
   }));
-  const node = h('div', {}, head('Visão geral', 'Tudo o que roda na plataforma, em um só lugar', can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação')),
+  const node = h('div', {}, head('Visão geral', 'Estado geral da plataforma', can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação')),
     h('div', { class: 'grid g4' }, stat(ov.apps.length, 'aplicações'), stat(ov.running_pipelines, 'pipelines rodando'), stat(d.deploys_30d, 'deploys em 30 dias'),
       stat(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso'), stat(d.rollbacks_30d, 'rollbacks em 30 dias'), stat(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'), stat(ov.databases, 'bancos de dados')),
     h('h2', { style: 'margin:22px 0 12px' }, 'Aplicações'), cards.length ? h('div', { class: 'grid g3' }, cards) : h('div', { class: 'card' }, empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.')));
@@ -201,7 +214,7 @@ async function viewNewApp() {
   const dock = h('pre', { class: 'log', style: 'display:none;margin-top:10px' }), tomlBox = h('pre', { class: 'log', style: 'display:none;margin-top:10px' });
   const useTpl = (t) => { tplSel = t; f.container_port.value = t.container_port; f.health_path.value = t.health_path; f.test_image.value = t.test_image; f.test_command.value = t.test_command;
     dock.style.display = tomlBox.style.display = 'block'; dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile; tomlBox.textContent = '# terabits.toml sugerido (na raiz do repositório)\n' + t.terabits_toml; };
-  const node = h('div', {}, head('Nova aplicação', 'O painel clona o repositório, roda testes, constrói a imagem, verifica segurança e publica'), await EXTRA.starters(),
+  const node = h('div', {}, head('Nova aplicação', 'Cadastre o repositório; o pipeline faz o resto'), await EXTRA.starters(),
     h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', {}, 'Comece por um modelo'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, tpls.map(t => h('button', { class: 'btn', onclick: () => useTpl(t) }, t.name))),
       h('p', { class: 'muted' }, 'O modelo preenche porta, health check e testes, e mostra um Dockerfile e um terabits.toml de exemplo com boas práticas (usuário não-root, HEALTHCHECK, versão da imagem fixa).'), dock, tomlBox),
     h('div', { class: 'card' }, h('div', { class: 'row', style: 'margin-bottom:6px' }, h('button', { class: 'btn sm', onclick: preset }, 'Preencher com o exemplo hello-api'), h('span', { class: 'muted' }, 'depois informe o endereço do repositório do projeto')),
@@ -229,7 +242,7 @@ async function viewApp(parts) {
   const up = a.current && a.sample && a.sample.healthy;
   const header = head(a.name, [a.repo_url, ' · branch ', a.branch, a.preview_of && [' · ', h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number)]], a.current && h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
     can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline || !a.current, onclick: () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado') }, 'Reiniciar'),
-    can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline, onclick: () => go(`#/apps/${id}/versions`) }, '↶ Versões / rollback'),
+    can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline, onclick: () => go(`#/apps/${id}/versions`) }, 'Versões e rollback'),
     can('dev') && h('button', { class: 'btn pri', disabled: a.running_pipeline, onclick: () => act(() => api('POST', `/api/apps/${id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${id}/pipelines/${r.deployment}`)) }, 'Deploy agora'));
   const status = h('div', { class: 'row', style: 'margin:-8px 0 8px' }, h('span', { class: 'dot ' + (a.running_pipeline ? 'run' : up ? 'ok' : a.current ? 'bad' : '') }),
     a.running_pipeline ? 'pipeline em execução' : a.current ? (up ? 'no ar e saudável' : 'sem resposta no health check') : 'ainda não publicada', a.current && [' · versão ', h('b', { class: 'mono' }, sha7(a.current.commit_sha))],
@@ -254,7 +267,7 @@ async function tabPipelines(a, parts) {
     h('tbody', {}, deps.map(d => h('tr', {}, h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id)),
       h('td', {}, badge(d.status), d.current ? [' ', badge('success', 'em produção')] : ''),
       h('td', {}, h('span', { class: 'mono' }, sha7(d.commit_sha)), ' ', h('span', { class: 'muted' }, (d.commit_msg || '').slice(0, 48), d.commit_author ? ' · ' + d.commit_author : '')),
-      h('td', {}, d.trigger === 'rollback' ? badge('warning', '↶ rollback' + (d.rollback_of ? ' → #' + d.rollback_of : '')) : d.trigger === 'scale' ? badge('warning', '⇅ escala') : d.trigger === 'check' ? badge('info', '✓ validação (sem deploy)') : badge('skipped', { manual: 'manual', webhook: 'commit (webhook)', poll: 'commit (auto)' }[d.trigger] || d.trigger)),
+      h('td', {}, d.trigger === 'rollback' ? badge('warning', 'rollback' + (d.rollback_of ? ' → #' + d.rollback_of : '')) : d.trigger === 'scale' ? badge('warning', 'escala') : d.trigger === 'check' ? badge('info', '✓ validação (sem deploy)') : badge('skipped', { manual: 'manual', webhook: 'commit (webhook)', poll: 'commit (auto)' }[d.trigger] || d.trigger)),
       h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages))), h('td', {}, dur(d.started_at, d.finished_at)), h('td', { class: 'muted' }, ago(d.started_at)),
       h('td', {}, d.rollbackable && can('dev') && h('button', { class: 'btn sm', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta'))))))
     : empty('Nenhum pipeline ainda. Clique em "Deploy agora".'));
@@ -290,7 +303,7 @@ async function pipelineDetail(a, did) {
       can('admin') ? h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => { if (await act(() => api('POST', `/api/deployments/${did}/approve`), 'Deploy aprovado')) render(); } }, 'Aprovar e publicar'),
         h('button', { class: 'btn dan', onclick: async () => { if (await act(() => api('POST', `/api/deployments/${did}/reject`), 'Deploy rejeitado')) render(); } }, 'Rejeitar')) : h('span', { class: 'muted' }, 'Você não tem permissão de administrador.')) : null;
   const node = h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' }, h('a', { href: `#/apps/${a.id}/pipelines` }, '← pipelines'), h('b', {}, 'Pipeline #' + d.id), badge(d.status),
-      d.trigger === 'rollback' && badge('warning', '↶ rollback → #' + d.rollback_of), d.trigger === 'scale' && badge('warning', '⇅ escala'), h('span', { class: 'muted' }, 'commit ', h('span', { class: 'mono' }, sha7(d.commit_sha)), ' · ', d.commit_msg || '', ' · ', d.commit_author || d.created_by || '', ' · ', dur(d.started_at, d.finished_at)),
+      d.trigger === 'rollback' && badge('warning', 'rollback → #' + d.rollback_of), d.trigger === 'scale' && badge('warning', 'escala'), h('span', { class: 'muted' }, 'commit ', h('span', { class: 'mono' }, sha7(d.commit_sha)), ' · ', d.commit_msg || '', ' · ', d.commit_author || d.created_by || '', ' · ', dur(d.started_at, d.finished_at)),
       d.rollbackable !== false && d.status === 'success' && d.id !== a.current_deployment_id && can('dev') && h('button', { class: 'btn sm right', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta versão')),
     gate, d.approved_by && d.approval !== 'pending' && h('div', { class: 'muted', style: 'margin-bottom:8px' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: 'card badbox', style: 'margin-bottom:12px' }, d.note),
@@ -303,7 +316,7 @@ async function pipelineDetail(a, did) {
 // ------------------------------------------------------------------ editor visual da pipeline
 
 // ------------------------------------------------------------------ versões e rollback
-const LV = { ok: ['success', '✔'], warn: ['warning', '⚠'], fail: ['failed', '✘'] };
+const LV = { ok: ['success', '✓'], warn: ['warning', '!'], fail: ['failed', '✕'] };
 function checksList(checks) {
   return h('div', {}, checks.map(c => h('div', { class: 'check' }, badge(LV[c.level][0], LV[c.level][1]), h('div', { style: 'flex:1;min-width:0' }, h('b', {}, c.title), c.detail && h('div', { class: 'hint' }, c.detail)))));
 }
@@ -383,7 +396,7 @@ async function tabFlow(a) {
   const res = h('div', { class: 'hint', style: 'margin-top:8px' });
   let tmr; const lint = async () => { const code = ed.value; if (!code.trim()) { res.replaceChildren('Vazio: vale a configuração do formulário.'); return null; }
     try { const r = await api('POST', '/api/pipeline-code/check', { code });
-      res.replaceChildren(r.ok ? h('div', {}, badge('success', '✔ válido'), ' etapas: ', r.stages.join(' → '), r.applies.length ? h('div', { class: 'muted' }, 'sobrescreve: ' + r.applies.join(', ')) : '') : h('div', {}, badge('failed', '✘ ' + r.errors.length + ' erro(s)'), r.errors.map(e => h('div', { class: 'mono', style: 'color:var(--red)' }, e)))); return r.ok; } catch (e) { res.replaceChildren(e.message); return null; } };
+      res.replaceChildren(r.ok ? h('div', {}, badge('success', 'válido'), ' etapas: ', r.stages.join(' → '), r.applies.length ? h('div', { class: 'muted' }, 'sobrescreve: ' + r.applies.join(', ')) : '') : h('div', {}, badge('failed', '✘ ' + r.errors.length + ' erro(s)'), r.errors.map(e => h('div', { class: 'mono', style: 'color:var(--red)' }, e)))); return r.ok; } catch (e) { res.replaceChildren(e.message); return null; } };
   ed.oninput = () => { clearTimeout(tmr); tmr = setTimeout(lint, 350); };
   ed.onkeydown = (e) => { if (e.key === 'Tab') { e.preventDefault(); const p = ed.selectionStart; ed.setRangeText('  ', p, ed.selectionEnd, 'end'); } };
   const codeCard = h('div', { class: 'card', style: 'margin-top:16px' }, h('div', { class: 'row' }, h('div', {}, h('h2', { style: 'margin:0' }, 'Código da pipeline e dos testes (terabits.toml)'),
@@ -509,19 +522,31 @@ async function tabConfig(a) {
 }
 
 // ------------------------------------------------------------------ servidores
+function clusterCard() {
+  const f = { name: h('input', { placeholder: 'k8s-lab' }), context: h('input', { placeholder: 'kind-terabits' }), namespace: h('input', { value: 'terabits' }), registry: h('input', { placeholder: 'ghcr.io/empresa (vazio = kind/minikube local)' }),
+    ingress_class: h('input', { placeholder: 'nginx' }), issuer: h('input', { placeholder: 'letsencrypt (cert-manager, opcional)' }),
+    load_mode: h('select', {}, ...[['', 'automático'], ['registry', 'registry (docker push)'], ['kind', 'kind load'], ['minikube', 'minikube image load'], ['none', 'nenhum (imagem já acessível)']].map(([v, t]) => h('option', { value: v }, t))) };
+  const add = async () => { const r = await act(() => api('POST', '/api/clusters', { name: f.name.value, context: f.context.value, namespace: f.namespace.value, registry: f.registry.value, ingress_class: f.ingress_class.value, issuer: f.issuer.value, load_mode: f.load_mode.value }), 'Cluster adicionado'); if (r) render(); };
+  return h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', {}, 'Adicionar cluster Kubernetes'),
+    h('div', { class: 'form' }, field('Nome no painel', f.name), field('Contexto do kubeconfig', f.context), field('Namespace', f.namespace), field('Registry de imagens', f.registry), field('Como enviar a imagem', f.load_mode), field('Classe do Ingress', f.ingress_class), field('ClusterIssuer (HTTPS)', f.issuer)),
+    h('p', { class: 'muted', style: 'margin-top:10px' }, 'O painel usa o kubectl da própria máquina e o contexto escolhido (veja ', h('span', { class: 'mono' }, 'kubectl config get-contexts'), '). Nenhuma credencial do cluster é guardada pelo painel. Ao criar uma aplicação, escolha só este cluster em Servidores: ela vira um Deployment com as réplicas, Service e, se houver domínio, Ingress.'),
+    h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'));
+}
+
 async function viewServers() {
   const list = await api('GET', '/api/servers');
   const f = { name: h('input', { placeholder: 'servidor-2' }), host: h('input', { placeholder: '192.168.0.20 ou srv.empresa.com' }), ssh_user: h('input', { placeholder: 'deploy' }), ssh_port: h('input', { type: 'number', value: 22 }) };
   const add = async () => { const r = await act(() => api('POST', '/api/servers', { name: f.name.value, host: f.host.value, ssh_user: f.ssh_user.value, ssh_port: Number(f.ssh_port.value) }), 'Servidor adicionado'); if (r) render(); };
-  const node = h('div', {}, head('Servidores', 'Onde as réplicas das aplicações podem rodar. O painel conversa com o Docker de cada servidor por SSH.'),
+  const node = h('div', {}, head('Servidores', 'Máquinas (Docker via SSH) e clusters Kubernetes onde as aplicações podem rodar'),
     h('div', { class: 'card', style: 'margin-bottom:16px' }, list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Nome', 'Endereço', 'Status', 'Aplicações', 'Verificado', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, list.map(sv => h('tr', {}, h('td', {}, h('b', {}, sv.name)), h('td', { class: 'mono' }, `${sv.ssh_user}@${sv.host}:${sv.ssh_port}`), h('td', {}, badge(sv.status === 'online' ? 'success' : 'failed', sv.status), sv.status !== 'online' && sv.detail ? h('div', { class: 'muted' }, sv.detail.slice(0, 90)) : ''),
+      h('tbody', {}, list.map(sv => h('tr', {}, h('td', {}, h('b', {}, sv.name)), h('td', { class: 'mono' }, sv.kind === 'kubernetes' ? h('span', {}, badge('running', 'Kubernetes'), ` ${sv.kube_context} · ns ${sv.kube_namespace}`) : `${sv.ssh_user}@${sv.host}:${sv.ssh_port}`), h('td', {}, badge(sv.status === 'online' ? 'success' : 'failed', sv.status), sv.status !== 'online' && sv.detail ? h('div', { class: 'muted' }, sv.detail.slice(0, 90)) : ''),
         h('td', {}, sv.apps.join(', ') || '—'), h('td', { class: 'muted' }, ago(sv.checked_at)),
         h('td', {}, can('dev') && h('button', { class: 'btn sm', onclick: async () => { await act(() => api('POST', `/api/servers/${sv.id}/check`), 'Verificado'); render(); } }, 'Testar'), ' ',
           can('admin') && h('button', { class: 'btn sm dan', onclick: async () => { if (confirm(`Remover o servidor ${sv.name}?`)) { await act(() => api('DELETE', '/api/servers/' + sv.id), 'Removido'); render(); } } }, 'Remover')))))) : empty('Nenhum servidor extra. As aplicações rodam neste computador.')),
     can('admin') && h('div', { class: 'card' }, h('h2', {}, 'Adicionar servidor'), h('div', { class: 'form' }, field('Nome', f.name), field('Endereço', f.host), field('Usuário SSH', f.ssh_user), field('Porta SSH', f.ssh_port)),
       h('p', { class: 'muted', style: 'margin-top:10px' }, 'Pré-requisitos no servidor: Docker instalado e o usuário no grupo docker. No computador do painel: acesso por chave SSH (sem senha) e o servidor já conhecido em ~/.ssh/known_hosts (rode ', h('span', { class: 'mono' }, 'ssh usuario@servidor'), ' uma vez). O painel não guarda chaves nem senhas SSH.'),
-      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar')));
+      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar')),
+    can('admin') && clusterCard());
   return { node };
 }
 
@@ -542,7 +567,7 @@ async function viewDatabases() {
   const linkTo = (d) => { const free = apps.filter(a => !d.links.find(l => l.id === a.id)); const sel = h('select', {}, free.map(a => h('option', { value: a.id }, a.name))), env = h('input', { value: d.engine === 'redis' ? 'REDIS_URL' : 'DATABASE_URL' });
     modal('Vincular ' + d.name + ' a uma aplicação', h('div', {}, h('div', { class: 'card', style: 'margin-bottom:8px' }, h('b', {}, 'Como funciona'), h('ol', { style: 'margin:6px 0 0;padding-left:18px' }, h('li', {}, 'O painel guarda a senha do banco (nunca aparece na tela).'), h('li', {}, 'Ao vincular, a aplicação recebe a variável abaixo com a URL interna de conexão.'), h('li', {}, 'Reinicie a aplicação para ela enxergar a variável.'))), field('Aplicação', sel), field('Nome da variável', env)),
       async () => { if (!sel.value) { toast('Nenhuma aplicação disponível', true); return false; } const r = await act(() => api('POST', `/api/apps/${sel.value}/databases`, { database_id: d.id, env_name: env.value }), 'Vinculado. Reinicie a aplicação para aplicar.'); if (!r) return false; render(); }, 'Vincular'); };
-  const node = h('div', {}, head('Bancos de dados', 'Crie, vincule às aplicações, edite limites e faça backup', can('dev') && h('button', { class: 'btn pri', onclick: create }, '+ Novo banco')),
+  const node = h('div', {}, head('Bancos de dados', 'Instâncias gerenciadas, vínculos e backups', can('dev') && h('button', { class: 'btn pri', onclick: create }, '+ Novo banco')),
     dbs.length ? h('div', { class: 'grid g3' }, dbs.map(d => { const up = d.status === 'running'; return h('div', { class: 'card' }, h('div', { class: 'row' }, h('span', { class: 'dot ' + (up ? 'ok' : 'bad') }), h('b', {}, d.name), badge(up ? 'success' : 'failed', up ? 'rodando' : d.status === 'exited' ? 'parado' : d.status === 'absent' || d.status === 'error' ? 'sem container' : d.status), h('span', { class: 'badge right' }, d.engine)),
       h('div', { class: 'kv', style: 'margin:10px 0' }, h('div', {}, 'Host interno'), h('div', { class: 'mono' }, d.host + ':' + ({ postgres: 5432, mysql: 3306, redis: 6379 }[d.engine])), h('div', {}, 'Porta local'), h('div', { class: 'mono' }, '127.0.0.1:' + d.port),
         h('div', {}, 'Conexão'), h('div', { class: 'mono' }, d.url_masked), h('div', {}, 'Aplicações'), h('div', {}, d.links.length ? d.links.map(l => h('span', { style: 'margin-right:8px' }, h('a', { href: '#/apps/' + l.id }, l.name), can('dev') && h('a', { href: '#', title: 'desvincular', onclick: async (e) => { e.preventDefault(); if (await act(() => api('DELETE', `/api/apps/${l.id}/databases/${d.id}`), 'Desvinculado')) render(); } }, '✕'))) : '—')),
@@ -610,7 +635,7 @@ async function viewDocker() {
 async function viewMonitoring(parts) {
   const g = S.settings.grafana_url, p = S.settings.prometheus_url, tab = parts[1] || 'central';
   const tabs = h('div', { class: 'tabs' }, [['central', 'Visão central'], ['grafana', 'Grafana']].map(([k, l]) => h('a', { href: '#/monitoring/' + (k === 'central' ? '' : k), class: k === tab ? 'on' : '' }, l)));
-  if (tab === 'grafana') return { node: h('div', {}, head('Monitoramento', 'Dashboards do Grafana (inclui "Terabits Panel — operação")', p && h('a', { class: 'btn', href: p, target: '_blank', rel: 'noopener' }, 'Abrir Prometheus')), tabs,
+  if (tab === 'grafana') return { node: h('div', {}, head('Monitoramento', 'Dashboards do Grafana', p && h('a', { class: 'btn', href: p, target: '_blank', rel: 'noopener' }, 'Abrir Prometheus')), tabs,
     g ? h('iframe', { class: 'graf', src: g, title: 'Grafana', referrerpolicy: 'no-referrer' }) : h('div', { class: 'card' }, h('h2', {}, 'Conecte o Grafana'), h('p', {}, 'Informe o endereço do Grafana em Configurações (por exemplo http://localhost:3001). Rode "make monitoring-up" para subir Prometheus + Grafana já ligados ao painel.'))) };
   const hours = Number(sessionStorage.getItem('tb_range') || 6);
   const m = await api('GET', '/api/monitoring?hours=' + hours);
@@ -620,7 +645,7 @@ async function viewMonitoring(parts) {
   const kpi = (t, v, sub, cls) => h('div', { class: 'card kpi ' + (cls || '') }, h('div', { class: 'muted' }, t), h('div', { class: 'big' }, v), sub && h('div', { class: 'muted' }, sub));
   const appsUp = m.apps.filter(a => a.published && a.up > 0).length, appsPub = m.apps.filter(a => a.published).length, d = m.deploys;
   const act_ = m.alerts.active;
-  const node = h('div', {}, head('Monitoramento central', 'Tudo em um só lugar: servidores, aplicações, bancos, backups, deploys e alertas', sel, g && h('a', { class: 'btn', href: '#/monitoring/grafana' }, 'Grafana')), tabs,
+  const node = h('div', {}, head('Monitoramento central', 'Servidores, aplicações, bancos, backups e alertas', sel, g && h('a', { class: 'btn', href: '#/monitoring/grafana' }, 'Grafana')), tabs,
     h('div', { class: 'grid g4', style: 'margin-bottom:14px' },
       kpi('Alertas ativos', act_.length, act_.length ? act_[0].title : 'tudo certo', act_.length ? 'bad' : 'good'), kpi('Aplicações no ar', `${appsUp}/${appsPub}`, `${m.apps.length} cadastradas`),
       kpi('Deploys por dia', d.frequency_per_day, `${d.total} em 14 dias · ${d.failure_rate ?? 0}% com falha`), kpi('Pipeline médio', d.avg_pipeline_s ? d.avg_pipeline_s + ' s' : '—', d.mttr_s ? 'recuperação média ' + Math.round(d.mttr_s / 60) + ' min' : `${d.rollbacks} rollbacks`)),
@@ -680,7 +705,7 @@ async function viewGroups() {
       async () => { if (!(await act(() => api('PUT', `/api/env-groups/${g.id}`, { vars: [...body.children].map(t => t._g()).filter(x => x.key), delete: dels }), 'Grupo salvo'))) return false; render(); }, 'Salvar'); };
   const create = () => { const n = h('input', { placeholder: 'smtp-e-observabilidade' }), d = h('input', { placeholder: 'para que serve (opcional)' });
     modal('Novo grupo de variáveis', h('div', {}, field('Nome', n), field('Descrição', d)), async () => { if (!(await act(() => api('POST', '/api/env-groups', { name: n.value, description: d.value }), 'Grupo criado'))) return false; render(); }, 'Criar'); };
-  const node = h('div', {}, head('Variáveis comuns', 'Defina uma vez (SMTP, URLs internas, chaves) e use em várias aplicações. Prioridade: grupos < terabits.toml < variáveis da aplicação < URLs dos bancos', can('dev') && h('button', { class: 'btn pri', onclick: create }, '+ Novo grupo')),
+  const node = h('div', {}, head('Variáveis comuns', 'Defina uma vez e use em várias aplicações. Prioridade: grupos, terabits.toml, variáveis da aplicação, URLs dos bancos', can('dev') && h('button', { class: 'btn pri', onclick: create }, '+ Novo grupo')),
     gs.length ? h('div', { class: 'grid g3' }, gs.map(g => h('div', { class: 'card' }, h('div', { class: 'row' }, h('b', {}, g.name), can('admin') && !g.apps.length && h('button', { class: 'btn sm dan right', onclick: () => confirm('Remover o grupo?') && act(() => api('DELETE', '/api/env-groups/' + g.id), 'Removido').then(render) }, 'remover')),
       g.description && h('div', { class: 'muted' }, g.description), h('div', { class: 'kv', style: 'margin:10px 0' }, ...g.vars.flatMap(v => [h('div', { class: 'mono' }, v.key), h('div', { class: 'mono' }, v.value)])),
       h('div', { class: 'muted' }, 'Usado por: ', g.apps.length ? g.apps.map(a => h('a', { href: '#/apps/' + a.id + '/config', style: 'margin-right:6px' }, a.name)) : 'ninguma aplicação ainda'), can('dev') && h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => edit(g) }, 'Editar variáveis')))) : h('div', { class: 'card' }, empty('Nenhum grupo ainda.')));
@@ -689,7 +714,7 @@ async function viewGroups() {
 
 async function viewSecurity() {
   const s = await api('GET', '/api/security');
-  const node = h('div', {}, head('Segurança e acesso', 'Verificações do pipeline e da própria plataforma'),
+  const node = h('div', {}, head('Segurança e acesso', 'Verificações do pipeline e da plataforma'), await EXTRA.readinessCard(),
     h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Postura da plataforma'), s.checks.map(c => h('div', { class: 'check' }, h('span', { class: 'badge b-' + (c.ok ? 'success' : 'warning') }, c.ok ? '✓' : '!'), h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'muted' }, c.hint)))),
         h('p', { class: 'muted', style: 'margin-top:10px' }, 'Logins com falha nas últimas 24 h: ', h('b', {}, s.failed_logins_24h))),
       h('div', { class: 'card' }, h('h2', {}, 'Última verificação por aplicação'), s.apps.length ? s.apps.map(r => h('div', { class: 'check' }, h('div', { style: 'flex:1' }, h('div', { class: 'row' }, h('b', {}, h('a', { href: '#/apps/' + r.app_id }, r.app)), r.scan ? badge(r.scan.status) : badge('skipped', 'sem verificação'), badge(r.trivy ? 'success' : 'skipped', r.trivy ? 'Trivy ligado' : 'Trivy desligado')),
@@ -730,7 +755,7 @@ async function viewGithub() {
   const tok = h('input', { type: 'password', placeholder: st.token_set ? 'token salvo (' + st.token_hint + ') — deixe vazio para manter' : 'ghp_… ou github_pat_…', autocomplete: 'off' }), pub = h('input', { value: st.public_url || '', placeholder: 'https://painel.suaempresa.com' });
   const save = async () => { const body = { public_url: pub.value }; if (tok.value) body.token = tok.value; if (await act(() => api('PUT', '/api/github', body), 'GitHub configurado')) render(); };
   const test = async () => { const r = await act(() => api('POST', '/api/github/test')); if (r) toast('Conectado como ' + r.login); };
-  const node = h('div', {}, head('GitHub', 'Status no commit, CI como portão do deploy e métricas de Actions e PRs'),
+  const node = h('div', {}, head('GitHub', 'Status no commit, CI como portão do deploy e métricas'),
     h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Conexão'), h('p', { class: 'muted' }, 'Token com permissão de "Commit statuses" e leitura de "Actions", "Pull requests" e "Webhooks". Ele nunca volta para a tela.'),
         field('Token de acesso', tok), field('URL pública do painel (aparece no link do status do commit)', pub),
         h('div', { class: 'row', style: 'margin-top:14px' }, can('admin') && h('button', { class: 'btn pri', onclick: save }, 'Salvar'), can('admin') && h('button', { class: 'btn', disabled: !st.token_set, onclick: test }, 'Testar conexão'), st.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token'))),
@@ -748,7 +773,7 @@ async function viewGithub() {
 async function viewAnsible() {
   const o = await api('GET', '/api/ansible');
   const st = (r) => r.status === 'failed' ? 'failed' : r.check_mode && r.changed ? 'warning' : 'success';
-  const node = h('div', {}, head('Ansible', 'Execuções dos playbooks, servidores gerenciados e desvio de configuração (drift)'),
+  const node = h('div', {}, head('Ansible', 'Execuções de playbooks, servidores e desvio de configuração'),
     o.alerts.length ? h('div', { class: 'card', style: 'margin-bottom:16px' }, o.alerts.map(a => h('div', { class: 'check' }, badge(a.severity === 'critical' ? 'failed' : 'warning', a.severity === 'critical' ? 'crítico' : 'atenção'), h('div', {}, h('b', {}, a.title), h('div', { class: 'muted' }, a.detail))))) : null,
     h('div', { class: 'grid g4', style: 'margin-bottom:16px' },
       h('div', { class: 'card kpi ' + (o.last && o.last.status !== 'failed' ? 'good' : o.last ? 'bad' : '') }, h('div', { class: 'muted' }, 'Última execução'), h('div', { class: 'big' }, o.last ? (o.last.status === 'failed' ? 'falhou' : 'ok') : '—'), h('div', { class: 'hint' }, o.last ? ago(o.last.started_at) : 'nenhuma ainda')),
@@ -768,7 +793,7 @@ const DK = { repo: ['Repositório', '#8E8E93', 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 
 const NW = 210, NH = 64;
 async function viewAudit() {
   const rows = await api('GET', '/api/audit');
-  return { node: h('div', {}, head('Auditoria', 'Quem fez o quê (últimos 200 eventos)'), h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Quando', 'Usuário', 'Ação', 'Alvo', 'Detalhe', 'IP'].map(x => h('th', {}, x)))),
+  return { node: h('div', {}, head('Auditoria', 'Últimos 200 eventos'), h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Quando', 'Usuário', 'Ação', 'Alvo', 'Detalhe', 'IP'].map(x => h('th', {}, x)))),
     h('tbody', {}, rows.map(r => h('tr', {}, h('td', { class: 'muted' }, when(r.ts)), h('td', {}, r.user), h('td', {}, h('span', { class: 'mono' }, r.action)), h('td', {}, r.target), h('td', { class: 'muted' }, r.detail), h('td', { class: 'muted' }, r.ip))))))) };
 }
 async function viewUsers() {
@@ -781,7 +806,10 @@ async function viewUsers() {
       ['viewer', 'dev', 'admin'].map(x => h('option', { selected: x === u.role }, x)));
     const reset = h('button', { class: 'btn sm', onclick: () => { const p = h('input', { type: 'password' }); modal('Nova senha para ' + u.username, field('Senha', p), async () => { const x = await act(() => api('PATCH', '/api/users/' + u.username, { password: p.value }), 'Senha alterada; sessões encerradas'); if (!x) return false; }); } }, 'redefinir senha');
     const toggle = u.username !== S.user.username && h('button', { class: 'btn sm ' + (u.disabled ? '' : 'dan'), onclick: () => act(() => api('PATCH', '/api/users/' + u.username, { disabled: !u.disabled }), u.disabled ? 'Ativado' : 'Desativado').then(render) }, u.disabled ? 'ativar' : 'desativar');
-    return h('tr', {}, h('td', {}, u.username), h('td', {}, roleSel), h('td', {}, u.disabled ? badge('failed', 'desativado') : badge('success', 'ativo')), h('td', {}, reset, ' ', toggle));
+    const more = u.username !== S.user.username && h('button', { class: 'btn sm', onclick: () => modal('Acesso de ' + u.username, h('div', { class: 'row' },
+      h('button', { class: 'btn', onclick: async () => { await act(() => api('POST', `/api/users/${u.username}/sessions/revoke`), 'Sessões encerradas'); } }, 'Encerrar sessões abertas'),
+      u.totp_enabled && h('button', { class: 'btn dan', onclick: async () => { if (confirm('Remover a verificação em duas etapas de ' + u.username + '? A pessoa terá de configurar de novo.') && await act(() => api('POST', `/api/users/${u.username}/2fa/reset`), '2FA redefinido')) render(); } }, 'Redefinir 2FA')), null) }, 'Acesso');
+    return h('tr', {}, h('td', {}, u.username), h('td', {}, roleSel), h('td', {}, u.disabled ? badge('failed', 'desativado') : badge('success', 'ativo'), ' ', u.totp_enabled ? badge('info', '2FA') : null), h('td', {}, reset, ' ', toggle, ' ', more));
   };
   const node = h('div', {}, head('Usuários e acesso', null, h('button', { class: 'btn pri', onclick: create }, '+ Novo usuário')),
     h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Usuário', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)))), h('tbody', {}, us.map(row)))));
@@ -810,6 +838,10 @@ async function viewSettings() {
       h('div', { class: 'form' }, field('CPU (%)', tf.alert_cpu = h('input', { type: 'number', value: al.thresholds.alert_cpu, disabled: !can('admin') })), field('Memória (%)', tf.alert_mem = h('input', { type: 'number', value: al.thresholds.alert_mem, disabled: !can('admin') })), field('Disco (%)', tf.alert_disk = h('input', { type: 'number', value: al.thresholds.alert_disk, disabled: !can('admin') }))),
       can('admin') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(Object.entries(tf).map(([k, e]) => [k, Number(e.value)]))), 'Limites salvos') }, 'Salvar limites')),
     nt && EXTRA.notifyCard(nt, nf),
+    EXTRA.accountCard(),
+    can('admin') && EXTRA.policyCard(),
+    can('admin') && EXTRA.terminalCard(),
+    can('admin') && EXTRA.brandCard(),
     can('admin') && EXTRA.aiCard());
   return { node };
 }

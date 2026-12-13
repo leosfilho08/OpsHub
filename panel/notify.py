@@ -93,7 +93,7 @@ class Notifier:
         if c["smtp_host"] and c["smtp_to"]:
             try:
                 m = EmailMessage()
-                m["Subject"], m["From"], m["To"] = f"[Terabits] {title}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(c["smtp_to"])
+                m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Terabits'}] {title}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(c["smtp_to"])
                 m.set_content(f"{title}\n\n{text}\n")
                 with smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15) as s:
                     if c["smtp_port"] != 25:
