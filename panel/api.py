@@ -211,7 +211,7 @@ def make_handler(panel: Panel):
     def dbs(ctx): return panel.databases(ctx.user)
 
     @route("POST", "/api/databases", "dev")
-    def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")))}
+    def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")), ctx.body.get("storage_id") or None)}
 
     @route("POST", "/api/databases/{id}/backup", "dev")
     def dbs_backup(ctx, id):
@@ -402,7 +402,68 @@ def make_handler(panel: Panel):
 
     @route("DELETE", "/api/databases/{id}", "admin")
     def dbs_del(ctx, id):
-        panel.delete_database(ctx.user, int(id))
+        panel.delete_database(ctx.user, int(id), delete_data=ctx.query.get("delete_data") == "1")
+        return {"ok": True}
+
+    # ---- armazenamento e catálogo
+    @route("GET", "/api/storage", "viewer")
+    def storage_list(ctx): return panel.storage_locations()
+
+    @route("GET", "/api/storage/discover", "admin")
+    def storage_disc(ctx): return panel.storage_discover(ctx.user)
+
+    @route("POST", "/api/storage", "admin")
+    def storage_add(ctx): return {"id": panel.storage_add(ctx.user, ctx.body)}
+
+    @route("DELETE", "/api/storage/{id}", "admin")
+    def storage_del(ctx, id):
+        panel.storage_remove(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/catalog", "viewer")
+    def cat_list(ctx): return panel.catalog_search(ctx.query.get("q", ""), ctx.query.get("category", ""), ctx.query.get("db") == "1")
+
+    @route("GET", "/api/catalog/settings", "admin")
+    def cat_settings(ctx): return panel.catalog_settings(ctx.user)
+
+    @route("PUT", "/api/catalog/settings", "admin")
+    def cat_settings_put(ctx): return panel.catalog_settings(ctx.user, ctx.body)
+
+    @route("GET", "/api/catalog/sources", "admin")
+    def cat_sources(ctx): return panel.catalog_sources(ctx.user)
+
+    @route("POST", "/api/catalog/sources", "admin")
+    def cat_source_add(ctx): return {"id": panel.catalog_source_add(ctx.user, ctx.body)}
+
+    @route("DELETE", "/api/catalog/sources/{id}", "admin")
+    def cat_source_del(ctx, id):
+        panel.catalog_source_remove(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/catalog/sources/{id}/refresh", "admin")
+    def cat_source_refresh(ctx, id): return panel.catalog_refresh(ctx.user, int(id))
+
+    @route("GET", "/api/catalog/items/{id}", "viewer")
+    def cat_item(ctx, id): return panel.catalog_item(int(id))
+
+    @route("POST", "/api/catalog/items/{id}/install", "admin")
+    def cat_install(ctx, id): return panel.catalog_install(ctx.user, int(id), ctx.body)
+
+    @route("GET", "/api/services", "viewer")
+    def svc_list(ctx): return panel.services_list()
+
+    @route("POST", "/api/services/{id}/action", "admin")
+    def svc_action(ctx, id): return panel.service_action(ctx.user, int(id), str(ctx.body.get("action", "")))
+
+    @route("GET", "/api/services/{id}/logs", "admin")
+    def svc_logs(ctx, id): return panel.service_logs(ctx.user, int(id))
+
+    @route("POST", "/api/services/{id}/reveal", "admin")
+    def svc_reveal(ctx, id): return panel.service_reveal(ctx.user, int(id))
+
+    @route("DELETE", "/api/services/{id}", "admin")
+    def svc_del(ctx, id):
+        panel.service_remove(ctx.user, int(id), delete_data=ctx.query.get("delete_data") == "1")
         return {"ok": True}
 
     @route("GET", "/api/security", "viewer")
@@ -952,7 +1013,7 @@ def _in(ip, net):
 
 
 def serve(panel: Panel, bind=None, port=None):
-    srv = ThreadingHTTPServer((bind or panel.cfg.bind, port or panel.cfg.port), make_handler(panel))
+    srv = ThreadingHTTPServer((bind or panel.cfg.bind, port if port is not None else panel.cfg.port), make_handler(panel))
     srv.daemon_threads = True
     srv.is_tls = False
     if panel.cfg.tls_cert and panel.cfg.tls_key:

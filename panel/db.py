@@ -26,6 +26,15 @@ CREATE INDEX IF NOT EXISTS ix_stage_dep ON stages(deployment_id,ord);
 CREATE TABLE IF NOT EXISTS databases(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, engine TEXT NOT NULL,
   container TEXT, volume TEXT, db_name TEXT, db_user TEXT, db_password TEXT, port INTEGER, status TEXT DEFAULT 'created', created_at REAL,
   backup_every_h INTEGER DEFAULT 24, backup_keep INTEGER DEFAULT 7, last_backup_at REAL);
+CREATE TABLE IF NOT EXISTS storage_locations(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, path TEXT UNIQUE NOT NULL, mountpoint TEXT, device TEXT,
+  fstype TEXT, note TEXT DEFAULT '', created_at REAL);
+CREATE TABLE IF NOT EXISTS catalog_sources(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, url TEXT, enabled INTEGER DEFAULT 1,
+  last_fetch REAL, last_error TEXT DEFAULT '', item_count INTEGER DEFAULT 0, builtin INTEGER DEFAULT 0, created_at REAL);
+CREATE TABLE IF NOT EXISTS catalog_items(id INTEGER PRIMARY KEY, source_id INTEGER NOT NULL, key TEXT NOT NULL, title TEXT, description TEXT, category TEXT,
+  logo TEXT, image TEXT, is_db INTEGER DEFAULT 0, unsupported TEXT DEFAULT '', spec TEXT, UNIQUE(source_id,key));
+CREATE TABLE IF NOT EXISTS services(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, title TEXT, image TEXT, container TEXT, env TEXT, command TEXT,
+  storage_id INTEGER, data_base TEXT, mounts TEXT, status TEXT DEFAULT 'created', source TEXT, item_key TEXT, expose INTEGER DEFAULT 0, is_db INTEGER DEFAULT 0, created_at REAL);
+CREATE TABLE IF NOT EXISTS service_ports(service_id INTEGER NOT NULL, host_port INTEGER NOT NULL, container_port INTEGER NOT NULL, proto TEXT DEFAULT 'tcp', PRIMARY KEY(service_id, container_port, proto));
 CREATE TABLE IF NOT EXISTS diagram_pos(id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS app_databases(app_id INTEGER NOT NULL, database_id INTEGER NOT NULL, env_name TEXT NOT NULL, PRIMARY KEY(app_id,database_id));
 CREATE TABLE IF NOT EXISTS samples(ts REAL, app_id INTEGER, cpu REAL, mem_mb REAL, healthy INTEGER, latency_ms REAL, up INTEGER DEFAULT 1, total INTEGER DEFAULT 1);
@@ -105,6 +114,10 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE users ADD COLUMN totp_last INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN recovery TEXT DEFAULT '[]'",
     "ALTER TABLE apps ADD COLUMN terminal_enabled INTEGER DEFAULT 0",
+    "ALTER TABLE databases ADD COLUMN storage_id INTEGER",
+    "ALTER TABLE databases ADD COLUMN data_base TEXT DEFAULT ''",
+    "ALTER TABLE databases ADD COLUMN image TEXT DEFAULT ''",
+    "ALTER TABLE databases ADD COLUMN mount TEXT DEFAULT ''",
     "ALTER TABLE servers ADD COLUMN kind TEXT DEFAULT 'docker'",
     "ALTER TABLE servers ADD COLUMN kube_context TEXT DEFAULT ''",
     "ALTER TABLE servers ADD COLUMN kube_namespace TEXT DEFAULT ''",
@@ -120,7 +133,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
+SEALED_COLUMNS = [("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
 SEALED_SETTINGS = {"github_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token"}
 
 

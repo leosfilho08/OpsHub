@@ -1,5 +1,7 @@
 # Terabits Panel — situação atual, melhorias entregues e o que falta
 
+> **Atualização 13/12/2026 (final da noite):** entregues também o **armazenamento (escolher o disco dos dados)** e o **catálogo de aplicações/bancos** (fontes Portainer e CasaOS/ZimaOS, revisão de segurança, instalação no disco escolhido) — capítulo 13 do manual. Falta: stacks de vários serviços (fase 3) e validação em Docker real.
+>
 > **Atualização 13/12/2026 (noite):** desde esta versão foram entregues o **terminal web por aplicação**, a **CLI `tb`** com acesso por túnel SSH, o **ambiente de migração para a AWS** (emulador/Floci) e o **Kubernetes como destino de deploy**. Veja `docs/23` e o `docs/MANUAL-DA-PLATAFORMA.md`. As pendências abaixo continuam valendo, com um acréscimo: validar o terminal, o Floci e o kind/cluster **reais** (roteiros nos capítulos 9, 11 e 12 do manual).
 
 Atualizado em 13/12/2026 (fim da Fase 5). Grupo 01 — Projeto Integrador Terabits.

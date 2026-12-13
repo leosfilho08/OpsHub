@@ -155,6 +155,33 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     p.db.set_setting("public_url", "http://127.0.0.1:" + str(p.cfg.port))
 
 
+def seed_catalog(p: Panel, admin, tmp: Path):
+    """Armazenamento e catálogo: um 'disco' de mentira (discos reais não existem na demonstração) e as lojas de exemplo dos testes."""
+    from . import catalog, storage
+    disk = tmp / "ssd-demo"
+    disk.mkdir()
+    mounts = tmp / "mounts"
+    mounts.write_text(f"/dev/nvme0n1p2 / ext4 rw 0 0\n/dev/sdb1 {disk} ext4 rw 0 0\n")
+    storage.PROC_MOUNTS = str(mounts)
+    storage.FORBIDDEN = tuple(f for f in storage.FORBIDDEN if f != "/tmp")
+    lid = p.storage_add(admin, {"name": "ssd-demo", "path": str(disk), "note": "disco de demonstração"})
+    fx = Path(__file__).resolve().parent.parent / "tests" / "panel" / "fixtures"
+    if (fx / "portainer-templates.json").is_file():
+        import json
+        for src in p.db.q("SELECT * FROM catalog_sources WHERE builtin=0"):
+            if src["kind"] == "portainer":
+                p._catalog_store(src["id"], catalog.parse_portainer(json.loads((fx / "portainer-templates.json").read_text())))
+            else:
+                items = []
+                for f in sorted((fx / "casaos").glob("*.yml")):
+                    spec = catalog.normalize_compose(catalog.miniyaml.load(f.read_text()), f.stem)
+                    items.append((catalog.slug(f.stem), spec))
+                p._catalog_store(src["id"], items)
+    it = next(i for i in p.catalog_search("MariaDB") if i["source"] == "embutido")
+    p.catalog_install(admin, it["id"], {"name": "mariadb-loja", "storage_id": lid})
+    p.create_database(admin, "pg-analytics", "postgres", storage_id=lid)
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
@@ -167,6 +194,7 @@ def main():
     seed_phase4(p, p.db.one("SELECT * FROM users WHERE role='admin'") and {"username": "admin", "role": "admin"})
     p.db.set_setting("grafana_url", "")
     seed_phase5(p, {"username": "admin", "role": "admin"}, tmp)
+    seed_catalog(p, {"username": "admin", "role": "admin"}, tmp)
     from .simulated_aws import SimulatedAws
     p.sim_aws = SimulatedAws().start()          # emulador AWS embutido para a tela de migração
     p.db.set_setting("migration_endpoint", p.sim_aws.endpoint)

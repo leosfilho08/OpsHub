@@ -20,10 +20,11 @@
 10. Acesso remoto (túnel SSH) e a CLI `tb`
 11. Migração para a AWS (ambiente de simulação com Floci)
 12. Kubernetes como destino de deploy
-13. Como explicar para outras pessoas
-14. Limites, riscos e o que falta
-15. Glossário e perguntas frequentes
-16. Comandos de bolso
+13. Armazenamento e catálogo de aplicações
+14. Como explicar para outras pessoas
+15. Limites, riscos e o que falta
+16. Glossário e perguntas frequentes
+17. Comandos de bolso
 
 ---
 
@@ -71,7 +72,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (o *Terabit
 | Escolha | Por quê |
 |---|---|
 | **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography` para o cofre. |
-| **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 14). |
+| **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 15). |
 | **Página web sem build** (`app.js`, `app2.js`, `app3.js`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
 | **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker (e é também a nossa maior limitação: o real não foi exercitado). |
@@ -114,7 +115,7 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 ### Como os testes funcionam (importante para explicar a confiabilidade)
 - `pytest tests` roda sem Docker: o painel é instanciado com o **motor simulado** e um repositório git temporário.
 - Cada capítulo abaixo diz quais testes cobrem aquela parte. Para ver tudo: `make test-panel`.
-- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 14).
+- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 15).
 
 ---
 
@@ -364,7 +365,52 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 
 ---
 
-## 13. Como explicar para outras pessoas
+## 13. Armazenamento e catálogo de aplicações
+
+**O que é:** a equipe escolhe **em qual disco** os dados de um banco ou serviço ficam e instala aplicativos/bancos a partir de **lojas** no estilo CasaOS/ZimaOS e Portainer, sem escrever `docker run` à mão.
+
+### 13.1 Locais de armazenamento (aba *Catálogo → Armazenamento*)
+- Um **local** é uma pasta num disco do computador do painel (ex.: `/mnt/ssd1`). O administrador cadastra; o painel confere o sistema de arquivos, o espaço livre e se o disco é diferente do disco do sistema.
+- Os dados ficam em `<local>/terabits/db-<nome>/data` (bancos) e `<local>/terabits/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `terabits/`.
+- **Travas:** caminho absoluto sem caracteres perigosos; nunca `/`, `/etc`, `/usr`, `/var/lib/docker`…; NTFS, exFAT, FAT e CIFS são **recusados** (não guardam permissões Linux); no disco do sistema só com confirmação; **se o disco for desmontado, a instalação é recusada** em vez de gravar em silêncio no disco errado; um local em uso não pode ser removido.
+- Apenas discos **desta máquina**. Discos de outros servidores (NFS, SSH) ficam fora desta fase (NFS é aceito com aviso).
+- A criação das pastas e a limpeza são feitas por um container descartável (`mkdir`/`rm -rf` só em `terabits/<nome>`), sem o painel precisar ser root.
+
+### 13.2 Bancos no disco escolhido
+Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. Sem escolher, continua o volume do Docker de antes. Ao recriar um container (reiniciar após sumir), o painel usa a **mesma imagem e a mesma pasta** gravadas. Remover um banco **preserva os dados**; apagar exige marcar “Apagar também os dados” (fica na auditoria).
+
+### 13.3 Fontes do catálogo (aba *Fontes*)
+| Fonte | Formato | Observação |
+|---|---|---|
+| Embutida | — | PostgreSQL, MySQL, Redis (integrados), MariaDB, MongoDB, Valkey, Memcached. Funciona **sem internet** |
+| Portainer | JSON `templates` (v2/v3) | tipo 1 (container) instala; tipos 2 e 3 (stacks) ficam como “não suportado” |
+| CasaOS / ZimaOS | zip com `Apps/<Nome>/docker-compose.yml` e `x-casaos` | só compose de **um serviço**; stacks (ex.: Immich) ficam para a fase 3 |
+Nada é baixado sem o administrador clicar em **Atualizar**. É possível cadastrar a sua própria loja (URL de um JSON ou zip).
+
+### 13.4 Como o painel trata conteúdo de terceiros
+O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. YAML com âncoras, aliases ou tags é recusado. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
+- Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/terabits/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
+- **Senhas:** variáveis com nome de senha/segredo/token e valor vazio ou fraco (`casaos`, `password`, `admin`…) são **substituídas por senhas aleatórias**; elas aparecem **uma vez** ao instalar e depois só um administrador as revela (auditado). As variáveis ficam **cifradas** no banco do painel.
+- Redes: o serviço só abre portas em `127.0.0.1`; **“abrir para a rede”** é uma escolha explícita e fica na auditoria.
+- Downloads: bloqueio de SSRF (endereços de metadados `169.254.x.x` nunca; rede interna só se o administrador ligar), https obrigatório fora da rede interna, redirecionamentos conferidos de novo, limites de tamanho (JSON 8 MB, zip 150 MB, compose 2 MB).
+- Só **administradores** cadastram fontes, instalam, revelam variáveis e removem.
+
+### 13.5 Instalando
+*Catálogo → Instalar*: nome, disco, variáveis (senhas em branco = geradas), portas. PostgreSQL/MySQL/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
+
+### 13.6 Como testar de verdade (checklist)
+1. Cadastre um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
+2. Instale PostgreSQL nele e verifique `ls <local>/terabits/db-<nome>/data` e `docker inspect` (mount do tipo bind).
+3. Desmonte o disco e tente instalar: deve recusar. Monte de novo.
+4. Atualize a fonte Portainer e a CasaOS (precisa de internet) e confira as contagens; instale um app simples (ex.: Vaultwarden) e acesse por túnel SSH em `127.0.0.1:<porta>`.
+5. Tente instalar Home Assistant (privilegiado): deve mostrar o motivo do bloqueio.
+6. Remova com e sem “apagar dados” e confira o disco.
+
+**Limites desta fase:** não validado contra Docker real nem contra as lojas reais ao vivo (os testes usam arquivos reais baixados e um servidor local); stacks com vários serviços são a **fase 3**; sem logotipos externos (a política de segurança do painel não carrega imagens de terceiros).
+
+---
+
+## 14. Como explicar para outras pessoas
 
 ### 13.1 Roteiro de 5 minutos
 1. **Problema (30 s):** "Publicar uma aplicação à mão é lento e arriscado. O cliente quer algo como Render/Vercel, mas aberto e barato."
@@ -378,17 +424,17 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 |---|---|
 | Por que não usar o Coolify? | Queríamos dominar e demonstrar a engenharia; o Coolify seria a alternativa de produção rápida. |
 | Por que Python puro? | Zero dependências: instalar é copiar a pasta. |
-| É seguro? | Cofre AES-256-GCM, 2FA, sessões, auditoria, painel só em localhost + túnel SSH; **falta revisão externa de segurança** (cap. 14). |
+| É seguro? | Cofre AES-256-GCM, 2FA, sessões, auditoria, painel só em localhost + túnel SSH; **falta revisão externa de segurança** (cap. 15). |
 | E se o painel cair? | As aplicações continuam; o painel é um ponto único de falha (SQLite). |
 | Funciona com Kubernetes? | Sim, como destino alternativo (cap. 12); validado por testes simulados. |
 | E a AWS? | Há um ambiente de migração que simula 8 serviços contra um emulador e **recusa falar com a AWS real** (cap. 11). |
-| Foi testado de verdade? | A lógica sim, com simulação. Docker/cluster/Floci reais ainda não (cap. 14). |
+| Foi testado de verdade? | A lógica sim, com simulação. Docker/cluster/Floci reais ainda não (cap. 15). |
 
 ---
 
-## 14. Limites, riscos e o que falta
+## 15. Limites, riscos e o que falta
 
-### 14.1 O que **não** foi validado em ambiente real
+### 15.1 O que **não** foi validado em ambiente real
 | Item | Situação |
 |---|---|
 | Docker real (build, run, exec) e o terminal com `docker exec -it` | Só motor simulado |
@@ -396,10 +442,11 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 | GitHub (webhook, status, Actions) | Simulado |
 | Ansible e OpenTofu nos servidores | Sintaxe e simulação |
 | **Kubernetes** (`kubectl` real, kind, Ingress, cert-manager, `kubectl top`) | Só `FakeKubectl`; roteiro no cap. 12.7 |
+| **Catálogo e discos** (bind em disco real, lojas Portainer/CasaOS ao vivo) | Só motor simulado; testes com arquivos reais baixados e servidor local; roteiro no cap. 13.6 |
 | **Floci / AWS** | Só emulador em memória próprio; protocolo implementado pela documentação |
 | Teste de restauração de backup numa máquina limpa | Não feito |
 
-### 14.2 Pendências conhecidas
+### 15.2 Pendências conhecidas
 1. **Validação real** de tudo acima (bloqueador antes de produção).
 2. **Revisão de segurança independente** antes de expor à internet.
 3. Rotação da chave mestra (hoje manual) e SSO/permissões por aplicação ou equipe.
@@ -407,15 +454,16 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 5. Exportação e retenção configurável da auditoria.
 6. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
 7. WebAuthn/chaves de segurança no 2FA.
+8. Catálogo: stacks com vários serviços (fase 3), backup/URL automáticos para MariaDB/MongoDB, discos em outros servidores.
 
-### 14.3 Riscos (para a apresentação)
+### 15.3 Riscos (para a apresentação)
 - **Terminal web = execução de comandos.** Mitigado por 7 travas, mas é a funcionalidade a revisar primeiro em um teste de invasão.
 - **O painel controla o Docker da máquina** (acesso equivalente a root). Por isso: `127.0.0.1`, 2FA, túnel SSH e perfis.
 - **Perder a chave mestra = perder os segredos cifrados.** Guardar cópia fora do servidor.
 
 ---
 
-## 15. Glossário e perguntas frequentes
+## 16. Glossário e perguntas frequentes
 
 - **Deploy:** publicar uma versão. **Rollback:** voltar para uma versão anterior.
 - **Pipeline:** sequência de estágios de verificação e publicação.
@@ -436,7 +484,7 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 
 ---
 
-## 16. Comandos de bolso
+## 17. Comandos de bolso
 
 ```bash
 make panel-demo              # conhecer a interface (dados de exemplo, sem Docker)  → http://127.0.0.1:8090  (admin / Demo-Painel-123)

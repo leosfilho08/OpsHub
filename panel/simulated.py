@@ -1,5 +1,6 @@
 """Motor Docker SIMULADO (modo demonstração e testes): cada 'container' é um servidor HTTP real em uma porta, então os health checks são reais."""
 import json
+import os
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -146,8 +147,35 @@ class SimulatedEngine:
         return H
 
     def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
-        self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1"}
+        if str(volume).startswith("/") and not os.path.isdir(volume):
+            return False, f"invalid mount config for type \"bind\": bind source path does not exist: {volume}"      # como o Docker real com --mount
+        self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path}
         return True, "ok"
+
+    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
+        for src, _ in mounts:
+            if not os.path.isdir(src):
+                return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
+        p0 = ports[0] if ports else (0, 0, "tcp")
+        self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
+        self.history.append(("service", name, image))
+        return True, "ok"
+
+    def ensure_dirs(self, base, rels, image=None):
+        self.history.append(("ensure_dirs", base, tuple(rels)))
+        if self.shared.get("fail_ensure_dirs"):
+            return False, "permission denied"
+        for r in rels:
+            os.makedirs(os.path.join(base, r), exist_ok=True)
+        return True, ""
+
+    def remove_dirs(self, base, rel, image=None):
+        import shutil
+        if not re.match(r"^terabits/[a-z0-9-]+$", rel):
+            return False, "caminho recusado"
+        self.history.append(("remove_dirs", base, rel))
+        shutil.rmtree(os.path.join(base, rel), ignore_errors=True)
+        return True, ""
 
     def run_release(self, image, command, env, volumes=None, timeout=900):
         self.history.append(("release", image, command))

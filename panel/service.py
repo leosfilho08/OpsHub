@@ -26,6 +26,8 @@ from .clients import ClientsMixin
 from .brand import BrandMixin
 from .accounts import AccountMixin
 from .terminal import TerminalMixin
+from .storage import StorageMixin
+from .catalog import CatalogMixin
 from .migration import MigrationMixin
 from .infra import InfraMixin
 from . import jobs as jobsmod, rollout as rolloutmod
@@ -52,7 +54,7 @@ DB_ENGINES = {
 }
 
 
-class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin):
+class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, StorageMixin, CatalogMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):
@@ -71,6 +73,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.traffic = {}
         self.approval_timeout = 24 * 3600
         self.notifier = Notifier(self.db)
+        self._catalog_init()
         self._health = {}
         self.stop_flag = threading.Event()
         self.bootstrap_admin()
@@ -196,7 +199,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
     # ------------------------------------------------------------------ portas
     def free_port(self, start):
         used = ({r["host_port"] for r in self.db.q("SELECT host_port FROM apps")} | {r["port"] for r in self.db.q("SELECT port FROM databases")}
-                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")})
+                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")})
         for p in range(start, start + 2000):
             if p not in used and port_free(p):
                 return p
@@ -932,7 +935,10 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             return f"redis://:{d['db_password']}@{host}:{spec['port']}/0"
         return f"{spec['scheme']}://{d['db_user']}:{d['db_password']}@{host}:{spec['port']}/{d['db_name']}"
 
-    def create_database(self, actor, name, engine_name):
+    IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
+
+    def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None):
+        """Cria o banco. Com `storage_id`, os dados ficam em <local>/terabits/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
             raise PanelError("motor inválido (postgres, mysql ou redis)")
@@ -942,10 +948,20 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         if self.db.one("SELECT id FROM databases WHERE name=?", (name,)):
             raise PanelError("já existe um banco com esse nome", 409)
         spec = DB_ENGINES[engine_name]
+        image = image or spec["image"]
+        mount = mount or spec["mount"]
+        if not self.IMAGE_REF.match(image) or not re.match(r"^/[A-Za-z0-9._/-]{1,120}$", mount):
+            raise PanelError("imagem ou pasta de dados inválida")
+        loc = self.storage_check_for_install(int(storage_id)) if storage_id else None
         pw = secrets.token_urlsafe(18)
         user, dbn = "app", name.replace("-", "_")
+        container, volume, data_base = f"tb-db-{name}", f"tb-db-{name}", ""
+        if loc:
+            ok, out = self.engine.ensure_dirs(loc["path"], [f"terabits/db-{name}/data"], image)
+            if not ok:
+                raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
+            data_base, volume = f"{loc['path']}/terabits/db-{name}", f"{loc['path']}/terabits/db-{name}/data"
         port = self.free_port(15000)
-        container, volume = f"tb-db-{name}", f"tb-db-{name}"
         env, cmd = {}, None
         if engine_name == "postgres":
             env = {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": dbn}
@@ -954,14 +970,18 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         else:
             env = {"REDISCLI_AUTH": pw}
             cmd = ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
-        did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time()))
-        ok, out = self.engine.start_db(container, spec["image"], env, volume, spec["mount"], port, spec["port"], cmd)
+        did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount))
+        ok, out = self.engine.start_db(container, image, env, volume, mount, port, spec["port"], cmd)
         self.db.x("UPDATE databases SET status=? WHERE id=?", ("running" if ok else "error", did))
-        self.db.audit(actor["username"], "banco.criado", name, engine_name)
+        self.db.audit(actor["username"], "banco.criado", name, f"{engine_name} {image}" + (f" em {loc['name']} ({loc['path']})" if loc else ""))
         if not ok:
             raise PanelError(f"banco criado, mas falhou ao iniciar: {out}", 500)
         return did
+
+    def _storage_label(self, sid):
+        r = self.db.one("SELECT name, path FROM storage_locations WHERE id=?", (sid,)) if sid else None
+        return {"id": sid, "name": r["name"], "path": r["path"]} if r else None
 
     def databases(self, actor):
         rows = self.db.q("SELECT * FROM databases ORDER BY name")
@@ -969,7 +989,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         for d in rows:
             links = self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],))
             out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": self.engine.status(d["container"]) if d["status"] != "error" else "error",
-                        "host": d["container"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"],
+                        "host": d["container"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
+                        "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
                         "url_masked": re.sub(r"(://[^:]*:)[^@]+@", r"\1••••@", self.db_url(d))})
         return out
 
@@ -995,7 +1016,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             else:
                 env = {"REDISCLI_AUTH": pw}
                 cmd = ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
-            ok, out = self.engine.start_db(d["container"], spec["image"], env, d["volume"], spec["mount"], d["port"], spec["port"], cmd)
+            ok, out = self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], cmd)
         else:
             ok, out = self.engine.container_action(d["container"], action)
         self.db.audit(actor["username"], f"banco.{action}", d["name"], "" if ok else out)
@@ -1045,7 +1066,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.db.x("DELETE FROM app_databases WHERE app_id=? AND database_id=?", (app_id, db_id))
         self.db.audit(actor["username"], "banco.desvinculado", f"{app_id}↔{db_id}")
 
-    def delete_database(self, actor, db_id):
+    def delete_database(self, actor, db_id, delete_data=False):
         self.require(actor, "admin")
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:
@@ -1053,8 +1074,16 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         if self.db.one("SELECT 1 FROM app_databases WHERE database_id=?", (db_id,)):
             raise PanelError("desvincule o banco das aplicações antes de remover", 409)
         self.engine.stop(d["container"])
+        note = "dados preservados"
+        if delete_data and d["data_base"] and d["storage_id"]:
+            loc = self.db.one("SELECT * FROM storage_locations WHERE id=?", (d["storage_id"],))
+            if loc and d["data_base"] == f"{loc['path']}/terabits/db-{d['name']}":
+                ok, out = self.engine.remove_dirs(loc["path"], f"terabits/db-{d['name']}", d["image"] or None)
+                if not ok:
+                    raise PanelError(f"o banco foi parado, mas não consegui apagar os dados: {out}", 500)
+                note = "dados APAGADOS do disco"
         self.db.x("DELETE FROM databases WHERE id=?", (db_id,))
-        self.db.audit(actor["username"], "banco.removido", d["name"], "volume de dados preservado")
+        self.db.audit(actor["username"], "banco.removido", d["name"], note + (f" ({d['data_base']})" if d["data_base"] else ""))
 
     # ------------------------------------------------------------------ métricas e commits
     def commits(self, app_id):

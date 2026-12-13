@@ -242,14 +242,53 @@ class DockerEngine:
         rc, _ = self._run(["image", "inspect", image], timeout=15)
         return rc == 0
 
+    @staticmethod
+    def _mount_args(src, dst, readonly=False):
+        """Caminho absoluto = bind mount com --mount (falha se a pasta não existir, em vez de criá-la no disco errado); senão volume nomeado."""
+        if str(src).startswith("/"):
+            return ["--mount", f"type=bind,source={src},target={dst}" + (",readonly" if readonly else "")]
+        return ["-v", f"{src}:{dst}" + (":ro" if readonly else "")]
+
     def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
-                "-v", f"{volume}:{mount_path}", "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g"]
+                *self._mount_args(volume, mount_path), "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g"]
         with env_file(env) as ef:
             args += ["--env-file", ef, image, *list(command or [])]
             rc, out = self._run(args, timeout=300)
         return rc == 0, out.strip()[-1500:]
+
+    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
+        """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
+        self._run(["rm", "-f", name], timeout=60)
+        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024",
+                "--security-opt", "no-new-privileges", "--label", "terabits.service=" + name]
+        for hp, cp, proto in ports:
+            args += ["-p", f"{bind}:{hp}:{cp}/{proto}"]
+        for src, dst in mounts:
+            args += self._mount_args(src, dst)
+        with env_file(env) as ef:
+            args += ["--env-file", ef, image, *list(command or [])]
+            rc, out = self._run(args, timeout=600)
+        return rc == 0, out.strip()[-1500:]
+
+    def _helper(self, base, image, cmd, timeout=120):
+        """Roda um comando curto (mkdir/rm) dentro de um container, com a pasta-base montada. Assim o painel não precisa de root no servidor."""
+        for img, entry in ((image, True), ("alpine:3", True)):
+            if not img:
+                continue
+            rc, out = self._run(["run", "--rm", "--entrypoint", cmd[0], "--mount", f"type=bind,source={base},target=/b", img, *cmd[1:]], timeout=timeout)
+            if rc == 0:
+                return True, ""
+        return False, out.strip()[-400:]
+
+    def ensure_dirs(self, base, rels, image=None):
+        return self._helper(base, image, ["mkdir", "-p", *[f"/b/{r}" for r in rels]])
+
+    def remove_dirs(self, base, rel, image=None):
+        if not re.match(r"^terabits/[a-z0-9-]+$", rel):
+            return False, "caminho recusado"
+        return self._helper(base, image, ["rm", "-rf", f"/b/{rel}"])
 
     def exec(self, name, args, timeout=600, input_=None):
         rc, out = self._run(["exec", *(["-i"] if input_ is not None else []), name, *args], timeout=timeout, input_=input_)

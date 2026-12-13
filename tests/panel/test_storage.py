@@ -1,0 +1,151 @@
+"""Locais de armazenamento: validação, disco desmontado, bancos instalados no disco escolhido, apagar dados só quando pedido."""
+import os
+
+import pytest
+
+from panel import storage
+from panel.service import PanelError
+
+
+@pytest.fixture
+def disk(tmp_path, monkeypatch):
+    """Um 'disco' em tmp_path com /proc/mounts falso (ext4 separado do sistema)."""
+    mnt = tmp_path / "ssd1"
+    mnt.mkdir()
+    mounts = tmp_path / "mounts"
+    mounts.write_text(f"/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 {mnt} ext4 rw 0 0\n")
+    monkeypatch.setattr(storage, "PROC_MOUNTS", str(mounts))
+    monkeypatch.setattr(storage, "FORBIDDEN", tuple(f for f in storage.FORBIDDEN if f != "/tmp"))
+    return {"path": str(mnt), "mounts": mounts}
+
+
+def add(panel, admin, disk, name="ssd1"):
+    return panel.storage_add(admin, {"name": name, "path": disk["path"]})
+
+
+def test_path_validation(panel, admin, disk):
+    for bad in ("", "relativo", "/", "/etc", "/etc/x", "/usr/local", "/var/lib/docker/volumes", "/mnt/a b", "/mnt/../etc", "/mnt//x", "/mnt/a;rm", "/mnt/$(id)", "/mnt/x\n"):
+        with pytest.raises(PanelError):
+            panel.storage_add(admin, {"name": "teste1", "path": bad})
+    with pytest.raises(PanelError):                       # pasta inexistente
+        panel.storage_add(admin, {"name": "teste1", "path": disk["path"] + "/nao-existe"})
+    with pytest.raises(PanelError):                       # nome inválido
+        panel.storage_add(admin, {"name": "Ab", "path": disk["path"]})
+
+
+def test_add_list_and_duplicate(panel, admin, disk):
+    lid = add(panel, admin, disk)
+    row = next(r for r in panel.storage_locations() if r["id"] == lid)
+    assert row["ok"] and row["fstype"] == "ext4" and row["mountpoint"] == disk["path"] and not row["system_disk"]
+    with pytest.raises(PanelError) as e:
+        add(panel, admin, disk)
+    assert e.value.status == 409
+
+
+def test_system_disk_needs_explicit_confirmation(panel, admin, tmp_path, monkeypatch):
+    sysdir = tmp_path / "srv"
+    sysdir.mkdir()
+    m = tmp_path / "m2"
+    m.write_text("/dev/sda1 / ext4 rw 0 0\n")
+    monkeypatch.setattr(storage, "PROC_MOUNTS", str(m))
+    monkeypatch.setattr(storage, "FORBIDDEN", ())
+    with pytest.raises(PanelError) as e:
+        panel.storage_add(admin, {"name": "no-sistema", "path": str(sysdir)})
+    assert "disco do sistema" in str(e.value)
+    assert panel.storage_add(admin, {"name": "no-sistema", "path": str(sysdir), "allow_system_disk": True})
+
+
+@pytest.mark.parametrize("fs", ["ntfs3", "exfat", "vfat", "cifs", "fuseblk"])
+def test_filesystems_without_unix_permissions_are_blocked(panel, admin, tmp_path, monkeypatch, fs):
+    d = tmp_path / "x"
+    d.mkdir()
+    m = tmp_path / "m3"
+    m.write_text(f"/dev/sda1 / ext4 rw 0 0\n/dev/sdc1 {d} {fs} rw 0 0\n")
+    monkeypatch.setattr(storage, "PROC_MOUNTS", str(m))
+    monkeypatch.setattr(storage, "FORBIDDEN", ())
+    with pytest.raises(PanelError):
+        panel.storage_add(admin, {"name": "disco-x", "path": str(d)})
+
+
+def test_only_admin_manages_storage(panel, admin, disk):
+    panel.create_user(admin, "dev1", "Senha-Dev-12345", "dev")
+    dev = panel.auth(panel.login("dev1", "Senha-Dev-12345")[0])
+    with pytest.raises(PanelError) as e:
+        panel.storage_add(dev, {"name": "meu-disco", "path": disk["path"]})
+    assert e.value.status == 403
+    with pytest.raises(PanelError):
+        panel.storage_discover(dev)
+
+
+def test_database_is_created_on_chosen_disk(panel, admin, disk, engine):
+    lid = add(panel, admin, disk)
+    did = panel.create_database(admin, "pgdados", "postgres", storage_id=lid)
+    db = next(d for d in panel.databases(admin) if d["id"] == did)
+    assert os.path.isdir(f"{disk['path']}/terabits/db-pgdados/data")               # a pasta foi criada no disco escolhido
+    assert db["storage"]["name"] == "ssd1" and db["data_path"].startswith(disk["path"])
+    spec = engine.dbs[next(k for k in engine.dbs if "pgdados" in k)]
+    assert spec["volume"] == f"{disk['path']}/terabits/db-pgdados/data"            # volume = caminho absoluto (bind), não volume nomeado
+    # sem local escolhido continua usando volume nomeado (comportamento anterior)
+    did2 = panel.create_database(admin, "pgpadrao", "postgres")
+    assert not next(d for d in panel.databases(admin) if d["id"] == did2)["data_path"].startswith("/")
+
+
+def test_unmounted_disk_refuses_instead_of_writing_to_system_disk(panel, admin, disk):
+    lid = add(panel, admin, disk)
+    disk["mounts"].write_text("/dev/sda1 / ext4 rw 0 0\n")                           # o disco foi desmontado
+    row = next(r for r in panel.storage_locations() if r["id"] == lid)
+    assert not row["ok"] and "não está montado" in row["problem"]
+    with pytest.raises(PanelError) as e:
+        panel.create_database(admin, "pgx", "postgres", storage_id=lid)
+    assert e.value.status == 409
+
+
+def test_remove_location_refused_while_in_use(panel, admin, disk):
+    lid = add(panel, admin, disk)
+    did = panel.create_database(admin, "pgdados", "postgres", storage_id=lid)
+    with pytest.raises(PanelError) as e:
+        panel.storage_remove(admin, lid)
+    assert e.value.status == 409
+    panel.delete_database(admin, did)
+    panel.storage_remove(admin, lid)
+    assert os.path.isdir(f"{disk['path']}/terabits/db-pgdados")                    # remover o local não apaga arquivos
+
+
+def test_delete_database_keeps_data_unless_asked(panel, admin, disk):
+    lid = add(panel, admin, disk)
+    did = panel.create_database(admin, "pgkeep", "postgres", storage_id=lid)
+    panel.delete_database(admin, did)
+    assert os.path.isdir(f"{disk['path']}/terabits/db-pgkeep/data")                # padrão: dados preservados
+    did = panel.create_database(admin, "pgwipe", "postgres", storage_id=lid)
+    panel.delete_database(admin, did, delete_data=True)
+    assert not os.path.exists(f"{disk['path']}/terabits/db-pgwipe")
+    assert os.path.isdir(f"{disk['path']}/terabits/db-pgkeep")                     # só apagou o próprio banco
+    log = " ".join(a["detail"] for a in panel.audit_log() if a["action"].startswith("banco") or "database" in a["action"])
+    assert "APAGADOS" in log or any("APAGADOS" in a["detail"] for a in panel.audit_log())
+
+
+def test_recreate_uses_stored_image_and_mount(panel, admin, disk, engine):
+    lid = add(panel, admin, disk)
+    did = panel.create_database(admin, "pgrec", "postgres", storage_id=lid, image="postgres:15-alpine")
+    name = next(k for k in engine.dbs if "pgrec" in k)
+    engine.dbs.pop(name)                                                             # container sumiu
+    panel.database_action(admin, did, "start")
+    assert engine.dbs[name]["image"] == "postgres:15-alpine"
+    assert engine.dbs[name]["volume"] == f"{disk['path']}/terabits/db-pgrec/data"
+
+
+def test_ensure_dirs_failure_is_reported(panel, admin, disk, engine):
+    lid = add(panel, admin, disk)
+    engine.shared["fail_ensure_dirs"] = True
+    with pytest.raises(PanelError):
+        panel.create_database(admin, "pgfail", "postgres", storage_id=lid)
+    assert not any(d["name"] == "pgfail" for d in panel.databases(admin))
+
+
+def test_image_and_mount_are_validated(panel, admin, disk):
+    lid = add(panel, admin, disk)
+    for img in ("postgres; rm -rf /", "$(id)", "a b"):
+        with pytest.raises(PanelError):
+            panel.create_database(admin, "pgimg", "postgres", storage_id=lid, image=img)
+    with pytest.raises(PanelError):
+        panel.create_database(admin, "pgmnt", "postgres", storage_id=lid, mount="/data;rm -rf /")
