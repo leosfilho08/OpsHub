@@ -54,7 +54,8 @@ class CallbackModule(CallbackBase):
 
     def v2_playbook_on_stats(self, stats):
         url, token = os.environ.get("PANEL_URL", "").rstrip("/"), os.environ.get("PANEL_TOKEN", "")
-        if not url or not token:
+        report_file = os.environ.get("TB_REPORT_FILE", "")      # execução iniciada pelo próprio painel: grava o resumo num arquivo local
+        if not report_file and (not url or not token):
             return
         hosts, tot = [], {"ok": 0, "changed": 0, "failed": 0, "unreachable": 0, "skipped": 0}
         for h in sorted(stats.processed.keys()):
@@ -65,6 +66,13 @@ class CallbackModule(CallbackBase):
         check = self.check
         body = json.dumps({"playbook": self.playbook, "started_at": self.start, "duration": round(time.time() - self.start, 1), "check_mode": check,
                            "hosts": hosts, "failures": self.failures, **tot}).encode()
+        if report_file:
+            try:
+                with open(report_file, "w") as f:
+                    json.dump(json.loads(body), f)
+            except OSError as e:
+                self._display.warning(f"OpsHub: não foi possível gravar o resumo ({e})")
+            return
         req = urllib.request.Request(url + "/api/ansible/runs", data=body, method="POST", headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         try:
             urllib.request.urlopen(req, timeout=10).read()

@@ -1,0 +1,5 @@
+---
+- name: Aplicar configuração do Docker
+  ansible.builtin.service:
+    name: docker
+    state: "{{ 'restarted' if docker_restart_on_change | bool else 'reloaded' }}"

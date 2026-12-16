@@ -5,8 +5,10 @@ import threading
 import urllib.request
 from email.message import EmailMessage
 
-EVENTS = ("deploy.success", "deploy.failed", "rollback", "approval", "health.down", "health.up", "alert.firing", "alert.resolved", "backup.failed", "backup.restored", "job.failed", "preview", "canary", "infra.apply", "infra.failed")
-ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱"}
+from . import inbox
+
+EVENTS = ("deploy.success", "deploy.failed", "deploy.attention", "rollback", "approval", "health.down", "health.up", "alert.firing", "alert.resolved", "backup.failed", "backup.restored", "job.failed", "preview", "canary", "infra.apply", "infra.failed", "ansible.failed", "check.attention")
+ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱", "deploy.attention": "⚠️", "ansible.failed": "🛠️", "check.attention": "🔎"}
 
 
 class Notifier:
@@ -19,7 +21,8 @@ class Notifier:
                 "smtp_password": g("smtp_password"), "smtp_from": g("smtp_from"), "smtp_to": [x.strip() for x in g("smtp_to").split(",") if x.strip()],
                 "events": [x for x in (g("notify_events") or ",".join(EVENTS)).split(",") if x]}
 
-    def send(self, event, title, text="", actions=None):
+    def send(self, event, title, text="", actions=None, link="", severity="", app_id=None):
+        inbox.record(self.db, event, title, text, link, severity, app_id)       # a caixa de entrada do painel sempre recebe, tenha canal externo ou não
         c = self.config()
         c["actions"] = actions or []
         if event != "test" and event not in c["events"]:
@@ -91,18 +94,32 @@ class Notifier:
                 except Exception as e:  # noqa: BLE001
                     self.db.audit("sistema", "notificacao.falhou", "whatsapp", str(e)[:200])
         if c["smtp_host"] and c["smtp_to"]:
-            try:
-                m = EmailMessage()
-                m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Terabits'}] {title}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(c["smtp_to"])
-                m.set_content(f"{title}\n\n{text}\n")
-                with smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15) as s:
-                    if c["smtp_port"] != 25:
-                        try:
-                            s.starttls()
-                        except smtplib.SMTPException:
-                            pass
-                    if c["smtp_user"]:
-                        s.login(c["smtp_user"], c["smtp_password"])
-                    s.send_message(m)
-            except Exception as e:  # noqa: BLE001
-                self.db.audit("sistema", "notificacao.falhou", "email", str(e)[:200])
+            ok, err = self.mail(c["smtp_to"], title, f"{title}\n\n{text}\n", c)
+            if not ok:
+                self.db.audit("sistema", "notificacao.falhou", "email", err[:200])
+
+    def mail_ready(self):
+        c = self.config()
+        return bool(c["smtp_host"] and (c["smtp_from"] or c["smtp_user"]))
+
+    def mail(self, to, subject, text, c=None):
+        """Envia um e-mail pelo SMTP configurado. Devolve (ok, erro)."""
+        c = c or self.config()
+        if not c["smtp_host"]:
+            return False, "SMTP não configurado"
+        try:
+            m = EmailMessage()
+            m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Terabits'}] {subject}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(to if isinstance(to, (list, tuple)) else [to])
+            m.set_content(text)
+            with smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15) as s:
+                if c["smtp_port"] != 25:
+                    try:
+                        s.starttls()
+                    except smtplib.SMTPException:
+                        pass
+                if c["smtp_user"]:
+                    s.login(c["smtp_user"], c["smtp_password"])
+                s.send_message(m)
+            return True, ""
+        except Exception as e:  # noqa: BLE001
+            return False, str(e)

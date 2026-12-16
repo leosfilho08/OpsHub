@@ -87,7 +87,7 @@ def test_custom_stages_run_in_order_and_override_settings(panel, admin, repo, en
     aid = new_app(panel, admin, repo)
     d = run(panel, aid)
     assert d["status"] == "success", d["note"]
-    assert names(d) == ["source", "test", "lint", "e2e", "build", "security", "candidate", "deploy", "smoke"]
+    assert names(d) == ["source", "preflight", "scan", "test", "lint", "e2e", "build", "security", "candidate", "deploy", "smoke"]
     assert all(s["status"] in ("success", "skipped") for s in d["stages"])
     assert panel.get_app(aid)["test_image"] == "node:22-alpine"
     assert ("run", "node:22-alpine", "echo lint") in engine.history

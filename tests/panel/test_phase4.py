@@ -133,7 +133,8 @@ def test_parse_repo():
 def test_github_settings_security(panel, admin):
     assert panel.github_settings()["token_set"] is False
     s = panel.github_configure(admin, {"token": "ghp_" + "b" * 36, "public_url": "https://painel.exemplo.com/"})
-    assert s == {"token_set": True, "token_hint": "…" + "b" * 4, "public_url": "https://painel.exemplo.com"}
+    assert {k: s[k] for k in ("token_set", "token_hint", "public_url")} == {"token_set": True, "token_hint": "…" + "b" * 4, "public_url": "https://painel.exemplo.com"}
+    assert s["gitlab"] == {"token_set": False, "token_hint": "", "hosts": []}
     assert "ghp_" not in json.dumps(panel.github_overview())          # o token nunca volta pela API
     for bad in ({"token": "curto"}, {"token": "x y " * 10}, {"public_url": "ftp://x"}):
         with pytest.raises(PanelError):
@@ -224,7 +225,7 @@ def test_ci_gate_blocks_on_failure_and_production_untouched(panel, admin, repo, 
     repo.commit("novo")
     d = deploy(panel, aid)
     assert d["status"] == "failed" and stages(d)["ci"] == "failed" and stages(d)["deploy"] == "skipped"
-    assert "CI do GitHub" in d["note"] and "produção não foi alterada" in d["note"]
+    assert "CI (GitHub/GitLab)" in d["note"] and "produção não foi alterada" in d["note"]
     assert panel.get_app(aid)["current_deployment_id"] == first["id"]
 
 

@@ -71,7 +71,7 @@ def test_full_pipeline_success(panel, admin, repo, engine):
     aid = new_app(panel, admin, repo, test_image="node:22-alpine", test_command="npm test")
     d = deploy(panel, aid)
     assert d["status"] == "success", d
-    assert list(stages(d).values()) == ["success"] * 7 or "warning" in stages(d).values()
+    assert list(stages(d).values()) == ["success"] * 9 or "warning" in stages(d).values()
     assert stages(d)["test"] == "success"
     assert served_version(panel, aid) == d["commit_sha"][:7]
     assert panel.get_app(aid)["current_deployment_id"] == d["id"]
@@ -113,9 +113,9 @@ def test_secret_in_code_blocks_deploy(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     repo.commit("oops", **{"config.js": "const k = 'AKIAABCDEFGHIJKLMNOP';"})
     d = deploy(panel, aid)
-    assert d["status"] == "failed" and stages(d)["security"] == "failed"
+    assert d["status"] == "failed" and stages(d)["scan"] == "failed"      # shift-left: falha ANTES do build
+    assert stages(d)["build"] == "skipped" and stages(d)["candidate"] == "skipped"
     assert "AKIA" not in json.dumps(d)                      # o segredo nunca é repetido no log
-    assert stages(d)["candidate"] == "skipped"
 
 
 def test_build_failure(panel, admin, repo):
@@ -308,7 +308,7 @@ def test_http_flow(panel, repo, http):
     assert call(http, "POST", f"/api/apps/{aid}/deploy", token=tok)[0] in (200, 409)
     assert panel.wait_idle(30)
     st, dep, _ = call(http, "GET", f"/api/deployments/{did}", token=tok)
-    assert dep["status"] == "success" and len(dep["stages"]) == 7
+    assert dep["status"] == "success" and len(dep["stages"]) == 9
     st, ov, _ = call(http, "GET", "/api/overview", token=tok)
     assert ov["apps"][0]["current"]["status"] == "success"
     st, body, hdr = call(http, "GET", "/")

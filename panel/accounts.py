@@ -164,6 +164,9 @@ class AccountMixin:
         add("Acesso", "Verificação em duas etapas em todos os administradores", admins and all(a["totp_enabled"] for a in admins), "cada administrador ativa em Configurações → Minha conta", "crit")
         add("Acesso", "Verificação em duas etapas exigida por política", g("require_2fa") == "1", "ative em Configurações → Segurança")
         add("Acesso", "Pelo menos dois administradores (continuidade)", len(admins) >= 2, "crie um segundo administrador para não depender de uma pessoa")
+        cap = self.captcha_config()
+        add("Acesso", "Captcha no login (embutido ou externo)", cap["mode"] != "off", "ative em Acesso e login")
+        add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o SMTP e a URL pública em Configurações → Notificações e cadastre e-mails verificados")
         add("Acesso", "Sessões expiram por inatividade", self.cfg.idle_minutes > 0, "defina PANEL_SESSION_IDLE_MINUTES")
         # rede
         loop = self.cfg.bind in ("127.0.0.1", "localhost", "::1")

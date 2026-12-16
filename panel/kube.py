@@ -156,7 +156,7 @@ class KubeEngine:
         return {"apiVersion": "v1", "kind": "List", "items": items}
 
     # ------------------------------------------------------------------ interface "container"
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None):
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
         if not NAME_RX.match(name):
             return False, "nome inválido para o Kubernetes"
         rc, out = self._run(["apply", "-f", "-"], input_=json.dumps(self.manifests(name, image, env, container_port, labels, memory, cpus, volumes, command, k8s)), timeout=120)
@@ -237,7 +237,7 @@ class KubeEngine:
     def remove_image(self, image):
         return None
 
-    def run_release(self, image, command, env, volumes=None, timeout=900):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         """Comando único (ex.: migração de banco) como Job, com as variáveis num Secret temporário."""
         jid = "tb-release-" + hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]
         lbl = {"app.kubernetes.io/managed-by": MANAGED, "terabits.release": jid}

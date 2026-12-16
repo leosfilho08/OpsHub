@@ -22,7 +22,14 @@ class BackupsMixin:
     def _slot(self, kind, ref_id, ref_name, trigger, user, ext):
         ts = time.strftime("%Y%m%d-%H%M%S")
         name = re.sub(r"[^a-z0-9-]", "-", ref_name.lower())
-        fname = f"{kind}-{name}-{ts}-{int(time.time() * 1000) % 1000:03d}.{ext}"
+        # nome único mesmo com dois backups no mesmo milissegundo (o backup de segurança
+        # "pre-restore" nunca pode sobrescrever o arquivo que está sendo restaurado)
+        n = 0
+        while True:
+            fname = f"{kind}-{name}-{ts}-{int(time.time() * 1000) % 1000:03d}{'' if not n else f'-{n}'}.{ext}"
+            if not (self.cfg.backups_dir / fname).exists() and not self.db.one("SELECT 1 FROM backups WHERE file=?", (fname,)):
+                break
+            n += 1
         bid = self.db.x("INSERT INTO backups(kind,ref_id,ref_name,file,status,trigger,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
                         (kind, ref_id, ref_name, fname, "running", trigger, user, time.time()))
         return bid, self.cfg.backups_dir / fname
@@ -36,7 +43,7 @@ class BackupsMixin:
             self.db.x("UPDATE backups SET status='failed', note=? WHERE id=?", (note[:400], bid))
         row = self.db.one("SELECT * FROM backups WHERE id=?", (bid,))
         if not ok:
-            self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400])
+            self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups")
         return row
 
     def prune_backups(self, kind, ref_id, keep):

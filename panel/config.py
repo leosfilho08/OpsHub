@@ -11,6 +11,7 @@ class Config:
         self.network = over.get("network") or os.environ.get("PANEL_NETWORK", "terabits")
         self.port_base = int(over.get("port_base") or os.environ.get("PANEL_PORT_BASE", "13100"))
         self.poll_seconds = int(over.get("poll_seconds") or os.environ.get("PANEL_POLL_SECONDS", "60"))
+        self.eco_idle_factor = int(over.get("eco_idle_factor") or os.environ.get("PANEL_ECO_IDLE_FACTOR", "3"))
         self.sample_seconds = int(over.get("sample_seconds") or os.environ.get("PANEL_SAMPLE_SECONDS", "15"))
         self.session_hours = int(over.get("session_hours") or os.environ.get("PANEL_SESSION_HOURS", "12"))
         self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")

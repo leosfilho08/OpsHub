@@ -67,7 +67,7 @@ class DiagramMixin:
         mon = [c for c in live.values() if c["labels"].get("com.docker.compose.project") == "monitoring"]
         if mon:
             nodes.append({"id": "monitoring", "kind": "monitoring", "ref": 0, "label": "Monitoramento", "sub": f"{sum(c['state'] == 'running' for c in mon)}/{len(mon)} containers · Prometheus, Grafana, Alertmanager", "status": "ok" if all(c["state"] == "running" for c in mon) else "bad"})
-            nodes.append({"id": "panel", "kind": "panel", "ref": 0, "label": "Terabits Panel", "sub": "métricas e alertas", "status": "ok"})
+            nodes.append({"id": "panel", "kind": "panel", "ref": 0, "label": "OpsHub", "sub": "métricas e alertas", "status": "ok"})
             edges.append({"id": "monitoring>panel", "from": "monitoring", "to": "panel", "kind": "metrics", "label": "scrape / alertas", "removable": False})
         for name, c in live.items():
             if name not in owners and c["labels"].get("com.docker.compose.project") != "monitoring":
@@ -95,7 +95,7 @@ class DiagramMixin:
         """Resumo honesto do que está realmente integrado (lido do banco, sem chamadas de rede)."""
         db = self.db
         now = __import__("time").time()
-        gh = bool(db.setting("github_token"))
+        gh = bool(db.setting("github_token") or db.setting("gitlab_token"))
         apps = db.q("SELECT id,repo_url,domain FROM apps WHERE preview_of IS NULL")
         smp = db.one("SELECT MAX(ts) t FROM samples")["t"]
         ansible = db.one("SELECT status,started_at FROM ansible_runs ORDER BY id DESC LIMIT 1")
@@ -105,7 +105,7 @@ class DiagramMixin:
         px = bool(db.setting("proxy_enabled") == "1" or any(a["domain"] for a in apps))
         return [
             {"id": "docker", "label": "Docker", "ok": bool(ok_engine), "detail": "motor de containers respondendo" if ok_engine else "Docker indisponível", "link": "#/docker"},
-            {"id": "github", "label": "GitHub", "ok": gh, "detail": "token configurado" if gh else "sem token: sem CI, status em commits nem previews", "link": "#/github"},
+            {"id": "github", "label": "GitHub / GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: sem CI, status em commits nem previews", "link": "#/github"},
             {"id": "proxy", "label": "Proxy HTTPS", "ok": px, "detail": "há domínios publicados" if px else "nenhum domínio configurado", "link": "#/settings"},
             {"id": "monitoring", "label": "Monitoramento", "ok": bool(smp and now - smp < 120), "detail": "coletando métricas agora" if smp and now - smp < 120 else "sem coleta recente", "link": "#/monitoring"},
             {"id": "notify", "label": "Notificações", "ok": notif, "detail": "canal configurado" if notif else "nenhum canal (Slack/Teams/WhatsApp)", "link": "#/settings"},

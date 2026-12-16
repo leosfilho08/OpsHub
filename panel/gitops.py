@@ -91,3 +91,65 @@ def commits(dest: Path, days=30, limit=200, ref="HEAD"):
         if len(p) == 4:
             rows.append({"sha": p[0], "author": p[1], "date": p[2], "message": p[3]})
     return rows
+
+
+# ------------------------------------------------------------------ histórico de commits
+SHA_RE = re.compile(r"^[0-9a-f]{7,40}$")
+_RS, _US, _GS = "\x1e", "\x1f", "\x1d"
+_FMT = _RS + _US.join(["%H", "%P", "%an", "%ae", "%at", "%cn", "%ce", "%ct", "%s", "%b"]) + _GS
+
+
+def is_ancestor(dest: Path, old: str, new: str) -> bool:
+    if not (dest / ".git").exists() or not SHA_RE.match(old or "") or not SHA_RE.match(new or ""):
+        return False
+    try:
+        p = subprocess.run(["git", "merge-base", "--is-ancestor", old, new], cwd=dest, capture_output=True, timeout=30,
+                           env={"GIT_TERMINAL_PROMPT": "0", "PATH": __import__("os").environ.get("PATH", ""), "HOME": __import__("os").environ.get("HOME", "/tmp")})
+        return p.returncode == 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def history(dest: Path, rev: str, since: str | None = None, limit: int = 500, max_files=300) -> list[dict]:
+    """Commits de `rev` (mais novos primeiro), opcionalmente só os depois de `since` (since..rev), com autor, mensagem e arquivos alterados."""
+    if not (dest / ".git").exists():
+        return []
+    spec = f"{since}..{rev}" if since else rev
+    out = _run(["log", f"--max-count={int(limit)}", "--no-renames", "--raw", "--numstat", "--no-color", f"--pretty=format:{_FMT}", spec, "--"], cwd=dest, timeout=240)
+    rows = []
+    for chunk in out.split(_RS):
+        if not chunk.strip():
+            continue
+        head, _, rest = chunk.partition(_GS)
+        f = head.split(_US)
+        if len(f) < 10:
+            continue
+        status, stats = {}, {}
+        for line in rest.splitlines():
+            if line.startswith(":"):
+                meta, _, path = line.partition("\t")
+                status[path] = meta.split()[-1][:1] if meta.split() else "M"
+            elif "\t" in line:
+                a, d, path = (line.split("\t", 2) + ["", ""])[:3]
+                stats[path] = (int(a) if a.isdigit() else 0, int(d) if d.isdigit() else 0, a == "-")
+        files = [{"path": p, "status": status.get(p, "M"), "add": st[0], "del": st[1], "binary": st[2]} for p, st in stats.items()]
+        for p in status:
+            if p not in stats:
+                files.append({"path": p, "status": status[p], "add": 0, "del": 0, "binary": False})
+        rows.append({"sha": f[0], "parents": f[1].split(), "author_name": f[2], "author_email": f[3], "authored_at": float(f[4] or 0),
+                     "committer_name": f[5], "committer_email": f[6], "committed_at": float(f[7] or 0), "subject": f[8], "body": f[9].strip(),
+                     "files_count": len(files), "additions": sum(x["add"] for x in files), "deletions": sum(x["del"] for x in files), "files": files[:max_files]})
+    return rows
+
+
+def commit_patch(dest: Path, sha: str, max_bytes=200_000, max_lines=4000) -> dict:
+    """Diff do commit (git show), limitado em tamanho. Exige o clone local; devolve {'patch','truncated'}."""
+    if not SHA_RE.match(sha or ""):
+        raise GitError("sha inválido")
+    if not (dest / ".git").exists():
+        raise GitError("clone local indisponível (faça um deploy ou sincronize o histórico)")
+    out = _run(["show", "--no-color", "--no-renames", "--format=", "--patch", "--stat=120", sha, "--"], cwd=dest, timeout=60)
+    lines = out.splitlines()
+    truncated = len(lines) > max_lines or len(out) > max_bytes
+    text = "\n".join(lines[:max_lines])[:max_bytes]
+    return {"patch": text, "truncated": truncated}

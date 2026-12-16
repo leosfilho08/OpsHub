@@ -101,7 +101,7 @@ class PreviewsMixin:
             return {"created": [], "updated": [], "removed": [], "skipped": []}
         gh = self.github_for(parent)
         if not gh:
-            raise self.Error("previews precisam de repositório do GitHub e token (página GitHub)", 409)
+            raise self.Error("previews precisam de repositório do GitHub ou GitLab e token (Configurações → Git)", 409)
         client, owner, repo = gh
         pulls = client.list_pulls(owner, repo)
         if pulls is None:
@@ -199,7 +199,7 @@ class PreviewsMixin:
                 else f"⚠️ **Preview do Terabits** falhou no commit `{(d['commit_sha'] or '')[:7]}`. Veja o pipeline #{did} no painel.")
         key = f"prcomment:{p['id']}"
         cid = self.db.setting(key)
-        if cid and gh[0].edit_comment(gh[1], gh[2], cid, text):
+        if cid and gh[0].edit_comment(gh[1], gh[2], cid, text, number=p["pr_number"]):
             return
         new = gh[0].comment(gh[1], gh[2], p["pr_number"], text)
         if new:

@@ -1,20 +1,46 @@
 ---
 - name: Instalar pacotes básicos
   ansible.builtin.apt:
-    name: "{{ common_packages }}"
+    name: "{{ common_packages + (['auditd'] if common_auditd | bool else []) }}"
     state: present
     update_cache: true
     cache_valid_time: 3600
 
+- name: Fuso horário
+  community.general.timezone:
+    name: "{{ timezone }}"
+  when: timezone | length > 0
+
+- name: Sincronização de horário (chrony) ativa
+  ansible.builtin.service:
+    name: chrony
+    state: started
+    enabled: true
+
 - name: Atualizações automáticas de segurança
-  ansible.builtin.copy:
+  ansible.builtin.template:
+    src: 20auto-upgrades.j2
     dest: /etc/apt/apt.conf.d/20auto-upgrades
     owner: root
     group: root
     mode: "0644"
-    content: |
-      APT::Periodic::Update-Package-Lists "1";
-      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Reinício automático após atualizações (opcional)
+  ansible.builtin.template:
+    src: 52opshub-unattended.j2
+    dest: /etc/apt/apt.conf.d/52opshub-unattended
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Fail2ban configurado
+  ansible.builtin.template:
+    src: fail2ban-opshub.local.j2
+    dest: /etc/fail2ban/jail.d/opshub.local
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reiniciar fail2ban
 
 - name: Fail2ban ativo
   ansible.builtin.service:
@@ -22,18 +48,64 @@
     state: started
     enabled: true
 
-- name: SSH sem senha e sem login de root
-  ansible.builtin.lineinfile:
-    path: /etc/ssh/sshd_config.d/99-terabits.conf
-    create: true
+- name: Não trancar o próprio Ansible para fora (AllowUsers)
+  ansible.builtin.assert:
+    that: ansible_facts['user_id'] in ssh_allow_users
+    fail_msg: "ssh_allow_users precisa incluir o usuário que o Ansible usa ({{ ansible_facts['user_id'] }}); senão você perde o acesso."
+  when: ssh_allow_users | length > 0
+
+- name: SSH endurecido (sem senha, sem root, limites de tentativas)
+  ansible.builtin.template:
+    src: sshd-opshub.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-opshub.conf
     owner: root
     group: root
     mode: "0644"
-    line: "{{ item }}"
-  loop:
-    - "PasswordAuthentication no"
-    - "PermitRootLogin no"
   notify: Reiniciar sshd
+
+- name: Remover a configuração SSH antiga (nome anterior)
+  ansible.builtin.file:
+    path: /etc/ssh/sshd_config.d/99-terabits.conf
+    state: absent
+  notify: Reiniciar sshd
+
+- name: Validar a configuração do sshd antes de reiniciar
+  ansible.builtin.command: sshd -t
+  changed_when: false
+
+- name: Ajustes de kernel contra ataques de rede comuns
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/60-opshub.conf
+    reload: true
+    sysctl_set: true
+  loop: "{{ common_sysctl | dict2items }}"
+  when: common_sysctl_hardening | bool
+
+- name: Regras de auditoria (arquivos de acesso e do Docker)
+  ansible.builtin.template:
+    src: opshub.rules.j2
+    dest: /etc/audit/rules.d/opshub.rules
+    owner: root
+    group: root
+    mode: "0640"
+  when: common_auditd | bool
+  notify: Carregar regras do auditd
+
+- name: Auditd ativo
+  ansible.builtin.service:
+    name: auditd
+    state: started
+    enabled: true
+  when: common_auditd | bool
+
+- name: Validar o CIDR do administrador
+  ansible.builtin.assert:
+    that:
+      - admin_cidr | length > 0
+      - (admin_cidr != '0.0.0.0/0' and admin_cidr != '::/0') or (allow_open_ssh | bool)
+    fail_msg: "Informe admin_cidr (seu IP/32 ou a faixa da VPN). Para laboratório, allow_open_ssh=true libera o SSH ao mundo."
 
 - name: UFW - política padrão (negar entrada)
   community.general.ufw:
@@ -47,7 +119,7 @@
     proto: tcp
     src: "{{ admin_cidr }}"
 
-- name: UFW - portas públicas (HTTP/HTTPS)
+- name: UFW - portas públicas
   community.general.ufw:
     rule: allow
     port: "{{ item }}"

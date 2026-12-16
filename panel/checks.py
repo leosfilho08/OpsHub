@@ -136,6 +136,11 @@ class ChecksMixin:
                 sec = self.db.one("SELECT status, log FROM stages WHERE deployment_id=? AND name='security'", (last["id"],))
                 if sec and sec["status"] == "failed" and "vulnerabilidades" in (last["note"] or "") + sec["log"]:
                     F(f"app.vuln:{a['id']}", "security", "high", f"{n}: deploy #{last['id']} bloqueado por vulnerabilidade crítica", "o Trivy encontrou CVEs CRITICAL com correção disponível", "atualize a imagem base/dependências e faça novo deploy")
+                scn = self.db.one("SELECT status, log FROM stages WHERE deployment_id=? AND name='scan'", (last["id"],))
+                if scn and scn["status"] == "failed" and "segredo" in scn["log"]:
+                    F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (deploy #{last['id']} bloqueado)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
+                if scn and scn["status"] == "failed" and re.search(r"SCA|SAST|CVE-|GHSA-", scn["log"]):
+                    F(f"app.scan:{a['id']}", "supply", "high", f"{n}: deploy #{last['id']} bloqueado pela análise do código/dependências", "veja o estágio 'Análise do código' do pipeline", "corrija o achado ou peça uma exceção com validade a um administrador")
                 if sec and sec["status"] == "failed" and "segredo" in sec["log"]:
                     F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (deploy #{last['id']} bloqueado)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
                 if sec and sec["log"]:
@@ -152,7 +157,7 @@ class ChecksMixin:
                 except Exception:  # noqa: BLE001
                     wh = None
                 if wh is False:
-                    F(f"app.webhook:{a['id']}", "apps", "low", f"{n}: webhook do GitHub não cadastrado", "o painel só descobre commits pela consulta a cada 60 s", "cadastre o webhook (URL e segredo em Configuração da aplicação) para deploy imediato")
+                    F(f"app.webhook:{a['id']}", "apps", "low", f"{n}: webhook do {self.git_label(a)} não cadastrado", "o painel só descobre commits pela consulta a cada 60 s", "cadastre o webhook (URL e segredo em Configuração da aplicação) para deploy imediato")
 
     # ------------------------------------------------------------------ postura do painel
     def _check_posture(self, F):
@@ -182,7 +187,7 @@ class ChecksMixin:
 
         def F(key, category, severity, title, detail="", hint="", ref=""):
             found[key] = {"key": key, "category": category, "severity": severity, "title": title, "detail": detail, "hint": hint, "ref": ref}
-        for fn in (self._check_ports, self._check_apps, self._check_posture):
+        for fn in (self._check_ports, self._check_apps, self._check_posture, self._check_devsecops):
             try:
                 fn(F)
             except Exception as e:  # noqa: BLE001
@@ -260,6 +265,6 @@ class ChecksMixin:
         for r in self.db.q("SELECT severity, category, COUNT(*) n FROM findings WHERE resolved_at IS NULL GROUP BY severity, category"):
             cat[(r["severity"], r["category"])] = r["n"]
         for s in SEVERITIES:
-            for c in ("ports", "apps", "security"):
+            for c in ("ports", "apps", "security", "runtime", "host", "supply"):
                 counts[(s, c)] = cat.get((s, c), 0)
         return counts, self._port_state, float(self.db.setting("checks_last_run") or 0)

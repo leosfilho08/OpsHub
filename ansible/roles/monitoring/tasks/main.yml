@@ -2,7 +2,8 @@
 - name: Exigir senha do Grafana
   ansible.builtin.assert:
     that: grafana_admin_password | length >= 8
-    fail_msg: "Passe -e grafana_admin_password='uma-senha-forte' (mínimo 8 caracteres)."
+    fail_msg: "Defina a senha do Grafana (vault_grafana_admin_password no vault, ou pela tela do OpsHub; mínimo 8 caracteres)."
+  no_log: true
 
 - name: Copiar a stack de monitoramento do repositório
   ansible.builtin.copy:
@@ -19,6 +20,7 @@
     chdir: "{{ panel_dir }}"
   environment:
     PANEL_DATA: "{{ panel_data_dir }}/data"
+  become: true
   become_user: "{{ panel_user }}"
   changed_when: false
 
@@ -38,6 +40,7 @@
     chdir: "{{ monitoring_dir }}"
   environment:
     GRAFANA_ADMIN_PASSWORD: "{{ grafana_admin_password }}"
+    PROMETHEUS_RETENTION: "{{ monitoring_retention }}"
   register: monitoring_up
   changed_when: "'Started' in monitoring_up.stderr or 'Created' in monitoring_up.stderr or monitoring_files.changed or monitoring_token.changed"
   no_log: true

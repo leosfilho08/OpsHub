@@ -43,6 +43,15 @@ def _prom_escape(v):
     return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
 
 
+def alert_link(key):
+    """Para onde o aviso leva: a tela onde o problema se resolve."""
+    k = key or ""
+    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/checks"), ("server", "#/servers"), ("host", "#/monitoring")):
+        if k.startswith(pre):
+            return to
+    return "#/monitoring"
+
+
 class MonitorMixin:
     host_reader = staticmethod(read_host)
 
@@ -91,12 +100,12 @@ class MonitorMixin:
         row = self.db.one("SELECT * FROM alerts WHERE key=? AND resolved_at IS NULL", (key,))
         if firing and not row:
             self.db.x("INSERT INTO alerts(key,severity,title,detail,since) VALUES(?,?,?,?,?)", (key, severity, title, detail, time.time()))
-            self.notifier.send(ev_fire, title, detail)
+            self.notifier.send(ev_fire, title, detail, link=alert_link(key), severity="critical" if severity == "critical" else "warning")
         elif firing and row and (row["detail"] != detail):
             self.db.x("UPDATE alerts SET detail=? WHERE id=?", (detail, row["id"]))
         elif not firing and row:
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), row["id"]))
-            self.notifier.send(ev_res, f"Resolvido: {row['title']}", "")
+            self.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
 
     def evaluate_alerts(self):
         th = self.thresholds()

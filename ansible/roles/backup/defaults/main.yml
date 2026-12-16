@@ -1,0 +1,17 @@
+---
+# Cópia externa e cifrada (restic) dos dados do painel. Desligado por padrão.
+backup_enabled: false
+# Destino: caminho local/montado (/mnt/backup), sftp:usuario@host:/caminho, s3:s3.amazonaws.com/bucket, etc.
+backup_repository: ""
+backup_schedule: "*-*-* 02:30:00"       # formato OnCalendar do systemd
+backup_paths: ["{{ panel_data_dir }}"]
+backup_keep_daily: 7
+backup_keep_weekly: 4
+backup_keep_monthly: 6
+# Uma vez por mês: confere o repositório e restaura o banco do painel em pasta temporária
+backup_verify: true
+backup_verify_schedule: "monthly"
+# Senha do repositório e chaves S3: vão no vault (vault_backup_*) ou pela tela do OpsHub
+backup_restic_password: ""
+backup_s3_access_key: ""
+backup_s3_secret_key: ""

@@ -138,7 +138,7 @@ def test_delete_backup_removes_file(panel, admin, engine):
 def test_failed_backup_is_recorded_and_notified(panel, admin, engine, monkeypatch):
     dbid, _ = mkdb(panel, admin, engine)
     sent = []
-    monkeypatch.setattr(panel.notifier, "send", lambda ev, t, x="": sent.append(ev))
+    monkeypatch.setattr(panel.notifier, "send", lambda ev, t, x="", **kw: sent.append(ev))
     monkeypatch.setattr(engine, "dump_to_file", lambda *a, **k: (False, "disco cheio"))
     with pytest.raises(PanelError):
         panel.backup_database(admin, dbid)

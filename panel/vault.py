@@ -103,6 +103,13 @@ class Vault:
         except Exception as e:  # noqa: BLE001
             raise VaultError("não foi possível decifrar: a chave mestra não confere com a deste banco") from e
 
+    # ---- assinatura de atestados (integridade entre build e deploy). Chave derivada: nunca usa a chave mestra diretamente
+    def sign(self, data: bytes) -> str:
+        return _b64(hmac.new(hmac.new(self.key, b"terabits-attest", hashlib.sha256).digest(), data, hashlib.sha256).digest())
+
+    def verify(self, data: bytes, sig: str) -> bool:
+        return bool(sig) and hmac.compare_digest(self.sign(data), sig)
+
     def _stream(self, nonce, n):
         out, ctr = b"", 0
         while len(out) < n:

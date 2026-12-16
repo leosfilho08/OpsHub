@@ -1,0 +1,11 @@
+#!/bin/bash
+# Gerenciado pelo OpsHub/Ansible. Cópia cifrada dos dados do painel com restic.
+set -euo pipefail
+set -a; . /etc/opshub/backup.env; set +a
+tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+# cópia consistente do banco SQLite (o arquivo ao vivo pode estar no meio de uma gravação)
+if [ -f "{{ panel_data_dir }}/data/panel.db" ]; then
+  sqlite3 "{{ panel_data_dir }}/data/panel.db" ".backup '$tmp/panel.db'"
+fi
+restic backup --tag opshub --exclude '{{ panel_data_dir }}/data/panel.db*' {% for p in backup_paths %}'{{ p }}' {% endfor %}"$tmp"
+restic forget --tag opshub --keep-daily {{ backup_keep_daily }} --keep-weekly {{ backup_keep_weekly }} --keep-monthly {{ backup_keep_monthly }} --prune

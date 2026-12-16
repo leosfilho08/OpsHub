@@ -72,6 +72,8 @@ def call(method, path, body=None, url=None, token=None, raw=False):
             msg = json.loads(e.read().decode()).get("error", "")
         except Exception:  # noqa: BLE001
             msg = ""
+        if "captcha" in (msg or ""):
+            msg += " — o login por linha de comando não resolve captcha: aguarde 15 minutos, entre pelo painel web ou use um token de API (TB_TOKEN)"
         if e.code == 401 and token:
             msg = (msg or "não autorizado") + " — sessão/token expirou? rode 'tb login' de novo"
         raise CliError(f"{e.code}: {msg or e.reason}") from None

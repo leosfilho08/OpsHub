@@ -32,7 +32,7 @@ def test_rules_cover_common_failures():
 
 def test_failed_pipeline_gets_diagnosis_and_notification(panel, admin, repo, monkeypatch):
     sent = []
-    monkeypatch.setattr(panel.notifier, "send", lambda ev, title, text="", actions=None: sent.append((ev, text)))
+    monkeypatch.setattr(panel.notifier, "send", lambda ev, title, text="", actions=None, **kw: sent.append((ev, text)))
     aid = new_app(panel, admin, repo, test_image="node:22", test_command="exit 1")
     d = deploy(panel, aid)
     assert d["status"] == "failed"
@@ -121,7 +121,7 @@ def test_whatsapp_and_webhook_delivery(panel, admin):
 def test_action_links_approve_flow(panel, admin, repo):
     panel.db.set_setting("public_url", "https://painel.exemplo.com")
     sent = []
-    panel.notifier.send = lambda ev, title, text="", actions=None: sent.append((ev, actions))
+    panel.notifier.send = lambda ev, title, text="", actions=None, **kw: sent.append((ev, actions))
     panel.approval_timeout = 20
     aid = new_app(panel, admin, repo, require_approval=True)
     did = panel.start_deploy("t", aid)

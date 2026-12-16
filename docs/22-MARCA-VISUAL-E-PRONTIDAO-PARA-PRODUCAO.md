@@ -30,7 +30,7 @@ Tema novo (`panel/static/theme.css`): superfícies sólidas, bordas finas, canto
 | Saúde | `/healthz` (vivo) e `/readyz` (banco, cofre, disco, processo não encerrando; 503 se algo falhar). |
 | Backup do painel | Já existia (agendado, retenção). Agora com **cópia externa** (pasta de disco/rede montado, com conferência de hash e retenção) e alerta se a cópia falhar. Restauração: `python -m panel restore-panel arquivo.sqlite.gz` (confere integridade e guarda o banco atual). O backup só é legível com a chave mestra. |
 | Encerramento limpo | SIGTERM: para de aceitar, espera pipelines (até 20 s), fecha o banco. Unit do systemd com `TimeoutStopSec=40`. |
-| Prontidão | Segurança → **Prontidão para produção**: 17 verificações em 5 áreas (segredos, acesso, rede, continuidade, operação), com pontuação, itens críticos e o que fazer em cada um. |
+| Prontidão | Segurança → **Prontidão para produção**: 19 verificações em 5 áreas (segredos, acesso, rede, continuidade, operação), com pontuação, itens críticos e o que fazer em cada um. |
 
 ### Variáveis de ambiente novas
 `PANEL_MASTER_KEY`, `PANEL_TRUSTED_PROXIES`, `PANEL_TLS_CERT`, `PANEL_TLS_KEY`, `PANEL_SESSION_IDLE_MINUTES`, `PANEL_LOG_DIR`, `PANEL_RATE_PUBLIC`, `PANEL_RATE_AUTH`.

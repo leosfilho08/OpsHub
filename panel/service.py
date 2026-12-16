@@ -13,6 +13,9 @@ from .appconfig import AppConfigMixin
 from .backups import BackupsMixin
 from .monitor import MonitorMixin
 from .github import GitHubMixin
+from .history import HistoryMixin
+from .ansiblecfg import AnsibleCfgMixin
+from .inbox import InboxMixin
 from .ansible import AnsibleMixin
 from .dockerhost import DockerHostMixin
 from .diagram import DiagramMixin
@@ -29,6 +32,8 @@ from .terminal import TerminalMixin
 from .storage import StorageMixin
 from .catalog import CatalogMixin
 from .migration import MigrationMixin
+from .secops import SecOpsMixin
+from .authx import AuthxMixin
 from .infra import InfraMixin
 from . import jobs as jobsmod, rollout as rolloutmod
 from .rollout import TrafficMixin
@@ -54,7 +59,7 @@ DB_ENGINES = {
 }
 
 
-class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, StorageMixin, CatalogMixin):
+class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):
@@ -73,6 +78,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.traffic = {}
         self.approval_timeout = 24 * 3600
         self.notifier = Notifier(self.db)
+        self._authx_init()
         self._catalog_init()
         self._health = {}
         self.stop_flag = threading.Event()
@@ -91,29 +97,28 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self.generated_admin_password = None if self.cfg.admin_password else pw
         self.db.audit("sistema", "usuario.admin_criado", self.cfg.admin_user)
 
-    def login(self, username, password, ip="", code="", ua=""):
+    def login(self, username, password, ip="", code="", ua="", captcha=None):
+        username = self._login_name(username)
         key = (username.lower(), ip)
         if self.limiter.blocked(key):
             raise PanelError("muitas tentativas; aguarde 15 minutos", 429)
+        self._login_gate(username, ip, captcha, key)
         u = self.db.one("SELECT * FROM users WHERE username=? AND disabled=0", (username,))
         if not u or not security.verify_password(password, u["pass_hash"]):
-            self.limiter.fail(key)
+            self._login_failed(username, ip, key)
             self.db.audit(username, "login.falhou", "", "", ip)
             raise PanelError("usuário ou senha inválidos", 401)
         if u["totp_enabled"]:
+            # a senha já foi conferida (e o captcha, se exigido, consumido): o ticket permite mandar só o código na etapa seguinte
             if not code:
-                raise PanelError("informe o código de verificação em duas etapas", 401, {"need_2fa": True})
+                raise PanelError("informe o código de verificação em duas etapas", 401, {"need_2fa": True, "mfa_ticket": self._ticket_new("mfa", u["id"], {}, 300, ip)})
             if not self._check_2fa(u, code):
-                self.limiter.fail(key)
+                self._login_failed(username, ip, key)
                 self.db.audit(username, "login.2fa_falhou", "", "", ip)
-                raise PanelError("código de verificação inválido", 401, {"need_2fa": True})
+                raise PanelError("código de verificação inválido", 401, {"need_2fa": True, "mfa_ticket": self._ticket_new("mfa", u["id"], {}, 300, ip)})
         self.limiter.ok(key)
-        tok, h = security.new_token()
-        now = time.time()
-        self.db.x("INSERT INTO tokens(token_hash,user_id,expires_at,kind,created_at,last_seen,ip,ua) VALUES(?,?,?, 'session',?,?,?,?)",
-                  (h, u["id"], now + self.cfg.session_hours * 3600, now, now, ip, (ua or "")[:160]))
-        self.db.audit(username, "login.ok", "", "2fa" if u["totp_enabled"] else "", ip)
-        return tok, {"username": u["username"], "role": u["role"], "totp": bool(u["totp_enabled"]), "must_2fa": self._must_2fa(u)}
+        self._cap_user.ok(username.lower())
+        return self._open_session(u, ip, ua, "2fa" if u["totp_enabled"] else "")
 
     def auth(self, token):
         if not token:
@@ -141,21 +146,24 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         if security.ROLES[user["role"]] < security.ROLES[role]:
             raise PanelError("sem permissão para esta ação", 403)
 
-    def create_user(self, actor, username, password, role):
+    def create_user(self, actor, username, password, role, email=""):
         self.require(actor, "admin")
         if not re.match(r"^[a-zA-Z0-9_.-]{3,32}$", username):
             raise PanelError("usuário: 3 a 32 caracteres (letras, números, . _ -)")
         if role not in security.ROLES:
             raise PanelError("perfil inválido")
+        email = self._valid_email(email) if email else ""
+        if not password and email:
+            password = secrets.token_urlsafe(24) + "Aa1"      # sem senha definida: a pessoa entra pelo Google ou usa "Esqueci minha senha"
         err = security.check_password_policy(password)
         if err:
             raise PanelError(err)
         if self.db.one("SELECT id FROM users WHERE username=?", (username,)):
             raise PanelError("usuário já existe", 409)
-        self.db.x("INSERT INTO users(username,pass_hash,role,created_at) VALUES(?,?,?,?)", (username, security.hash_password(password), role, time.time()))
-        self.db.audit(actor["username"], "usuario.criado", username, f"perfil {role}")
+        self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified) VALUES(?,?,?,?,?,?)", (username, security.hash_password(password), role, time.time(), email, 1 if email else 0))
+        self.db.audit(actor["username"], "usuario.criado", username, f"perfil {role}{' com e-mail' if email else ''}")
 
-    def set_user(self, actor, username, role=None, disabled=None, password=None):
+    def set_user(self, actor, username, role=None, disabled=None, password=None, email=None):
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE username=?", (username,))
         if not u:
@@ -174,9 +182,12 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             err = security.check_password_policy(password)
             if err:
                 raise PanelError(err)
-            self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_password(password), u["id"]))
+            self.db.x("UPDATE users SET pass_hash=?, pw_changed_at=? WHERE id=?", (security.hash_password(password), time.time(), u["id"]))
             self.db.x("DELETE FROM tokens WHERE user_id=?", (u["id"],))
-        self.db.audit(actor["username"], "usuario.alterado", username, f"role={role} disabled={disabled} senha={'sim' if password else 'não'}")
+        if email is not None:
+            em = self._valid_email(email, u["id"]) if str(email).strip() else ""
+            self.db.x("UPDATE users SET email=?, email_verified=? WHERE id=?", (em, 1 if em else 0, u["id"]))   # cadastrado pelo administrador = confirmado
+        self.db.audit(actor["username"], "usuario.alterado", username, f"role={role} disabled={disabled} senha={'sim' if password else 'não'}{' email' if email is not None else ''}")
 
     def change_own_password(self, actor, old, new):
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
@@ -394,11 +405,12 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         act, stale = self.placements(a, persist=False)
         for pl in act + stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
-        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly"):
+        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "commits"):
             self.db.x(f"DELETE FROM {t} WHERE app_id=?", (app_id,))
         for d in self.db.q("SELECT id FROM deployments WHERE app_id=?", (app_id,)):
             self.db.x("DELETE FROM stages WHERE deployment_id=?", (d["id"],))
             self.db.x("DELETE FROM rollout_steps WHERE deployment_id=?", (d["id"],))
+            self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (d["id"],))
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
         self.db.audit(actor["username"], "app.removida", a["name"])
@@ -436,6 +448,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         v["sample"] = s
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:
             v["webhook_secret"] = a["webhook_secret"]
+        info = self.git_info(a)
+        v["git_provider"] = info["kind"] if info else None
         return v
 
     # ------------------------------------------------------------------ variáveis
@@ -458,8 +472,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 raise PanelError(f"o valor de {k} não pode ter quebra de linha")
             if str(it.get("value", "")) == "••••••••":
                 continue  # não alterado na interface
-            self.db.x("INSERT INTO envs(app_id,key,value,secret) VALUES(?,?,?,?) ON CONFLICT(app_id,key) DO UPDATE SET value=excluded.value, secret=excluded.secret",
-                      (app_id, k, self.db.seal(str(it.get("value", ""))), 1 if it.get("secret", True) else 0))
+            self.db.x("INSERT INTO envs(app_id,key,value,secret,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(app_id,key) DO UPDATE SET value=excluded.value, secret=excluded.secret, updated_at=excluded.updated_at",
+                      (app_id, k, self.db.seal(str(it.get("value", ""))), 1 if it.get("secret", True) else 0, time.time()))
         for k in delete:
             self.db.x("DELETE FROM envs WHERE app_id=? AND key=?", (app_id, k))
         self.db.audit(actor["username"], "env.alterada", str(app_id), ",".join([i["key"] for i in items] + [f"-{k}" for k in delete]))
@@ -503,7 +517,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         a = self.get_app(app_id)
         stages = self._stages_for(a)
         if trigger == "check":
-            stages = [x for x in stages if x in ("source", "test", "build", "security") or x not in pipeline.STAGE_LABELS][:20]
+            stages = [x for x in stages if x in pipeline.CHECK_STAGES or x not in pipeline.STAGE_LABELS][:20]
         self._claim(app_id)
         try:
             did = self._new_deployment(a, trigger, actor_name, stages)
@@ -576,9 +590,14 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         env.setdefault("PORT", str(a["container_port"]))
         act, _ = self.placements(a, persist=False)
         fails = []
+        pol = self.effective_policy(a)
         for pl in act:
             kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
-            ok, out = self.engine.for_server(pl["server"]).start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id), **kw)
+            eng = self.engine.for_server(pl["server"])
+            if not pl.get("k8s"):
+                self.gate_artifact(a, cur["image"], eng, pol, lambda m: None, "reinício")
+            ok, out = eng.start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id),
+                                runtime=self.runtime_for(a, eng, local=not pl["server"]), **kw)
             if not ok:
                 fails.append(f"{pl['name']}: {out[:120]}")
         self.db.audit(actor["username"], "app.reiniciada", a["name"], "ok" if not fails else "; ".join(fails))
@@ -894,7 +913,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
 
     def notify_test(self, actor):
         self.require(actor, "admin")
-        self.notifier.send("test", "Teste do Terabits Panel", f"Mensagem de teste enviada por {actor['username']}.")
+        self.notifier.send("test", "Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.")
 
     def prune_images(self, app_id, keep=10):
         a = self.get_app(app_id)
@@ -925,6 +944,9 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             r["current"] = r["id"] == a["current_deployment_id"]
             r["stages"] = self.db.q("SELECT name,status FROM stages WHERE deployment_id=? ORDER BY ord", (r["id"],))
             r["rollbackable"] = bool(r["status"] == "success" and r["image"] and not r["current"])
+        counts = self.history_counts([r["id"] for r in rows])
+        for r in rows:
+            r["commit_count"] = counts.get(r["id"], 0)
         return rows
 
     # ------------------------------------------------------------------ bancos de dados
@@ -952,6 +974,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         mount = mount or spec["mount"]
         if not self.IMAGE_REF.match(image) or not re.match(r"^/[A-Za-z0-9._/-]{1,120}$", mount):
             raise PanelError("imagem ou pasta de dados inválida")
+        self.image_policy_gate(image)
         loc = self.storage_check_for_install(int(storage_id)) if storage_id else None
         pw = secrets.token_urlsafe(18)
         user, dbn = "app", name.replace("-", "_")
@@ -1126,7 +1149,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             {"name": "Políticas de senha ativas (10+ caracteres, maiúscula, minúscula, número)", "ok": True, "hint": ""},
             {"name": "Bloqueio após 5 falhas de login", "ok": True, "hint": ""},
             {"name": "Containers das apps com no-new-privileges e capacidades mínimas", "ok": True, "hint": ""},
-            {"name": "Assinatura HMAC nos webhooks do GitHub", "ok": True, "hint": ""},
+            {"name": "Webhooks do GitHub (HMAC) e do GitLab (token) verificados em tempo constante", "ok": True, "hint": ""},
             {"name": "Trivy ativo em todas as aplicações", "ok": all(r["trivy"] for r in rows) if rows else False, "hint": "ative nas configurações de cada aplicação"},
         ]
         return {"apps": rows, "checks": checks, "failed_logins_24h": len(self.db.q("SELECT id FROM audit WHERE action='login.falhou' AND ts>?", (time.time() - 86400,)))}
@@ -1135,12 +1158,17 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         return self.db.q("SELECT ts,user,action,target,detail,ip FROM audit ORDER BY id DESC LIMIT ?", (limit,))
 
     # ------------------------------------------------------------------ webhook GitHub
-    def webhook(self, app_id, headers, body):
+    def webhook(self, app_id, headers, body, provider="github"):
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
-        if not a or not security.verify_github_signature(a["webhook_secret"], body, headers.get("X-Hub-Signature-256", "")):
-            self.db.audit("github", "webhook.rejeitado", str(app_id))
-            raise PanelError("assinatura inválida", 401)
-        ev = headers.get("X-GitHub-Event", "")
+        if provider == "gitlab":
+            ok = bool(a) and security.verify_gitlab_token(a["webhook_secret"], headers.get("X-Gitlab-Token", ""))
+            ev = {"Push Hook": "push", "Merge Request Hook": "pull_request", "Pipeline Hook": "pipeline", "Tag Push Hook": "tag"}.get(headers.get("X-Gitlab-Event", ""), headers.get("X-Gitlab-Event", ""))
+        else:
+            ok = bool(a) and security.verify_github_signature(a["webhook_secret"], body, headers.get("X-Hub-Signature-256", ""))
+            ev = headers.get("X-GitHub-Event", "")
+        if not ok:
+            self.db.audit(provider, "webhook.rejeitado", str(app_id))
+            raise PanelError("assinatura inválida" if provider == "github" else "token do webhook inválido", 401)
         if ev == "ping":
             return {"ok": True, "msg": "pong"}
         import json
@@ -1148,13 +1176,16 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             payload = json.loads(body)
         except ValueError:
             raise PanelError("payload inválido")
+        if ev == "pipeline":      # GitLab: Pipeline Hook concluído = CI mudou
+            st = (payload.get("object_attributes") or {}).get("status")
+            ev, payload = "workflow_run", {"action": "completed" if st in ("success", "failed", "canceled", "skipped") else "in_progress"}
         if ev != "push":
             return self.github_webhook_event(a, ev, payload) or {"ok": True, "msg": f"evento {ev} ignorado"}
         if payload.get("ref") != f"refs/heads/{a['branch']}":
             return {"ok": True, "msg": "branch diferente; ignorado"}
         if not a["auto_deploy"]:
             return {"ok": True, "msg": "deploy automático desativado"}
-        did = self.start_deploy("github", app_id, "webhook")
+        did = self.start_deploy(provider, app_id, "webhook")
         return {"ok": True, "deployment": did}
 
     # ------------------------------------------------------------------ rotinas em segundo plano
@@ -1172,6 +1203,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'"):
             act, _ = self.placements(a, persist=False)
             up, cpu, mem, lat = 0, 0.0, 0.0, 0.0
+            codes = []      # uma sondagem por réplica e por ciclo (antes eram duas: metade das chamadas HTTP e ao Docker)
             for pl in act:
                 key = pl["where"]
                 if key not in stats_by:
@@ -1183,15 +1215,15 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                     st, ms = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0), 0.0
                 else:
                     st, ms = self._probe(a, pl)
+                codes.append(st)
                 if 200 <= st < 400:
                     up += 1
                     lat = max(lat, ms)
                 c, m = stats_by[key].get(pl["name"], (0.0, 0.0))
                 cpu, mem = cpu + c, mem + m
             total = len(act)
-            for pl in act:
+            for pl, code in zip(act, codes):
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
-                code = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0) if a["kind"] == "worker" else self._probe(a, pl)[0]
                 self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)",
                           (now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
             self.db.x("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", (now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
@@ -1239,14 +1271,34 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                     pass
 
     def start_background(self):
-        def loop(fn, every):
-            while not self.stop_flag.wait(every):
+        def loop(fn, every, stretch=1):
+            # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes
+            while not self.stop_flag.wait(every * (self.eco_factor() if stretch else 1)):
                 try:
                     fn()
                 except Exception:  # noqa: BLE001
                     pass
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120)):
-            threading.Thread(target=loop, args=(fn, every), daemon=True).start()
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.ansible_drift_tick, 3600)):
+            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.cron_tick) else 1), daemon=True).start()
+
+    # ------------------------------------------------------------------ modo econômico
+    _last_activity = 0.0
+
+    def touch(self):
+        """Chamado a cada requisição autenticada: marca que há alguém usando o painel agora."""
+        self._last_activity = time.time()
+
+    def eco_factor(self):
+        """1 com o painel em uso (ou com alerta aberto); N vezes mais espaçado quando está ocioso. PANEL_ECO_IDLE_FACTOR=1 desliga."""
+        n = int(getattr(self.cfg, "eco_idle_factor", 1) or 1)
+        if n <= 1 or time.time() - self._last_activity < 300:
+            return 1
+        try:
+            if self.db.one("SELECT 1 FROM alerts WHERE resolved_at IS NULL AND severity='critical' LIMIT 1"):
+                return 1
+        except Exception:  # noqa: BLE001
+            pass
+        return n
 
     def wait_idle(self, timeout=60):
         end = time.time() + timeout

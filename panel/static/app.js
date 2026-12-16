@@ -6,7 +6,7 @@ const LABEL = { success: 'sucesso', failed: 'falhou', running: 'executando', war
 const ROLE = { viewer: 1, dev: 2, admin: 3 };
 const can = (r) => S.user && ROLE[S.user.role] >= ROLE[r];
 // ganchos preenchidos por app2.js (telas novas: infraestrutura, clientes, diagrama, previews, cron, IA...)
-const EXTRA = { views: {}, handlers: {}, tabs: () => [], pipelineExtras: () => null, starters: () => null, notifyCard: () => null, aiCard: () => null };
+const EXTRA = { logTools: () => null, netCheck: () => null, views: {}, handlers: {}, tabs: () => [], pipelineExtras: () => null, starters: () => null, notifyCard: () => null, aiCard: () => null };
 
 // ------------------------------------------------------------------ utilidades
 function h(tag, attrs, ...kids) {
@@ -27,7 +27,7 @@ async function api(method, path, body) {
   const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
-  if (r.status === 401 && path !== '/api/login') { logout(true); throw new Error('sessão expirada'); }
+  if (r.status === 401 && S.token && !path.startsWith('/api/login') && !path.startsWith('/api/auth/')) { logout(true); throw new Error('sessão expirada'); }
   if (!r.ok) { const e = new Error((data && data.error) || ('erro ' + r.status)); e.data = data; throw e; }
   return data;
 }
@@ -85,6 +85,7 @@ function spark(points, key, color) { const c = chart(points.slice(-40), key, { c
 // ------------------------------------------------------------------ autenticação e layout
 function logout(silent) { if (!silent && S.token) api('POST', '/api/logout').catch(() => {}); S.token = null; S.user = null; sessionStorage.removeItem('tb_token'); renderLogin(); }
 function renderLogin() {
+  if (EXTRA.login) return EXTRA.login();
   const app = document.getElementById('app'); app.replaceChildren();
   const u = h('input', { placeholder: 'usuário', autocomplete: 'username' }), p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
   const code = h('input', { placeholder: '000000 ou código de recuperação', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 16 }), codeBox = h('div', { style: 'display:none' }, field('Código de verificação', code));
@@ -92,7 +93,7 @@ function renderLogin() {
     catch (e) { if (e.data && e.data.need_2fa) { codeBox.style.display = ''; code.focus(); if (code.value) toast(e.message, true); } else toast(e.message, true); } };
   p.onkeydown = code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   app.append(h('div', { class: 'login' }, h('div', { class: 'card' },
-    brandEl(),
+    brandEl(true),
     S.brand.tagline && h('p', { class: 'muted', style: 'margin:0 0 6px' }, S.brand.tagline), field('Usuário', u), field('Senha', p), codeBox,
     h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Entrar'),
     S.brand.footer && h('div', { class: 'foot' }, S.brand.footer))));
@@ -102,43 +103,70 @@ const IC = { '#/infra': 'M12 2l9 5v10l-9 5-9-5V7z M12 12l9-5 M12 12v10 M12 12L3 
   '#/databases': 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', '#/backups': 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
   '#/groups': 'M21 2l-9.6 9.6 M15.5 7.5l3 3 M7.5 21a5.5 5.5 0 1 1 3.9-9.4', '#/servers': 'M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01', '#/monitoring': 'M22 12h-4l-3 9L9 3l-3 9H2',
   '#/checks': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5L16 9.5', '#/security': 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4', '#/github': 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
-  '#/ansible': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
+  '#/inbox': 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0', '#/ansible': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   '#/users': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8', '#/settings': 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6', more: 'M4 6h16 M4 12h16 M4 18h16' };
 const icon = (k) => { const s = svg('svg', { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.append(svg('path', { d: IC[k] || IC.more })); return s; };
-const NAV = [['#/', 'Visão geral', '◧'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'], ['#/migration', 'Migração AWS', '☁', 'admin'], ['#/catalog', 'Catálogo', '❖', 'admin'],
+const NAV = [['#/', 'Visão geral', '◧'], ['#/inbox', 'Notificações', '🔔'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub e GitLab', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'], ['#/migration', 'Migração AWS', '☁', 'admin'], ['#/catalog', 'Catálogo', '❖', 'admin'], ['#/devsecops', 'DevSecOps', '⛨', 'admin'], ['#/access', 'Acesso e login', '⚷', 'admin'],
   ['#/audit', 'Auditoria', '☰', 'admin'], ['#/users', 'Usuários', '☺', 'admin'], ['#/settings', 'Configurações', '⚙']];
-const PRIMARY = ['#/', '#/apps', '#/docker', '#/monitoring'];
+const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 function applyTheme(t) { try { localStorage.setItem('tb_theme', t); } catch { /* ignore */ } if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
-try { const t = localStorage.getItem('tb_theme'); if (t && t !== 'auto') document.documentElement.dataset.theme = t; } catch { /* ignore */ }
+try { const t = localStorage.getItem('tb_theme'); if (t && t !== 'auto') document.documentElement.dataset.theme = t; if (localStorage.getItem('tb_lite') === '1') document.documentElement.classList.add('lite'); } catch { /* ignore */ }
+const liteSwitch = () => { const i = h('input', { type: 'checkbox', checked: document.documentElement.classList.contains('lite'), onchange: () => { document.documentElement.classList.toggle('lite', i.checked); try { localStorage.setItem('tb_lite', i.checked ? '1' : '0'); } catch { /* ignore */ } } }); return h('label', { class: 'switch', style: 'margin-top:12px' }, i, h('span', { class: 'sw' }), h('span', {}, h('b', {}, 'Modo leve'), h('span', { class: 'hint', style: 'display:block' }, 'Sem desfoque nem brilho no fundo: usa menos placa de vídeo e bateria (vale só para este navegador).'))); };
 const themeSeg = () => { const cur = document.documentElement.dataset.theme || 'auto'; const seg = h('div', { class: 'seg', role: 'group', 'aria-label': 'Tema' }, [['auto', 'Auto'], ['light', 'Claro'], ['dark', 'Escuro']].map(([k, l]) => h('button', { class: k === cur ? 'on' : '', onclick: () => { applyTheme(k); seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === l)); } }, l))); return seg; };
+// Menu em grupos recolhíveis (o estado de cada grupo fica salvo neste navegador)
+const NAV_GROUPS = [['Operação', ['#/', '#/inbox', '#/apps', '#/docker', '#/databases', '#/backups', '#/catalog']], ['Infraestrutura', ['#/servers', '#/diagram', '#/infra', '#/groups', '#/ansible', '#/migration']],
+  ['Qualidade e segurança', ['#/monitoring', '#/checks', '#/security', '#/devsecops']], ['Integrações', ['#/github', '#/clients']], ['Administração', ['#/audit', '#/users', '#/access', '#/settings']]];
+const groupOfNav = (href) => (NAV_GROUPS.find(g => g[1].includes(href)) || ['Outros'])[0];
+const navOpen = () => { try { return JSON.parse(localStorage.getItem('tb_nav') || '{}'); } catch { return {}; } };
+const navSave = (o) => { try { localStorage.setItem('tb_nav', JSON.stringify(o)); } catch { /* ignore */ } };
+const initials = (n) => (n || '?').split(/[\s._-]+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase() || '?';
+function groupedNav(items, onPick) {
+  const open = navOpen(), here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
+  const names = [...NAV_GROUPS.map(g => g[0]), 'Outros'];
+  return names.map(name => {
+    const list = items.filter(n => groupOfNav(n[0]) === name).sort((x, y) => { const g = NAV_GROUPS.find(q => q[0] === name); return g ? g[1].indexOf(x[0]) - g[1].indexOf(y[0]) : 0; });
+    if (!list.length) return null;
+    const isOpen = open[name] !== false || list.some(n => n[0] === here);
+    const box = h('div', { class: 'ng' + (isOpen ? ' open' : ''), 'data-g': name });
+    const btn = h('button', { class: 'ng-h', 'aria-expanded': String(isOpen), onclick: () => { const o = navOpen(), now = !box.classList.contains('open'); box.classList.toggle('open', now); btn.setAttribute('aria-expanded', String(now)); o[name] = now; navSave(o); } }, h('span', {}, name), h('i', { class: 'chev' }));
+    box.append(btn, h('div', { class: 'ng-b' }, list.map(n => h('a', { href: n[0], 'data-h': n[0], 'data-t': n[1].toLowerCase(), class: PRIMARY.includes(n[0]) ? '' : 'hide-m', onclick: onPick }, h('span', {}, icon(n[0])), n[1]))));
+    return box;
+  });
+}
 function openMore() {
   const close = () => { scrim.remove(); sheet.remove(); };
   const here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
   const items = NAV.filter(n => !n[3] || can(n[3]));
   const scrim = h('div', { class: 'scrim', onclick: close });
-  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Menu' }, h('div', { class: 'grab' }), h('div', { class: 'tiles' }, items.map(n => h('a', { class: 'tile' + (n[0] === here ? ' on' : ''), href: n[0], onclick: close }, h('span', {}, icon(n[0])), n[1]))),
+  const sections = [...NAV_GROUPS.map(g => g[0]), 'Outros'].map(name => { const l = items.filter(n => groupOfNav(n[0]) === name); return l.length ? [h('div', { class: 'sh-t' }, name), h('div', { class: 'tiles' }, l.map(n => h('a', { class: 'tile' + (n[0] === here ? ' on' : ''), href: n[0], onclick: close }, h('span', {}, icon(n[0])), n[1])))] : null; });
+  const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Menu' }, h('div', { class: 'grab' }), sections,
     h('div', { class: 'foot' }, h('div', {}, h('b', {}, S.user.username), ' ', badge(S.user.role, S.user.role)), h('button', { class: 'btn sm right', onclick: () => { close(); logout(); } }, 'Sair')));
   document.body.append(scrim, sheet);
 }
 function shell() {
   const app = document.getElementById('app'); app.replaceChildren();
   const items = NAV.filter(n => !n[3] || can(n[3]));
+  const q = h('input', { class: 'nav-q', type: 'search', placeholder: 'Buscar no menu  ( / )', 'aria-label': 'Buscar no menu', autocomplete: 'off' });
+  const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav(items), h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, h('span', {}, icon('more')), 'Mais'), h('div', { class: 'nav-none', style: 'display:none' }, 'Nada encontrado'));
+  q.oninput = () => { const t = q.value.trim().toLowerCase(); let any = false; nav.querySelectorAll('.ng').forEach(g => { let n = 0; g.querySelectorAll('a').forEach(a => { const ok = !t || a.dataset.t.includes(t); a.style.display = ok ? '' : 'none'; if (ok) n++; }); g.style.display = n ? '' : 'none'; if (t && n) g.classList.add('open'); any = any || !!n; }); nav.querySelector('.nav-none').style.display = any ? 'none' : ''; };
+  q.onkeydown = (e) => { if (e.key === 'Enter') { const a = [...nav.querySelectorAll('.ng a')].find(x => x.style.display !== 'none'); if (a) { location.hash = a.getAttribute('href'); q.value = ''; q.oninput(); q.blur(); } } if (e.key === 'Escape') { q.value = ''; q.oninput(); q.blur(); } };
+  document.addEventListener('keydown', (e) => { if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !e.ctrlKey && !e.metaKey) { e.preventDefault(); q.focus(); } });
   app.append(h('div', { class: 'shell' },
-    h('aside', { class: 'side' }, brandEl(),
-      h('nav', { class: 'nav', id: 'nav' }, items.map(n => h('a', { href: n[0], 'data-h': n[0], class: PRIMARY.includes(n[0]) ? '' : 'hide-m' }, h('span', {}, icon(n[0])), n[1])), h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, h('span', {}, icon('more')), 'Mais')),
-      h('div', { class: 'sp' }), h('div', { class: 'who' }, h('div', { class: 'row', style: 'gap:8px' }, S.user.username, badge(S.user.role, S.user.role), h('a', { href: '#', class: 'right', onclick: (e) => { e.preventDefault(); logout(); } }, 'Sair')))),
+    h('aside', { class: 'side' }, brandEl(), h('div', { class: 'nav-s' }, q), nav,
+      h('div', { class: 'sp' }), h('div', { class: 'who' }, h('span', { class: 'av' }, initials(S.user.username)), h('div', { class: 'wm' }, h('b', {}, S.user.username), badge(S.user.role, S.user.role)), h('a', { href: '#', class: 'out', title: 'Sair', onclick: (e) => { e.preventDefault(); logout(); } }, 'Sair'))),
     h('main', { class: 'main', id: 'main' })));
 }
-S.brand = { name: 'Terabits Panel', tagline: '', logo: '', logo_mode: 'mark', color: '#0F766E', footer: '' };
-function brandEl() {
-  const b = S.brand, el = h('div', { class: 'brand' });
+S.brand = { name: 'OpsHub', tagline: '', logo: '', logo_url: '/img/opshub-96.png', hero_url: '/img/opshub-320.png', logo_mode: 'mark', color: '#2563EB', footer: '' };
+function brandEl(hero) {
+  const b = S.brand, el = h('div', { class: 'brand' + (hero ? ' hero' : '') });
   if (b.logo && b.logo_mode === 'wordmark') el.append(h('img', { class: 'logo', src: b.logo, alt: b.name }));
-  else { el.append(b.logo ? h('img', { class: 'mark', src: b.logo, alt: '' }) : h('i'), h('span', { class: 'bn' }, b.name)); }
+  else { el.append(h('img', { class: 'mark', src: hero ? (b.hero_url || b.logo_url) : b.logo_url, alt: '', width: hero ? 112 : 30, height: hero ? 112 : 30 }), h('span', { class: 'bn' }, b.name)); }
   return el;
 }
 async function loadBrand() { try { S.brand = await api('GET', '/api/brand'); } catch { /* usa o padrão */ } }
 async function boot() {
   await loadBrand();
+  if (EXTRA.publicRoute && EXTRA.publicRoute()) return;
   if (!S.token) return renderLogin();
   try { S.user = await api('GET', '/api/me'); S.settings = await api('GET', '/api/settings'); } catch { return renderLogin(); }
   if (S.user.must_2fa) return EXTRA.force2fa();
@@ -162,8 +190,11 @@ async function render() {
   const focused = main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   if (!(view.poll && focused && main.dataset.keep === location.hash)) { main.replaceChildren(view.node); }
   main.dataset.keep = location.hash; decorateTables(main);
-  if (view.poll) S.timer = setTimeout(() => { if (!document.hidden && !document.querySelector('.modal')) render(); else S.timer = setTimeout(render, 3000); }, 2500);
+  S.polling = !!view.poll; if (view.poll) armPoll(view.every || 3000);
 }
+// Atualização automática econômica: não consulta com a aba escondida nem com um modal aberto; ao voltar para a aba, atualiza na hora.
+function armPoll(ms) { S.timer = setTimeout(function tick() { if (document.hidden || document.querySelector('.modal')) { S.timer = setTimeout(tick, 5000); return; } render(); }, ms); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user && S.polling) { clearTimeout(S.timer); render(); } });
 function decorateTables(root) { root.querySelectorAll('table').forEach(t => { const hs = [...t.querySelectorAll('thead th')].map(x => x.textContent); if (!hs.length) return; t.classList.add('rt'); t.querySelectorAll('tbody tr').forEach(tr => [...tr.children].forEach((td, i) => td.setAttribute('data-label', hs[i] || ''))); }); }
 const go = (hash) => { if (location.hash === hash) render(); else location.hash = hash; };
 const head = (title, sub, ...actions) => h('div', { class: 'bar' }, h('div', { class: 'grow' }, h('h1', {}, title), sub && h('div', { class: 'muted' }, sub)), actions);
@@ -188,7 +219,7 @@ async function viewOverview() {
     h('div', { class: 'grid g4' }, stat(ov.apps.length, 'aplicações'), stat(ov.running_pipelines, 'pipelines rodando'), stat(d.deploys_30d, 'deploys em 30 dias'),
       stat(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso'), stat(d.rollbacks_30d, 'rollbacks em 30 dias'), stat(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'), stat(ov.databases, 'bancos de dados')),
     h('h2', { style: 'margin:22px 0 12px' }, 'Aplicações'), cards.length ? h('div', { class: 'grid g3' }, cards) : h('div', { class: 'card' }, empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.')));
-  return { node, poll: ov.running_pipelines > 0 || true };
+  return { node, poll: true, every: ov.running_pipelines > 0 ? 3000 : 20000 };
 }
 
 // ------------------------------------------------------------------ aplicações
@@ -238,7 +269,7 @@ async function viewNewApp() {
 async function viewApp(parts) {
   const id = parts[1], tab = parts[2] || 'pipelines';
   const a = await api('GET', '/api/apps/' + id);
-  const tabs = [['pipelines', 'Pipelines'], ['versions', 'Versões e rollback'], ['flow', 'Configurar pipeline'], ['commits', 'Commits'], ['metrics', 'Métricas'], ['env', 'Variáveis'], ['dbs', 'Bancos'], ['logs', 'Logs'], ['config', 'Configuração'], ...EXTRA.tabs(a)];
+  const tabs = [['pipelines', 'Pipelines'], ['versions', 'Versões e rollback'], ['flow', 'Configurar pipeline'], ['commits', 'Histórico'], ['metrics', 'Métricas'], ['env', 'Variáveis'], ['dbs', 'Bancos'], ['logs', 'Logs'], ['config', 'Configuração'], ...EXTRA.tabs(a)];
   const up = a.current && a.sample && a.sample.healthy;
   const header = head(a.name, [a.repo_url, ' · branch ', a.branch, a.preview_of && [' · ', h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number)]], a.current && h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
     can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline || !a.current, onclick: () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado') }, 'Reiniciar'),
@@ -266,7 +297,7 @@ async function tabPipelines(a, parts) {
   const node = h('div', { class: 'card' }, deps.length ? h('table', {}, h('thead', {}, h('tr', {}, ['#', 'Status', 'Commit', 'Origem', 'Estágios', 'Duração', 'Quando', ''].map(x => h('th', {}, x)))),
     h('tbody', {}, deps.map(d => h('tr', {}, h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id)),
       h('td', {}, badge(d.status), d.current ? [' ', badge('success', 'em produção')] : ''),
-      h('td', {}, h('span', { class: 'mono' }, sha7(d.commit_sha)), ' ', h('span', { class: 'muted' }, (d.commit_msg || '').slice(0, 48), d.commit_author ? ' · ' + d.commit_author : '')),
+      h('td', {}, h('span', { class: 'mono' }, sha7(d.commit_sha)), ' ', h('span', { class: 'muted' }, (d.commit_msg || '').slice(0, 48), d.commit_author ? ' · ' + d.commit_author : ''), d.commit_count ? [' ', h('a', { class: 'badge b-info', href: `#/apps/${a.id}/pipelines/${d.id}`, title: 'commits incluídos neste deploy' }, d.commit_count + (d.commit_count === 1 ? ' commit' : ' commits'))] : ''),
       h('td', {}, d.trigger === 'rollback' ? badge('warning', 'rollback' + (d.rollback_of ? ' → #' + d.rollback_of : '')) : d.trigger === 'scale' ? badge('warning', 'escala') : d.trigger === 'check' ? badge('info', '✓ validação (sem deploy)') : badge('skipped', { manual: 'manual', webhook: 'commit (webhook)', poll: 'commit (auto)' }[d.trigger] || d.trigger)),
       h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages))), h('td', {}, dur(d.started_at, d.finished_at)), h('td', { class: 'muted' }, ago(d.started_at)),
       h('td', {}, d.rollbackable && can('dev') && h('button', { class: 'btn sm', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta'))))))
@@ -286,7 +317,7 @@ function trail(d, a) {
   const ci = d.stages.find(x => x.name === 'ci'), prod = d.status === 'success';
   const step = (t, st) => h('span', { class: 'step' }, h('span', { class: 'badge b-' + st }, ICON[st] || '○'), t);
   const arrow = h('span', { class: 'arrow' }, '→');
-  return h('div', { class: 'trail' }, step('commit ' + sha7(d.commit_sha), 'success'), arrow, step('CI do GitHub', ci ? ci.status : 'skipped'), arrow,
+  return h('div', { class: 'trail' }, step('commit ' + sha7(d.commit_sha), 'success'), arrow, step('CI (GitHub/GitLab)', ci ? ci.status : 'skipped'), arrow,
     step('pipeline #' + d.id, d.status === 'waiting' ? 'warning' : d.status), arrow, step(d.trigger === 'rollback' ? 'rollback em produção' : 'produção', prod ? 'success' : d.status === 'failed' ? 'failed' : 'pending'));
 }
 async function pipelineDetail(a, did) {
@@ -308,7 +339,7 @@ async function pipelineDetail(a, did) {
     gate, d.approved_by && d.approval !== 'pending' && h('div', { class: 'muted', style: 'margin-bottom:8px' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: 'card badbox', style: 'margin-bottom:12px' }, d.note),
     EXTRA.pipelineExtras(d, a),
-    trail(d, a), h('div', { class: 'card' }, row, title, logEl));
+    trail(d, a), h('div', { class: 'card' }, row, title, logEl, EXTRA.logTools(d, () => cur, logEl)));
   show(cur);
   return { node, poll: running };
 }
@@ -360,7 +391,7 @@ async function tabVersions(a) {
 }
 
 async function tabFlow(a) {
-  const gh = await api('GET', '/api/github').catch(() => null), ghApp = gh && gh.apps.find(x => x.app_id === a.id), ghOn = gh && gh.settings.token_set, isGh = ghApp && ghApp.is_github;
+  const gh = await api('GET', '/api/github').catch(() => null), ghApp = gh && gh.apps.find(x => x.app_id === a.id), ghOn = !!(ghApp && ghApp.has_token), isGh = !!(ghApp && ghApp.is_git), provName = ghApp && ghApp.provider === 'gitlab' ? 'GitLab' : 'GitHub';
   const dis = !can('dev'), f = {};
   const txt = (k, ph, mono) => (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis, class: mono ? 'mono' : '' }));
   const chk = (k) => (f[k] = h('input', { type: 'checkbox', checked: !!a[k], disabled: dis, onchange: () => draw() }));
@@ -375,7 +406,7 @@ async function tabFlow(a) {
   const preview = h('div', {});
   function draw() {
     const names = ['source', 'test', ...custom.map(c => c.name || 'etapa'), 'build', 'security', ...(f.require_ci.checked ? ['ci'] : []), ...(f.require_approval.checked ? ['approval'] : []), ...(f.backup_before_deploy.checked ? ['backup'] : []), ...(f.release_command.value ? ['release'] : []), 'candidate', 'deploy', 'smoke'];
-    const labels = { source: 'Código', test: 'Testes', build: 'Build', security: 'Segurança', ci: 'CI do GitHub', approval: 'Aprovação', backup: 'Backup', release: 'Release', candidate: 'Candidato', deploy: 'Deploy', smoke: 'Smoke test' };
+    const labels = { source: 'Código', test: 'Testes', build: 'Build', security: 'Segurança', ci: 'CI (GitHub/GitLab)', approval: 'Aprovação', backup: 'Backup', release: 'Release', candidate: 'Candidato', deploy: 'Deploy', smoke: 'Smoke test' };
     preview.replaceChildren(flow(names.map(n => ({ name: n, label: labels[n] || n, status: 'pending' })), null, () => {}));
   }
   ['branch', 'context_dir', 'dockerfile', 'health_path', 'test_image', 'test_command', 'memory', 'cpus', 'container_port'].forEach(k => txt(k, '', k.includes('command')));
@@ -414,12 +445,12 @@ async function tabFlow(a) {
         h('div', { class: 'row right' }, h('button', { class: 'btn sm', onclick: () => show('terabits.toml (coloque na raiz do repositório)', toml()) }, 'Gerar terabits.toml'), h('button', { class: 'btn sm', onclick: () => show('.github/workflows/ci.yml', workflow()) }, 'Gerar workflow do GitHub'))), preview),
     h('div', { class: 'grid g2' },
       group('1 · Fonte', 'De onde vem o código e quando o pipeline começa.', h('div', { class: 'form' }, field('Branch', f.branch), field('Pasta do código', f.context_dir)), sw('auto_deploy', 'Deploy automático a cada commit', 'Consulta o repositório a cada minuto ou na hora, se o webhook estiver ligado.'),
-        h('div', { class: 'kv', style: 'margin-top:10px' }, h('div', {}, 'Webhook'), h('div', { class: 'mono' }, `${location.origin}/api/webhooks/github/${a.id}`), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)'))),
+        h('div', { class: 'kv', style: 'margin-top:10px' }, h('div', {}, 'Webhook'), h('div', { class: 'mono' }, `${location.origin}/api/webhooks/${a.git_provider === 'gitlab' ? 'gitlab' : 'github'}/${a.id}`), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)'))),
       group('2 · Qualidade', 'Testes e etapas extras antes do build.', h('div', { class: 'form' }, field('Imagem de testes', f.test_image), field('Comando de testes', f.test_command)), h('h3', { style: 'margin-top:14px' }, 'Etapas personalizadas (até 5)'), crow,
         !dis && h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => { if (custom.length >= 5) return toast('No máximo 5 etapas', true); custom.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false }); drawCustom(); draw(); } }, '+ Etapa')),
       group('3 · Build e segurança', 'Imagem Docker e verificações antes de publicar.', h('div', { class: 'form' }, field('Dockerfile', f.dockerfile)), sw('trivy', 'Varredura de vulnerabilidades (Trivy)', 'CVE crítica bloqueia o deploy. Segredos no código sempre bloqueiam.')),
       group('4 · Liberação', 'Portões antes de tocar na produção.',
-        sw('require_ci', 'Exigir CI verde do GitHub', !isGh ? 'Disponível para repositórios do GitHub.' : !ghOn ? 'Configure o token na página GitHub.' : 'Espera os checks do commit; falhou, produção não é alterada.'),
+        sw('require_ci', 'Exigir CI verde do GitHub/GitLab', !isGh ? 'Disponível para repositórios do GitHub e do GitLab.' : !ghOn ? 'Configure o token na página GitHub e GitLab.' : 'Espera os checks do commit; falhou, produção não é alterada.'),
         h('div', { style: 'margin-top:10px' }), sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa e só segue após aprovar.'), h('div', { style: 'margin-top:10px' }), sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
         h('div', { class: 'form', style: 'margin-top:6px' }, field('Comando de release (migração do banco)', f.release_command)), !ghOn && h('a', { href: '#/github', class: 'btn sm', style: 'margin-top:8px' }, 'Configurar GitHub')),
       group('5 · Publicação', 'Como a nova versão entra no ar.', h('div', { class: 'form' }, field('Porta do container', f.container_port), field('Health check', f.health_path), field('Memória', f.memory), field('CPUs', f.cpus)),
@@ -480,7 +511,7 @@ async function tabLogs(a) {
 }
 async function tabConfig(a) {
   const f = {}; const I = (k, type) => (f[k] = h('input', { value: a[k] ?? '', type: type || 'text', disabled: !can('dev') }));
-  const origin = location.origin, hook = `${origin}/api/webhooks/github/${a.id}`;
+  const origin = location.origin, gl = a.git_provider === 'gitlab', hook = `${origin}/api/webhooks/${gl ? 'gitlab' : 'github'}/${a.id}`;
   const servers = await api('GET', '/api/servers'), groups = await api('GET', '/api/env-groups');
   const vrows = h('tbody'); const addVol = (n, p) => { const nn = h('input', { value: n || '', placeholder: 'dados', disabled: !can('dev') }), pp = h('input', { value: p || '', placeholder: '/app/uploads', class: 'mono', disabled: !can('dev') });
     const tr = h('tr', {}, h('td', {}, nn), h('td', {}, pp), h('td', {}, can('dev') && h('button', { class: 'btn sm dan', onclick: () => tr.remove() }, 'x'))); tr._g = () => ({ name: nn.value.trim(), path: pp.value.trim() }); vrows.append(tr); };
@@ -516,8 +547,8 @@ async function tabConfig(a) {
       can('dev') && h('button', { class: 'btn', onclick: async () => { const x = await act(() => api('GET', `/api/apps/${a.id}/export`)); if (x) saveJson(x, `${a.name}.terabits.json`); } }, 'Exportar configuração')),
     h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Pipeline como código'), h('p', { class: 'muted' }, 'Coloque um arquivo terabits.toml na raiz do repositório. Ele sobrescreve esta tela a cada deploy:'),
       h('pre', { class: 'log' }, '[app]\nport = 3000\nhealth_path = "/health"\n\n[release]\ncommand = "npm run migrate"\n\n[env]\nLOG_LEVEL = "info"\n\n[test]\nimage = "node:22-alpine"\ncommand = "npm ci && npm test"\n\n[security]\ntrivy = true\n\n[deploy]\napproval = true\nbackup = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm ci && npm run lint"\nallow_failure = true')),
-    h('div', { class: 'card' }, h('h2', {}, 'Deploy a cada commit'), h('p', { class: 'muted' }, 'Sem fazer nada, o painel consulta o repositório a cada minuto e publica commits novos. Para resposta instantânea use o webhook do GitHub (exige o painel acessível pela internet, por exemplo com um túnel):'),
-      h('div', { class: 'kv' }, h('div', {}, 'URL'), h('div', { class: 'mono' }, hook), h('div', {}, 'Content type'), h('div', {}, 'application/json'), h('div', {}, 'Eventos'), h('div', {}, 'Pushes, Pull requests (para previews) e Workflow runs (para o CI)'), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')))));
+    h('div', { class: 'card' }, h('h2', {}, 'Deploy a cada commit'), h('p', { class: 'muted' }, 'Sem fazer nada, o painel consulta o repositório a cada minuto e publica commits novos. Para resposta instantânea use o webhook do ' + (gl ? 'GitLab' : 'GitHub') + ' (exige o painel acessível pela internet, por exemplo com um túnel):'),
+      h('div', { class: 'kv' }, h('div', {}, 'URL'), h('div', { class: 'mono' }, hook), ...(gl ? [h('div', {}, 'Eventos'), h('div', {}, 'Push events, Merge request events (previews) e Pipeline events (CI)'), h('div', {}, 'Secret token'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')] : [h('div', {}, 'Content type'), h('div', {}, 'application/json'), h('div', {}, 'Eventos'), h('div', {}, 'Pushes, Pull requests (para previews) e Workflow runs (para o CI)'), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')])))));
   return { node };
 }
 
@@ -755,23 +786,32 @@ async function viewChecks() {
   return { node, poll: true };
 }
 
-// ------------------------------------------------------------------ GitHub
+// ------------------------------------------------------------------ GitHub e GitLab
 async function viewGithub() {
-  const g = await api('GET', '/api/github'), st = g.settings;
-  const tok = h('input', { type: 'password', placeholder: st.token_set ? 'token salvo (' + st.token_hint + ') — deixe vazio para manter' : 'ghp_… ou github_pat_…', autocomplete: 'off' }), pub = h('input', { value: st.public_url || '', placeholder: 'https://painel.suaempresa.com' });
-  const save = async () => { const body = { public_url: pub.value }; if (tok.value) body.token = tok.value; if (await act(() => api('PUT', '/api/github', body), 'GitHub configurado')) render(); };
-  const test = async () => { const r = await act(() => api('POST', '/api/github/test')); if (r) toast('Conectado como ' + r.login); };
-  const node = h('div', {}, head('GitHub', 'Status no commit, CI como portão do deploy e métricas'),
-    h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Conexão'), h('p', { class: 'muted' }, 'Token com permissão de "Commit statuses" e leitura de "Actions", "Pull requests" e "Webhooks". Ele nunca volta para a tela.'),
-        field('Token de acesso', tok), field('URL pública do painel (aparece no link do status do commit)', pub),
-        h('div', { class: 'row', style: 'margin-top:14px' }, can('admin') && h('button', { class: 'btn pri', onclick: save }, 'Salvar'), can('admin') && h('button', { class: 'btn', disabled: !st.token_set, onclick: test }, 'Testar conexão'), st.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token'))),
-      h('div', { class: 'card' }, h('h2', {}, 'Como funciona'), h('div', { class: 'trail' }, h('span', { class: 'step' }, 'push'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'GitHub Actions (CI)'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'portão "ci"'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'deploy')),
-        h('ul', { style: 'margin:0;padding-left:20px' }, h('li', {}, 'Cada pipeline publica o status "terabits/deploy" no commit (pendente → sucesso/falha).'), h('li', {}, 'Com "exigir CI", o deploy só segue se os checks do commit passarem; produção não é tocada se falharem.'), h('li', {}, 'Rollback e escala não esperam o CI.')))),
-    h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', {}, 'Aplicações'), g.apps.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Aplicação', 'Repositório', 'CI exigido', 'Último CI', 'Sucesso', 'PRs abertos', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, g.apps.map(r => { const d = r.state, last = d && d.last; return h('tr', {}, h('td', {}, h('a', { href: '#/apps/' + r.app_id }, r.app)), h('td', { class: 'mono muted' }, r.repo_url.replace(/^https?:\/\//, '').slice(0, 40)),
-        h('td', {}, r.require_ci ? badge('success', 'sim') : badge('skipped', 'não')), h('td', {}, !r.is_github ? badge('skipped', 'não é GitHub') : last ? [badge(last.conclusion === 'success' ? 'success' : last.conclusion === 'failure' ? 'failed' : 'running', last.conclusion || 'em execução'), ' ', last.html_url ? h('a', { href: last.html_url, target: '_blank', rel: 'noopener' }, last.name || 'run') : ''] : '—'),
+  const g = await api('GET', '/api/github'), st = g.settings, gl = st.gitlab || {};
+  const mk = (ph, set, hint) => h('input', { type: 'password', placeholder: set ? 'token salvo (' + hint + ') — deixe vazio para manter' : ph, autocomplete: 'off' });
+  const tok = mk('ghp_… ou github_pat_…', st.token_set, st.token_hint), gtok = mk('glpat-…', gl.token_set, gl.token_hint);
+  const hosts = h('input', { value: (gl.hosts || []).join(', '), placeholder: 'gitlab.suaempresa.com (só para GitLab self-managed; gitlab.com já vale)', class: 'mono' }), pub = h('input', { value: st.public_url || '', placeholder: 'https://painel.suaempresa.com' });
+  const save = async () => { const body = { public_url: pub.value, gitlab_hosts: hosts.value }; if (tok.value) body.token = tok.value; if (gtok.value) body.gitlab_token = gtok.value; if (await act(() => api('PUT', '/api/github', body), 'Configuração Git salva')) render(); };
+  const test = async (provider) => { const r = await act(() => api('POST', '/api/github/test', { provider })); if (r) toast('Conectado como ' + r.login + (r.host ? ' em ' + r.host : '')); };
+  const prov = (r) => r.provider === 'gitlab' ? badge('warning', 'GitLab') : r.provider === 'github' ? badge('info', 'GitHub') : badge('skipped', 'outro Git');
+  const node = h('div', {}, head('GitHub e GitLab', 'Status no commit, CI como portão do deploy, previews e métricas — nos dois provedores'),
+    h('div', { class: 'grid g2' },
+      h('div', { class: 'card' }, h('h2', {}, 'GitHub'), h('p', { class: 'muted' }, 'Token com permissão de "Commit statuses" e leitura de "Actions", "Pull requests" e "Webhooks". Ele nunca volta para a tela.'),
+        field('Token de acesso do GitHub', tok),
+        h('div', { class: 'row', style: 'margin-top:10px' }, can('admin') && h('button', { class: 'btn', disabled: !st.token_set, onclick: () => test('github') }, 'Testar GitHub'), st.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token'))),
+      h('div', { class: 'card' }, h('h2', {}, 'GitLab (gitlab.com ou self-managed)'), h('p', { class: 'muted' }, 'Token de acesso pessoal ou de projeto com o escopo "api" (status no commit, pipelines, merge requests e webhooks). O token global só é enviado para gitlab.com e para os hosts listados abaixo; também funciona um token por aplicação.'),
+        field('Token de acesso do GitLab', gtok), field('Hosts de GitLab self-managed (separados por vírgula)', hosts),
+        h('div', { class: 'row', style: 'margin-top:10px' }, can('admin') && h('button', { class: 'btn', disabled: !gl.token_set, onclick: () => test('gitlab') }, 'Testar GitLab'), gl.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token')))),
+    h('div', { class: 'grid g2', style: 'margin-top:16px' },
+      h('div', { class: 'card' }, h('h2', {}, 'Painel'), field('URL pública do painel (aparece no link do status do commit e nos webhooks)', pub), h('div', { class: 'row', style: 'margin-top:14px' }, can('admin') && h('button', { class: 'btn pri', onclick: save }, 'Salvar'))),
+      h('div', { class: 'card' }, h('h2', {}, 'Como funciona'), h('div', { class: 'trail' }, h('span', { class: 'step' }, 'push'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'Actions / GitLab CI'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'portão "ci"'), h('span', { class: 'arrow' }, '→'), h('span', { class: 'step' }, 'deploy')),
+        h('ul', { style: 'margin:0;padding-left:20px' }, h('li', {}, 'Cada pipeline publica o status "terabits/deploy" no commit (pendente → sucesso/falha).'), h('li', {}, 'Com "exigir CI", o deploy só segue se os checks do commit passarem; produção não é tocada se falharem.'), h('li', {}, 'A cada deploy o painel guarda o histórico de commits (quem fez o quê) na aba Histórico da aplicação.'), h('li', {}, 'Rollback e escala não esperam o CI.')))),
+    h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', {}, 'Aplicações'), g.apps.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Aplicação', 'Provedor', 'Repositório', 'CI exigido', 'Último CI', 'Sucesso', 'PRs/MRs abertos', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, g.apps.map(r => { const d = r.state, last = d && d.last; return h('tr', {}, h('td', {}, h('a', { href: '#/apps/' + r.app_id }, r.app)), h('td', {}, prov(r)), h('td', { class: 'mono muted' }, r.repo_url.replace(/^https?:\/\//, '').slice(0, 40)),
+        h('td', {}, r.require_ci ? badge('success', 'sim') : badge('skipped', 'não')), h('td', {}, !r.is_git ? badge('skipped', 'sem CI') : !r.has_token ? badge('warning', 'sem token') : last ? [badge(last.conclusion === 'success' ? 'success' : last.conclusion === 'failure' ? 'failed' : 'running', last.conclusion || 'em execução'), ' ', last.html_url ? h('a', { href: last.html_url, target: '_blank', rel: 'noopener' }, last.name || 'run') : ''] : '—'),
         h('td', {}, d && d.success_ratio != null ? Math.round(d.success_ratio * 100) + '%' : '—'), h('td', {}, d ? d.open_pulls : '—'),
-        h('td', {}, can('dev') && r.is_github && h('button', { class: 'btn sm', onclick: async () => { await act(() => api('PATCH', `/api/apps/${r.app_id}`, { require_ci: !r.require_ci }), r.require_ci ? 'CI não é mais exigido' : 'CI agora é exigido'); render(); } }, r.require_ci ? 'Não exigir CI' : 'Exigir CI'))); }))) : empty('Nenhuma aplicação.')));
+        h('td', {}, can('dev') && r.is_git && h('button', { class: 'btn sm', onclick: async () => { await act(() => api('PATCH', `/api/apps/${r.app_id}`, { require_ci: !r.require_ci }), r.require_ci ? 'CI não é mais exigido' : 'CI agora é exigido'); render(); } }, r.require_ci ? 'Não exigir CI' : 'Exigir CI'))); }))) : empty('Nenhuma aplicação.')));
   return { node };
 }
 
@@ -804,9 +844,9 @@ async function viewAudit() {
 }
 async function viewUsers() {
   const us = await api('GET', '/api/users');
-  const create = () => { const n = h('input'), p = h('input', { type: 'password' }), r = h('select', {}, ['viewer', 'dev', 'admin'].map(x => h('option', {}, x)));
-    modal('Novo usuário', h('div', {}, field('Usuário', n), field('Senha (10+ caracteres, maiúscula, minúscula e número)', p), field('Perfil', r), h('p', { class: 'muted' }, 'viewer: só leitura · dev: publica, faz rollback, edita variáveis e bancos · admin: tudo, inclusive usuários e auditoria')),
-      async () => { const x = await act(() => api('POST', '/api/users', { username: n.value, password: p.value, role: r.value }), 'Usuário criado'); if (!x) return false; render(); }, 'Criar'); };
+  const create = () => { const n = h('input'), e = h('input', { type: 'email', placeholder: 'opcional; confirmado automaticamente' }), p = h('input', { type: 'password' }), r = h('select', {}, ['viewer', 'dev', 'admin'].map(x => h('option', {}, x)));
+    modal('Novo usuário', h('div', {}, field('Usuário', n), field('E-mail (para recuperar a senha e entrar com o Google)', e), field('Senha (10+ caracteres, maiúscula, minúscula e número; deixe vazia se informar o e-mail: a pessoa define pelo link ou entra pelo Google)', p), field('Perfil', r), h('p', { class: 'muted' }, 'viewer: só leitura · dev: publica, faz rollback, edita variáveis e bancos · admin: tudo, inclusive usuários e auditoria')),
+      async () => { const x = await act(() => api('POST', '/api/users', { username: n.value, email: e.value, password: p.value, role: r.value }), 'Usuário criado'); if (!x) return false; render(); }, 'Criar'); };
   const row = (u) => {
     const roleSel = h('select', { style: 'width:auto', disabled: u.username === S.user.username, onchange: (e) => act(() => api('PATCH', '/api/users/' + u.username, { role: e.target.value }), 'Perfil alterado') },
       ['viewer', 'dev', 'admin'].map(x => h('option', { selected: x === u.role }, x)));
@@ -815,7 +855,9 @@ async function viewUsers() {
     const more = u.username !== S.user.username && h('button', { class: 'btn sm', onclick: () => modal('Acesso de ' + u.username, h('div', { class: 'row' },
       h('button', { class: 'btn', onclick: async () => { await act(() => api('POST', `/api/users/${u.username}/sessions/revoke`), 'Sessões encerradas'); } }, 'Encerrar sessões abertas'),
       u.totp_enabled && h('button', { class: 'btn dan', onclick: async () => { if (confirm('Remover a verificação em duas etapas de ' + u.username + '? A pessoa terá de configurar de novo.') && await act(() => api('POST', `/api/users/${u.username}/2fa/reset`), '2FA redefinido')) render(); } }, 'Redefinir 2FA')), null) }, 'Acesso');
-    return h('tr', {}, h('td', {}, u.username), h('td', {}, roleSel), h('td', {}, u.disabled ? badge('failed', 'desativado') : badge('success', 'ativo'), ' ', u.totp_enabled ? badge('info', '2FA') : null), h('td', {}, reset, ' ', toggle, ' ', more));
+    const mail = h('button', { class: 'btn sm', onclick: () => { const e = h('input', { type: 'email', value: u.email || '' }); modal('E-mail de ' + u.username, h('div', {}, field('E-mail (deixe vazio para remover)', e), h('p', { class: 'hint' }, 'Cadastrado por você, o e-mail já vale como confirmado.')), async () => { const x = await act(() => api('PATCH', '/api/users/' + u.username, { email: e.value }), 'E-mail salvo'); if (!x) return false; render(); }); } }, 'e-mail');
+    const link = h('button', { class: 'btn sm', title: 'Gera um link de uso único para a pessoa criar uma nova senha', onclick: async () => { const r = await act(() => api('POST', `/api/users/${u.username}/reset-link`)); if (!r) return; const inp = h('input', { readOnly: true, value: r.link }); modal('Link de redefinição de senha', h('div', {}, h('p', {}, 'Entregue este link a ', h('b', {}, u.username), ' por um canal seguro. Vale por ', r.expires_minutes, ' minutos e funciona uma só vez; quem tem verificação em duas etapas ainda precisa do código.'), inp, r.needs_base && h('p', { class: 'hint' }, 'Defina a URL pública em Configurações para o link sair completo.'), h('div', { class: 'row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: () => { inp.select(); navigator.clipboard && navigator.clipboard.writeText(r.link); toast('Copiado'); } }, 'Copiar'))), null); } }, 'link de senha');
+    return h('tr', {}, h('td', {}, u.username, u.email && h('div', { class: 'hint' }, u.email, ' ', u.email_verified ? '✓' : '(não confirmado)')), h('td', {}, roleSel), h('td', {}, u.disabled ? badge('failed', 'desativado') : badge('success', 'ativo'), ' ', u.totp_enabled ? badge('info', '2FA') : null, ' ', u.google ? badge('info', 'Google') : null), h('td', {}, reset, ' ', link, ' ', mail, ' ', toggle, ' ', more));
   };
   const node = h('div', {}, head('Usuários e acesso', null, h('button', { class: 'btn pri', onclick: create }, '+ Novo usuário')),
     h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Usuário', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)))), h('tbody', {}, us.map(row)))));
@@ -830,7 +872,7 @@ async function viewSettings() {
   const node = h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Integrações'), field('URL do Grafana', I('grafana_url')), field('URL do Prometheus', I('prometheus_url')),
       h('div', { class: 'row', style: 'margin-top:12px' }, can('admin') && h('button', { class: 'btn pri', onclick: async () => { const b = { grafana_url: f.grafana_url.value, prometheus_url: f.prometheus_url.value }; if (await act(() => api('PUT', '/api/settings', b), 'Salvo')) S.settings = await api('GET', '/api/settings'); } }, 'Salvar')),
       h('h3', { style: 'margin-top:20px' }, 'Motor de containers'), h('div', { class: 'row' }, badge(st.engine.ok ? 'success' : 'failed', st.engine.ok ? 'Docker ' + st.engine.version : 'Docker indisponível'))),
-    h('div', { class: 'card' }, h('h2', {}, 'Aparência'), h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'), themeSeg()),
+    h('div', { class: 'card' }, h('h2', {}, 'Aparência'), h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'), themeSeg(), liteSwitch()),
     h('div', { class: 'card' }, h('h2', {}, 'Minha conta'), field('Senha atual', old), field('Nova senha', nw), h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada') }, 'Alterar senha'),
       can('dev') && [h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'), field('Descrição', label), h('button', { class: 'btn', style: 'margin-top:10px', onclick: async () => { const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' })); if (r) { out.style.display = 'block'; out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)'; } } }, 'Gerar token'), out]),
     h('div', { class: 'card' }, h('h2', {}, 'Domínios e HTTPS'), h('p', { class: 'muted' }, 'Um proxy Caddy gerenciado publica cada aplicação no seu domínio, com certificado HTTPS automático (Let\'s Encrypt) e balanceamento entre as réplicas. Domínios .localhost usam um certificado local, para testar.'),
@@ -845,6 +887,7 @@ async function viewSettings() {
       can('admin') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(Object.entries(tf).map(([k, e]) => [k, Number(e.value)]))), 'Limites salvos') }, 'Salvar limites')),
     nt && EXTRA.notifyCard(nt, nf),
     EXTRA.accountCard(),
+    EXTRA.loginCard && EXTRA.loginCard(),
     can('admin') && EXTRA.policyCard(),
     can('admin') && EXTRA.terminalCard(),
     can('admin') && EXTRA.brandCard(),
@@ -852,6 +895,6 @@ async function viewSettings() {
   return { node };
 }
 
-window.TB = { h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
+window.TB = { viewAnsibleOverview: viewAnsible, brandEl, boot, renderLogin, logout, h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
 boot();
 })();

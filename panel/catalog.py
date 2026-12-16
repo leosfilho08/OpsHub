@@ -537,6 +537,7 @@ class CatalogMixin:
             raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
         if self.db.one("SELECT 1 FROM services WHERE name=?", (name,)) or self.db.one("SELECT 1 FROM databases WHERE name=?", (name,)):
             raise self.Error("já existe um banco/serviço com esse nome", 409)
+        self.image_policy_gate(item["image"])
         storage_id = d.get("storage_id") or None
         if item["volumes"] and not storage_id:
             raise self.Error("escolha o local de armazenamento (disco) onde os dados ficarão")

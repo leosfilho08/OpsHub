@@ -49,6 +49,13 @@ def verify_github_signature(secret: str, body: bytes, header: str) -> bool:
     return hmac.compare_digest(calc, header)
 
 
+def verify_gitlab_token(secret: str, header: str) -> bool:
+    """O GitLab envia o segredo do webhook em X-Gitlab-Token (sem HMAC): compara em tempo constante."""
+    if not secret or not header:
+        return False
+    return hmac.compare_digest(secret.encode(), header.encode())
+
+
 # ----------------------------------------------------------- 2FA (TOTP, RFC 6238)
 import base64 as _b64
 import ipaddress
@@ -162,11 +169,21 @@ SECRET_PATTERNS = [
     ("Chave de acesso AWS", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Chave privada", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     ("Token do GitHub", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}")),
+    ("Token do GitLab", re.compile(r"gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,}")),
     ("Token do Slack", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
+    ("Chave de API do Google", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
+    ("Chave secreta do Stripe", re.compile(r"sk_live_[0-9a-zA-Z]{24,}")),
+    ("URL de banco com senha", re.compile(r"""(?i)\b(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|amqps?)://[^:\s/@'"]+:[^@\s'"]{4,}@[^\s'"]+""")),
     ("Senha fixa no código", re.compile(r"""(?i)\b(?:password|passwd|senha|secret|api[_-]?key)\b\s*[:=]\s*["'][^"'\s]{8,}["']""")),
 ]
+PLACEHOLDER = re.compile(r"(?i)(change[-_ ]?me|example|exemplo|placeholder|your[-_ ]|<[^>]+>|\$\{|\{\{|xxxx|\*{4}|dummy|sample|password123|senha123|todo|fixme)")
+
+
+def is_placeholder(text: str) -> bool:
+    return bool(PLACEHOLDER.search(text))
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "vendor", "dist", "build"}
-SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ico", ".lock"}
+SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ico", ".lock", ".md", ".rst"}
+SKIP_NAMES = {"package-lock.json", ".env.example", ".env.sample", ".env.template", ".env.dist"}
 
 
 def scan_secrets(root: Path, limit_files=3000):
@@ -175,7 +192,7 @@ def scan_secrets(root: Path, limit_files=3000):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         for f in files:
             p = Path(dirpath) / f
-            if p.suffix.lower() in SKIP_EXT or f in {"package-lock.json"}:
+            if p.suffix.lower() in SKIP_EXT or f in SKIP_NAMES:
                 continue
             n += 1
             if n > limit_files:
@@ -187,10 +204,12 @@ def scan_secrets(root: Path, limit_files=3000):
             except OSError:
                 continue
             for label, rx in SECRET_PATTERNS:
-                m = rx.search(text)
-                if m:
+                for m in rx.finditer(text):
+                    if is_placeholder(m.group(0)):
+                        continue
                     line = text.count("\n", 0, m.start()) + 1
                     findings.append({"file": str(p.relative_to(root)), "line": line, "type": label})
+                    break
     return findings
 
 

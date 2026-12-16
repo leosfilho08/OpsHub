@@ -2,7 +2,8 @@
 - name: Exigir senha inicial do administrador do painel
   ansible.builtin.assert:
     that: panel_admin_password | length >= 10
-    fail_msg: "Passe -e panel_admin_password='uma-senha-forte' (mínimo 10 caracteres)."
+    fail_msg: "Defina a senha do admin (vault_panel_admin_password no vault, ou pela tela do OpsHub; mínimo 10 caracteres)."
+  no_log: true
 
 - name: Pacotes (Python, Git, SSH client)
   ansible.builtin.apt:
@@ -26,7 +27,17 @@
     repo: "{{ panel_repo_url }}"
     dest: "{{ panel_dir }}"
     version: "{{ panel_repo_version }}"
+  register: panel_code
   notify: Reiniciar o painel
+
+- name: Registrar a versão implantada (para o update.yml poder voltar atrás)
+  ansible.builtin.copy:
+    dest: "{{ panel_data_dir }}/deployed-version"
+    content: "{{ panel_code.after | default('') }}\n"
+    owner: "{{ panel_user }}"
+    group: "{{ panel_user }}"
+    mode: "0644"
+  when: panel_code.after is defined
 
 - name: Diretório de configuração (somente root lê)
   ansible.builtin.file:

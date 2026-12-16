@@ -1,4 +1,6 @@
 """Servidor HTTP (JSON + arquivos estáticos). Autenticação por token Bearer (sem cookies, logo sem CSRF)."""
+import gzip
+import hashlib
 import json
 import mimetypes
 import re
@@ -13,8 +15,28 @@ from . import security, websocket
 from .logs import get_logger
 from .service import Panel, PanelError
 
+COMPRESSIBLE = {"application/json", "application/javascript", "text/javascript", "image/svg+xml", "application/xml"}
+_GZ = {}
+
+
+def _gzip(data: bytes, cache=False) -> bytes:
+    """gzip; os arquivos estáticos ficam em cache para a CPU ser gasta uma vez só."""
+    if not cache:
+        return gzip.compress(data, 4, mtime=0)
+    key = (len(data), hash(data))
+    if key not in _GZ:
+        if len(_GZ) > 64:
+            _GZ.clear()
+        _GZ[key] = gzip.compress(data, 5, mtime=0)
+    return _GZ[key]
+
+
 STATIC = Path(__file__).parent / "static"
 MAX_BODY = 1_000_000
+
+
+class Redirect(str):
+    """Resposta 302 para um caminho do próprio painel (usada no retorno do login com Google)."""
 
 
 def make_handler(panel: Panel):
@@ -33,6 +55,60 @@ def make_handler(panel: Panel):
     # ------------------------------------------------------------------ rotas
     @route("GET", "/api/me", "viewer")
     def me(ctx): return {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+
+    # ------------------------------------------------------------------ login: captcha, Google, recuperação de senha
+    @route("GET", "/api/auth/config")
+    def auth_config(ctx): return panel.auth_public(ctx.ip)
+
+    @route("GET", "/api/auth/captcha")
+    def auth_captcha(ctx): return panel.captcha_new()
+
+    @route("POST", "/api/login/mfa")
+    def login_mfa(ctx):
+        tok, u = panel.login_mfa(str(ctx.body.get("ticket", "")), str(ctx.body.get("code", "")), ctx.ip, ctx.headers.get("User-Agent", ""))
+        return {"token": tok, "user": u}
+
+    @route("POST", "/api/auth/google/start")
+    def google_start(ctx): return panel.google_start(ctx.ip)
+
+    @route("GET", "/api/auth/google/callback")
+    def google_callback(ctx):
+        from urllib.parse import unquote_plus
+        q = {k: unquote_plus(v) for k, v in ctx.query.items()}
+        return Redirect(panel.google_callback(q.get("code", ""), q.get("state", ""), q.get("error", ""), ctx.ip))
+
+    @route("POST", "/api/auth/google/finish")
+    def google_finish(ctx): return panel.google_finish(str(ctx.body.get("x", "")), ctx.ip, ctx.headers.get("User-Agent", ""))
+
+    @route("POST", "/api/auth/forgot")
+    def auth_forgot(ctx): return panel.forgot_password(str(ctx.body.get("identifier", "")), ctx.ip, ctx.body.get("captcha"))
+
+    @route("POST", "/api/auth/reset/check")
+    def auth_reset_check(ctx): return panel.reset_check(str(ctx.body.get("token", "")))
+
+    @route("POST", "/api/auth/reset")
+    def auth_reset(ctx): return panel.reset_password(str(ctx.body.get("token", "")), str(ctx.body.get("password", "")), str(ctx.body.get("code", "")), ctx.ip)
+
+    @route("POST", "/api/auth/verify-email")
+    def auth_verify_email(ctx): return panel.verify_email(str(ctx.body.get("token", "")))
+
+    @route("GET", "/api/auth/settings", "admin")
+    def auth_settings_get(ctx): return panel.auth_settings(ctx.user)
+
+    @route("PUT", "/api/auth/settings", "admin")
+    def auth_settings_put(ctx): return panel.auth_settings_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/users/{name}/reset-link", "admin")
+    def user_reset_link(ctx, name): return panel.admin_reset_link(ctx.user, name)
+
+    @route("GET", "/api/me/profile", "viewer")
+    def my_profile(ctx): return panel.my_profile(ctx.user)
+
+    @route("PUT", "/api/me/email", "viewer")
+    def my_email(ctx): return panel.set_my_email(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("email", "")))
+
+    @route("POST", "/api/me/google/unlink", "viewer")
+    def my_google_unlink(ctx): return panel.google_unlink(ctx.user, str(ctx.body.get("password", "")))
 
     @route("GET", "/api/me/2fa", "viewer")
     def twofa_get(ctx): return panel.twofa_status(ctx.user)
@@ -170,6 +246,21 @@ def make_handler(panel: Panel):
 
     @route("GET", "/api/apps/{id}/deployments", "viewer")
     def deployments(ctx, id): return panel.deployments(int(id))
+
+    @route("GET", "/api/apps/{id}/history", "viewer")
+    def commits_list(ctx, id):
+        q = ctx.query
+        return panel.history_list(int(id), ctx.user, q=q.get("q", ""), author=q.get("author", ""), deployment=q.get("deployment") or None,
+                                  limit=q.get("limit", 50), offset=q.get("offset", 0), since=q.get("since") or None, until=q.get("until") or None)
+
+    @route("GET", "/api/apps/{id}/history/{sha}", "viewer")
+    def commits_one(ctx, id, sha): return panel.history_commit(int(id), sha, ctx.user, diff=bool(ctx.query.get("diff")))
+
+    @route("POST", "/api/apps/{id}/history-sync", "dev")
+    def commits_sync(ctx, id): return panel.history_sync(ctx.user, int(id), ctx.body.get("limit"))
+
+    @route("GET", "/api/deployments/{id}/history", "viewer")
+    def dep_commits(ctx, id): return panel.deployment_history(int(id), ctx.user)
 
     @route("GET", "/api/deployments/{id}", "viewer")
     def dep(ctx, id): return panel.deployment_view(int(id))
@@ -405,6 +496,76 @@ def make_handler(panel: Panel):
         panel.delete_database(ctx.user, int(id), delete_data=ctx.query.get("delete_data") == "1")
         return {"ok": True}
 
+    # ---- DevSecOps: política, exceções, registries, perfis seccomp, atestados, auditoria
+    @route("GET", "/api/secops/overview", "viewer")
+    def sec_overview(ctx): return panel.devsecops_overview(ctx.user)
+
+    @route("GET", "/api/secops/policy", "viewer")
+    def sec_policy(ctx): return panel.sec_policy_view()
+
+    @route("PUT", "/api/secops/policy", "admin")
+    def sec_policy_put(ctx): return panel.set_sec_policy_global(ctx.user, ctx.body)
+
+    @route("GET", "/api/apps/{id}/security-policy", "viewer")
+    def sec_policy_app(ctx, id): return panel.sec_policy_view(int(id))
+
+    @route("PUT", "/api/apps/{id}/security-policy", "admin")
+    def sec_policy_app_put(ctx, id): return panel.set_sec_policy_app(ctx.user, int(id), ctx.body)
+
+    @route("GET", "/api/secops/waivers", "viewer")
+    def sec_waivers(ctx): return panel.waivers_list(ctx.user, ctx.query.get("app_id") or None, ctx.query.get("all") == "1")
+
+    @route("POST", "/api/secops/waivers", "admin")
+    def sec_waiver_add(ctx): return panel.waiver_add(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/secops/waivers/{id}", "admin")
+    def sec_waiver_del(ctx, id):
+        panel.waiver_revoke(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/secops/registries", "admin")
+    def sec_regs(ctx): return panel.registries_list(ctx.user)
+
+    @route("POST", "/api/secops/registries", "admin")
+    def sec_reg_add(ctx): return panel.registry_add(ctx.user, ctx.body)
+
+    @route("POST", "/api/secops/registries/{id}/test", "admin")
+    def sec_reg_test(ctx, id): return panel.registry_test(ctx.user, int(id))
+
+    @route("DELETE", "/api/secops/registries/{id}", "admin")
+    def sec_reg_del(ctx, id):
+        panel.registry_delete(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/secops/seccomp", "admin")
+    def sec_seccomp(ctx): return panel.seccomp_list(ctx.user)
+
+    @route("PUT", "/api/secops/seccomp/{name}", "admin")
+    def sec_seccomp_put(ctx, name): return panel.seccomp_put(ctx.user, name, ctx.body.get("content", ""))
+
+    @route("DELETE", "/api/secops/seccomp/{name}", "admin")
+    def sec_seccomp_del(ctx, name):
+        panel.seccomp_delete(ctx.user, name)
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/artifacts", "viewer")
+    def sec_artifacts(ctx, id): return panel.artifacts_list(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/artifacts/verify", "dev")
+    def sec_artifact_verify(ctx, id): return panel.artifact_verify_now(ctx.user, int(id))
+
+    @route("GET", "/api/deployments/{id}/sbom", "viewer")
+    def sec_sbom(ctx, id): return panel.sbom_get(ctx.user, int(id))
+
+    @route("GET", "/api/secops/host", "admin")
+    def sec_host(ctx): return panel.host_posture()
+
+    @route("GET", "/api/secops/runtime", "admin")
+    def sec_runtime(ctx): return panel.runtime_audit(apply_response=False)
+
+    @route("POST", "/api/secops/rotate-master-key", "admin")
+    def sec_rotate(ctx): return panel.rotate_master_key(ctx.user)
+
     # ---- armazenamento e catálogo
     @route("GET", "/api/storage", "viewer")
     def storage_list(ctx): return panel.storage_locations()
@@ -473,17 +634,17 @@ def make_handler(panel: Panel):
     def audit(ctx): return panel.audit_log()
 
     @route("GET", "/api/users", "admin")
-    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled FROM users ORDER BY username")
+    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled,email,email_verified,(google_sub<>'') AS google FROM users ORDER BY username")
 
     @route("POST", "/api/users", "admin")
     def users_create(ctx):
-        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")))
+        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")), str(ctx.body.get("email", "")))
         return {"ok": True}
 
     @route("PATCH", "/api/users/{name}", "admin")
     def users_patch(ctx, name):
         b = ctx.body
-        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"))
+        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"), b.get("email"))
         return {"ok": True}
 
     @route("POST", "/api/me/password", "viewer")
@@ -572,7 +733,23 @@ def make_handler(panel: Panel):
     def gh_put(ctx): return panel.github_configure(ctx.user, ctx.body)
 
     @route("POST", "/api/github/test", "admin")
-    def gh_test(ctx): return panel.github_test(ctx.user)
+    def gh_test(ctx): return panel.github_test(ctx.user, ctx.body)
+
+    # ---- Central de notificações (caixa de entrada do painel) e diagnóstico de rede
+    @route("GET", "/api/inbox", "viewer")
+    def inbox_list(ctx): return panel.inbox_list(ctx.user, ctx.query.get("filter", "all"), ctx.query.get("app") or None, ctx.query.get("q", ""), ctx.query.get("before") or None, ctx.query.get("limit", 40))
+
+    @route("GET", "/api/inbox/count", "viewer")
+    def inbox_count(ctx): return panel.inbox_count(ctx.user)
+
+    @route("POST", "/api/inbox/read", "viewer")
+    def inbox_read(ctx): return panel.inbox_mark(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/inbox", "admin")
+    def inbox_clear(ctx): return panel.inbox_clear(ctx.user)
+
+    @route("POST", "/api/apps/{id}/net-check", "dev")
+    def app_net_check(ctx, id): return panel.net_check(ctx.user, int(id))
 
     # ---- Ansible
     @route("GET", "/api/ansible", "viewer")
@@ -580,6 +757,52 @@ def make_handler(panel: Panel):
 
     @route("POST", "/api/ansible/runs", "dev")
     def ans_post(ctx): return panel.ansible_report(ctx.user, ctx.body)
+
+    # ---- Ansible: configuração gráfica (catálogo, inventário, segredos, execução, versões)
+    @route("GET", "/api/ansible/config", "viewer")
+    def anc_get(ctx): return panel.ansible_config(ctx.user)
+
+    @route("PUT", "/api/ansible/config", "admin")
+    def anc_put(ctx): return panel.ansible_save_config(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/config/validate", "viewer")
+    def anc_validate(ctx): return panel.ansible_validate(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/config/preset", "admin")
+    def anc_preset(ctx): return panel.ansible_apply_preset(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/preview", "viewer")
+    def anc_preview(ctx): return panel.ansible_preview(ctx.user)
+
+    @route("GET", "/api/ansible/versions", "viewer")
+    def anc_versions(ctx): return panel.ansible_versions(ctx.user)
+
+    @route("POST", "/api/ansible/versions/{id}/restore", "admin")
+    def anc_restore(ctx, id): return panel.ansible_restore_version(ctx.user, int(id))
+
+    @route("POST", "/api/ansible/import-servers", "admin")
+    def anc_import(ctx): return panel.ansible_import_servers(ctx.user)
+
+    @route("PUT", "/api/ansible/secrets", "admin")
+    def anc_secrets(ctx): return panel.ansible_set_secrets(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/secrets/generate", "admin")
+    def anc_gen(ctx): return panel.ansible_generate_secret(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/secrets/{key}", "admin")
+    def anc_reveal(ctx, key): return panel.ansible_reveal_secret(ctx.user, key)
+
+    @route("POST", "/api/ansible/start", "dev")
+    def anc_start(ctx): return panel.ansible_start(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/jobs", "viewer")
+    def anc_jobs(ctx): return panel.ansible_jobs(ctx.user)
+
+    @route("GET", "/api/ansible/jobs/{id}", "viewer")
+    def anc_job(ctx, id): return panel.ansible_jobs(ctx.user, int(id), int(ctx.query.get("offset", 0) or 0))
+
+    @route("POST", "/api/ansible/jobs/{id}/cancel", "dev")
+    def anc_cancel(ctx, id): return panel.ansible_cancel(ctx.user, int(id))
 
     # ---- backups
     @route("GET", "/api/backups", "viewer")
@@ -743,6 +966,9 @@ def make_handler(panel: Panel):
     @route("POST", "/api/webhooks/github/{id}")
     def gh(ctx, id): return panel.webhook(int(id), ctx.headers, ctx.raw)
 
+    @route("POST", "/api/webhooks/gitlab/{id}")
+    def gl(ctx, id): return panel.webhook(int(id), ctx.headers, ctx.raw, provider="gitlab")
+
     # ------------------------------------------------------------------ handler
     class Ctx:  # contexto da requisição
         pass
@@ -767,8 +993,18 @@ def make_handler(panel: Panel):
             if isinstance(payload, tuple):
                 payload, ctype = payload
             data = payload.encode() if isinstance(payload, str) else (payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode())
+            gz = None
+            if len(data) > 1200 and "gzip" in self.headers.get("Accept-Encoding", "") and (ctype.startswith("text/") or ctype in COMPRESSIBLE):
+                gz = _gzip(data, cache=bool(getattr(self, "_cache_hdrs", None)))
             self.send_response(code)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text") or ctype == "application/json" else ""))
+            if gz is not None:
+                data = gz
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
+            for k, v in (getattr(self, "_cache_hdrs", None) or {}).items():
+                self.send_header(k, v)
+            self._cache_hdrs = None
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -780,6 +1016,15 @@ def make_handler(panel: Panel):
                 self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
+
+        def _redirect(self, where):
+            self.send_response(302)
+            self.send_header("Location", where)
+            self.send_header("Content-Length", "0")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.end_headers()
 
         def _handle(self, method):
             t0 = time.time()
@@ -805,6 +1050,8 @@ def make_handler(panel: Panel):
             if method == "GET" and path == "/brand/logo":
                 return self._logo()
             auth_h = self.headers.get("Authorization", "")
+            if auth_h and path.startswith("/api/") and not path.startswith("/api/webhooks/"):
+                panel.touch()          # alguém está usando o painel: sai do modo econômico
             if path.startswith(("/api/", "/status/")) or path == "/brand/logo":
                 if path.startswith("/api/webhooks/"):
                     ok = rl_hook.hit(self._ip)
@@ -841,7 +1088,7 @@ def make_handler(panel: Panel):
                     except PanelError:
                         return self._send(404, ("<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>", "text/html"))
                 if method == "POST" and path == "/api/login":
-                    tok, u = panel.login(str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), self._ip, str(ctx.body.get("code", "")), self.headers.get("User-Agent", ""))
+                    tok, u = panel.login(str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), self._ip, str(ctx.body.get("code", "")), self.headers.get("User-Agent", ""), ctx.body.get("captcha"))
                     return self._send(200, {"token": tok, "user": u})
                 if method == "POST" and path == "/api/logout":
                     panel.logout(self.headers.get("Authorization", "")[7:])
@@ -860,6 +1107,8 @@ def make_handler(panel: Panel):
                             return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações → Minha conta", "must_2fa": True})
                         panel.require(ctx.user, role)
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)
+                    if isinstance(res, Redirect):
+                        return self._redirect(str(res))
                     return self._send(200, res)
                 return self._send(404, {"error": "rota não encontrada"})
             except PanelError as e:
@@ -938,9 +1187,17 @@ def make_handler(panel: Panel):
                 self.send_header("X-Content-Type-Options", "nosniff")
                 self.send_header("X-Frame-Options", "DENY")
                 self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src http: https:; connect-src 'self'")
+                self.send_header("Content-Security-Policy", panel.csp())
                 self.end_headers()
                 return self.wfile.write(body)
+            etag = '"' + hashlib.sha1(body).hexdigest()[:16] + '"'
+            if self.headers.get("If-None-Match") == etag:
+                self.send_response(304)
+                self.send_header("ETag", etag)
+                self.send_header("Cache-Control", "public, max-age=60, must-revalidate")
+                self.send_header("Content-Length", "0")
+                return self.end_headers()
+            self._cache_hdrs = {"ETag": etag, "Cache-Control": "public, max-age=60, must-revalidate"}
             self._send(200, body, ctype)
 
         def do_GET(self): self._handle("GET")

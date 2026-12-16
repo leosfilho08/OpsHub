@@ -1,0 +1,12 @@
+---
+# Cluster Kubernetes leve (k3s) para usar como destino de deploy do OpsHub. Desligado por padrão.
+# Hosts: grupo [k3s_server] (1 servidor) e, opcionalmente, [k3s_agents].
+k3s_enabled: false
+k3s_version: ""                  # vazio = canal "stable"; ou fixe, ex.: v1.31.4+k3s1
+k3s_disable_traefik: true        # o OpsHub publica as aplicações pelo próprio proxy
+k3s_token: ""                    # segredo de união dos nós (vault_k3s_token)
+k3s_nodes: "{{ groups['k3s_server'] + (groups['k3s_agents'] | default([])) }}"
+k3s_ports:
+  - { port: "6443", proto: tcp }
+  - { port: "10250", proto: tcp }
+  - { port: "8472", proto: udp }

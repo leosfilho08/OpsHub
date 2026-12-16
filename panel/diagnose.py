@@ -1,12 +1,44 @@
 """Assistente de diagnóstico: lê o log do estágio que falhou, aponta a causa provável e sugere a correção.
 Funciona sem IA (regras); uma IA opcional (ai.py) pode complementar, sempre com segredos removidos do log."""
+import ipaddress
 import json
+import os
 import re
+import socket
+import subprocess
+import threading
+from urllib.parse import urlsplit
 
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
 RULES = [
-    ("secret_in_code", ("security",), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
+    ("no_dockerfile", ("preflight", "build"), r"Dockerfile n[ãa]o encontrado|failed to read dockerfile|unable to prepare context: .*Dockerfile|no such file or directory.*Dockerfile",
+     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado: o OpsHub só publica aplicações que sabem se empacotar em imagem.",
+     ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
+    ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
+     "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
+     ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
+    ("net_tls", None, r"SSL certificate problem|certificate verify failed|x509: certificate (signed by unknown|has expired|is not valid)|unable to get local issuer certificate|SSL_ERROR|TLS handshake (error|failure)",
+     "Falha de certificado/TLS ao falar com o servidor (certificado desconhecido, vencido ou rede que intercepta HTTPS).",
+     ["Confira a data e hora da máquina do painel (certificado “vencido” costuma ser relógio errado): `timedatectl`.", "Em rede de empresa/escola com inspeção de HTTPS, instale o certificado da rede: `sudo cp ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.", "Nunca desligue a verificação (`sslVerify=false`): isso abre a porta para interceptação."]),
+    ("net_timeout", None, r"Connection timed out|Operation timed out|timed out after|Failed to connect to [\w.-]+ port|Network is unreachable|No route to host|i/o timeout|Connection reset by peer|early EOF|RPC failed|The requested URL returned error: 5\d\d|TLS handshake timeout|HTTP/2 stream .* not closed cleanly",
+     "A conexão com o servidor (Git, registry ou internet) demorou demais ou foi interrompida.",
+     ["Costuma ser instabilidade passageira: refaça o deploy. O OpsHub já tenta de novo sozinho na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
+    ("git_branch", ("source",), r"Remote branch .* not found|couldn't find remote ref|fatal: invalid reference|pathspec .* did not match|origin/[\w./-]+' is not a commit|unknown revision",
+     "A branch (ou commit) configurada não existe no repositório.",
+     ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se o deploy é de um commit específico, confira se ele não foi apagado por um force-push."]),
+    ("git_rate", ("source", "ci"), r"rate limit|API rate|429|secondary rate", "O GitHub/GitLab limitou as requisições (rate limit).",
+     ["Cadastre um token em GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
+    ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
+     "O OpsHub não consegue falar com o Docker desta máquina.",
+     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "Veja Configurações → Motor de containers."]),
+    ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
+    ("sast_sca", ("scan",), r"SCA |SAST |CVE-|GHSA-|bloquead[oa]s? pela política",
+     "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (DevSecOps → Exceções)."]),
+    ("preflight_image", ("preflight",), r"imagem base .* indispon|manifest unknown|unauthorized|authentication required|login em .* falhou|registry",
+     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em DevSecOps → Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
+    ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
+     "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
      ["Atualize a imagem base (ex.: node:22-alpine mais recente) e as dependências.", "Rode `trivy image <imagem>` para ver qual pacote é o culpado.", "Se for falso positivo, desligue o Trivy só nesta aplicação e registre o motivo."]),
     ("dockerfile_copy", ("build",), r"COPY failed|file not found in build context|failed to compute cache key.*not found|no such file or directory.*COPY",
@@ -34,14 +66,54 @@ RULES = [
     ("migration", ("release",), r"migra[cç][aã]o falhou|migration|relation .* already exists|duplicate column|Dirty database",
      "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (aba Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e faça um novo deploy; a produção não foi alterada."]),
     ("git_auth", ("source",), r"Authentication failed|could not read Username|Permission denied \(publickey\)|Repository not found|403|fatal: repository",
-     "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (Configuração → token Git).", "Token expirado? Gere outro no GitHub."]),
+     "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (Configuração → token Git).", "Token expirado? Gere outro no GitHub ou GitLab."]),
     ("toml", ("source",), r"terabits\.toml|seção desconhecida|chave desconhecida", "O arquivo terabits.toml tem erro de formato.", ["Abra Configurar pipeline → Código da pipeline para validar o texto com os erros por linha."]),
-    ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub não ficou verde para este commit.", ["Abra o workflow no GitHub e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
+    ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
     ("approval", ("approval",), r"rejeitado|tempo de aprovação", "O deploy não foi aprovado a tempo (ou foi rejeitado).", ["Peça a um administrador para aprovar em Pipelines, e refaça o deploy."]),
     ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja Monitoramento → disco e reduza retenção de backups."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
     ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar pipeline → Estratégia."]),
 ]
+# categoria e se vale tentar de novo sozinho (falha passageira)
+META = {"no_dockerfile": ("configuração", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
+        "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
+        "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
+        "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "db_conn": ("configuração", False),
+        "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
+        "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
+TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
+STAGE_LABEL = {"source": "Código", "ci": "CI", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "approval": "Aprovação", "backup": "Backup",
+               "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "canary": "Canário", "bluegreen": "Blue/green"}
+ERR_LINE = re.compile(r"✘|\b(error|erro|fatal|failed|falhou|exception|denied|refused|panic|traceback)\b", re.I)
+
+
+def is_transient(text):
+    """Falha de rede passageira (vale tentar de novo): DNS, timeout, reset, 5xx do servidor Git."""
+    return bool(TRANSIENT_RX.search(text or ""))
+
+
+def first_error(log, limit=220):
+    """A linha que mais provavelmente é a causa: a primeira com cara de erro (senão, a última linha)."""
+    lines = _lines(log)
+    pick = next((ln for ln in lines if ERR_LINE.search(ln)), lines[-1] if lines else "")
+    pick = re.sub(r"^\W*(erro inesperado:\s*)?(\w+Error:\s*)?", "", pick.strip())
+    return redact(pick)[:limit]
+
+
+def _net_refine(text, cause, fixes):
+    """“Could not resolve host: X” com X diferente do endereço do repositório quase sempre é um PROXY configurado na máquina."""
+    m = re.search(r"Could not resolve (?:host|proxy):?\s*([^\s'\"]+)", text, re.I)
+    if not m:
+        return cause, fixes
+    shown = m.group(1).rstrip(".,;:")
+    bad = shown.lower()
+    urls = {h.lower() for h in re.findall(r"https?://(?:[^@/\s']*@)?([A-Za-z0-9.-]+)", text)}
+    if urls and bad not in urls:
+        return (f"O Git tentou falar com “{shown}”, que não é o servidor do repositório ({', '.join(sorted(urls))}): esse nome quase certamente é um PROXY configurado nesta máquina, e ele não resolve.",
+                [f"Procure o proxy: `git config --global --get http.proxy`, `git config --system --get http.proxy` e `env | grep -i proxy`.", f"Se “{shown}” é um proxy antigo/errado, remova: `git config --global --unset http.proxy` e retire HTTP(S)_PROXY de /etc/environment e do serviço do painel (`systemctl edit terabits-panel`).",
+                 "Se o proxy é necessário na sua rede, use o endereço correto dele (ou o IP) e ponha o domínio do repositório em NO_PROXY.", "Use “Testar conexão do repositório” nesta página para confirmar o que está respondendo."])
+    return cause.replace("um nome de rede (DNS)", f"o nome “{shown}” (DNS)"), fixes
+
 TAIL = 40
 
 
@@ -69,15 +141,22 @@ def analyze(stage, log, note=""):
     ev_src = _lines(log)
     if best:
         _, rid, cause, fixes, m = best
+        if rid == "net_dns":
+            cause, fixes = _net_refine(text, cause, fixes)
         pat = re.compile(RULES[[r[0] for r in RULES].index(rid)][2], re.I)
-        ev = [ln.strip()[:240] for ln in ev_src if pat.search(ln)][:4] or [ln.strip()[:240] for ln in ev_src[-3:]]
-        return {"matched": rid, "stage": stage, "cause": cause, "fix": fixes, "evidence": ev, "confidence": "alta" if best[0] == 2 else "média", "source": "rules"}
-    return {"matched": None, "stage": stage, "cause": "Não reconheci este erro automaticamente.", "evidence": [ln.strip()[:240] for ln in ev_src[-TAIL // 8:]],
+        ev = [redact(ln.strip())[:240] for ln in ev_src if pat.search(ln)][:4] or [redact(ln.strip())[:240] for ln in ev_src[-3:]]
+        cat, transient = META.get(rid, ("outro", False))
+        return {"matched": rid, "stage": stage, "cause": cause, "fix": fixes, "evidence": ev, "confidence": "alta" if best[0] == 2 else "média", "source": "rules", "category": cat, "transient": transient,
+                "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou: {cause}"[:300], "first_error": first_error(log)}
+    return {"matched": None, "stage": stage, "category": "outro", "transient": False, "first_error": first_error(log),
+            "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou" + (f": {first_error(log)}" if first_error(log) else "; não encontrei a linha do erro no log."),
+            "cause": "Não reconheci este erro automaticamente; a linha que parece ser a causa está em destaque abaixo.", "evidence": [redact(ln.strip())[:240] for ln in ev_src[-TAIL // 8:]],
             "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Configurações → Assistente, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
 
 
 _SECRET_RX = [
     (re.compile(r"(?i)\b(gh[pousr]_[A-Za-z0-9]{20,})"), "[TOKEN-GITHUB]"),
+    (re.compile(r"\b(gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,})"), "[TOKEN-GITLAB]"),
     (re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"), "[CHAVE-AWS]"),
     (re.compile(r"(?i)(bearer|token|authorization)[\s:=]+[A-Za-z0-9._~+/=-]{12,}"), r"\1 [REMOVIDO]"),
     (re.compile(r"(?i)\b([A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*\S+"), r"\1=[REMOVIDO]"),
@@ -93,8 +172,132 @@ def redact(text):
     return text
 
 
+def mask_proxy(v):
+    """Esconde usuário e senha de uma URL de proxy (user:senha@host → ***@host)."""
+    return re.sub(r"//[^/@\s]*@", "//***@", v or "")
+
+
+def repo_host(url):
+    """(host, porta) a testar para um endereço de repositório (https:// ou git@host:caminho). None se não for um nome de rede válido."""
+    url = (url or "").strip()
+    m = re.match(r"^[\w.-]+@([A-Za-z0-9.-]+):", url)
+    if m:
+        host, port = m.group(1), 22
+    else:
+        u = urlsplit(url)
+        host, port = u.hostname or "", (u.port or (443 if u.scheme == "https" else 80))
+    if not re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?", host or "") or ".." in host:
+        return None
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_loopback or ip.is_link_local or ip.is_unspecified:
+            return None
+    except ValueError:
+        pass
+    return host, int(port)
+
+
+def _with_timeout(fn, seconds):
+    out = {}
+
+    def run():
+        try:
+            out["r"] = fn()
+        except Exception as e:  # noqa: BLE001
+            out["e"] = e
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    t.join(seconds)
+    if t.is_alive():
+        raise TimeoutError("sem resposta")
+    if "e" in out:
+        raise out["e"]
+    return out.get("r")
+
+
 class DiagnoseMixin:
     ai_transport = None
+
+    # ------------------------------------------------------------------ teste de conexão do repositório (mostra ONDE a rede falha)
+    @staticmethod
+    def _net_resolve(host):
+        return sorted({a[4][0] for a in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
+
+    @staticmethod
+    def _net_connect(host, port):
+        with socket.create_connection((host, port), timeout=4):
+            return True
+
+    @staticmethod
+    def _net_proxies():
+        """Proxies que o Git/curl desta máquina usariam: variáveis de ambiente e git config (credenciais mascaradas)."""
+        out = []
+        for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
+            if os.environ.get(k):
+                out.append({"source": f"variável {k}", "value": mask_proxy(os.environ[k]), "raw": os.environ[k]})
+        try:
+            r = subprocess.run(["git", "config", "--get-regexp", r"^https?\.(.*\.)?proxy$"], capture_output=True, text=True, timeout=5,
+                               env={"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), "GIT_TERMINAL_PROMPT": "0"})
+            for ln in r.stdout.splitlines():
+                key, _, val = ln.partition(" ")
+                out.append({"source": f"git config {key}", "value": mask_proxy(val), "raw": val})
+        except Exception:  # noqa: BLE001
+            pass
+        return out
+
+    def net_check(self, actor, app_id):
+        self.require(actor, "dev")
+        a = self.db.one("SELECT name, repo_url FROM apps WHERE id=?", (app_id,))
+        if not a:
+            raise self.Error("aplicação não encontrada", 404)
+        target = repo_host(a["repo_url"])
+        if not target:
+            raise self.Error("o endereço do repositório não é um servidor de rede testável (repositório local ou inválido)", 400)
+        host, port = target
+        steps, advice = [], []
+
+        def step(id_, label, fn):
+            try:
+                r = _with_timeout(fn, 6)
+                steps.append({"id": id_, "label": label, "ok": True, "detail": ", ".join(r[:3]) if isinstance(r, list) else "ok"})
+                return True
+            except Exception as e:  # noqa: BLE001
+                steps.append({"id": id_, "label": label, "ok": False, "detail": f"{type(e).__name__}: {str(e)[:120]}"})
+                return False
+        dns = step("dns", f"Resolver o nome {host} (DNS)", lambda: self._net_resolve(host))
+        tcp = step("tcp", f"Conectar em {host}:{port}", lambda: self._net_connect(host, port)) if dns else False
+        if not dns:
+            steps.append({"id": "tcp", "label": f"Conectar em {host}:{port}", "ok": False, "detail": "não testado (DNS falhou)"})
+        net = step("internet", "Internet sem DNS (1.1.1.1:443)", lambda: self._net_connect("1.1.1.1", 443))
+        proxies = []
+        for p in self._net_proxies():
+            ph = urlsplit(p["raw"] if "://" in p["raw"] else "http://" + p["raw"]).hostname or ""
+            ok = None
+            if ph:
+                try:
+                    _with_timeout(lambda ph=ph: self._net_resolve(ph), 6)
+                    ok = True
+                except Exception:  # noqa: BLE001
+                    ok = False
+            proxies.append({"source": p["source"], "value": p["value"], "host": ph, "resolves": ok})
+        bad_proxy = [p for p in proxies if p["resolves"] is False]
+        if bad_proxy:
+            verdict = f"Há um proxy configurado cujo nome não resolve: {bad_proxy[0]['host']} ({bad_proxy[0]['source']}). É a causa mais provável."
+            advice = [f"Remova ou corrija: {bad_proxy[0]['source']}.", "Para o Git: `git config --global --unset http.proxy` (e https.proxy).", "Para o serviço do painel: `sudo systemctl edit terabits-panel` e tire HTTP(S)_PROXY; reinicie."]
+        elif not dns and net:
+            verdict = "Há internet, mas o DNS desta máquina não resolve nomes."
+            advice = ["Veja `resolvectl status` e `cat /etc/resolv.conf`; teste outro DNS (1.1.1.1 ou 8.8.8.8).", "Em WSL/VPN, o DNS costuma ser a causa: reinicie a rede ou ajuste /etc/wsl.conf."]
+        elif not net:
+            verdict = "Esta máquina parece estar sem acesso à internet (nem por IP)."
+            advice = ["Confira cabo/Wi-Fi/VPN e o firewall de saída da rede.", "Em rede de escola/empresa, o acesso externo pode exigir proxy: configure-o corretamente."]
+        elif dns and not tcp:
+            verdict = f"O nome resolve, mas a porta {port} de {host} não abre (firewall, bloqueio ou serviço fora do ar)."
+            advice = ["Teste de outra rede; verifique o status do GitHub/GitLab.", "Firewalls de saída precisam liberar a porta " + str(port) + "."]
+        else:
+            verdict = "A rede está normal agora. A falha foi passageira ou já foi corrigida: refaça o deploy."
+            advice = ["Clique em “Deploy agora” para tentar de novo."]
+        self.db.audit(actor["username"], "diagnostico.rede", a["name"], verdict[:200])
+        return {"host": host, "port": port, "steps": steps, "proxies": proxies, "verdict": verdict, "advice": advice}
 
     def diagnosis_for(self, dep_id, refresh=False):
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))

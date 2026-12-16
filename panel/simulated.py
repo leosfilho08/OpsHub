@@ -1,6 +1,7 @@
 """Motor Docker SIMULADO (modo demonstração e testes): cada 'container' é um servidor HTTP real em uma porta, então os health checks são reais."""
 import json
 import os
+import hashlib
 import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -74,12 +75,13 @@ class SimulatedEngine:
         pass
 
     # --- imagens
-    def build(self, image, context, dockerfile, build_args):
+    def build(self, image, context, dockerfile, build_args, config=None):
         from pathlib import Path
         ctx = Path(context)
         if (ctx / "FAIL_BUILD").exists():
             return False, "erro: build quebrado de propósito"
-        self.images[image] = {"broken": (ctx / "BREAK").exists(), "wrong_version": (ctx / "WRONGVERSION").exists(), "sha": build_args.get("APP_VERSION"),
+        self.shared["build_seq"] = self.shared.get("build_seq", 0) + 1
+        self.images[image] = {"id": "sha256:" + hashlib.sha256(f"{image}#{self.shared['build_seq']}".encode()).hexdigest(), "broken": (ctx / "BREAK").exists(), "wrong_version": (ctx / "WRONGVERSION").exists(), "sha": build_args.get("APP_VERSION"),
                               "broken_on": (ctx / "BREAK_ON_REPLICA").read_text().split() if (ctx / "BREAK_ON_REPLICA").exists() else []}
         self.history.append(("build", image))
         return True, f"build ok {image}"
@@ -97,6 +99,71 @@ class SimulatedEngine:
     def scan_image(self, image):
         return True, "sem críticas", True
 
+    # --- cadeia de suprimentos (simulado: os "registries" e as assinaturas são controlados por self.shared)
+    def login_registry(self, host, user, password, config):
+        self.history.append(("login", host, user, config))
+        self.shared.setdefault("login_inputs", []).append((host, user, password))
+        cred = self.shared.get("registries", {}).get(host)
+        if cred is not None and cred != (user, password):
+            return False, "unauthorized: incorrect username or password"
+        self.shared.setdefault("logged", {}).setdefault(config, set()).add(host)
+        return True, "Login Succeeded"
+
+    def image_available(self, ref, config=None):
+        from .devsecops import parse_ref
+        if ref in self.images:
+            return True, "presente localmente"
+        p = parse_ref(ref)
+        if ref in self.shared.get("missing_images", set()) or p["name"] in self.shared.get("missing_images", set()):
+            return False, "manifest unknown"
+        if p["registry"] in self.shared.get("registries", {}) and p["registry"] not in self.shared.get("logged", {}).get(config, set()):
+            return False, "unauthorized: authentication required"
+        return True, "encontrada no registry"
+
+    def pull(self, ref, config=None):
+        ok, why = self.image_available(ref, config)
+        if ok and ref not in self.images:
+            self.images[ref] = {"id": "sha256:" + hashlib.sha256(ref.encode()).hexdigest(), "broken": False, "wrong_version": False, "sha": None, "broken_on": []}
+            self.history.append(("pull", ref))
+        return ok, why
+
+    def image_id(self, image):
+        m = self.images.get(image)
+        return m.get("id") if m else None
+
+    def sbom_image(self, image):
+        return None, ""
+
+    def cosign_verify(self, image, pubkey_path):
+        if not self.shared.get("cosign"):
+            return False, "cosign não instalado", False
+        ok = image in self.shared.get("cosign_signed", set())
+        return ok, "assinatura válida" if ok else "no matching signatures", True
+
+    def inspect_runtime(self, name):
+        c = self.containers.get(name) or self.dbs.get(name)
+        if not c:
+            return None
+        rt = c.get("runtime") or {}
+        base = {"image_id": (self.images.get(c.get("image")) or {}).get("id", ""), "image": c.get("image", ""), "privileged": False, "cap_add": ["NET_BIND_SERVICE"], "read_only": bool(rt.get("read_only")),
+                "network_mode": rt.get("network") or "terabits", "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
+                "restart_count": 0, "oom_killed": False, "running": self.cstate.get(name, "running") == "running"}
+        base.update(self.shared.get("drift", {}).get(name, {}))
+        return base
+
+    def daemon_info(self):
+        return self.shared.get("daemon_info", {"SecurityOptions": ["name=seccomp,profile=builtin", "name=cgroupns"], "LiveRestoreEnabled": True, "LoggingDriver": "json-file", "ServerVersion": "29.0.0"})
+
+    def ensure_net(self, name):
+        self.shared.setdefault("networks", {}).setdefault(name, set())
+        self.history.append(("net", name))
+        return True, ""
+
+    def connect_net(self, net, container):
+        self.shared.setdefault("networks", {}).setdefault(net, set()).add(container)
+        self.history.append(("net-connect", net, container))
+        return True, ""
+
     def image_exists(self, image):
         return image in self.images
 
@@ -104,7 +171,7 @@ class SimulatedEngine:
         self.images.pop(image, None)
 
     # --- containers
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None):
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
@@ -117,7 +184,7 @@ class SimulatedEngine:
             if meta["broken"]:
                 self.history.append(("start", name, image, self.name)); self.containers.pop(name, None)
                 return True, "ok"
-            self.containers[name] = {"server": None, "image": image, "env": dict(env), "port": 0, "volumes": list(volumes or []), "bind": bind, "cport": 0, "command": command}
+            self.containers[name] = {"server": None, "image": image, "env": dict(env), "port": 0, "volumes": list(volumes or []), "bind": bind, "cport": 0, "command": command, "runtime": dict(runtime or {})}
             self.history.append(("start", name, image, self.name))
             return True, "ok"
         handler = self._handler(meta, env)
@@ -126,7 +193,7 @@ class SimulatedEngine:
         except OSError as e:
             return False, f"porta indisponível: {e}"
         threading.Thread(target=srv.serve_forever, daemon=True).start()
-        self.containers[name] = {"server": srv, "image": image, "env": dict(env), "port": host_port, "volumes": list(volumes or []), "bind": bind, "cport": container_port}
+        self.containers[name] = {"server": srv, "image": image, "env": dict(env), "port": host_port, "volumes": list(volumes or []), "bind": bind, "cport": container_port, "runtime": dict(runtime or {})}
         self.history.append(("start", name, image, self.name))
         return True, "ok"
 
@@ -177,7 +244,7 @@ class SimulatedEngine:
         shutil.rmtree(os.path.join(base, rel), ignore_errors=True)
         return True, ""
 
-    def run_release(self, image, command, env, volumes=None, timeout=900):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         self.history.append(("release", image, command))
         if "exit 1" in command or command in self.release_fail:
             return False, f"$ {command}\nmigração falhou"

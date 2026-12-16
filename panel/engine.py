@@ -97,9 +97,10 @@ class DockerEngine:
         return rc == 0, out.strip()[-800:]
 
     # ------------------------------------------------------------- utilidades
-    def _run(self, args, timeout=900, input_=None):
+    def _run(self, args, timeout=900, input_=None, config=None):
+        """`config`: pasta DOCKER_CONFIG isolada (credenciais de registry só durante um pipeline; nunca o ~/.docker do usuário)."""
         try:
-            p = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=timeout, input=input_, env=self._env())
+            p = subprocess.run(["docker", *(["--config", config] if config else []), *args], capture_output=True, text=True, timeout=timeout, input=input_, env=self._env())
         except FileNotFoundError:
             return 127, "docker não encontrado no PATH"
         except subprocess.TimeoutExpired:
@@ -116,13 +117,84 @@ class DockerEngine:
             self._run(["network", "create", self.network], timeout=30)
 
     # ------------------------------------------------------------- imagens
-    def build(self, image, context, dockerfile, build_args):
+    def build(self, image, context, dockerfile, build_args, config=None):
         args = ["build", "-t", image, "-f", str(dockerfile)]
         for k, v in build_args.items():
             args += ["--build-arg", f"{k}={v}"]
         args.append(str(context))
-        rc, out = self._run(args, timeout=1800)
+        rc, out = self._run(args, timeout=1800, config=config)
         return rc == 0, out[-6000:]
+
+    # ------------------------------------------------------------- cadeia de suprimentos
+    def login_registry(self, host, user, password, config):
+        """docker login com a senha pela entrada padrão (nunca na linha de comando) em uma pasta de configuração isolada."""
+        rc, out = self._run(["login", host, "-u", user, "--password-stdin"], timeout=60, input_=password, config=config)
+        return rc == 0, out.strip()[-300:].replace(password, "***")
+
+    def image_available(self, ref, config=None):
+        """A imagem existe aqui ou no registry (e as credenciais servem)? Falhar cedo evita descobrir isso no meio do build/deploy."""
+        rc, _ = self._run(["image", "inspect", ref], timeout=15)
+        if rc == 0:
+            return True, "presente localmente"
+        rc, out = self._run(["manifest", "inspect", ref], timeout=60, config=config)
+        return rc == 0, "encontrada no registry" if rc == 0 else out.strip()[-300:]
+
+    def pull(self, ref, config=None):
+        rc, out = self._run(["pull", "--quiet", ref], timeout=900, config=config)
+        return rc == 0, out.strip()[-300:]
+
+    def image_id(self, image):
+        rc, out = self._run(["image", "inspect", "-f", "{{.Id}}", image], timeout=20)
+        return out.strip() if rc == 0 and out.strip().startswith("sha256:") else None
+
+    def sbom_image(self, image):
+        """SBOM CycloneDX da imagem com Syft ou Trivy, se instalados. → (texto JSON | None, ferramenta)."""
+        for tool, cmd in (("syft", ["syft", image, "-o", "cyclonedx-json", "-q"]), ("trivy", ["trivy", "image", "--quiet", "--format", "cyclonedx", image])):
+            if shutil.which(tool):
+                rc, out = self._run_raw(cmd)
+                if rc == 0 and out.lstrip().startswith("{"):
+                    return out, tool
+        return None, ""
+
+    def cosign_verify(self, image, pubkey_path):
+        """→ (ok, detalhe, executou). Só verifica assinaturas com chave pública (cosign); sem o binário, não executa."""
+        if not shutil.which("cosign"):
+            return False, "cosign não instalado", False
+        rc, out = self._run_raw(["cosign", "verify", "--key", str(pubkey_path), image])
+        return rc == 0, out.strip()[-300:], True
+
+    def inspect_runtime(self, name):
+        """Configuração REAL de um container em execução (para detectar desvios): privilégios, capacidades, montagens, imagem."""
+        rc, out = self._run(["inspect", name], timeout=20)
+        if rc != 0:
+            return None
+        try:
+            c = json.loads(out)[0]
+        except (ValueError, IndexError):
+            return None
+        hc, st = c.get("HostConfig") or {}, c.get("State") or {}
+        return {"image_id": c.get("Image", ""), "image": (c.get("Config") or {}).get("Image", ""), "privileged": bool(hc.get("Privileged")), "cap_add": hc.get("CapAdd") or [],
+                "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
+                "mounts": [m.get("Source", "") for m in (c.get("Mounts") or [])], "devices": len(hc.get("Devices") or []), "security_opt": hc.get("SecurityOpt") or [],
+                "user": (c.get("Config") or {}).get("User", ""), "restart_count": c.get("RestartCount", 0), "oom_killed": bool(st.get("OOMKilled")), "running": bool(st.get("Running"))}
+
+    def daemon_info(self):
+        rc, out = self._run(["info", "--format", "{{json .}}"], timeout=20)
+        try:
+            return json.loads(out) if rc == 0 else None
+        except ValueError:
+            return None
+
+    def ensure_net(self, name):
+        rc, _ = self._run(["network", "inspect", name], timeout=15)
+        if rc != 0:
+            rc, out = self._run(["network", "create", "--label", "terabits=1", name], timeout=30)
+            return rc == 0, out.strip()[-200:]
+        return True, ""
+
+    def connect_net(self, net, container):
+        rc, out = self._run(["network", "connect", net, container], timeout=20)
+        return rc == 0 or "already exists" in out, out.strip()[-200:]
 
     def run_tests(self, image, command, mount, workdir):
         rc, out = self._run(["run", "--rm", "-v", f"{mount}:/src:z", "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"),
@@ -151,10 +223,28 @@ class DockerEngine:
         self._run(["rmi", image], timeout=60)
 
     # ------------------------------------------------------------- containers
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None):
+    @staticmethod
+    def _runtime_args(rt):
+        """Endurecimento opcional por aplicação: rootfs somente leitura, tmpfs, seccomp/AppArmor, usuário e limite de processos."""
+        a = []
+        if rt.get("read_only"):
+            a += ["--read-only"]
+        for t in sorted(set((rt.get("tmpfs") or []) + (["/tmp"] if rt.get("read_only") else []))):
+            a += ["--tmpfs", f"{t}:rw,nosuid,noexec,size=64m"]
+        if rt.get("seccomp_path"):
+            a += ["--security-opt", f"seccomp={rt['seccomp_path']}"]
+        if rt.get("apparmor"):
+            a += ["--security-opt", f"apparmor={rt['apparmor']}"]
+        if rt.get("user"):
+            a += ["--user", rt["user"]]
+        a += ["--pids-limit", str(rt.get("pids_limit") or 512)]
+        return a
+
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
         self._run(["rm", "-f", name], timeout=60)
-        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
-                "--memory", memory, "--cpus", cpus]
+        rt = runtime or {}
+        args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped",
+                "--memory", memory, "--cpus", cpus, *self._runtime_args(rt)]
         if container_port:
             args += ["-p", f"{bind}:{host_port}:{container_port}"]
         for vol, path in (volumes or []):
@@ -168,9 +258,10 @@ class DockerEngine:
             rc, out = self._run(args, timeout=120)
         return rc == 0, out.strip()[-1500:]
 
-    def run_release(self, image, command, env, volumes=None, timeout=900):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         """Comando único (ex.: migração de banco) na imagem nova, na mesma rede dos bancos, antes de trocar a produção."""
-        args = ["run", "--rm", "--network", self.network, "--security-opt", "no-new-privileges", "--cap-drop", "ALL"]
+        rt = runtime or {}
+        args = ["run", "--rm", "--network", rt.get("network") or self.network, "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512)]
         for vol, path in (volumes or []):
             args += ["-v", f"{vol}:{path}"]
         with env_file(env) as ef:

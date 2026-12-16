@@ -41,7 +41,9 @@ def seed(p: Panel, repo: Path):
         p.wait_idle(60)
         return did
     run()
-    commit("Adiciona endpoint de relatórios", "Bruno Lima"); run()
+    commit("Ajusta logs de entrada\n\nTroca console.log por um logger com nível configurável.", "Dora Alves", **{"src_logger.js": "module.exports = (n) => console.log(n)\n"})
+    commit("Documenta variáveis de ambiente", "Dora Alves", **{"README.md": "# api-pedidos\n\nVariáveis: LOG_LEVEL, JWT_SECRET\n"})
+    commit("Adiciona endpoint de relatórios", "Bruno Lima", **{"relatorios.js": "exports.get = () => []\n", "rotas.js": "require('./relatorios')\n"}); run()
     commit("Quebra o health check sem querer", "Bruno Lima", BREAK="1"); run()      # falha no candidato: produção intacta
     commit("Corrige o health check", "Ana Souza"); (repo / "BREAK").unlink(); _git(repo, "add", "-A"); commit("Remove flag de erro"); run()
     commit("Nova versão do cálculo de frete", "Carla Dias"); run()
@@ -182,6 +184,30 @@ def seed_catalog(p: Panel, admin, tmp: Path):
     p.create_database(admin, "pg-analytics", "postgres", storage_id=lid)
 
 
+def seed_access(p: Panel):
+    """Login: e-mail do admin confirmado, SMTP de mentira (sem envio real) e Google habilitado só para mostrar a tela."""
+    p.db.x("UPDATE users SET email='admin@americanobatista.com.br', email_verified=1 WHERE username='admin'")
+    p.db.set_setting("smtp_host", "smtp.demo.invalid")
+    p.db.set_setting("smtp_from", "painel@americanobatista.com.br")
+    p.db.set_setting("google_client_id", "123456789012-demo.apps.googleusercontent.com")
+    p.db.set_setting("google_client_secret", "demo-secret")
+    p.db.set_setting("google_domains", "americanobatista.com.br")
+    p.db.set_setting("google_enabled", "1")
+
+
+def seed_secops(p: Panel, admin):
+    """DevSecOps de demonstração: exceção com validade, registry, perfil seccomp e política por aplicação."""
+    p.engine.shared["registries"] = {"ghcr.io": ("demo-bot", "token-demo")}
+    p.registry_add(admin, {"name": "GitHub Container Registry", "host": "ghcr.io", "username": "demo-bot", "password": "token-demo"})
+    p.registry_test(admin, p.db.one("SELECT id FROM registries")["id"])
+    p.seccomp_put(admin, "web-estrito", {"defaultAction": "SCMP_ACT_ERRNO", "syscalls": [{"names": ["read", "write", "close", "exit_group", "futex", "epoll_wait", "accept4", "socket"], "action": "SCMP_ACT_ALLOW"}]})
+    p.waiver_add(admin, {"fingerprint": "sca:CVE-2021-23337:lodash@4.17.20", "reason": "sem correção compatível com a versão do Node em uso; migração planejada", "days": 14})
+    p.waiver_add(admin, {"fingerprint": "tags:MUTABLE-TAG:node:latest", "reason": "imagem de teste interna; será fixada na próxima sprint", "days": 5})
+    a = p.db.one("SELECT id FROM apps ORDER BY id LIMIT 1")
+    if a:
+        p.set_sec_policy_app(admin, a["id"], {"preset": "strict", "runtime": {"read_only": True, "tmpfs": ["/var/cache"]}})
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
@@ -195,6 +221,8 @@ def main():
     p.db.set_setting("grafana_url", "")
     seed_phase5(p, {"username": "admin", "role": "admin"}, tmp)
     seed_catalog(p, {"username": "admin", "role": "admin"}, tmp)
+    seed_secops(p, {"username": "admin", "role": "admin"})
+    seed_access(p)
     from .simulated_aws import SimulatedAws
     p.sim_aws = SimulatedAws().start()          # emulador AWS embutido para a tela de migração
     p.db.set_setting("migration_endpoint", p.sim_aws.endpoint)

@@ -142,8 +142,8 @@ def files_of(tid):
     t = TEMPLATES[tid]
     f = dict(t["files"])
     f["terabits.toml"] = toml_for(t)
-    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo Terabits Panel.\n\n- Stack: {t['stack']}\n- Pipeline: veja `terabits.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] == "web" else \
-        f"# {t['name']}\n\nProjeto inicial criado pelo Terabits Panel.\n\n- Tipo: {t['kind']}\n- Comando: `{t.get('run_command','')}`\n" + (f"- Agendamento: `{t['schedule']}`\n" if t.get("schedule") else "")
+    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Stack: {t['stack']}\n- Pipeline: veja `terabits.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] == "web" else \
+        f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Tipo: {t['kind']}\n- Comando: `{t.get('run_command','')}`\n" + (f"- Agendamento: `{t['schedule']}`\n" if t.get("schedule") else "")
     return f
 
 
@@ -198,7 +198,12 @@ class TemplatesMixin:
             raise self.Error("já existe uma aplicação com esse nome", 409)
         repo_url, where = "", ""
         gh_repo = str(d.get("github_repo", "")).strip()
-        if gh_repo:
+        gl_repo = str(d.get("gitlab_repo", "")).strip()
+        if gh_repo and gl_repo:
+            raise self.Error("informe o repositório de um provedor só: GitHub ou GitLab")
+        if gl_repo:
+            repo_url, where = self._template_push_gitlab(actor, tid, gl_repo, bool(d.get("create_repo")), name, d.get("gitlab_host"))
+        elif gh_repo:
             repo_url, where = self._template_push_github(actor, tid, gh_repo, bool(d.get("create_repo")), name)
         else:
             managed = self.cfg.data_dir / "managed-repos" / name
@@ -232,6 +237,28 @@ class TemplatesMixin:
             return self.create_app(actor, body)
         finally:
             self.cfg.allow_local_repos = was
+
+    def _template_push_gitlab(self, actor, tid, gl_repo, create, app_name, host=None):
+        from . import gitlab
+        parts = gl_repo.split("/")
+        if len(parts) < 2 or not all(re.match(r"^[A-Za-z0-9._-]{1,100}$", p) and p not in (".", "..") for p in parts):
+            raise self.Error("repositório GitLab no formato grupo/projeto (subgrupos: grupo/sub/projeto)")
+        tok = self.db.setting("gitlab_token")
+        if not tok:
+            raise self.Error("configure o token do GitLab (Configurações → Git) para o painel enviar o código", 409)
+        host = str(host or gitlab.DEFAULT_HOST).strip().lower()
+        if host not in {gitlab.DEFAULT_HOST, *self.gitlab_hosts()}:
+            raise self.Error("host do GitLab não cadastrado (Configurações → Git → hosts do GitLab)")
+        gl = gitlab.GitLab(tok, host, self.github_transport)
+        owner, repo = "/".join(parts[:-1]), parts[-1]
+        if create:
+            st, data = gl.create_project(owner, repo, f"Criado pelo Terabits ({TEMPLATES[tid]['name']})")
+            if st not in (200, 201):
+                raise self.Error(f"não foi possível criar o projeto no GitLab: {data.get('message', st)}", 502)
+        st, data, _ = gl.push_files(owner, repo, files_of(tid), "main", f"Terabits: código inicial ({TEMPLATES[tid]['name']})")
+        if st not in (200, 201):
+            raise self.Error(f"falha ao enviar os arquivos: {data.get('message', st)} (o projeto existe e está vazio?)", 502)
+        return f"https://{host}/{owner}/{repo}.git", f"GitLab {owner}/{repo}"
 
     def _template_push_github(self, actor, tid, gh_repo, create, app_name):
         from .github import GitHub

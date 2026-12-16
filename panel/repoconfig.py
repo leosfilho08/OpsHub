@@ -7,7 +7,7 @@ from pathlib import Path
 IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,30}$")
 KNOWN = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
-         "security": {"trivy"}, "deploy": {"approval", "backup", "require_ci"}, "release": {"command"}, "resources": {"memory", "cpus"}, "env": None}
+         "security": {"trivy", "policy"}, "runtime": {"read_only", "tmpfs", "user", "network_isolation", "pids_limit"}, "deploy": {"approval", "backup", "require_ci"}, "release": {"command"}, "resources": {"memory", "cpus"}, "env": None}
 FILENAME = "terabits.toml"
 HEALTH = re.compile(r"^/[A-Za-z0-9._~/%-]*$")
 
@@ -108,6 +108,15 @@ def parse_text(text: str) -> dict:
         out["repo_env"] = json.dumps(clean)
     elif "env" in data and not isinstance(envtbl, dict):
         errs.append("[env] deve ser uma tabela")
+    pol = g("security", "policy")
+    if pol is not None:
+        if pol in ("basic", "standard", "strict"):
+            out["_security_policy"] = pol
+        else:
+            errs.append("[security] policy deve ser basic, standard ou strict")
+    rt = data.get("runtime")
+    if isinstance(rt, dict) and rt:
+        out["_runtime"] = {k: rt[k] for k in rt if k in KNOWN["runtime"]}
     for sec, key, dest in (("security", "trivy", "trivy"), ("deploy", "approval", "require_approval"), ("deploy", "backup", "backup_before_deploy"), ("deploy", "require_ci", "require_ci")):
         v = g(sec, key)
         if v is not None:
@@ -144,7 +153,7 @@ def normalize_stages(stages):
         name, img, cmd = str(st.get("name", "")), str(st.get("image", "")), str(st.get("command", ""))
         if not NAME.match(name):
             errs.append(f"[[stage]] #{i}: name inválido (minúsculas, números, espaço, _ e -)")
-        elif name in seen or name in {"source", "test", "build", "security", "ci", "approval", "backup", "release", "candidate", "deploy", "smoke"}:
+        elif name in seen or name in {"source", "preflight", "scan", "test", "build", "security", "ci", "approval", "backup", "release", "candidate", "deploy", "smoke"}:
             errs.append(f"[[stage]] #{i}: nome repetido ou reservado: {name}")
         if not IMAGE.match(img):
             errs.append(f"[[stage]] #{i}: image inválida")

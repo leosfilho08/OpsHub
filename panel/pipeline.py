@@ -4,17 +4,23 @@ import re
 import time
 import urllib.request
 
-from . import gitops, repoconfig, rollout, security
+import shlex
+import shutil
 
-STAGES = ["source", "test", "build", "security", "candidate", "deploy", "smoke"]
-BASE_BEFORE, BASE_AFTER = ["source", "test"], ["build", "security"]
-STAGE_LABELS = {"source": "Código", "test": "Testes", "build": "Build", "security": "Segurança",
-                "ci": "CI do GitHub", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test"}
+from . import devsecops as ds
+from . import diagnose, gitops, repoconfig, rollout, security
+
+LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
+STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
+BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
+CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
+STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança",
+                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test"}
 
 
 def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling"):
-    """Ordem: código, testes, estágios do repositório, build, segurança, [CI do GitHub], [aprovação], [backup], [release], candidato, deploy, smoke."""
-    return ["source", "test", *extra, "build", "security", *(["ci"] if ci else []), *(["approval"] if require_approval else []), *(["backup"] if backup else []),
+    """Ordem: código, pré-verificação, análise do código, testes, estágios do repositório, build, segurança, [CI GitHub/GitLab], [aprovação], [backup], [release], candidato, deploy, smoke."""
+    return ["source", "preflight", "scan", "test", *extra, "build", "security", *(["ci"] if ci else []), *(["approval"] if require_approval else []), *(["backup"] if backup else []),
             *(["release"] if release else []), "candidate", *([strategy] if strategy in ("canary", "bluegreen") else []), "deploy", "smoke"]
 
 
@@ -59,15 +65,25 @@ class Run:
         self.rollout_names = []   # containers temporários do canário/blue-green
         self.touched = []       # réplicas alteradas por este deploy (para restaurar em caso de falha)
         self.stale = []
+        self.scan_result = {}
+        self.image_id = None
+        self.policy = panel.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
     def _stage(self, name, fn):
         row = self.db.one("SELECT id FROM stages WHERE deployment_id=? AND name=?", (self.id, name))
         sid, buf = row["id"], []
 
+        last = [0.0]
+
+        def flush():
+            self.db.x("UPDATE stages SET log=? WHERE id=?", ("\n".join(buf)[-LOG_KEEP:], sid))
+            last[0] = time.time()
+
         def log(msg):
             buf.append(str(msg))
-            self.db.x("UPDATE stages SET log=? WHERE id=?", ("\n".join(buf)[-8000:], sid))
+            if time.time() - last[0] > 0.4:        # não regrava o log inteiro a cada linha (builds barulhentos)
+                flush()
 
         self.db.x("UPDATE stages SET status='running', started_at=? WHERE id=?", (time.time(), sid))
         status = "success"
@@ -81,9 +97,24 @@ class Run:
         except Exception as e:  # noqa: BLE001
             log(f"✘ erro inesperado: {type(e).__name__}: {e}")
             status = "failed"
+        flush()
         self.db.x("UPDATE stages SET status=?, finished_at=? WHERE id=?", (status, time.time(), sid))
         if status == "failed":
             raise StageFailed(name)
+
+    def _retry_net(self, log, what, fn):
+        """Repete só quando a falha é de rede passageira (DNS, timeout, reset, 5xx do Git). Erros de verdade (senha, branch, código) falham de primeira."""
+        delays = tuple(getattr(self.p, "retry_delays", (0, 3, 9)))
+        for i, wait in enumerate(delays):
+            if wait:
+                time.sleep(wait)
+            try:
+                return fn()
+            except Exception as e:  # noqa: BLE001
+                if i == len(delays) - 1 or not diagnose.is_transient(str(e)):
+                    raise
+                log(f"⚠ {what}: falha passageira de rede — {diagnose.first_error(str(e), 160)}")
+                log(f"  tentando de novo ({i + 2}/{len(delays)}) em {delays[i + 1]} s…")
 
     def _skip(self, name, why):
         self._stage(name, lambda log: (log(why), "skipped")[1])
@@ -97,18 +128,28 @@ class Run:
         if self.dep["trigger"] not in ("scale",):
             self.p.github_report(self.app, self.id, "success" if status == "success" else "failure", note or ("publicado em produção" if status == "success" else "falhou"))
         trig = self.dep["trigger"]
-        ev = "deploy.failed" if status == "failed" else ("rollback" if trig == "rollback" else "deploy.success")
+        warn = [STAGE_LABELS.get(r["name"], r["name"]) for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))]
+        ev = "deploy.failed" if status == "failed" else ("rollback" if trig == "rollback" else ("deploy.attention" if warn else "deploy.success"))
         what = {"rollback": "Rollback", "scale": "Escala"}.get(trig, "Deploy")
         diag = getattr(self, "_diag", None)
-        extra = f"\nCausa provável: {diag['cause']}\nSugestão: {diag['fix'][0]}" if diag and status == "failed" else ""
-        self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {'falhou' if status == 'failed' else 'concluído'}",
-                             f"commit {self.sha7 or '-'} · gatilho {trig}" + (f"\n{note}" if note else "") + extra, actions=self.p.notify_actions(self.app["id"], self.id, ev))
+        failed_stage = self.db.one("SELECT name FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (self.id,))
+        extra = ""
+        if diag and status == "failed":
+            extra = f"\nCausa provável: {diag['cause']}\nSugestão: {diag['fix'][0]}"
+        verb = "falhou" if status == "failed" else ("concluído com avisos" if warn else "concluído")
+        body = f"commit {self.sha7 or '-'} · gatilho {trig}"
+        if status == "failed" and failed_stage and "Falhou em" not in (note or ""):
+            body += f"\nFalhou em: {STAGE_LABELS.get(failed_stage['name'], failed_stage['name'])}"
+        if warn and status != "failed":
+            body += "\nPrecisa de atenção: " + ", ".join(warn) + " (passou, mas com ressalvas; veja o log do estágio)"
+        self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
+                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"])
 
     def _plan(self, desired):
         """Reorganiza os estágios ainda não executados (o repositório pode acrescentar estágios depois do 'source')."""
         rows = {r["name"]: r for r in self.db.q("SELECT id,name,status FROM stages WHERE deployment_id=?", (self.id,))}
         if self.dep["trigger"] == "check":      # validação: só código, testes, estágios extras, build e segurança
-            desired = [n for n in desired if n in ("source", "test", "build", "security") or n not in STAGE_LABELS]
+            desired = [n for n in desired if n in CHECK_STAGES or n not in STAGE_LABELS]
         for i, name in enumerate(desired):
             if name in rows:
                 self.db.x("UPDATE stages SET ord=? WHERE id=?", (i, rows[name]["id"]))
@@ -120,11 +161,25 @@ class Run:
 
     def _apply_repo_config(self, cfg, log):
         """terabits.toml sobrescreve a configuração cadastrada no painel e fica registrado no app."""
-        simple = {k: v for k, v in cfg.items() if k != "stages"}
+        simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_")}
+        sec_repo = {}
+        if cfg.get("_security_policy"):
+            sec_repo["preset"] = cfg["_security_policy"]
+        if cfg.get("_runtime"):
+            try:
+                sec_repo["runtime"] = ds.normalize_runtime(cfg["_runtime"])
+            except ds.PolicyError as e:
+                raise StageFailed(f"{repoconfig.FILENAME} [runtime]: {e}")
+        self.db.x("UPDATE apps SET sec_repo=? WHERE id=?", (json.dumps(sec_repo) if sec_repo else "", self.app["id"]))
         if simple:
             self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
-            self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
             log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
+        self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
+        self.policy = self.p.effective_policy(self.app)
+        for n in self.policy.get("_notes", []):
+            log("⚠ " + n)
+        if sec_repo:
+            log(f"{repoconfig.FILENAME}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
         self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy()))
         if self.extra:
@@ -152,10 +207,12 @@ class Run:
         env = self.env()
         if worker:
             env.pop("PORT", None)
-        ok, out = (eng or self.engine).start(name, image, env, port, 0 if worker else self.app["container_port"],
-                                             labels={"terabits.app": self.slug, "terabits.deployment": str(self.id)},
-                                             memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
-                                             command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, **({"k8s": k8s} if k8s else {}))
+        e = eng or self.engine
+        rt = self.p.runtime_for(self.app, e, log, local=e is self.engine)
+        ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
+                          labels={"terabits.app": self.slug, "terabits.deployment": str(self.id)},
+                          memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
+                          command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, runtime=rt, **({"k8s": k8s} if k8s else {}))
         if not ok:
             log(out)
             raise StageFailed(f"não foi possível iniciar o container {name}")
@@ -168,7 +225,7 @@ class Run:
         try:
             if image_override:
                 why = "escala" if self.dep["trigger"] == "scale" else "rollback"
-                for s in ("source", "test", "build", "security"):
+                for s in ("source", "preflight", "scan", "test", "build", "security"):
                     self._skip(s, f"reaproveitando a imagem {image_override} ({why}, sem rebuild)")
                 for opt, msg in (("canary", "a versão já foi validada em produção"), ("bluegreen", "a versão já foi validada em produção"), ("ci", "a versão já passou pelo CI"), ("approval", "versão já aprovada anteriormente"), ("backup", "dados não mudam nesta operação"), ("release", "a versão já passou pelo release")):
                     if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name=?", (self.id, opt)):
@@ -198,12 +255,13 @@ class Run:
         a = self.app
 
         def source(log):
-            info = gitops.sync(a["repo_url"], a["git_token"], a["branch"], self.repo, ref=self.dep["target_sha"] or None)
+            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], a["git_token"], a["branch"], self.repo, ref=self.dep["target_sha"] or None))
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
             self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
             self.sha7 = info["sha"][:7]
             self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (info["sha"], a["id"]))
             log(f"commit {self.sha7} por {info['author']}: {info['message']}")
+            self.p.history_capture(a, self.id, info["sha"], log)
             try:
                 cfg = repoconfig.load(self.repo)
                 if not cfg and a["pipeline_toml"]:
@@ -214,6 +272,8 @@ class Run:
             self._apply_repo_config(cfg, log)
         self._stage("source", source)
         a = self.app
+        self._preflight()
+        self._scan()
 
         def test(log):
             if not (a["test_command"] and a["test_image"]):
@@ -243,11 +303,17 @@ class Run:
             df = (ctx / a["dockerfile"]).resolve()
             if not str(ctx).startswith(str(self.repo.resolve())) or not str(df).startswith(str(self.repo.resolve())):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7})
+            with self.p.registry_scope(hosts=self._registry_hosts()) as (cfg, errs):
+                for e in errs:
+                    raise StageFailed(e)
+                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7}, config=cfg)
             log(out)
             if not ok:
                 raise StageFailed("build falhou")
+            self.image_id = self.engine.image_id(image)
             self.db.x("UPDATE deployments SET image=? WHERE id=?", (image, self.id))
+            if self.image_id:
+                log(f"imagem {self.image_id[7:19]} registrada para verificação de integridade")
         self._stage("build", build)
 
         def sec(log):
@@ -256,12 +322,7 @@ class Run:
             for level, msg in security.lint_dockerfile(df):
                 log(f"{'⚠' if level == 'aviso' else '✘'} Dockerfile: {msg}")
                 warn = warn or level == "aviso"
-            found = security.scan_secrets(self.repo)
-            for f in found:
-                log(f"✘ possível segredo: {f['type']} em {f['file']}:{f['line']}")
-            if found:
-                raise StageFailed(f"{len(found)} possível(is) segredo(s) no código; remova e troque as credenciais")
-            log("✔ nenhum segredo encontrado no código")
+            log("ℹ segredos, dependências (SCA), SAST e tags: veja o estágio Análise do código (executado antes do build)")
             if a["trivy"]:
                 ok, out, ran = self.engine.scan_image(image)
                 log(out if ran else "Trivy indisponível; varredura de vulnerabilidades ignorada")
@@ -271,6 +332,8 @@ class Run:
                     log("✔ sem vulnerabilidades CRITICAL corrigíveis")
             else:
                 log("Trivy desativado para esta aplicação (ative nas configurações)")
+            if self.dep["trigger"] != "check":
+                self._record_artifact(image, log)
             return "warning" if warn else None
         self._stage("security", sec)
 
@@ -287,8 +350,160 @@ class Run:
             self._release(image)
         return image
 
+    # ------------------------------------------------------------ integridade do artefato (build → deploy)
+    def _gate(self, image, eng, log, label):
+        try:
+            self.p.gate_artifact(self.app, image, eng, self.policy, log, label)
+        except self.p.Error as e:
+            raise StageFailed(str(e))
+
+    def _registry_hosts(self):
+        df = self.repo / self.app["context_dir"] / self.app["dockerfile"]
+        try:
+            refs, _ = ds.dockerfile_refs(df)
+        except OSError:
+            return set()
+        return {r["parsed"]["registry"] for r in refs}
+
+    # ------------------------------------------------------------ pré-verificação (falhar cedo)
+    def _preflight(self):
+        a = self.app
+
+        def preflight(log):
+            warn = False
+            act, _ = self.p.placements(a, persist=False)
+            for pl in act:
+                eng = self.engine.for_server(pl["server"])
+                ok, ver = eng.available()
+                if not ok:
+                    raise StageFailed(f"o Docker/cluster de {pl['where']} não está acessível ({ver or 'sem resposta'}); nada foi construído")
+            log(f"✔ {len(act)} destino(s) de deploy acessível(is)")
+            root = self.repo.resolve()
+            ctx = (self.repo / a["context_dir"]).resolve()
+            df = (ctx / a["dockerfile"]).resolve()
+            if not str(ctx).startswith(str(root)) or not str(df).startswith(str(root)):
+                raise StageFailed("contexto/Dockerfile fora do repositório")
+            if not df.is_file():
+                raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}); confira a configuração da pipeline")
+            log(f"✔ Dockerfile {a['dockerfile']} encontrado")
+            refs, unresolved = ds.dockerfile_refs(df)
+            hosts = {r["parsed"]["registry"] for r in refs}
+            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
+                for e in errs:
+                    raise StageFailed(e)
+                if cfg:
+                    log("✔ login nos registries privados: " + ", ".join(sorted(h for h in hosts if h in {r['host'] for r in self.db.q('SELECT host FROM registries')})))
+                pk = self.cfg.data_dir / "cosign.pub"
+                for r in refs:
+                    ok, why = self.engine.image_available(r["ref"], cfg)
+                    if not ok:
+                        raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {why}")
+                    log(f"✔ imagem base {r['ref']}: {why}")
+                    if self.policy["verify_signatures"] != "off":
+                        if not pk.exists():
+                            log("⚠ verificação de assinatura pedida pela política, mas não há chave pública (data/cosign.pub)")
+                            warn = True
+                            continue
+                        sok, detail, ran = self.engine.cosign_verify(r["ref"], pk)
+                        if not ran:
+                            log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
+                            warn = True
+                        elif not sok:
+                            if self.policy["verify_signatures"] == "block":
+                                raise StageFailed(f"assinatura de {r['ref']} não verificada: {detail}")
+                            log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
+                            warn = True
+                        else:
+                            log(f"✔ assinatura de {r['ref']} verificada (cosign)")
+            for ln, ref in unresolved:
+                log(f"⚠ FROM {ref} (linha {ln}) usa variável sem valor padrão: não foi possível validar essa imagem agora")
+                warn = True
+            # variáveis esperadas pelo código x variáveis cadastradas
+            ex = ctx / ".env.example"
+            if ex.is_file():
+                want = {m.group(1) for m in re.finditer(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=", ex.read_text(errors="ignore"))}
+                have = set(self.p.effective_env(a["id"])) | {"PORT", "APP_VERSION", "NODE_ENV", "PYTHONUNBUFFERED", "TZ", "LOG_LEVEL"}
+                miss = sorted(want - have)
+                if miss:
+                    log(f"⚠ .env.example lista variáveis sem valor no painel: {', '.join(miss[:15])}" + (" …" if len(miss) > 15 else "") + " (cadastre em Variáveis se a aplicação precisar)")
+                    warn = True
+                else:
+                    log("✔ todas as variáveis do .env.example têm valor")
+            exposed = {int(x) for m in re.finditer(r"(?im)^\s*EXPOSE\s+(.+)$", df.read_text(errors="ignore")) for x in re.findall(r"\b(\d{2,5})\b", m.group(1))}
+            if a["kind"] == "web" and exposed and a["container_port"] not in exposed:
+                log(f"⚠ a porta configurada ({a['container_port']}) não está no EXPOSE do Dockerfile ({', '.join(map(str, sorted(exposed)))}); se o health check falhar, confira a porta")
+                warn = True
+            rc = a["release_command"]
+            if rc:
+                try:
+                    shlex.split(rc)
+                except ValueError as e:
+                    raise StageFailed(f"comando de release inválido ({e}); a falha seria descoberta só depois do build")
+                if re.search(r"rm\s+-rf\s+/(\s|$)|(curl|wget)[^|;&]*\|\s*(ba)?sh|mkfs|dd\s+if=", rc):
+                    log("⚠ o comando de release contém um padrão perigoso (rm -rf /, curl | sh, mkfs, dd)")
+                    warn = True
+                else:
+                    log("✔ comando de release com sintaxe válida")
+            free = shutil.disk_usage(self.cfg.data_dir).free / 1e9
+            if free < 0.3:
+                raise StageFailed(f"pouco espaço em disco ({free:.1f} GB livres); o build falharia no meio")
+            if free < 2:
+                log(f"⚠ pouco espaço em disco ({free:.1f} GB livres)")
+                warn = True
+            return "warning" if warn else None
+        self._stage("preflight", preflight)
+
+    # ------------------------------------------------------------ análise do código (shift-left)
+    def _scan(self):
+        a = self.app
+
+        def scan(log):
+            pol = self.policy
+            df = self.repo / a["context_dir"] / a["dockerfile"]
+            log(f"política: {pol['preset']} · segredos={pol['secrets']} histórico={pol['history']} SAST={pol['sast']} SCA={pol['sca']} tags={pol['tags']}")
+            res = self.p.run_scan(a, self.repo, pol, log, df)
+            self.scan_result = res
+            for n in res["notes"]:
+                log(f"ℹ {n}")
+            for t in res["tools"]:
+                log(f"ℹ {t}")
+            if res["ignored"]:
+                log(f"ℹ {res['ignored']} linha(s) ignorada(s) por comentário (nosec/nosemgrep) — conferir em revisão")
+            fl = res["findings"]
+            if self.app.get("preview_of"):          # previews: tags mutáveis só avisam
+                pol = dict(pol, tags="warn" if pol["tags"] == "block" else pol["tags"])
+            blocking, warns, waived = ds.evaluate(fl, pol, self.p.active_waivers(), a["id"])
+            for w in waived:
+                log(f"⊘ isento até {time.strftime('%d/%m/%Y', time.localtime(w['waiver']['expires_at']))} ({w['waiver']['created_by']}: {w['waiver']['reason'][:80]}): {w['fp']}")
+            for x in warns[:25]:
+                log(f"⚠ [{x['cat'].upper()} {x['sev']}] {x['msg']} — {x['loc']}" + (f" → {x['fix']}" if x["fix"] else ""))
+            if len(warns) > 25:
+                log(f"⚠ … mais {len(warns) - 25} aviso(s)")
+            for x in blocking[:40]:
+                log(f"✘ [{x['cat'].upper()} {x['sev']}] {x['msg']} — {x['loc']}" + (f" → {x['fix']}" if x["fix"] else "") + f"  (id: {x['fp']})")
+            res["summary"] = {"blocking": len(blocking), "warnings": len(warns), "waived": len(waived), "components": len(res["components"]),
+                              "by_cat": {c: sum(1 for x in fl if x["cat"] == c) for c in sorted({x["cat"] for x in fl})}}
+            if blocking:
+                secrets = [x for x in blocking if x["cat"] in ("secrets", "history")]
+                head = f"{len(secrets)} possível(is) segredo(s) no código/histórico" if secrets else f"{len(blocking)} achado(s) bloqueado(s) pela política de segurança ({pol['preset']})"
+                raise StageFailed(head + "; corrija ou peça uma exceção com validade a um administrador. Veja o log do estágio")
+            if not fl:
+                log("✔ nenhum achado")
+            else:
+                log(f"✔ {len(res['components'])} dependência(s) analisada(s); nada bloqueante")
+            return "warning" if (warns or waived) else None
+        self._stage("scan", scan)
+
+    def _record_artifact(self, image, log):
+        pol = self.policy
+        if not pol["sbom"] and pol["attest"] == "off":
+            return
+        res = dict(self.scan_result or {"components": [], "summary": {}})
+        info = self.p.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res)
+        log(f"✔ SBOM CycloneDX com {info['components']} componente(s) (sha256 {info['sbom_sha256'][:12]}…) e atestado " + ("assinado" if info["signed"] else "SEM assinatura (cofre desligado)"))
+
     def _ci(self):
-        """Porta de qualidade: só segue se o CI do GitHub (checks + status) do mesmo commit estiver verde."""
+        """Porta de qualidade: só segue se o CI do GitHub/GitLab (checks, pipelines e status) do mesmo commit estiver verde."""
         def ci(log):
             state, detail = self.p.github_wait_ci(self.app, self.dep["commit_sha"] or "", log)
             if state == "skipped":
@@ -310,6 +525,7 @@ class Run:
     def _release(self, image):
         def release(log):
             cmd = self.app["release_command"]
+            self._gate(image, self.engine, log, "antes do release")
             log(f"$ {cmd}")
             kp = self._k8s_pl()
             if kp:
@@ -326,7 +542,7 @@ class Run:
     def _approval(self):
         def approval(log):
             self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
-            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}: {self.dep['commit_msg'] or ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"))
+            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}: {self.dep['commit_msg'] or ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"])
             log("⏸ testes e segurança passaram; aguardando um administrador aprovar o deploy em produção")
             end = time.time() + self.p.approval_timeout
             while time.time() < end and not self.p.stop_flag.is_set():
@@ -350,6 +566,7 @@ class Run:
             return self._worker_candidate(image)
 
         def cand(log):
+            self._gate(image, self.engine, log, "candidato")
             port = self.p.free_port(23000)
             name = f"tb-{self.slug}-cand"
             self._start(name, image, port, log)
@@ -380,6 +597,7 @@ class Run:
 
     def _worker_candidate(self, image):
         def cand(log):
+            self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
             self._start(name, image, 0, log, noport=True)
             time.sleep(self.p.worker_grace)
@@ -407,6 +625,7 @@ class Run:
 
         def deploy(log):
             n = len(plc)
+            touched_gate = []
             log(f"{n} réplica(s); atualização uma a uma (rolling): " + ("cada réplica só é considerada pronta depois de ficar rodando" if worker else "cada réplica só é considerada pronta depois do health check"))
             for pl in plc:
                 eng = self.engine.for_server(pl["server"])
@@ -419,6 +638,10 @@ class Run:
                     log(f"imagem enviada para {pl['server']['name']}" if ok else f"falha ao enviar a imagem para {pl['server']['name']}: {msg}")
                     if not ok:
                         raise StageFailed(f"não foi possível enviar a imagem para {pl['server']['name']}")
+                    self._gate(image, eng, log, f"depois do envio para {pl['server']['name']}")
+                elif not touched_gate:
+                    self._gate(image, self.engine, log, "deploy")
+                    touched_gate.append(1)
                 self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]))
                 if worker:
                     time.sleep(self.p.worker_grace)
@@ -502,6 +725,7 @@ class Run:
         a = self.app
 
         def deploy(log):
+            self._gate(image, self.engine, log, "deploy")
             old = self.prev["image"] if self.prev and self.prev.get("image") and self.prev["image"] != image else None
             log(f"agendamento «{a['schedule']}» passa a usar a imagem {image}")
             log(f"comando: {a['run_command']}")
@@ -530,8 +754,15 @@ class Run:
                 if self.prev and self.prev.get("image") and self.engine.image_exists(self.prev["image"]):
                     if pl["server"]:
                         self.engine.push_image_to(self.prev["image"], eng)
+                    try:
+                        self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
+                    except self.p.Error as e:
+                        note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
+                        eng.stop(pl["name"])
+                        continue
                     ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
-                                      memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None)
+                                      memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
+                                      runtime=self.p.runtime_for(a, eng, local=not pl["server"]))
                     restored += 1 if ok else 0
                 else:
                     eng.stop(pl["name"])

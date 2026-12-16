@@ -5,7 +5,8 @@ import html
 import re
 import time
 
-DEFAULTS = {"name": "Terabits Panel", "tagline": "Deploy, pipelines e monitoramento da sua infraestrutura.", "color": "#0F766E", "logo_mode": "mark"}
+DEFAULTS = {"name": "OpsHub", "tagline": "Deploy, pipelines e monitoramento da sua infraestrutura.", "color": "#2563EB", "logo_mode": "mark"}
+DEFAULT_LOGO, DEFAULT_HERO, DEFAULT_ICON = "/img/opshub-96.png", "/img/opshub-320.png", "/img/opshub-64.png"
 LOGO_MAX = 400_000
 COLOR_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _SVG_BAD = re.compile(r"<\s*(script|foreignObject|iframe|object|embed|audio|video|link|meta|style\b[^>]*@import)|\bon[a-z]+\s*=|javascript:|<!DOCTYPE|<!ENTITY|(?:xlink:)?href\s*=\s*[\"']\s*(?!#|data:image/)", re.I)
@@ -42,7 +43,8 @@ class BrandMixin:
         v = g("brand_logo_v")
         c = g("brand_color") or DEFAULTS["color"]
         return {"name": g("brand_name") or DEFAULTS["name"], "tagline": g("brand_tagline") or DEFAULTS["tagline"], "color": c, "fg": contrast_fg(c),
-                "logo": f"/brand/logo?v={v}" if v else "", "logo_mode": g("brand_logo_mode") or DEFAULTS["logo_mode"],
+                "logo": f"/brand/logo?v={v}" if v else "", "logo_url": f"/brand/logo?v={v}" if v else DEFAULT_LOGO, "hero_url": f"/brand/logo?v={v}" if v else DEFAULT_HERO,
+                "logo_mode": g("brand_logo_mode") or DEFAULTS["logo_mode"],
                 "footer": g("brand_footer") or "", "custom": bool(v or g("brand_name") or g("brand_color"))}
 
     def brand_set(self, actor, d):
@@ -131,7 +133,7 @@ class BrandMixin:
         """Trechos de <head> aplicados no servidor (evita piscar a marca padrão ao abrir)."""
         b = self.brand()
         e = html.escape
-        fav = f'<link rel="icon" href="{e(b["logo"])}">' if b["logo"] else '<link rel="icon" href="data:,">'
+        fav = f'<link rel="icon" href="{e(b["logo"] or DEFAULT_ICON)}">'
         css = f':root{{--acc:{b["color"]};--acc-fg:{b["fg"]}}}'
         return (f'<title>{e(b["name"])}{e(title_suffix)}</title>{fav}<meta name="theme-color" content="{b["color"]}">'
                 f'<style id="brand-vars">{css}</style>')

@@ -1,7 +1,7 @@
 # Manual da Plataforma Terabits
 
 **Para quem é:** todo o grupo (Leonardo, Emerson, Halanna, Emanuella) e qualquer pessoa que precise entender, usar ou apresentar a plataforma.
-**Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os capítulos 4 a 12 explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 13 é o roteiro de apresentação. O capítulo 14 diz com honestidade o que **não** foi validado.
+**Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os capítulos 4 a 14 explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 15 é o roteiro de apresentação. O capítulo 16 diz com honestidade o que **não** foi validado.
 
 > **Aviso importante, vale para o manual inteiro.** Os testes automáticos (**341 testes**) usam Docker, GitHub, SSH, OpenTofu, kubectl e AWS **simulados**. Eles provam que a lógica está certa, mas **nada foi executado ainda contra um Docker, um cluster Kubernetes, um Floci ou uma conta AWS de verdade**. Cada capítulo traz o roteiro para validar de verdade.
 
@@ -21,10 +21,16 @@
 11. Migração para a AWS (ambiente de simulação com Floci)
 12. Kubernetes como destino de deploy
 13. Armazenamento e catálogo de aplicações
-14. Como explicar para outras pessoas
-15. Limites, riscos e o que falta
-16. Glossário e perguntas frequentes
-17. Comandos de bolso
+14. DevSecOps: segurança antes do build (shift-left)
+15. Como explicar para outras pessoas
+16. Limites, riscos e o que falta
+17. Glossário e perguntas frequentes
+18. Comandos de bolso
+19. Acesso e login: captcha, entrada com Google e recuperação de senha
+20. GitHub e GitLab, e o histórico de commits de cada deploy
+21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
+22. Ansible: papéis reforçados e configuração gráfica no OpsHub
+23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
 
 ---
 
@@ -42,7 +48,7 @@ O que o gerente faz em termos técnicos:
 - **Guarda** bancos de dados, backups, variáveis secretas e tudo que a aplicação precisa;
 - **Vigia**: CPU, memória, disponibilidade, alertas.
 
-Decisão importante do grupo: **construímos nosso próprio painel** (o *Terabits Panel*) em vez de adotar o Coolify. Motivos: aprender e demonstrar a engenharia por trás, controlar cada decisão de segurança e não depender de software de terceiros para o núcleo do produto.
+Decisão importante do grupo: **construímos nosso próprio painel** (hoje chamado **OpsHub**; o nome e a logo são editáveis em Configurações → Marca) em vez de adotar o Coolify. Motivos: aprender e demonstrar a engenharia por trás, controlar cada decisão de segurança e não depender de software de terceiros para o núcleo do produto.
 
 ---
 
@@ -72,7 +78,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (o *Terabit
 | Escolha | Por quê |
 |---|---|
 | **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography` para o cofre. |
-| **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 15). |
+| **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
 | **Página web sem build** (`app.js`, `app2.js`, `app3.js`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
 | **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker (e é também a nossa maior limitação: o real não foi exercitado). |
@@ -96,6 +102,11 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipeline.py` | O deploy em **estágios** (cap. 4). |
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
+| `authx.py`, `captcha.py`, `static/app6.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `ansiblecfg.py`, `static/app8.js` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; `app8.js` também tem a tela *Notificações* |
+| `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
+| `gitlab.py`, `github.py`, `history.py`, `static/app7.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
+| `devsecops.py`, `secops.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
 | `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `terabits.toml` (pipeline como código). |
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
@@ -115,7 +126,7 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 ### Como os testes funcionam (importante para explicar a confiabilidade)
 - `pytest tests` roda sem Docker: o painel é instanciado com o **motor simulado** e um repositório git temporário.
 - Cada capítulo abaixo diz quais testes cobrem aquela parte. Para ver tudo: `make test-panel`.
-- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 15).
+- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 16).
 
 ---
 
@@ -124,20 +135,22 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 Arquivo: `pipeline.py`. A tela mostra os estágios como no GitLab, cada um com status, tempo e log.
 
 ```
-Código → Testes → [seus estágios] → Build → Segurança → [CI] → [Aprovação] → [Backup] → [Release] → Candidato → [Canário/Blue-green] → Deploy → Smoke
+Código → Pré-verificação → Análise do código → Testes → [seus estágios] → Build → Segurança → [CI] → [Aprovação] → [Backup] → [Release] → Candidato → [Canário/Blue-green] → Deploy → Smoke
 ```
 (colchetes = só aparecem se configurados)
 
 | Estágio | O que faz | Por que existe |
 |---|---|---|
 | **Código** | Clona/atualiza o repositório no branch escolhido e anota o commit. | Reprodutibilidade: cada deploy sabe exatamente qual commit publicou. |
+| **Pré-verificação** | Falha cedo: Docker de cada destino, Dockerfile, **disponibilidade e login das imagens do `FROM`**, sintaxe do comando de release, variáveis do `.env.example`, espaço em disco (cap. 14.1). | Erros de ambiente aparecem antes do build, não no meio. |
+| **Análise do código** | **Segredos no código e no histórico do Git, SAST, SCA (OSV), tags mutáveis**, avaliados pela política (avisa/bloqueia) e pelas exceções com validade (cap. 14.2–14.4). | Segurança **antes** do build (shift-left). |
 | **Testes** | Roda o comando de teste dentro de uma imagem escolhida. | Não publicar o que não passa nos testes. |
 | **Build** | `docker build` e etiqueta a imagem com `<número>-<commit>`. | A imagem fica guardada: é ela que permite o rollback sem reconstruir. |
-| **Segurança** | Confere o Dockerfile (usuário não-root, HEALTHCHECK, versão da base), **procura segredos no código (bloqueia)** e roda o Trivy se ligado (bloqueia vulnerabilidade CRITICAL). | Impedir que um token vazado ou uma imagem vulnerável vá para produção. |
+| **Segurança** | Confere o Dockerfile (usuário não-root, HEALTHCHECK, versão da base), roda o Trivy se ligado (bloqueia vulnerabilidade CRITICAL) e **gera o SBOM e o atestado assinado** da imagem. | Impedir que uma imagem vulnerável vá para produção e permitir provar que a imagem publicada é a construída. |
 | **CI** | Espera o resultado do GitHub Actions no commit. | Usar o CI existente como porta de qualidade. |
 | **Aprovação** | Pausa até um administrador aprovar (o link da notificação só **abre uma tela de confirmação**, nunca executa sozinho). | Controle humano em aplicações críticas. |
 | **Backup / Release** | Faz backup dos bancos vinculados; roda o comando de *release* (ex.: migrações). | Mudança de banco com rede de segurança. |
-| **Candidato** | Sobe a nova versão **numa porta à parte, sem tirar a antiga do ar**, e espera o health check. Se falhar: **a produção nem foi tocada**. | O ponto-chave de segurança do deploy. |
+| **Candidato** | **Confere a integridade do artefato** e sobe a nova versão **numa porta à parte, sem tirar a antiga do ar**, e espera o health check. Se falhar: **a produção nem foi tocada**. | O ponto-chave de segurança do deploy. |
 | **Deploy** | Troca as réplicas uma a uma (ou canário/blue-green). | Zero ou mínimo de indisponibilidade. |
 | **Smoke** | Confere `/health` e `/version` (que deve devolver o commit publicado) em cada réplica. Se falhar: **rollback automático**. | Garantir que a versão no ar é a que pensamos. |
 
@@ -174,14 +187,15 @@ Código → Testes → [seus estágios] → Build → Segurança → [CI] → [A
 |---|---|---|
 | **Cofre** | AES-256-GCM para variáveis secretas, senhas de bancos, tokens (Git/GitHub), chaves de IA, SMTP, webhooks e variáveis de infraestrutura. Chave mestra em `PANEL_MASTER_KEY` ou `data/master.key` (0600). **Banco cifrado sem a chave não sobe** (não cria outra em silêncio). **Guarde uma cópia da chave fora do servidor.** | `vault.py` |
 | **Perfis** | `viewer` (só vê), `dev` (opera), `admin` (tudo). Ações perigosas (remover, revelar senha, terminal, migração) são só do admin. | `security.py` |
-| **Login** | Senha forte, bloqueio após falhas (por usuário + IP), erro genérico. | `service.py` |
+| **Login** | Senha forte, bloqueio após falhas (por usuário + IP), erro genérico, **captcha** (embutido ou Turnstile/hCaptcha/reCAPTCHA), **entrar com o Google** e **esqueci minha senha** por e-mail (cap. 19). | `service.py`, `authx.py` |
 | **2FA (TOTP)** | Aplicativo autenticador, 10 códigos de recuperação, bloqueio de reuso do mesmo código. Política "exigir 2FA dos administradores". | `accounts.py` |
 | **Sessões** | Lista com dispositivo/IP, encerrar uma ou todas; expiram por inatividade e por tempo total; trocar a senha encerra as outras. | `accounts.py` |
 | **Tokens de API** | Longos, 90 dias, aparecem na lista de sessões e podem ser revogados (usados pela CLI). | `service.py` |
 | **Endurecimento** | Limite de requisições (429), cabeçalhos de segurança, HSTS com HTTPS, logs sem query string, arquivos 0600, `/healthz` e `/readyz`, painel em `127.0.0.1` por padrão. | `api.py`, `logs.py` |
 | **Aplicações** | Containers com limite de memória/CPU, sem privilégios extras; segredos nunca em linha de comando nem em arquivo. | `engine.py` |
 | **Auditoria** | Quem fez o quê, quando e de onde, inclusive abrir terminal e revelar senha. | `db.py` |
-| **Prontidão** | Segurança → *Prontidão para produção*: 17 verificações com nota. | `accounts.py` |
+| **Prontidão** | Segurança → *Prontidão para produção*: 19 verificações com nota. | `accounts.py` |
+| **DevSecOps** | Segredos/SAST/SCA antes do build, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host e rotação da chave mestra. **Capítulo 14.** | `devsecops.py`, `secops.py` |
 
 **Marca (white label):** nome, cor, logo e textos configuráveis (logo SVG validado: sem scripts, servido com `sandbox`). **Detalhes:** `docs/22`.
 
@@ -410,7 +424,89 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 
 ---
 
-## 14. Como explicar para outras pessoas
+## 14. DevSecOps: segurança antes do build (shift-left)
+
+**Ideia central:** antes desta versão, a segurança só olhava a imagem **já construída** (shift-right). Agora o pipeline falha cedo: dois estágios novos rodam logo depois do código e **antes** de qualquer build, e o que foi construído é **atestado e conferido** até o deploy.
+
+```
+Código → Pré-verificação → Análise do código → Testes → Build → Segurança → … → Candidato → Deploy → Smoke
+           (falhar cedo)       (shift-left)               (atesta)               (confere a integridade)
+```
+
+Arquivos: `devsecops.py` (scanners, política e SBOM — funções puras), `secops.py` (política, exceções, registries, atestados, runtime, host), `static/app5.js` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
+
+### 14.1 Pré-verificação (estágio `preflight`)
+Descobre antes do build o que antes só aparecia no meio do pipeline:
+- o Docker/cluster de **cada servidor de destino** responde;
+- o `Dockerfile` existe e está dentro do repositório;
+- **cada imagem do `FROM`** está disponível (e as credenciais do registry servem): `docker manifest inspect` com login isolado — erro típico de GHCR privado aparece aqui, não no build;
+- (opcional) assinatura `cosign` das imagens base, com a chave pública em `data/cosign.pub`;
+- variáveis do `.env.example` sem valor no painel (aviso); porta do app × `EXPOSE`; **sintaxe do comando de release** e padrões perigosos (`rm -rf /`, `curl | sh`); espaço em disco.
+
+### 14.2 Análise do código (estágio `scan`)
+| Verificação | O que faz | Observação honesta |
+|---|---|---|
+| **Segredos no código** | Chaves AWS/Google/Stripe/GitHub/Slack, chave privada, URL de banco com senha, `password = "…"`. Ignora `.env.example`, `.md` e valores de exemplo. | Sempre bloqueia (todos os presets). |
+| **Segredos no histórico do Git** | `git log --all -p`: acha segredo que foi **apagado depois**. Mostra tipo, arquivo e commit — **nunca o valor**. | Se o clone for raso, só vê o que foi baixado (o log avisa). |
+| **SAST** | ~30 regras por padrão (Python, JS/TS, Java, PHP, Go, Ruby, shell): `eval`, `shell=True`, SQL montado com texto, `verify=False`, `yaml.load`, `innerHTML`… Ignora pastas de teste e dependências. | **É regex, não análise de fluxo de dados.** Pega o óbvio; não substitui Semgrep/CodeQL. Se `semgrep`/`gitleaks`/`trivy` estiverem instalados, o painel os usa **além** da análise embutida. |
+| **SCA** | Lê lockfiles (npm, yarn, pnpm, pip/requirements, poetry, uv, Pipfile, Go, Cargo, Bundler, Composer), consulta a base **OSV** (`api.osv.dev`) e mostra a versão corrigida. Higiene: sem lockfile, dependência por URL/Git, sem versão fixa. Dependência de desenvolvimento só avisa. | **Precisa de internet.** Sem rede, só a higiene roda e o log avisa. Maven/Gradle não são lidos (use o Trivy). |
+| **Imagens base** | Tag mutável (`latest`, `main`, sem tag), sem digest, registry fora da lista permitida; `curl \| sh`, `ADD` de URL, segredo em `ENV`, `EXPOSE 22`. | A lista de registries permitidos **sempre bloqueia** quando preenchida. |
+
+Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE-2021-23337:lodash@4.17.20`), mostrada no log — é ela que a exceção referencia.
+
+### 14.3 Política: presets, por aplicação e no repositório
+| | Básico | **Padrão** | Estrito |
+|---|---|---|---|
+| Segredos no código | bloqueia | bloqueia | bloqueia |
+| Segredos no histórico | — | avisa | **bloqueia** |
+| SAST | — | avisa | **bloqueia** (alta+) |
+| SCA | — | **bloqueia crítica** | bloqueia alta+ |
+| Tags mutáveis | — | avisa | **bloqueia** |
+| SBOM + atestado | não | sim (bloqueia se violado) | sim |
+| Comentário `# nosec` | aceita | aceita | **recusa** |
+| Resposta em runtime | alerta | alerta | **quarentena** |
+| Exceção: validade máxima | 90 d | 90 d | **30 d** |
+
+- **Global** (tela *DevSecOps → Política*) e **por aplicação** (aba *Aplicações*; “herdar” é o padrão). Só administrador altera; **afrouxar o preset global exige motivo** e fica na auditoria.
+- **No repositório**, `terabits.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
+- Cada verificação pode ser ajustada individualmente (desligado / avisa / bloqueia) por cima do preset.
+
+### 14.4 Exceções formais (waivers)
+Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **validade obrigatória** (limitada pela política), escopo (uma aplicação ou todas) e auditoria. O log do pipeline mostra o que foi isento, por quem e até quando. **Expirou ou foi revogada → o bloqueio volta no próximo pipeline** e aparece uma verificação “exceção expirou”. Vencimento em até 7 dias gera aviso. O alvo genérico (`*`) global é recusado.
+
+### 14.5 Cadeia de suprimentos
+- **Registries privados** (*DevSecOps → Registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
+- **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; se `syft`/`trivy` existirem, o painel sabe gerar o da imagem). Download na tela e em `GET /api/deployments/{id}/sbom`.
+- **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
+  - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
+- **Verificação de assinatura das imagens base** com `cosign` (chave pública): opcional, modos aviso/bloqueio.
+
+### 14.6 Runtime, rede e host
+- **Todo caminho que sobe container** (pipeline, candidato, reinício, restauração após falha) aplica a política de runtime: `--read-only` + `tmpfs` (`/tmp` sempre incluso), **perfil seccomp** cadastrado (JSON do Docker; perfil “libera tudo” é recusado), **AppArmor** (o perfil já precisa estar carregado no host), `--user` não-root, `--pids-limit`. Além do que já existia: `no-new-privileges`, `cap-drop ALL`, limites de memória/CPU.
+- **Rede por aplicação** (`network_isolation`): rede `tb-app-<app>` só com os bancos vinculados àquela aplicação — um app não enxerga o banco de outro. Em servidores remotos o perfil seccomp e a rede própria não se aplicam (o log avisa); no Kubernetes valem os mecanismos nativos.
+- **Auditoria de runtime** (a cada verificação): compara o container em execução com o implantado — `privileged`, capacidades extras, `docker.sock`, rede/PID do host, dispositivos, **imagem diferente da atestada**, OOM, reinícios em laço. Vira achado crítico/alto (alerta). Com `runtime_response = quarantine` o painel **para o container** e notifica.
+- **Postura do host (CIS-lite):** seccomp ativo, rootless/userns, `live-restore`, permissão do `docker.sock` e do `daemon.json`, SSH (root/senha), firewall `ufw`, atualizações automáticas, permissões da pasta de dados e do `master.key`, espaço em disco. Só leitura; nada é alterado.
+- **Segredos:** idade das variáveis secretas (aviso quando passa do limite da política — a contagem começa quando o recurso é ligado); **rotação da chave mestra** na tela (*Política*) ou pela API: gera chave nova, recifra tudo **numa transação** (tudo ou nada), grava a nova com 0600 e guarda a antiga em `master.key.<data>.bak` (guarde fora do servidor e apague depois). Com `PANEL_MASTER_KEY` na variável de ambiente a rotação automática é recusada (o painel não consegue trocar a variável por você).
+
+### 14.7 Como usar (roteiro de 10 minutos)
+1. *DevSecOps → Política*: deixe **Padrão** (ou **Estrito** nos projetos críticos).
+2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
+3. Corrigiu? Faça novo deploy. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
+4. Imagens privadas: *Registries → Novo registry → Testar*.
+5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `terabits.toml`.
+6. *Postura e runtime*: confira o host e os desvios.
+
+### 14.8 O que **não** está nesta versão (honestidade)
+- Nada disso foi validado contra **Docker, GHCR, OSV, cosign, AppArmor ou seccomp reais**: os testes usam o motor simulado, repositórios sintéticos e um cliente OSV de mentira (`tests/panel/test_devsecops.py`, `test_supplychain.py`). **Faça o roteiro de validação do cap. 16.1 antes de confiar.**
+- SAST por regex tem falsos positivos e falsos negativos; SCA depende da base OSV e do lockfile estar correto; análise de imagem continua sendo o Trivy.
+- Sem Sigstore/transparency log, sem política OPA/Kyverno no Kubernetes, sem DAST, sem varredura de IaC (Terraform/Ansible) e sem rotação automática das senhas dos bancos (a recomendação é trocar a senha e reiniciar os apps vinculados).
+- A “resposta automatizada” é limitada a: rollback automático em falha, bloqueio por integridade e quarentena de container com desvio crítico.
+
+**Testes que cobrem:** `test_devsecops.py` (scanners, política, avaliação, exceções), `test_supplychain.py` (pipeline ponta a ponta, registries, atestado, runtime, host, rotação da chave, rotas HTTP).
+
+---
+
+## 15. Como explicar para outras pessoas
 
 ### 13.1 Roteiro de 5 minutos
 1. **Problema (30 s):** "Publicar uma aplicação à mão é lento e arriscado. O cliente quer algo como Render/Vercel, mas aberto e barato."
@@ -424,17 +520,17 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 |---|---|
 | Por que não usar o Coolify? | Queríamos dominar e demonstrar a engenharia; o Coolify seria a alternativa de produção rápida. |
 | Por que Python puro? | Zero dependências: instalar é copiar a pasta. |
-| É seguro? | Cofre AES-256-GCM, 2FA, sessões, auditoria, painel só em localhost + túnel SSH; **falta revisão externa de segurança** (cap. 15). |
+| É seguro? | Cofre AES-256-GCM, 2FA, sessões, auditoria, painel só em localhost + túnel SSH; **falta revisão externa de segurança** (cap. 16). |
 | E se o painel cair? | As aplicações continuam; o painel é um ponto único de falha (SQLite). |
 | Funciona com Kubernetes? | Sim, como destino alternativo (cap. 12); validado por testes simulados. |
 | E a AWS? | Há um ambiente de migração que simula 8 serviços contra um emulador e **recusa falar com a AWS real** (cap. 11). |
-| Foi testado de verdade? | A lógica sim, com simulação. Docker/cluster/Floci reais ainda não (cap. 15). |
+| Foi testado de verdade? | A lógica sim, com simulação. Docker/cluster/Floci reais ainda não (cap. 16). |
 
 ---
 
-## 15. Limites, riscos e o que falta
+## 16. Limites, riscos e o que falta
 
-### 15.1 O que **não** foi validado em ambiente real
+### 16.1 O que **não** foi validado em ambiente real
 | Item | Situação |
 |---|---|
 | Docker real (build, run, exec) e o terminal com `docker exec -it` | Só motor simulado |
@@ -444,26 +540,27 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 | **Kubernetes** (`kubectl` real, kind, Ingress, cert-manager, `kubectl top`) | Só `FakeKubectl`; roteiro no cap. 12.7 |
 | **Catálogo e discos** (bind em disco real, lojas Portainer/CasaOS ao vivo) | Só motor simulado; testes com arquivos reais baixados e servidor local; roteiro no cap. 13.6 |
 | **Floci / AWS** | Só emulador em memória próprio; protocolo implementado pela documentação |
+| **DevSecOps** (OSV real, GHCR/registry privado, cosign, seccomp/AppArmor, `--read-only`, rede por app, Trivy/Gitleaks/Semgrep) | Só motor simulado, OSV de mentira e repositórios sintéticos; roteiro no cap. 14.7 |
 | Teste de restauração de backup numa máquina limpa | Não feito |
 
-### 15.2 Pendências conhecidas
+### 16.2 Pendências conhecidas
 1. **Validação real** de tudo acima (bloqueador antes de produção).
 2. **Revisão de segurança independente** antes de expor à internet.
-3. Rotação da chave mestra (hoje manual) e SSO/permissões por aplicação ou equipe.
+3. SSO/permissões por aplicação ou equipe (a rotação da chave mestra já existe: cap. 14.6).
 4. Alta disponibilidade do painel (1 processo, 1 SQLite).
 5. Exportação e retenção configurável da auditoria.
 6. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
 7. WebAuthn/chaves de segurança no 2FA.
 8. Catálogo: stacks com vários serviços (fase 3), backup/URL automáticos para MariaDB/MongoDB, discos em outros servidores.
 
-### 15.3 Riscos (para a apresentação)
+### 16.3 Riscos (para a apresentação)
 - **Terminal web = execução de comandos.** Mitigado por 7 travas, mas é a funcionalidade a revisar primeiro em um teste de invasão.
 - **O painel controla o Docker da máquina** (acesso equivalente a root). Por isso: `127.0.0.1`, 2FA, túnel SSH e perfis.
 - **Perder a chave mestra = perder os segredos cifrados.** Guardar cópia fora do servidor.
 
 ---
 
-## 16. Glossário e perguntas frequentes
+## 17. Glossário e perguntas frequentes
 
 - **Deploy:** publicar uma versão. **Rollback:** voltar para uma versão anterior.
 - **Pipeline:** sequência de estágios de verificação e publicação.
@@ -484,7 +581,7 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 
 ---
 
-## 17. Comandos de bolso
+## 18. Comandos de bolso
 
 ```bash
 make panel-demo              # conhecer a interface (dados de exemplo, sem Docker)  → http://127.0.0.1:8090  (admin / Demo-Painel-123)
@@ -498,3 +595,205 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 ```
 
 **Onde ler mais:** `docs/11` (painel), `12` (pipeline como código), `13` (backups/monitoramento), `14` (GitHub), `19` (rollback), `20` (infraestrutura, previews, canário), `21` (situação e pendências), `22` (marca e produção), `23` (acesso remoto, terminal e CLI).
+
+---
+
+## 19. Acesso e login: captcha, entrada com Google e recuperação de senha
+
+**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (regras), `captcha.py` (imagem do captcha embutido), `static/app6.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
+
+### 19.1 Captcha
+| Modo | Quando aparece |
+|---|---|
+| Desligado | nunca |
+| **Adaptativo** (padrão) | depois de 3 falhas (configurável de 1 a 4) vindas do mesmo IP **ou** contra o mesmo usuário (ataque vindo de vários IPs) |
+| Sempre | em todo login |
+
+- O captcha é conferido **antes** da senha: robô sem captcha não testa senhas. Uma tentativa sem captcha ou com captcha errado conta para o bloqueio (5 falhas → 15 minutos).
+- **Embutido:** imagem SVG gerada no servidor (letras desenhadas como polígonos, sem `<text>`), resposta de **uso único** (errar também gasta o desafio), validade de 3 minutos, funciona offline e sem conta em terceiros.
+- **Externo:** Cloudflare Turnstile, hCaptcha ou Google reCAPTCHA v2. A chave secreta fica cifrada no cofre e o token é conferido **no servidor**. A política de conteúdo (CSP) só libera o domínio do provedor enquanto ele está ativo.
+- O captcha também protege o formulário "esqueci minha senha" (evita bombardear a caixa de e-mail de alguém).
+- **Saída de emergência:** se o provedor externo sair do ar o login fica bloqueado (falha fechada). Inicie o painel com `PANEL_CAPTCHA=off` para desligar o captcha até resolver.
+- Se a pessoa tem 2FA, a senha e o captcha valem uma vez só: o painel devolve um ticket de 5 minutos e a segunda etapa envia **apenas o código**.
+
+### 19.2 Entrar com o Google (OpenID Connect)
+1. No Google Cloud Console: *APIs e serviços → Credenciais → ID do cliente OAuth → Aplicativo da Web*. Em "URIs de redirecionamento" cole a URI mostrada na página *Acesso e login* (`<URL pública>/api/auth/google/callback`). O Google exige **HTTPS** (ou `localhost`).
+2. Cole o ID e o segredo do cliente na página, defina os domínios permitidos (opcional) e ative.
+
+Como funciona: fluxo de **código com PKCE**, `state` de uso único e `nonce`. O painel troca o código no servidor, confere emissor, destinatário (`aud`), validade, `nonce` e `email_verified`. A assinatura do `id_token` não é verificada de propósito: ele vem direto do endpoint do Google por TLS, o que a especificação aceita (OIDC Core §3.1.3.7). A sessão **não** vai na URL: o retorno entrega um código de troca de 2 minutos, de uso único, e a página só o aceita se o `state` for o mesmo guardado no navegador que iniciou o login (impede "login CSRF").
+
+Quem entra:
+- **Usuário já existente** cujo e-mail esteja **confirmado**: o primeiro login vincula a conta Google ao usuário (a partir daí vale pelo identificador `sub`, mesmo que o e-mail mude).
+- **Conta nova**, só se o administrador ligar "criar contas automaticamente" **e** o e-mail for de um domínio permitido. Em domínio próprio exige conta Google **Workspace** daquele domínio (claim `hd`), para ninguém usar um e-mail "emprestado". O perfil criado é `viewer` ou `dev`; **nunca administrador**.
+- Qualquer outra conta Google é recusada. Usuário desativado também.
+- Quem tem 2FA no painel continua informando o código depois do Google.
+
+### 19.3 Esqueci minha senha
+- Na tela de login: usuário **ou e-mail** + captcha. A resposta é **sempre a mesma**, exista ou não a conta (não revela quem tem acesso).
+- Só recebe o link quem tem **e-mail confirmado**, está ativo e há SMTP + URL pública configurados. Máximo de 3 pedidos por hora por conta e 5 por 15 minutos por IP.
+- O link usa **sempre a URL pública configurada** (nunca o cabeçalho `Host`, que um atacante poderia forjar). Vale 30 minutos, uso único, guardado só como hash.
+- Quem tem 2FA precisa também do código: recuperar a senha **não contorna** o 2FA.
+- Ao trocar: todas as sessões e tokens da pessoa são encerrados e ela recebe um aviso por e-mail.
+- **Sem e-mail configurado?** Em *Usuários*, o botão **link de senha** gera um link de uso único para o administrador entregar pessoalmente. Sem acesso ao painel: no servidor, `python -m panel reset-password USUARIO` define uma senha provisória.
+
+### 19.4 E-mail por usuário
+- O administrador pode cadastrar o e-mail de qualquer usuário (já vale como confirmado) e criar usuário **sem senha** informando o e-mail: a pessoa define a senha pelo link ou entra pelo Google.
+- Cada pessoa pode trocar o próprio e-mail em *Configurações → E-mail e login com Google* (pede a senha); o novo endereço só vale depois de clicar no link de confirmação. E-mail não confirmado nunca é usado para recuperar senha nem para vincular o Google.
+- No campo de login dá para digitar o e-mail confirmado no lugar do usuário.
+
+### 19.5 Limites honestos
+- O captcha embutido barra robôs simples; um robô com reconhecimento de imagem pode resolvê-lo. Contra isso use Turnstile/hCaptcha/reCAPTCHA (precisam de internet).
+- Nada disso foi testado contra o **Google, o Turnstile, o hCaptcha, o reCAPTCHA nem um servidor SMTP reais**: os testes usam um Google e provedores de captcha de mentira (transporte injetado) e capturam os e-mails. Faça o roteiro abaixo uma vez no seu ambiente.
+- Não há opção de desligar o login por senha (de propósito, para ninguém se trancar para fora). Não há login por link mágico nem passkeys.
+- Os contadores do captcha adaptativo e os desafios ficam em memória: reiniciar o painel os zera.
+
+### 19.6 Roteiro de validação no ambiente real
+1. Em *Configurações → Notificações* defina o SMTP e a **URL pública** (https). Em *Usuários* cadastre seu e-mail.
+2. Tela de login → "Esqueci minha senha" → confira o e-mail e redefina; veja a auditoria (`senha.recuperacao_solicitada`, `senha.redefinida`).
+3. Em *Acesso e login* ative o captcha **Sempre**; confirme que o login pede a imagem.
+4. Crie as credenciais no Google, ative, saia e entre com o Google; confira `google.vinculado` na auditoria.
+5. (Opcional) troque para Turnstile e teste; se travar, `PANEL_CAPTCHA=off`.
+
+---
+
+## 20. GitHub e GitLab, e o histórico de commits de cada deploy
+
+### 20.1 Dois provedores, o mesmo comportamento
+Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab próprio). O painel reconhece o provedor pelo endereço do repositório (`https://…`, `git@…`, subgrupos como `grupo/sub/projeto`) e usa a mesma lógica para os dois:
+
+| Recurso | GitHub | GitLab |
+|---|---|---|
+| Status do commit (`terabits/deploy`) | Commit status | `POST /projects/:id/statuses/:sha` |
+| Porta de qualidade "exigir CI" | check-runs + statuses | statuses do commit (jobs com `allow_failure` não reprovam; o status do próprio painel é ignorado) |
+| Métricas de CI | workflow runs | pipelines (os do tipo `external`, criados pelo próprio painel, são ignorados) |
+| Previews por PR | Pull requests | **Merge requests** (MR de fork é pulado, como no GitHub) |
+| Webhook | `/api/webhooks/github/{id}` · assinatura HMAC (`X-Hub-Signature-256`) | `/api/webhooks/gitlab/{id}` · token (`X-Gitlab-Token`) comparado em tempo constante |
+| Eventos | push, pull_request, workflow_run | Push Hook, Merge Request Hook, Pipeline Hook |
+| Criar repositório a partir de um modelo | sim | sim (projeto privado e um único commit com todos os arquivos) |
+
+**Configurar:** menu *GitHub e GitLab* → cole o token de cada provedor (guardado cifrado, nunca volta para a tela). Para GitLab self-managed, liste o domínio em "hosts de GitLab". Token do GitLab: pessoal ou de projeto com escopo `api`.
+
+**Regra de segurança do token:** o token **global** do GitLab só é enviado para `gitlab.com` e para os hosts cadastrados pelo administrador. Um repositório apontando para outro host só recebe o token **da própria aplicação** (assim ninguém captura o token global cadastrando um repositório num servidor qualquer).
+
+**Webhook do GitLab:** *Settings → Webhooks* do projeto → URL `https://SEU-PAINEL/api/webhooks/gitlab/ID`, *Secret token* = o segredo mostrado em *Configuração da aplicação*, eventos Push, Merge request e Pipeline. Se faltar, o painel continua consultando o repositório a cada minuto.
+
+### 20.2 Histórico de commits (quem fez o quê)
+A cada deploy, logo depois de clonar o repositório, o painel registra os commits **novos desde o deploy anterior** (na primeira vez, até 1000 commits da branch): autor, e-mail, data, mensagem completa, arquivos alterados e linhas adicionadas/removidas. Cada deploy fica ligado aos seus commits. Isso nunca derruba um deploy (se der erro, o log do estágio "source" avisa).
+
+Onde ver:
+- **Aplicação → aba Histórico**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por deploy, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
+- **Pipelines**: cada deploy mostra "N commits" e, dentro dele, os commits e autores que entraram.
+- **Atualizar histórico** (papel dev): busca o remoto e importa commits sem fazer deploy; os que ainda não foram implantados aparecem como "sem deploy".
+
+Quem pode o quê: *viewer* vê o histórico com e-mails **mascarados**; o **diff completo** exige *dev* ou *admin*. Trechos que parecem segredo (tokens, senhas, chaves) são trocados por `[REMOVIDO]`/`[TOKEN-…]` em mensagens e diffs. Se o histórico for reescrito (force-push), o painel reimporta a branch.
+
+API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset`), `GET /api/apps/{id}/history/{sha}` (`?diff=1`), `POST /api/apps/{id}/history-sync`, `GET /api/deployments/{id}/history`.
+
+### 20.3 Limites honestos
+- **Nada foi testado contra um GitLab real**: os testes usam um servidor de mentira que imita a API v4 (formatos, estados e erros). Antes de confiar, rode o roteiro abaixo.
+- Clonar repositório **privado** exige o token Git da própria aplicação (o do GitLab global serve para a API, não para o `git clone`). Use token de acesso pessoal/de projeto, não *deploy token*.
+- O diff vem do clone local do painel; se o clone foi apagado, o detalhe mostra os arquivos mas avisa que o diff não está disponível.
+- Commits anteriores ao primeiro deploy além do limite de 1000 não são importados (use *Atualizar histórico*).
+
+### 20.4 Roteiro de validação no GitLab real
+1. *GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
+2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e faça um deploy; confira o status `terabits/deploy` no commit, no GitLab.
+3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
+4. Cadastre o webhook e dê um `git push`: o deploy deve começar na hora (`created_by = gitlab`).
+5. Abra um merge request com previews ligados; confira o ambiente e o comentário no MR.
+6. Aba Histórico: confira autores, arquivos e o diff do último commit.
+
+---
+
+## 21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
+
+### 21.1 Marca
+O painel agora se chama **OpsHub** e usa a logo da nuvem com o laço infinito (arquivos em `panel/static/img/`, versões de 320, 96 e 64 px para pesar pouco). A logo é o centro da tela de entrada (grande, com brilho) e o ícone do menu e da aba do navegador. Continua possível trocar **nome, logo, cores e textos** em *Configurações → Marca* (ou voltar ao padrão): a logo enviada por você substitui a padrão, e "restaurar" volta ao OpsHub.
+
+### 21.2 Interface
+- **Menu lateral em grupos recolhíveis** (Operação, Infraestrutura, Qualidade e segurança, Integrações, Administração), com **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular, os grupos aparecem na folha "Mais".
+- **Desfoque (blur)** só onde faz sentido: menu lateral, cabeçalho fixo de cada página, modais, avisos, folha do celular e cartão de login, sobre um fundo com brilho estático (sem animação). Os cartões comuns ficam sem desfoque de propósito (muitos desfoques ao mesmo tempo pesam na placa de vídeo).
+- **Modo leve** (*Configurações → Aparência*): tira desfoque e brilho. Também é aplicado sozinho quando o sistema pede "reduzir transparência"/"reduzir movimento".
+- Tema escuro em azul-marinho combinando com a logo; tema claro e automático continuam.
+
+### 21.3 Economia de recursos (o que mudou de verdade)
+| Onde | Antes | Agora |
+|---|---|---|
+| Coleta de métricas | cada réplica era sondada **2 vezes** por ciclo (HTTP e Docker) | **1 vez** (metade das chamadas) |
+| Painel sem uso | tudo rodava na velocidade máxima o tempo todo | **modo econômico**: com ninguém usando há 5 min e sem alerta crítico aberto, coleta, GitHub/GitLab, verificações e previews rodam **3× mais espaçados** (`PANEL_ECO_IDLE_FACTOR=1` desliga; backups e agendamentos cron não são afetados) |
+| Telas que se atualizam sozinhas | a Visão geral consultava tudo a cada 2,5 s, mesmo com a aba escondida | 3 s só com pipeline rodando, **20 s** parada; **pausa com a aba escondida** ou modal aberto e atualiza na hora ao voltar |
+| Arquivos da interface | sem compressão nem cache | **gzip** (≈ 70% menor), `ETag` e resposta `304` (não reenvia o que não mudou); JSON grande também vai comprimido |
+| Banco SQLite | `fsync` a cada gravação | `synchronous=NORMAL` com WAL (seguro, bem menos escrita em disco), cache de 8 MB e tabelas temporárias em memória |
+| Desfoque visual | desfoque em todo cartão (versão antiga do tema) | só em 5–6 superfícies; some no Modo leve |
+
+O que continua igual de propósito: a coleta de métricas a cada 15 s enquanto alguém usa o painel ou há incidente, a retenção curta das amostras (24 h/7 dias) e os limites de memória/CPU dos containers das aplicações (512 MB / 1 CPU por padrão, ajustáveis).
+
+### 21.4 O que nunca vai para o Git (`.gitignore`)
+Estado e planos do OpenTofu/Terraform (`*.tfstate*`, `*.tfplan`, `.terraform/`), **variáveis** (`*.tfvars`, `*.auto.tfvars`, `*.tfvars.json` — só ficam os `*.tfvars.example` e `floci.tfvars`, que não tem segredo), saídas com IPs (`outputs.json`), **inventários do Ansible** com IPs (`ansible/inventory/*`, menos o script e o exemplo), senhas do vault, `.env*` (menos `.env.example`), **chaves** (`*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `*.token`, `master.key`, kubeconfig), `lab/.ssh/`, banco e backups do painel (`panel/data/`, `*.db`, `*.sqlite*`, `*.dump`). O arquivo `.terraform.lock.hcl` **deve** ir para o Git (trava as versões dos provedores). Há testes (`tests/panel/test_repo_hygiene.py`) garantindo que os segredos ficam ignorados e os exemplos continuam versionados.
+
+> **Se algo já foi commitado**, ignorar não basta: `git rm --cached caminho/do/arquivo`, commit, e **troque a credencial** (ela continua no histórico). Para varrer o histórico use `gitleaks detect` antes de publicar.
+
+
+## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
+
+> **Honestidade:** o conteúdo Ansible passou em `--syntax-check`, `yamllint` e `ansible-lint`, e o painel foi testado com um executor simulado e com o `ansible-playbook --syntax-check` real. **Nada foi executado em servidores reais, o Molecule/CI não rodou e o `restic`/`k3s`/Caddy não foram exercitados.** Rode primeiro em um servidor de teste.
+
+### 22.1 O que o Ansible faz agora (pasta `ansible/`)
+| Papel | O que configura |
+|---|---|
+| `common` | fuso, `sysctl` de endurecimento, `auditd`, `chrony`, `fail2ban`, SSH (`MaxAuthTries`, sessão ociosa, `AllowUsers` com trava contra se bloquear fora), atualizações automáticas e UFW. **Recusa rodar sem `admin_cidr`** (ou sem `allow_open_ssh` explícito). |
+| `docker` | repositório apt oficial (`deb822`), versão opcional fixada, `daemon.json` com rotação de logs, `live-restore`, espelhos de registry. Só *recarrega* o Docker (reiniciar exige `docker_restart_on_change`). |
+| `panel` | instala/atualiza o OpsHub numa **versão fixa** (tag/commit), serviço systemd, fator de economia. |
+| `caddy` | HTTPS automático com domínio (Caddyfile validado antes de recarregar). |
+| `monitoring` | Prometheus/Grafana/Alertmanager, retenção configurável. (Os workers **não** recebem node-exporter: o painel já coleta as métricas deles por SSH.) |
+| `backup` | `restic` cifrado com *timer* diário, verificação e **teste mensal de restauração** do banco do painel. |
+| `k3s` | Kubernetes leve; portas liberadas só entre os nós. |
+
+Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers_serial` — parando se algo falhar) e `update.yml` (atualiza o OpsHub com backup do SQLite antes, *health check* e **rollback automático** do código; o banco só é restaurado com `restore_db`). Há inventário dinâmico a partir do OpenTofu (`inventory/tofu_inventory.py`), `requirements.yml`, `.ansible-lint`, `.yamllint`, cenário Molecule e CI (GitHub Actions e GitLab CI).
+
+Segredos (`vault_*`): `ansible/playbooks/group_vars/all/vault.yml.example` mostra os nomes; o `vault.yml` real é ignorado pelo Git. Todos os segredos usam `no_log`.
+
+### 22.2 Configurar sem editar arquivo: *Ansible* no menu
+A página tem seis abas:
+1. **Resumo** — o painel anterior (execuções, desvio, servidores sem Ansible) mais as pendências da configuração.
+2. **Configuração** — formulários gerados do catálogo (`ansiblecfg.SECTIONS`): chaves liga/desliga, números, listas, escolhas. Cada campo mostra ajuda, marca **alterado** / **personalizado** e tem “voltar ao padrão”. Os **avisos ao vivo** (erro, atenção, dica) aparecem no topo conforme você digita, por exemplo: IP do administrador vazio, SSH aberto, segredo faltando, `AllowUsers` que te trancaria fora, versão `main` em produção, backup desligado. Há três **perfis** prontos: *Laboratório*, *Produção segura* e *Máxima economia* (só preenchem o formulário; nada é gravado até **Salvar**).
+3. **Servidores** — tabela do inventário (nome, endereço, função, usuário SSH, porta), importação da aba *Servidores* e teste de conexão (ping). Exige exatamente 1 servidor de *controle*.
+4. **Segredos** — escrita “somente ida”: o valor nunca volta para a tela, salvo *Revelar* (admin, auditado, some em 30 s) ou *Gerar forte* (mostra uma vez).
+5. **Executar** — *Só validar sintaxe*, *Testar conexão*, *Simular (`--check`)* e *Aplicar*. Dá para limitar por partes (tags) e por servidor, escolher `site.yml` ou `update.yml` (versão, restaurar banco), ver o **log ao vivo**, cancelar e consultar o histórico. *Aplicar* exige administrador e uma caixa de confirmação.
+6. **Versões** — cada salvamento vira uma versão com o diff (“de → para”) e botão **Restaurar**; abaixo, os arquivos gerados **sem segredos** (comando, inventário, variáveis) para rodar à mão se quiser.
+
+O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporária (`0700`/`0600`) a cada execução, chama `ansible-playbook` e **apaga os arquivos ao terminar**. A verificação automática de desvio (`drift_every_days`) roda `--check` sozinha e alerta se algo saiu do estado desejado. O OpsHub precisa do `ansible-playbook` instalado na máquina dele (`sudo apt install -y ansible`); sem ele a tela avisa.
+
+### 22.3 Segurança desta parte
+- Segredos cifrados no cofre do painel; **nunca** em linha de comando, variável de ambiente, log ou histórico de versões. O log é varrido e os valores, mascarados.
+- Entradas validadas por tipo e por lista de caracteres permitidos (sem `{{ }}`, aspas, `$`, crase, barra invertida ou quebra de linha), e os valores vão ao YAML sempre entre aspas.
+- Só administrador edita/aplica; desenvolvedor pode validar, testar e simular; uma execução por vez.
+- O painel guarda só o **caminho** da chave SSH, nunca a chave. Primeira conexão a um servidor novo aceita a chave (`accept-new`) por padrão; use `yes` se o `known_hosts` já estiver preenchido.
+- Há um teste que compara o catálogo com as variáveis reais dos papéis (impede a tela e o Ansible de divergirem).
+
+## 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
+
+### 23.1 O que acontece quando um pipeline falha
+1. **Falha passageira de rede** (DNS, tempo esgotado, conexão reiniciada, erro 5xx) ao baixar o código: o OpsHub **tenta de novo sozinho, até 3 vezes**, e o log registra “falha passageira de rede… tentando de novo (2/3)”. Erros de verdade (senha errada, branch inexistente, teste que falha) **não** são repetidos.
+2. Se continuar falhando, o cartão **Causa provável** mostra: um **resumo em uma frase** (“Código falhou: …”), a **categoria** (rede, repositório, build, testes, segurança, configuração…), a **primeira linha de erro** em destaque, a causa, **passos para corrigir** e os trechos do log que levaram à conclusão. Se não houver regra para o erro, o resumo aponta a linha que parece ser a causa.
+3. O **log completo** da etapa continua abaixo, com **Copiar**, **Baixar .txt**, **Baixar tudo** (todas as etapas) e **Só linhas de erro**. Segredos já vêm mascarados.
+4. Para erros de rede aparece **Testar conexão do repositório**: resolve o DNS do host do repositório, tenta conectar, testa a internet por IP e lista os **proxies** configurados (variáveis de ambiente e `git config`, com a senha oculta), dizendo se o nome do proxy resolve. É o caso típico de `Could not resolve host: Rede10`: o nome *Rede10* não é o GitHub, e sim um **proxy** configurado na máquina; o teste aponta isso e o diagnóstico traz os comandos (`git config --global --unset http.proxy`, revisar `HTTP(S)_PROXY`, `NO_PROXY`, `systemctl edit`).
+5. Regras novas: DNS/proxy, certificado/TLS, tempo esgotado/rede, branch inexistente, limite de requisições, Docker parado e Dockerfile não encontrado — além das que já existiam.
+
+### 23.2 Notificações (menu *Operação → Notificações*)
+Toda notificação do sistema é gravada numa **caixa de entrada** do painel (mesmo sem Slack/e-mail configurados): pipeline que **passou**, que **falhou** (e em qual etapa), que **passou com avisos** (etapa com `allow_failure` que falhou: “precisa de atenção”), aprovação pendente, alertas disparados/resolvidos, backup, infraestrutura, execuções do Ansible e desvios.
+- Contador de **não lidas** no menu (vermelho se houver falha), atualizado a cada 45 s, **pausado com a aba escondida**.
+- Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
+- Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
+- Webhooks, e-mail e WhatsApp continuam nas *Configurações*; a caixa de entrada é independente deles.
+
+### 23.3 Segurança
+- Todo texto passa pelo mesmo removedor de segredos do diagnóstico (tokens, senhas, chaves) **antes de gravar**; o título e o corpo têm tamanho máximo.
+- Links só no formato `#/…` (letras, números, `/ . _ -`, sem `..`); qualquer outro vira “sem link”. A tela mostra tudo como **texto**, nunca como HTML.
+- **Abrir uma notificação nunca executa nada.** Aprovar/rollback continuam exigindo confirmação na tela do pipeline.
+- Itens sensíveis (infraestrutura, Ansible, backup) só aparecem para quem tem papel `dev` ou superior; *Limpar tudo* é só de administrador; marcar como lido só vale para o que o usuário pode ver.
+- O teste de conexão é só para **desenvolvedor+**, testa **apenas o host do repositório da aplicação** (não aceita IP local, loopback ou nome malformado, evitando usar o painel para varrer a rede interna), tem tempo limite e fica na Auditoria; credenciais de proxy são mascaradas.
+- Gravar uma notificação **nunca derruba** um deploy: falhas na caixa de entrada são engolidas.
+
+### 23.4 Limites
+O diagnóstico por regras reconhece os casos comuns; o resto recebe só o resumo da linha de erro (e a análise por IA, se configurada, com segredos removidos antes do envio). A repetição automática só cobre o clone/atualização do código, não os testes nem o build. O teste de conexão roda **na máquina do painel**: se o worker Docker estiver em outra rede, teste lá também.

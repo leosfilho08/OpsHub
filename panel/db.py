@@ -35,6 +35,15 @@ CREATE TABLE IF NOT EXISTS catalog_items(id INTEGER PRIMARY KEY, source_id INTEG
 CREATE TABLE IF NOT EXISTS services(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, title TEXT, image TEXT, container TEXT, env TEXT, command TEXT,
   storage_id INTEGER, data_base TEXT, mounts TEXT, status TEXT DEFAULT 'created', source TEXT, item_key TEXT, expose INTEGER DEFAULT 0, is_db INTEGER DEFAULT 0, created_at REAL);
 CREATE TABLE IF NOT EXISTS service_ports(service_id INTEGER NOT NULL, host_port INTEGER NOT NULL, container_port INTEGER NOT NULL, proto TEXT DEFAULT 'tcp', PRIMARY KEY(service_id, container_port, proto));
+CREATE TABLE IF NOT EXISTS waivers(id INTEGER PRIMARY KEY, app_id INTEGER, fingerprint TEXT NOT NULL, reason TEXT NOT NULL, created_by TEXT, created_at REAL, expires_at REAL NOT NULL,
+  revoked_at REAL, revoked_by TEXT DEFAULT '', warned INTEGER DEFAULT 0);
+CREATE TABLE IF NOT EXISTS registries(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, host TEXT UNIQUE NOT NULL, username TEXT NOT NULL, secret TEXT NOT NULL, created_at REAL, last_ok REAL, last_error TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, deployment_id INTEGER UNIQUE NOT NULL, app_id INTEGER NOT NULL, image TEXT NOT NULL, image_id TEXT DEFAULT '', commit_sha TEXT DEFAULT '',
+  sbom_sha256 TEXT DEFAULT '', sbom_file TEXT DEFAULT '', sbom_source TEXT DEFAULT '', components INTEGER DEFAULT 0, summary TEXT DEFAULT '{}', payload TEXT DEFAULT '', signature TEXT DEFAULT '', created_at REAL,
+  last_verified_at REAL, last_verify TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_art_image ON artifacts(image);
+CREATE TABLE IF NOT EXISTS seccomp_profiles(name TEXT PRIMARY KEY, content TEXT NOT NULL, sha256 TEXT, created_by TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS osv_cache(id TEXT PRIMARY KEY, data TEXT, fetched REAL);
 CREATE TABLE IF NOT EXISTS diagram_pos(id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS app_databases(app_id INTEGER NOT NULL, database_id INTEGER NOT NULL, env_name TEXT NOT NULL, PRIMARY KEY(app_id,database_id));
 CREATE TABLE IF NOT EXISTS samples(ts REAL, app_id INTEGER, cpu REAL, mem_mb REAL, healthy INTEGER, latency_ms REAL, up INTEGER DEFAULT 1, total INTEGER DEFAULT 1);
@@ -55,10 +64,23 @@ CREATE INDEX IF NOT EXISTS ix_ctr ON ctr_samples(kind,ref_id,ts);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL, severity TEXT, title TEXT, detail TEXT, since REAL, resolved_at REAL);
 CREATE INDEX IF NOT EXISTS ix_alerts ON alerts(key,resolved_at);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS auth_tickets(hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER DEFAULT 0, data TEXT DEFAULT '{}', expires_at REAL NOT NULL, created_at REAL, ip TEXT DEFAULT '', used INTEGER DEFAULT 0);
+CREATE INDEX IF NOT EXISTS ix_auth_tickets_user ON auth_tickets(user_id, kind);
 CREATE TABLE IF NOT EXISTS findings(key TEXT PRIMARY KEY, category TEXT, severity TEXT, title TEXT, detail TEXT, hint TEXT, ref TEXT DEFAULT '', since REAL, updated_at REAL, resolved_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_runs(id INTEGER PRIMARY KEY, playbook TEXT, started_at REAL, duration REAL, status TEXT, check_mode INTEGER DEFAULT 0,
   ok INTEGER DEFAULT 0, changed INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, unreachable INTEGER DEFAULT 0, skipped INTEGER DEFAULT 0, hosts TEXT DEFAULT '[]', failures TEXT DEFAULT '[]', source TEXT DEFAULT '', created_at REAL);
+CREATE TABLE IF NOT EXISTS ansible_cfg_versions(id INTEGER PRIMARY KEY, ts REAL, user TEXT, note TEXT DEFAULT '', values_json TEXT, inventory TEXT);
+CREATE TABLE IF NOT EXISTS ansible_jobs(id INTEGER PRIMARY KEY, status TEXT, mode TEXT, playbook TEXT, tags TEXT DEFAULT '', limit_hosts TEXT DEFAULT '', actor TEXT, started_at REAL, finished_at REAL,
+  rc INTEGER, summary TEXT DEFAULT '{}', log TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS inbox(id INTEGER PRIMARY KEY, ts REAL, event TEXT, severity TEXT, title TEXT, body TEXT DEFAULT '', link TEXT DEFAULT '', app_id INTEGER, app_name TEXT DEFAULT '',
+  min_role TEXT DEFAULT 'viewer', dedupe TEXT DEFAULT '', count INTEGER DEFAULT 1);
+CREATE TABLE IF NOT EXISTS inbox_read(user TEXT NOT NULL, inbox_id INTEGER NOT NULL, PRIMARY KEY(user, inbox_id));
 CREATE TABLE IF NOT EXISTS gh_state(app_id INTEGER PRIMARY KEY, data TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS commits(id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, sha TEXT NOT NULL, parents TEXT DEFAULT '', author_name TEXT, author_email TEXT,
+  authored_at REAL, committer_name TEXT, committer_email TEXT, committed_at REAL, subject TEXT, body TEXT DEFAULT '', files_count INTEGER DEFAULT 0,
+  additions INTEGER DEFAULT 0, deletions INTEGER DEFAULT 0, files TEXT DEFAULT '[]', is_merge INTEGER DEFAULT 0, imported_at REAL, UNIQUE(app_id, sha));
+CREATE INDEX IF NOT EXISTS ix_commits_app ON commits(app_id, authored_at);
+CREATE TABLE IF NOT EXISTS deployment_commits(deployment_id INTEGER NOT NULL, sha TEXT NOT NULL, ord INTEGER DEFAULT 0, PRIMARY KEY(deployment_id, sha));
 CREATE TABLE IF NOT EXISTS cron_runs(id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, trigger TEXT, status TEXT, started_at REAL, finished_at REAL, log TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_cron ON cron_runs(app_id,id);
 CREATE TABLE IF NOT EXISTS rollout_steps(id INTEGER PRIMARY KEY, deployment_id INTEGER NOT NULL, step INTEGER, weight INTEGER, probes INTEGER, errors INTEGER, avg_ms REAL, p95_ms REAL, baseline_ms REAL, ok INTEGER, ts REAL);
@@ -129,12 +151,22 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE tokens ADD COLUMN last_seen REAL",
     "ALTER TABLE tokens ADD COLUMN ip TEXT DEFAULT ''",
     "ALTER TABLE tokens ADD COLUMN ua TEXT DEFAULT ''",
+    "ALTER TABLE apps ADD COLUMN sec_policy TEXT DEFAULT ''",
+    "ALTER TABLE apps ADD COLUMN sec_repo TEXT DEFAULT ''",
+    "ALTER TABLE envs ADD COLUMN updated_at REAL",
+    "ALTER TABLE databases ADD COLUMN pw_rotated_at REAL",
+    "ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN pw_changed_at REAL",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
+    "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
-SEALED_SETTINGS = {"github_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token"}
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
+SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 
 class DB:
@@ -145,6 +177,10 @@ class DB:
         with self.lock:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
+            self.conn.execute("PRAGMA synchronous=NORMAL")      # com WAL é seguro e evita um fsync a cada gravação (amostras a cada 15 s)
+            self.conn.execute("PRAGMA temp_store=MEMORY")
+            self.conn.execute("PRAGMA cache_size=-8192")         # 8 MB de cache de páginas
+            self.conn.execute("PRAGMA journal_size_limit=33554432")
             self.conn.executescript(SCHEMA)
             for m in MIGRATIONS:
                 try:
@@ -191,6 +227,30 @@ class DB:
                 if r:
                     self.conn.execute("UPDATE settings SET value=? WHERE key=?", (self.vault.seal(r[0]), key))
                     n += 1
+        return n
+
+    def rekey(self, new_vault):
+        """Rotação da chave mestra: reabre tudo com a chave antiga e cifra de novo com a nova, numa única transação (tudo ou nada)."""
+        if not self.vault:
+            raise VaultError("o painel está sem cofre; nada a rotacionar")
+        n = 0
+        with self.lock:
+            self.conn.execute("BEGIN IMMEDIATE")
+            try:
+                for t, c in SEALED_COLUMNS:
+                    for rowid, val in self.conn.execute(f"SELECT rowid, {c} FROM {t} WHERE {c} LIKE 'enc:%'").fetchall():
+                        self.conn.execute(f"UPDATE {t} SET {c}=? WHERE rowid=?", (new_vault.seal(self.vault.open(val)), rowid))
+                        n += 1
+                for key in SEALED_SETTINGS:
+                    r = self.conn.execute("SELECT value FROM settings WHERE key=? AND value LIKE 'enc:%'", (key,)).fetchone()
+                    if r:
+                        self.conn.execute("UPDATE settings SET value=? WHERE key=?", (new_vault.seal(self.vault.open(r[0])), key))
+                        n += 1
+                self.conn.execute("COMMIT")
+            except Exception:
+                self.conn.execute("ROLLBACK")
+                raise
+            self.vault = new_vault
         return n
 
     def _open(self, row):

@@ -3,6 +3,7 @@
    python -m panel check      -> confere Docker, git e portas
    python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
    python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
+   python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
    python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)"""
 import gzip
 import os
@@ -42,6 +43,15 @@ def main():
         import base64
         print(base64.urlsafe_b64encode(v.key).decode().rstrip("="))
         print(f"(origem: {src}) Guarde esta chave fora desta máquina: sem ela, os backups do painel não podem ser lidos.", file=sys.stderr)
+        return 0
+    if len(sys.argv) > 2 and sys.argv[1] == "reset-password":
+        p = Panel(cfg)
+        try:
+            pw = p.reset_password_local(sys.argv[2])
+        except p.Error as e:
+            print(f"erro: {e}")
+            return 1
+        print(f"Senha provisória de {sys.argv[2]}: {pw}\n(sessões encerradas; troque a senha depois de entrar. Se o login estiver bloqueado por captcha de um provedor fora do ar: PANEL_CAPTCHA=off)")
         return 0
     if len(sys.argv) > 2 and sys.argv[1] == "restore-panel":
         src, dst = Path(sys.argv[2]), cfg.db_path
@@ -92,7 +102,7 @@ def main():
         print(f"Métricas (Prometheus) em http://{cfg.metrics_bind}:{cfg.metrics_port}/metrics — somente com o token de métricas")
     if cfg.background:
         p.start_background()
-    print(f"Terabits Panel {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
+    print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas os deploys vão falhar)'}")
     if getattr(p, "generated_admin_password", None):
