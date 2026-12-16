@@ -256,6 +256,13 @@ class Run:
 
         def source(log):
             info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], a["git_token"], a["branch"], self.repo, ref=self.dep["target_sha"] or None))
+            from . import stackdetect
+            detected = stackdetect.detect(self.repo)
+            if detected:
+                for item in detected:
+                    log(f"Tecnologia identificada: {item['stack']} ({', '.join(item['files'])})")
+            else:
+                log("Tecnologia não identificada pelos arquivos da raiz do repositório")
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
             self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
             self.sha7 = info["sha"][:7]
