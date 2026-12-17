@@ -1,0 +1,138 @@
+#!/usr/bin/env bash
+# Terabits — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
+#   ./scripts/terabits.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
+#   ./scripts/terabits.sh up|down|restart|status|logs [serviço]|password|update
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="${TERABITS_HOME:-$HOME/.terabits}"
+ENVF="$STATE/panel.env"
+UNIT=terabits-panel
+PORT="${PANEL_PORT:-8090}"
+say() { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
+die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
+compose() { (cd "$ROOT/monitoring" && GRAFANA_ADMIN_PASSWORD="$(. "$ENVF"; echo "$GRAFANA_ADMIN_PASSWORD")" docker compose "$@"); }
+rand() { openssl rand -base64 24 | tr -d '/+=' | cut -c1-20; }
+
+need_user() { [ "$(id -u)" -ne 0 ] || die "Rode como usuário normal (o script usa sudo quando precisa)."; }
+
+install_deps() {
+  . /etc/os-release; [ "${ID}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || die "Pensado para Ubuntu/Debian."
+  say "Instalando dependências (git, python3, openssl, curl, make)"
+  sudo apt-get update -y
+  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography
+  if ! command -v docker >/dev/null; then
+    say "Instalando Docker"
+    if ! (curl -fsSL https://get.docker.com | sudo sh); then
+      say "get.docker.com não suporta esta versão ainda — usando os pacotes do Ubuntu"
+      sudo apt-get install -y docker.io docker-compose-v2
+    fi
+  fi
+  docker compose version >/dev/null 2>&1 || sudo apt-get install -y docker-compose-v2 || sudo apt-get install -y docker-compose-plugin
+  sudo systemctl enable --now docker
+  id -nG "$USER" | grep -qw docker || { sudo usermod -aG docker "$USER"; say "Você entrou no grupo docker; usando sudo -g docker neste primeiro run"; NEED_RELOGIN=1; }
+}
+
+docker_cmd() { if docker info >/dev/null 2>&1; then "$@"; else sudo "$@"; fi; }   # grupo docker só vale em novas sessões; até lá usa sudo
+
+bridge_ip() {
+  local ip; ip="$(sudo docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}' 2>/dev/null | head -n1 | tr -d '[:space:]')"
+  [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]] && echo "$ip" || echo 172.17.0.1
+}
+
+make_env() {
+  mkdir -p "$STATE"; chmod 700 "$STATE"
+  if [ ! -f "$ENVF" ] && [ -d "$STATE/data" ]; then say "Senhas novas: limpando dados antigos do painel"; rm -rf "$STATE/data"; fi
+  if [ -f "$ENVF" ] && (set -a; . "$ENVF") >/dev/null 2>&1; then return; fi
+  [ -f "$ENVF" ] && say "Arquivo de configuração inválido; recriando"
+  say "Gerando senhas em $ENVF (somente você lê)"
+  local admin graf bip; bip="$(bridge_ip)"; admin="$(rand)Aa1"; graf="$(rand)"
+  umask 077
+  cat > "$ENVF" <<ENV
+PANEL_DATA=$STATE/data
+PANEL_BIND=${PANEL_BIND:-127.0.0.1}
+PANEL_PORT=$PORT
+PANEL_ADMIN_USER=admin
+PANEL_ADMIN_PASSWORD=$admin
+PANEL_METRICS_BIND=$bip
+PANEL_METRICS_PORT=9101
+PANEL_GRAFANA_URL=http://127.0.0.1:3001
+PANEL_PROMETHEUS_URL=http://127.0.0.1:9090
+PANEL_ALERTMANAGER_URL=http://127.0.0.1:9093
+PANEL_PUBLIC_URL=${PANEL_PUBLIC_URL:-http://127.0.0.1:$PORT}
+GRAFANA_ADMIN_PASSWORD=$graf
+ENV
+  mkdir -p "$STATE/data"
+}
+
+write_unit() {
+  say "Registrando o serviço $UNIT (inicia junto com o computador)"
+  sudo tee /etc/systemd/system/$UNIT.service >/dev/null <<UNITF
+[Unit]
+Description=Terabits Panel
+After=network-online.target docker.service
+Wants=network-online.target docker.service
+
+[Service]
+User=$USER
+Group=docker
+WorkingDirectory=$ROOT
+EnvironmentFile=$ENVF
+ExecStart=/usr/bin/python3 -m panel
+Restart=on-failure
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=40
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
+UNITF
+  sudo systemctl daemon-reload
+  sudo systemctl enable $UNIT >/dev/null
+}
+
+wait_http() { for _ in $(seq 1 40); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
+
+up() {
+  [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/terabits.sh install"
+  say "Subindo o painel"
+  sudo systemctl restart $UNIT
+  wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/terabits.sh logs"
+  say "Gerando o token de métricas e subindo Prometheus, Alertmanager, Grafana, cAdvisor e node-exporter"
+  (set -a; . "$ENVF"; set +a; cd "$ROOT" && python3 -m panel metrics-token monitoring/panel.token >/dev/null)
+  docker_cmd bash -c "$(declare -f compose rand); ROOT='$ROOT'; ENVF='$ENVF'; compose up -d"
+  summary
+}
+
+summary() {
+  . "$ENVF"
+  cat <<TXT
+
+  ✔ Tudo no ar
+    Painel ........ http://127.0.0.1:$PORT     usuário: admin   senha: $PANEL_ADMIN_PASSWORD
+    Grafana ....... http://127.0.0.1:3001      usuário: admin   senha: $GRAFANA_ADMIN_PASSWORD
+    Prometheus .... http://127.0.0.1:9090
+    Alertmanager .. http://127.0.0.1:9093
+  Senhas ficam em $ENVF (./scripts/terabits.sh password mostra de novo).
+  Acesso de outro aparelho (celular/notebook): ssh -L $PORT:127.0.0.1:$PORT usuario@este-pc  — ou veja docs/17-UBUNTU-UM-COMANDO.md.
+TXT
+}
+
+case "${1:-help}" in
+  install)
+    need_user; NEED_RELOGIN=0
+    install_deps; make_env; write_unit; up
+    [ "$NEED_RELOGIN" = 1 ] && say "Feche e reabra a sessão uma vez para o grupo docker valer em novos terminais." || true ;;
+  up) need_user; up ;;
+  down) need_user; sudo systemctl stop $UNIT || true; docker_cmd bash -c "$(declare -f compose); ROOT='$ROOT'; ENVF='$ENVF'; compose down" ;;
+  restart) "$0" down; "$0" up ;;
+  status)
+    systemctl is-active $UNIT | sed 's/^/painel: /'; docker_cmd docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep -E 'NAMES|monitoring|tb-' || true ;;
+  logs) if [ -n "${2:-}" ]; then docker_cmd docker logs -f --tail 100 "$(docker_cmd docker ps --format '{{.Names}}' | grep "$2" | head -1)"; else journalctl -u $UNIT -f -n 100; fi ;;
+  reset) need_user; say "Apagando os dados do painel (usuários, apps, histórico) e recriando"; sudo systemctl stop $UNIT || true; rm -rf "$STATE/data"; mkdir -p "$STATE/data"; up ;;
+  password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
+  update) need_user; cd "$ROOT" && git pull --ff-only 2>/dev/null || true; "$0" up ;;
+  *) sed -n '2,4p' "$0" ;;
+esac

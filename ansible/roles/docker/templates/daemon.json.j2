@@ -1,0 +1,8 @@
+{% set cfg = {'log-driver': 'json-file', 'log-opts': {'max-size': docker_log_max_size, 'max-file': docker_log_max_file | string}, 'live-restore': docker_live_restore | bool} %}
+{% if docker_data_root | length > 0 and (not docker_bin.stat.exists or (docker_root_now.stdout | default('')) == docker_data_root) %}
+{% set cfg = cfg | combine({'data-root': docker_data_root}) %}
+{% endif %}
+{% if docker_registry_mirrors | length > 0 %}
+{% set cfg = cfg | combine({'registry-mirrors': docker_registry_mirrors}) %}
+{% endif %}
+{{ cfg | to_nice_json }}

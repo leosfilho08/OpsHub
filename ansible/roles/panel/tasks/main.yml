@@ -1,0 +1,90 @@
+---
+- name: Exigir senha inicial do administrador do painel
+  ansible.builtin.assert:
+    that: panel_admin_password | length >= 10
+    fail_msg: "Defina a senha do admin (vault_panel_admin_password no vault, ou pela tela do OpsHub; mínimo 10 caracteres)."
+  no_log: true
+
+- name: Pacotes (Python, Git, SSH client)
+  ansible.builtin.apt:
+    name: [python3, python3-cryptography, git, openssh-client]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Usuário de serviço do painel (no grupo docker)
+  ansible.builtin.user:
+    name: "{{ panel_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ panel_data_dir }}"
+    create_home: true
+    groups: docker
+    append: true
+
+- name: Código do painel
+  ansible.builtin.git:
+    repo: "{{ panel_repo_url }}"
+    dest: "{{ panel_dir }}"
+    version: "{{ panel_repo_version }}"
+  register: panel_code
+  notify: Reiniciar o painel
+
+- name: Registrar a versão implantada (para o update.yml poder voltar atrás)
+  ansible.builtin.copy:
+    dest: "{{ panel_data_dir }}/deployed-version"
+    content: "{{ panel_code.after | default('') }}\n"
+    owner: "{{ panel_user }}"
+    group: "{{ panel_user }}"
+    mode: "0644"
+  when: panel_code.after is defined
+
+- name: Diretório de configuração (somente root lê)
+  ansible.builtin.file:
+    path: "{{ panel_env_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Arquivo de ambiente do painel (contém a senha inicial)
+  ansible.builtin.template:
+    src: panel.env.j2
+    dest: "{{ panel_env_dir }}/panel.env"
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Reiniciar o painel
+
+- name: Chave SSH do painel para falar com os servidores de aplicação
+  community.crypto.openssh_keypair:
+    path: "{{ panel_data_dir }}/.ssh/id_ed25519"
+    type: ed25519
+    owner: "{{ panel_user }}"
+    group: "{{ panel_user }}"
+    mode: "0600"
+  register: panel_key
+
+- name: Unit do systemd
+  ansible.builtin.template:
+    src: terabits-panel.service.j2
+    dest: /etc/systemd/system/terabits-panel.service
+    mode: "0644"
+  notify: Reiniciar o painel
+
+- name: Painel ativo no boot
+  ansible.builtin.systemd:
+    name: terabits-panel
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Esperar o painel responder
+  ansible.builtin.uri:
+    url: "http://{{ panel_bind }}:{{ panel_port }}/healthz"
+  register: panel_health
+  retries: 15
+  delay: 2
+  until: panel_health.status == 200
+  changed_when: false

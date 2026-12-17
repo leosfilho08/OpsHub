@@ -1,0 +1,110 @@
+"""Central de notificações dentro do painel: cada evento (pipeline passou/falhou/passou com avisos, alerta, backup, infraestrutura,
+Ansible…) vira um item na caixa de entrada, com leitura por usuário, filtros e link para a tela certa.
+
+Segurança: título/texto passam pelo removedor de segredos (diagnose.redact) e têm tamanho limitado; o link só pode ser uma rota interna
+(#/...); o painel mostra tudo como texto (nunca HTML); itens de áreas sensíveis só aparecem para dev/admin; abrir um item nunca executa ação."""
+import re
+import time
+
+from . import diagnose, security
+
+# evento -> (severidade, papel mínimo para ver)
+EVENT_META = {
+    "ci.failed": ("warning", "viewer"), "deploy.success": ("success", "viewer"), "deploy.failed": ("critical", "viewer"), "deploy.attention": ("warning", "viewer"), "rollback": ("warning", "viewer"), "approval": ("warning", "viewer"),
+    "health.down": ("critical", "viewer"), "health.up": ("success", "viewer"), "alert.firing": ("warning", "viewer"), "alert.resolved": ("success", "viewer"),
+    "backup.failed": ("critical", "viewer"), "backup.restored": ("info", "dev"), "job.failed": ("warning", "viewer"), "preview": ("info", "viewer"), "canary": ("warning", "viewer"),
+    "infra.apply": ("success", "dev"), "infra.failed": ("critical", "dev"), "ansible.failed": ("critical", "dev"), "ansible.drift": ("warning", "dev"), "check.attention": ("warning", "viewer"), "test": ("info", "viewer"),
+}
+SEVERITIES = ("critical", "warning", "success", "info")
+LINK_RX = re.compile(r"^#/(?!.*\.\.)[A-Za-z0-9/_.-]{0,120}$")
+KEEP_ROWS, KEEP_DAYS, DEDUPE_SECONDS = 1500, 90, 600
+
+
+def record(db, event, title, body="", link="", severity="", app_id=None, min_role=""):
+    """Grava um item. Nunca levanta erro (notificar não pode derrubar um deploy). Mesmo evento+título não lido em 10 min vira 'N vezes'."""
+    try:
+        sev0, role0 = EVENT_META.get(event, ("info", "viewer"))
+        sev = severity if severity in SEVERITIES else sev0
+        role = min_role if min_role in security.ROLES else role0
+        title = diagnose.redact(str(title or "")).strip()[:160] or "(sem título)"
+        body = diagnose.redact(str(body or "")).strip()[:1200]
+        link = link if LINK_RX.fullmatch(link or "") else ""
+        app_name = ""
+        if app_id:
+            r = db.one("SELECT name FROM apps WHERE id=?", (app_id,))
+            app_name = r["name"] if r else ""
+        now, key = time.time(), f"{event}|{app_id or 0}|{title}"
+        last = db.one("SELECT id, count FROM inbox WHERE dedupe=? AND ts>? ORDER BY id DESC LIMIT 1", (key, now - DEDUPE_SECONDS))
+        if last:
+            db.x("UPDATE inbox SET ts=?, count=?, body=?, link=? WHERE id=?", (now, last["count"] + 1, body, link, last["id"]))
+            db.x("DELETE FROM inbox_read WHERE inbox_id=?", (last["id"],))       # voltou a acontecer: volta a ser não lido
+            return last["id"]
+        nid = db.x("INSERT INTO inbox(ts,event,severity,title,body,link,app_id,app_name,min_role,dedupe) VALUES(?,?,?,?,?,?,?,?,?,?)", (now, event, sev, title, body, link, app_id, app_name, role, key))
+        db.x("DELETE FROM inbox WHERE ts<? OR id NOT IN (SELECT id FROM inbox ORDER BY id DESC LIMIT ?)", (now - KEEP_DAYS * 86400, KEEP_ROWS))
+        db.x("DELETE FROM inbox_read WHERE inbox_id NOT IN (SELECT id FROM inbox)")
+        return nid
+    except Exception:  # noqa: BLE001
+        return None
+
+
+class InboxMixin:
+    @staticmethod
+    def _inbox_roles(user):
+        lvl = security.ROLES[user["role"]]
+        return [r for r, n in security.ROLES.items() if n <= lvl]
+
+    def inbox_count(self, user):
+        roles = self._inbox_roles(user)
+        ph = ",".join("?" * len(roles))
+        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.min_role IN ({ph}) GROUP BY i.severity", (user["username"], *roles))
+        by = {r["severity"]: r["n"] for r in rows}
+        return {"unread": sum(by.values()), "critical": by.get("critical", 0), "warning": by.get("warning", 0)}
+
+    def inbox_list(self, user, filt="all", app_id=None, q="", before=None, limit=40):
+        roles = self._inbox_roles(user)
+        where, args = [f"i.min_role IN ({','.join('?' * len(roles))})"], list(roles)
+        if filt == "unread":
+            where.append("r.inbox_id IS NULL")
+        elif filt in SEVERITIES:
+            where.append("i.severity=?")
+            args.append(filt)
+        if app_id:
+            where.append("i.app_id=?")
+            args.append(int(app_id))
+        if q:
+            where.append("(i.title LIKE ? ESCAPE '\\' OR i.body LIKE ? ESCAPE '\\')")
+            like = "%" + str(q)[:60].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            args += [like, like]
+        if before:
+            where.append("i.id<?")
+            args.append(int(before))
+        limit = max(1, min(int(limit or 40), 100))
+        rows = self.db.q(f"SELECT i.*, (r.inbox_id IS NOT NULL) AS is_read FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE {' AND '.join(where)} ORDER BY i.id DESC LIMIT ?",
+                         (user["username"], *args, limit + 1))
+        more = len(rows) > limit
+        items = [{"id": r["id"], "ts": r["ts"], "event": r["event"], "severity": r["severity"], "title": r["title"], "body": r["body"], "link": r["link"], "app_id": r["app_id"], "app_name": r["app_name"],
+                  "count": r["count"], "read": bool(r["is_read"])} for r in rows[:limit]]
+        return {"items": items, "more": more, "counts": self.inbox_count(user)}
+
+    def inbox_mark(self, user, d):
+        roles = self._inbox_roles(user)
+        ph = ",".join("?" * len(roles))
+        if d.get("all"):
+            self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE min_role IN ({ph})", (user["username"], *roles))
+        else:
+            ids = d.get("ids")
+            if not isinstance(ids, list) or len(ids) > 200 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+                raise self.Error("ids inválidos")
+            for i in ids:
+                if d.get("unread"):
+                    self.db.x("DELETE FROM inbox_read WHERE user=? AND inbox_id=?", (user["username"], i))
+                else:
+                    self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE id=? AND min_role IN ({ph})", (user["username"], i, *roles))
+        return self.inbox_count(user)
+
+    def inbox_clear(self, actor):
+        self.require(actor, "admin")
+        self.db.x("DELETE FROM inbox")
+        self.db.x("DELETE FROM inbox_read")
+        self.db.audit(actor["username"], "notificacoes.limpar", "caixa de entrada")
+        return {"ok": True}

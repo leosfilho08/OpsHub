@@ -1,0 +1,489 @@
+"""Motor de containers. DockerEngine usa a CLI do Docker; os testes usam um motor simulado com a mesma interface."""
+import contextlib
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess
+import tempfile
+
+
+def port_free(port: int) -> bool:
+    with socket.socket() as s:
+        s.settimeout(0.3)
+        return s.connect_ex(("127.0.0.1", port)) != 0
+
+
+@contextlib.contextmanager
+def env_file(env):
+    """Arquivo temporário (0600) com as variáveis: evita expor segredos na linha de comando (visível no `ps`)."""
+    fd, path = tempfile.mkstemp(prefix="tb-env-")
+    try:
+        with os.fdopen(fd, "w") as f:
+            for k, v in env.items():
+                f.write(f"{k}={v}\n")
+        yield path
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(path)
+
+
+class DockerEngine:
+    def __init__(self, network="terabits", host=None, name="local"):
+        self.network = network
+        self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
+        self.name = name
+        self._views = {}
+
+    def for_server(self, server):
+        """Motor apontado para outro servidor (Docker via SSH). server=None devolve o local."""
+        if not server:
+            return self
+        if server.get("kind") == "kubernetes":
+            from .kube import KubeEngine
+            key = "k8s:" + server["name"]
+            if key not in self._views:
+                self._views[key] = KubeEngine(server)
+            return self._views[key]
+        host = f"ssh://{server['ssh_user']}@{server['host']}:{server['ssh_port']}"
+        if host not in self._views:
+            self._views[host] = DockerEngine(self.network, host=host, name=server["name"])
+        return self._views[host]
+
+    def _env(self):
+        env = dict(os.environ)
+        if self.host:
+            env["DOCKER_HOST"] = self.host
+        else:
+            env.pop("DOCKER_HOST", None)
+        return env
+
+    def push_image_to(self, image, dest):
+        """Copia a imagem para outro servidor sem precisar de registry: docker save | docker load."""
+        if getattr(dest, "kind", "docker") == "kubernetes":
+            return dest.receive_image(image, self)
+        if dest is self or dest.host == self.host:
+            return True, "mesmo servidor"
+        try:
+            save = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._env())
+            load = subprocess.run(["docker", "load"], stdin=save.stdout, capture_output=True, text=True, env=dest._env(), timeout=1800)
+            save.stdout.close()
+            err = save.stderr.read().decode(errors="ignore")
+            save.wait()
+        except FileNotFoundError:
+            return False, "docker não encontrado no PATH"
+        except subprocess.TimeoutExpired:
+            return False, "tempo esgotado ao enviar a imagem"
+        ok = save.returncode == 0 and load.returncode == 0
+        return ok, (err + load.stdout + load.stderr)[-800:]
+
+    # --- proxy (Caddy): domínios, HTTPS automático e balanceamento
+    def ensure_proxy(self, caddyfile, http_port, https_port):
+        if self.status("tb-proxy") == "running":
+            return True, "já em execução"
+        self._run(["rm", "-f", "tb-proxy"], timeout=30)
+        rc, out = self._run(["run", "-d", "--name", "tb-proxy", "--network", self.network, "--restart", "unless-stopped",
+                             "-p", f"{http_port}:80", "-p", f"{https_port}:443",
+                             "-v", f"{caddyfile}:/etc/caddy/Caddyfile:z", "-v", "tb-caddy-data:/data", "-v", "tb-caddy-config:/config",
+                             "caddy:2-alpine"], timeout=300)
+        return rc == 0, out.strip()[-800:]
+
+    def remove_proxy(self):
+        self._run(["rm", "-f", "tb-proxy"], timeout=30)
+
+    def reload_proxy(self):
+        rc, out = self._run(["exec", "tb-proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--force"], timeout=60)
+        return rc == 0, out.strip()[-800:]
+
+    # ------------------------------------------------------------- utilidades
+    def _run(self, args, timeout=900, input_=None, config=None):
+        """`config`: pasta DOCKER_CONFIG isolada (credenciais de registry só durante um pipeline; nunca o ~/.docker do usuário)."""
+        try:
+            p = subprocess.run(["docker", *(["--config", config] if config else []), *args], capture_output=True, text=True, timeout=timeout, input=input_, env=self._env())
+        except FileNotFoundError:
+            return 127, "docker não encontrado no PATH"
+        except subprocess.TimeoutExpired:
+            return 124, f"tempo esgotado ({timeout}s): docker {' '.join(args[:2])}"
+        return p.returncode, (p.stdout + p.stderr)
+
+    def available(self) -> tuple[bool, str]:
+        rc, out = self._run(["info", "--format", "{{.ServerVersion}}"], timeout=15)
+        return rc == 0, out.strip()
+
+    def ensure_network(self):
+        rc, _ = self._run(["network", "inspect", self.network], timeout=15)
+        if rc != 0:
+            self._run(["network", "create", self.network], timeout=30)
+
+    # ------------------------------------------------------------- imagens
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref=""):
+        args = ["build", "-t", image, "-f", str(dockerfile)]
+        if cache_ref:       # reaproveita camadas de builds anteriores (cache inline publicado no registry)
+            args += ["--cache-from", cache_ref, "--build-arg", "BUILDKIT_INLINE_CACHE=1"]
+        for k, v in build_args.items():
+            args += ["--build-arg", f"{k}={v}"]
+        args.append(str(context))
+        rc, out = self._run(args, timeout=1800, config=config)
+        return rc == 0, out[-6000:]
+
+    def push_cache(self, image, cache_ref, config=None):
+        """Publica a imagem recém-construída como cache (tag buildcache) para os próximos builds."""
+        rc, out = self._run(["tag", image, cache_ref], timeout=30)
+        if rc != 0:
+            return False, out.strip()[-200:]
+        rc, out = self._run(["push", "--quiet", cache_ref], timeout=900, config=config)
+        return rc == 0, out.strip()[-200:]
+
+    # ------------------------------------------------------------- cadeia de suprimentos
+    def login_registry(self, host, user, password, config):
+        """docker login com a senha pela entrada padrão (nunca na linha de comando) em uma pasta de configuração isolada."""
+        rc, out = self._run(["login", host, "-u", user, "--password-stdin"], timeout=60, input_=password, config=config)
+        return rc == 0, out.strip()[-300:].replace(password, "***")
+
+    def image_available(self, ref, config=None):
+        """A imagem existe aqui ou no registry (e as credenciais servem)? Falhar cedo evita descobrir isso no meio do build/deploy."""
+        rc, _ = self._run(["image", "inspect", ref], timeout=15)
+        if rc == 0:
+            return True, "presente localmente"
+        rc, out = self._run(["manifest", "inspect", ref], timeout=60, config=config)
+        return rc == 0, "encontrada no registry" if rc == 0 else out.strip()[-300:]
+
+    def pull(self, ref, config=None):
+        rc, out = self._run(["pull", "--quiet", ref], timeout=900, config=config)
+        return rc == 0, out.strip()[-300:]
+
+    def image_id(self, image):
+        rc, out = self._run(["image", "inspect", "-f", "{{.Id}}", image], timeout=20)
+        return out.strip() if rc == 0 and out.strip().startswith("sha256:") else None
+
+    def sbom_image(self, image):
+        """SBOM CycloneDX da imagem com Syft ou Trivy, se instalados. → (texto JSON | None, ferramenta)."""
+        for tool, cmd in (("syft", ["syft", image, "-o", "cyclonedx-json", "-q"]), ("trivy", ["trivy", "image", "--quiet", "--format", "cyclonedx", image])):
+            if shutil.which(tool):
+                rc, out = self._run_raw(cmd)
+                if rc == 0 and out.lstrip().startswith("{"):
+                    return out, tool
+        return None, ""
+
+    def cosign_verify(self, image, pubkey_path):
+        """→ (ok, detalhe, executou). Só verifica assinaturas com chave pública (cosign); sem o binário, não executa."""
+        if not shutil.which("cosign"):
+            return False, "cosign não instalado", False
+        rc, out = self._run_raw(["cosign", "verify", "--key", str(pubkey_path), image])
+        return rc == 0, out.strip()[-300:], True
+
+    def inspect_runtime(self, name):
+        """Configuração REAL de um container em execução (para detectar desvios): privilégios, capacidades, montagens, imagem."""
+        rc, out = self._run(["inspect", name], timeout=20)
+        if rc != 0:
+            return None
+        try:
+            c = json.loads(out)[0]
+        except (ValueError, IndexError):
+            return None
+        hc, st = c.get("HostConfig") or {}, c.get("State") or {}
+        return {"image_id": c.get("Image", ""), "image": (c.get("Config") or {}).get("Image", ""), "privileged": bool(hc.get("Privileged")), "cap_add": hc.get("CapAdd") or [],
+                "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
+                "mounts": [m.get("Source", "") for m in (c.get("Mounts") or [])], "devices": len(hc.get("Devices") or []), "security_opt": hc.get("SecurityOpt") or [],
+                "user": (c.get("Config") or {}).get("User", ""), "restart_count": c.get("RestartCount", 0), "oom_killed": bool(st.get("OOMKilled")), "running": bool(st.get("Running"))}
+
+    def daemon_info(self):
+        rc, out = self._run(["info", "--format", "{{json .}}"], timeout=20)
+        try:
+            return json.loads(out) if rc == 0 else None
+        except ValueError:
+            return None
+
+    def ensure_net(self, name):
+        rc, _ = self._run(["network", "inspect", name], timeout=15)
+        if rc != 0:
+            rc, out = self._run(["network", "create", "--label", "terabits=1", name], timeout=30)
+            return rc == 0, out.strip()[-200:]
+        return True, ""
+
+    def connect_net(self, net, container):
+        rc, out = self._run(["network", "connect", net, container], timeout=20)
+        return rc == 0 or "already exists" in out, out.strip()[-200:]
+
+    def run_tests(self, image, command, mount, workdir):
+        rc, out = self._run(["run", "--rm", "-v", f"{mount}:/src:z", "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"),
+                             image, "sh", "-c", command], timeout=1200)
+        return rc == 0, out[-6000:]
+
+    def scan_image(self, image):
+        """Trivy: usa o binário local ou a imagem oficial. Retorna (ok, log, executou)."""
+        if shutil.which("trivy"):
+            rc, out = self._run_raw(["trivy", "image", "--quiet", "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", image])
+        else:
+            rc, out = self._run(["run", "--rm", "-v", "/var/run/docker.sock:/var/run/docker.sock", "aquasec/trivy:latest", "image", "--quiet",
+                                 "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", image], timeout=900)
+            if rc == 127 or "Unable to find image" in out and "pull access denied" in out:
+                return True, out[-2000:], False
+        return rc == 0, out[-4000:], True
+
+    def _run_raw(self, cmd):
+        try:
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            return p.returncode, p.stdout + p.stderr
+        except Exception as e:  # noqa: BLE001
+            return 1, str(e)
+
+    def remove_image(self, image):
+        self._run(["rmi", image], timeout=60)
+
+    # ------------------------------------------------------------- containers
+    @staticmethod
+    def _runtime_args(rt):
+        """Endurecimento opcional por aplicação: rootfs somente leitura, tmpfs, seccomp/AppArmor, usuário e limite de processos."""
+        a = []
+        if rt.get("read_only"):
+            a += ["--read-only"]
+        for t in sorted(set((rt.get("tmpfs") or []) + (["/tmp"] if rt.get("read_only") else []))):
+            a += ["--tmpfs", f"{t}:rw,nosuid,noexec,size=64m"]
+        if rt.get("seccomp_path"):
+            a += ["--security-opt", f"seccomp={rt['seccomp_path']}"]
+        if rt.get("apparmor"):
+            a += ["--security-opt", f"apparmor={rt['apparmor']}"]
+        if rt.get("user"):
+            a += ["--user", rt["user"]]
+        a += ["--pids-limit", str(rt.get("pids_limit") or 512)]
+        return a
+
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
+        self._run(["rm", "-f", name], timeout=60)
+        rt = runtime or {}
+        args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped",
+                "--memory", memory, "--cpus", cpus, *self._runtime_args(rt)]
+        if container_port:
+            args += ["-p", f"{bind}:{host_port}:{container_port}"]
+        for vol, path in (volumes or []):
+            args += ["-v", f"{vol}:{path}"]
+        if hardened:
+            args += ["--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--cap-add", "NET_BIND_SERVICE"]
+        for k, v in (labels or {}).items():
+            args += ["--label", f"{k}={v}"]
+        with env_file(env) as ef:
+            args += ["--env-file", ef, image, *(__import__("shlex").split(command) if command else [])]
+            rc, out = self._run(args, timeout=120)
+        return rc == 0, out.strip()[-1500:]
+
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
+        """Comando único (ex.: migração de banco) na imagem nova, na mesma rede dos bancos, antes de trocar a produção."""
+        rt = runtime or {}
+        args = ["run", "--rm", "--network", rt.get("network") or self.network, "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512)]
+        for vol, path in (volumes or []):
+            args += ["-v", f"{vol}:{path}"]
+        with env_file(env) as ef:
+            args += ["--env-file", ef, "--entrypoint", "sh", image, "-c", command]
+            rc, out = self._run(args, timeout=timeout)
+        return rc == 0, out[-4000:]
+
+    def halt(self, name):
+        rc, out = self._run(["stop", "-t", "30", name], timeout=90)
+        return rc == 0, out.strip()[-300:]
+
+    def resume(self, name):
+        rc, out = self._run(["start", name], timeout=60)
+        return rc == 0, out.strip()[-300:]
+
+    def restart(self, name):
+        rc, out = self._run(["restart", name], timeout=120)
+        return rc == 0, out.strip()[-500:]
+
+    def dump_to_file(self, container, args, dest, timeout=3600):
+        """Executa o comando no container e grava a saída compactada (gzip) em dest, sem carregar tudo na memória."""
+        import gzip
+        import shutil
+        p = subprocess.Popen(["docker", "exec", container, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._env())
+        try:
+            with gzip.open(dest, "wb") as f:
+                shutil.copyfileobj(p.stdout, f, 1 << 20)
+            err = p.stderr.read().decode(errors="ignore")
+            p.wait(timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            p.kill()
+            return False, str(e)
+        return p.returncode == 0, err[-800:]
+
+    def restore_from_file(self, container, args, src, timeout=3600):
+        import gzip
+        import shutil
+        p = subprocess.Popen(["docker", "exec", "-i", container, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self._env())
+        try:
+            with gzip.open(src, "rb") as f:
+                shutil.copyfileobj(f, p.stdin, 1 << 20)
+            p.stdin.close()
+            out = p.stdout.read().decode(errors="ignore")
+            p.wait(timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            p.kill()
+            return False, str(e)
+        return p.returncode == 0, out[-800:]
+
+    def cp_from(self, container, path, dest):
+        rc, out = self._run(["cp", f"{container}:{path}", str(dest)], timeout=600)
+        return rc == 0, out.strip()[-500:]
+
+    def cp_to(self, container, src, path):
+        rc, out = self._run(["cp", str(src), f"{container}:{path}"], timeout=600)
+        return rc == 0, out.strip()[-500:]
+
+    def backup_volume(self, volume, dest_dir, filename):
+        rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data:ro", "-v", f"{dest_dir}:/backup", "--entrypoint", "tar", "alpine:3.20",
+                             "czf", f"/backup/{filename}", "-C", "/data", "."], timeout=3600)
+        return rc == 0, out.strip()[-500:]
+
+    def restore_volume(self, volume, src_dir, filename):
+        rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data", "-v", f"{src_dir}:/backup:ro", "--entrypoint", "sh", "alpine:3.20",
+                             "-c", f"find /data -mindepth 1 -delete && tar xzf /backup/{filename} -C /data"], timeout=3600)
+        return rc == 0, out.strip()[-500:]
+
+    def image_exists(self, image):
+        rc, _ = self._run(["image", "inspect", image], timeout=15)
+        return rc == 0
+
+    @staticmethod
+    def _mount_args(src, dst, readonly=False):
+        """Caminho absoluto = bind mount com --mount (falha se a pasta não existir, em vez de criá-la no disco errado); senão volume nomeado."""
+        if str(src).startswith("/"):
+            return ["--mount", f"type=bind,source={src},target={dst}" + (",readonly" if readonly else "")]
+        return ["-v", f"{src}:{dst}" + (":ro" if readonly else "")]
+
+    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
+        self._run(["rm", "-f", name], timeout=60)
+        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
+                *self._mount_args(volume, mount_path), "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g"]
+        with env_file(env) as ef:
+            args += ["--env-file", ef, image, *list(command or [])]
+            rc, out = self._run(args, timeout=300)
+        return rc == 0, out.strip()[-1500:]
+
+    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
+        """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
+        self._run(["rm", "-f", name], timeout=60)
+        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024",
+                "--security-opt", "no-new-privileges", "--label", "terabits.service=" + name]
+        for hp, cp, proto in ports:
+            args += ["-p", f"{bind}:{hp}:{cp}/{proto}"]
+        for src, dst in mounts:
+            args += self._mount_args(src, dst)
+        with env_file(env) as ef:
+            args += ["--env-file", ef, image, *list(command or [])]
+            rc, out = self._run(args, timeout=600)
+        return rc == 0, out.strip()[-1500:]
+
+    def _helper(self, base, image, cmd, timeout=120):
+        """Roda um comando curto (mkdir/rm) dentro de um container, com a pasta-base montada. Assim o painel não precisa de root no servidor."""
+        for img, entry in ((image, True), ("alpine:3", True)):
+            if not img:
+                continue
+            rc, out = self._run(["run", "--rm", "--entrypoint", cmd[0], "--mount", f"type=bind,source={base},target=/b", img, *cmd[1:]], timeout=timeout)
+            if rc == 0:
+                return True, ""
+        return False, out.strip()[-400:]
+
+    def ensure_dirs(self, base, rels, image=None):
+        return self._helper(base, image, ["mkdir", "-p", *[f"/b/{r}" for r in rels]])
+
+    def remove_dirs(self, base, rel, image=None):
+        if not re.match(r"^terabits/[a-z0-9-]+$", rel):
+            return False, "caminho recusado"
+        return self._helper(base, image, ["rm", "-rf", f"/b/{rel}"])
+
+    def exec(self, name, args, timeout=600, input_=None):
+        rc, out = self._run(["exec", *(["-i"] if input_ is not None else []), name, *args], timeout=timeout, input_=input_)
+        return rc == 0, out
+
+    def terminal_command(self, name):
+        """Comando (argv, env) que abre um shell interativo dentro do container; roda sob um pty do painel."""
+        script = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
+        return ["docker", "exec", "-it", "-e", "TERM=xterm-256color", name, "sh", "-c", script], self._env()
+
+    def stop(self, name):
+        self._run(["rm", "-f", name], timeout=60)
+
+    def status(self, name):
+        rc, out = self._run(["inspect", "-f", "{{.State.Status}}", name], timeout=15)
+        return out.strip() if rc == 0 else "absent"
+
+    def logs(self, name, tail=200):
+        rc, out = self._run(["logs", "--tail", str(tail), "--timestamps", name], timeout=30)
+        return out if rc == 0 else f"(sem logs: {out.strip()})"
+
+    def published_ports(self):
+        """Portas publicadas por containers: [{name, ip, host_port, container_port}] (docker ps)."""
+        rc, out = self._run(["ps", "--format", "{{.Names}}\t{{.Ports}}"], timeout=30)
+        res = []
+        if rc != 0:
+            return res
+        for line in out.splitlines():
+            name, _, ports = line.partition("\t")
+            for m in re.finditer(r"(?:(?P<ip>[0-9.]+|\[[0-9a-f:]+\]|::):)?(?P<hp>\d+)->(?P<cp>\d+)/tcp", ports):
+                res.append({"name": name, "ip": (m.group("ip") or "0.0.0.0").strip("[]"), "host_port": int(m.group("hp")), "container_port": int(m.group("cp"))})
+        return res
+
+    def list_containers(self):
+        """Todos os containers da máquina (inclusive parados): [{name,id,image,state,status,ports,labels,created}]."""
+        rc, out = self._run(["ps", "-a", "--no-trunc", "--format", "{{json .}}"], timeout=30)
+        res = []
+        if rc != 0:
+            return res
+        for line in out.splitlines():
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            res.append({"name": d.get("Names", "").split(",")[0], "id": d.get("ID", "")[:12], "image": d.get("Image", ""), "state": d.get("State", ""),
+                        "status": d.get("Status", ""), "ports": d.get("Ports", ""), "created": d.get("CreatedAt", ""),
+                        "labels": dict(kv.split("=", 1) for kv in d.get("Labels", "").split(",") if "=" in kv)})
+        return res
+
+    def container_action(self, name, action):
+        verbs = {"start": ["start", name], "stop": ["stop", "-t", "20", name], "restart": ["restart", name], "pause": ["pause", name], "unpause": ["unpause", name], "remove": ["rm", "-f", name]}
+        rc, out = self._run(verbs[action], timeout=90)
+        return rc == 0, out.strip()[-400:]
+
+    def container_update(self, name, memory=None, cpus=None, restart=None):
+        args = ["update"]
+        if memory:
+            args += ["--memory", memory, "--memory-swap", memory]
+        if cpus:
+            args += ["--cpus", str(cpus)]
+        if restart:
+            args += ["--restart", restart]
+        rc, out = self._run([*args, name], timeout=30)
+        return rc == 0, out.strip()[-400:]
+
+    def container_limits(self, name):
+        rc, out = self._run(["inspect", "-f", "{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.RestartPolicy.Name}}", name], timeout=15)
+        if rc != 0:
+            return {"memory_mb": 0, "cpus": 0, "restart": ""}
+        m, c, r = (out.strip().split("|") + ["", "", ""])[:3]
+        return {"memory_mb": round(int(m or 0) / 1048576), "cpus": round(int(c or 0) / 1e9, 2), "restart": r}
+
+    def stats(self):
+        rc, out = self._run(["stats", "--no-stream", "--format", "{{json .}}"], timeout=30)
+        res = {}
+        if rc != 0:
+            return res
+        for line in out.splitlines():
+            try:
+                d = json.loads(line)
+                cpu = float(d["CPUPerc"].strip("%") or 0)
+                mem = d["MemUsage"].split("/")[0].strip()
+                res[d["Name"]] = (cpu, _to_mb(mem))
+            except Exception:  # noqa: BLE001
+                continue
+        return res
+
+
+def _to_mb(s: str) -> float:
+    s = s.strip()
+    for unit, f in (("GiB", 1024), ("MiB", 1), ("KiB", 1 / 1024), ("B", 1 / 1048576)):
+        if s.endswith(unit):
+            try:
+                return round(float(s[: -len(unit)]) * f, 1)
+            except ValueError:
+                return 0.0
+    return 0.0

@@ -1,0 +1,35 @@
+---
+# Portas liberadas ao mundo em todos os servidores
+common_public_ports: ["80", "443"]
+common_packages: [curl, ca-certificates, ufw, fail2ban, unattended-upgrades, jq, chrony, gnupg]
+# SSH
+ssh_max_auth_tries: 3
+ssh_client_alive_interval: 300
+ssh_allow_users: []              # vazio = qualquer usuário com chave; se preencher, inclua o usuário do Ansible
+# Fail2ban
+fail2ban_bantime: 3600
+fail2ban_maxretry: 5
+# Endurecimento do sistema
+common_sysctl_hardening: true
+common_auditd: true
+# Atualizações automáticas de segurança (reinício só se você permitir)
+common_unattended_reboot: false
+common_unattended_reboot_time: "03:30"
+# Parâmetros de kernel (não mexe em ip_forward: o Docker precisa dele)
+common_sysctl:
+  net.ipv4.tcp_syncookies: 1
+  net.ipv4.conf.all.rp_filter: 2
+  net.ipv4.conf.default.rp_filter: 2
+  net.ipv4.conf.all.accept_redirects: 0
+  net.ipv4.conf.all.send_redirects: 0
+  net.ipv4.icmp_echo_ignore_broadcasts: 1
+  kernel.kptr_restrict: 2
+  kernel.dmesg_restrict: 1
+  fs.protected_hardlinks: 1
+  fs.protected_symlinks: 1
+# Hospedagem (nuvem gratuita ou de baixo custo)
+cloud_provider: generic          # generic | oracle | aws — oracle também libera as portas no iptables da imagem Ubuntu da OCI
+# Swap: 0 = automático (cria 2 GB só se a máquina tem menos de 2 GB de RAM e nenhum swap); -1 = nunca; >0 = tamanho em MB
+common_swap_mb: 0
+common_swap_file: /swapfile
+common_swappiness: 10

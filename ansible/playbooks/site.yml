@@ -1,0 +1,102 @@
+---
+# Configura todos os servidores da plataforma (Ubuntu/Debian).
+#   ansible-playbook playbooks/site.yml --ask-vault-pass
+#   ansible-playbook playbooks/site.yml --check --diff     # simula sem alterar
+#   ansible-playbook playbooks/site.yml --tags panel,caddy
+# Segredos: playbooks/group_vars/all/vault.yml (ansible-vault). Mais fácil: tela "Ansible" do OpsHub, que monta tudo isto.
+- name: Validar as variáveis antes de tocar em qualquer servidor
+  hosts: all
+  gather_facts: false
+  become: false
+  tags: [always]
+  tasks:
+    - name: admin_cidr definido e não aberto ao mundo
+      ansible.builtin.assert:
+        that:
+          - admin_cidr | length > 0
+          - (admin_cidr != '0.0.0.0/0' and admin_cidr != '::/0') or (allow_open_ssh | bool)
+        fail_msg: "Defina admin_cidr (seu IP/32 ou a VPN). SSH aberto ao mundo só com allow_open_ssh=true (laboratório)."
+        quiet: true
+      run_once: true
+      delegate_to: localhost
+    - name: Pelo menos um servidor de controle
+      ansible.builtin.assert:
+        that: groups['control'] | default([]) | length == 1
+        fail_msg: "O inventário precisa de exatamente 1 servidor no grupo [control]."
+        quiet: true
+      run_once: true
+      delegate_to: localhost
+
+- name: Base comum, segurança e Docker (todos os servidores)
+  hosts: all:!k3s_server:!k3s_agents
+  become: true
+  pre_tasks:
+    - name: Este playbook suporta apenas Debian/Ubuntu
+      ansible.builtin.assert:
+        that: ansible_facts['os_family'] == 'Debian'
+        fail_msg: "Sistema {{ ansible_facts['distribution'] }} não suportado; use Ubuntu Server 24.04 ou mais novo."
+  roles:
+    - { role: common, tags: [common] }
+    - { role: docker, tags: [docker] }
+
+- name: Servidor de controle (OpsHub, HTTPS, monitoramento e backup)
+  hosts: control
+  become: true
+  roles:
+    - { role: panel, tags: [panel] }
+    - { role: caddy, tags: [caddy], when: caddy_enabled | bool }
+    - { role: monitoring, tags: [monitoring], when: monitoring_enabled | default(true) | bool }
+    - { role: backup, tags: [backup], when: backup_enabled | bool }
+    - { role: registry, tags: [registry], when: registry_enabled | default(false) | bool }
+
+- name: Servidores de aplicação (workers), um de cada vez
+  hosts: workers
+  become: true
+  serial: "{{ workers_serial | default(1) }}"
+  max_fail_percentage: "{{ workers_max_fail_percentage | default(0) }}"
+  vars:
+    panel_public_key: "{{ hostvars[groups['control'][0]].panel_key.public_key | default('') }}"
+  roles:
+    - { role: worker, tags: [worker] }
+
+- name: Cluster Kubernetes (k3s) — só se k3s_enabled
+  hosts: k3s_server:k3s_agents
+  become: true
+  tags: [k3s]
+  pre_tasks:
+    - name: Base, segurança e Docker também nos nós do cluster
+      ansible.builtin.include_role:
+        name: "{{ item }}"
+      loop: [common, docker]
+      when: k3s_enabled | bool
+  roles:
+    - { role: k3s, when: k3s_enabled | bool }
+
+- name: Registrar os workers no painel (Servidores)
+  hosts: control
+  become: false
+  tags: [register]
+  tasks:
+    - name: Entrar no painel (senha do admin)
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/login"
+        method: POST
+        body_format: json
+        body: { username: "{{ panel_admin_user | default('admin') }}", password: "{{ panel_admin_password }}" }
+      register: tb_login
+      no_log: true
+      when: panel_api_token | default('') | length == 0
+    - name: Cadastrar cada worker
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/servers"
+        method: POST
+        headers: { Authorization: "Bearer {{ panel_api_token if (panel_api_token | default('') | length > 0) else tb_login.json.token }}" }
+        body_format: json
+        body:
+          name: "{{ item }}"
+          host: "{{ hostvars[item].ansible_host }}"
+          ssh_user: "{{ deploy_user | default('deploy') }}"
+          ssh_port: 22
+        status_code: [200, 400, 409]   # 409 = já cadastrado
+      loop: "{{ groups['workers'] | default([]) }}"
+      no_log: true

@@ -1,0 +1,90 @@
+---
+# Atualiza SÓ o OpsHub (painel) com backup antes e volta sozinho para a versão anterior se algo falhar.
+#   ansible-playbook playbooks/update.yml -e panel_repo_version=v1.4.0
+#   ansible-playbook playbooks/update.yml -e panel_repo_version=<commit> --check
+- name: Atualizar o OpsHub com reversão automática
+  hosts: control
+  become: true
+  serial: 1
+  vars_files:
+    - ../roles/panel/defaults/main.yml
+  tasks:
+    - name: Versão atual (commit)
+      ansible.builtin.command: git -C {{ panel_dir }} rev-parse HEAD
+      register: before
+      changed_when: false
+
+    - name: Atualizar
+      block:
+        - name: Backup do banco do painel antes de atualizar
+          ansible.builtin.shell: |
+            set -e
+            mkdir -p {{ panel_data_dir }}/pre-update
+            python3 - <<'PY'
+            import sqlite3, time
+            src = sqlite3.connect("{{ panel_data_dir }}/data/panel.db")
+            dst = sqlite3.connect("{{ panel_data_dir }}/pre-update/panel-{{ before.stdout[:8] }}.db")
+            src.backup(dst); dst.close(); src.close()
+            PY
+            chown -R {{ panel_user }}:{{ panel_user }} {{ panel_data_dir }}/pre-update
+            chmod 600 {{ panel_data_dir }}/pre-update/*.db
+          args:
+            executable: /bin/bash
+          changed_when: true
+
+        - name: Baixar a nova versão
+          ansible.builtin.git:
+            repo: "{{ panel_repo_url }}"
+            dest: "{{ panel_dir }}"
+            version: "{{ panel_repo_version }}"
+          register: upd
+
+        - name: Reiniciar o painel
+          ansible.builtin.systemd:
+            name: terabits-panel
+            state: restarted
+            daemon_reload: true
+          when: upd.changed
+
+        - name: O painel respondeu? (saúde)
+          ansible.builtin.uri:
+            url: "http://{{ panel_bind }}:{{ panel_port }}/healthz"
+          register: health
+          retries: 20
+          delay: 3
+          until: health.status == 200
+          changed_when: false
+          when: not ansible_check_mode
+
+        - name: Registrar a versão implantada
+          ansible.builtin.copy:
+            dest: "{{ panel_data_dir }}/deployed-version"
+            content: "{{ upd.after }}\n"
+            mode: "0644"
+          when: upd.changed and not ansible_check_mode
+
+      rescue:
+        - name: FALHOU - voltando para a versão anterior
+          ansible.builtin.git:
+            repo: "{{ panel_repo_url }}"
+            dest: "{{ panel_dir }}"
+            version: "{{ before.stdout }}"
+            force: true
+        - name: Restaurar o banco do backup feito antes
+          ansible.builtin.copy:
+            src: "{{ panel_data_dir }}/pre-update/panel-{{ before.stdout[:8] }}.db"
+            dest: "{{ panel_data_dir }}/data/panel.db"
+            remote_src: true
+            owner: "{{ panel_user }}"
+            group: "{{ panel_user }}"
+            mode: "0600"
+          when: restore_db | default(false) | bool
+        - name: Reiniciar na versão anterior
+          ansible.builtin.systemd:
+            name: terabits-panel
+            state: restarted
+        - name: Informar a reversão
+          ansible.builtin.fail:
+            msg: >-
+              A atualização para {{ panel_repo_version }} falhou e o painel voltou para {{ before.stdout[:8] }}.
+              Veja o erro acima. O banco só é restaurado com -e restore_db=true.

@@ -1,0 +1,144 @@
+"""python -m panel            -> sobe o painel
+   python -m panel demo       -> modo demonstração (Docker simulado, dados de exemplo)
+   python -m panel check      -> confere Docker, git e portas
+   python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
+   python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
+   python -m panel doctor                   -> confere se git, docker, ansible etc. estão instalados e diz como corrigir
+   python -m panel email-otp off            -> desliga o código por e-mail no login (SMTP fora do ar e ninguém consegue entrar)
+   python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
+   python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)"""
+import gzip
+import os
+import shutil
+import signal
+import sqlite3
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import __version__
+from .api import serve, serve_metrics
+from .config import Config
+from .service import Panel
+
+
+def main():
+    cfg = Config()
+    if len(sys.argv) > 1 and sys.argv[1] == "demo":
+        from .demo import main as demo
+        return demo()
+    if len(sys.argv) > 1 and sys.argv[1] == "check":
+        p = Panel(cfg)
+        ok, ver = p.engine.available()
+        print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL'} · git: {'ok' if shutil.which('git') else 'AUSENTE'}")
+        return 0 if ok and shutil.which("git") else 1
+    if len(sys.argv) > 1 and sys.argv[1] == "master-key":
+        from .vault import Vault
+        if "--new" in sys.argv:
+            print(Vault.generate_key())
+            return 0
+        v, src = Vault.load(cfg.data_dir, create=False)
+        if v is None:
+            print("ainda não existe chave mestra (ela é criada na primeira execução do painel)")
+            return 1
+        import base64
+        print(base64.urlsafe_b64encode(v.key).decode().rstrip("="))
+        print(f"(origem: {src}) Guarde esta chave fora desta máquina: sem ela, os backups do painel não podem ser lidos.", file=sys.stderr)
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        r = Panel(cfg).doctor()
+        for i in r["items"]:
+            print(f"[{'ok' if i['ok'] else ('FALTA' if i['required'] else 'opcional')}] {i['name']}" + (f" — {i['detail']}" if i["detail"] else "") + (f"\n        corrigir: {i['fix']}" if i["fix"] else ""))
+        print("\nPronto para uso." if r["ok"] else f"\nFaltam {r['required_missing']} item(ns) obrigatório(s).")
+        return 0 if r["ok"] else 1
+    if len(sys.argv) > 2 and sys.argv[1] == "email-otp":
+        if sys.argv[2] != "off":
+            print("uso: python -m panel email-otp off")
+            return 1
+        Panel(cfg).db.set_setting("email_otp_mode", "off")
+        print("Código por e-mail desligado. Reative em Acesso e login quando o SMTP estiver funcionando.")
+        return 0
+    if len(sys.argv) > 2 and sys.argv[1] == "reset-password":
+        p = Panel(cfg)
+        try:
+            pw = p.reset_password_local(sys.argv[2])
+        except p.Error as e:
+            print(f"erro: {e}")
+            return 1
+        print(f"Senha provisória de {sys.argv[2]}: {pw}\n(sessões encerradas; troque a senha depois de entrar. Se o login estiver bloqueado por captcha de um provedor fora do ar: PANEL_CAPTCHA=off)")
+        return 0
+    if len(sys.argv) > 2 and sys.argv[1] == "restore-panel":
+        src, dst = Path(sys.argv[2]), cfg.db_path
+        if not src.is_file():
+            print(f"arquivo não encontrado: {src}")
+            return 1
+        tmp = dst.with_suffix(".restore")
+        with gzip.open(src, "rb") as f, open(tmp, "wb") as g:
+            shutil.copyfileobj(f, g)
+        chk = sqlite3.connect(str(tmp))
+        res = chk.execute("PRAGMA integrity_check").fetchone()[0]
+        chk.close()
+        if res != "ok":
+            tmp.unlink(missing_ok=True)
+            print(f"o backup está corrompido: {res}")
+            return 1
+        if dst.exists():
+            bak = dst.with_name(f"panel.db.antes-da-restauracao-{int(time.time())}")
+            shutil.copy2(dst, bak)
+            print(f"banco atual guardado em {bak}")
+        for ext in ("-wal", "-shm"):
+            Path(str(dst) + ext).unlink(missing_ok=True)
+        os.replace(tmp, dst)
+        os.chmod(dst, 0o600)
+        print(f"restaurado em {dst}. Garanta que a chave mestra seja a mesma de quando o backup foi feito (data/master.key ou PANEL_MASTER_KEY).")
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "metrics-token":
+        p = Panel(cfg)
+        tok = p.metrics_token()
+        if len(sys.argv) > 2:
+            fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+            with os.fdopen(fd, "w") as f:
+                f.write(tok)
+            os.chmod(sys.argv[2], 0o644)   # o Prometheus roda em container com outro usuário e precisa ler; o token só vale para /metrics
+            print(f"token gravado em {sys.argv[2]}")
+        else:
+            print(tok)
+        return 0
+    p = Panel(cfg)
+    ok, ver = p.engine.available()
+    if ok:
+        p.engine.ensure_network()
+    srv = serve(p)
+    msrv = serve_metrics(p)
+    if msrv:
+        import threading
+        threading.Thread(target=msrv.serve_forever, daemon=True).start()
+        print(f"Métricas (Prometheus) em http://{cfg.metrics_bind}:{cfg.metrics_port}/metrics — somente com o token de métricas")
+    if cfg.background:
+        p.start_background()
+    print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
+    print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
+    print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas os deploys vão falhar)'}")
+    if getattr(p, "generated_admin_password", None):
+        print(f"\nPrimeiro acesso → usuário: {cfg.admin_user}   senha: {p.generated_admin_password}\n(troque a senha depois do login; ela não será mostrada de novo)")
+    def stop(*_):
+        print("\nencerrando...")
+        p.stop_flag.set()
+        p.terminal_shutdown()
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+    signal.signal(signal.SIGTERM, stop)
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        stop()
+    p.wait_idle(20)   # deixa pipelines em andamento terminarem (até 20 s) antes de fechar
+    try:
+        p.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.Error:
+        pass
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

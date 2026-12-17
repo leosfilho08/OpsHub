@@ -1,0 +1,9 @@
+# Revisão interna de segurança do painel (bandit). Só o que foi LIDO e aceito de propósito fica de fora; o resto falha o CI.
+# Motivos (detalhes no manual, cap. 26):
+#  B608  SQL montado por texto: só nomes de coluna/tabela vindos de listas fixas, validados por db.ident(); valores sempre por "?".
+#  B104  "0.0.0.0": aparece em listas de bloqueio/comparação e em containers de apps (nunca no bind do painel, que é 127.0.0.1 por padrão).
+#  B108  /tmp: caminhos de bloqueio (lista de pastas proibidas) ou diretórios criados com mkdtemp/mkstemp (permissão 0700/0600).
+#  B310  urlopen: URLs de provedores (GitHub/GitLab/OSV/webhooks) validadas como https:// pelo chamador; nunca file:// ou esquema vindo do usuário.
+#  B314  XML: respostas do S3/AWS do próprio ambiente do operador (ou do simulador local), tamanho limitado; não é entrada de visitantes.
+skips: [B608, B104, B108, B310, B314]
+exclude_dirs: [tests]

@@ -1,0 +1,35 @@
+---
+# Imagens Ubuntu da Oracle Cloud (OCI) trazem regras de iptables que recusam tudo, menos o SSH.
+# Aqui as mesmas portas do ufw são liberadas também no iptables. A Security List/NSG da VCN
+# (fora do servidor, no console da OCI ou no OpenTofu) continua precisando liberar as portas.
+- name: Ferramentas para guardar as regras do iptables
+  ansible.builtin.apt:
+    name: [iptables, iptables-persistent]
+    state: present
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+
+- name: Liberar o SSH do administrador no iptables (OCI)
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "22"
+    source: "{{ admin_cidr }}"
+    jump: ACCEPT
+    action: insert
+    rule_num: "1"
+    comment: opshub-ssh
+  when: admin_cidr != '0.0.0.0/0'
+  notify: Salvar regras do iptables
+
+- name: Liberar as portas públicas no iptables (OCI)
+  ansible.builtin.iptables:
+    chain: INPUT
+    protocol: tcp
+    destination_port: "{{ item }}"
+    jump: ACCEPT
+    action: insert
+    rule_num: "1"
+    comment: "opshub-{{ item }}"
+  loop: "{{ common_public_ports }}"
+  notify: Salvar regras do iptables

@@ -1,0 +1,19 @@
+# Equivalente do workflow do GitHub para quem hospeda o código no GitLab.
+stages: [test, quality]
+
+testes:
+  stage: test
+  image: python:3.12
+  before_script: [pip install pytest pytest-xdist]
+  script: [python -m pytest tests/panel -q -n auto -p no:cacheprovider]
+
+qualidade:
+  stage: quality
+  image: python:3.12
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
+    - pip install bandit yamllint ansible-core ansible-lint
+  script:
+    - ./scripts/check-js.sh
+    - bandit -q -r panel -c bandit.yaml -ll
+    - cd ansible && ansible-playbook --syntax-check -i inventory/hosts.example.ini playbooks/site.yml && ansible-lint --offline playbooks/site.yml

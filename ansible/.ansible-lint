@@ -1,0 +1,8 @@
+---
+# admin_cidr e grafana_admin_password são variáveis compartilhadas entre papéis (vêm do inventário/painel/vault)
+skip_list:
+  - var-naming[no-role-prefix]
+  - name[casing]          # nomes das tarefas em português ("daemon.json ...", "sshd ...")
+  - run-once[task]
+  - no-handler            # no update.yml a decisão de reiniciar depende do resultado do git
+  - command-instead-of-module   # git rev-parse: o módulo git não devolve o commit antes de atualizar

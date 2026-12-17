@@ -1,0 +1,100 @@
+---
+- name: Exigir repositório e senha do backup
+  ansible.builtin.assert:
+    that:
+      - backup_repository | length > 0
+      - backup_restic_password | length >= 12
+    fail_msg: "Informe backup_repository e uma senha de repositório (12+ caracteres). Guarde-a fora do servidor: sem ela o backup não abre."
+  no_log: true
+
+- name: Instalar o restic
+  ansible.builtin.apt:
+    name: [restic, sqlite3]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Diretório de configuração do backup
+  ansible.builtin.file:
+    path: /etc/opshub
+    state: directory
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Credenciais do backup (somente root lê)
+  ansible.builtin.template:
+    src: backup.env.j2
+    dest: /etc/opshub/backup.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+
+- name: Script de backup
+  ansible.builtin.template:
+    src: opshub-backup.sh.j2
+    dest: /usr/local/sbin/opshub-backup
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Script de verificação
+  ansible.builtin.template:
+    src: opshub-backup-verify.sh.j2
+    dest: /usr/local/sbin/opshub-backup-verify
+    owner: root
+    group: root
+    mode: "0750"
+
+- name: Units do systemd (backup e verificação)
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - opshub-backup.service
+    - opshub-backup.timer
+    - opshub-backup-verify.service
+    - opshub-backup-verify.timer
+  notify: Recarregar o systemd
+
+- name: Recarregar o systemd agora
+  ansible.builtin.meta: flush_handlers
+
+- name: Repositório restic já existe?
+  ansible.builtin.command: restic snapshots --no-lock --json --last
+  environment:
+    RESTIC_REPOSITORY: "{{ backup_repository }}"
+    RESTIC_PASSWORD: "{{ backup_restic_password }}"
+    AWS_ACCESS_KEY_ID: "{{ backup_s3_access_key }}"
+    AWS_SECRET_ACCESS_KEY: "{{ backup_s3_secret_key }}"
+  register: restic_probe
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Criar o repositório restic
+  ansible.builtin.command: restic init
+  environment:
+    RESTIC_REPOSITORY: "{{ backup_repository }}"
+    RESTIC_PASSWORD: "{{ backup_restic_password }}"
+    AWS_ACCESS_KEY_ID: "{{ backup_s3_access_key }}"
+    AWS_SECRET_ACCESS_KEY: "{{ backup_s3_secret_key }}"
+  changed_when: true
+  when: restic_probe.rc != 0
+  no_log: true
+
+- name: Timer do backup ligado
+  ansible.builtin.systemd:
+    name: opshub-backup.timer
+    enabled: true
+    state: started
+
+- name: Timer da verificação mensal
+  ansible.builtin.systemd:
+    name: opshub-backup-verify.timer
+    enabled: "{{ backup_verify | bool }}"
+    state: "{{ 'started' if backup_verify | bool else 'stopped' }}"

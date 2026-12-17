@@ -1,0 +1,12 @@
+# Alvo de teste do Ansible: um "servidor" em container (SSH em 127.0.0.1:2222).
+services:
+  target:
+    build: .
+    container_name: tb-ansible-target
+    hostname: tb-lab
+    privileged: true          # necessário para systemd e para o UFW enxergar o firewall
+    cgroup: host
+    tmpfs: [/run, /run/lock, /tmp]
+    ports: ["127.0.0.1:2222:22"]
+    volumes:
+      - ../.ssh/id_lab.pub:/home/ubuntu/.ssh/authorized_keys:ro,z

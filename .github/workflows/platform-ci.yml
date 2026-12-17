@@ -1,0 +1,76 @@
+name: Plataforma — CI (painel, IaC, monitoramento)
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["docs/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iac:
+    name: IaC (fmt, validate, scan de segurança)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v1
+      - run: tofu fmt -check -recursive
+        working-directory: infra/tofu
+      - run: tofu init -backend=false -input=false && tofu validate
+        working-directory: infra/tofu
+      - name: Trivy (misconfiguração de IaC)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/tofu
+          severity: CRITICAL,HIGH
+          exit-code: "0"   # informativo: o lab usa 0.0.0.0/0 de propósito; em produção troque para 1
+
+  monitoring:
+    name: Validação do monitoramento
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: GRAFANA_ADMIN_PASSWORD=x docker compose -f monitoring/docker-compose.yml config -q
+      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/terabits-overview.json'))"
+      - name: promtool
+        run: |
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v2.55.1 check rules /m/alerts.yml
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v2.55.1 check config /m/prometheus.yml || true
+
+  shell:
+    name: Shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck infra/scripts/*.sh
+
+  ansible:
+    name: Ansible (sintaxe e lint)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install ansible ansible-lint
+      - run: |
+          cp inventory/hosts.example.ini inventory/hosts.ini
+          ansible-playbook playbooks/site.yml --syntax-check
+          ansible-lint playbooks roles
+        working-directory: ansible
+
+  panel:
+    name: Terabits Panel (testes)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install pytest pyyaml
+      - run: python -m pytest tests/panel -q
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --check panel/static/app.js
