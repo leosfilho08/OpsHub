@@ -1,7 +1,0 @@
----
-# Usuário que o painel usa por SSH (precisa do grupo docker)
-deploy_user: deploy
-# Chave pública do painel (preenchida pelo playbook a partir do servidor de controle)
-panel_public_key: ""
-# Faixa de portas onde as réplicas publicam; liberada apenas para o servidor de controle
-replica_ports: "13100:14999"

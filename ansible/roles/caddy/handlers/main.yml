@@ -1,5 +1,0 @@
----
-- name: Recarregar o Caddy
-  ansible.builtin.service:
-    name: caddy
-    state: reloaded

@@ -1,9 +1,0 @@
----
-# Registry de imagens próprio (Docker Distribution) com senha. Desligado por padrão.
-# Serve de cache de build entre pipelines e de lugar para publicar as imagens das aplicações sem depender do Docker Hub/GHCR.
-registry_enabled: false
-registry_dir: /opt/terabits/registry
-registry_bind: "127.0.0.1"          # 127.0.0.1 = só neste servidor; para outros servidores use o proxy HTTPS ou túnel SSH
-registry_port: 5000
-registry_user: terabits
-registry_image: "registry:2.8.3"

@@ -1,9 +1,0 @@
-# Emulador AWS local gratuito (sem conta e sem token). Mesma porta 4566 do LocalStack.
-# Se preferirem o LocalStack: troque a imagem por localstack/localstack e passe LOCALSTACK_AUTH_TOKEN.
-services:
-  aws-emulator:
-    image: ${EMULATOR_IMAGE:-floci/floci:latest}
-    container_name: terabits-aws-emulator
-    ports:
-      - "127.0.0.1:4566:4566"
-    restart: unless-stopped

@@ -1,9 +1,0 @@
-[Unit]
-Description=OpsHub - verificação do backup (teste de restauração)
-After=network-online.target
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/sbin/opshub-backup-verify
-Nice=10
-IOSchedulingClass=idle
