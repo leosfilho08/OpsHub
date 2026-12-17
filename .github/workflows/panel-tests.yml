@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install pytest pytest-xdist
+      - run: pip install pytest pytest-xdist pyyaml
       - name: pytest (sem a interface)
         run: python -m pytest tests/panel -q -n auto -p no:cacheprovider
 
@@ -59,7 +59,7 @@ jobs:
       - name: Bandit (apenas severidade média ou alta)
         run: bandit -q -r panel -c bandit.yaml -ll
       - name: yamllint
-        run: yamllint ansible
+        run: yamllint -c ansible/.yamllint ansible
       - name: Ansible — sintaxe e lint
         working-directory: ansible
         run: |

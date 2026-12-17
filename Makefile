@@ -24,7 +24,7 @@ help:           ## lista os comandos
 
 setup:          ## cria .venv com pytest (rode uma vez)
 	python3 -m venv .venv
-	.venv/bin/pip install -q pytest pytest-cov awscli
+	.venv/bin/pip install -q pytest pytest-cov pyyaml awscli
 
 doctor:         ## confere se a máquina está pronta
 	bash scripts/doctor.sh

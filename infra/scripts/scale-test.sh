@@ -5,9 +5,8 @@
 # Pré-requisitos: emulador rodando em :4566 (docker compose -f infra/floci/docker-compose.yml up -d),
 # OpenTofu (ou Terraform) e AWS CLI instalados.
 set -euo pipefail
-[ -d "$(dirname "$0")/../../.venv/bin" ] && export PATH="$(cd "$(dirname "$0")/../.." && pwd)/.venv/bin:$PATH"
-
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+if [ -d "$ROOT/.venv/bin" ]; then PATH="$ROOT/.venv/bin:$PATH"; export PATH; fi
 TF_DIR="$ROOT/infra/tofu"
 TOFU="${TOFU:-tofu}"
 ENDPOINT="${EMULATOR_ENDPOINT:-http://localhost:4566}"
@@ -16,7 +15,7 @@ aws_() { aws --endpoint-url "$ENDPOINT" "$@"; }
 
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 ssh-keygen -q -t ed25519 -N '' -f "$TMP/key" >/dev/null
-export TF_VAR_ssh_public_key="$(cat "$TMP/key.pub")"
+TF_VAR_ssh_public_key="$(cat "$TMP/key.pub")"; export TF_VAR_ssh_public_key
 
 PASS=0; FAIL=0
 check() { # descrição esperado obtido
@@ -43,6 +42,7 @@ check "workers em execução" 1 "$(workers)"
 check "alvos no balanceador" 1 "$(targets)"
 check "servidor de controle (painel)" 1 "$(aws_ ec2 describe-instances --filters Name=tag:Role,Values=control Name=instance-state-name,Values=pending,running --query 'length(Reservations[].Instances[])' --output text)"
 check "bucket de backups" "$("$TOFU" -chdir="$TF_DIR" output -raw backup_bucket)" "$(aws_ s3api list-buckets --query "Buckets[?Name=='$("$TOFU" -chdir="$TF_DIR" output -raw backup_bucket)'].Name | [0]" --output text)"
+# shellcheck disable=SC2016  # as crases são literal do JMESPath, não do shell
 check "repositório ECR" "terabits/apps" "$(aws_ ecr describe-repositories --query 'repositories[?repositoryName==`terabits/apps`].repositoryName | [0]' --output text)"
 
 echo "== Passo 2: escala horizontal para 3 workers"
