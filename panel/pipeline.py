@@ -442,6 +442,8 @@ class Run:
             if a["kind"] == "web" and exposed and a["container_port"] not in exposed:
                 log(f"⚠ a porta configurada ({a['container_port']}) não está no EXPOSE do Dockerfile ({', '.join(map(str, sorted(exposed)))}); se o health check falhar, confira a porta")
                 warn = True
+            if a["kind"] == "web" and not exposed:
+                log("ℹ o Dockerfile não tem EXPOSE; se este programa não for um site (terminal ou tarefa), mude o Tipo da aplicação para worker ou cron")
             rc = a["release_command"]
             if rc:
                 try:
