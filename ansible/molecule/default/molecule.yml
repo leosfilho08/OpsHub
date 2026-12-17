@@ -15,9 +15,6 @@ platforms:
     groups: [control, workers]
 provisioner:
   name: ansible
-  config_options:
-    defaults:
-      callbacks_enabled: ""
   env:
     ANSIBLE_ROLES_PATH: "${MOLECULE_PROJECT_DIRECTORY}/roles"
 verifier:
