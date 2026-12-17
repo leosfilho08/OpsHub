@@ -43,6 +43,9 @@ jobs:
 
   qualidade:
     name: Qualidade e segurança do código
+    permissions:
+      contents: read
+      pull-requests: read      # o Gitleaks lista os commits do PR; sem isto a API devolve 403
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
