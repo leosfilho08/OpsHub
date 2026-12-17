@@ -1,6 +1,7 @@
 """Servidor HTTP (JSON + arquivos estáticos). Autenticação por token Bearer (sem cookies, logo sem CSRF)."""
 import gzip
 import hashlib
+import hmac
 import json
 import mimetypes
 import re
@@ -54,7 +55,12 @@ def make_handler(panel: Panel):
 
     # ------------------------------------------------------------------ rotas
     @route("GET", "/api/me", "viewer")
-    def me(ctx): return {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+    def me(ctx):
+        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+        ck = security.cookie_value(ctx.headers.get("Cookie", ""))
+        if ck and not ctx.headers.get("Authorization"):         # sessão do navegador (cookie): devolve o token anti-CSRF depois de recarregar a página
+            out["csrf"] = security.csrf_for(ck)
+        return out
 
     # ------------------------------------------------------------------ login: captcha, Google, recuperação de senha
     @route("GET", "/api/auth/config")
@@ -67,6 +73,23 @@ def make_handler(panel: Panel):
     def login_mfa(ctx):
         tok, u = panel.login_mfa(str(ctx.body.get("ticket", "")), str(ctx.body.get("code", "")), ctx.ip, ctx.headers.get("User-Agent", ""))
         return {"token": tok, "user": u}
+
+    @route("POST", "/api/login/otp")
+    def login_otp(ctx):
+        tok, u = panel.login_otp(str(ctx.body.get("ticket", "")), str(ctx.body.get("code", "")), ctx.ip, ctx.headers.get("User-Agent", ""))
+        return {"token": tok, "user": u}
+
+    @route("POST", "/api/login/otp/resend")
+    def login_otp_resend(ctx): return panel.login_otp_resend(str(ctx.body.get("ticket", "")), ctx.ip)
+
+    @route("GET", "/api/access/invites", "admin")
+    def invites_list(ctx): return panel.invites_list(ctx.user)
+
+    @route("POST", "/api/access/invites", "admin")
+    def invite_add(ctx): return panel.invite_add(ctx.user, ctx.body)
+
+    @route("POST", "/api/access/invites/remove", "admin")
+    def invite_remove(ctx): return panel.invite_remove(ctx.user, ctx.body.get("email", ""))
 
     @route("POST", "/api/auth/google/start")
     def google_start(ctx): return panel.google_start(ctx.ip)
@@ -153,6 +176,27 @@ def make_handler(panel: Panel):
 
     @route("PUT", "/api/security/policy", "admin")
     def policy_put(ctx): return panel.security_policy_set(ctx.user, ctx.body or {})
+
+    @route("GET", "/api/update", "admin")
+    def update_status(ctx): return panel.update_status(ctx.user)
+
+    @route("POST", "/api/update/check", "admin")
+    def update_check(ctx): return panel.update_check(ctx.user)
+
+    @route("POST", "/api/update/apply", "admin")
+    def update_apply(ctx): return panel.update_apply(ctx.user, ctx.body)
+
+    @route("POST", "/api/update/rollback", "admin")
+    def update_rollback(ctx): return panel.update_rollback(ctx.user, ctx.body)
+
+    @route("GET", "/api/doctor", "dev")
+    def doctor(ctx): return panel.doctor()
+
+    @route("GET", "/api/onboarding", "viewer")
+    def onboarding(ctx): return panel.onboarding()
+
+    @route("POST", "/api/onboarding/dismiss", "admin")
+    def onboarding_dismiss(ctx): return panel.onboarding_dismiss(ctx.user)
 
     @route("GET", "/api/readiness", "viewer")
     def readiness(ctx): return panel.readiness()
@@ -280,6 +324,42 @@ def make_handler(panel: Panel):
 
     @route("GET", "/api/apps/{id}/commits", "viewer")
     def commits(ctx, id): return panel.commits(int(id))
+
+    @route("GET", "/api/apps/{id}/webhook", "dev")
+    def app_hook(ctx, id): return panel.webhook_status(int(id))
+
+    @route("POST", "/api/apps/{id}/webhook", "admin")
+    def app_hook_make(ctx, id): return panel.webhook_install(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/webhook/remove", "admin")
+    def app_hook_del(ctx, id): return panel.webhook_remove(ctx.user, int(id))
+
+    @route("GET", "/api/apps/{id}/domain-check", "dev")
+    def app_domain_check(ctx, id): return panel.domain_check(int(id), str(ctx.query.get("domain", "")))
+
+    @route("GET", "/api/apps/{id}/usage", "viewer")
+    def app_usage(ctx, id): return panel.app_usage(int(id), int(ctx.query.get("days", 7) or 7))
+
+    @route("GET", "/api/usage", "viewer")
+    def usage_all(ctx): return panel.usage_overview(int(ctx.query.get("days", 7) or 7))
+
+    @route("GET", "/api/build-cache", "dev")
+    def build_cache(ctx): return panel.build_cache_get()
+
+    @route("POST", "/api/build-cache", "admin")
+    def build_cache_set(ctx): return panel.build_cache_set(ctx.user, ctx.body)
+
+    @route("GET", "/api/security/password-policy", "viewer")
+    def pw_policy(ctx): return panel.pw_policy()
+
+    @route("POST", "/api/security/password-policy", "admin")
+    def pw_policy_set(ctx): return panel.pw_policy_set(ctx.user, ctx.body)
+
+    @route("GET", "/api/apps/{id}/ci", "viewer")
+    def app_ci(ctx, id): return panel.ci_runs(int(id), str(ctx.query.get("sha", "")))
+
+    @route("GET", "/api/apps/{id}/ci/{run}", "viewer")
+    def app_ci_run(ctx, id, run): return panel.ci_run(int(id), run)
 
     @route("GET", "/api/apps/{id}/metrics", "viewer")
     def metrics(ctx, id): return panel.metrics(int(id), float(ctx.query.get("hours", 6)))
@@ -1005,6 +1085,9 @@ def make_handler(panel: Panel):
             for k, v in (getattr(self, "_cache_hdrs", None) or {}).items():
                 self.send_header(k, v)
             self._cache_hdrs = None
+            for ck in (getattr(self, "_set_cookies", None) or []):
+                self.send_header("Set-Cookie", ck)
+            self._set_cookies = []
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("X-Frame-Options", "DENY")
@@ -1025,6 +1108,41 @@ def make_handler(panel: Panel):
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
+
+        def _cookie(self, value, clear=False):
+            """Cookie de sessão do navegador: HttpOnly (JavaScript não lê), SameSite=Strict, Secure quando o acesso é por HTTPS; sem Max-Age (some ao fechar o navegador)."""
+            parts = [f"{security.SESSION_COOKIE}={'' if clear else value}", "Path=/", "HttpOnly", "SameSite=Strict"]
+            if clear:
+                parts.append("Max-Age=0")
+            if self._secure:
+                parts.append("Secure")
+            return "; ".join(parts)
+
+        def _token(self, method):
+            """Token da requisição: cabeçalho Authorization (API/CLI) ou, no navegador, o cookie HttpOnly. Pelo cookie, pedidos que alteram algo exigem o
+            cabeçalho anti-CSRF e origem igual à do painel. Devolve (token, erro | None)."""
+            auth = self.headers.get("Authorization", "")
+            if auth.startswith("Bearer "):
+                return auth[7:], None
+            tok = security.cookie_value(self.headers.get("Cookie", ""))
+            if not tok:
+                return "", None
+            if method not in ("GET", "HEAD", "OPTIONS"):
+                got = self.headers.get("X-TB-CSRF", "")
+                site = self.headers.get("Sec-Fetch-Site", "")
+                origin = self.headers.get("Origin", "")
+                same = (not origin or origin.split("://", 1)[-1].rstrip("/") == self.headers.get("Host", "")) and site in ("", "same-origin", "none")
+                if not got or not hmac.compare_digest(got, security.csrf_for(tok)) or not same:
+                    return "", "pedido bloqueado pela proteção contra CSRF; recarregue a página"
+            return tok, None
+
+        def _session_reply(self, res):
+            """Navegador do painel (cabeçalho X-TB-Client: web): o token vai num cookie HttpOnly e o corpo traz só o token anti-CSRF. API/CLI continuam recebendo o token."""
+            if self.headers.get("X-TB-Client") == "web" and isinstance(res, dict) and res.get("token") and isinstance(res.get("user"), dict):
+                tok = res["token"]
+                self._set_cookies = [self._cookie(tok)]
+                return {"user": res["user"], "csrf": security.csrf_for(tok)}
+            return res
 
         def _handle(self, method):
             t0 = time.time()
@@ -1049,7 +1167,10 @@ def make_handler(panel: Panel):
                 return self._static(path)
             if method == "GET" and path == "/brand/logo":
                 return self._logo()
-            auth_h = self.headers.get("Authorization", "")
+            sess_tok, csrf_err = self._token(method)
+            auth_h = ("Bearer " + sess_tok) if sess_tok else ""
+            if csrf_err and path.startswith("/api/") and not path.startswith(("/api/webhooks/", "/api/login", "/api/auth/")):
+                return self._send(403, {"error": csrf_err})
             if auth_h and path.startswith("/api/") and not path.startswith("/api/webhooks/"):
                 panel.touch()          # alguém está usando o painel: sai do modo econômico
             if path.startswith(("/api/", "/status/")) or path == "/brand/logo":
@@ -1089,9 +1210,12 @@ def make_handler(panel: Panel):
                         return self._send(404, ("<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>", "text/html"))
                 if method == "POST" and path == "/api/login":
                     tok, u = panel.login(str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), self._ip, str(ctx.body.get("code", "")), self.headers.get("User-Agent", ""), ctx.body.get("captcha"))
-                    return self._send(200, {"token": tok, "user": u})
+                    return self._send(200, self._session_reply({"token": tok, "user": u}))
                 if method == "POST" and path == "/api/logout":
-                    panel.logout(self.headers.get("Authorization", "")[7:])
+                    if csrf_err:
+                        return self._send(403, {"error": csrf_err})
+                    panel.logout(sess_tok)
+                    self._set_cookies = [self._cookie("", clear=True)]
                     return self._send(200, {"ok": True})
                 for m, rx, role, fn in routes:
                     mt = rx.match(path)
@@ -1099,7 +1223,7 @@ def make_handler(panel: Panel):
                         continue
                     ctx.user = None
                     if role:
-                        ctx.user = panel.auth(self.headers.get("Authorization", "")[7:])
+                        ctx.user = panel.auth(sess_tok)
                         if not ctx.user:
                             return self._send(401, {"error": "não autenticado"})
                         self._uid = ctx.user["username"]
@@ -1109,7 +1233,7 @@ def make_handler(panel: Panel):
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)
                     if isinstance(res, Redirect):
                         return self._redirect(str(res))
-                    return self._send(200, res)
+                    return self._send(200, self._session_reply(res) if path in SESSION_PATHS else res)
                 return self._send(404, {"error": "rota não encontrada"})
             except PanelError as e:
                 return self._send(e.status, {"error": str(e), **e.extra})
@@ -1190,7 +1314,7 @@ def make_handler(panel: Panel):
                 self.send_header("Content-Security-Policy", panel.csp())
                 self.end_headers()
                 return self.wfile.write(body)
-            etag = '"' + hashlib.sha1(body).hexdigest()[:16] + '"'
+            etag = '"' + hashlib.sha1(body, usedforsecurity=False).hexdigest()[:16] + '"'
             if self.headers.get("If-None-Match") == etag:
                 self.send_response(304)
                 self.send_header("ETag", etag)
@@ -1267,6 +1391,9 @@ def _in(ip, net):
         return ipaddress.ip_address(ip) in net
     except ValueError:
         return False
+
+
+SESSION_PATHS = {"/api/login/mfa", "/api/login/otp", "/api/auth/google/finish"}
 
 
 def serve(panel: Panel, bind=None, port=None):

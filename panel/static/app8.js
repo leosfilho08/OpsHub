@@ -273,4 +273,252 @@ EXTRA.views.ansible = async (parts) => {
   const body = await ({ resumo: () => tabResumo(), config: () => tabConfig(cfg), servidores: () => tabServidores(cfg), segredos: () => tabSegredos(cfg), executar: () => tabExecutar(cfg), versoes: () => tabVersoes(cfg) }[want])();
   return { node: h('div', {}, head('Ansible', 'Configure servidores, segurança, Docker, backup e HTTPS por formulários — sem editar arquivos'), tabsBar(cfg), body.node), poll: body.poll, every: body.every };
 };
+// ------------------------------------------------------------------ Diagnóstico do ambiente e primeiros passos
+EXTRA.views.doctor = async () => {
+  const r = await api('GET', '/api/doctor');
+  const groups = [...new Set(r.items.map(i => i.group))];
+  const row = (i) => h('div', { class: 'check' }, badge(i.ok ? 'success' : (i.required ? 'failed' : 'skipped'), i.ok ? 'ok' : (i.required ? 'falta' : 'opcional')),
+    h('div', { style: 'flex:1;min-width:0' }, h('b', {}, i.name), i.detail && h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, i.detail),
+      i.fix && h('div', { class: 'row', style: 'gap:6px;margin-top:4px;flex-wrap:nowrap' }, h('code', { style: 'overflow-wrap:anywhere;font-size:12px' }, i.fix), /^sudo |^curl /.test(i.fix) && h('button', { class: 'btn sm', onclick: () => copy(i.fix) }, 'Copiar'))));
+  return { node: h('div', {}, head('Diagnóstico do ambiente', 'O que o painel precisa para funcionar de verdade'),
+    h('div', { class: 'card', style: 'margin-bottom:14px' }, r.ok ? [badge('success', 'pronto'), ' Tudo que é obrigatório está funcionando.'] : [badge('failed', r.required_missing + ' falta(m)'), ' Resolva os itens obrigatórios abaixo antes de publicar aplicações.'],
+      r.optional_missing > 0 && h('span', { class: 'muted' }, ` ${r.optional_missing} ferramenta(s) opcional(is) ausente(s): só são necessárias para o recurso correspondente.`),
+      h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'No servidor também dá para rodar: ', h('code', {}, 'python -m panel doctor'))),
+    h('div', { class: 'grid g2' }, groups.map(g => h('div', { class: 'card' }, h('h2', {}, g), r.items.filter(i => i.group === g).map(row)))),
+    can('admin') && await EXTRA.updateCard()) };
+};
+
+// ------------------------------------------------------------------ Atualização do painel (admin): verificar, atualizar com backup, voltar
+EXTRA.updateCard = async () => {
+  const box = h('div', { class: 'card', style: 'margin-top:14px' });
+  const paint = async () => {
+    let u; try { u = await api('GET', '/api/update'); } catch (e) { return fill(box, h('h2', {}, 'Atualização do painel'), h('p', { class: 'muted' }, e.message)); }
+    if (!u.supported) return fill(box, h('h2', {}, 'Atualização do painel'), h('p', { class: 'muted', style: 'margin:0' }, u.reason || 'Atualização pela interface indisponível nesta instalação.'));
+    const confirmDo = (title, text, path, okLabel) => {
+      const pw = h('input', { type: 'password', autocomplete: 'current-password' }), code = h('input', { inputmode: 'numeric', placeholder: 'código de 2 etapas (se ativo)', maxlength: 16 });
+      modal(title, h('div', {}, h('p', { class: 'hint' }, text), field('Sua senha', pw), field('Código de 2 etapas', code)), async () => {
+        const r = await act(() => api('POST', path, { password: pw.value, code: code.value }), null); if (!r) return false;
+        toast(r.message || 'Pronto');
+        if (r.restarting) { fill(box, h('h2', {}, 'Reiniciando…'), h('p', { class: 'muted' }, 'O painel volta em alguns segundos; esta página recarrega sozinha.')); const t = setInterval(async () => { try { const x = await fetch('/healthz'); if (x.ok) { clearInterval(t); location.reload(); } } catch { /* ainda reiniciando */ } }, 2500); }
+        else paint();
+      }, okLabel);
+    };
+    fill(box, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Atualização do painel'), h('span', { class: 'right' }, btn('Verificar agora', async () => { const r = await act(() => api('POST', '/api/update/check'), null); if (r) { toast(r.behind ? `${r.behind} atualização(ões) disponível(is)` : 'Você está na versão mais recente'); paint(); } }, 'sm'))),
+      h('p', { class: 'hint', style: 'margin:6px 0' }, 'Versão ', h('code', {}, (u.sha || '').slice(0, 7)), ` · branch ${u.branch || '—'} · ${u.subject || ''}`),
+      u.dirty && h('p', { class: 'hint' }, badge('failed', 'alterações locais'), ' Há arquivos modificados à mão; guarde-os (git stash) antes de atualizar.'),
+      u.behind > 0 && h('div', {}, badge('running', `${u.behind} nova(s)`), u.changes && u.changes.length ? h('div', { style: 'margin:6px 0' }, u.changes.map(c => h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, '• ' + c))) : null,
+        btn('Atualizar o painel', () => confirmDo('Atualizar o painel', 'O painel copia o banco (backup), avança o código sem apagar nada e reinicia. Se o código novo não passar na verificação, a versão atual é mantida.', '/api/update/apply', 'Atualizar'), 'pri')),
+      u.behind === 0 && u.checked_at > 0 && h('p', { class: 'hint' }, `Na versão mais recente (verificado ${when(u.checked_at)}).`),
+      /^[0-9a-f]{40}$/.test(u.previous || '') && h('div', { style: 'margin-top:10px' }, h('span', { class: 'hint' }, `Versão anterior guardada: ${u.previous.slice(0, 7)} `),
+        btn('Voltar à versão anterior', () => confirmDo('Voltar à versão anterior', 'O código volta ao estado de antes da última atualização e o painel reinicia. O banco não é revertido; se precisar, restaure o backup do painel.', '/api/update/rollback', 'Voltar'), 'sm dan')),
+      u.running > 0 && h('p', { class: 'hint' }, `${u.running} pipeline(s) rodando: a atualização só é permitida quando terminarem.`));
+  };
+  await paint(); return box;
+};
+
+// ------------------------------------------------------------------ Webhook guiado (push-to-deploy) e assistente de domínio/HTTPS
+EXTRA.hookCard = (a) => {
+  const box = h('div', { class: 'card', style: 'margin-bottom:14px' });
+  const paint = async () => {
+    let w; try { w = await api('GET', `/api/apps/${a.id}/webhook`); } catch { return fill(box); }
+    const run = async (path, ok) => { const r = await act(() => api('POST', `/api/apps/${a.id}/webhook${path}`), null); if (r) { toast(r.message || ok); paint(); } };
+    fill(box, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Deploy imediato a cada commit (webhook)'),
+        h('span', { class: 'right' }, w.registered === true ? badge('success', 'ativo') : w.registered === false ? badge('queued', 'não cadastrado') : badge('skipped', 'não verificado'))),
+      h('p', { class: 'hint', style: 'margin:6px 0' }, w.available && !w.local ? 'O painel cria o webhook no repositório sozinho (precisa de um token com permissão de administrar webhooks). Sem ele, o painel consulta o repositório a cada minuto.' : w.reason),
+      can('admin') && w.available && !w.local && h('div', { class: 'row' },
+        w.registered !== true && btn('Criar webhook no ' + (w.provider === 'gitlab' ? 'GitLab' : 'GitHub'), () => run('', 'Webhook criado'), 'pri'),
+        w.registered === true && btn('Remover webhook', () => run('/remove', 'Webhook removido'), 'sm'),
+        btn('Reverificar', paint, 'sm')));
+  };
+  paint(); return box;
+};
+
+EXTRA.domainCard = (a, domainInput) => {
+  const box = h('div', { class: 'card', style: 'margin-bottom:14px' });
+  const out = h('div', { style: 'margin-top:8px' });
+  const dom = h('input', { value: a.domain || '', placeholder: 'app.suaempresa.com.br', disabled: !can('dev') });
+  const verify = async () => {
+    fill(out, h('p', { class: 'muted' }, 'Verificando DNS, portas e certificado…'));
+    try {
+      const r = await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(dom.value.trim()));
+      fill(out, h('div', { style: 'margin-bottom:6px' }, r.ok ? [badge('success', 'tudo certo'), ` https://${r.domain} está pronto.`] : [badge('queued', 'falta algo'), ' Siga as dicas abaixo e verifique de novo.']),
+        r.steps.map(s => h('div', { class: 'check' }, badge(s.ok === true ? 'success' : s.ok === false ? 'failed' : 'skipped', s.ok === true ? 'ok' : s.ok === false ? 'falta' : '—'),
+          h('div', { style: 'flex:1;min-width:0' }, h('b', {}, s.title), h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, s.detail), s.fix && h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, '→ ' + s.fix)))),
+        can('dev') && !r.saved && h('div', { style: 'margin-top:8px' }, btn('Usar este domínio na aplicação', async () => { if (await act(() => api('PATCH', '/api/apps/' + a.id, { domain: r.domain }), 'Domínio salvo')) { if (domainInput) domainInput.value = r.domain; go('#/apps/' + a.id + '/config'); } }, 'sm')));
+    } catch (e) { fill(out, h('p', { class: 'muted' }, e.message)); }
+  };
+  fill(box, h('h2', {}, 'Domínio e HTTPS'), h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Confere, passo a passo, se o domínio já aponta para este servidor, se as portas 80/443 estão abertas e se o certificado (Let’s Encrypt, pelo Caddy) está válido.'),
+    h('div', { class: 'row' }, dom, btn('Verificar', verify, 'pri')), out);
+  return box;
+};
+
+// ------------------------------------------------------------------ Consumo × limites (por aplicação) e cache de build
+EXTRA.usageCard = (a) => {
+  const box = h('div', { class: 'card', style: 'margin-bottom:14px' });
+  const days = h('select', { style: 'width:auto', onchange: () => load() }, [1, 7, 30].map(d => h('option', { value: d, selected: d === 7 }, d === 1 ? 'último dia' : `últimos ${d} dias`)));
+  const bar = (v, max, warn) => h('div', { style: 'height:8px;border-radius:4px;background:var(--neutral-bg);overflow:hidden;margin:4px 0' }, h('div', { style: `height:100%;width:${Math.min(100, max ? Math.round(100 * v / max) : 0)}%;background:${warn ? 'var(--bad, #d93025)' : 'var(--acc-c)'}` }));
+  const load = async () => {
+    let u; try { u = await api('GET', `/api/apps/${a.id}/usage?days=${days.value}`); } catch { return; }
+    const rep = u.limits.replicas, lm = u.limits.memory_mb, lc = parseFloat(u.limits.cpus);
+    fill(box, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Consumo e limites'), h('span', { class: 'right' }, days)),
+      u.has_data && h('div', { class: 'grid g2', style: 'margin-top:8px' },
+        h('div', {}, h('b', {}, 'Memória'), h('div', { class: 'hint' }, `média ${u.memory.avg_mb} MB · pico ${u.memory.peak_mb ?? '—'} MB (soma de ${rep} réplica${rep > 1 ? 's' : ''}) · limite ${u.limits.memory} por container`),
+          lm && bar(u.memory.peak_mb || 0, lm * rep, (u.memory.peak_mb || 0) >= 0.9 * lm * rep)),
+        h('div', {}, h('b', {}, 'CPU'), h('div', { class: 'hint' }, `média ${u.cpu.avg_pct}% · pico ${u.cpu.peak_pct ?? '—'}% de um núcleo · limite ${u.limits.cpus} núcleo(s) por container`),
+          lc && bar(u.cpu.avg_pct || 0, lc * 100 * rep, (u.cpu.avg_pct || 0) >= 0.8 * lc * 100 * rep))),
+      h('div', { style: 'margin-top:8px' }, u.tips.map(t => h('div', { class: 'check' }, badge(t.level === 'warn' ? 'failed' : t.level === 'ok' ? 'success' : 'skipped', t.level === 'warn' ? 'atenção' : t.level === 'ok' ? 'ok' : 'dica'), h('div', { style: 'flex:1' }, t.text)))),
+      u.cost && h('p', { class: 'hint', style: 'margin:8px 0 0' }, `Custo estimado no período (preços do cliente): CPU ${u.cost.cpu} · memória ${u.cost.memory}`),
+      h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'Os limites mudam na aba Configuração (campos Memória e CPUs) e valem no próximo deploy.'));
+  };
+  load(); return box;
+};
+
+EXTRA.buildCacheCard = async () => {
+  let c; try { c = await api('GET', '/api/build-cache'); } catch { return null; }
+  const ref = h('input', { value: c.ref || '', placeholder: '127.0.0.1:5000/cache', disabled: !can('admin') });
+  return h('div', { class: 'card', style: 'margin-bottom:14px' }, h('h2', {}, 'Cache de build em registry'),
+    h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Reaproveita as camadas do build anterior (npm install, pip install…) guardadas num registry, e builds repetidos ficam bem mais rápidos. Cadastre o registry abaixo (com usuário e senha) e informe aqui o endereço base; deixe vazio para desligar. Para ter um registry próprio, ligue o papel "Registry de imagens" na tela do Ansible.'),
+    h('div', { class: 'row' }, ref, can('admin') && btn('Salvar', async () => { const r = await act(() => api('POST', '/api/build-cache', { ref: ref.value }), 'Salvo'); if (r) ref.value = r.ref; }, 'pri')));
+};
+
+// ------------------------------------------------------------------ Política de senhas (admin)
+EXTRA.pwPolicyCard = async () => {
+  let p; try { p = await api('GET', '/api/security/password-policy'); } catch { return null; }
+  const len = h('input', { type: 'number', min: 8, max: 64, value: p.min_length, style: 'width:90px', disabled: !can('admin') });
+  const sym = h('input', { type: 'checkbox', checked: p.require_symbol, disabled: !can('admin') });
+  const com = h('input', { type: 'checkbox', checked: p.block_common, disabled: !can('admin') });
+  const usr = h('input', { type: 'checkbox', checked: p.block_username, disabled: !can('admin') });
+  const row = (cb, t) => { cb.style.cssText = 'width:auto;flex:none;margin:0'; return h('label', { class: 'row', style: 'gap:8px;margin:6px 0;cursor:pointer;flex-wrap:nowrap;align-items:flex-start' }, cb, h('span', { style: 'flex:1;min-width:0' }, t)); };
+  return h('div', { class: 'card' }, h('h2', {}, 'Política de senhas'),
+    h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Sempre exige maiúscula, minúscula e número. Vale para senhas novas (criação de usuário, troca e recuperação).'),
+    h('div', { class: 'row' }, h('span', {}, 'Tamanho mínimo'), len, h('span', { class: 'hint' }, 'caracteres (8 a 64)')),
+    row(sym, 'Exigir pelo menos um símbolo (! @ # - _)'), row(com, 'Bloquear senhas comuns (123456, senha123…) e com caracteres repetidos demais'), row(usr, 'Não aceitar senha que contenha o nome do usuário'),
+    can('admin') && btn('Salvar política', async () => { const r = await act(() => api('POST', '/api/security/password-policy', { min_length: Number(len.value), require_symbol: sym.checked, block_common: com.checked, block_username: usr.checked }), 'Política salva'); if (r) len.value = r.min_length; }, 'pri'));
+};
+
+// ------------------------------------------------------------------ Lado a lado: CI do repositório × pipeline do OpsHub, ao vivo, para o mesmo commit
+EXTRA.sideBySide = (a, did, sha) => {
+  const box = h('div', { class: 'card', style: 'margin-bottom:14px;display:none' });
+  const PT = { running: 'rodando', queued: 'na fila', success: 'passou', failed: 'falhou', cancelled: 'cancelado', skipped: 'ignorado', pending: 'pendente', warning: 'alerta', waiting: 'aguardando' };
+  const KIND = { running: 'running', queued: 'queued', success: 'success', failed: 'failed', cancelled: 'skipped', skipped: 'skipped', pending: 'queued', warning: 'warning', waiting: 'warning' };
+  const sb = (st) => badge(KIND[st] || 'skipped', PT[st] || st);
+  const secs = (n) => n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s';
+  const line = (st, name, extra, bold) => h('div', { class: 'row', style: 'gap:8px;padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap;align-items:center' },
+    sb(st), h(bold ? 'b' : 'span', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, name), extra && h('span', { class: 'muted', style: 'white-space:nowrap;font-size:12px' }, extra));
+  let timer = null, alive = true;
+  const load = async () => {
+    if (!alive || !document.body.contains(box) && box.dataset.shown) { alive = false; return; }
+    let dep = null, ci = null, jobs = {};
+    try { dep = await api('GET', '/api/deployments/' + did); } catch { /* segue só com o CI */ }
+    try { ci = await api('GET', `/api/apps/${a.id}/ci?sha=${encodeURIComponent((sha || '').slice(0, 40))}`); } catch { /* ignore */ }
+    if (!ci || !dep) return;
+    box.style.display = ''; box.dataset.shown = '1';
+    const hasCi = !!ci.available;
+    const left = h('div', {});
+    if (!hasCi) {
+      fill(left, h('p', { class: 'muted', style: 'margin:0 0 8px' }, ci.reason || 'Sem CI para este repositório.'),
+        h('details', {}, h('summary', { style: 'cursor:pointer' }, 'Como ligar esta aplicação ao GitHub'),
+          h('ol', { class: 'hint', style: 'margin:6px 0 0 16px;padding:0' },
+            h('li', {}, 'Crie um repositório vazio no GitHub e cadastre o token em Integrações.'),
+            h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
+            h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),
+            h('li', {}, h('code', {}, `git push -u origin ${a.branch || 'main'}`)),
+            h('li', {}, 'Em Configuração da aplicação, troque a URL do repositório pela do GitHub. Crie um workflow em .github/workflows para ter CI.'))));
+    } else if (!ci.runs.length) {
+      fill(left, h('p', { class: 'muted', style: 'margin:0' }, `Nenhuma execução de CI para o commit ${(sha || '').slice(0, 7)} em ${ci.repo}. Se o repositório tem workflow, ele deve aparecer em alguns segundos depois do push.`));
+    } else {
+      const runs = ci.runs.slice(0, 3);
+      await Promise.all(runs.map(async r => { try { jobs[r.id] = await api('GET', `/api/apps/${a.id}/ci/${r.id}`); } catch { jobs[r.id] = null; } }));
+      fill(left, runs.map(r => h('div', { style: 'margin-bottom:8px' }, line(r.status, r.name || 'execução', secs(r.duration_s), true),
+        (jobs[r.id] ? jobs[r.id].jobs : []).map(j => h('div', { style: 'margin-left:14px' }, line(j.status, j.name, secs(j.duration_s)))))));
+    }
+    const stages = dep.stages.filter(x => x.name !== 'source');
+    const right = h('div', {}, stages.map(x => line(x.status, x.label, x.started_at ? dur(x.started_at, x.finished_at) : '', x.name === 'ci')));
+    const ciRunning = hasCi && ci.running > 0, depRunning = ['running', 'queued', 'waiting'].includes(dep.status);
+    const gate = h('label', { class: 'row', style: 'gap:8px;cursor:pointer;flex-wrap:nowrap;align-items:flex-start;margin:0' },
+      h('input', { type: 'checkbox', checked: !!a.require_ci, disabled: !can('dev') || !hasCi, style: 'width:auto;flex:none;margin:3px 0 0',
+        onchange: async (e) => { const on = e.target.checked; const r = await act(() => api('PATCH', '/api/apps/' + a.id, { require_ci: on }), on ? 'O deploy vai esperar o CI' : 'O deploy não espera mais o CI'); if (r) a.require_ci = on; else e.target.checked = !on; } }),
+      h('span', { style: 'flex:1;min-width:0' }, h('b', {}, 'Esperar o CI antes de publicar'), h('div', { class: 'hint' }, 'Os dois rodam ao mesmo tempo (testes e build do OpsHub andam enquanto o CI roda). Ligado, a etapa "CI" do OpsHub aguarda o CI deste commit ficar verde antes de trocar a produção; se falhar, a produção não muda.')));
+    fill(box, h('div', { class: 'row', style: 'margin-bottom:8px' }, h('h2', { style: 'margin:0' }, 'Lado a lado: CI × OpsHub'),
+        h('span', { class: 'right muted' }, ciRunning || depRunning ? 'atualizando ao vivo…' : 'concluído')),
+      h('div', { class: 'grid g2' },
+        h('div', {}, h('h4', { style: 'margin:0 0 6px' }, hasCi ? (ci.provider === 'github' ? 'GitHub Actions' : 'GitLab CI') + ' · ' + ci.repo : 'CI do repositório'), left),
+        h('div', {}, h('h4', { style: 'margin:0 0 6px' }, 'Pipeline do OpsHub #' + dep.id), right)),
+      h('div', { style: 'margin-top:10px' }, gate));
+    clearTimeout(timer);
+    if (ciRunning || depRunning) timer = setTimeout(load, 4000);
+  };
+  load();
+  return box;
+};
+
+EXTRA.onboardingCard = async () => {
+  const o = await api('GET', '/api/onboarding');
+  if (o.dismissed || o.complete) return null;
+  const next = o.steps.find(s => !s.done);
+  return h('div', { class: 'card', style: 'margin-bottom:16px;border-color:color-mix(in srgb,var(--acc-c) 40%,var(--line))' },
+    h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Primeiros passos'), h('span', { class: 'right muted' }, `${o.done} de ${o.total}`),
+      can('admin') && h('button', { class: 'btn sm', title: 'Ocultar este guia', onclick: async () => { if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/'); } }, 'Ocultar')),
+    h('div', { style: 'height:6px;border-radius:3px;background:var(--neutral-bg);margin:10px 0 12px;overflow:hidden' }, h('div', { style: `height:100%;width:${Math.round(100 * o.done / o.total)}%;background:var(--grad)` })),
+    h('div', { class: 'grid g2' }, o.steps.map(s => h('div', { class: 'check' }, badge(s.done ? 'success' : 'skipped', s.done ? '✓' : '•'),
+      h('div', { style: 'flex:1;min-width:0' }, h('b', {}, s.done ? s.title : h('a', { href: safeLink(s.link) || '#/' }, s.title)), !s.done && h('div', { class: 'hint' }, s.hint))))),
+    next && h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'Próximo: ', h('a', { href: safeLink(next.link) || '#/' }, next.title)));
+};
+
+// ------------------------------------------------------------------ CI da própria aplicação (GitHub Actions / GitLab CI), somente leitura
+EXTRA.ciCard = (appId, sha) => {
+  const box = h('div', { class: 'card', style: 'margin-bottom:14px;display:none' });
+  const KEY = 'tb_ci_' + appId + (sha ? '_' + sha.slice(0, 7) : '');
+  const getOpen = () => { try { return sessionStorage.getItem(KEY) || ''; } catch { return ''; } };
+  const setOpen = (v) => { try { v ? sessionStorage.setItem(KEY, v) : sessionStorage.removeItem(KEY); } catch { /* ignore */ } };
+  const PT = { running: 'rodando', queued: 'na fila', success: 'passou', failed: 'falhou', cancelled: 'cancelado', skipped: 'ignorado' };
+  const KIND = { running: 'running', queued: 'queued', success: 'success', failed: 'failed', cancelled: 'skipped', skipped: 'skipped' };
+  const sb = (st) => badge(KIND[st] || 'skipped', PT[st] || st);
+  const secs = (n) => n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s';
+  const link = (u, t) => u ? h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, t) : null;
+
+  const jobsView = async (runId, holder) => {
+    try {
+      const d = await api('GET', `/api/apps/${appId}/ci/${runId}`);
+      fill(holder,
+        d.summary && h('div', { class: 'diag-sum', style: 'margin:6px 0' }, d.summary),
+        d.hint && h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Dica: ' + d.hint),
+        d.jobs.map(j => h('details', { class: 'check', open: j.status === 'failed' && !j.allow_failure, style: 'display:block;padding:6px 0' },
+          h('summary', { style: 'cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, sb(j.status), h('b', {}, j.name), j.group && h('span', { class: 'muted' }, j.group), j.allow_failure && h('span', { class: 'chip' }, 'pode falhar'),
+            h('span', { class: 'muted' }, secs(j.duration_s)), link(j.url, 'log no provedor ↗')),
+          j.steps && j.steps.length ? h('div', { style: 'margin:6px 0 2px 14px' }, j.steps.map(x => h('div', { class: 'row', style: 'gap:8px;font-size:13px;' + (x.status === 'failed' ? 'color:var(--red)' : '') }, h('span', { style: 'width:16px' }, x.status === 'success' ? '✓' : x.status === 'failed' ? '✕' : x.status === 'running' ? '…' : '–'), x.name))) : null)),
+        d.log_url && h('div', { style: 'margin-top:6px' }, link(d.log_url, 'Abrir o log do job que falhou ↗')));
+    } catch (e) { fill(holder, h('p', { class: 'muted' }, e.message || 'Não foi possível carregar os jobs.')); }
+  };
+
+  const load = async () => {
+    let r;
+    try { r = await api('GET', `/api/apps/${appId}/ci` + (sha ? '?sha=' + encodeURIComponent(sha.slice(0, 40)) : '')); } catch { return; }
+    if (!r.available) {
+      if (sha || /nem do GitLab/.test(r.reason || '')) return;           // repositório local ou sem CI: não polui a tela
+      box.style.display = ''; return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted', style: 'margin:0' }, r.reason));
+    }
+    if (!r.runs.length) { if (sha) return; box.style.display = ''; return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted', style: 'margin:0' }, `Nenhuma execução recente em ${r.repo} (branch ${r.branch}). Crie um workflow (GitHub Actions) ou um .gitlab-ci.yml para ver aqui.`)); }
+    box.style.display = '';
+    let openId = getOpen() || (sha ? r.runs[0].id : '');
+    const rows = r.runs.slice(0, sha ? 5 : 8).map(x => {
+      const holder = h('div', { style: 'margin:6px 0 4px 6px' });
+      const wrap = h('div', { class: 'check', style: 'display:block;padding:8px 0' });
+      const head = h('div', { class: 'row', style: 'gap:10px;cursor:pointer', tabindex: 0, role: 'button', 'aria-expanded': String(openId === x.id) },
+        sb(x.status), h('b', {}, x.name || 'execução'), h('span', { class: 'mono' }, x.sha), x.event && h('span', { class: 'chip' }, x.event), x.title && h('span', { class: 'muted' }, x.title.slice(0, 50)),
+        h('span', { class: 'right muted' }, [secs(x.duration_s), x.started_at ? ago(x.started_at) : ''].filter(Boolean).join(' · ')));
+      const toggle = () => { if (holder.childNodes.length) { holder.replaceChildren(); setOpen(''); head.setAttribute('aria-expanded', 'false'); } else { setOpen(x.id); head.setAttribute('aria-expanded', 'true'); fill(holder, h('p', { class: 'muted' }, 'Carregando jobs…')); jobsView(x.id, holder); } };
+      head.onclick = toggle; head.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+      if (openId === x.id) { fill(holder, h('p', { class: 'muted' }, 'Carregando jobs…')); jobsView(x.id, holder); }
+      wrap.append(head, holder); return wrap;
+    });
+    fill(box, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, sha ? 'CI deste commit' : 'CI do repositório'), h('span', { class: 'muted' }, `${r.provider === 'github' ? 'GitHub Actions' : 'GitLab CI'} · ${r.repo} · ${r.branch}`),
+      r.running > 0 && badge('running', r.running + ' rodando')), rows,
+      h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'Somente leitura: é o CI da própria aplicação. O deploy continua sendo feito pela pipeline do OpsHub.'));
+    if (r.running > 0) setTimeout(() => { if (document.body.contains(box)) load(); }, 7000);
+  };
+  load();
+  return box;
+};
+
 })();

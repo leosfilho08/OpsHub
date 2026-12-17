@@ -10,6 +10,8 @@ import time
 import urllib.error
 import urllib.request
 
+from . import security
+
 API = "https://api.github.com"
 CONTEXT = "terabits/deploy"
 CACHE_TTL = 300
@@ -22,7 +24,7 @@ def parse_repo(url: str):
 
 
 def urllib_transport(method, url, headers, body, timeout=15):
-    req = urllib.request.Request(url, data=body, headers=headers, method=method)
+    req = urllib.request.Request(security.http_only(url), data=body, headers=headers, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return r.status, r.read().decode(errors="replace"), dict(r.headers)
@@ -287,6 +289,13 @@ class GitHubMixin:
                     "running": len([r for r in runs if r.get("status") in ("queued", "in_progress")]), "open_pulls": client.open_pulls(owner, repo)}
         data["updated_at"] = time.time()
         data.setdefault("provider", client.kind)
+        if runs:
+            try:
+                lr = next((r for r in runs if r.get("status") == "completed"), None)
+                if lr:
+                    self.ci_notify_failure(app, {"id": lr.get("id"), "name": lr.get("name"), "conclusion": lr.get("conclusion"), "sha": (lr.get("head_sha") or "")[:7]})
+            except Exception:  # noqa: BLE001
+                pass
         self.db.x("INSERT INTO gh_state(app_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(app_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
                   (app["id"], json.dumps(data), time.time()))
         failing = bool(data.get("last")) and data["last"]["conclusion"] not in ("success", "skipped", "neutral")

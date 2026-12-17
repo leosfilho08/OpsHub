@@ -1,6 +1,6 @@
 (() => {
 'use strict';
-const S = { token: sessionStorage.getItem('tb_token'), user: null, settings: {}, timer: null, seq: 0 };
+const S = { token: null, web: false, csrf: '', user: null, settings: {}, timer: null, seq: 0 };
 const ICON = { success: '✓', failed: '✕', running: '●', warning: '!', skipped: '–', pending: '○', queued: '○', waiting: '⏸' };
 const LABEL = { success: 'sucesso', failed: 'falhou', running: 'executando', warning: 'alerta', skipped: 'ignorado', pending: 'pendente', queued: 'na fila', waiting: 'aguardando aprovação', checked: 'validado', check_failed: 'validação falhou' };
 const ROLE = { viewer: 1, dev: 2, admin: 3 };
@@ -23,11 +23,14 @@ function h(tag, attrs, ...kids) {
 }
 const svg = (tag, attrs, ...kids) => { const e = document.createElementNS('http://www.w3.org/2000/svg', tag); for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v); kids.forEach(k => e.append(k)); return e; };
 function toast(msg, err) { const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg); document.getElementById('toasts').append(t); setTimeout(() => t.remove(), err ? 7000 : 3500); }
+// A sessão do navegador fica num cookie HttpOnly (o JavaScript não consegue lê-lo, então um XSS não leva o token embora); aqui só circula o token anti-CSRF.
+const authHeaders = () => ({ ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}), ...(S.csrf ? { 'X-TB-CSRF': S.csrf } : {}) });
+const startSession = (r) => { S.web = true; S.csrf = r.csrf || ''; S.user = r.user; try { sessionStorage.removeItem('tb_token'); } catch { /* ignore */ } };
 async function api(method, path, body) {
-  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', ...(S.token ? { Authorization: 'Bearer ' + S.token } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  const r = await fetch(path, { method, credentials: 'same-origin', headers: { 'Content-Type': 'application/json', 'X-TB-Client': 'web', ...authHeaders() }, body: body === undefined ? undefined : JSON.stringify(body) });
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
-  if (r.status === 401 && S.token && !path.startsWith('/api/login') && !path.startsWith('/api/auth/')) { logout(true); throw new Error('sessão expirada'); }
+  if (r.status === 401 && (S.token || S.web) && !path.startsWith('/api/login') && !path.startsWith('/api/auth/')) { logout(true); throw new Error('sessão expirada'); }
   if (!r.ok) { const e = new Error((data && data.error) || ('erro ' + r.status)); e.data = data; throw e; }
   return data;
 }
@@ -55,7 +58,7 @@ function modal(title, body, onOk, okLabel) {
 // ------------------------------------------------------------------ gráficos
 const bytes = (n) => n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + ' GB' : n >= 2 ** 20 ? (n / 2 ** 20).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : (n || 0) + ' B';
 async function download(path, name) {
-  try { const r = await fetch(path, { headers: { Authorization: 'Bearer ' + S.token } }); if (!r.ok) throw new Error((await r.json()).error || 'falha'); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+  try { const r = await fetch(path, { credentials: 'same-origin', headers: authHeaders() }); if (!r.ok) throw new Error((await r.json()).error || 'falha'); const b = await r.blob(); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
   catch (e) { toast(e.message, true); }
 }
 function saveJson(obj, name) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -83,13 +86,13 @@ function chart(points, key, o = {}) {
 function spark(points, key, color) { const c = chart(points.slice(-40), key, { color }); c.setAttribute('class', 'spark'); c.querySelectorAll('text,line').forEach(n => n.remove()); const area = c.querySelector('path'); if (area) area.remove(); return c; }
 
 // ------------------------------------------------------------------ autenticação e layout
-function logout(silent) { if (!silent && S.token) api('POST', '/api/logout').catch(() => {}); S.token = null; S.user = null; sessionStorage.removeItem('tb_token'); renderLogin(); }
+function logout(silent) { if (!silent && (S.token || S.web)) api('POST', '/api/logout').catch(() => {}); S.token = null; S.web = false; S.csrf = ''; S.user = null; try { sessionStorage.removeItem('tb_token'); } catch { /* ignore */ } renderLogin(); }
 function renderLogin() {
   if (EXTRA.login) return EXTRA.login();
   const app = document.getElementById('app'); app.replaceChildren();
   const u = h('input', { placeholder: 'usuário', autocomplete: 'username' }), p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
   const code = h('input', { placeholder: '000000 ou código de recuperação', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 16 }), codeBox = h('div', { style: 'display:none' }, field('Código de verificação', code));
-  const go = async () => { try { const r = await api('POST', '/api/login', { username: u.value, password: p.value, code: code.value }); S.token = r.token; S.user = r.user; sessionStorage.setItem('tb_token', r.token); boot(); }
+  const go = async () => { try { const r = await api('POST', '/api/login', { username: u.value, password: p.value, code: code.value }); startSession(r); boot(); }
     catch (e) { if (e.data && e.data.need_2fa) { codeBox.style.display = ''; code.focus(); if (code.value) toast(e.message, true); } else toast(e.message, true); } };
   p.onkeydown = code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
   app.append(h('div', { class: 'login' }, h('div', { class: 'card' },
@@ -103,10 +106,11 @@ const IC = { '#/infra': 'M12 2l9 5v10l-9 5-9-5V7z M12 12l9-5 M12 12v10 M12 12L3 
   '#/databases': 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3', '#/backups': 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
   '#/groups': 'M21 2l-9.6 9.6 M15.5 7.5l3 3 M7.5 21a5.5 5.5 0 1 1 3.9-9.4', '#/servers': 'M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01', '#/monitoring': 'M22 12h-4l-3 9L9 3l-3 9H2',
   '#/checks': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5L16 9.5', '#/security': 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4', '#/github': 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  '#/doctor': 'M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3',
   '#/inbox': 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0', '#/ansible': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z', '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   '#/users': 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8', '#/settings': 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6', more: 'M4 6h16 M4 12h16 M4 18h16' };
 const icon = (k) => { const s = svg('svg', { viewBox: '0 0 24 24', width: 22, height: 22, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true' }); s.append(svg('path', { d: IC[k] || IC.more })); return s; };
-const NAV = [['#/', 'Visão geral', '◧'], ['#/inbox', 'Notificações', '🔔'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub e GitLab', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'], ['#/migration', 'Migração AWS', '☁', 'admin'], ['#/catalog', 'Catálogo', '❖', 'admin'], ['#/devsecops', 'DevSecOps', '⛨', 'admin'], ['#/access', 'Acesso e login', '⚷', 'admin'],
+const NAV = [['#/', 'Visão geral', '◧'], ['#/inbox', 'Notificações', '🔔'], ['#/diagram', 'Diagrama', ''], ['#/apps', 'Aplicações', '▣'], ['#/docker', 'Containers', '▦'], ['#/databases', 'Bancos de dados', '▤'], ['#/backups', 'Backups', '⛁'], ['#/groups', 'Variáveis comuns', '⚿'], ['#/servers', 'Servidores', '▥'], ['#/monitoring', 'Monitoramento', '◎'], ['#/checks', 'Verificações', '✓'], ['#/security', 'Segurança', '◈'], ['#/github', 'GitHub e GitLab', '⌥'], ['#/ansible', 'Ansible', '⚒'], ['#/infra', 'Infraestrutura', '⛭', 'dev'], ['#/clients', 'Clientes', '☷', 'dev'], ['#/migration', 'Migração AWS', '☁', 'admin'], ['#/catalog', 'Catálogo', '❖', 'admin'], ['#/devsecops', 'DevSecOps', '⛨', 'admin'], ['#/access', 'Acesso e login', '⚷', 'admin'], ['#/doctor', 'Diagnóstico', '✚', 'dev'],
   ['#/audit', 'Auditoria', '☰', 'admin'], ['#/users', 'Usuários', '☺', 'admin'], ['#/settings', 'Configurações', '⚙']];
 const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 function applyTheme(t) { try { localStorage.setItem('tb_theme', t); } catch { /* ignore */ } if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t; }
@@ -167,8 +171,8 @@ async function loadBrand() { try { S.brand = await api('GET', '/api/brand'); } c
 async function boot() {
   await loadBrand();
   if (EXTRA.publicRoute && EXTRA.publicRoute()) return;
-  if (!S.token) return renderLogin();
-  try { S.user = await api('GET', '/api/me'); S.settings = await api('GET', '/api/settings'); } catch { return renderLogin(); }
+  try { sessionStorage.removeItem('tb_token'); } catch { /* ignore */ }      // resto de versões antigas, que guardavam o token no JavaScript
+  try { S.user = await api('GET', '/api/me'); if (S.user.csrf) { S.csrf = S.user.csrf; S.web = true; } else if (!S.token) return renderLogin(); S.settings = await api('GET', '/api/settings'); } catch { return renderLogin(); }
   if (S.user.must_2fa) return EXTRA.force2fa();
   shell(); render();
 }
@@ -215,7 +219,9 @@ async function viewOverview() {
       h('div', { class: 'row', style: 'margin-top:10px' }, a.current && h('a', { class: 'btn sm', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir'),
         can('dev') && h('button', { class: 'btn sm pri', disabled: run, onclick: () => act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`)) }, 'Deploy agora')));
   }));
+  const onb = EXTRA.onboardingCard ? await EXTRA.onboardingCard().catch(() => null) : null;
   const node = h('div', {}, head('Visão geral', 'Estado geral da plataforma', can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação')),
+    onb,
     h('div', { class: 'grid g4' }, stat(ov.apps.length, 'aplicações'), stat(ov.running_pipelines, 'pipelines rodando'), stat(d.deploys_30d, 'deploys em 30 dias'),
       stat(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso'), stat(d.rollbacks_30d, 'rollbacks em 30 dias'), stat(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'), stat(ov.databases, 'bancos de dados')),
     h('h2', { style: 'margin:22px 0 12px' }, 'Aplicações'), cards.length ? h('div', { class: 'grid g3' }, cards) : h('div', { class: 'card' }, empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.')));
@@ -302,7 +308,7 @@ async function tabPipelines(a, parts) {
       h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages))), h('td', {}, dur(d.started_at, d.finished_at)), h('td', { class: 'muted' }, ago(d.started_at)),
       h('td', {}, d.rollbackable && can('dev') && h('button', { class: 'btn sm', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta'))))))
     : empty('Nenhum pipeline ainda. Clique em "Deploy agora".'));
-  return { node, poll: true };
+  return { node: h('div', {}, EXTRA.ciCard ? EXTRA.ciCard(a.id) : null, node), poll: true };
 }
 const GROUPS = [['Fonte', ['source']], ['Qualidade', ['test', 'lint', 'custom']], ['Build', ['build']], ['Segurança', ['security']], ['Liberação', ['ci', 'approval', 'backup', 'release']], ['Publicação', ['candidate', 'deploy', 'smoke']]];
 const groupOf = (n) => { const g = GROUPS.find(g => g[1].includes(n)); return g ? g[0] : 'Qualidade'; };
@@ -339,6 +345,7 @@ async function pipelineDetail(a, did) {
     gate, d.approved_by && d.approval !== 'pending' && h('div', { class: 'muted', style: 'margin-bottom:8px' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: 'card badbox', style: 'margin-bottom:12px' }, d.note),
     EXTRA.pipelineExtras(d, a),
+    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback' ? EXTRA.sideBySide(a, d.id, d.commit_sha) : (EXTRA.ciCard && d.commit_sha ? EXTRA.ciCard(a.id, d.commit_sha) : null),
     trail(d, a), h('div', { class: 'card' }, row, title, logEl, EXTRA.logTools(d, () => cur, logEl)));
   show(cur);
   return { node, poll: running };
@@ -479,6 +486,7 @@ async function tabMetrics(a) {
   const sel = h('select', { style: 'width:auto', onchange: (e) => { sessionStorage.setItem('tb_hours', e.target.value); render(); } }, [1, 6, 24].map(v => h('option', { value: v, selected: v === hrs }, 'últimas ' + v + ' h')));
   const up = m.length ? Math.round(m.filter(x => x.healthy).length / m.length * 1000) / 10 : null;
   const node = h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' }, sel, h('span', { class: 'muted' }, 'Disponibilidade no período: ', h('b', {}, up == null ? '—' : up + '%'), ' (coleta a cada ~15 s)')),
+    EXTRA.usageCard && EXTRA.usageCard(a),
     h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h3', {}, 'CPU (%)'), chart(m, 'cpu', { color: '#3B82F6', unit: '%' })), h('div', { class: 'card' }, h('h3', {}, 'Memória (MB)'), chart(m, 'mem_mb', { color: '#8B5CF6', unit: '' })),
       h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { color: '#F59E0B', unit: '' })), h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { color: '#1FBFA8', max: 1.2 }))),
     h('p', { class: 'muted' }, 'Para painéis completos do Grafana e alertas, veja a aba Monitoramento no menu.'));
@@ -547,6 +555,8 @@ async function tabConfig(a) {
       can('dev') && h('button', { class: 'btn', onclick: async () => { const x = await act(() => api('GET', `/api/apps/${a.id}/export`)); if (x) saveJson(x, `${a.name}.terabits.json`); } }, 'Exportar configuração')),
     h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Pipeline como código'), h('p', { class: 'muted' }, 'Coloque um arquivo terabits.toml na raiz do repositório. Ele sobrescreve esta tela a cada deploy:'),
       h('pre', { class: 'log' }, '[app]\nport = 3000\nhealth_path = "/health"\n\n[release]\ncommand = "npm run migrate"\n\n[env]\nLOG_LEVEL = "info"\n\n[test]\nimage = "node:22-alpine"\ncommand = "npm ci && npm test"\n\n[security]\ntrivy = true\n\n[deploy]\napproval = true\nbackup = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm ci && npm run lint"\nallow_failure = true')),
+    EXTRA.domainCard && EXTRA.domainCard(a, f.domain),
+    EXTRA.hookCard && EXTRA.hookCard(a),
     h('div', { class: 'card' }, h('h2', {}, 'Deploy a cada commit'), h('p', { class: 'muted' }, 'Sem fazer nada, o painel consulta o repositório a cada minuto e publica commits novos. Para resposta instantânea use o webhook do ' + (gl ? 'GitLab' : 'GitHub') + ' (exige o painel acessível pela internet, por exemplo com um túnel):'),
       h('div', { class: 'kv' }, h('div', {}, 'URL'), h('div', { class: 'mono' }, hook), ...(gl ? [h('div', {}, 'Eventos'), h('div', {}, 'Push events, Merge request events (previews) e Pipeline events (CI)'), h('div', {}, 'Secret token'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')] : [h('div', {}, 'Content type'), h('div', {}, 'application/json'), h('div', {}, 'Eventos'), h('div', {}, 'Pushes, Pull requests (para previews) e Workflow runs (para o CI)'), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')])))));
   return { node };
@@ -895,6 +905,6 @@ async function viewSettings() {
   return { node };
 }
 
-window.TB = { viewAnsibleOverview: viewAnsible, brandEl, boot, renderLogin, logout, h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
+window.TB = { authHeaders, startSession, viewAnsibleOverview: viewAnsible, brandEl, boot, renderLogin, logout, h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
 boot();
 })();

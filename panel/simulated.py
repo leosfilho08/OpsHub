@@ -75,7 +75,7 @@ class SimulatedEngine:
         pass
 
     # --- imagens
-    def build(self, image, context, dockerfile, build_args, config=None):
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref=""):
         from pathlib import Path
         ctx = Path(context)
         if (ctx / "FAIL_BUILD").exists():
@@ -84,6 +84,8 @@ class SimulatedEngine:
         self.images[image] = {"id": "sha256:" + hashlib.sha256(f"{image}#{self.shared['build_seq']}".encode()).hexdigest(), "broken": (ctx / "BREAK").exists(), "wrong_version": (ctx / "WRONGVERSION").exists(), "sha": build_args.get("APP_VERSION"),
                               "broken_on": (ctx / "BREAK_ON_REPLICA").read_text().split() if (ctx / "BREAK_ON_REPLICA").exists() else []}
         self.history.append(("build", image))
+        if cache_ref:
+            self.history.append(("cache_from", cache_ref))
         return True, f"build ok {image}"
 
     def run_tests(self, image, command, mount, workdir):
@@ -100,6 +102,12 @@ class SimulatedEngine:
         return True, "sem críticas", True
 
     # --- cadeia de suprimentos (simulado: os "registries" e as assinaturas são controlados por self.shared)
+    def push_cache(self, image, cache_ref, config=None):
+        if self.shared.get("cache_push_fail"):
+            return False, "denied: requested access to the resource is denied"
+        self.history.append(("cache_push", cache_ref))
+        return True, ""
+
     def login_registry(self, host, user, password, config):
         self.history.append(("login", host, user, config))
         self.shared.setdefault("login_inputs", []).append((host, user, password))

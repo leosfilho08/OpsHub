@@ -537,7 +537,7 @@ def test_http_login_with_captcha_flow_and_google_redirect(tmp_path, monkeypatch)
     p.db.set_setting("public_url", "http://127.0.0.1:1")
     p.auth_settings_set(admin, {"captcha": {"mode": "always"}, "google": {"enabled": True, "client_id": CID, "secret": "GSEC"}})
     p.mail_sync = True
-    srv = serve(p)
+    srv = serve(p, port=0)  # porta livre: não colide com um painel rodando na máquina
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
@@ -578,7 +578,7 @@ def test_http_mfa_route_is_public_and_reports_restart(tmp_path, monkeypatch):
     monkeypatch.setenv("PANEL_ADMIN_PASSWORD", ADMIN_PW)
     eng = FakeEngine()
     p = Panel(Config(data_dir=tmp_path / "d", background=False), eng)
-    srv = serve(p)
+    srv = serve(p, port=0)  # porta livre: não colide com um painel rodando na máquina
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:

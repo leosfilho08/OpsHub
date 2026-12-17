@@ -34,11 +34,37 @@ def token_hash(t: str) -> str:
     return hashlib.sha256(t.encode()).hexdigest()
 
 
-def check_password_policy(pw: str) -> str | None:
-    if len(pw) < 10:
-        return "a senha precisa ter pelo menos 10 caracteres"
+COMMON_PASSWORDS = frozenset("""password senha123 12345678 123456789 1234567890 qwertyuiop qwerty123 abc12345 admin123 admin1234 administrator
+password1 password123 passw0rd p@ssw0rd letmein123 welcome123 iloveyou1 mudar123 senha1234 brasil123 brasil2020 brasil2024 123mudar
+q1w2e3r4 1q2w3e4r 1q2w3e4r5t asdfghjkl zxcvbnm123 trocar123 teste1234 changeme1 changeme123 terabits1 opshub123""".split())
+POLICY_DEFAULT = {"min_length": 10, "require_symbol": False, "block_common": True, "block_username": False}
+
+
+def normalize_policy(d) -> dict:
+    d = d if isinstance(d, dict) else {}
+    try:
+        n = int(d.get("min_length", POLICY_DEFAULT["min_length"]))
+    except (TypeError, ValueError):
+        n = POLICY_DEFAULT["min_length"]
+    return {"min_length": max(8, min(n, 64)), "require_symbol": bool(d.get("require_symbol", False)), "block_common": bool(d.get("block_common", True)), "block_username": bool(d.get("block_username", False))}
+
+
+def check_password_policy(pw: str, policy=None, username: str = "") -> str | None:
+    p = normalize_policy(policy)
+    if len(pw) < p["min_length"]:
+        return f"a senha precisa ter pelo menos {p['min_length']} caracteres"
     if not (re.search(r"[a-z]", pw) and re.search(r"[A-Z]", pw) and re.search(r"\d", pw)):
         return "use letras maiúsculas, minúsculas e números"
+    if p["require_symbol"] and not re.search(r"[^A-Za-z0-9]", pw):
+        return "inclua pelo menos um símbolo (por exemplo ! @ # - _)"
+    if p["block_common"]:
+        low = pw.lower()
+        if low in COMMON_PASSWORDS:
+            return "essa senha é muito comum e fácil de adivinhar; escolha outra"
+        if len(set(low)) <= 3:
+            return "a senha tem caracteres repetidos demais"
+    if p["block_username"] and len(username) >= 3 and username.lower() in pw.lower():
+        return "a senha não pode conter o nome do usuário"
     return None
 
 
@@ -231,3 +257,26 @@ def lint_dockerfile(path: Path):
             if img != "scratch" and (":" not in img or img.endswith(":latest")) and not img.startswith("$"):
                 issues.append(("aviso", f"imagem base sem versão fixa: {img}"))
     return issues
+
+
+def http_only(url):
+    """Só http(s): impede file://, ftp:// ou qualquer esquema estranho em chamadas de saída (urlopen aceitaria)."""
+    if not isinstance(url, str) or not re.match(r"^https?://[^\s]+$", url, re.I):
+        raise ValueError("URL inválida: só http(s) é permitido")
+    return url
+
+
+SESSION_COOKIE = "tb_session"
+
+
+def csrf_for(token):
+    """Token anti-CSRF derivado do token da sessão (o navegador só o conhece pelo corpo do login; o cookie HttpOnly continua inacessível ao JavaScript)."""
+    return hashlib.sha256(("tb-csrf:" + str(token)).encode()).hexdigest()[:40]
+
+
+def cookie_value(header, name=SESSION_COOKIE):
+    for part in (header or "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name and re.fullmatch(r"[A-Za-z0-9_\-]{16,200}", v or ""):
+            return v
+    return ""

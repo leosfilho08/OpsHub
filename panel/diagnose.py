@@ -45,6 +45,9 @@ RULES = [
      "O Dockerfile copia um arquivo que não existe no contexto de build.", ["Confira o nome do arquivo e o caminho (maiúsculas/minúsculas importam).", "Veja se o arquivo não está no .dockerignore.", "Confira \"Pasta do código\" (context_dir) na configuração da pipeline."]),
     ("image_pull", ("build", "candidate", "deploy", "test"), r"pull access denied|manifest unknown|repository does not exist|toomanyrequests|not found: manifest",
      "Não foi possível baixar uma imagem (nome errado, privada ou limite do Docker Hub).", ["Confira o nome e a tag da imagem no Dockerfile e nas etapas de teste.", "Se for privada, faça `docker login` na máquina do painel.", "Se for limite de downloads, use um espelho (mirror) ou faça login no Docker Hub."]),
+    ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
+     "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
+     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no terabits.toml, seção [test]) ajuste o campo `command`; o ajuste vale no próximo deploy."]),
     ("npm_install", ("build", "test"), r"npm ERR!|npm error|ERESOLVE|Cannot find module|MODULE_NOT_FOUND",
      "Falha ao instalar ou encontrar dependências do Node.", ["Rode `npm ci` localmente e confira se package-lock.json está commitado.", "Em ERESOLVE, alinhe as versões conflitantes (ou use --legacy-peer-deps conscientemente).", "Em Cannot find module, confirme se a dependência está em dependencies e não só em devDependencies."]),
     ("pip_install", ("build", "test"), r"No matching distribution|Could not find a version that satisfies|ModuleNotFoundError|ImportError",
@@ -77,7 +80,7 @@ RULES = [
 # categoria e se vale tentar de novo sozinho (falha passageira)
 META = {"no_dockerfile": ("configuração", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
         "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
-        "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
+        "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "test_cmd_path": ("testes", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
         "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "db_conn": ("configuração", False),
         "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
         "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}

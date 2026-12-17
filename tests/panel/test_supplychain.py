@@ -401,7 +401,7 @@ def test_master_key_rotation(panel, admin, repo, engine):
     assert panel.artifact_verify_now(admin, aid)["state"] == "ok"
     from panel.config import Config
     from panel.service import Panel
-    p2 = Panel(Config(data_dir=panel.cfg.data_dir, allow_local_repos=True, port_base=24300, background=False), engine)      # reabre com a chave nova
+    p2 = Panel(Config(data_dir=panel.cfg.data_dir, allow_local_repos=True, port_base=panel.cfg.port_base + 200, background=False), engine)      # reabre com a chave nova
     assert p2.db.one("SELECT secret FROM registries")["secret"] == "tok-xyz"
     with pytest.raises(PanelError):
         panel.rotate_master_key(viewer(panel, admin))

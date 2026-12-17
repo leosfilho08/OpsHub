@@ -31,6 +31,9 @@
 21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
+24. Hospedagem gratuita ou barata: Oracle Cloud (ARM), AWS e máquinas de 1 GB
+25. Visual editorial, diagnóstico do ambiente e primeiros passos; o que falta para produção
+26. Rumo à produção: CI do projeto, instalação em um comando, atualização pelo painel, domínio/HTTPS, registry e cache, consumo, cookie HttpOnly e política de senhas
 
 ---
 
@@ -102,7 +105,10 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipeline.py` | O deploy em **estágios** (cap. 4). |
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
-| `authx.py`, `captcha.py`, `static/app6.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `authx.py`, `otp.py`, `captcha.py`, `static/app6.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
+| `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
+| `doctor.py`, `static/dio.css` | **Diagnóstico do ambiente**, guia de primeiros passos e o visual editorial (cap. 25) |
 | `ansiblecfg.py`, `static/app8.js` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; `app8.js` também tem a tela *Notificações* |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
 | `gitlab.py`, `github.py`, `history.py`, `static/app7.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
@@ -656,6 +662,18 @@ Quem entra:
 
 ---
 
+### 19.7 Código por e-mail (6 dígitos) e convites
+
+**Código por e-mail.** Em *Acesso e login → Verificação por e-mail*, escolha *Só em quem entra com o Google* ou *Em todo login*. Depois da senha (ou do Google) a pessoa recebe um código de 6 dígitos no e-mail **confirmado** e só então a sessão é aberta.
+- Vale **5 minutos**, serve **uma vez**, aceita **5 tentativas** (e há limite por IP); reenvio só depois de 45 s e no máximo 3 vezes. O código fica no banco **apenas como hash com sal** e nunca aparece em log ou auditoria.
+- **Falha fechada:** se o e-mail não puder ser enviado, o login é negado (não existe "pular o código"). Por isso, ao salvar, o painel exige SMTP configurado e manda um e-mail de teste para você; o modo *todo login* exige que o **seu** e-mail esteja confirmado, para você não se trancar fora.
+- Quem tem autenticador (TOTP) **não** recebe o código por e-mail — o autenticador já é o segundo fator. Contas sem e-mail confirmado também ficam de fora.
+- Saída de emergência (SMTP fora do ar): `python -m panel email-otp off`.
+
+**Convites.** Lista de e-mails que podem entrar com o Google mesmo sem usuário no painel (*Acesso e login → Convites*). O primeiro login com um e-mail convidado cria a conta com o perfil escolhido (**viewer** ou **dev**, nunca administrador) e marca o convite como usado. O e-mail precisa estar **verificado pelo Google**; quem não está na lista nem em um domínio permitido é recusado. Dá para enviar um e-mail de convite (só traz o endereço do painel, nunca senha ou código). Auditoria: `convite.criado`, `convite.removido`, `google.conta_criada`, `login.otp_*`.
+
+**Sessão em cookie HttpOnly (atualizado no cap. 26.6).** O navegador do painel agora guarda a sessão num cookie `HttpOnly` + `SameSite=Strict` (e `Secure` quando o acesso é por HTTPS), com token anti-CSRF; a API e a CLI continuam usando `Authorization: Bearer`.
+
 ## 20. GitHub e GitLab, e o histórico de commits de cada deploy
 
 ### 20.1 Dois provedores, o mesmo comportamento
@@ -704,6 +722,15 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 6. Aba Histórico: confira autores, arquivos e o diff do último commit.
 
 ---
+
+### 20.5 CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI)
+
+Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada pipeline do OpsHub aparece também **CI deste commit**.
+- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions*; GitLab: `read_api`). O painel nunca roda nem altera workflows; o deploy continua sendo da pipeline do OpsHub.
+- Para ver o CI e as etapas do OpsHub lado a lado no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
+- **Aviso:** quando o CI da aplicação falha, vai um item para *Notificações* (uma vez por execução; ao ligar o recurso, falhas antigas não geram aviso).
+- Segurança: o id da execução só aceita dígitos e a consulta é sempre dentro do repositório da aplicação; textos passam pelo removedor de segredos e são exibidos como texto; links só aparecem se forem https do próprio provedor.
+- Limite: a dica vem do nome do job/passo (regras simples), não de análise do log. Validado só com respostas simuladas das APIs (`tests/panel/test_ciview.py`), não com um GitHub/GitLab real.
 
 ## 21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
 
@@ -797,3 +824,109 @@ Toda notificação do sistema é gravada numa **caixa de entrada** do painel (me
 
 ### 23.4 Limites
 O diagnóstico por regras reconhece os casos comuns; o resto recebe só o resumo da linha de erro (e a análise por IA, se configurada, com segredos removidos antes do envio). A repetição automática só cobre o clone/atualização do código, não os testes nem o build. O teste de conexão roda **na máquina do painel**: se o worker Docker estiver em outra rede, teste lá também.
+
+## 24. Hospedagem gratuita ou barata: Oracle Cloud (ARM), AWS e máquinas de 1 GB
+
+**Como usar.** Em *Ansible → Configuração → Hospedagem e memória* (ou o preset **VM de 1 GB**), escolha onde o servidor está e o swap. Tudo vira variáveis do papel `common`: `cloud_provider`, `common_swap_mb`, `common_swappiness`.
+
+### 24.1 O que cada nuvem oferece (conferido em fontes oficiais em 16/12/2026)
+| Opção | Situação | Para o OpsHub |
+|---|---|---|
+| **Oracle Cloud – Always Free (ARM Ampere A1)** | Até **4 OCPU e 24 GB** de RAM no total, em 1 a 4 VMs (3.000 OCPU-h e 18.000 GB-h/mês), **200 GB** de disco; boot mínimo de **47 GB**; não expira. Passou de 4 OCPU/24 GB: as VMs A1 são desligadas e apagadas após 30 dias. As 2 VMs AMD *E2.1.Micro* (1 GB) também são gratuitas. | **A melhor opção**: dá para rodar painel, builds e apps com folga. Exige cartão de crédito no cadastro. |
+| **AWS** | Contas criadas **depois de 15/07/2025** não têm mais "12 meses de t2/t3.micro grátis": recebem **US$ 100 de crédito (+ até US$ 100)** e o plano gratuito acaba em **6 meses** ou quando o crédito termina. Contas antigas seguem no modelo antigo. | Serve para testes e migração (cap. 11). Uma t3.micro/t4g.micro tem **1 GB**: use swap. |
+| Google Cloud e2-micro / Azure B1s | 1 GB de RAM (ou menos) e regras próprias. | Pequenas demais para build; só para um worker leve. |
+
+> Valores de nuvem mudam com frequência: confirme na página oficial antes de decidir (Oracle: *Always Free Resources*; AWS: *Free Tier FAQs*).
+
+### 24.2 Oracle Cloud: pontos que costumam travar
+1. **"Out of host capacity"** ao criar a VM A1: tente outra *availability domain*, outro horário, ou uma região com mais capacidade; também é possível repetir a criação por script (OCI CLI) até conseguir. Escolher a região é definitivo: o volume gratuito só existe na *home region*.
+2. **Firewall em duas camadas, mais uma:** (a) **Security List/NSG da VCN** (no console da OCI) precisa liberar 22 e 80/443; (b) o **iptables** da imagem Ubuntu da Oracle vem recusando tudo menos o SSH — com `cloud_provider: oracle` o Ansible insere as mesmas portas do ufw e grava as regras (`netfilter-persistent`); (c) o **ufw** do papel `common`. Faltando qualquer uma, a porta "não abre".
+3. **ARM64:** o repositório do Docker já escolhe `arm64` automaticamente (`ansible_architecture`); Caddy, restic e k3s têm pacotes ARM. Imagens de aplicações precisam ter variante `linux/arm64` (veja a aba *Manifest* no Docker Hub) ou ser construídas na própria VM. Imagens só `amd64` falham com `exec format error`.
+4. Use o shape **VM.Standard.A1.Flex** (e não pague por engano um shape fora da lista Always Free).
+
+### 24.3 Máquinas de 1 GB (AWS, Oracle Micro, Google e2-micro)
+- O papel `common` cria **swap de 2 GB** sozinho quando a RAM é menor que 2 GB e não há swap (`common_swap_mb: 0` = automático; `-1` = nunca; outro número = MB). Arquivo `/swapfile` com permissão 0600, entrada no `fstab` e `vm.swappiness=10`. Sem isso, `docker build` costuma ser morto pelo kernel (OOM).
+- O preset **VM de 1 GB** também desliga o auditd e encurta logs e retenção de métricas.
+- Ubuntu LTS recomendado; na AWS prefira `t4g.micro` (ARM, mais barata) ou `t3.micro` em us-east-1; no disco, 20–30 GB.
+
+### 24.4 O que **não** foi validado
+Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desenvolvimento não tem acesso a elas). Validado: sintaxe, `ansible-lint`, `yamllint`, os testes do catálogo e a lógica de cálculo do swap. Na primeira VM rode `ansible-playbook playbooks/site.yml --check --diff --tags common` antes de aplicar, e confirme com `swapon --show`, `sudo iptables -S INPUT` e `sudo ufw status`.
+
+## 25. Visual editorial, diagnóstico do ambiente e primeiros passos; o que falta para produção
+
+### 25.1 Visual
+A camada `panel/static/dio.css` (carregada por último) dá ao OpsHub uma leitura limpa de portal de tecnologia: fundo quase branco (ou grafite no modo escuro), cartões sólidos com borda fina e cantos de 12 px, botões e abas em pílula, faixa de cor (azul → magenta) no topo da página e no cartão de login, e **logs em terminal escuro** com a barra de três pontos. Inspirado na paleta e no espaçamento do Diolinux, sem copiar logotipo, imagens ou textos. O desfoque (vidro) foi removido: fica mais leve e legível. A cor principal continua sendo a da marca (*Configurações → Marca*); o segundo tom (`--acc2`) só aparece em detalhes. Para voltar ao visual anterior, remova a linha `dio.css` de `index.html`.
+
+### 25.2 Diagnóstico do ambiente (menu *Qualidade e segurança → Diagnóstico*)
+Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
+
+### 25.3 Primeiros passos
+Cartão na *Visão geral* com 7 passos calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, URL pública, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo.
+
+### 25.4 O que ainda falta para ser usado em produção (lista honesta)
+1. **Validar tudo em ambiente real.** Os testes usam Docker, Git, GitHub, GitLab, Ansible nos servidores, Caddy, k3s, OpenTofu e SMTP *simulados*. O próximo passo mais valioso é um dia de testes ponta a ponta com a aplicação de laboratório (OpsHub Lab) numa VM de verdade, seguindo o roteiro `ROTEIRO-DE-TESTES.md`, e corrigir o que aparecer.
+2. ✅ (feito no cap. 26) **Um modo de instalação simples:** hoje há instalador e Ansible, mas falta um único comando (`curl | bash` ou pacote .deb) que instale o painel como serviço, rode o diagnóstico e abra o assistente inicial.
+3. **Alta disponibilidade e escala:** o painel é um processo único com SQLite. Serve bem para uma escola ou equipe pequena; para várias equipes seria preciso PostgreSQL e várias réplicas.
+4. ✅ (feito no cap. 26) **Registro de imagens próprio e cache de build** (hoje as imagens ficam no Docker local de cada servidor): sem isso, deploy em vários workers reconstrói a imagem em cada um.
+5. ✅ (feito no cap. 26) **Domínios e certificados por aplicação** com assistente (hoje exige Caddy configurado via Ansible).
+6. ✅ (feito no cap. 26) **Atualização do próprio painel** (versão nova, migração do banco e rollback) pela interface.
+7. ~~Cookie HttpOnly + CSRF e política de senhas~~ — feito no cap. 26 (expiração por idade ainda não).
+8. ✅ (feito no cap. 26) **Testes de interface automatizados** (Playwright) no CI; hoje a interface é conferida por capturas de tela feitas à mão.
+
+---
+
+## 26. Rumo à produção: CI do projeto, instalação em um comando, atualização pelo painel, domínio/HTTPS, registry e cache, consumo, cookie HttpOnly e política de senhas
+
+Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura real**. O que continua dependendo de ambiente real está na seção 26.9, sem maquiagem.
+
+### 26.1 CI do próprio projeto e testes em paralelo
+- `.github/workflows/panel-tests.yml` (e `.gitlab-ci.yml`, equivalente) roda em todo push/PR: **pytest em paralelo** (`-n auto`), **fumaça de interface com Playwright**, checagem de sintaxe do JavaScript, **bandit** (severidade média/alta), `yamllint`, `ansible-playbook --syntax-check`, `ansible-lint` e **Gitleaks**.
+- A suíte em paralelo cai de ~6,5 min para ~3,3 min em 2 núcleos. Cada worker usa uma faixa própria de portas (`tests/panel/conftest.py`), senão os testes disputavam as mesmas portas.
+- Localmente: `make test-panel` (paralelo), `make test-ui`, `make check-js`, `make security-scan` e `make ci-local` (tudo isso junto). Dependências de desenvolvimento em `requirements-dev.txt`.
+- **Testes de interface** (`tests/ui/`): sobem o painel de verdade em outra porta, entram com um navegador real (Chromium), visitam as páginas principais e falham se houver erro de JavaScript. Pulam sozinhos se Playwright/Chromium não estiverem instalados (`pip install -r requirements-dev.txt && playwright install chromium`).
+
+### 26.2 Instalação em um comando
+`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): baixa o projeto (ou usa o clone atual), roda o instalador existente (`terabits.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `curl -fsSL …/scripts/install.sh | bash` e `make install-oneline`. Variáveis: `TERABITS_REPO`, `TERABITS_BRANCH`, `TERABITS_DIR`.
+
+### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
+Só **administrador** e só em instalações feitas com `git clone`.
+1. **Verificar agora:** `git fetch` e lista os commits novos.
+2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver pipeline rodando ou alterações locais nos arquivos; faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; guarda o commit anterior e **reinicia** (o systemd sobe de novo). Se o código novo não passar na verificação, volta ao commit anterior sozinho.
+3. **Voltar à versão anterior:** restaura o commit guardado e reinicia (o banco não é revertido; use o backup do painel se precisar).
+Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditoria (`painel.atualizado`, `painel.revertido`…). Nada usa shell: o painel chama `git` com argumentos fixos.
+
+### 26.4 Webhook guiado e assistente de domínio/HTTPS (aba *Configuração* da aplicação)
+- **Webhook (push-to-deploy):** o painel cria (ou remove) o webhook direto no GitHub/GitLab com o segredo da aplicação (eventos: push, pull request/merge request, workflow/pipeline). Só administrador; o segredo nunca volta na resposta nem vai para log; recusa criar quando a URL pública do painel aponta para o próprio computador (o provedor não conseguiria chamá-la).
+- **Domínio e HTTPS:** digite o domínio e o painel confere, passo a passo: IP público do servidor → registro DNS → portas 80/443 → certificado (validade e emissor), com a correção sugerida em cada falha. Recusa nomes locais e domínios que resolvem para endereços internos (nada de varredura da rede interna). Se tudo estiver certo, um botão grava o domínio na aplicação.
+
+### 26.5 Registry próprio, cache de build e consumo
+- **Papel Ansible `registry`** (tela do Ansible → *Registry de imagens*): Docker Distribution com senha (bcrypt), escutando só em `127.0.0.1` por padrão, container sem privilégios e sistema de arquivos somente leitura.
+- **Cache de build** (DevSecOps → Registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
+- **Consumo e limites** (aba *Métricas* da aplicação): média e pico de CPU/memória × limites configurados, em 1, 7 ou 30 dias, com dicas ("o pico chegou perto do limite", "limite folgado demais") e custo estimado quando a aplicação pertence a um cliente com preços. Os limites mudam na aba *Configuração*.
+
+### 26.6 Sessão em cookie HttpOnly e proteção CSRF
+- O navegador do painel recebe a sessão num cookie **HttpOnly** (JavaScript não consegue ler, então um XSS não leva o token embora), **SameSite=Strict**, **Secure** quando o acesso é por HTTPS (inclusive atrás de proxy confiável), sem `Max-Age` (some ao fechar o navegador). A interface não guarda mais token em `sessionStorage`.
+- Pedidos que **alteram** algo, feitos por cookie, exigem o cabeçalho `X-TB-CSRF` (derivado da sessão) **e** origem igual à do painel (`Origin`/`Sec-Fetch-Site`). Um token CSRF de outra sessão não vale.
+- **API e CLI não mudam:** continuam usando `Authorization: Bearer` (e não precisam de CSRF). Só o navegador (cabeçalho `X-TB-Client: web`) recebe cookie.
+
+### 26.7 Política de senhas (Acesso e login → Política de senhas)
+Tamanho mínimo (8 a 64), símbolo obrigatório (opcional), bloqueio de senhas comuns/repetitivas (ligado por padrão) e recusa de senha que contenha o nome do usuário (desligado por padrão); sempre exige maiúscula, minúscula e número. Vale para criação de usuário, troca e recuperação de senha. Alteração só do administrador e auditada.
+
+### 26.8 Revisão interna de segurança (bandit)
+Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hashes MD5/SHA-1 usados só por protocolo (handshake WebSocket, ETag, id de job) e foram marcados como não criptográficos; no SQL montado por texto, os nomes de coluna agora passam por `db.ident()` (só `[a-z0-9_]`), e as chamadas de saída (`urlopen`) só aceitam `http(s)://`. O que ficou aceito de propósito está em `bandit.yaml`, com o motivo de cada regra. **Isso não substitui uma revisão externa.**
+
+### 26.9 O que continua faltando (lista honesta)
+1. **Validação em ambiente real** continua sendo o item mais valioso: Docker, Ansible nos servidores, Caddy, GitHub/GitLab, OpenTofu, k3s, SMTP, registry e certificados foram testados com simulações. Há o roteiro do laboratório (OpsHub Lab) e o `install.sh`/diagnóstico para o primeiro teste numa VM de verdade.
+2. **Revisão de segurança externa** (pentest): só fizemos revisão interna.
+3. **Escala/HA:** continua um processo único com SQLite; PostgreSQL e várias réplicas **não** foram implementados.
+4. **Front-end sem build:** o JavaScript continua em arquivos simples (agora com checagem automática de sintaxe e testes de interface), sem modularização/empacotamento.
+5. **Expiração de senha por idade** não foi implementada (só tamanho, símbolo e bloqueio de senhas comuns).
+6. O registry próprio atende cache e imagens do servidor de controle; **distribuição para vários workers** por registry (em vez de `docker save | load`) ainda é um passo futuro.
+
+### 26.10 As duas pipelines lado a lado (página da pipeline → "Lado a lado: CI × OpsHub")
+Na página de cada pipeline, um cartão mostra, **para o mesmo commit**, o CI do repositório (GitHub Actions ou GitLab CI, com jobs) à esquerda e as etapas do OpsHub à direita. Os dois atualizam sozinhos a cada 4 s enquanto qualquer um estiver rodando; ao terminar, o cartão mostra "concluído".
+
+- **Esperar o CI antes de publicar:** caixa no próprio cartão (papel *dev* ou superior). Ligada, a pipeline ganha a etapa **CI** (depois de Segurança), que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada. Os testes e o build do OpsHub continuam andando em paralelo ao CI. Só pode ser ligada quando o repositório é GitHub/GitLab com token (senão a caixa fica desabilitada).
+- **Repositório local** (o painel criou a pasta, como no `testeapp`): o cartão explica que não há CI e mostra os passos para ligar a aplicação a um repositório no GitHub (remote, push e troca da URL em *Configuração*). O painel não faz esse vínculo sozinho.
+- Segurança: reaproveita as consultas somente leitura da seção 20.5 (id só com dígitos, escopo do repositório da aplicação, textos sem segredos e exibidos como texto). Rollbacks não mostram o cartão.
+- Validação: lógica de dados testada em `tests/panel/test_sidebyside.py`; a tela foi vista no navegador com respostas simuladas, não com um GitHub real.

@@ -8,6 +8,7 @@ import shlex
 import shutil
 
 from . import devsecops as ds
+from .db import ident
 from . import diagnose, gitops, repoconfig, rollout, security
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
@@ -172,7 +173,7 @@ class Run:
                 raise StageFailed(f"{repoconfig.FILENAME} [runtime]: {e}")
         self.db.x("UPDATE apps SET sec_repo=? WHERE id=?", (json.dumps(sec_repo) if sec_repo else "", self.app["id"]))
         if simple:
-            self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
+            self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
             log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
         self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
         self.policy = self.p.effective_policy(self.app)
@@ -303,10 +304,18 @@ class Run:
             df = (ctx / a["dockerfile"]).resolve()
             if not str(ctx).startswith(str(self.repo.resolve())) or not str(df).startswith(str(self.repo.resolve())):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            with self.p.registry_scope(hosts=self._registry_hosts()) as (cfg, errs):
+            cache = self.p.build_cache_ref_for(a)
+            hosts = self._registry_hosts() | ({cache.split("/")[0]} if cache else set())
+            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
                 for e in errs:
-                    raise StageFailed(e)
-                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7}, config=cfg)
+                    if not cache or cache.split("/")[0] not in e:      # falha de login só no cache não derruba o build
+                        raise StageFailed(e)
+                    log("⚠ cache de build indisponível (login no registry falhou); seguindo sem cache")
+                    cache = ""
+                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7}, config=cfg, cache_ref=cache)
+                if ok and cache:
+                    pok, pout = self.engine.push_cache(image, cache, config=cfg)
+                    log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (o deploy segue): " + pout)
             log(out)
             if not ok:
                 raise StageFailed("build falhou")

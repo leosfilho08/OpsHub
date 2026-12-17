@@ -16,6 +16,13 @@ from .github import GitHubMixin
 from .history import HistoryMixin
 from .ansiblecfg import AnsibleCfgMixin
 from .inbox import InboxMixin
+from .otp import OtpMixin
+from .doctor import DoctorMixin
+from .ciview import CiViewMixin
+from .updater import UpdaterMixin
+from .hookwizard import HookWizardMixin
+from .usage import UsageMixin
+from .pwpolicy import PwPolicyMixin
 from .ansible import AnsibleMixin
 from .dockerhost import DockerHostMixin
 from .diagram import DiagramMixin
@@ -39,7 +46,7 @@ from . import jobs as jobsmod, rollout as rolloutmod
 from .rollout import TrafficMixin
 from .checks import ChecksMixin
 from .config import Config
-from .db import DB
+from .db import DB, ident
 from .engine import DockerEngine, port_free
 
 
@@ -59,7 +66,7 @@ DB_ENGINES = {
 }
 
 
-class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin):
+class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):
@@ -118,6 +125,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 raise PanelError("código de verificação inválido", 401, {"need_2fa": True, "mfa_ticket": self._ticket_new("mfa", u["id"], {}, 300, ip)})
         self.limiter.ok(key)
         self._cap_user.ok(username.lower())
+        if self._otp_needed(u, False):
+            raise PanelError(f"enviamos um código de 6 dígitos para {self.otp_hint(u)}", 401, self.otp_challenge(u, ip, False))
         return self._open_session(u, ip, ua, "2fa" if u["totp_enabled"] else "")
 
     def auth(self, token):
@@ -154,8 +163,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             raise PanelError("perfil inválido")
         email = self._valid_email(email) if email else ""
         if not password and email:
-            password = secrets.token_urlsafe(24) + "Aa1"      # sem senha definida: a pessoa entra pelo Google ou usa "Esqueci minha senha"
-        err = security.check_password_policy(password)
+            password = secrets.token_urlsafe(48) + "Aa1"      # sem senha definida: a pessoa entra pelo Google ou usa "Esqueci minha senha"
+        err = security.check_password_policy(password, self.pw_policy(), username)
         if err:
             raise PanelError(err)
         if self.db.one("SELECT id FROM users WHERE username=?", (username,)):
@@ -179,7 +188,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             if disabled:
                 self.db.x("DELETE FROM tokens WHERE user_id=?", (u["id"],))
         if password:
-            err = security.check_password_policy(password)
+            err = security.check_password_policy(password, self.pw_policy(), username)
             if err:
                 raise PanelError(err)
             self.db.x("UPDATE users SET pass_hash=?, pw_changed_at=? WHERE id=?", (security.hash_password(password), time.time(), u["id"]))
@@ -193,7 +202,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(old, u["pass_hash"]):
             raise PanelError("senha atual incorreta", 401)
-        err = security.check_password_policy(new)
+        err = security.check_password_policy(new, self.pw_policy(), actor["username"])
         if err:
             raise PanelError(err)
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_password(new), u["id"]))
@@ -367,7 +376,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         cols["webhook_secret"] = self.db.seal(cols["webhook_secret"])
         if cols.get("git_token"):
             cols["git_token"] = self.db.seal(cols["git_token"])
-        aid = self.db.x(f"INSERT INTO apps({','.join(cols)}) VALUES({','.join('?' * len(cols))})", tuple(cols.values()))
+        aid = self.db.x(f"INSERT INTO apps({','.join(ident(c) for c in cols)}) VALUES({','.join('?' * len(cols))})", tuple(cols.values()))
         self.db.audit(actor["username"], "app.criada", name, gitops.redact_url(v["repo_url"]))
         return aid
 
@@ -392,7 +401,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self._check_kind(v, cur)
         if v:
             sv = {k: (self.db.seal(x) if k == "git_token" and x else x) for k, x in v.items()}
-            self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
+            self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
         self.db.audit(actor["username"], "app.alterada", str(app_id), ",".join(k for k in v if k != "git_token"))
         if "domain" in v:
             self.sync_proxy()
@@ -615,7 +624,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             change["server_ids"] = server_ids
         if change:
             v = self._validate_app(change, partial=True)
-            self.db.x(f"UPDATE apps SET {','.join(k + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
+            self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
             a = self.get_app(app_id)
         cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         self.db.audit(actor["username"], "app.escala", a["name"], f"réplicas={a['replicas']} servidores={a['server_ids'] or 'local'}")

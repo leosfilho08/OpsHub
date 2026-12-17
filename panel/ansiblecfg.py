@@ -23,7 +23,7 @@ from pathlib import Path
 from . import diagnose
 
 PROJECT_ANSIBLE = Path(__file__).resolve().parent.parent / "ansible"
-TAGS = ["common", "docker", "panel", "caddy", "monitoring", "backup", "worker", "k3s", "register"]
+TAGS = ["common", "docker", "panel", "caddy", "monitoring", "backup", "registry", "worker", "k3s", "register"]
 GROUPS = [("control", "Controle (OpsHub)"), ("workers", "Aplicação (workers)"), ("k3s_server", "Kubernetes: servidor"), ("k3s_agents", "Kubernetes: agentes")]
 LOG_CAP = 240_000
 VERSIONS_KEEP = 60
@@ -59,6 +59,11 @@ SECTIONS = [
          F("common_auditd", "Auditoria (auditd)", "bool", True, "Registra mudanças em contas, SSH, sudo e Docker."),
          F("common_unattended_reboot", "Reiniciar sozinho após atualizações de segurança", "bool", False, "Reiniciar derruba os containers por instantes."),
          F("common_unattended_reboot_time", "Horário do reinício", "text", "03:30", pattern=r"^([01]\d|2[0-3]):[0-5]\d$", patmsg="HH:MM", requires=("common_unattended_reboot", True))]},
+    {"id": "hospedagem", "title": "Hospedagem e memória", "icon": "cloud", "tags": ["common"],
+     "desc": "Ajustes para nuvem gratuita ou barata (Oracle Cloud, AWS) e máquinas de 1 GB de memória.", "fields": [
+         F("cloud_provider", "Onde o servidor está", "choice", "generic", "Oracle Cloud: além do ufw, libera as portas no iptables da imagem Ubuntu (que recusa tudo por padrão). Lembre de liberar também a Security List/NSG da VCN, no console.", choices=[("generic", "Outro / servidor próprio"), ("oracle", "Oracle Cloud (OCI)"), ("aws", "AWS")]),
+         F("common_swap_mb", "Memória swap (MB)", "int", 0, "0 = automático: cria 2048 MB só se a máquina tem menos de 2 GB de RAM e nenhum swap (evita o docker build ser morto por falta de memória). -1 = nunca criar.", min=-1, max=16384),
+         F("common_swappiness", "Preferência por RAM (swappiness)", "int", 10, "Menor = usa o swap só em último caso.", min=0, max=100)]},
     {"id": "docker", "title": "Docker", "icon": "box", "tags": ["docker"],
      "desc": "Instalação oficial, rotação de logs e comportamento ao reiniciar.", "fields": [
          F("docker_install_method", "Como instalar", "choice", "apt", "apt = repositório oficial (recomendado). script = get.docker.com, para sistemas ainda sem repositório.", choices=[("apt", "Repositório apt oficial"), ("script", "Script get.docker.com")]),
@@ -87,6 +92,12 @@ SECTIONS = [
          F("caddy_domain", "Domínio", "text", "", pattern=r"^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$", patmsg="ex.: opshub.suaempresa.com.br", requires=("caddy_enabled", True), placeholder="opshub.suaempresa.com.br"),
          F("caddy_email", "E-mail do certificado", "text", "", pattern=r"^([^@\s{}'\"$`\\]+@[^@\s{}'\"$`\\]+\.[^@\s{}'\"$`\\]+)?$", patmsg="e-mail válido", requires=("caddy_enabled", True)),
          F("caddy_hsts", "Cabeçalho HSTS", "bool", True, requires=("caddy_enabled", True))]},
+    {"id": "registry", "title": "Registry de imagens", "icon": "archive", "tags": ["registry"],
+     "desc": "Registry próprio (com senha) no servidor de controle: cache de build entre pipelines e imagens sem depender do Docker Hub.", "fields": [
+         F("registry_enabled", "Instalar o registry", "bool", False),
+         F("registry_bind", "Endereço de escuta", "text", "127.0.0.1", "127.0.0.1 = só neste servidor (recomendado). Para outros servidores use o proxy HTTPS ou túnel SSH.", pattern=r"^(\d{1,3}\.){3}\d{1,3}$", patmsg="IPv4, ex.: 127.0.0.1", requires=("registry_enabled", True)),
+         F("registry_port", "Porta", "int", 5000, min=1024, max=65535, requires=("registry_enabled", True)),
+         F("registry_user", "Usuário", "text", "terabits", pattern=r"^[a-zA-Z0-9_.-]{3,32}$", patmsg="3 a 32 caracteres", requires=("registry_enabled", True))]},
     {"id": "backup", "title": "Backup externo", "icon": "archive", "tags": ["backup"],
      "desc": "Cópia cifrada (restic) dos dados do painel para fora do servidor, com teste mensal de restauração.", "fields": [
          F("backup_enabled", "Ativar backup externo", "bool", False),
@@ -118,6 +129,7 @@ SECRETS = [
     {"key": "backup_restic_password", "label": "Senha do repositório de backup", "section": "backup", "min": 12, "required": "backup_enabled", "help": "12+ caracteres. GUARDE FORA DO SERVIDOR: sem ela o backup não abre."},
     {"key": "backup_s3_access_key", "label": "Chave de acesso S3 (opcional)", "section": "backup", "min": 0, "required": False, "help": "Só para destinos s3:"},
     {"key": "backup_s3_secret_key", "label": "Segredo S3 (opcional)", "section": "backup", "min": 0, "required": False, "help": "Só para destinos s3:"},
+    {"key": "registry_password", "label": "Senha do registry de imagens", "section": "registry", "min": 12, "required": "registry_enabled", "help": "12+ caracteres. Usada pelo docker login e pelo cache de build."},
     {"key": "k3s_token", "label": "Token do cluster k3s", "section": "kubernetes", "min": 16, "required": "k3s_enabled", "help": "16+ caracteres; une os nós ao cluster."},
 ]
 SECRET_KEYS = {s["key"] for s in SECRETS}
@@ -130,6 +142,8 @@ PRESETS = {
     "producao": {"label": "Produção segura", "desc": "SSH restrito, auditoria, logs limitados, backup externo e HTTPS ligados (preencha domínio, destino e segredos).",
                  "values": {"allow_open_ssh": False, "common_auditd": True, "common_sysctl_hardening": True, "ssh_max_auth_tries": 3, "fail2ban_maxretry": 4, "docker_live_restore": True, "docker_log_max_size": "10m", "docker_log_max_file": 3,
                             "monitoring_enabled": True, "monitoring_retention": "15d", "backup_enabled": True, "backup_verify": True, "caddy_enabled": True, "workers_serial": 1, "workers_max_fail_percentage": 0, "panel_eco_idle_factor": 3, "drift_every_days": 7}},
+    "pouca_ram": {"label": "VM de 1 GB (AWS/Oracle gratuito)", "desc": "Swap de 2 GB, sem auditd, logs e retenção curtos, coletas espaçadas.",
+                  "values": {"common_swap_mb": 2048, "common_auditd": False, "monitoring_retention": "3d", "docker_log_max_size": "5m", "docker_log_max_file": 2, "panel_eco_idle_factor": 6}},
     "economico": {"label": "Máxima economia", "desc": "Menos coletas, menos retenção, logs curtos e Docker sem reinício automático.",
                   "values": {"monitoring_retention": "7d", "docker_log_max_size": "5m", "docker_log_max_file": 2, "panel_eco_idle_factor": 6, "common_auditd": False, "drift_every_days": 14}},
 }

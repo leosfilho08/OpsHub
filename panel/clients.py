@@ -8,6 +8,8 @@ import secrets
 import time
 from datetime import datetime, timezone
 
+from .db import ident
+
 SLUGRX = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 PRICE_KEYS = ("price_cpu_h", "price_gb_h", "price_backup_gb")
 DAY = 86400
@@ -99,7 +101,7 @@ class ClientsMixin:
         if "slug" in f and f["slug"] != c["slug"] and self.db.one("SELECT id FROM clients WHERE slug=? AND id<>?", (f["slug"], cid)):
             raise self.Error("identificador já usado", 409)
         if f:
-            self.db.x(f"UPDATE clients SET {', '.join(k + '=?' for k in f)} WHERE id=?", (*f.values(), cid))
+            self.db.x(f"UPDATE clients SET {', '.join(ident(k) + '=?' for k in f)} WHERE id=?", (*f.values(), cid))
         if "apps" in d:
             ids = [int(i) for i in d["apps"]]
             self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=? AND preview_of IS NULL", (cid,))

@@ -483,3 +483,24 @@ def test_ansible_de_verdade_valida_a_sintaxe(panel, admin, monkeypatch):
     assert "playbook:" in j["log"]
     r = panel.ansible_start(admin, {"mode": "syntax", "playbook": "update"})
     assert wait_job(panel, admin, r["id"], 120)["status"] == "success"
+
+
+# ------------------------------------------------------------------ hospedagem gratuita / pouca memória
+def test_hosting_section_preset_and_roles_files():
+    from panel import ansiblecfg as ac
+    assert {"cloud_provider", "common_swap_mb", "common_swappiness"} <= set(ac.FIELDS)
+    p = ac.PRESETS["pouca_ram"]["values"]
+    assert p["common_swap_mb"] == 2048 and p["common_auditd"] is False
+    for k, v in p.items():
+        assert k in ac.FIELDS, k
+    base = ac.PROJECT_ANSIBLE / "roles" / "common" / "tasks"
+    main = (base / "main.yml").read_text()
+    assert "swap.yml" in main and "oracle.yml" in main and "cloud_provider" in main
+    swap = (base / "swap.yml").read_text()
+    assert "0600" in swap and "swaptotal_mb" in swap and "fstab" in swap.lower() and "memtotal_mb" in swap
+    assert "iptables" in (base / "oracle.yml").read_text()
+
+
+def test_docker_repo_follows_cpu_architecture_for_arm():
+    docker = (Path(__file__).resolve().parents[2] / "ansible/roles/docker/tasks/main.yml").read_text()
+    assert "aarch64" in docker and "arm64" in docker and "amd64" in docker
