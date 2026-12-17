@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Terabits — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
 #   ./scripts/terabits.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
-#   ./scripts/terabits.sh up|down|restart|status|logs [serviço]|password|update
+#   ./scripts/terabits.sh up|down|restart|status|logs [serviço]|password|update   (update = baixa o código novo e reinicia o painel)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -133,6 +133,19 @@ case "${1:-help}" in
   logs) if [ -n "${2:-}" ]; then docker_cmd docker logs -f --tail 100 "$(docker_cmd docker ps --format '{{.Names}}' | grep "$2" | head -1)"; else journalctl -u $UNIT -f -n 100; fi ;;
   reset) need_user; say "Apagando os dados do painel (usuários, apps, histórico) e recriando"; sudo systemctl stop $UNIT || true; rm -rf "$STATE/data"; mkdir -p "$STATE/data"; up ;;
   password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
-  update) need_user; cd "$ROOT" && git pull --ff-only 2>/dev/null || true; "$0" up ;;
+  update)
+    need_user; cd "$ROOT"
+    b="$(git rev-parse --abbrev-ref HEAD)"
+    [ "$b" != "HEAD" ] || die "esta pasta está em 'HEAD solto' (sem branch); rode: git checkout develop"
+    say "Atualizando a partir de origin/$b"
+    git fetch --quiet origin "$b" || die "não consegui consultar o repositório de origem (sem internet ou sem acesso?)"
+    [ -z "$(git status --porcelain)" ] || die "há alterações locais nesta pasta; guarde-as (git stash) e rode de novo. O painel roda direto desta pasta."
+    n="$(git rev-list --count "HEAD..origin/$b")"
+    if [ "$n" = 0 ]; then say "O código já está na versão mais recente; reiniciando o painel para garantir que roda o que está no disco."
+    else
+      say "$n novidade(s):"; git log --oneline "HEAD..origin/$b" | head -20
+      git merge --ff-only "origin/$b" || die "não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado."
+    fi
+    "$0" up ;;
   *) sed -n '2,4p' "$0" ;;
 esac

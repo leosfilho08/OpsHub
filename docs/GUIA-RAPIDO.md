@@ -29,6 +29,13 @@ Senhas de novo: `./scripts/terabits.sh password`. Acesso de outro aparelho: tún
 | mudar política de senhas, captcha, Google, código por e-mail | **Acesso e login** |
 | configurar servidores com Ansible | **Ansible** (formulário gráfico, simulação antes de aplicar) |
 
+## 3.1 Atualizar o painel
+O painel instalado roda **direto da pasta do repositório** (serviço `terabits-panel`, `WorkingDirectory` = essa pasta). Por isso:
+- **Atualizar** = baixar o código novo da branch em que a pasta está **e reiniciar**. Duas formas equivalentes: Diagnóstico → *Atualização do painel* (pede a sua senha, faz backup do banco e volta sozinho se falhar) ou, no terminal, `./scripts/terabits.sh update` (mostra as novidades, recusa pasta com alterações e reinicia).
+- **Não troque de branch nessa pasta** nem edite arquivos nela: a atualização olha a branch em que a pasta está e recusa pasta suja. Para desenvolver, use outra cópia: `git worktree add ../terabits-dev minha-branch`.
+- Mexeu no código dessa pasta sem reiniciar? O painel só carrega o Python no início; reinicie com `sudo systemctl restart terabits-panel`.
+- A demo está em [COMO-RODAR-A-DEMO.md](COMO-RODAR-A-DEMO.md).
+
 ## 4. Segurança em 6 linhas
 - A sessão do navegador fica em cookie **HttpOnly** (o JavaScript não lê) com proteção CSRF.
 - Ative a **verificação em duas etapas** do admin (Configurações → Minha conta).
