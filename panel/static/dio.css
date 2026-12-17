@@ -1,0 +1,104 @@
+/* OpsHub — camada "editorial": inspirada na leitura limpa de sites de tecnologia (ex.: Diolinux).
+   Superfícies sólidas quase brancas (ou grafite), borda fina, cantos de 12 px, botões em pílula, azul com um toque de magenta
+   só nos destaques e blocos de terminal escuros para logs. Carregado por último; a cor da marca (--acc) continua mandando.
+   Sem desfoque: mais leve para a placa de vídeo e legível em qualquer tela. */
+:root{
+  --acc2:#d63cff;                       /* segundo tom, só em detalhes (faixa do topo, nome da marca, brilho do botão principal) */
+  --bg:#fcfcfd;--surface:#fff;--surface-2:#f3f4f7;--line:#e3e5ea;--line2:#d3d6dd;--text:#16181d;--muted:#5c6370;
+  --hover:rgba(22,24,29,.06);--neutral-bg:#eef0f4;
+  --r:12px;--rs:8px;
+  --shadow:0 1px 2px rgb(16 20 30/.04),0 8px 24px -14px rgb(16 20 30/.14);
+  --term-bg:#12151c;--term-bar:#1e222b;--term-fg:#e6e8ee;--term-line:#2a303c;--term-prompt:#5ee08f;
+  --grad:linear-gradient(90deg,var(--acc-c),var(--acc2));
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0f1117;--surface:#1a1c22;--surface-2:#20232b;--line:#2a2d36;--line2:#3b3e47;--text:#e8eaf0;--muted:#9aa1ad;--hover:rgba(255,255,255,.07);--neutral-bg:rgba(255,255,255,.08);
+  --shadow:0 1px 0 rgb(255 255 255/.03) inset,0 10px 28px -16px rgb(0 0 0/.7)}}
+:root[data-theme=dark]{
+  --bg:#0f1117;--surface:#1a1c22;--surface-2:#20232b;--line:#2a2d36;--line2:#3b3e47;--text:#e8eaf0;--muted:#9aa1ad;--hover:rgba(255,255,255,.07);--neutral-bg:rgba(255,255,255,.08);
+  --shadow:0 1px 0 rgb(255 255 255/.03) inset,0 10px 28px -16px rgb(0 0 0/.7)}
+
+/* fundo liso + faixa de cor no topo (assinatura visual) */
+html body{background:var(--bg)}
+html body::before{display:block!important;content:"";position:fixed;inset:0 0 auto 0;height:3px;z-index:60;pointer-events:none;background:var(--grad);opacity:1!important}
+body{font-size:14.5px;line-height:1.55;-webkit-font-smoothing:antialiased}
+h1,h2,h3{letter-spacing:-.02em;color:var(--text)}
+h1{font-size:25px;font-weight:750}
+h2{font-size:16.5px;font-weight:700}
+.muted,.hint{color:var(--muted)}
+
+/* cartões: leitura em blocos, sem vidro */
+html body .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:18px 20px}
+html body .card:hover{border-color:var(--line2)}
+.modal .card{box-shadow:0 30px 70px -30px rgb(0 0 0/.55)}
+html body .modal{background:rgba(10,12,18,.55)}
+
+/* menu lateral: sólido, com item ativo em pílula */
+@media(min-width:901px){
+  .shell{grid-template-columns:260px minmax(0,1fr)}
+  html body .side{margin:0;top:0;height:100vh;border:0;border-right:1px solid var(--line);border-radius:0;padding:18px 12px 12px;background:var(--surface);box-shadow:none;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+.brand img.mark{box-shadow:none;border-radius:10px}
+.brand{font-weight:750}
+.ng-h{color:var(--muted);letter-spacing:.07em;font-size:10.5px}
+.nav a{border-radius:999px;padding:8px 13px;font-weight:550;color:var(--text)}
+.nav a:hover{background:var(--hover);text-decoration:none}
+html body .nav a.on{background:color-mix(in srgb,var(--acc-c) 12%,transparent);color:var(--link);box-shadow:none;font-weight:650}
+.nav a.on span{color:var(--link)}
+.nav-q{border-radius:999px;background-color:var(--surface-2);border-color:var(--line)}
+.who{border-top:1px solid var(--line)}.who .av{background:var(--grad)}.who .out{border-radius:999px}
+
+/* cabeçalho da página */
+@media(min-width:901px){
+  html body .main>div>.bar:first-child{background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-bottom:1px solid var(--line);margin:-26px -30px 20px;padding:20px 30px 14px}
+}
+
+/* botões em pílula; o principal ganha um brilho com o segundo tom ao passar o mouse */
+.btn{border-radius:999px;font-weight:600;padding:7px 16px;border-color:var(--line2);background:var(--surface)}
+.btn:hover{background:var(--surface-2);border-color:var(--line2)}
+.btn.sm{padding:4px 12px}
+html body .btn.pri{background:var(--acc-c);color:var(--acc-t);border-color:transparent;box-shadow:none;transition:box-shadow .2s,transform .2s}
+html body .btn.pri:hover{background:var(--acc-c);box-shadow:0 0 0 3px color-mix(in srgb,var(--acc-c) 22%,transparent),0 6px 20px -6px color-mix(in srgb,var(--acc2) 70%,transparent);transform:translateY(-1px)}
+.btn.dan{border-color:color-mix(in srgb,var(--red) 35%,var(--line2))}
+input,select,textarea{border-radius:10px;background:var(--surface);border-color:var(--line2)}
+input:focus,select:focus,textarea:focus{border-color:var(--acc-c);outline:3px solid color-mix(in srgb,var(--acc-c) 22%,transparent)}
+
+/* abas e selos em pílula, como as categorias de um portal */
+.tabs{border-bottom:1px solid var(--line);gap:6px}
+.tabs a{border-radius:999px 999px 0 0}
+.badge,.chip,.chipcheck{border-radius:999px}
+th{color:var(--muted);letter-spacing:.05em}
+tbody tr:hover{background:var(--surface-2)}
+table{border-collapse:separate;border-spacing:0}
+
+/* logs e saídas de comando: terminal escuro com a barra de três pontos */
+html body pre.log,html body .term-box{background:
+  radial-gradient(circle at 16px 14px,#ff5f57 4.5px,transparent 5.5px) local,radial-gradient(circle at 33px 14px,#febc2e 4.5px,transparent 5.5px) local,radial-gradient(circle at 50px 14px,#28c840 4.5px,transparent 5.5px) local,
+  linear-gradient(var(--term-bar),var(--term-bar)) top/100% 28px no-repeat local,var(--term-bg);
+  color:var(--term-fg);border:1px solid var(--term-line);border-radius:10px;padding:38px 16px 14px;font:13px/1.6 ui-monospace,"SF Mono","JetBrains Mono",Menlo,Consolas,monospace}
+pre.log ::selection{background:rgba(94,224,143,.3)}
+code{border-radius:6px}
+
+/* login: cartão liso, faixa de cor no topo, marca com o segundo tom */
+.login{background:radial-gradient(800px 420px at 50% -10%,color-mix(in srgb,var(--acc-c) 10%,transparent),transparent 70%)}
+html body .login .card{background:var(--surface);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-radius:18px;border:1px solid var(--line);box-shadow:0 24px 60px -34px rgb(16 20 30/.35);position:relative;overflow:hidden}
+html body .login .card::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--grad)}
+.brand.hero img.mark{width:84px;height:84px;box-shadow:none;border-radius:20px}
+.brand.hero .bn{background:var(--grad);-webkit-background-clip:text;background-clip:text;color:transparent;font-size:27px;font-weight:800}
+
+/* aviso, folha e menu inferior do celular */
+html body .toast{background:var(--surface);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border:1px solid var(--line2);border-radius:14px;box-shadow:0 12px 36px -16px rgb(0 0 0/.45)}
+html body .sheet{background:var(--surface);backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+@media(max-width:900px){
+  html body .side{background:var(--surface);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-top:1px solid var(--line);box-shadow:0 -6px 24px -18px rgb(0 0 0/.35)}
+  html body .nav a{border-radius:12px}
+  html body .nav a.on{background:color-mix(in srgb,var(--acc-c) 14%,transparent)}
+}
+
+/* indicadores, notificações e Ansible no mesmo tom */
+.kpi{border-radius:var(--r)}
+.nbadge{background:var(--grad)}
+.ix{background:var(--surface);border-radius:var(--r)}
+.savebar{background:var(--surface);backdrop-filter:none!important;border-radius:999px}
+.afield.mod{border-radius:12px}
+.opt.on{border-radius:12px}

@@ -1,3 +1,4 @@
+import os
 import sys
 from pathlib import Path
 
@@ -24,6 +25,13 @@ def _offline_devsecops(monkeypatch):
     monkeypatch.setattr(Panel, "external_scan_fn", staticmethod(lambda repo: ([], [])), raising=False)
 
 
+def worker_port_base(offset=0):
+    """Cada worker do pytest-xdist (gw0, gw1…) usa uma faixa própria de portas, senão os testes disputam as mesmas portas."""
+    w = os.environ.get("PYTEST_XDIST_WORKER", "gw0")
+    n = int(w[2:]) if w[2:].isdigit() else 0
+    return 24100 + n * 400 + offset
+
+
 @pytest.fixture
 def repo(tmp_path):
     return Repo(tmp_path / "origem")
@@ -39,7 +47,7 @@ def engine():
 @pytest.fixture
 def panel(tmp_path, engine, monkeypatch):
     monkeypatch.setenv("PANEL_ADMIN_PASSWORD", ADMIN_PW)
-    cfg = Config(data_dir=tmp_path / "data", allow_local_repos=True, port_base=24100, background=False)
+    cfg = Config(data_dir=tmp_path / "data", allow_local_repos=True, port_base=worker_port_base(), background=False)
     p = Panel(cfg, engine)
     p.health_timeout = 4
     return p

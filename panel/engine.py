@@ -117,13 +117,23 @@ class DockerEngine:
             self._run(["network", "create", self.network], timeout=30)
 
     # ------------------------------------------------------------- imagens
-    def build(self, image, context, dockerfile, build_args, config=None):
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref=""):
         args = ["build", "-t", image, "-f", str(dockerfile)]
+        if cache_ref:       # reaproveita camadas de builds anteriores (cache inline publicado no registry)
+            args += ["--cache-from", cache_ref, "--build-arg", "BUILDKIT_INLINE_CACHE=1"]
         for k, v in build_args.items():
             args += ["--build-arg", f"{k}={v}"]
         args.append(str(context))
         rc, out = self._run(args, timeout=1800, config=config)
         return rc == 0, out[-6000:]
+
+    def push_cache(self, image, cache_ref, config=None):
+        """Publica a imagem recém-construída como cache (tag buildcache) para os próximos builds."""
+        rc, out = self._run(["tag", image, cache_ref], timeout=30)
+        if rc != 0:
+            return False, out.strip()[-200:]
+        rc, out = self._run(["push", "--quiet", cache_ref], timeout=900, config=config)
+        return rc == 0, out.strip()[-200:]
 
     # ------------------------------------------------------------- cadeia de suprimentos
     def login_registry(self, host, user, password, config):

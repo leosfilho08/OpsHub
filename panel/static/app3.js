@@ -147,7 +147,7 @@ async function migRun(id) {
   const run = (path, body, msg, confirmTxt) => async () => { if (confirmTxt && !confirm(confirmTxt)) return; if (await act(() => api('POST', `/api/migration/runs/${id}/${path}`, body), msg)) render(); };
   const areas = [...new Set(v.steps.map(s => s.area))];
   const counts = Object.entries(v.counts).map(([k, n]) => h('span', { style: 'margin-right:10px' }, migBadge(MIG_ST, k), ' ', n));
-  const report = async () => { const r = await fetch(`/api/migration/runs/${id}/report`, { headers: { Authorization: 'Bearer ' + S.token } }); const b = await r.blob(); const a = h('a', { href: URL.createObjectURL(b), download: `migracao-${id}.md` }); document.body.append(a); a.click(); a.remove(); };
+  const report = async () => { const r = await fetch(`/api/migration/runs/${id}/report`, { credentials: 'same-origin', headers: window.TB.authHeaders() }); const b = await r.blob(); const a = h('a', { href: URL.createObjectURL(b), download: `migracao-${id}.md` }); document.body.append(a); a.click(); a.remove(); };
   const node = h('div', {}, head(v.name, [h('a', { href: '#/migration' }, '← migrações'), ' · ', migBadge(MIG_RUN, v.status), ' · ', v.endpoint, ' · ', v.region],
     h('button', { class: 'btn', disabled: busy, onclick: run('execute', { dry_run: true }, 'Ensaio iniciado') }, 'Ensaio'),
     h('button', { class: 'btn pri', disabled: busy, onclick: run('execute', {}, 'Execução iniciada') }, v.status === 'planejado' ? 'Executar' : 'Executar de novo'),

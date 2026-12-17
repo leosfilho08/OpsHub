@@ -5,6 +5,17 @@ from pathlib import Path
 
 from .vault import Vault, VaultError
 
+import re as _re
+_IDENT = _re.compile(r"^[a-z_][a-z0-9_]{0,40}$")
+
+
+def ident(name):
+    """Nome de coluna/tabela que entra num SQL montado por texto. Os VALORES sempre vão por '?'; os nomes vêm de listas fixas no código,
+    mas esta checagem garante que nenhum caminho novo consiga empurrar texto de usuário para dentro da instrução."""
+    if not isinstance(name, str) or not _IDENT.match(name):
+        raise ValueError("identificador SQL inválido")
+    return name
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, pass_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('admin','dev','viewer')), disabled INTEGER DEFAULT 0, created_at REAL);
@@ -66,6 +77,7 @@ CREATE INDEX IF NOT EXISTS ix_alerts ON alerts(key,resolved_at);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS auth_tickets(hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER DEFAULT 0, data TEXT DEFAULT '{}', expires_at REAL NOT NULL, created_at REAL, ip TEXT DEFAULT '', used INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_auth_tickets_user ON auth_tickets(user_id, kind);
+CREATE TABLE IF NOT EXISTS access_invites(email TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'viewer', note TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at REAL, used_at REAL);
 CREATE TABLE IF NOT EXISTS findings(key TEXT PRIMARY KEY, category TEXT, severity TEXT, title TEXT, detail TEXT, hint TEXT, ref TEXT DEFAULT '', since REAL, updated_at REAL, resolved_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_runs(id INTEGER PRIMARY KEY, playbook TEXT, started_at REAL, duration REAL, status TEXT, check_mode INTEGER DEFAULT 0,
   ok INTEGER DEFAULT 0, changed INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, unreachable INTEGER DEFAULT 0, skipped INTEGER DEFAULT 0, hosts TEXT DEFAULT '[]', failures TEXT DEFAULT '[]', source TEXT DEFAULT '', created_at REAL);

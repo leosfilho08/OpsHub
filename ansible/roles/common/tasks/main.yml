@@ -6,6 +6,9 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Swap para máquinas com pouca memória
+  ansible.builtin.include_tasks: swap.yml
+
 - name: Fuso horário
   community.general.timezone:
     name: "{{ timezone }}"
@@ -129,3 +132,7 @@
 - name: UFW ativo
   community.general.ufw:
     state: enabled
+
+- name: Firewall da imagem Ubuntu da Oracle Cloud
+  ansible.builtin.include_tasks: oracle.yml
+  when: cloud_provider | default('generic') == 'oracle'

@@ -47,6 +47,7 @@
     - { role: caddy, tags: [caddy], when: caddy_enabled | bool }
     - { role: monitoring, tags: [monitoring], when: monitoring_enabled | default(true) | bool }
     - { role: backup, tags: [backup], when: backup_enabled | bool }
+    - { role: registry, tags: [registry], when: registry_enabled | default(false) | bool }
 
 - name: Servidores de aplicação (workers), um de cada vez
   hosts: workers

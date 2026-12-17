@@ -239,7 +239,7 @@ class KubeEngine:
 
     def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         """Comando único (ex.: migração de banco) como Job, com as variáveis num Secret temporário."""
-        jid = "tb-release-" + hashlib.sha1(str(time.time()).encode()).hexdigest()[:8]
+        jid = "tb-release-" + hashlib.sha1(str(time.time()).encode(), usedforsecurity=False).hexdigest()[:8]
         lbl = {"app.kubernetes.io/managed-by": MANAGED, "terabits.release": jid}
         items = [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": jid, "labels": lbl}, "stringData": {k: str(v) for k, v in env.items()}},
                  {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": jid, "labels": lbl},

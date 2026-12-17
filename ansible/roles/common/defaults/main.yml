@@ -27,3 +27,9 @@ common_sysctl:
   kernel.dmesg_restrict: 1
   fs.protected_hardlinks: 1
   fs.protected_symlinks: 1
+# Hospedagem (nuvem gratuita ou de baixo custo)
+cloud_provider: generic          # generic | oracle | aws — oracle também libera as portas no iptables da imagem Ubuntu da OCI
+# Swap: 0 = automático (cria 2 GB só se a máquina tem menos de 2 GB de RAM e nenhum swap); -1 = nunca; >0 = tamanho em MB
+common_swap_mb: 0
+common_swap_file: /swapfile
+common_swappiness: 10

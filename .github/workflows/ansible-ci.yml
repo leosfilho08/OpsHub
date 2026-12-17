@@ -14,7 +14,7 @@ jobs:
         with: { python-version: "3.12" }
       - run: pip install ansible ansible-lint yamllint
       - name: yamllint
-        run: yamllint ansible
+        run: yamllint -c ansible/.yamllint ansible
       - name: ansible-lint
         run: cd ansible && ansible-lint --offline
       - name: Sintaxe (inventário de exemplo)

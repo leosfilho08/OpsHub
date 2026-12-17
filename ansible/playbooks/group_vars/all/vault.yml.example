@@ -9,3 +9,4 @@ vault_backup_restic_password: ""     # só se backup_enabled
 vault_backup_s3_access_key: ""
 vault_backup_s3_secret_key: ""
 vault_k3s_token: ""                  # só se k3s_enabled
+vault_registry_password: ""            # só se registry_enabled (12+ caracteres)

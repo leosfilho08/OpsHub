@@ -57,4 +57,8 @@ Servidores reais: `make ansible-setup && make configure PANEL_PASSWORD=... GRAFA
 
 **Manual completo para a equipe** (como cada parte foi construída, como usar e como explicar): [`docs/MANUAL-DA-PLATAFORMA.md`](docs/MANUAL-DA-PLATAFORMA.md). Terminal web por aplicação, túnel SSH e a CLI `tb`: `docs/23-ACESSO-REMOTO-TERMINAL-E-CLI.md`. Migração simulada para a AWS (Floci) e **Kubernetes como destino de deploy** (laboratório com `make k8s-lab-up`): capítulos 11 e 12 do manual. **Discos e catálogo de aplicações**: capítulo 13. **DevSecOps e segurança antes do build**: capítulo 14. **Captcha, login com Google e recuperação de senha**: capítulo 19.
 
+**Visual editorial, diagnóstico do ambiente (`python -m panel doctor`) e primeiros passos**: cap. 25 do manual, com a lista do que ainda falta para produção.
+
+**Rumo à produção** (cap. 26 do manual): instalação em um comando (`scripts/install.sh`), atualização do painel pela interface, webhook e domínio/HTTPS guiados, registry próprio e cache de build, consumo × limites, cookie de sessão HttpOnly com CSRF, política de senhas, CI do projeto e testes de interface. Para começar: [`docs/GUIA-RAPIDO.md`](docs/GUIA-RAPIDO.md).
+
 **Marca, visual e prontidão para produção** (logo/nome/cor personalizáveis, segredos cifrados, 2FA, sessões, HTTPS/proxy, logs, backup externo): veja `docs/22-MARCA-VISUAL-E-PRONTIDAO-PARA-PRODUCAO.md`.

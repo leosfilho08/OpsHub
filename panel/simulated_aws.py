@@ -144,14 +144,14 @@ class SimulatedAws:
         if method == "PUT":
             meta = {k.lower(): v for k, v in h.headers.items() if k.lower().startswith("x-amz-meta-")}
             self.s3[bucket][key] = {"data": body, "meta": meta}
-            return 200, b"", "application/xml", {"ETag": '"' + hashlib.md5(body).hexdigest() + '"'}
+            return 200, b"", "application/xml", {"ETag": '"' + hashlib.md5(body, usedforsecurity=False).hexdigest() + '"'}
         obj = self.s3[bucket].get(key)
         if method == "DELETE":
             self.s3[bucket].pop(key, None)
             return 204, b"", "application/xml", {}
         if not obj:
             raise _Err(404, "NoSuchKey", key)
-        return 200, obj["data"], "application/octet-stream", {"ETag": '"' + hashlib.md5(obj["data"]).hexdigest() + '"', **obj["meta"]}
+        return 200, obj["data"], "application/octet-stream", {"ETag": '"' + hashlib.md5(obj["data"], usedforsecurity=False).hexdigest() + '"', **obj["meta"]}
 
     # ---- Secrets Manager
     def _svc_secretsmanager(self, h, method, path, query, body):

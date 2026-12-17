@@ -12,6 +12,8 @@ import urllib.parse
 import urllib.request
 from xml.etree import ElementTree as ET
 
+from . import security
+
 
 class AwsError(Exception):
     def __init__(self, msg, status=0, code=""):
@@ -84,7 +86,7 @@ class Aws:
     def _send(self, method, path, service, body=b"", headers=None, query=""):
         url = self.endpoint + path + (("?" + query) if query else "")
         h = sign(method, url, headers or {}, body, self.access, self.secret, self.region, service)
-        req = urllib.request.Request(url, data=body if method != "GET" else None, method=method, headers=h)
+        req = urllib.request.Request(security.http_only(url), data=body if method != "GET" else None, method=method, headers=h)
         try:
             with urllib.request.urlopen(req, timeout=self.timeout) as r:
                 return r.status, dict(r.headers), r.read()

@@ -1,0 +1,9 @@
+# Ferramentas só de desenvolvimento/CI (o painel em si usa apenas a biblioteca padrão do Python)
+pytest>=8
+pytest-xdist>=3.5
+pyyaml>=6
+playwright>=1.45        # depois: playwright install chromium
+ansible-core>=2.16
+ansible-lint>=24
+yamllint>=1.35
+bandit>=1.7

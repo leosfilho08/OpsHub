@@ -76,9 +76,9 @@ TEMPLATES = {
     "nextjs-postgres": {
         "name": "Next.js + PostgreSQL", "stack": "Node 22 · Next.js 14 · PostgreSQL", "kind": "web", "port": 3000, "health": "/api/health", "needs_db": "postgres",
         "desc": "App com página e API que usam o Postgres. O painel cria o banco e liga DATABASE_URL sozinho.",
-        "test_image": "node:22-alpine", "test_command": "node --test test/",
+        "test_image": "node:22-alpine", "test_command": "node --test",
         "files": {
-            "package.json": json.dumps({"name": "app-next", "version": "1.0.0", "private": True, "scripts": {"dev": "next dev", "build": "next build", "start": "next start -H 0.0.0.0", "test": "node --test test/"},
+            "package.json": json.dumps({"name": "app-next", "version": "1.0.0", "private": True, "scripts": {"dev": "next dev", "build": "next build", "start": "next start -H 0.0.0.0", "test": "node --test"},
                                         "dependencies": {"next": "^14.2.0", "react": "^18.3.0", "react-dom": "^18.3.0", "pg": "^8.12.0"}}, indent=2) + "\n",
             "next.config.js": "/** @type {import('next').NextConfig} */\nmodule.exports = { output: 'standalone' };\n",
             "lib/health.js": "// separado do Next para poder ser testado sem subir o servidor\nfunction healthPayload(dbOk) {\n  return { status: dbOk ? 'ok' : 'degraded', db: dbOk };\n}\nmodule.exports = { healthPayload };\n",
@@ -95,9 +95,9 @@ TEMPLATES = {
     "node-worker": {
         "name": "Worker em segundo plano", "stack": "Node 22 · processo contínuo, sem porta", "kind": "worker", "port": 0, "health": "/", "needs_db": None,
         "desc": "Processo que fica rodando (fila, consumidor). Sem HTTP, o painel acompanha pelo estado do container.",
-        "test_image": "node:22-alpine", "test_command": "node --test test/", "run_command": "node worker.js",
+        "test_image": "node:22-alpine", "test_command": "node --test", "run_command": "node worker.js",
         "files": {
-            "package.json": json.dumps({"name": "worker", "version": "1.0.0", "private": True, "scripts": {"start": "node worker.js", "test": "node --test test/"}}, indent=2) + "\n",
+            "package.json": json.dumps({"name": "worker", "version": "1.0.0", "private": True, "scripts": {"start": "node worker.js", "test": "node --test"}}, indent=2) + "\n",
             "lib.js": "function processar(job) {\n  return { ...job, ok: true };\n}\nmodule.exports = { processar };\n",
             "worker.js": "const { processar } = require('./lib');\n\nconsole.log('worker iniciado', process.env.APP_VERSION || 'dev');\nlet parar = false;\nprocess.on('SIGTERM', () => { parar = true; });\n\n// troque pelo seu consumidor real (Redis, RabbitMQ, SQS...)\nsetInterval(() => {\n  if (parar) process.exit(0);\n  console.log('tick', JSON.stringify(processar({ id: Date.now() })));\n}, 5000);\n",
             "test/lib.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { processar } = require('../lib');\n\ntest('processa job', () => assert.strictEqual(processar({ id: 1 }).ok, true));\n",

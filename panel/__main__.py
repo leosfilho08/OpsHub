@@ -3,6 +3,8 @@
    python -m panel check      -> confere Docker, git e portas
    python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
    python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
+   python -m panel doctor                   -> confere se git, docker, ansible etc. estão instalados e diz como corrigir
+   python -m panel email-otp off            -> desliga o código por e-mail no login (SMTP fora do ar e ninguém consegue entrar)
    python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
    python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)"""
 import gzip
@@ -43,6 +45,19 @@ def main():
         import base64
         print(base64.urlsafe_b64encode(v.key).decode().rstrip("="))
         print(f"(origem: {src}) Guarde esta chave fora desta máquina: sem ela, os backups do painel não podem ser lidos.", file=sys.stderr)
+        return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        r = Panel(cfg).doctor()
+        for i in r["items"]:
+            print(f"[{'ok' if i['ok'] else ('FALTA' if i['required'] else 'opcional')}] {i['name']}" + (f" — {i['detail']}" if i["detail"] else "") + (f"\n        corrigir: {i['fix']}" if i["fix"] else ""))
+        print("\nPronto para uso." if r["ok"] else f"\nFaltam {r['required_missing']} item(ns) obrigatório(s).")
+        return 0 if r["ok"] else 1
+    if len(sys.argv) > 2 and sys.argv[1] == "email-otp":
+        if sys.argv[2] != "off":
+            print("uso: python -m panel email-otp off")
+            return 1
+        Panel(cfg).db.set_setting("email_otp_mode", "off")
+        print("Código por e-mail desligado. Reative em Acesso e login quando o SMTP estiver funcionando.")
         return 0
     if len(sys.argv) > 2 and sys.argv[1] == "reset-password":
         p = Panel(cfg)

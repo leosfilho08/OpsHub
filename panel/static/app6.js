@@ -54,7 +54,7 @@ EXTRA.login = async (note) => {
   const top = (title, sub) => [window.TB.brandEl(true),
     title && h('h2', { style: 'margin:4px 0 2px;font-size:17px' }, title), sub && h('p', { class: 'muted', style: 'margin:0 0 6px' }, sub)];
   const foot = () => BR().footer && h('div', { class: 'foot' }, BR().footer);
-  const finish = (r) => { S.token = r.token; S.user = r.user; sessionStorage.setItem('tb_token', r.token); boot(); };
+  const finish = (r) => { window.TB.startSession(r); boot(); };
   const eye = (inp) => h('button', { type: 'button', class: 'btn sm', style: 'margin-left:6px', 'aria-label': 'Mostrar ou ocultar a senha', onclick: (e) => { inp.type = inp.type === 'password' ? 'text' : 'password'; e.target.textContent = inp.type === 'password' ? 'mostrar' : 'ocultar'; } }, 'mostrar');
   const pwRow = (inp) => h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:0' }, h('div', { style: 'flex:1;min-width:0' }, inp), eye(inp));
 
@@ -72,6 +72,7 @@ EXTRA.login = async (note) => {
       } catch (e) {
         const d = e.data || {};
         if (d.need_2fa && d.mfa_ticket) return view2fa(d.mfa_ticket);
+        if (d.need_email_otp && d.otp_ticket) return viewOtp(d);
         if (d.captcha_required) { if (cap.shown) { await cap.reset(); } else { await cap.show(); } cap.input && cap.input.focus && cap.input.focus(); }
         else if (cap.shown) await cap.reset();     // o desafio é de uso único
         else { try { const c = await api('GET', '/api/auth/config'); if (c.captcha.required) await cap.show(); } catch { /* ignore */ } }   // depois de algumas falhas o captcha passa a ser exigido: mostra já
@@ -99,6 +100,39 @@ EXTRA.login = async (note) => {
       h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Verificar'), h('div', { style: 'text-align:center;margin-top:12px' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); viewLogin(); } }, 'Voltar')), foot());
     code.focus();
   };
+
+  // ---- 2b) código de 6 dígitos enviado por e-mail ---------------------------------------
+  const viewOtp = (d) => {
+    let ticket = d.otp_ticket, left = d.resend_in || 45, timer = null;
+    const code = h('input', { placeholder: '000000', autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 7, 'aria-label': 'Código de 6 dígitos', style: 'font-size:22px;letter-spacing:6px;text-align:center' });
+    const stop = () => { if (timer) clearInterval(timer); };
+    const again = () => { stop(); viewLogin(); };
+    const resend = h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', disabled: true }, '');
+    const paint = () => { resend.disabled = left > 0; resend.textContent = left > 0 ? 'Reenviar código em ' + left + ' s' : 'Reenviar código'; };
+    const tick = () => { left = Math.max(0, left - 1); paint(); };
+    timer = setInterval(() => { if (!document.body.contains(resend)) return stop(); tick(); }, 1000); paint();
+    resend.onclick = async () => {
+      resend.disabled = true;
+      try { const r = await api('POST', '/api/login/otp/resend', { ticket }); left = r.resend_in || 45; toast('Enviamos um novo código'); code.value = ''; code.focus(); }
+      catch (e) { if (e.data && e.data.restart) { toast(e.message, true); return again(); } toast(e.message, true); left = 10; }
+      paint();
+    };
+    const go = async () => {
+      if (!/^\s*\d{3}\s?\d{3}\s*$/.test(code.value)) return toast('Digite os 6 números do código', true);
+      try { stop(); finish(await api('POST', '/api/login/otp', { ticket, code: code.value })); }
+      catch (e) {
+        if (e.data && e.data.restart) { toast(e.message, true); return again(); }
+        toast(e.message, true); code.select(); stop(); timer = setInterval(() => { if (!document.body.contains(resend)) return stop(); tick(); }, 1000);
+      }
+    };
+    code.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    fill(card, top('Confira o seu e-mail', 'Enviamos um código de 6 dígitos para ' + (d.hint || 'o seu e-mail') + '. Ele vale por 5 minutos.'), field('Código', code),
+      h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Entrar'), resend,
+      h('div', { style: 'text-align:center;margin-top:12px' }, h('a', { href: '#', onclick: (e) => { e.preventDefault(); again(); } }, 'Voltar')),
+      h('p', { class: 'hint', style: 'margin-top:12px' }, 'Não chegou? Veja a caixa de spam. Nunca informe este código a ninguém.'), foot());
+    code.focus();
+  };
+  EXTRA._toOtp = viewOtp;
 
   // ---- 3) esqueci minha senha ----------------------------------------------------------
   const viewForgot = (prefill) => {
@@ -146,7 +180,8 @@ EXTRA.publicRoute = () => {
     fill(card, top('Entrando com o Google…'));
     api('POST', '/api/auth/google/finish', { x }).then(async (r) => {
       if (r.need_2fa) { await EXTRA.login(); return EXTRA._toMfa(r.mfa_ticket); }
-      S.token = r.token; S.user = r.user; sessionStorage.setItem('tb_token', r.token); boot();
+      if (r.need_email_otp) { await EXTRA.login(); return EXTRA._toOtp(r); }
+      window.TB.startSession(r); boot();
     }).catch(err => { toLogin(null); setTimeout(() => toast(err.message, true), 50); });
     return true;
   }
@@ -195,7 +230,8 @@ EXTRA.loginCard = () => {
 
 // ------------------------------------------------------------------ Acesso e login (administração)
 EXTRA.views.access = async () => {
-  const st = await api('GET', '/api/auth/settings'), c = st.captcha, g = st.google, r = st.reset;
+  const st = await api('GET', '/api/auth/settings'), c = st.captcha, g = st.google, r = st.reset, eo = st.email_otp || { mode: 'off', smtp_ready: false };
+  const inv = await api('GET', '/api/access/invites').catch(() => ({ invites: [] }));
   const copy = (t) => { navigator.clipboard && navigator.clipboard.writeText(t).then(() => toast('Copiado'), () => toast('Não consegui copiar; selecione e copie manualmente', true)); };
   const sw = (checked, title, hint) => { const i = h('input', { type: 'checkbox', checked }); return [i, h('label', { class: 'switch' }, i, h('span', { class: 'sw' }), h('span', {}, h('b', {}, title), hint && h('span', { class: 'hint', style: 'display:block' }, hint)))]; };
 
@@ -231,7 +267,29 @@ EXTRA.views.access = async () => {
     (!r.smtp_ready || !r.public_url) && h('p', { class: 'hint' }, 'Configure em Configurações → Notificações (SMTP e URL pública). Enquanto isso, use “link de senha” em Usuários para gerar um link e entregá-lo pessoalmente.'),
     rsL, h('button', { class: 'btn pri', style: 'margin-top:6px', onclick: async () => { if (await act(() => api('PUT', '/api/auth/settings', { reset: { enabled: rsI.checked } }), 'Salvo')) go('#/access'); } }, 'Salvar'),
     h('p', { class: 'hint', style: 'margin-top:12px' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')));
+
+  // código por e-mail
+  const otpSel = h('select', {}, [['off', 'Desligado'], ['google', 'Só em quem entra com o Google'], ['all', 'Em todo login (senha e Google)']].map(([v, l]) => h('option', { value: v, selected: v === eo.mode }, l)));
+  const otpCard = h('div', { class: 'card' }, h('h2', {}, 'Verificação por e-mail (código)'), eo.mode !== 'off' ? badge('success', 'ativa') : badge('skipped', 'desligada'),
+    h('p', { class: 'muted' }, 'Depois da senha (ou do Google), a pessoa recebe um código de 6 dígitos no e-mail confirmado e só entra ao digitá-lo. Vale 5 minutos, 5 tentativas, uso único; o código é guardado só como hash. Quem já usa autenticador (2 etapas) não recebe este código: o autenticador já é o segundo fator.'),
+    h('ul', { class: 'hint', style: 'list-style:none;padding:0' }, h('li', {}, (eo.smtp_ready ? '✓ ' : '✕ ') + 'Servidor de e-mail (SMTP) configurado')),
+    h('p', { class: 'hint' }, 'Contas sem e-mail confirmado não recebem o código (confirme o e-mail em Minha conta). Se o e-mail não puder ser enviado, o login é negado — por isso é enviado um e-mail de teste ao salvar. Sem acesso por falha no SMTP? No servidor: ', h('code', {}, 'python -m panel email-otp off')),
+    field('Quando exigir', otpSel),
+    h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: async () => { if (await act(() => api('PUT', '/api/auth/settings', { email_otp: { mode: otpSel.value } }), 'Salvo')) go('#/access'); } }, 'Salvar'));
+
+  // convites
+  const iMail = h('input', { type: 'email', placeholder: 'pessoa@gmail.com', autocomplete: 'off' }), iRole = h('select', {}, [['viewer', 'viewer (só leitura)'], ['dev', 'dev (publica e edita)']].map(([v, l]) => h('option', { value: v }, l))), iNote = h('input', { placeholder: 'quem é (opcional)', maxlength: 80 }), iSend = h('input', { type: 'checkbox' });
+  const when = (t) => t ? new Date(t * 1000).toLocaleDateString('pt-BR') : '';
+  const invRows = (inv.invites || []).map(i => h('tr', {}, h('td', { style: 'word-break:break-all' }, i.email, i.note && h('span', { class: 'hint', style: 'display:block' }, i.note)), h('td', {}, i.role), h('td', {}, i.used_at ? badge('success', 'usado ' + when(i.used_at)) : badge('warning', 'pendente')),
+    h('td', {}, h('button', { class: 'btn sm', onclick: async () => { if (!confirm('Remover o convite de ' + i.email + '?')) return; if (await act(() => api('POST', '/api/access/invites/remove', { email: i.email }), 'Convite removido')) go('#/access'); } }, 'Remover'))));
+  const invCard = h('div', { class: 'card' }, h('h2', {}, 'Convites (e-mails autorizados)'),
+    h('p', { class: 'muted' }, 'Lista de quem pode entrar com o Google mesmo sem ter usuário: o primeiro login com um e-mail convidado cria a conta com o perfil escolhido (nunca administrador). Quem não está na lista nem em um domínio permitido é recusado — desconhecidos não conseguem publicar contêineres.'),
+    h('div', { class: 'form' }, field('E-mail da conta Google', iMail), field('Perfil', iRole), field('Observação', iNote)),
+    h('label', { class: 'row', style: 'gap:6px;margin:8px 0' }, iSend, 'Enviar e-mail de convite (precisa de SMTP e URL pública)'),
+    h('button', { class: 'btn pri', onclick: async () => { if (!iMail.value.trim()) return toast('Informe o e-mail', true); if (await act(() => api('POST', '/api/access/invites', { email: iMail.value, role: iRole.value, note: iNote.value, send: iSend.checked }), 'Convite criado')) go('#/access'); } }, 'Convidar'),
+    invRows.length ? h('div', { class: 'tbl-wrap', style: 'margin-top:12px;overflow-x:auto' }, h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ['E-mail', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)))), h('tbody', {}, invRows))) : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nenhum convite ainda.'),
+    !g.active && h('p', { class: 'hint' }, 'O login com o Google está inativo; os convites passam a valer quando você ativá-lo.'));
   const go = (hash) => window.TB.go(hash);
-  return { node: h('div', {}, head('Acesso e login', 'Captcha, entrada com o Google e recuperação de senha'), h('div', { class: 'grid g2' }, capCard, gCard, rCard)) };
+  return { node: h('div', {}, head('Acesso e login', 'Captcha, Google, código por e-mail, convites e recuperação de senha'), h('div', { class: 'grid g2' }, capCard, gCard, otpCard, invCard, rCard, window.TB.EXTRA.pwPolicyCard && await window.TB.EXTRA.pwPolicyCard())) };
 };
 })();

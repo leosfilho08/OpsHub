@@ -45,7 +45,7 @@ GENERIC_FORGOT = ("Se existir uma conta com esse usuário ou e-mail e ela tiver 
 
 def post_form(url, data, timeout=10):
     """POST application/x-www-form-urlencoded → JSON. Erros HTTP com corpo JSON são devolvidos (o chamador decide)."""
-    req = urllib.request.Request(url, data=urllib.parse.urlencode(data).encode(), method="POST",
+    req = urllib.request.Request(security.http_only(url), data=urllib.parse.urlencode(data).encode(), method="POST",
                                  headers={"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -259,6 +259,7 @@ class AuthxMixin:
             "google": {"enabled": g("google_enabled") == "1", "client_id": g("google_client_id"), "has_secret": bool(g("google_client_secret")),
                        "domains": g("google_domains"), "auto_create": g("google_auto_create") == "1", "role": g("google_role") or "viewer",
                        "redirect_uri": (self._base_url() + "/api/auth/google/callback") if self._base_url() else "", "active": self.google_enabled()},
+            "email_otp": {"mode": self.otp_mode(), "smtp_ready": self.notifier.mail_ready()},
             "reset": {"enabled": g("reset_enabled") != "0", "smtp_ready": self.notifier.mail_ready(), "public_url": self._base_url(), "active": self.reset_enabled()},
         }
 
@@ -314,6 +315,8 @@ class AuthxMixin:
             if goo.get("secret"):
                 s("google_client_secret", secret)
             changes.append(f"google={'on' if enabled else 'off'}")
+        if d.get("email_otp"):
+            changes.append(f"email_otp={self.otp_settings_apply(actor, str(d['email_otp'].get('mode', 'off')))}")
         if rst:
             s("reset_enabled", "1" if rst.get("enabled", True) else "0")
             changes.append(f"reset={'on' if rst.get('enabled', True) else 'off'}")
@@ -423,18 +426,23 @@ class AuthxMixin:
                 self.db.x("UPDATE users SET google_sub=? WHERE id=?", (sub, u["id"]))
                 self.db.audit(u["username"], "google.vinculado", email, "", ip)
         if not u:
-            if self.db.setting("google_auto_create") == "1" and self._google_domain_ok(cl):
+            inv = self.db.one("SELECT * FROM access_invites WHERE email=? AND used_at IS NULL", (email,))
+            if inv:       # convite = autorização explícita de um administrador (vale mesmo fora dos domínios permitidos)
+                u = self._google_create(cl, inv["role"])
+                self.db.x("UPDATE access_invites SET used_at=? WHERE email=?", (time.time(), email))
+                self.db.audit(u["username"], "google.conta_criada", email, f"convite de {inv['created_by']}, perfil {u['role']}", ip)
+            elif self.db.setting("google_auto_create") == "1" and self._google_domain_ok(cl):
                 u = self._google_create(cl)
                 self.db.audit(u["username"], "google.conta_criada", email, f"perfil {u['role']}", ip)
             else:
                 self.db.audit("google", "login.google_falhou", email, "sem conta vinculada", ip)
-                raise self.Error("esta conta Google não tem acesso ao painel; peça a um administrador para cadastrar o seu e-mail")
+                raise self.Error("esta conta Google não tem acesso ao painel; peça a um administrador para convidar o seu e-mail")
         if u["disabled"]:
             self.db.audit(u["username"], "login.google_falhou", "", "usuário desativado", ip)
             raise self.Error("este usuário está desativado")
         return u
 
-    def _google_create(self, cl):
+    def _google_create(self, cl, role=None):
         email = cl["email"].lower()
         base = re.sub(r"[^a-z0-9_.-]", "", email.split("@")[0].lower())[:28] or "usuario"
         if len(base) < 3:
@@ -443,7 +451,7 @@ class AuthxMixin:
         while self.db.one("SELECT 1 FROM users WHERE username=?", (name,)):
             i += 1
             name = f"{base[:28]}{i}"
-        role = self.db.setting("google_role") or "viewer"
+        role = role or self.db.setting("google_role") or "viewer"
         if role not in ("viewer", "dev"):
             role = "viewer"
         uid = self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,google_sub) VALUES(?,?,?,?,?,1,?)",
@@ -457,6 +465,8 @@ class AuthxMixin:
             raise self.Error("a tentativa de login expirou; comece de novo", 401)
         if u["totp_enabled"]:
             return {"need_2fa": True, "mfa_ticket": self._ticket_new("mfa", u["id"], {"google": True}, 300, ip)}
+        if self._otp_needed(u, True):
+            return self.otp_challenge(u, ip, True)
         tok, user = self._open_session(u, ip, ua, "google")
         return {"token": tok, "user": user}
 
@@ -519,7 +529,7 @@ class AuthxMixin:
                 self._ticket_bump(t)
                 self.db.audit(u["username"], "senha.redefinicao_2fa_falhou", "", "", ip)
                 raise self.Error("código de verificação inválido", 401, {"need_2fa": True})
-        err = security.check_password_policy(str(password or ""))
+        err = security.check_password_policy(str(password or ""), self.pw_policy(), u["username"])
         if err:
             raise self.Error(err)
         if not self._ticket_use(t):

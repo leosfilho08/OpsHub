@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import aws as awsmod
+from .db import ident
 from .aws import Aws, AwsError, Unsupported
 
 PREFIX_RX = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
@@ -249,7 +250,7 @@ class MigrationMixin:
 
     # ------------------------------------------------------------------ execução
     def _set_step(self, sid, **kw):
-        cols = ",".join(f"{k}=?" for k in kw)
+        cols = ",".join(f"{ident(k)}=?" for k in kw)
         self.db.x(f"UPDATE migration_steps SET {cols} WHERE id=?", (*kw.values(), sid))
 
     def migration_execute(self, actor, rid, dry_run=False):

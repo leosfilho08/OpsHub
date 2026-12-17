@@ -12,3 +12,7 @@
 - name: Carregar regras do auditd
   ansible.builtin.command: augenrules --load
   changed_when: true
+
+- name: Salvar regras do iptables
+  ansible.builtin.shell: "command -v netfilter-persistent >/dev/null && netfilter-persistent save || iptables-save > /etc/iptables/rules.v4"
+  changed_when: true

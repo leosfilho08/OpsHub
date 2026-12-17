@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: install up down status logs panel panel-demo panel-check test-panel lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
+.PHONY: install up down status logs panel panel-demo panel-check test-panel test-ui check-js security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -24,7 +24,7 @@ help:           ## lista os comandos
 
 setup:          ## cria .venv com pytest (rode uma vez)
 	python3 -m venv .venv
-	.venv/bin/pip install -q pytest pytest-cov awscli
+	.venv/bin/pip install -q pytest pytest-cov pyyaml awscli
 
 doctor:         ## confere se a máquina está pronta
 	bash scripts/doctor.sh
@@ -93,8 +93,23 @@ lab-ansible-down: ## remove o servidor de teste do Ansible
 pipeline-local: ## lista/roda workflows com act (ex.: make pipeline-local ARGS="platform panel")
 	bash scripts/pipeline-local.sh $(or $(ARGS),list)
 
-test-panel:     ## testes do Terabits Panel (usa Docker simulado; precisa só de git)
-	$(PY) -m pytest tests/panel -q
+test-panel:     ## testes do Terabits Panel em paralelo (usa Docker simulado; precisa só de git e pytest-xdist)
+	$(PY) -m pytest tests/panel -q -n auto -p no:cacheprovider
+
+test-ui:        ## fumaça de interface com navegador real (pip install playwright && playwright install chromium)
+	$(PY) -m pytest tests/ui -q -p no:cacheprovider
+
+check-js:       ## confere a sintaxe do JavaScript do painel
+	./scripts/check-js.sh
+
+security-scan:  ## revisão interna de segurança do código (bandit, severidade média ou alta)
+	$(PY) -m bandit -q -r panel -c bandit.yaml -ll
+
+ci-local:       ## o mesmo que o CI roda: JS, bandit e testes
+	./scripts/check-js.sh && $(MAKE) security-scan && $(MAKE) test-panel
+
+install-oneline: ## instalação completa em um comando (Ubuntu/Debian)
+	./scripts/install.sh
 
 panel-demo:     ## abre o painel com dados de exemplo e Docker simulado: http://127.0.0.1:8090
 	$(PY) -m panel demo

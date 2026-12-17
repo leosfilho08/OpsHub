@@ -1,0 +1,63 @@
+---
+# Swap em arquivo: evita que o "docker build" mate o servidor por falta de memória em VMs de 1 GB.
+- name: Calcular o tamanho do swap
+  ansible.builtin.set_fact:
+    common_swap_target_mb: >-
+      {{ (common_swap_mb | int) if (common_swap_mb | int) > 0
+         else (2048 if (ansible_facts['memtotal_mb'] | int) < 2048 else 0) }}
+  when: (common_swap_mb | int) >= 0
+
+- name: Criar o arquivo de swap
+  when:
+    - (common_swap_mb | int) >= 0
+    - (common_swap_target_mb | int) > 0
+    - (ansible_facts['swaptotal_mb'] | int) == 0
+  block:
+    - name: Alocar o arquivo de swap
+      ansible.builtin.command:
+        cmd: "fallocate -l {{ common_swap_target_mb }}M {{ common_swap_file }}"
+        creates: "{{ common_swap_file }}"
+      register: common_swap_alloc
+      failed_when: false
+
+    - name: Alternativa com dd (sistemas de arquivos que não aceitam fallocate para swap)
+      ansible.builtin.command:
+        cmd: "dd if=/dev/zero of={{ common_swap_file }} bs=1M count={{ common_swap_target_mb }} status=none"
+        creates: "{{ common_swap_file }}"
+      when: common_swap_alloc is failed or (common_swap_alloc.rc | default(0)) != 0
+
+    - name: Permissão restrita no arquivo de swap
+      ansible.builtin.file:
+        path: "{{ common_swap_file }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Formatar como swap
+      ansible.builtin.command:
+        cmd: "mkswap {{ common_swap_file }}"
+      register: common_swap_mk
+      changed_when: true
+      failed_when: common_swap_mk.rc != 0
+
+    - name: Ativar o swap agora
+      ansible.builtin.command:
+        cmd: "swapon {{ common_swap_file }}"
+      changed_when: true
+
+    - name: Ativar o swap em todo boot (fstab)
+      ansible.posix.mount:
+        src: "{{ common_swap_file }}"
+        path: none
+        fstype: swap
+        opts: sw
+        state: present
+
+- name: Preferir RAM ao swap (swappiness)
+  ansible.posix.sysctl:
+    name: vm.swappiness
+    value: "{{ common_swappiness }}"
+    sysctl_file: /etc/sysctl.d/61-opshub-swap.conf
+    reload: true
+    sysctl_set: true
+  when: (common_swap_mb | int) >= 0 and (ansible_facts['swaptotal_mb'] | int > 0 or (common_swap_target_mb | default(0) | int) > 0)
