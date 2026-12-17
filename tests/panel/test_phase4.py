@@ -376,7 +376,7 @@ def test_ansible_http_with_api_token(panel, admin, http):
 
 
 def test_ansible_callback_plugin_posts_summary(panel, admin, http, monkeypatch):
-    pytest.importorskip("ansible")
+    pytest.importorskip("ansible.context")  # a pasta ansible/ do repositório também se chama "ansible"
     import importlib.util
     from ansible import context
     from ansible.module_utils.common.collections import ImmutableDict

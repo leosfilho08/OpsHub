@@ -72,6 +72,14 @@
     state: absent
   notify: Reiniciar sshd
 
+- name: Pasta de separação de privilégios do sshd (o "sshd -t" exige; o systemd cria ao iniciar o ssh)
+  ansible.builtin.file:
+    path: /run/sshd
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
 - name: Validar a configuração do sshd antes de reiniciar
   ansible.builtin.command: sshd -t
   changed_when: false

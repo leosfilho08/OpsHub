@@ -39,14 +39,16 @@ admin_cidr=0.0.0.0/0
 EOT
 
 export PATH="$PWD/$ANS:$PATH" ANSIBLE_HOST_KEY_CHECKING=False
+# group_vars/all do playbook vence as variáveis do inventário; por isso o laboratório passa estes valores com -e.
+LAB_VARS=(-e grafana_admin_password=lab-senha-123 -e admin_cidr=0.0.0.0/0 -e allow_open_ssh=true -e common_auditd=false -e common_sysctl_hardening=false)  # auditd e sysctl precisam do kernel, não rodam em container
 cd ansible
 echo "==> 1/3 Simulação (--check) com tags: $TAGS"
-ansible-playbook playbooks/site.yml --tags "$TAGS" --check -e grafana_admin_password=lab-senha-123 || \
+ansible-playbook playbooks/site.yml --tags "$TAGS" --check "${LAB_VARS[@]}" || \
   echo "(--check pode falhar em tarefas que dependem de pacotes ainda não instalados; siga para a execução real)"
 echo "==> 2/3 Execução real"
-ansible-playbook playbooks/site.yml --tags "$TAGS" -e grafana_admin_password=lab-senha-123
+ansible-playbook playbooks/site.yml --tags "$TAGS" "${LAB_VARS[@]}"
 echo "==> 3/3 Idempotência (segunda execução deve dar changed=0)"
-OUT=$(ansible-playbook playbooks/site.yml --tags "$TAGS" -e grafana_admin_password=lab-senha-123 | tee /dev/stderr)
+OUT=$(ansible-playbook playbooks/site.yml --tags "$TAGS" "${LAB_VARS[@]}" | tee /dev/stderr)
 echo "$OUT" | grep -E "changed=0 .*failed=0" >/dev/null && echo "✅ idempotente" || echo "⚠️  houve mudanças na 2ª execução (veja acima)"
 
 cd ..

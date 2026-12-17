@@ -43,10 +43,15 @@ jobs:
 
   qualidade:
     name: Qualidade e segurança do código
+    permissions:
+      contents: read
+      pull-requests: read      # o Gitleaks lista os commits do PR; sem isto a API devolve 403
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0       # o Gitleaks varre os commits do PR e precisa do histórico
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -63,6 +68,7 @@ jobs:
       - name: Ansible — sintaxe e lint
         working-directory: ansible
         run: |
+          ansible-galaxy collection install -r requirements.yml
           ansible-playbook --syntax-check -i inventory/hosts.example.ini playbooks/site.yml
           ansible-lint --offline playbooks/site.yml
       - name: Segredos no repositório (Gitleaks)

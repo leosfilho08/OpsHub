@@ -1,7 +1,7 @@
 ---
 # Portas liberadas ao mundo em todos os servidores
 common_public_ports: ["80", "443"]
-common_packages: [curl, ca-certificates, ufw, fail2ban, unattended-upgrades, jq, chrony, gnupg]
+common_packages: [openssh-server, curl, ca-certificates, ufw, fail2ban, unattended-upgrades, jq, chrony, gnupg]
 # SSH
 ssh_max_auth_tries: 3
 ssh_client_alive_interval: 300
