@@ -60,6 +60,9 @@ RULES = [
      "O processo foi encerrado por falta de memória.", ["Aumente o limite em Publicação → Memória (ex.: de 512m para 1g).", "Procure vazamento de memória; em Node, ajuste --max-old-space-size.", "No build, libere memória do host ou reduza paralelismo."]),
     ("port_in_use", ("candidate", "deploy"), r"address already in use|EADDRINUSE|porta indisponível|port is already allocated|bind: address already in use",
      "A porta já está sendo usada por outro processo/container.", ["Veja a página Verificações (conflito de portas) e Containers para achar quem usa a porta.", "Pare o container que sobrou ou escolha outra porta."]),
+    ("app_not_web", ("candidate", "deploy", "smoke"), r"EOFError|EOF when reading a line|Escolha uma op[cç][aã]o|Press (Enter|any key)|Digite |Enter your ",
+     "Este programa parece ser de terminal (ele ficou esperando alguém digitar), não um site: por isso nunca respondeu ao health check.",
+     ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para worker (fica rodando, sem porta) ou cron (roda numa agenda).", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo worker."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",
@@ -81,7 +84,7 @@ RULES = [
 META = {"no_dockerfile": ("configuração", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
         "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
         "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "test_cmd_path": ("testes", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
-        "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "db_conn": ("configuração", False),
+        "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
         "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
         "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
@@ -131,7 +134,7 @@ def analyze(stage, log, note=""):
     for rid, stages, rx, cause, fixes in RULES:
         if stages and stage and stage not in stages and stage not in ("",):
             # regras de outro estágio só valem se o texto for muito específico (e não for regra genérica)
-            if rid in ("wrong_port", "ci_gate", "approval", "canary", "toml", "git_auth", "migration"):
+            if rid in ("wrong_port", "app_not_web", "ci_gate", "approval", "canary", "toml", "git_auth", "migration"):
                 continue
         m = re.search(rx, text, re.I)
         if not m:
@@ -167,6 +170,38 @@ _SECRET_RX = [
     (re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----"), "[CHAVE-PRIVADA]"),
     (re.compile(r"\b[A-Fa-f0-9]{40,}\b"), "[HASH-LONGO]"),
 ]
+
+
+_PORT_WARN = re.compile(r"a porta configurada \((\d+)\) n[ãa]o est[áa] no EXPOSE do Dockerfile \(([\d, ]+)\)")
+_SECRET_FOUND = re.compile(r"possível segredo: (.+?) — (\S+)")
+_HISTORY_FOUND = re.compile(r"segredo no HISTÓRICO do Git: (.+?) — (\S+) \(commit (\w+)\)")
+
+
+def refine(r, preflight_log="", scan_log=""):
+    """Troca a explicação genérica por uma específica quando um estágio anterior já mostrava o motivo (porta errada, app que não é site, segredo)."""
+    m = r.get("matched")
+    if m in ("wrong_port", "app_not_web") and _PORT_WARN.search(preflight_log or ""):
+        cfg, exp = _PORT_WARN.search(preflight_log).groups()
+        exp = ", ".join(x.strip() for x in exp.split(",") if x.strip())
+        r.update(matched="wrong_port", category="configuração", confidence="alta",
+                 cause=f"A porta está errada: a aplicação está configurada na porta {cfg}, mas o Dockerfile dela expõe a porta {exp}. O painel tentou falar na {cfg} e ninguém respondeu.",
+                 fix=[f"Em Configuração da aplicação → Publicação, troque a porta do container de {cfg} para {exp.split(',')[0]} e clique em Deploy agora."] + [f for f in r["fix"] if "porta do container" not in f])
+        r["summary"] = f"{STAGE_LABEL.get(r.get('stage'), 'Pipeline')} falhou: porta configurada ({cfg}) diferente da porta do Dockerfile ({exp})"
+        r.setdefault("evidence", []).insert(0, f"Pré-verificação já avisou: porta configurada {cfg}, Dockerfile expõe {exp}")
+    if m == "secret_in_code":
+        hit = _SECRET_FOUND.search(scan_log or "")
+        hist = _HISTORY_FOUND.search(scan_log or "")
+        if hit:
+            what, where = hit.groups()
+            r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia o deploy para a senha não ir parar em produção."
+            fixes = [f"Abra {where.split(':')[0]}" + (f" na linha {where.split(':')[1]}" if ":" in where else "") + " e troque o valor fixo por uma variável de ambiente."]
+            if where.split(":")[0].startswith(("test", "tests", "spec")) or "/test" in where:
+                fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em DevSecOps → Exceções.")
+            if hist:
+                fixes.append(f"Esse valor também está no histórico do Git (commit {hist.group(3)[:7]}): se era uma senha de verdade, troque-a; se era de teste, nada vazou.")
+            r["fix"] = fixes + [f for f in r["fix"] if "Cadastre o valor" in f]
+            r["summary"] = f"{STAGE_LABEL.get(r.get('stage'), 'Pipeline')} falhou: segredo no código ({where})"
+    return r
 
 
 def redact(text):
@@ -318,6 +353,9 @@ class DiagnoseMixin:
         st = self.db.one("SELECT name,log FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (d["id"],))
         name, log = (st["name"], st["log"]) if st else ("", "")
         r = analyze(name, log, d.get("note") or "")
+        pf = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='preflight'", (d["id"],))
+        sc = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='scan'", (d["id"],))
+        r = refine(r, (pf or {}).get("log") or "", (sc or {}).get("log") or "")
         prev = self.db.one("SELECT id FROM deployments WHERE app_id=? AND id<? AND status='success' AND trigger NOT IN ('rollback','scale','check') ORDER BY id DESC LIMIT 1", (d["app_id"], d["id"]))
         if prev:
             r["last_good"] = prev["id"]
