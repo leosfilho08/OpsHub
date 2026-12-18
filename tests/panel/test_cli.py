@@ -120,7 +120,7 @@ def test_ws_frame_roundtrip():
 
 
 def test_shell_through_terminal_endpoint(panel, admin, env):
-    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False})
+    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False, "confirm_weaker": True, "password": ADMIN_PW})
     panel.terminal_app_set(admin, env["aid"], True)
     assert run(["login", env["base"], "--user", "admin"]).returncode == 0
     p = subprocess.Popen([sys.executable, TB, "shell", "demo-app"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=os.environ.copy())

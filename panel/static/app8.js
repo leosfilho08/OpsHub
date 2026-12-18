@@ -15,7 +15,7 @@ EXTRA.logTools = (d, getStage, logEl) => {
   const full = () => { const s = getStage(); return s ? (s.log || '') : ''; };
   const errLines = () => full().split('\n').filter(l => /error|erro|fatal|failed|falh|denied|negad|timed out|✘|✖|traceback|exception/i.test(l)).join('\n') || '(nenhuma linha de erro)';
   let only = false;
-  const toggle = h('button', { class: 'btn sm', onclick: () => { only = !only; toggle.textContent = only ? 'Mostrar log completo' : 'Só linhas de erro'; logEl.textContent = only ? errLines() : (full() || '(sem saída)'); } }, 'Só linhas de erro');
+  const toggle = h('button', { class: 'btn sm', 'aria-pressed': 'false', onclick: () => { only = !only; toggle.textContent = only ? 'Mostrar log completo' : 'Só linhas de erro'; toggle.setAttribute('aria-pressed', String(only)); if (only) logEl.dataset.filtered = '1'; else delete logEl.dataset.filtered; logEl.textContent = only ? errLines() : (full() || '(sem saída)'); } }, 'Só linhas de erro');
   return h('div', { class: 'row logtools' }, h('span', { class: 'muted' }, 'Log da etapa selecionada · segredos já vêm mascarados'), toggle,
     btn('Copiar', () => copy(only ? errLines() : full()), 'sm'),
     btn('Baixar .txt', () => { const s = getStage(); save(`pipeline-${d.id}-${s ? s.name : 'log'}.txt`, full()); }, 'sm'),

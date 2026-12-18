@@ -982,6 +982,19 @@ def make_handler(panel: Panel):
     @route("POST", "/api/clusters", "admin")
     def cluster_add(ctx): return {"id": panel.add_cluster(ctx.user, ctx.body)}
 
+    # ---- Docker Hub: login, espelho e reaproveitamento das imagens base (limite de downloads)
+    @route("GET", "/api/dockerhub", "admin")
+    def dh_get(ctx): return panel.dockerhub_info(ctx.user)
+
+    @route("PUT", "/api/dockerhub", "admin")
+    def dh_put(ctx): return panel.dockerhub_set(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/dockerhub/login", "admin")
+    def dh_logout(ctx): return panel.dockerhub_logout(ctx.user)
+
+    @route("POST", "/api/dockerhub/test", "admin")
+    def dh_test(ctx): return panel.dockerhub_test(ctx.user)
+
     # ---- terminal web
     @route("GET", "/api/terminal", "admin")
     def term_sessions(ctx): return panel.terminal_sessions(ctx.user)
