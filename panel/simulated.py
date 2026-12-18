@@ -129,11 +129,28 @@ class SimulatedEngine:
         return True, "encontrada no registry"
 
     def pull(self, ref, config=None):
+        from .devsecops import parse_ref
+        self.shared.setdefault("pull_attempts", []).append(ref)
+        flaky = self.shared.get("flaky_pulls", {})
+        if flaky.get(ref, 0) > 0:
+            flaky[ref] -= 1
+            return False, "Error response from daemon: Get \"https://registry-1.docker.io/v2/\": net/http: TLS handshake timeout"
+        if parse_ref(ref)["registry"] == "docker.io" and self.shared.get("hub_rate_limited") \
+                and not ("docker.io" in self.shared.get("logged", {}).get(config, set()) and self.shared.get("hub_login_lifts_limit")):
+            return False, ("toomanyrequests: You have reached your unauthenticated pull rate limit. "
+                           "Sign in for a higher limit: https://www.docker.com/increase-rate-limit")
         ok, why = self.image_available(ref, config)
         if ok and ref not in self.images:
             self.images[ref] = {"id": "sha256:" + hashlib.sha256(ref.encode()).hexdigest(), "broken": False, "wrong_version": False, "sha": None, "broken_on": []}
             self.history.append(("pull", ref))
         return ok, why
+
+    def tag(self, src, dst):
+        if src not in self.images:
+            return False
+        self.images[dst] = dict(self.images[src])
+        self.history.append(("tag", src, dst))
+        return True
 
     def image_id(self, image):
         m = self.images.get(image)

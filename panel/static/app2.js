@@ -74,7 +74,7 @@ async function viewDiagram() {
     else if (n.kind === 'server') L('Gerenciar servidores', '#/servers');
     else if (n.kind === 'infra') L('Abrir infraestrutura', `#/infra/${n.ref}`);
     else if (n.kind === 'container') { L('Containers', '#/docker'); if (can('dev')) { const name = n.id.slice(4), a2 = (a) => `/api/docker/${encodeURIComponent(name)}/action`; P(n.status === 'paused' ? 'Retomar' : 'Pausar', a2(), { action: n.status === 'paused' ? 'unpause' : 'pause' }, 'Ok'); P('Parar', a2(), { action: 'stop' }, 'Parado', 'dan'); } }
-    else if (n.kind === 'monitoring') { L('Monitoramento', '#/monitoring'); L('Verificações', '#/checks'); } else if (n.kind === 'proxy') L('Domínios e HTTPS', '#/settings');
+    else if (n.kind === 'monitoring') { L('Monitoramento', '#/monitoring'); L('Verificações', '#/checks'); } else if (n.kind === 'proxy') L('Domínios e HTTPS', '#/settings/plataforma');
     return A; };
   const quick = (n) => { if (n.kind !== 'app' || n.preview || !can('dev')) return null; const c = n.cfg || {}, f = {};
     const rows = [];

@@ -280,6 +280,7 @@ class Run:
             if not (a["test_command"] and a["test_image"]):
                 log("nenhum teste configurado para esta aplicação")
                 return "skipped"
+            self._test_image(a["test_image"], log)
             ok, out = self.engine.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"])
             log(out)
             if not ok:
@@ -288,6 +289,7 @@ class Run:
 
         for st in self.extra:
             def custom(log, st=st):
+                self._test_image(st["image"], log)
                 ok, out = self.engine.run_tests(st["image"], st["command"], self.repo, a["context_dir"])
                 log(out)
                 if not ok:
@@ -374,6 +376,14 @@ class Run:
             return set()
         return {r["parsed"]["registry"] for r in refs}
 
+    def _test_image(self, ref, log):
+        """Imagem de teste do Docker Hub: mesma proteção contra o limite de downloads que as imagens base."""
+        try:
+            with self.p.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
+                log(f"imagem de teste {ref}: {self.p.ensure_base_image(ref, cfg, log, engine=self.engine)}")
+        except self.p.Error as e:
+            raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
+
     # ------------------------------------------------------------ pré-verificação (falhar cedo)
     def _preflight(self):
         a = self.app
@@ -404,9 +414,10 @@ class Run:
                     log("✔ login nos registries privados: " + ", ".join(sorted(h for h in hosts if h in {r['host'] for r in self.db.q('SELECT host FROM registries')})))
                 pk = self.cfg.data_dir / "cosign.pub"
                 for r in refs:
-                    ok, why = self.engine.image_available(r["ref"], cfg)
-                    if not ok:
-                        raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {why}")
+                    try:
+                        why = self.p.ensure_base_image(r["ref"], cfg, log, engine=self.engine)
+                    except self.p.Error as e:
+                        raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {e}") from None
                     log(f"✔ imagem base {r['ref']}: {why}")
                     if self.policy["verify_signatures"] != "off":
                         if not pk.exists():

@@ -20,6 +20,15 @@ from pathlib import Path
 from . import security
 
 TICKET_TTL = 30
+# Exigência de verificação em duas etapas (2FA) para abrir o terminal. Padrão seguro: "required".
+TFA_MODES = {
+    "required": "Exigir 2FA de todo administrador (recomendado)",
+    "if_enabled": "Pedir o código só de quem já tem 2FA ativo",
+    "password": "Só a senha, mesmo para quem tem 2FA (menos seguro)",
+}
+TFA_STRENGTH = {"required": 2, "if_enabled": 1, "password": 0}
+TFA_WARNING = ("O terminal abre um shell dentro do container: quem entrar vê as variáveis de ambiente (senhas de banco, tokens) e pode "
+               "alterar a aplicação em produção. Sem a verificação em duas etapas, basta a senha de um administrador vazada para isso.")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][A-Za-z0-9]|\x1b[=>]")
 
 
@@ -35,7 +44,7 @@ class Session:
 
 class TerminalMixin:
     def _terminal_init(self):
-        self._tickets, self._tsessions, self._tfail = {}, {}, {}
+        self._tickets, self._tsessions, self._tfail, self._tconfirmed = {}, {}, {}, {}
         self._tlock = threading.Lock()
 
     # ------------------------------------------------------------------ política
@@ -47,17 +56,45 @@ class TerminalMixin:
                 return max(lo, min(hi, int(g(k) or d)))
             except ValueError:
                 return d
-        return {"enabled": g("terminal_enabled") == "1", "need_2fa": g("terminal_need_2fa") != "0",
+        mode = g("terminal_2fa_mode")
+        if mode not in TFA_MODES:      # instalações antigas só tinham liga/desliga: desligado = pedir de quem tem 2FA
+            mode = "if_enabled" if g("terminal_need_2fa") == "0" else "required"
+        return {"enabled": g("terminal_enabled") == "1", "need_2fa": mode == "required", "tfa_mode": mode,
+                "tfa_modes": [{"id": k, "label": v} for k, v in TFA_MODES.items()], "tfa_warning": TFA_WARNING,
+                "reauth_minutes": n("terminal_reauth_min", 0, 0, 60),
                 "idle_minutes": n("terminal_idle_min", 15, 1, 240), "max_minutes": n("terminal_max_min", 60, 5, 720),
                 "max_sessions": n("terminal_max_sessions", 4, 1, 20), "retention_days": n("terminal_retention_days", 90, 1, 3650)}
+
+    def _tfa_mode_set(self, actor, mode, d):
+        cur = self.terminal_policy()["tfa_mode"]
+        if mode not in TFA_MODES:
+            raise self.Error("exigência de 2FA inválida (required, if_enabled ou password)")
+        if mode == cur:
+            return
+        if TFA_STRENGTH[mode] < TFA_STRENGTH[cur]:
+            # afrouxar um controle de segurança: confirmação explícita e senha do administrador
+            if not d.get("confirm_weaker"):
+                raise self.Error("confirme que entendeu o risco de afrouxar a verificação do terminal", 400, {"need_confirm": True, "warning": TFA_WARNING})
+            u = self.db.one("SELECT pass_hash FROM users WHERE id=?", (actor["id"],))
+            if not u or not security.verify_password(str(d.get("password", "")), u["pass_hash"]):
+                raise self.Error("para afrouxar a verificação, confirme com a sua senha", 403, {"need_password": True})
+            self.db.audit(actor["username"], "terminal.2fa_afrouxado", f"{cur} -> {mode}")
+        else:
+            self.db.audit(actor["username"], "terminal.2fa_reforcado", f"{cur} -> {mode}")
+        self.db.set_setting("terminal_2fa_mode", mode)
+        self.db.set_setting("terminal_need_2fa", "1" if mode == "required" else "0")
+        with self._tlock:
+            self._tconfirmed.clear()
 
     def terminal_policy_set(self, actor, d):
         self.require(actor, "admin")
         if "enabled" in d:
             self.db.set_setting("terminal_enabled", "1" if d["enabled"] else "0")
-        if "need_2fa" in d:
-            self.db.set_setting("terminal_need_2fa", "1" if d["need_2fa"] else "0")
-        for key, name, lo, hi in (("idle_minutes", "terminal_idle_min", 1, 240), ("max_minutes", "terminal_max_min", 5, 720),
+        if "tfa_mode" in d:
+            self._tfa_mode_set(actor, str(d["tfa_mode"]), d)
+        elif "need_2fa" in d:          # compatibilidade com clientes antigos (liga/desliga)
+            self._tfa_mode_set(actor, "required" if d["need_2fa"] else "if_enabled", d)
+        for key, name, lo, hi in (("reauth_minutes", "terminal_reauth_min", 0, 60), ("idle_minutes", "terminal_idle_min", 1, 240), ("max_minutes", "terminal_max_min", 5, 720),
                                   ("max_sessions", "terminal_max_sessions", 1, 20), ("retention_days", "terminal_retention_days", 1, 3650)):
             if key in d:
                 try:
@@ -67,7 +104,7 @@ class TerminalMixin:
                 if not lo <= v <= hi:
                     raise self.Error(f"{key}: entre {lo} e {hi}")
                 self.db.set_setting(name, str(v))
-        self.db.audit(actor["username"], "terminal.politica", ",".join(sorted(d)))
+        self.db.audit(actor["username"], "terminal.politica", ",".join(sorted(k for k in d if k not in ("password", "confirm_weaker"))))
         return self.terminal_policy()
 
     def terminal_app_set(self, actor, app_id, enabled):
@@ -90,9 +127,28 @@ class TerminalMixin:
     def terminal_info(self, actor, app_id):
         a = self.get_app(app_id)
         pol = self.terminal_policy()
-        return {"global_enabled": pol["enabled"], "app_enabled": bool(a["terminal_enabled"]), "need_2fa": pol["need_2fa"],
-                "has_2fa": bool(actor.get("totp_enabled")), "can_open": actor["role"] == "admin" and pol["enabled"] and bool(a["terminal_enabled"]),
+        has_2fa = bool(actor.get("totp_enabled"))
+        blocked = ""
+        if actor["role"] != "admin":
+            blocked = "somente administradores abrem o terminal"
+        elif not pol["enabled"]:
+            blocked = "o terminal web está desligado no painel"
+        elif not a["terminal_enabled"]:
+            blocked = "o terminal está desligado nesta aplicação"
+        elif pol["tfa_mode"] == "required" and not has_2fa:
+            blocked = "need_2fa"
+        return {"global_enabled": pol["enabled"], "app_enabled": bool(a["terminal_enabled"]), "need_2fa": pol["need_2fa"], "tfa_mode": pol["tfa_mode"],
+                "has_2fa": has_2fa, "ask_code": has_2fa and pol["tfa_mode"] != "password", "can_open": not blocked, "blocked": blocked,
+                "reconfirm_in": self._terminal_grace_left(actor["username"]), "reauth_minutes": pol["reauth_minutes"],
                 "containers": self._terminal_targets(a), "idle_minutes": pol["idle_minutes"], "max_minutes": pol["max_minutes"]}
+
+    def _terminal_grace_left(self, username, ip=None):
+        """Segundos que faltam da janela 'não pedir de novo' (0 = vai pedir senha/código)."""
+        mins = self.terminal_policy()["reauth_minutes"]
+        c = self._tconfirmed.get(username)
+        if not mins or not c or (ip is not None and c["ip"] != ip):
+            return 0
+        return max(0, int(c["at"] + mins * 60 - time.time()))
 
     # ------------------------------------------------------------------ abertura
     def _terminal_throttle(self, username):
@@ -112,12 +168,12 @@ class TerminalMixin:
             raise self.Error("o terminal está desligado nesta aplicação; um administrador precisa ligá-lo na aba Terminal", 403)
         self._terminal_throttle(actor["username"])
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
-        if pol["need_2fa"] and not u["totp_enabled"]:
-            raise self.Error("ative a verificação em duas etapas na sua conta para usar o terminal (Configurações → Minha conta)", 403)
-        if not security.verify_password(str(d.get("password", "")), u["pass_hash"]) or (u["totp_enabled"] and not self._check_2fa(u, d.get("code", ""))):
-            self._tfail.setdefault(actor["username"], []).append(time.time())
-            self.db.audit(actor["username"], "terminal.confirmacao_falhou", a["name"], "", ip)
-            raise self.Error("senha ou código incorretos", 401)
+        mode = pol["tfa_mode"]
+        if mode == "required" and not u["totp_enabled"]:
+            raise self.Error("a política exige verificação em duas etapas para o terminal e a sua conta ainda não tem: ative em Configurações → Minha conta, "
+                             "ou um administrador pode mudar a exigência em Configurações → Terminal web", 403, {"need_2fa_setup": True})
+        if not self._terminal_grace_left(actor["username"], ip):
+            self._terminal_confirm(actor, u, a, d, ip, ask_code=bool(u["totp_enabled"]) and mode != "password")
         targets = self._terminal_targets(a)
         idx = int(d.get("replica", 0) or 0)
         t = next((x for x in targets if x["idx"] == idx), None)
@@ -132,6 +188,28 @@ class TerminalMixin:
             tk = secrets.token_urlsafe(24)
             self._tickets[tk] = {"exp": now + TICKET_TTL, "user": actor["username"], "uid": actor["id"], "app_id": app_id, "idx": idx, "ip": ip}
         return {"ticket": tk, "expires_in": TICKET_TTL, "container": t["container"], "where": t["where"]}
+
+    def _terminal_confirm(self, actor, u, a, d, ip, ask_code):
+        def fail(msg, extra=None):
+            self._tfail.setdefault(actor["username"], []).append(time.time())
+            self.db.audit(actor["username"], "terminal.confirmacao_falhou", a["name"], msg, ip)
+            raise self.Error(msg, 403, extra)      # 403, não 401: o navegador trata 401 como sessão expirada e deslogaria o administrador
+        if not str(d.get("password", "") or ""):
+            raise self.Error("confirme com a sua senha", 403, {"need_password": True})
+        if not security.verify_password(str(d.get("password", "")), u["pass_hash"]):
+            fail("senha incorreta", {"need_password": True})
+        if ask_code:
+            code = re.sub(r"\s", "", str(d.get("code", "") or ""))
+            if not code:
+                raise self.Error("informe o código de 6 dígitos do aplicativo autenticador (ou um código de recuperação)", 403, {"need_code": True})
+            if not self._check_2fa(u, code):
+                reused = code.isdigit() and security.totp_verify(u["totp_secret"], code, last=0) is not None
+                fail("este código já foi usado (talvez no login): espere o próximo aparecer no aplicativo, em até 30 segundos" if reused
+                     else "código incorreto: confira se é o da conta certa e se o relógio do celular está no horário automático", {"need_code": True})
+        mins = self.terminal_policy()["reauth_minutes"]
+        if mins:
+            with self._tlock:
+                self._tconfirmed[actor["username"]] = {"at": time.time(), "ip": ip}
 
     def terminal_session(self, ticket, ip):
         """Consome o ticket (uso único) e cria a sessão; chamado pelo handler do WebSocket."""

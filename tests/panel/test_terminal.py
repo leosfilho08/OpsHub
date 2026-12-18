@@ -80,7 +80,7 @@ class WS:
 def setup(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     deploy(panel, aid)
-    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False})
+    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False, "confirm_weaker": True, "password": ADMIN_PW})
     panel.terminal_app_set(admin, aid, True)
     return {"id": aid}
 
@@ -101,7 +101,7 @@ def test_terminal_off_by_default_and_per_app_optin(panel, admin, repo):
     with pytest.raises(Exception) as e:
         panel.terminal_ticket(admin, a["id"], {"password": ADMIN_PW}, "1.1.1.1")
     assert "desligado" in str(e.value)
-    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False})
+    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False, "confirm_weaker": True, "password": ADMIN_PW})
     with pytest.raises(Exception) as e:
         panel.terminal_ticket(admin, a["id"], {"password": ADMIN_PW}, "1.1.1.1")
     assert "nesta aplicação" in str(e.value)
@@ -114,7 +114,7 @@ def test_ticket_requires_password_and_throttles(panel, admin, setup):
     for _ in range(5):
         with pytest.raises(Exception) as e:
             panel.terminal_ticket(admin, setup["id"], {"password": "errada"}, "1.1.1.1")
-        assert "incorretos" in str(e.value)
+        assert "senha incorreta" in str(e.value)
     with pytest.raises(Exception) as e:
         panel.terminal_ticket(admin, setup["id"], {"password": ADMIN_PW}, "1.1.1.1")
     assert "aguarde" in str(e.value)
@@ -275,3 +275,74 @@ def test_non_admin_cannot_list_or_record(panel, admin, setup):
         with pytest.raises(Exception) as e:
             fn()
         assert e.value.status == 403
+
+
+# ------------------------------------------------------------------ exigência de 2FA configurável
+def test_2fa_mode_default_is_required_and_blocks_with_clear_reason(panel, admin, repo):
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+    pol = panel.terminal_policy()
+    assert pol["tfa_mode"] == "required" and pol["need_2fa"]
+    panel.terminal_policy_set(admin, {"enabled": True})
+    panel.terminal_app_set(admin, aid, True)
+    info = panel.terminal_info(admin, aid)
+    assert not info["can_open"] and info["blocked"] == "need_2fa"
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, aid, {"password": ADMIN_PW}, "1.1.1.1")
+    assert e.value.status == 403 and e.value.extra.get("need_2fa_setup")
+
+
+def test_weakening_2fa_needs_confirmation_and_password(panel, admin):
+    with pytest.raises(Exception) as e:
+        panel.terminal_policy_set(admin, {"tfa_mode": "password"})
+    assert e.value.extra.get("need_confirm") and panel.terminal_policy()["tfa_mode"] == "required"
+    with pytest.raises(Exception) as e:
+        panel.terminal_policy_set(admin, {"tfa_mode": "password", "confirm_weaker": True, "password": "errada"})
+    assert e.value.status == 403 and panel.terminal_policy()["tfa_mode"] == "required"
+    panel.terminal_policy_set(admin, {"tfa_mode": "password", "confirm_weaker": True, "password": ADMIN_PW})
+    assert panel.terminal_policy()["tfa_mode"] == "password"
+    panel.terminal_policy_set(admin, {"tfa_mode": "required"})                 # reforçar não pede nada
+    acts = [r["action"] for r in panel.db.q("SELECT action FROM audit")]
+    assert "terminal.2fa_afrouxado" in acts and "terminal.2fa_reforcado" in acts
+    assert not any("Admin-Teste" in (r["detail"] or "") for r in panel.db.q("SELECT detail FROM audit"))
+    with pytest.raises(Exception):
+        panel.terminal_policy_set(admin, {"tfa_mode": "nenhum"})
+
+
+def test_legacy_setting_off_means_if_enabled(panel, admin):
+    panel.db.set_setting("terminal_need_2fa", "0")
+    assert panel.terminal_policy()["tfa_mode"] == "if_enabled"
+
+
+def test_password_mode_skips_code_even_with_2fa(panel, admin, setup):
+    enable_2fa(panel, admin)
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, setup["id"], {"password": ADMIN_PW}, "1.1.1.1")
+    assert e.value.extra.get("need_code") and e.value.status == 403         # if_enabled: tem 2FA, então pede o código
+    panel.terminal_policy_set(admin, {"tfa_mode": "password", "confirm_weaker": True, "password": ADMIN_PW})
+    assert panel.terminal_ticket(admin, setup["id"], {"password": ADMIN_PW}, "1.1.1.1")["ticket"]
+
+
+def test_reused_code_gets_specific_message_and_wrong_pw_is_not_401(panel, admin, setup):
+    secret, _ = enable_2fa(panel, admin)                     # o código atual acabou de ser usado ao ativar
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, setup["id"], {"password": ADMIN_PW, "code": security.totp_now(secret)}, "1.1.1.1")
+    assert "já foi usado" in str(e.value) and e.value.status == 403
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, setup["id"], {"password": "errada", "code": "123456"}, "1.1.1.1")
+    assert e.value.status == 403 and "senha incorreta" in str(e.value)
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, setup["id"], {"password": ""}, "1.1.1.1")
+    assert e.value.extra.get("need_password")
+
+
+def test_reauth_window_skips_confirmation_for_same_ip_only(panel, admin, setup):
+    panel.terminal_policy_set(admin, {"reauth_minutes": 10})
+    ticket(panel, admin, setup["id"])
+    assert panel.terminal_info(admin, setup["id"])["reconfirm_in"] > 500
+    assert panel.terminal_ticket(admin, setup["id"], {}, "127.0.0.1")["ticket"]
+    with pytest.raises(Exception) as e:
+        panel.terminal_ticket(admin, setup["id"], {}, "10.0.0.9")
+    assert e.value.extra.get("need_password")
+    panel.terminal_policy_set(admin, {"tfa_mode": "required"})               # mudar a política zera a janela
+    assert panel.terminal_info(admin, setup["id"])["reconfirm_in"] == 0

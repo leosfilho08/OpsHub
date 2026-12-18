@@ -1,0 +1,219 @@
+/* OpsHub — camada "Grade de Bits" (carregada por último).
+   Objetivo: interface clara, organizada e acessível (WCAG 2.1 AA) com o mesmo tema escuro/claro de antes.
+   - cores com contraste mínimo de 4,5:1 para texto e 3:1 para bordas de campos e ícones de estado;
+   - foco sempre visível (teclado), alvos de toque de 44 px no celular e em telas de toque;
+   - um só raio de canto, uma só sombra e uma só cor de destaque (a da marca, --acc);
+   - componentes compartilhados: faixa de indicadores (.kpis), grade de bits (.bits), seções (.sec) e "avançado" (details.adv). */
+
+:root{
+  --r:10px;--rs:8px;
+  --grad:var(--acc-c);                                /* sem degradê de dois tons: destaque único e sóbrio */
+  --focus:#1d4ed8;
+  --shadow:0 1px 2px rgb(16 20 30/.05);
+  --muted:#4f5663;                                    /* 7,4:1 sobre branco */
+  --green:#12703c;--red:#b42318;--blue:#1d4ed8;--amber:#8a5300;--purple:#6d28d9;
+  --bit-empty:#d5d9e0;
+}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#0e1015;--surface:#171a20;--surface-2:#1d2129;--line:#2a2f38;--line2:#434a56;--text:#eceef2;--muted:#a7afbb;
+  --green:#4ad08a;--red:#ff7a70;--blue:#8ab4ff;--amber:#f0b429;--purple:#c4a5fa;
+  --focus:#8ab4ff;--link:#8ab4ff;--shadow:none;--bit-empty:#2f3540}}
+:root[data-theme=dark]{
+  --bg:#0e1015;--surface:#171a20;--surface-2:#1d2129;--line:#2a2f38;--line2:#434a56;--text:#eceef2;--muted:#a7afbb;
+  --green:#4ad08a;--red:#ff7a70;--blue:#8ab4ff;--amber:#f0b429;--purple:#c4a5fa;
+  --focus:#8ab4ff;--link:#8ab4ff;--shadow:none;--bit-empty:#2f3540}
+:root:not([data-theme=dark]){--link:#1d4ed8}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--link:#8ab4ff}}
+
+/* base: fundo liso, faixa de cor discreta, tipografia com hierarquia clara */
+html body{background:var(--bg);font-size:14.5px;line-height:1.55}
+html body::before{height:2px;background:var(--acc-c)}
+h1{font-size:22px;font-weight:700;letter-spacing:-.015em;margin:0}
+h2{font-size:15.5px;font-weight:650;letter-spacing:-.005em}
+h3{font-size:14px;font-weight:650}
+a{color:var(--link)}
+.muted,.hint,label,th,.stat span{color:var(--muted)}
+.mono,code,.sha{font-variant-numeric:tabular-nums}
+
+/* foco: anel de 2 px bem visível em qualquer fundo, só para teclado */
+:focus{outline:none}
+html body :focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px color-mix(in srgb,var(--focus) 22%,transparent);border-radius:6px}
+html body input:focus-visible,html body select:focus-visible,html body textarea:focus-visible{outline-offset:0;border-color:var(--focus)}
+
+/* pular para o conteúdo (aparece só ao navegar com Tab) e texto só para leitor de tela */
+.skip{position:fixed;left:12px;top:-60px;z-index:200;padding:10px 16px;border-radius:var(--rs);background:var(--surface);color:var(--text);border:2px solid var(--focus);font-weight:600;text-decoration:none}
+.skip:focus{top:12px}
+.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* cartões e superfícies */
+html body .card{border-radius:var(--r);padding:16px 18px;box-shadow:var(--shadow);background:var(--surface);border:1px solid var(--line)}
+html body .card:hover{border-color:var(--line)}
+.grid{gap:14px}
+
+/* menu lateral: itens retos e compactos, item ativo com barra à esquerda */
+html body .nav a{border-radius:var(--rs);padding:7px 10px;font-weight:500;min-height:36px;display:flex;align-items:center}
+html body .nav a.on{background:color-mix(in srgb,var(--acc-c) 14%,transparent);color:var(--text);box-shadow:inset 3px 0 0 var(--acc-c);font-weight:650}
+html body .nav a.on span{color:var(--link)}
+.nav-q{border-radius:var(--rs)!important}
+.ng-h{min-height:32px}
+.who .out{border-radius:var(--rs)}
+
+/* cabeçalho da página */
+.bar{gap:12px}
+.bar .muted{font-size:13.5px;margin-top:2px}
+
+/* botões: retângulo com cantos suaves, altura mínima acessível */
+html body .btn{border-radius:var(--rs);min-height:36px;padding:6px 14px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+html body .btn.sm{min-height:30px;padding:3px 11px;font-size:13px}
+html body .btn.pri{background:var(--acc-c);color:var(--acc-t);border-color:var(--acc-c)}
+html body .btn.pri:hover{background:color-mix(in srgb,var(--acc-c) 86%,#000);box-shadow:none;transform:none}
+html body .btn:disabled,html body .btn[disabled]{opacity:.55;cursor:not-allowed}
+html body .btn.dan{color:var(--red);border-color:color-mix(in srgb,var(--red) 45%,var(--line2))}
+html body input,html body select,html body textarea{border-radius:var(--rs);border-color:var(--line2)}
+
+/* abas: sublinhado simples, rolam no celular em vez de quebrar */
+html body .tabs{background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:0;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;flex-wrap:nowrap}
+html body .tabs a{border-radius:0;padding:9px 12px;border-bottom:2px solid transparent;margin-bottom:-1px;color:var(--muted);font-weight:550;white-space:nowrap;background:none;box-shadow:none}
+html body .tabs a:hover{color:var(--text);text-decoration:none}
+html body .tabs a.on{background:none;box-shadow:none;color:var(--text);border-bottom-color:var(--acc-c);font-weight:650}
+
+/* selos de estado: texto com contraste AA sobre o fundo tingido */
+html body .badge{border-radius:6px;padding:1px 8px;font-size:12px;font-weight:600}
+.b-success{color:var(--green)!important;background:color-mix(in srgb,var(--green) 13%,transparent)!important}
+.b-failed,.b-critical,.b-check_failed{color:var(--red)!important;background:color-mix(in srgb,var(--red) 13%,transparent)!important}
+.b-running,.b-queued,.b-info,.b-checked,.b-dev{color:var(--blue)!important;background:color-mix(in srgb,var(--blue) 13%,transparent)!important}
+.b-warning,.b-high,.b-medium,.b-waiting{color:var(--amber)!important;background:color-mix(in srgb,var(--amber) 15%,transparent)!important}
+.b-skipped,.b-pending,.b-viewer{color:var(--muted)!important;background:var(--neutral-bg)!important}
+
+/* tabelas */
+th{font-size:11.5px;letter-spacing:.05em}
+tbody tr:hover{background:var(--surface-2)}
+
+/* ───────── componentes compartilhados ───────── */
+
+/* faixa de indicadores: um cartão só, dividido em células iguais */
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));padding:0!important;overflow:hidden}
+.kpis .k{padding:14px 18px;border-left:1px solid var(--line);margin-left:-1px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.kpis .k b{font-size:24px;font-weight:700;letter-spacing:-.02em;line-height:1.15;font-variant-numeric:tabular-nums;color:var(--text)}
+.kpis .k span{font-size:12.5px;color:var(--muted)}
+.kpis .k small{font-size:12px;color:var(--muted)}
+.kpis .k.bad b{color:var(--red)}.kpis .k.ok b{color:var(--green)}
+
+/* grade de bits: cada quadrado é um pipeline (mais antigo à esquerda) */
+.bits{display:inline-flex;gap:3px;align-items:center;vertical-align:middle}
+.bits i{width:12px;height:12px;border-radius:2px;background:var(--bit-empty);display:block;flex:none}
+.bits i.success{background:var(--green)}
+.bits i.failed,.bits i.check_failed{background:var(--red)}
+.bits i.running,.bits i.queued{background:var(--blue)}
+.bits i.waiting,.bits i.warning{background:var(--amber)}
+.bits i.checked{background:color-mix(in srgb,var(--green) 55%,var(--bit-empty))}
+.bits a{display:block;border-radius:3px;line-height:0}
+.bits a:hover i{outline:2px solid var(--text);outline-offset:1px}
+@media(prefers-reduced-motion:no-preference){.bits i.running{animation:bitpulse 1.2s ease-in-out infinite}}
+@keyframes bitpulse{50%{opacity:.45}}
+
+/* cartão de aplicação na visão geral */
+.appc{display:flex;flex-direction:column;gap:10px}
+.appc .ah{display:flex;align-items:center;gap:8px;min-width:0}
+.appc .ah b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:15px}
+.appc .ah .badge{margin-left:auto;flex:none}
+.appc .sub{color:var(--muted);font-size:13px;min-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.appc .hist{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.appc .met{display:flex;gap:14px;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.appc .met b{color:var(--text);font-weight:600}
+.appc .acts{display:flex;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
+.appc.attn{border-left:3px solid var(--red)!important}
+.appc.live{border-left:3px solid var(--green)!important}
+.appc.busy{border-left:3px solid var(--blue)!important}
+
+/* títulos de seção com contagem e ação à direita */
+.sech{display:flex;align-items:baseline;gap:10px;margin:26px 0 12px}
+.sech h2{margin:0}
+.sech .n{color:var(--muted);font-size:13px}
+.sech .r{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* faixa de atenção (algo precisa de ação) */
+.attnbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 14px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--red) 40%,var(--line));background:color-mix(in srgb,var(--red) 8%,var(--surface));margin-top:14px}
+.attnbar b{color:var(--text)}
+
+/* divulgação progressiva: "Avançado" e seções recolhíveis */
+details.adv,details.sec{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);margin-top:14px}
+details.adv>summary,details.sec>summary{cursor:pointer;list-style:none;padding:12px 16px;font-weight:650;display:flex;align-items:center;gap:8px;min-height:44px;border-radius:var(--r)}
+details.adv>summary::-webkit-details-marker,details.sec>summary::-webkit-details-marker{display:none}
+details.adv>summary::before,details.sec>summary::before{content:"";width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .15s;opacity:.7;flex:none}
+details.adv[open]>summary::before,details.sec[open]>summary::before{transform:rotate(45deg)}
+details.adv>summary .hint,details.sec>summary .hint{font-weight:400;font-size:12.5px}
+details.adv>.in,details.sec>.in{padding:2px 16px 16px}
+details.adv>.in>.card,details.sec>.in>.card{box-shadow:none}
+
+/* configurações das apps (tela já usa .asec): cabeçalho maior e área de toque confortável */
+.asec>summary{min-height:40px;align-items:center!important}
+
+/* estado vazio */
+html body .empty{padding:28px 16px;color:var(--muted);text-align:center}
+
+/* toque: alvos de 44 px em telas de toque e no celular */
+@media (pointer:coarse),(max-width:900px){
+  html body .btn,html body .btn.sm{min-height:44px;padding-left:14px;padding-right:14px}
+  html body input,html body select{min-height:44px}
+  .seg button{min-height:44px;min-width:64px}
+  html body .tabs a{padding:12px 14px}
+  .ng-h,html body .nav a{min-height:44px}
+  .bits i{width:14px;height:14px}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px}
+}
+@media(max-width:900px){
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  .kpis .k{border-top:1px solid var(--line);margin-top:-1px}
+  .sech{flex-wrap:wrap}
+  .appc .acts .btn{flex:1}
+}
+
+/* alto contraste do sistema (Windows) */
+@media(forced-colors:active){
+  .bits i{border:1px solid CanvasText}
+  .bits i.success{background:Highlight}
+  html body :focus-visible{outline:2px solid Highlight}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ajustes finos da visão geral e do cabeçalho fixo */
+@media(min-width:901px){html body .main>div>.bar:first-child{background:var(--bg)}}
+.appc{align-self:stretch}
+.appc .met span{white-space:nowrap}
+.appc .met .right{margin-left:auto;display:flex;align-items:center}
+.appc .met svg.spark{width:90px;height:22px;color:var(--blue)}
+.sech .r .bits{margin:0 2px 0 6px}
+
+/* primeiros passos: compacto, só o que falta fica à vista */
+.onb .row{flex-wrap:wrap}
+.onb-bar{flex:1;min-width:120px;max-width:280px;height:6px;border-radius:3px;background:var(--neutral-bg);overflow:hidden}
+.onb-bar i{display:block;height:100%;background:var(--acc-c)}
+.onb-list{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.onb-done{margin-top:8px}
+.onb-done>summary{cursor:pointer;color:var(--muted);font-size:13px;padding:6px 0;min-height:32px;display:flex;align-items:center}
+
+/* abas da aplicação: separador entre "acompanhar" e "configurar" */
+.tabs a[href^="#/apps/"][href$="/env"]{margin-left:12px;position:relative}
+.tabs a[href^="#/apps/"][href$="/env"]::before{content:"";position:absolute;left:-8px;top:9px;bottom:9px;width:1px;background:var(--line2)}
+
+/* formulários em grupos com título pequeno (fieldset + legend: lido pelo leitor de tela) */
+fieldset.fgrp{border:0;padding:0;margin:14px 0 0;min-width:0}
+fieldset.fgrp:first-of-type{margin-top:4px}
+fieldset.fgrp>legend{padding:0 0 8px;font-size:11.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);width:100%;border-bottom:1px solid var(--line);margin-bottom:10px}
+@media(min-width:901px){html body .tabs{flex-wrap:wrap;overflow:visible}}
+
+/* menu "⋯" de ações secundárias */
+details.menu{position:relative;display:inline-block}
+details.menu>summary{list-style:none;cursor:pointer;min-width:34px;letter-spacing:.05em}
+details.menu>summary::-webkit-details-marker{display:none}
+details.menu[open]>summary{background:var(--surface-2)}
+.menu-list{position:absolute;right:0;top:calc(100% + 4px);z-index:30;min-width:150px;display:flex;flex-direction:column;gap:4px;padding:6px;border:1px solid var(--line2);border-radius:var(--r);background:var(--surface);box-shadow:0 12px 30px -12px rgb(0 0 0/.45)}
+.menu-list .btn{justify-content:flex-start;width:100%;border-color:transparent}
+.menu-list .btn:hover{background:var(--surface-2)}
+
+/* contador de notificações: branco sobre vermelho escuro (contraste 5,9:1 nos dois temas) */
+html body .nbadge{background:var(--acc-c);color:#fff}
+html body .nbadge.crit{background:#c4281c;color:#fff}
+.ix-warning .ixi{color:var(--amber)!important}.ix-critical .ixi{color:var(--red)!important}.ix-success .ixi{color:var(--green)!important}
+.afield.danger label{color:var(--amber)!important}
