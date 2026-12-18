@@ -153,6 +153,10 @@ class DockerEngine:
         rc, out = self._run(["pull", "--quiet", ref], timeout=900, config=config)
         return rc == 0, out.strip()[-300:]
 
+    def tag(self, src, dst):
+        rc, _ = self._run(["tag", src, dst], timeout=30)
+        return rc == 0
+
     def image_id(self, image):
         rc, out = self._run(["image", "inspect", "-f", "{{.Id}}", image], timeout=20)
         return out.strip() if rc == 0 and out.strip().startswith("sha256:") else None

@@ -172,7 +172,7 @@ def test_moving_between_local_docker_and_cluster_cleans_up(panel, admin, repo, c
 def test_delete_app_removes_workload_and_terminal_uses_kubectl_exec(panel, admin, repo, cluster):
     aid = new_app(panel, admin, repo, server_ids=[cluster])
     deploy(panel, aid)
-    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False})
+    panel.terminal_policy_set(admin, {"enabled": True, "need_2fa": False, "confirm_weaker": True, "password": ADMIN_PW})
     panel.terminal_app_set(admin, aid, True)
     info = panel.terminal_info(admin, aid)
     assert info["containers"][0]["state"] == "running" and info["containers"][0]["where"] == "cluster lab-k8s"
