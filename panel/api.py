@@ -541,6 +541,9 @@ def make_handler(panel: Panel):
     @route("PUT", "/api/ai", "admin")
     def ai_put(ctx): return panel.ai_configure(ctx.user, ctx.body or {})
 
+    @route("POST", "/api/ai/test", "admin")
+    def ai_test(ctx): return panel.ai_test(ctx.user)
+
     @route("GET", "/api/actions/preview", "viewer")
     def act_prev(ctx): return panel.action_preview(ctx.user, ctx.query.get("token", ""))
 
@@ -1021,6 +1024,9 @@ def make_handler(panel: Panel):
 
     @route("GET", "/api/migration/inventory", "admin")
     def mig_inv(ctx): return panel.migration_inventory(ctx.user)
+
+    @route("GET", "/api/migration/estimate", "admin")
+    def mig_estimate(ctx): return panel.migration_estimate(ctx.user)
 
     @route("POST", "/api/migration/plans", "admin")
     def mig_plan(ctx): return panel.migration_plan(ctx.user, ctx.body)

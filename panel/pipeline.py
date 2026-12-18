@@ -791,3 +791,4 @@ class Run:
         self._diag = diag
         self._finish("failed", note)
         self.db.audit("sistema", "deploy.falhou", f"{a['name']}#{self.id}", note)
+        self.p.ai_auto_explain(self.id)
