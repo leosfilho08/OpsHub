@@ -116,7 +116,7 @@ async function tabRegistries() {
     list.length ? h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Nome', 'Host', 'Usuário', 'Último teste', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, list.map(r => h('tr', {}, h('td', {}, h('b', {}, r.name)), h('td', { class: 'mono' }, r.host), h('td', {}, r.username), h('td', {}, r.last_error ? h('span', { style: 'color:var(--red)' }, '⚠ ' + r.last_error) : r.last_ok ? 'ok ' + ago(r.last_ok) : 'nunca testado'),
         h('td', {}, h('div', { class: 'row', style: 'gap:4px' }, h('button', { class: 'btn sm', onclick: (e) => test(r, e.target) }, 'Testar'), h('button', { class: 'btn sm dan', onclick: async () => { if (confirm('Remover o registry?') && await act(() => api('DELETE', '/api/secops/registries/' + r.id), 'Removido')) render(); } }, 'Remover'))))))))
-      : empty('Nenhum registry privado. Imagens públicas (Docker Hub, GHCR público) não precisam de cadastro.'));
+      : empty('Nenhum registry privado. Imagens públicas (GHCR público, Docker Hub) não precisam de cadastro; para o limite de downloads do Docker Hub, use Configurações → Docker Hub e imagens base.'));
 }
 
 async function tabSeccomp() {

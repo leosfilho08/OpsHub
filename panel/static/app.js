@@ -179,8 +179,13 @@ async function boot() {
 
 // ------------------------------------------------------------------ roteador
 window.addEventListener('hashchange', () => S.user && render());
+// Cartões que se atualizam sozinhos (CI, lado a lado, commits) sobrevivem às atualizações automáticas da mesma tela:
+// recriá-los a cada 3 s fazia a tela piscar ("Carregando…" → conteúdo) e refazia as mesmas consultas.
+const KEEP = new Map(); let KEEP_HASH = '';
+const keep = (key, make) => { if (!KEEP.has(key)) { const n = make(); if (!n) return n; KEEP.set(key, n); } return KEEP.get(key); };
 async function render() {
   clearTimeout(S.timer); const my = ++S.seq;
+  if (location.hash !== KEEP_HASH) { KEEP.clear(); KEEP_HASH = location.hash; }
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const hash = '#/' + (parts[0] || '');
   document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.h === hash)); const mb = document.querySelector('.nav-more'); if (mb) mb.classList.toggle('on', !PRIMARY.includes(hash));
@@ -192,7 +197,11 @@ async function render() {
   } catch (e) { view = { node: h('div', { class: 'card' }, h('h2', {}, 'Não foi possível carregar'), h('p', {}, e.message)) }; }
   if (my !== S.seq) return;
   const focused = main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (!(view.poll && focused && main.dataset.keep === location.hash)) { main.replaceChildren(view.node); }
+  const again = main.dataset.keep === location.hash;
+  decorateTables(view.node);
+  // Atualização automática que não mudou nada: mantém a tela como está (trocar por uma cópia idêntica fazia a página piscar e perder a rolagem).
+  const same = again && main.childElementCount === 1 && ![...KEEP.values()].some(n => view.node.contains(n)) && main.firstElementChild.outerHTML === view.node.outerHTML;
+  if (!same && !(view.poll && focused && again)) { main.replaceChildren(view.node); }
   main.dataset.keep = location.hash; decorateTables(main);
   S.polling = !!view.poll; if (view.poll) armPoll(view.every || 3000);
 }
@@ -290,7 +299,7 @@ async function viewApp(parts) {
   const nav = h('div', { class: 'tabs' }, tabs.map(([k, l]) => h('a', { href: `#/apps/${id}/${k}`, class: k === tab ? 'on' : '' }, l)));
   const T = { pipelines: tabPipelines, versions: tabVersions, flow: tabFlow, commits: tabCommits, metrics: tabMetrics, env: tabEnv, dbs: tabDbs, logs: tabLogs, config: tabConfig, ...EXTRA.handlers }[tab] || tabPipelines;
   const body = await T(a, parts);
-  return { node: h('div', {}, header, status, waiting, nav, body.node), poll: body.poll || a.running_pipeline || !!waiting };
+  return { node: h('div', {}, header, status, waiting, nav, body.node), poll: body.live ? false : (body.poll || a.running_pipeline || !!waiting), every: body.every };
 }
 function doRollback(appId, depId, label) {
   if (!confirm(depId ? `Voltar a aplicação para a versão ${label}?` : 'Voltar para a versão anterior que funcionou?')) return;
@@ -308,7 +317,8 @@ async function tabPipelines(a, parts) {
       h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages))), h('td', {}, dur(d.started_at, d.finished_at)), h('td', { class: 'muted' }, ago(d.started_at)),
       h('td', {}, d.rollbackable && can('dev') && h('button', { class: 'btn sm', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta'))))))
     : empty('Nenhum pipeline ainda. Clique em "Deploy agora".'));
-  return { node: h('div', {}, EXTRA.ciCard ? EXTRA.ciCard(a.id) : null, node), poll: true };
+  const busy = deps.some(d => ['running', 'queued', 'waiting'].includes(d.status));
+  return { node: h('div', {}, EXTRA.ciCard ? keep('ci:' + a.id, () => EXTRA.ciCard(a.id)) : null, node), poll: true, every: busy ? 3000 : 15000 };
 }
 const GROUPS = [['Fonte', ['source']], ['Qualidade', ['test', 'lint', 'custom']], ['Build', ['build']], ['Segurança', ['security']], ['Liberação', ['ci', 'approval', 'backup', 'release']], ['Publicação', ['candidate', 'deploy', 'smoke']]];
 const groupOf = (n) => { const g = GROUPS.find(g => g[1].includes(n)); return g ? g[0] : 'Qualidade'; };
@@ -333,22 +343,66 @@ async function pipelineDetail(a, did) {
   let cur = d.stages.find(s => s.name === chosen) || pick;
   const logEl = h('pre', { class: 'log' }), title = h('h3', {});
   const show = (s) => { cur = s; sessionStorage.setItem('tb_stage_' + did, s.name); title.textContent = `${s.label} — ${LABEL[s.status]}`; logEl.textContent = s.log || '(sem saída)'; row.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.stage === s.name)); };
-  const row = flow(d.stages, cur, show);
+  let row = flow(d.stages, cur, show);
   const running = ['running', 'queued', 'waiting'].includes(d.status);
+  const durEl = h('span', {}, dur(d.started_at, d.finished_at));
   const gate = d.approval === 'pending' ? h('div', { class: 'card warnbox', style: 'margin-bottom:12px' }, h('b', {}, '⏸ Aguardando aprovação'),
       h('p', { class: 'muted' }, 'Testes e segurança passaram. Nada foi alterado em produção ainda. Um administrador precisa aprovar para publicar este commit.'),
       can('admin') ? h('div', { class: 'row' }, h('button', { class: 'btn pri', onclick: async () => { if (await act(() => api('POST', `/api/deployments/${did}/approve`), 'Deploy aprovado')) render(); } }, 'Aprovar e publicar'),
         h('button', { class: 'btn dan', onclick: async () => { if (await act(() => api('POST', `/api/deployments/${did}/reject`), 'Deploy rejeitado')) render(); } }, 'Rejeitar')) : h('span', { class: 'muted' }, 'Você não tem permissão de administrador.')) : null;
   const node = h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' }, h('a', { href: `#/apps/${a.id}/pipelines` }, '← pipelines'), h('b', {}, 'Pipeline #' + d.id), badge(d.status),
-      d.trigger === 'rollback' && badge('warning', 'rollback → #' + d.rollback_of), d.trigger === 'scale' && badge('warning', 'escala'), h('span', { class: 'muted' }, 'commit ', h('span', { class: 'mono' }, sha7(d.commit_sha)), ' · ', d.commit_msg || '', ' · ', d.commit_author || d.created_by || '', ' · ', dur(d.started_at, d.finished_at)),
+      d.trigger === 'rollback' && badge('warning', 'rollback → #' + d.rollback_of), d.trigger === 'scale' && badge('warning', 'escala'), h('span', { class: 'muted' }, 'commit ', h('span', { class: 'mono' }, sha7(d.commit_sha)), ' · ', d.commit_msg || '', ' · ', d.commit_author || d.created_by || '', ' · ', durEl),
       d.rollbackable !== false && d.status === 'success' && d.id !== a.current_deployment_id && can('dev') && h('button', { class: 'btn sm right', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta versão')),
     gate, d.approved_by && d.approval !== 'pending' && h('div', { class: 'muted', style: 'margin-bottom:8px' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: 'card badbox', style: 'margin-bottom:12px' }, d.note),
     EXTRA.pipelineExtras(d, a),
-    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback' ? EXTRA.sideBySide(a, d.id, d.commit_sha) : (EXTRA.ciCard && d.commit_sha ? EXTRA.ciCard(a.id, d.commit_sha) : null),
+    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback' ? keep('sbs:' + d.id, () => EXTRA.sideBySide(a, d.id, d.commit_sha)) : (EXTRA.ciCard && d.commit_sha ? keep('ci:' + a.id + ':' + d.commit_sha, () => EXTRA.ciCard(a.id, d.commit_sha)) : null),
     trail(d, a), h('div', { class: 'card' }, row, title, logEl, EXTRA.logTools(d, () => cur, logEl)));
   show(cur);
-  return { node, poll: running };
+  if (running) liveDeployment(d, did, node, {
+    stages: (nd) => {      // troca só a fileira de etapas e o log da etapa aberta, preservando a rolagem
+      const keepName = cur.name, stuck = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
+      d.stages = nd.stages; d.finished_at = nd.finished_at;
+      const next = nd.stages.find(s => s.name === keepName) || cur;
+      const nodes = [...row.querySelectorAll('.node')];
+      if (nodes.length === nd.stages.length && nodes.every((n, i) => n.dataset.stage === nd.stages[i].name)) {
+        nodes.forEach((n, i) => {      // mesmas etapas: só troca classe, ícone e duração (sem recriar elementos)
+          const st = nd.stages[i], cls = `node s-${st.status} ${st.name === next.name ? 'sel' : ''}`;
+          if (n.className !== cls) n.className = cls;
+          n.title = LABEL[st.status];
+          const ic = n.querySelector('.ic'), du = n.querySelector('.du'), dt = st.started_at ? dur(st.started_at, st.finished_at) : LABEL[st.status];
+          if (ic.textContent !== (ICON[st.status] || '○')) ic.textContent = ICON[st.status] || '○';
+          if (du.textContent !== dt) du.textContent = dt;
+          n.onclick = () => show(st);
+        });
+      } else { const nr = flow(nd.stages, next, show); row.replaceWith(nr); row = nr; }
+      cur = next; title.textContent = `${next.label} — ${LABEL[next.status]}`;
+      const txt = next.log || '(sem saída)';
+      if (!logEl.dataset.filtered && logEl.textContent !== txt) { const top = logEl.scrollTop; logEl.textContent = txt; logEl.scrollTop = stuck ? logEl.scrollHeight : top; }
+      durEl.textContent = dur(nd.started_at, nd.finished_at);
+    },
+  });
+  return { node, live: running };
+}
+// Acompanha um pipeline em execução sem redesenhar a tela: busca só o pipeline, atualiza no lugar e, quando o estado
+// muda (terminou, aguardando aprovação), redesenha uma única vez para mostrar diagnóstico, botões etc.
+function liveDeployment(d, did, node, ui) {
+  const sig = (x) => x.status + '|' + (x.approval || '');
+  const was = sig(d), hash = location.hash;
+  let busy = false;
+  const tick = async () => {
+    if (!document.body.contains(node) || location.hash !== hash) return;           // saiu da tela: para
+    if (document.hidden || busy) { setTimeout(tick, 4000); return; }
+    busy = true;
+    try {
+      const nd = await api('GET', '/api/deployments/' + did);
+      if (!document.body.contains(node)) return;
+      if (sig(nd) !== was) return render();
+      ui.stages(nd);
+    } catch { /* rede instável: tenta de novo no próximo ciclo */ } finally { busy = false; }
+    setTimeout(tick, 2500);
+  };
+  setTimeout(tick, 2500);
 }
 
 // ------------------------------------------------------------------ editor visual da pipeline
@@ -486,11 +540,11 @@ async function tabMetrics(a) {
   const sel = h('select', { style: 'width:auto', onchange: (e) => { sessionStorage.setItem('tb_hours', e.target.value); render(); } }, [1, 6, 24].map(v => h('option', { value: v, selected: v === hrs }, 'últimas ' + v + ' h')));
   const up = m.length ? Math.round(m.filter(x => x.healthy).length / m.length * 1000) / 10 : null;
   const node = h('div', {}, h('div', { class: 'row', style: 'margin-bottom:12px' }, sel, h('span', { class: 'muted' }, 'Disponibilidade no período: ', h('b', {}, up == null ? '—' : up + '%'), ' (coleta a cada ~15 s)')),
-    EXTRA.usageCard && EXTRA.usageCard(a),
+    EXTRA.usageCard && keep('usage:' + a.id, () => EXTRA.usageCard(a)),
     h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h3', {}, 'CPU (%)'), chart(m, 'cpu', { color: '#3B82F6', unit: '%' })), h('div', { class: 'card' }, h('h3', {}, 'Memória (MB)'), chart(m, 'mem_mb', { color: '#8B5CF6', unit: '' })),
       h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { color: '#F59E0B', unit: '' })), h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { color: '#1FBFA8', max: 1.2 }))),
     h('p', { class: 'muted' }, 'Para painéis completos do Grafana e alertas, veja a aba Monitoramento no menu.'));
-  return { node, poll: true };
+  return { node, poll: true, every: 15000 };      // as métricas são coletadas a cada ~15 s: atualizar a cada 3 s só redesenhava
 }
 async function tabEnv(a) {
   const rows = await api('GET', `/api/apps/${a.id}/env`), body = h('tbody'), dels = [];
@@ -515,7 +569,20 @@ async function tabDbs(a) {
 async function tabLogs(a) {
   if (!can('dev')) return { node: h('div', { class: 'card' }, empty('Logs são visíveis para os perfis dev e admin.')) };
   const r = await api('GET', `/api/apps/${a.id}/logs`);
-  return { node: h('div', { class: 'card' }, h('pre', { class: 'log' }, r.logs || '(vazio)')), poll: true };
+  const pre = h('pre', { class: 'log' }, r.logs || '(vazio)'), node = h('div', { class: 'card' }, pre), hash = location.hash;
+  // Atualiza só o texto, sem redesenhar a aba: mantém a rolagem (e acompanha o fim quando você já está no fim).
+  const tick = async () => {
+    if (!document.body.contains(node) || location.hash !== hash) return;
+    if (!document.hidden && !window.getSelection().toString()) {
+      try {
+        const x = await api('GET', `/api/apps/${a.id}/logs`), txt = x.logs || '(vazio)';
+        if (pre.textContent !== txt) { const end = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24, top = pre.scrollTop; pre.textContent = txt; pre.scrollTop = end ? pre.scrollHeight : top; }
+      } catch { /* tenta de novo no próximo ciclo */ }
+    }
+    setTimeout(tick, 3000);
+  };
+  setTimeout(tick, 3000);
+  return { node, live: true };
 }
 async function tabConfig(a) {
   const f = {}; const I = (k, type) => (f[k] = h('input', { value: a[k] ?? '', type: type || 'text', disabled: !can('dev') }));
@@ -900,11 +967,12 @@ async function viewSettings() {
     EXTRA.loginCard && EXTRA.loginCard(),
     can('admin') && EXTRA.policyCard(),
     can('admin') && EXTRA.terminalCard(),
+    can('admin') && EXTRA.dockerHubCard && EXTRA.dockerHubCard(),
     can('admin') && EXTRA.brandCard(),
     can('admin') && EXTRA.aiCard());
   return { node };
 }
 
-window.TB = { authHeaders, startSession, viewAnsibleOverview: viewAnsible, brandEl, boot, renderLogin, logout, h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
+window.TB = { keep, authHeaders, startSession, viewAnsibleOverview: viewAnsible, brandEl, boot, renderLogin, logout, h, svg, api, act, toast, badge, field, modal, head, can, go, render, when, ago, dur, bytes, download, saveJson, empty, S, icon, IC, LABEL, DK, NW, NH, sha7, chain, flow, EXTRA };
 boot();
 })();

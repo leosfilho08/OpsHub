@@ -271,7 +271,7 @@ def test_prune_keeps_recent_images(panel, admin, repo, engine):
     for i in range(12):
         repo.commit(f"c{i}")
         deploy(panel, aid)
-    assert len(engine.images) <= 10
+    assert len([i for i in engine.images if i.startswith("tb/")]) <= 10     # a imagem base (reaproveitada) não conta
 
 
 # ------------------------------------------------------------------ HTTP de ponta a ponta
