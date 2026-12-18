@@ -264,7 +264,7 @@ EXTRA.views.access = async () => {
   const rCard = h('div', { class: 'card' }, h('h2', {}, 'Recuperação de senha'), r.active ? badge('success', 'funcionando') : badge('warning', 'incompleta'),
     h('p', { class: 'muted' }, 'Envia um link de uso único (30 minutos) para o e-mail confirmado da conta. Quem tem verificação em duas etapas precisa também do código. Todas as sessões são encerradas ao trocar a senha.'),
     h('ul', { class: 'hint', style: 'list-style:none;padding:0' }, [[r.smtp_ready, 'Servidor de e-mail (SMTP) configurado'], [!!r.public_url, 'URL pública definida' + (r.public_url ? ': ' + r.public_url : '')]].map(([ok, t]) => h('li', {}, (ok ? '✓ ' : '✕ ') + t))),
-    (!r.smtp_ready || !r.public_url) && h('p', { class: 'hint' }, 'Configure em Configurações → Notificações (SMTP e URL pública). Enquanto isso, use “link de senha” em Usuários para gerar um link e entregá-lo pessoalmente.'),
+    (!r.smtp_ready || !r.public_url) && h('p', { class: 'hint' }, 'Configure em Configurações → Plataforma → Notificações (SMTP e URL pública). Enquanto isso, use “link de senha” em Usuários para gerar um link e entregá-lo pessoalmente.'),
     rsL, h('button', { class: 'btn pri', style: 'margin-top:6px', onclick: async () => { if (await act(() => api('PUT', '/api/auth/settings', { reset: { enabled: rsI.checked } }), 'Salvo')) go('#/access'); } }, 'Salvar'),
     h('p', { class: 'hint', style: 'margin-top:12px' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')));
 

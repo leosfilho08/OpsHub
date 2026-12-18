@@ -44,6 +44,8 @@ const chain = (stages) => h('span', { class: 'chain' }, (stages || []).flatMap((
 const mini = (stages) => h('span', { class: 'mini' }, (stages || []).map(s => h('i', { class: s.status, title: s.name + ': ' + (LABEL[s.status] || s.status) })));
 const field = (label, input, cls) => h('div', { class: cls || '' }, h('label', {}, label), input);
 const empty = (t) => h('div', { class: 'empty' }, t);
+// menu "⋯" para ações secundárias (details/summary: abre com Enter/Espaço; Esc ou clique fora fecha)
+const menu = (label, ...items) => h('details', { class: 'menu' }, h('summary', { class: 'btn sm', 'aria-label': label, title: label }, '⋯'), h('div', { class: 'menu-list' }, items));
 function modal(title, body, onOk, okLabel) {
   const close = () => m.remove();
   const m = h('div', { class: 'modal', onclick: (e) => { if (e.target === m) close(); } },
@@ -213,27 +215,54 @@ const go = (hash) => { if (location.hash === hash) render(); else location.hash 
 const head = (title, sub, ...actions) => h('div', { class: 'bar' }, h('div', { class: 'grow' }, h('h1', {}, title), sub && h('div', { class: 'muted' }, sub)), actions);
 
 // ------------------------------------------------------------------ visão geral
+// "Grade de Bits": cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
+const bitGrid = (recent, appId, n = 8) => {
+  const r = (recent || []).slice(-n), pad = n - r.length, cnt = {};
+  r.forEach(d => { cnt[d.status] = (cnt[d.status] || 0) + 1; });
+  const resumo = r.length ? Object.entries(cnt).map(([k, v]) => v + ' ' + (LABEL[k] || k)).join(', ') : 'nenhum ainda';
+  return h('span', { class: 'bits', role: 'img', 'aria-label': `Últimos ${n} pipelines: ${resumo}` },
+    Array.from({ length: pad }, () => h('i', { 'aria-hidden': 'true' })),
+    r.map(d => h('a', { href: `#/apps/${appId}/pipelines/${d.id}`, title: `#${d.id}: ${LABEL[d.status] || d.status}`, tabindex: '-1', 'aria-hidden': 'true' }, h('i', { class: d.status }))));
+};
 async function viewOverview() {
   const ov = await api('GET', '/api/overview');
-  const d = ov.dora, stat = (v, l) => h('div', { class: 'card stat' }, h('b', {}, v ?? '—'), h('span', {}, l));
-  const cards = await Promise.all(ov.apps.map(async a => {
+  const d = ov.dora;
+  const state = (a) => a.running_pipeline ? 'busy' : a.current && a.sample && a.sample.healthy ? 'live' : (a.current || (a.last_deployment && a.last_deployment.status === 'failed')) ? 'attn' : 'new';
+  const order = { attn: 0, busy: 1, live: 2, new: 3 };
+  const apps = [...ov.apps].sort((x, y) => order[state(x)] - order[state(y)] || x.name.localeCompare(y.name));
+  const cards = await Promise.all(apps.map(async a => {
     const m = a.current ? await api('GET', `/api/apps/${a.id}/metrics?hours=1`).catch(() => []) : [];
-    const s = a.sample, up = a.current && s && s.healthy, run = a.running_pipeline;
-    return h('div', { class: 'card' },
-      h('div', { class: 'row' }, h('span', { class: 'dot ' + (run ? 'run' : up ? 'ok' : a.current ? 'bad' : '') }), h('b', {}, h('a', { href: '#/apps/' + a.id }, a.name)),
-        h('span', { class: 'right' }, a.current ? badge(up ? 'success' : 'failed', up ? 'saudável' : 'fora do ar') : badge('skipped', 'sem deploy'))),
-      h('div', { class: 'muted', style: 'margin:8px 0' }, a.current ? [h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' · ', (a.current.commit_msg || '').slice(0, 60)] : 'ainda não publicada'),
-      h('div', { class: 'row' }, a.last_deployment ? [badge(a.last_deployment.status), h('span', { class: 'muted' }, 'último pipeline ' + ago(a.last_deployment.finished_at || a.last_deployment.started_at))] : ''),
-      m.length ? h('div', { style: 'margin-top:8px' }, spark(m, 'cpu', '#3B82F6'), h('div', { class: 'row muted' }, h('span', {}, 'CPU ', s ? s.cpu.toFixed(1) + '%' : ''), h('span', {}, 'Mem ', s ? Math.round(s.mem_mb) + ' MB' : ''), h('span', {}, s ? Math.round(s.latency_ms) + ' ms' : ''))) : '',
-      h('div', { class: 'row', style: 'margin-top:10px' }, a.current && h('a', { class: 'btn sm', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir'),
-        can('dev') && h('button', { class: 'btn sm pri', disabled: run, onclick: () => act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`)) }, 'Deploy agora')));
+    const s = a.sample, st = state(a), run = a.running_pipeline, ld = a.last_deployment;
+    const status = run ? badge('running', 'pipeline rodando') : a.current ? badge(s && s.healthy ? 'success' : 'failed', s && s.healthy ? 'no ar' : 'fora do ar') : badge('skipped', 'não publicada');
+    return h('article', { class: 'card appc ' + st, 'aria-labelledby': 'app-' + a.id },
+      h('div', { class: 'ah' }, h('b', {}, h('a', { href: '#/apps/' + a.id, id: 'app-' + a.id }, a.name)), status),
+      h('div', { class: 'sub' }, a.current ? [h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' · ', (a.current.commit_msg || 'sem mensagem').slice(0, 70)] : 'Ainda não publicada'),
+      h('div', { class: 'hist' }, bitGrid(a.recent, a.id),
+        ld ? h('span', {}, h('span', { class: 'sr-only' }, 'Último pipeline: '), LABEL[ld.status] || ld.status, ' · ', ago(ld.finished_at || ld.started_at)) : h('span', {}, 'nenhum pipeline ainda')),
+      a.current && s ? h('div', { class: 'met' }, h('span', {}, 'CPU ', h('b', {}, s.cpu.toFixed(1) + '%')), h('span', {}, 'Mem ', h('b', {}, Math.round(s.mem_mb) + ' MB')), h('span', {}, 'Resposta ', h('b', {}, Math.round(s.latency_ms) + ' ms')),
+        m.length ? h('span', { class: 'right', 'aria-hidden': 'true' }, spark(m, 'cpu', 'currentColor')) : '') : '',
+      h('div', { class: 'acts' },
+        can('dev') && h('button', { class: 'btn sm' + (a.current ? '' : ' pri'), disabled: run, onclick: () => act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`)) }, run ? 'Rodando…' : 'Deploy agora'),
+        st === 'attn' && ld && ld.status === 'failed' && h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${ld.id}` }, 'Ver o erro'),
+        a.current && h('a', { class: 'btn sm', href: a.url, target: '_blank', rel: 'noopener' }, 'Abrir', h('span', { class: 'sr-only' }, ' (nova aba)'))));
   }));
+  const failing = apps.filter(a => state(a) === 'attn'), live = apps.filter(a => state(a) === 'live').length;
+  const k = (v, l, cls, sub) => h('div', { class: 'k' + (cls ? ' ' + cls : '') }, h('b', {}, v ?? '—'), h('span', {}, l), sub && h('small', {}, sub));
   const onb = EXTRA.onboardingCard ? await EXTRA.onboardingCard().catch(() => null) : null;
-  const node = h('div', {}, head('Visão geral', 'Estado geral da plataforma', can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação')),
+  const node = h('div', {}, head('Visão geral', 'O que está no ar, o que falhou e o que fazer agora', can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação')),
     onb,
-    h('div', { class: 'grid g4' }, stat(ov.apps.length, 'aplicações'), stat(ov.running_pipelines, 'pipelines rodando'), stat(d.deploys_30d, 'deploys em 30 dias'),
-      stat(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso'), stat(d.rollbacks_30d, 'rollbacks em 30 dias'), stat(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'), stat(ov.databases, 'bancos de dados')),
-    h('h2', { style: 'margin:22px 0 12px' }, 'Aplicações'), cards.length ? h('div', { class: 'grid g3' }, cards) : h('div', { class: 'card' }, empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.')));
+    h('section', { class: 'card kpis', 'aria-label': 'Indicadores da plataforma' },
+      k(live + ' / ' + ov.apps.length, 'aplicações no ar', live && live === ov.apps.length ? 'ok' : ''),
+      k(ov.running_pipelines, 'pipelines rodando'),
+      k(d.deploys_30d, 'deploys em 30 dias', '', d.rollbacks_30d ? d.rollbacks_30d + ' rollback(s)' : 'nenhum rollback'),
+      k(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso', d.success_rate != null && d.success_rate < 50 ? 'bad' : ''),
+      k(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'),
+      h('a', { class: 'k', href: '#/databases', style: 'text-decoration:none' }, h('b', {}, ov.databases), h('span', {}, 'bancos de dados'))),
+    failing.length ? h('div', { class: 'attnbar', role: 'note' }, h('b', {}, failing.length === 1 ? '1 aplicação precisa de atenção' : failing.length + ' aplicações precisam de atenção'),
+      h('span', { class: 'muted' }, 'o último pipeline falhou ou a app está fora do ar. Abra "Ver o erro" no cartão para o diagnóstico.')) : null,
+    h('div', { class: 'sech' }, h('h2', {}, 'Aplicações'), h('span', { class: 'n' }, ov.apps.length + ' no total'),
+      h('span', { class: 'r muted', style: 'font-size:12.5px' }, h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'success' })), ' sucesso ', h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'failed' })), ' falhou ', h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'running' })), ' rodando · últimos 8 pipelines')),
+    cards.length ? h('div', { class: 'grid g3' }, cards) : h('div', { class: 'card' }, empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.')));
   return { node, poll: true, every: ov.running_pipelines > 0 ? 3000 : 20000 };
 }
 
@@ -284,11 +313,11 @@ async function viewNewApp() {
 async function viewApp(parts) {
   const id = parts[1], tab = parts[2] || 'pipelines';
   const a = await api('GET', '/api/apps/' + id);
-  const tabs = [['pipelines', 'Pipelines'], ['versions', 'Versões e rollback'], ['flow', 'Configurar pipeline'], ['commits', 'Histórico'], ['metrics', 'Métricas'], ['env', 'Variáveis'], ['dbs', 'Bancos'], ['logs', 'Logs'], ['config', 'Configuração'], ...EXTRA.tabs(a)];
+  // abas em dois grupos: acompanhar (pipelines, versões, logs, métricas, histórico) e configurar (variáveis, bancos, pipeline, configuração...)
+  const tabs = [['pipelines', 'Pipelines'], ['versions', 'Versões e rollback'], ['logs', 'Logs'], ['metrics', 'Métricas'], ['commits', 'Histórico'], ['env', 'Variáveis'], ['dbs', 'Bancos'], ['flow', 'Configurar pipeline'], ['config', 'Configuração'], ...EXTRA.tabs(a)];
   const up = a.current && a.sample && a.sample.healthy;
   const header = head(a.name, [a.repo_url, ' · branch ', a.branch, a.preview_of && [' · ', h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number)]], a.current && h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
     can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline || !a.current, onclick: () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado') }, 'Reiniciar'),
-    can('dev') && h('button', { class: 'btn', disabled: a.running_pipeline, onclick: () => go(`#/apps/${id}/versions`) }, 'Versões e rollback'),
     can('dev') && h('button', { class: 'btn pri', disabled: a.running_pipeline, onclick: () => act(() => api('POST', `/api/apps/${id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${id}/pipelines/${r.deployment}`)) }, 'Deploy agora'));
   const status = h('div', { class: 'row', style: 'margin:-8px 0 8px' }, h('span', { class: 'dot ' + (a.running_pipeline ? 'run' : up ? 'ok' : a.current ? 'bad' : '') }),
     a.running_pipeline ? 'pipeline em execução' : a.current ? (up ? 'no ar e saudável' : 'sem resposta no health check') : 'ainda não publicada', a.current && [' · versão ', h('b', { class: 'mono' }, sha7(a.current.commit_sha))],
@@ -598,15 +627,20 @@ async function tabConfig(a) {
   const rep = f.replicas = h('input', { type: 'number', min: 1, max: 10, value: a.replicas, disabled: !can('dev') });
   const ids = () => srvBox.map(l => l.querySelector('input')).filter(c => c.checked).map(c => Number(c.dataset.id));
   const apply = async () => { const r = await act(() => api('POST', `/api/apps/${a.id}/scale`, { replicas: Number(rep.value), server_ids: ids() }), 'Aplicando réplicas'); if (r) go(r.deployment ? `#/apps/${a.id}/pipelines/${r.deployment}` : `#/apps/${a.id}/config`); };
-  const node = h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Configuração'), h('div', { class: 'form' },
-      field('Branch', I('branch')), field('Pasta do código', I('context_dir')), field('Dockerfile', I('dockerfile')), field('Porta do container', I('container_port', 'number')), field('Health check', I('health_path')),
-      field('Imagem de testes', I('test_image')), field('Comando de testes', I('test_command')), field('Memória (ex. 512m)', I('memory')), field('CPUs (ex. 1)', I('cpus')),
-      field('Domínio (ex. app.empresa.com.br)', I('domain')), field('Comando de release (ex.: migração do banco; roda antes de publicar)', I('release_command')),
-      field('Novo token do Git (deixe vazio para manter)', f.git_token = h('input', { type: 'password', placeholder: a.has_git_token ? '•••••• (definido)' : 'não definido', disabled: !can('dev') }))),
-    h('div', { class: 'row', style: 'margin-top:12px;flex-wrap:wrap' }, h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.auto_deploy = h('input', { type: 'checkbox', checked: !!a.auto_deploy, style: 'width:auto', disabled: !can('dev') }), 'Deploy automático a cada commit'),
+  const node = h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Configuração'),
+      h('fieldset', { class: 'fgrp' }, h('legend', {}, 'Código'), h('div', { class: 'form' },
+        field('Branch', I('branch')), field('Pasta do código', I('context_dir')), field('Dockerfile', I('dockerfile')),
+        field('Novo token do Git (deixe vazio para manter)', f.git_token = h('input', { type: 'password', placeholder: a.has_git_token ? '•••••• (definido)' : 'não definido', disabled: !can('dev') })))),
+      h('fieldset', { class: 'fgrp' }, h('legend', {}, 'Execução'), h('div', { class: 'form' },
+        field('Porta do container', I('container_port', 'number')), field('Health check', I('health_path')), field('Memória (ex. 512m)', I('memory')), field('CPUs (ex. 1)', I('cpus')),
+        field('Domínio (ex. app.empresa.com.br)', I('domain')))),
+      h('fieldset', { class: 'fgrp' }, h('legend', {}, 'Testes e publicação'), h('div', { class: 'form' },
+        field('Imagem de testes', I('test_image')), field('Comando de testes', I('test_command')),
+        field('Comando de release (ex.: migração do banco; roda antes de publicar)', I('release_command')))),
+    h('fieldset', { class: 'fgrp' }, h('legend', {}, 'Automação e proteção'), h('div', { class: 'row', style: 'flex-wrap:wrap' }, h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.auto_deploy = h('input', { type: 'checkbox', checked: !!a.auto_deploy, style: 'width:auto', disabled: !can('dev') }), 'Deploy automático a cada commit'),
       h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.require_approval = h('input', { type: 'checkbox', checked: !!a.require_approval, style: 'width:auto', disabled: !can('dev') }), 'Exigir aprovação de um administrador'),
       h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.backup_before_deploy = h('input', { type: 'checkbox', checked: !!a.backup_before_deploy, style: 'width:auto', disabled: !can('dev') }), 'Backup dos bancos e volumes antes de cada deploy'),
-      h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.trivy = h('input', { type: 'checkbox', checked: !!a.trivy, style: 'width:auto', disabled: !can('dev') }), 'Trivy')),
+      h('label', { class: 'row', style: 'display:flex;align-items:center;font-size:inherit;color:inherit;margin:0;color:inherit' }, f.trivy = h('input', { type: 'checkbox', checked: !!a.trivy, style: 'width:auto', disabled: !can('dev') }), 'Trivy'))),
     can('dev') && h('div', { class: 'row', style: 'margin-top:14px' }, h('button', { class: 'btn pri', onclick: async () => { const b = {}; for (const k of ['branch', 'context_dir', 'dockerfile', 'health_path', 'test_image', 'test_command', 'memory', 'cpus', 'domain', 'release_command']) b[k] = f[k].value; b.container_port = Number(f.container_port.value); b.auto_deploy = f.auto_deploy.checked; b.require_approval = f.require_approval.checked; b.backup_before_deploy = f.backup_before_deploy.checked; b.trivy = f.trivy.checked; if (f.git_token.value) b.git_token = f.git_token.value; await act(() => api('PATCH', `/api/apps/${a.id}`, b), 'Configuração salva'); } }, 'Salvar'),
       can('admin') && h('button', { class: 'btn dan right', onclick: async () => { if (prompt(`Digite o nome "${a.name}" para remover a aplicação e o container:`) === a.name) { await act(() => api('DELETE', '/api/apps/' + a.id), 'Aplicação removida'); go('#/apps'); } } }, 'Remover aplicação'))),
     h('div', {}, h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Réplicas e servidores'),
@@ -618,14 +652,15 @@ async function tabConfig(a) {
       h('table', {}, h('thead', {}, h('tr', {}, ['Nome', 'Caminho no container', ''].map(x => h('th', {}, x)))), vrows),
       can('dev') && h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => addVol('', '') }, '+ Volume'), h('button', { class: 'btn pri sm', onclick: () => act(() => api('PUT', `/api/apps/${a.id}/volumes`, { volumes: [...vrows.children].map(t => t._g()).filter(x => x.name || x.path) }), 'Volumes salvos (valem no próximo deploy)') }, 'Salvar volumes'))),
     h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Variáveis comuns'), groups.length ? [h('p', { class: 'muted' }, 'Grupos compartilhados entre aplicações. Reinicie ou faça deploy para aplicar.'), ...gbox] : h('span', { class: 'muted' }, 'Nenhum grupo criado — veja o menu Variáveis comuns.')),
+    EXTRA.domainCard && EXTRA.domainCard(a, f.domain),
+    h('details', { class: 'adv' }, h('summary', {}, 'Avançado', h('span', { class: 'hint' }, 'deploy a cada commit (webhook), configuração e pipeline como código')), h('div', { class: 'in' },
     h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Configuração como código'), h('p', { class: 'muted' }, 'Exporta esta aplicação em JSON (sem segredos) para versionar no Git ou criar um ambiente idêntico em outro painel.'),
       can('dev') && h('button', { class: 'btn', onclick: async () => { const x = await act(() => api('GET', `/api/apps/${a.id}/export`)); if (x) saveJson(x, `${a.name}.terabits.json`); } }, 'Exportar configuração')),
     h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Pipeline como código'), h('p', { class: 'muted' }, 'Coloque um arquivo terabits.toml na raiz do repositório. Ele sobrescreve esta tela a cada deploy:'),
       h('pre', { class: 'log' }, '[app]\nport = 3000\nhealth_path = "/health"\n\n[release]\ncommand = "npm run migrate"\n\n[env]\nLOG_LEVEL = "info"\n\n[test]\nimage = "node:22-alpine"\ncommand = "npm ci && npm test"\n\n[security]\ntrivy = true\n\n[deploy]\napproval = true\nbackup = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm ci && npm run lint"\nallow_failure = true')),
-    EXTRA.domainCard && EXTRA.domainCard(a, f.domain),
     EXTRA.hookCard && EXTRA.hookCard(a),
     h('div', { class: 'card' }, h('h2', {}, 'Deploy a cada commit'), h('p', { class: 'muted' }, 'Sem fazer nada, o painel consulta o repositório a cada minuto e publica commits novos. Para resposta instantânea use o webhook do ' + (gl ? 'GitLab' : 'GitHub') + ' (exige o painel acessível pela internet, por exemplo com um túnel):'),
-      h('div', { class: 'kv' }, h('div', {}, 'URL'), h('div', { class: 'mono' }, hook), ...(gl ? [h('div', {}, 'Eventos'), h('div', {}, 'Push events, Merge request events (previews) e Pipeline events (CI)'), h('div', {}, 'Secret token'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')] : [h('div', {}, 'Content type'), h('div', {}, 'application/json'), h('div', {}, 'Eventos'), h('div', {}, 'Pushes, Pull requests (para previews) e Workflow runs (para o CI)'), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')])))));
+      h('div', { class: 'kv' }, h('div', {}, 'URL'), h('div', { class: 'mono' }, hook), ...(gl ? [h('div', {}, 'Eventos'), h('div', {}, 'Push events, Merge request events (previews) e Pipeline events (CI)'), h('div', {}, 'Secret token'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')] : [h('div', {}, 'Content type'), h('div', {}, 'application/json'), h('div', {}, 'Eventos'), h('div', {}, 'Pushes, Pull requests (para previews) e Workflow runs (para o CI)'), h('div', {}, 'Segredo'), h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)')])))))));
   return { node };
 }
 
@@ -635,10 +670,10 @@ function clusterCard() {
     ingress_class: h('input', { placeholder: 'nginx' }), issuer: h('input', { placeholder: 'letsencrypt (cert-manager, opcional)' }),
     load_mode: h('select', {}, ...[['', 'automático'], ['registry', 'registry (docker push)'], ['kind', 'kind load'], ['minikube', 'minikube image load'], ['none', 'nenhum (imagem já acessível)']].map(([v, t]) => h('option', { value: v }, t))) };
   const add = async () => { const r = await act(() => api('POST', '/api/clusters', { name: f.name.value, context: f.context.value, namespace: f.namespace.value, registry: f.registry.value, ingress_class: f.ingress_class.value, issuer: f.issuer.value, load_mode: f.load_mode.value }), 'Cluster adicionado'); if (r) render(); };
-  return h('div', { class: 'card', style: 'margin-top:16px' }, h('h2', {}, 'Adicionar cluster Kubernetes'),
+  return h('details', { class: 'adv' }, h('summary', {}, '+ Adicionar cluster Kubernetes', h('span', { class: 'hint' }, 'usa o kubectl e um contexto do kubeconfig desta máquina')), h('div', { class: 'in' },
     h('div', { class: 'form' }, field('Nome no painel', f.name), field('Contexto do kubeconfig', f.context), field('Namespace', f.namespace), field('Registry de imagens', f.registry), field('Como enviar a imagem', f.load_mode), field('Classe do Ingress', f.ingress_class), field('ClusterIssuer (HTTPS)', f.issuer)),
     h('p', { class: 'muted', style: 'margin-top:10px' }, 'O painel usa o kubectl da própria máquina e o contexto escolhido (veja ', h('span', { class: 'mono' }, 'kubectl config get-contexts'), '). Nenhuma credencial do cluster é guardada pelo painel. Ao criar uma aplicação, escolha só este cluster em Servidores: ela vira um Deployment com as réplicas, Service e, se houver domínio, Ingress.'),
-    h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'));
+    h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar')));
 }
 
 async function viewServers() {
@@ -651,9 +686,9 @@ async function viewServers() {
         h('td', {}, sv.apps.join(', ') || '—'), h('td', { class: 'muted' }, ago(sv.checked_at)),
         h('td', {}, can('dev') && h('button', { class: 'btn sm', onclick: async () => { await act(() => api('POST', `/api/servers/${sv.id}/check`), 'Verificado'); render(); } }, 'Testar'), ' ',
           can('admin') && h('button', { class: 'btn sm dan', onclick: async () => { if (confirm(`Remover o servidor ${sv.name}?`)) { await act(() => api('DELETE', '/api/servers/' + sv.id), 'Removido'); render(); } } }, 'Remover')))))) : empty('Nenhum servidor extra. As aplicações rodam neste computador.')),
-    can('admin') && h('div', { class: 'card' }, h('h2', {}, 'Adicionar servidor'), h('div', { class: 'form' }, field('Nome', f.name), field('Endereço', f.host), field('Usuário SSH', f.ssh_user), field('Porta SSH', f.ssh_port)),
+    can('admin') && h('details', { class: 'adv', open: !list.length }, h('summary', {}, '+ Adicionar servidor', h('span', { class: 'hint' }, 'máquina com Docker, acessada por SSH')), h('div', { class: 'in' }, h('div', { class: 'form' }, field('Nome', f.name), field('Endereço', f.host), field('Usuário SSH', f.ssh_user), field('Porta SSH', f.ssh_port)),
       h('p', { class: 'muted', style: 'margin-top:10px' }, 'Pré-requisitos no servidor: Docker instalado e o usuário no grupo docker. No computador do painel: acesso por chave SSH (sem senha) e o servidor já conhecido em ~/.ssh/known_hosts (rode ', h('span', { class: 'mono' }, 'ssh usuario@servidor'), ' uma vez). O painel não guarda chaves nem senhas SSH.'),
-      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar')),
+      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'))),
     can('admin') && clusterCard());
   return { node };
 }
@@ -699,7 +734,7 @@ const DCK = { data: null, busy: new Set(), timer: null };
 async function viewDocker() {
   const first = await api('GET', '/api/docker'); DCK.data = first;
   if (!first.available) return { node: h('div', {}, head('Containers', 'Docker da máquina'), h('div', { class: 'card' }, h('h2', {}, 'Docker indisponível'), h('p', {}, first.detail), h('p', { class: 'muted' }, 'O usuário que roda o painel precisa estar no grupo docker.'))) };
-  const root = h('div', {}), listBox = h('div', { class: 'card' }), stats = h('div', { class: 'grid g4', style: 'margin-bottom:14px' }), chips = h('div', { class: 'tabs', style: 'margin:0' });
+  const root = h('div', {}), listBox = h('div', { class: 'card' }), stats = h('section', { class: 'card kpis', style: 'margin-bottom:14px', 'aria-label': 'Resumo dos containers' }), chips = h('div', { class: 'tabs', style: 'margin:0' });
   const st = () => ({ filter: sessionStorage.getItem('tb_dfilter') || 'all', q: (sessionStorage.getItem('tb_dq') || '').toLowerCase() });
   const stBadge = (c) => badge(c.state === 'running' ? 'success' : c.state === 'paused' ? 'warning' : 'skipped', { running: 'rodando', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' }[c.state] || c.state);
   const ownerBadge = (c) => c.managed ? h('span', { class: 'badge b-info' }, { app: 'app', database: 'banco', proxy: 'proxy', monitoring: 'monitoramento' }[c.managed.kind] + ' · ' + c.managed.name) : h('span', { class: 'badge' }, 'externo');
@@ -722,13 +757,13 @@ async function viewDocker() {
   const btn = (c, label, action, msg, cls) => h('button', { class: 'btn sm ' + (cls || ''), disabled: DCK.busy.has(c.name), onclick: () => go2(c, action, msg) }, DCK.busy.has(c.name) ? '…' : label);
   function draw() {
     const o = DCK.data, { filter, q } = st(), c = o.counts;
-    stats.replaceChildren(...[['Total', c.total], ['Rodando', c.running], ['Parados', c.stopped], ['Fora do painel', c.external]].map(([t, v]) => h('div', { class: 'card stat' }, h('b', {}, v), h('span', {}, t))));
+    stats.replaceChildren(...[['Total', c.total], ['Rodando', c.running], ['Parados', c.stopped], ['Fora do painel', c.external]].map(([t, v]) => h('div', { class: 'k' }, h('b', {}, v), h('span', {}, t))));
     chips.replaceChildren(...[['all', 'Todos'], ['run', 'Rodando'], ['stop', 'Parados'], ['ext', 'Externos']].map(([k, t]) => h('a', { href: '#', class: k === filter ? 'on' : '', onclick: (e) => { e.preventDefault(); sessionStorage.setItem('tb_dfilter', k); draw(); } }, t)));
     const list = o.containers.filter(x => !x.removing && (filter === 'all' || (filter === 'ext' ? !x.managed : filter === 'run' ? x.state === 'running' : x.state !== 'running')) && (!q || (x.name + x.image).toLowerCase().includes(q)));
     listBox.replaceChildren(list.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Container', 'Estado', 'Origem', 'Portas', 'CPU', 'Memória', ''].map(x => h('th', {}, x)))),
       h('tbody', {}, list.map(x => h('tr', { class: DCK.busy.has(x.name) ? 'busy' : '' }, h('td', {}, h('b', {}, x.name), h('div', { class: 'hint mono' }, x.image)), h('td', {}, stBadge(x), h('div', { class: 'hint' }, x.status)), h('td', {}, ownerBadge(x)), h('td', { class: 'mono' }, x.ports ? x.ports.split(', ').map(p => h('div', {}, p)) : '—'),
         h('td', {}, x.cpu == null ? '—' : x.cpu.toFixed(1) + '%'), h('td', {}, x.mem_mb == null ? '—' : Math.round(x.mem_mb) + ' MB'),
-        h('td', {}, h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, can('dev') && (x.state === 'running' ? [btn(x, 'Pausar', 'pause', 'Pausado'), btn(x, 'Reiniciar', 'restart', 'Reiniciado'), btn(x, 'Parar', 'stop', 'Parado')]
+        h('td', {}, h('div', { class: 'row', style: 'gap:4px;flex-wrap:nowrap' }, can('dev') && (x.state === 'running' ? [btn(x, 'Reiniciar', 'restart', 'Reiniciado'), menu('Mais ações para ' + x.name, btn(x, 'Pausar', 'pause', 'Pausado'), btn(x, 'Parar', 'stop', 'Parado'))]
           : x.state === 'paused' ? btn(x, 'Retomar', 'unpause', 'Retomado', 'pri') : btn(x, 'Iniciar', 'start', 'Iniciado', 'pri')),
           can('dev') && h('button', { class: 'btn sm', onclick: () => logs(x) }, 'Logs'), h('button', { class: 'btn sm', onclick: () => limits(x) }, 'Config.'), can('admin') && !x.managed && btn(x, '✕', 'remove', 'Removido', 'dan'))))))) : empty('Nenhum container neste filtro.'));
     decorateTables(listBox);
@@ -940,36 +975,48 @@ async function viewUsers() {
     h('div', { class: 'card' }, h('table', {}, h('thead', {}, h('tr', {}, ['Usuário', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)))), h('tbody', {}, us.map(row)))));
   return { node };
 }
-async function viewSettings() {
+async function viewSettings(parts) {
+  const sec = (parts && parts[1]) || '';
   const st = await api('GET', '/api/settings'), f = {};
   const I = (k) => (f[k] = h('input', { value: st[k] || '', placeholder: 'http://localhost:3001', disabled: !can('admin') }));
   const old = h('input', { type: 'password' }), nw = h('input', { type: 'password' }), label = h('input', { placeholder: 'github-actions' }), out = h('pre', { class: 'log', style: 'display:none;margin-top:8px' });
   const al = await api('GET', '/api/alerts'), tf = {};
   const px = await api('GET', '/api/proxy'), nt = can('admin') ? await api('GET', '/api/notifications') : null, pf = {}, nf = {};
-  const node = h('div', { class: 'grid g2' }, h('div', { class: 'card' }, h('h2', {}, 'Integrações'), field('URL do Grafana', I('grafana_url')), field('URL do Prometheus', I('prometheus_url')),
+  // Seções em abas (#/settings/<seção>): cada pessoa acha o que procura sem rolar uma parede de cartões.
+  const groups = [
+    ['conta', 'Minha conta', 'Senha, aparência, sessões e tokens de API', [
+      h('div', { class: 'card' }, h('h2', {}, 'Minha conta'), field('Senha atual', old), field('Nova senha', nw), h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada') }, 'Alterar senha'),
+      can('dev') && [h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'), field('Descrição', label), h('button', { class: 'btn', style: 'margin-top:10px', onclick: async () => { const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' })); if (r) { out.style.display = 'block'; out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)'; } } }, 'Gerar token'), out]),
+      h('div', { class: 'card' }, h('h2', {}, 'Aparência'), h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'), themeSeg(), liteSwitch()),
+      EXTRA.accountCard()]],
+    ['plataforma', 'Plataforma', 'Integrações, domínios e HTTPS, alertas, avisos e imagens base', [
+      h('div', { class: 'card' }, h('h2', {}, 'Integrações'), field('URL do Grafana', I('grafana_url')), field('URL do Prometheus', I('prometheus_url')),
       h('div', { class: 'row', style: 'margin-top:12px' }, can('admin') && h('button', { class: 'btn pri', onclick: async () => { const b = { grafana_url: f.grafana_url.value, prometheus_url: f.prometheus_url.value }; if (await act(() => api('PUT', '/api/settings', b), 'Salvo')) S.settings = await api('GET', '/api/settings'); } }, 'Salvar')),
       h('h3', { style: 'margin-top:20px' }, 'Motor de containers'), h('div', { class: 'row' }, badge(st.engine.ok ? 'success' : 'failed', st.engine.ok ? 'Docker ' + st.engine.version : 'Docker indisponível'))),
-    h('div', { class: 'card' }, h('h2', {}, 'Aparência'), h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'), themeSeg(), liteSwitch()),
-    h('div', { class: 'card' }, h('h2', {}, 'Minha conta'), field('Senha atual', old), field('Nova senha', nw), h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada') }, 'Alterar senha'),
-      can('dev') && [h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'), field('Descrição', label), h('button', { class: 'btn', style: 'margin-top:10px', onclick: async () => { const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' })); if (r) { out.style.display = 'block'; out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)'; } } }, 'Gerar token'), out]),
-    h('div', { class: 'card' }, h('h2', {}, 'Domínios e HTTPS'), h('p', { class: 'muted' }, 'Um proxy Caddy gerenciado publica cada aplicação no seu domínio, com certificado HTTPS automático (Let\'s Encrypt) e balanceamento entre as réplicas. Domínios .localhost usam um certificado local, para testar.'),
+      h('div', { class: 'card' }, h('h2', {}, 'Domínios e HTTPS'), h('p', { class: 'muted' }, 'Um proxy Caddy gerenciado publica cada aplicação no seu domínio, com certificado HTTPS automático (Let\'s Encrypt) e balanceamento entre as réplicas. Domínios .localhost usam um certificado local, para testar.'),
       h('div', { class: 'row' }, badge(px.enabled ? (px.running ? 'success' : 'failed') : 'skipped', px.enabled ? (px.running ? 'proxy ativo' : 'proxy parado') : 'desativado')),
       h('div', { class: 'form', style: 'margin-top:10px' }, field('Porta HTTP', pf.http = h('input', { type: 'number', value: px.http_port, disabled: !can('admin') })), field('Porta HTTPS', pf.https = h('input', { type: 'number', value: px.https_port, disabled: !can('admin') })),
         field('E-mail para o certificado', pf.email = h('input', { value: px.email, placeholder: 'ti@empresa.com.br', disabled: !can('admin') }))),
       px.domains.length ? h('table', { style: 'margin-top:10px' }, h('tbody', {}, px.domains.map(d => h('tr', {}, h('td', {}, d.app), h('td', { class: 'mono' }, d.domain), h('td', {}, d.internal ? 'certificado local' : 'Let\'s Encrypt'))))) : h('p', { class: 'muted' }, 'Nenhuma aplicação com domínio. Defina em Aplicação → Configuração.'),
       can('admin') && h('div', { class: 'row', style: 'margin-top:12px' }, h('button', { class: 'btn pri', onclick: async () => { if (await act(() => api('PUT', '/api/proxy', { enabled: true, http_port: Number(pf.http.value), https_port: Number(pf.https.value), email: pf.email.value }), 'Proxy ativado')) render(); } }, px.enabled ? 'Salvar e recarregar' : 'Ativar proxy'),
         px.enabled && h('button', { class: 'btn', onclick: async () => { if (await act(() => api('PUT', '/api/proxy', { enabled: false }), 'Proxy desativado')) render(); } }, 'Desativar'))),
-    h('div', { class: 'card' }, h('h2', {}, 'Limites dos alertas'), h('p', { class: 'muted' }, 'O painel avisa (tela de monitoramento e notificações) quando o servidor passa destes limites por 3 coletas seguidas.'),
+      h('div', { class: 'card' }, h('h2', {}, 'Limites dos alertas'), h('p', { class: 'muted' }, 'O painel avisa (tela de monitoramento e notificações) quando o servidor passa destes limites por 3 coletas seguidas.'),
       h('div', { class: 'form' }, field('CPU (%)', tf.alert_cpu = h('input', { type: 'number', value: al.thresholds.alert_cpu, disabled: !can('admin') })), field('Memória (%)', tf.alert_mem = h('input', { type: 'number', value: al.thresholds.alert_mem, disabled: !can('admin') })), field('Disco (%)', tf.alert_disk = h('input', { type: 'number', value: al.thresholds.alert_disk, disabled: !can('admin') }))),
       can('admin') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: () => act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(Object.entries(tf).map(([k, e]) => [k, Number(e.value)]))), 'Limites salvos') }, 'Salvar limites')),
-    nt && EXTRA.notifyCard(nt, nf),
-    EXTRA.accountCard(),
-    EXTRA.loginCard && EXTRA.loginCard(),
-    can('admin') && EXTRA.policyCard(),
-    can('admin') && EXTRA.terminalCard(),
-    can('admin') && EXTRA.dockerHubCard && EXTRA.dockerHubCard(),
-    can('admin') && EXTRA.brandCard(),
-    can('admin') && EXTRA.aiCard());
+      nt && EXTRA.notifyCard(nt, nf),
+      can('admin') && EXTRA.dockerHubCard && EXTRA.dockerHubCard()]],
+    ['seguranca', 'Segurança e acesso', 'Login, política de segurança e terminal web', [
+      EXTRA.loginCard && EXTRA.loginCard(),
+      can('admin') && EXTRA.policyCard(),
+      can('admin') && EXTRA.terminalCard()]],
+    ['marca', 'Marca e IA', 'Nome, logo, cores e assistente de IA', [
+      can('admin') && EXTRA.brandCard(),
+      can('admin') && EXTRA.aiCard()]],
+  ].filter(g => g[3].some(Boolean));
+  const cur = groups.find(g => g[0] === sec) || groups[0];
+  const node = h('div', {}, head('Configurações', cur[2]),
+    h('nav', { class: 'tabs', 'aria-label': 'Seções das configurações' }, groups.map(g => h('a', { href: '#/settings/' + g[0], class: g === cur ? 'on' : '' }, g[1]))),
+    h('div', { class: 'grid g2 settings' }, cur[3]));
   return { node };
 }
 

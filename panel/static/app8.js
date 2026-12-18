@@ -455,14 +455,17 @@ EXTRA.sideBySide = (a, did, sha) => {
 EXTRA.onboardingCard = async () => {
   const o = await api('GET', '/api/onboarding');
   if (o.dismissed || o.complete) return null;
-  const next = o.steps.find(s => !s.done);
-  return h('div', { class: 'card', style: 'margin-bottom:16px;border-color:color-mix(in srgb,var(--acc-c) 40%,var(--line))' },
-    h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Primeiros passos'), h('span', { class: 'right muted' }, `${o.done} de ${o.total}`),
-      can('admin') && h('button', { class: 'btn sm', title: 'Ocultar este guia', onclick: async () => { if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/'); } }, 'Ocultar')),
-    h('div', { style: 'height:6px;border-radius:3px;background:var(--neutral-bg);margin:10px 0 12px;overflow:hidden' }, h('div', { style: `height:100%;width:${Math.round(100 * o.done / o.total)}%;background:var(--grad)` })),
-    h('div', { class: 'grid g2' }, o.steps.map(s => h('div', { class: 'check' }, badge(s.done ? 'success' : 'skipped', s.done ? '✓' : '•'),
-      h('div', { style: 'flex:1;min-width:0' }, h('b', {}, s.done ? s.title : h('a', { href: safeLink(s.link) || '#/' }, s.title)), !s.done && h('div', { class: 'hint' }, s.hint))))),
-    next && h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'Próximo: ', h('a', { href: safeLink(next.link) || '#/' }, next.title)));
+  // compacto: mostra só o que falta; os passos já feitos ficam recolhidos
+  const todo = o.steps.filter(s => !s.done), done = o.steps.filter(s => s.done), pct = Math.round(100 * o.done / o.total);
+  const step = (s) => h('li', { class: 'check' }, badge(s.done ? 'success' : 'skipped', s.done ? '✓' : '•'),
+    h('div', { style: 'flex:1;min-width:0' }, s.done ? h('span', {}, s.title) : h('a', { href: safeLink(s.link) || '#/' }, h('b', {}, s.title)), !s.done && s.hint && h('div', { class: 'hint' }, s.hint)));
+  return h('section', { class: 'card onb', 'aria-labelledby': 'onb-t', style: 'margin-bottom:16px' },
+    h('div', { class: 'row' }, h('h2', { id: 'onb-t', style: 'margin:0' }, 'Primeiros passos'),
+      h('div', { class: 'onb-bar', role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': String(o.total), 'aria-valuenow': String(o.done), 'aria-label': `${o.done} de ${o.total} passos concluídos` }, h('i', { style: `width:${pct}%` })),
+      h('span', { class: 'muted' }, `${o.done} de ${o.total}`),
+      can('admin') && h('button', { class: 'btn sm right', onclick: async () => { if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/'); } }, 'Ocultar guia')),
+    h('ul', { class: 'onb-list' }, todo.map(step)),
+    done.length ? h('details', { class: 'onb-done' }, h('summary', {}, `Ver ${done.length === 1 ? 'o passo concluído' : 'os ' + done.length + ' passos concluídos'}`), h('ul', { class: 'onb-list' }, done.map(step))) : null);
 };
 
 // ------------------------------------------------------------------ CI da própria aplicação (GitHub Actions / GitLab CI), somente leitura

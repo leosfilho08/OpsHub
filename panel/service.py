@@ -1137,6 +1137,9 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
 
     def overview(self, actor):
         apps = [self.app_view(a, actor, full=False) for a in self.db.q("SELECT * FROM apps ORDER BY name")]
+        for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
+            last = self.db.q("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 8", (a["id"],))
+            a["recent"] = [{"id": d["id"], "status": d["status"]} for d in reversed(last)]
         since = time.time() - 30 * 86400
         deps = self.db.q("SELECT status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
         ok = [d for d in deps if d["status"] == "success"]
