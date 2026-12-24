@@ -628,7 +628,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 | Trivy dentro da pipeline | **Real** (cap. 14.9) |
 | Catálogo: aplicativos de vários serviços das lojas | **Real** para WordPress, Docmost, Etherpad, DocuSeal, Directus, Snipe-IT, Miniflux e Chatwoot; os outros foram só convertidos |
 | Gitleaks e Trivy (código) dentro da pipeline | **Real** (cap. 14.10) |
-| Semgrep dentro da pipeline | **Real** com regras locais; as regras prontas de semgrep.dev ainda não, porque o ambiente de teste não acessa o site |
+| Semgrep dentro da pipeline | **Real** (cap. 14.10): regras locais na pipeline, e as regras prontas de semgrep.dev pelo mesmo código da análise |
 | Assinatura das imagens base com cosign | **Real** (cap. 14.10), com chave própria e registry privado com senha; o registro público (Rekor) ainda não |
 
 ### 16.2 Pendências conhecidas
