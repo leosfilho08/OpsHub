@@ -7,8 +7,10 @@ import os
 import re
 import secrets as _secrets
 import shutil
+import socket
 import threading
 import time
+import urllib.parse
 
 from . import aws as awsmod
 from .db import ident
@@ -110,6 +112,18 @@ class MigrationMixin(CutoverMixin):
         self.db.audit(actor["username"], "migracao.config", ",".join(sorted(d)))
         return self.migration_settings()
 
+    def _aws_forget_old_default(self):
+        """Até a versão anterior era preciso ligar um emulador na porta 4566. Quem ficou com esse endereço salvo e não tem nada nele passa para o simulador do painel."""
+        s = self.migration_settings()
+        u = urllib.parse.urlparse(s["endpoint"])
+        if s["builtin"] or u.port != 4566 or u.hostname not in ("localhost", "127.0.0.1"):
+            return
+        try:
+            socket.create_connection((u.hostname, u.port), 2).close()
+        except OSError:
+            self.db.set_setting("migration_endpoint", BUILTIN)
+            self.db.audit("sistema", "migracao.config", "endpoint", f"nada responde em {s['endpoint']}: passou a usar o simulador do painel")
+
     def _aws(self):
         s = self.migration_settings()
         if s["builtin"]:
@@ -122,6 +136,7 @@ class MigrationMixin(CutoverMixin):
 
     def migration_probe(self, actor=None):
         """Conecta ao emulador e descobre quais serviços ele realmente implementa (a lista varia entre Floci, LocalStack etc.)."""
+        self._aws_forget_old_default()
         s = self.migration_settings()
         out = {"endpoint": s["endpoint"], "region": s["region"], "connected": False, "services": {}, "error": ""}
         try:
@@ -291,6 +306,8 @@ class MigrationMixin(CutoverMixin):
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not run:
             raise self.Error("migração não encontrada", 404)
+        if run["status"] in ("planejado", "falhou", "ensaio_ok"):
+            self._aws_forget_old_default()
         a = self._aws()
         with self._mig_lock:
             if any(t.is_alive() for t in self._mig_threads.values()):
@@ -301,7 +318,8 @@ class MigrationMixin(CutoverMixin):
                 a.ping()
             except AwsError as e:
                 raise self.Error(f"o simulador não respondeu: {e}", 502) from None
-            self.db.x("UPDATE migration_runs SET status=?, started_at=?, finished_at=NULL, cutover='' WHERE id=?", ("executando" if not dry_run else "ensaio", time.time(), rid))
+            self.db.x("UPDATE migration_runs SET status=?, started_at=?, finished_at=NULL, cutover='', endpoint=? WHERE id=?",
+                      ("executando" if not dry_run else "ensaio", time.time(), self.migration_settings()["endpoint"], rid))
             self.db.audit(actor["username"], "migracao.ensaio" if dry_run else "migracao.executou", run["name"])
             t = threading.Thread(target=self._mig_worker, args=(rid, actor["username"], dry_run), daemon=True)
             self._mig_threads[rid] = t

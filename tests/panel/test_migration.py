@@ -298,3 +298,23 @@ def test_cutover_stops_before_dns_when_something_is_missing(builtin, admin):
     c = builtin.migration_cutover(admin, rid)["cutover"]
     assert c["status"] == "interrompida" and "Trocar o DNS" not in [s["title"] for s in c["steps"]]
     assert c["steps"][-1]["status"] == "voltou"
+
+
+def test_old_default_address_with_nothing_there_falls_back_to_the_builtin_simulator(builtin, admin, monkeypatch):
+    """Quem usava a versão anterior ficou com http://localhost:4566 salvo; sem emulador lá, a simulação roda no painel."""
+    def refused(*a, **k):
+        raise ConnectionRefusedError(111, "Connection refused")
+    builtin.migration_settings_set(admin, {"endpoint": "http://localhost:4566"})
+    rid = builtin.migration_plan(admin)["id"]
+    monkeypatch.setattr("panel.migration.socket.create_connection", refused)
+    monkeypatch.setattr("panel.migration.awsmod.check_endpoint", lambda *a: None)
+    builtin._aws_forget_old_default()
+    monkeypatch.undo()
+    v = run_all(builtin, admin, rid)
+    assert v["status"] == "concluido" and v["endpoint"] == "embutido" and builtin.migration_settings()["builtin"]
+
+
+def test_other_chosen_address_is_never_replaced(builtin, admin):
+    builtin.migration_settings_set(admin, {"endpoint": "http://127.0.0.1:45999"})
+    builtin._aws_forget_old_default()
+    assert builtin.migration_settings()["endpoint"] == "http://127.0.0.1:45999"
