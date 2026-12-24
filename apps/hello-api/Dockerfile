@@ -11,6 +11,8 @@ ARG APP_VERSION=dev
 ARG BREAK=false
 ENV NODE_ENV=production APP_VERSION=${APP_VERSION} PORT=3000 BREAK=${BREAK}
 WORKDIR /app
+# Em produção só o node roda: sem npm/yarn a imagem fica menor e sem as falhas conhecidas das dependências deles
+RUN rm -rf /usr/local/lib/node_modules /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack /usr/local/bin/yarn* /opt/yarn-*
 COPY --from=base --chown=node:node /app ./
 USER node
 EXPOSE 3000
