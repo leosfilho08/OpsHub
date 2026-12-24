@@ -41,7 +41,10 @@ async function viewApp(parts) {
       a.branch,
       a.preview_of && [' · ', h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number)],
     ],
-    a.current && hasUrl(a) && h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
+    a.current &&
+      hasUrl(a) &&
+      (a.domain_url || a.url) &&
+      h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
     can('dev') &&
       a.kind !== 'cron' &&
       h(

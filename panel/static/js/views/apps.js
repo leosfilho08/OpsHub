@@ -109,7 +109,7 @@ async function viewApps() {
                   h('td', {}, a.branch),
                   h('td', { class: 'mono' }, a.current ? sha7(a.current.commit_sha) : '—'),
                   h('td', {}, a.last_deployment ? [badge(a.last_deployment.status), ' ', ago(a.last_deployment.started_at)] : '—'),
-                  h('td', {}, a.current && hasUrl(a) ? h('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.url) : '—'),
+                  h('td', {}, a.current && hasUrl(a) && a.url ? h('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.url) : '—'),
                 ),
               ),
             ),

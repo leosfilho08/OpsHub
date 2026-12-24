@@ -431,7 +431,8 @@ class MigrationMixin(CutoverMixin):
             td = a.ecs("RegisterTaskDefinition", {"family": p["family"], "networkMode": "awsvpc", "requiresCompatibilities": ["FARGATE"], "cpu": str(cpu), "memory": str(mem),
                                                   "executionRoleArn": f"arn:aws:iam::000000000000:role/{prefix}-task-exec", "containerDefinitions": [cd]})
             tdarn = td["taskDefinition"]["taskDefinitionArn"]
-            a.ecs("CreateService", {"cluster": p["cluster"], "serviceName": ap["slug"], "taskDefinition": tdarn, "desiredCount": ap["replicas"], "launchType": "FARGATE"})
+            a.ecs("CreateService", {"cluster": p["cluster"], "serviceName": ap["slug"], "taskDefinition": tdarn, "desiredCount": ap["replicas"], "launchType": "FARGATE",
+                                    "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-0a0a0a0a0a0a0a0a0"], "assignPublicIp": "DISABLED"}}})      # a sub-rede de verdade vem do infra/tofu
             note = "" if (cpu, mem) == (int(float(ap["cpus"] or 1) * 1024), int(re.sub(r"\D", "", ap["memory"] or "512") or 512)) else f" (ajustado ao Fargate: {cpu / 1024:g} vCPU / {mem} MB)"
             return f"{ap['replicas']} tarefa(s), imagem {uri.split('/', 1)[1]}:{tag}{note}", {"cluster": p["cluster"], "service": ap["slug"], "taskdef": tdarn}, "ok"
         if k == "zone":

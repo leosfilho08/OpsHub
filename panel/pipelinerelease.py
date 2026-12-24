@@ -15,6 +15,16 @@ class ReleaseStages:
             log(f"✔ {made} backup(s) criado(s); para voltar os dados use a aba Backups")
         self._stage("backup", backup)
 
+    def _send(self, image, eng):
+        """Leva a imagem até o destino. Num cluster com registry privado, usa o login cadastrado e o repassa ao cluster."""
+        host = (getattr(eng, "registry", "") or "").split("/")[0]
+        with self.p.registry_scope(hosts={host}) as (cfg, errs):
+            if errs:
+                return False, "; ".join(errs)
+            ok, out = self.engine.push_image_to(image, eng, config=cfg)
+        login = ok and host and self.db.one("SELECT * FROM registries WHERE host=?", (host,))
+        return eng.set_pull_login(host, login["username"], login["secret"]) if login else (ok, out)
+
     def _release(self, image):
         def release(log):
             cmd = self.app["release_command"]
@@ -23,7 +33,7 @@ class ReleaseStages:
             kp = self._k8s_pl()
             if kp:
                 keng = self.engine.for_server(kp["server"])
-                ok, out = self.engine.push_image_to(image, keng)
+                ok, out = self._send(image, keng)
                 ok, out = keng.run_release(image, cmd, self.env()) if ok else (ok, out)
             else:
                 ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]))
@@ -127,7 +137,7 @@ class ReleaseStages:
                     self._deploy_k8s(pl, eng, image, log, worker)
                     continue
                 if pl["server"]:
-                    ok, msg = self.engine.push_image_to(image, eng)
+                    ok, msg = self._send(image, eng)
                     log(f"imagem enviada para {pl['server']['name']}" if ok else f"falha ao enviar a imagem para {pl['server']['name']}: {msg}")
                     if not ok:
                         raise StageFailed(f"não foi possível enviar a imagem para {pl['server']['name']}")
@@ -179,7 +189,7 @@ class ReleaseStages:
     def _deploy_k8s(self, pl, eng, image, log, worker):
         a = self.app
         log(f"destino: cluster Kubernetes {pl['server']['name']} (namespace {eng.ns}); {pl['replicas']} réplica(s) dentro de um Deployment, com atualização progressiva nativa")
-        ok, msg = self.engine.push_image_to(image, eng)
+        ok, msg = self._send(image, eng)
         log(f"imagem disponível para o cluster ({eng.load_mode})" if ok else f"falha ao enviar a imagem ao cluster: {msg}")
         if not ok:
             raise StageFailed("não foi possível enviar a imagem para o cluster")
@@ -235,7 +245,7 @@ class ReleaseStages:
             eng = self.engine.for_server(pl["server"])
             if self.prev and self.prev.get("image") and self.engine.image_exists(self.prev["image"]):
                 if pl["server"]:
-                    self.engine.push_image_to(self.prev["image"], eng)
+                    self._send(self.prev["image"], eng)
                 try:
                     self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
                 except self.p.Error as e:

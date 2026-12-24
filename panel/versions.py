@@ -24,10 +24,12 @@ class VersionsMixin:
             add("fail", "Há um pipeline em andamento", "Espere terminar ou cancele antes de voltar.")
         if self.engine.image_exists(t["image"]):
             add("ok", "Imagem Docker disponível", t["image"])
+        elif t["published"]:
+            add("ok", "Imagem guardada no registry", "Ela será baixada de volta antes do rollback.")
         else:
             add("fail", "A imagem desta versão foi removida", "Use \"Deploy deste commit\" para reconstruir com testes e validações.")
         if a["kind"] == "compose":
-            miss = self.compose_missing(a, t["image"])
+            miss = self.compose_missing(a, t["image"], published=t["published"])
             add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Deploy deste commit\" para reconstruir." if miss else "")
         st = self._stage_status(t["id"])
         tst = st.get("test")
@@ -72,10 +74,10 @@ class VersionsMixin:
             plan = self.rollback_plan(app_id, d["id"]) if d["id"] != a["current_deployment_id"] else None
             versions.append({"id": d["id"], "commit_sha": d["commit_sha"], "commit_msg": d["commit_msg"], "commit_author": d["commit_author"], "finished_at": d["finished_at"], "image": d["image"],
                              "current": d["id"] == a["current_deployment_id"], "tests": st.get("test", "skipped"), "security": st.get("security", "skipped"), "trigger": d["trigger"],
-                             "image_present": self.engine.image_exists(d["image"]), "safe": plan["safe"] if plan else None, "warnings": plan["warnings"] if plan else 0,
+                             "image_present": bool(d["published"]) or self.engine.image_exists(d["image"]), "safe": plan["safe"] if plan else None, "warnings": plan["warnings"] if plan else 0,
                              "blocked": [c["title"] for c in plan["checks"] if c["level"] == "fail"] if plan else []})
         deployed = {}
-        for r in self.db.q("SELECT commit_sha,status,id,image,trigger FROM deployments WHERE app_id=? ORDER BY id", (app_id,)):
+        for r in self.db.q("SELECT commit_sha,status,id,image,trigger,published FROM deployments WHERE app_id=? ORDER BY id", (app_id,)):
             deployed.setdefault(r["commit_sha"], []).append(r)
         commits = []
         dest = self.cfg.repos_dir / a["slug"]
@@ -86,7 +88,7 @@ class VersionsMixin:
             chk = [h for h in hist if h["status"] in ("checked", "check_failed")]
             cur = bool(ok) and ok[-1]["id"] == a["current_deployment_id"]
             state = "current" if cur else "deployed" if ok else "failed" if any(h["status"] == "failed" for h in hist) else "validated" if any(h["status"] == "checked" for h in chk) else "never"
-            commits.append({**c, "state": state, "deployment": ok[-1]["id"] if ok else None, "image_present": bool(ok) and self.engine.image_exists(ok[-1]["image"]),
+            commits.append({**c, "state": state, "deployment": ok[-1]["id"] if ok else None, "image_present": bool(ok) and (bool(ok[-1]["published"]) or self.engine.image_exists(ok[-1]["image"])),
                             "last_check": chk[-1]["status"] if chk else None, "last_check_id": chk[-1]["id"] if chk else None})
         return {"current_id": a["current_deployment_id"], "versions": versions, "commits": commits}
 

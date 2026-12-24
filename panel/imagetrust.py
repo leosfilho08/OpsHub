@@ -106,6 +106,13 @@ class ImageTrustMixin:
                   (dep["id"], app["id"], image, image_id or "", dep.get("commit_sha") or "", sha, fn, sbom_source, len(sbom["components"]), json.dumps(summary), payload, sig, time.time()))
         return {"sbom_sha256": sha, "components": len(sbom["components"]), "signed": bool(sig)}
 
+    def _same_content(self, image, eng, attested):
+        """Servidores com versões diferentes do Docker dão Ids diferentes à mesma imagem. Vale se a cópia daqui é a atestada e o conteúdo das duas é igual."""
+        if eng is self.engine or self.engine.image_id(image) != attested:
+            return False
+        here = self.engine.image_fingerprint(image)
+        return bool(here) and here == eng.image_fingerprint(image)
+
     def verify_artifact(self, app_id, image, eng=None):
         """→ (estado, detalhe): ok | missing | tampered. Confere assinatura, campos, SBOM e o ID real da imagem no motor."""
         r = self.db.one("SELECT * FROM artifacts WHERE app_id=? AND image=? ORDER BY id DESC LIMIT 1", (app_id, image))
@@ -127,7 +134,7 @@ class ImageTrustMixin:
                 return "tampered", "o SBOM guardado não confere com o atestado"
         if eng is not None and r["image_id"]:
             actual = eng.image_id(image)
-            if actual and actual != r["image_id"]:
+            if actual and actual != r["image_id"] and not self._same_content(image, eng, r["image_id"]):
                 return "tampered", f"a imagem no servidor ({actual[7:19]}) não é a que foi construída e atestada ({r['image_id'][7:19]})"
         self.db.x("UPDATE artifacts SET last_verified_at=?, last_verify='ok' WHERE id=?", (time.time(), r["id"]))
         return "ok", "atestado e imagem conferem" + ("" if self.db.vault else " (sem assinatura: cofre desligado)")

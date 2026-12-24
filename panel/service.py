@@ -17,6 +17,7 @@ from .doctor import DoctorMixin
 from .ciview import CiViewMixin
 from .updater import UpdaterMixin
 from .hookwizard import HookWizardMixin
+from .publish import PublishMixin
 from .usage import UsageMixin
 from .pwpolicy import PwPolicyMixin
 from .ansible import AnsibleMixin
@@ -59,7 +60,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 

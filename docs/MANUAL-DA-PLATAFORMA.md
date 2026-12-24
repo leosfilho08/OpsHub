@@ -34,6 +34,9 @@
 24. Hospedagem gratuita ou barata: Oracle Cloud (ARM), AWS e máquinas de 1 GB
 25. Visual editorial, diagnóstico do ambiente e primeiros passos; o que falta para produção
 26. Rumo à produção: CI do projeto, instalação em um comando, atualização pelo painel, domínio/HTTPS, registry e cache, consumo, cookie HttpOnly e política de senhas
+27. Aplicações Docker Compose (vários serviços)
+28. Cofres externos de segredos
+29. Guardar as versões num registry
 
 ---
 
@@ -537,27 +540,34 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 | E se o painel cair? | As aplicações continuam; o painel é um ponto único de falha (SQLite). |
 | Funciona com Kubernetes? | Sim, como destino alternativo (cap. 12); validado por testes simulados. |
 | E a AWS? | Há um ambiente de migração que simula 8 serviços contra um emulador e **recusa falar com a AWS real** (cap. 11). |
-| Foi testado de verdade? | A lógica sim, com simulação. Docker/cluster/Floci reais ainda não (cap. 16). |
+| Foi testado de verdade? | A lógica sim, com simulação. Uma parte importante também com os programas reais (cap. 16.1). |
 
 ---
 
 ## 16. Limites, riscos e o que falta
 
-### 16.1 O que **não** foi validado em ambiente real
+### 16.1 O que foi e o que **não** foi validado em ambiente real
+"Real" quer dizer: o programa de verdade rodando numa máquina Ubuntu (24/12/2026), não o motor simulado dos testes.
+
 | Item | Situação |
 |---|---|
-| Docker real (build, run, exec) e o terminal com `docker exec -it` | Só motor simulado |
-| Caddy/HTTPS com domínio real e WebSocket atrás do proxy | Não testado |
-| GitHub (webhook, status, Actions) | Simulado |
-| Ansible e OpenTofu nos servidores | Sintaxe e simulação |
-| **Kubernetes** (`kubectl` real, kind, Ingress, cert-manager, `kubectl top`) | Só `FakeKubectl`; roteiro no cap. 12.7 |
-| **Catálogo e discos** (bind em disco real, lojas Portainer/CasaOS ao vivo) | Só motor simulado; testes com arquivos reais baixados e servidor local; roteiro no cap. 13.6 |
-| **Floci / AWS** | Só emulador em memória próprio; protocolo implementado pela documentação |
-| **DevSecOps** (OSV real, GHCR/registry privado, cosign, seccomp/AppArmor, `--read-only`, rede por app, Trivy/Gitleaks/Semgrep) | Só motor simulado, OSV de mentira e repositórios sintéticos; roteiro no cap. 14.7 |
-| Teste de restauração de backup numa máquina limpa | Não feito |
+| Docker: build, versões, health check, versão quebrada, rollback, logs, 2 réplicas | **Real** |
+| Docker Compose (site + banco + migração) | **Real** (cap. 27) |
+| Registry privado com login: enviar, apagar a imagem daqui e voltar a versão baixando de lá | **Real** com o Docker Distribution; no **GHCR** ainda não |
+| Segundo servidor por SSH | **Real**, com um segundo Docker na mesma máquina; em outra máquina ou nuvem ainda não |
+| Kubernetes (K3s 1.31): 2 réplicas, nova versão, rollback, Secret, imagem de registry privado | **Real**, num cluster de uma máquina; Ingress e cert-manager ainda não |
+| Prometheus, Grafana e Alertmanager lendo o painel, e o alerta voltando para o painel | **Real** |
+| OpenTofu pelo painel (init, validate, plan, apply) | **Real**, contra o emulador Floci; nenhuma conta AWS foi usada |
+| Migração para a AWS | Simulador do painel e emulador Floci; nenhuma conta AWS foi usada |
+| Cofres Vaultwarden e OpenBao | **Real** (cap. 28); conta na nuvem do Bitwarden e Secrets Manager ainda não |
+| Domínio público com HTTPS (Caddy + Let's Encrypt) | Não testado |
+| GitHub (webhook, status, Actions) com token de verdade, login Google, SMTP | Só simulado |
+| Ansible em servidores | Só sintaxe e simulação |
+| Trivy, Gitleaks, Semgrep e cosign dentro da pipeline | Só simulado |
+| Restauração de backup numa máquina limpa | Não feito |
 
 ### 16.2 Pendências conhecidas
-1. **Validação real** de tudo acima (bloqueador antes de produção).
+1. **Validação real** do que ainda falta na tabela acima, começando por domínio com HTTPS e GitHub.
 2. **Revisão de segurança independente** antes de expor à internet.
 3. SSO/permissões por aplicação ou equipe (a rotação da chave mestra já existe: cap. 14.6).
 4. Alta disponibilidade do painel (1 processo, 1 SQLite).
@@ -933,12 +943,12 @@ Tamanho mínimo (8 a 64), símbolo obrigatório (opcional), bloqueio de senhas c
 Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hashes MD5/SHA-1 usados só por protocolo (handshake WebSocket, ETag, id de job) e foram marcados como não criptográficos; no SQL montado por texto, os nomes de coluna agora passam por `db.ident()` (só `[a-z0-9_]`), e as chamadas de saída (`urlopen`) só aceitam `http(s)://`. O que ficou aceito de propósito está em `bandit.yaml`, com o motivo de cada regra. **Isso não substitui uma revisão externa.**
 
 ### 26.9 O que continua faltando (lista honesta)
-1. **Validação em ambiente real** continua sendo o item mais valioso: Docker, Ansible nos servidores, Caddy, GitHub/GitLab, OpenTofu, k3s, SMTP, registry e certificados foram testados com simulações. Há o roteiro do laboratório (OpsHub Lab) e o `install.sh`/diagnóstico para o primeiro teste numa VM de verdade.
+1. **Validação em ambiente real** continua valendo muito. A tabela do cap. 16.1 mostra o que já rodou de verdade e o que falta (Ansible nos servidores, domínio com certificado, GitHub/GitLab e SMTP). Há o roteiro do laboratório (OpsHub Lab) e o `install.sh`/diagnóstico para o primeiro teste numa VM de verdade.
 2. **Revisão de segurança externa** (pentest): só fizemos revisão interna.
 3. **Escala/HA:** continua um processo único com SQLite; PostgreSQL e várias réplicas **não** foram implementados.
 4. **Front-end sem build:** o JavaScript continua em arquivos simples (agora com checagem automática de sintaxe e testes de interface), sem modularização/empacotamento.
 5. **Expiração de senha por idade** não foi implementada (só tamanho, símbolo e bloqueio de senhas comuns).
-6. O registry próprio atende cache e imagens do servidor de controle; **distribuição para vários workers** por registry (em vez de `docker save | load`) ainda é um passo futuro.
+6. Entre servidores Docker a imagem ainda vai por `docker save | load`; o registry (cap. 29) guarda as versões e abastece o Kubernetes.
 
 ### 26.10 As duas pipelines lado a lado (página da pipeline → "Lado a lado: CI × OpsHub")
 Na página de cada pipeline, um cartão mostra, **para o mesmo commit**, o CI do repositório (GitHub Actions ou GitLab CI, com jobs) à esquerda e as etapas do OpsHub à direita. Os dois atualizam sozinhos a cada 4 s enquanto qualquer um estiver rodando; ao terminar, o cartão mostra "concluído".
@@ -1013,3 +1023,30 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 - **Valor com várias linhas** (ex.: chave PEM): variável de ambiente não aceita; guarde em base64.
 
 **Testes:** `tests/panel/test_extvault.py`. Com servidores reais (Vaultwarden 1.38.0 e OpenBao 2.7.4) foram conferidos: instalar, entrar com senha e com chave de API, item de organização, mover, publicar, reiniciar com o cofre parado, backup, restauração, domínio com HTTPS local e AppRole vencido. **Não foram testados** com uma conta na nuvem do Bitwarden; o Secrets Manager foi conferido só com os vetores publicados e um servidor simulado. Contas no formato de criptografia mais novo do Bitwarden ainda não são lidas, e o painel avisa.
+
+---
+
+## 29. Guardar as versões num registry
+
+Sem registry, as imagens das versões ficam só no disco do servidor do painel. Com ele, cada versão aprovada também é enviada para fora, e o rollback funciona mesmo que a imagem daqui tenha sido apagada.
+
+### 29.1 Como ligar
+1. *DevSecOps → Registries → Novo registry*: informe o endereço (`ghcr.io`, Docker Hub ou o seu) e o login, e clique em **Testar**.
+2. No cartão **Guardar as versões num registry**, informe o endereço base (ex.: `ghcr.io/minha-empresa/apps`) e salve.
+
+No GHCR o login é o usuário do GitHub com um token que tenha a permissão `write:packages`.
+
+### 29.2 O que acontece
+- Depois da etapa **Segurança**, a pipeline ganha a etapa **Registry**. Só vai para lá o que passou pelos testes e pela análise.
+- Se o envio falhar, o deploy **continua** e a etapa fica com aviso: um registry fora do ar não pode impedir uma correção urgente.
+- No rollback ou ao aumentar réplicas, se a imagem não está mais aqui, o painel baixa do registry e confere se é a mesma antes de usar.
+- No Docker Compose, a imagem de cada serviço construído pelo projeto é enviada.
+- O login usado fica num arquivo temporário apagado no fim; não sobra credencial no Docker do servidor.
+
+### 29.3 Kubernetes com registry privado
+Se o cluster usa um registry cadastrado com login, o painel cria o Secret `terabits-registry` no namespace e os pods passam a baixar a imagem com ele.
+
+### 29.4 Servidores com versões diferentes do Docker
+O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a mesma imagem. Por isso a conferência de integridade compara também o **conteúdo** (camadas e configuração). Conteúdo diferente continua bloqueado.
+
+**Testes:** `tests/panel/test_publish.py` e `tests/panel/test_kubernetes.py`; o que rodou de verdade está no cap. 16.1.

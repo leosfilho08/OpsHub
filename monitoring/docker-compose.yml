@@ -40,7 +40,7 @@ services:
     restart: unless-stopped
 
   cadvisor:
-    image: gcr.io/cadvisor/cadvisor:v0.49.1
+    image: gcr.io/cadvisor/cadvisor:v0.55.1   # antes da 0.54 ele não enxerga os containers do Docker 29 (novo armazenamento de imagens)
     volumes:
       - /:/rootfs:ro
       - /var/run:/var/run:ro

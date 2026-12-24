@@ -5,6 +5,7 @@ import time
 
 from . import gitops, pipeline, security
 from .errors import PanelError
+from .logs import get_logger
 
 
 HOUSEKEEPING_SECONDS = 3600
@@ -146,13 +147,21 @@ class BackgroundMixin:
                     pass
 
     def start_background(self):
+        log = get_logger(self.cfg.logs_dir, "panel")
+
         def loop(fn, every, stretch=1):
             # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes
-            while not self.stop_flag.wait(every * (self.eco_factor() if stretch else 1)):
+            # (a espera é reavaliada a cada volta: assim que alguém abre o painel, a coleta retoma o ritmo normal)
+            skipped = 0
+            while not self.stop_flag.wait(every):
+                skipped += 1
+                if stretch and skipped < self.eco_factor():
+                    continue
+                skipped = 0
                 try:
                     fn()
                 except Exception:  # noqa: BLE001
-                    pass
+                    log.exception("rotina %s falhou", fn.__name__)
         for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600)):
             threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.cron_tick) else 1), daemon=True).start()
 

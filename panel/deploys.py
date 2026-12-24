@@ -22,7 +22,7 @@ class DeploysMixin:
             self._running.add(app_id)
 
     def _stages_for(self, a):
-        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
+        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
 
     def _new_deployment(self, a, trigger, user, stages, **extra):
         did = self.db.x("INSERT INTO deployments(app_id,branch,trigger,status,started_at,created_by,commit_sha,commit_msg,commit_author,image,rollback_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -93,7 +93,7 @@ class DeploysMixin:
             raise PanelError("não há versão anterior com sucesso para voltar", 404)
         if t["id"] == a["current_deployment_id"]:
             raise PanelError("esta já é a versão em produção")
-        if not self.engine.image_exists(t["image"]):
+        if not self.image_restore(a, t) or not self.engine.image_exists(t["image"]):
             raise PanelError("a imagem dessa versão foi removida; faça um novo deploy daquele commit", 410)
         plan = self.rollback_plan(app_id, t["id"])
         if not plan["safe"]:
@@ -178,7 +178,7 @@ class DeploysMixin:
         self.db.audit(actor["username"], "app.escala", a["name"], f"réplicas={a['replicas']} servidores={a['server_ids'] or 'local'}")
         if not cur:
             return None  # ainda sem versão publicada: vale a partir do primeiro deploy
-        if not self.engine.image_exists(cur["image"]):
+        if not self.image_restore(a, cur) or not self.engine.image_exists(cur["image"]):
             raise PanelError("a imagem atual foi removida; faça um novo deploy", 410)
         self._claim(app_id)
         try:

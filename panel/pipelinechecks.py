@@ -35,6 +35,9 @@ class ChecksStages:
 
         def test(log):
             if not (a["test_command"] and a["test_image"]):
+                if a["test_command"] or a["test_image"]:
+                    log("⚠ os testes NÃO rodaram: falta " + ("a imagem de teste (ex.: node:22-alpine)" if a["test_command"] else "o comando de teste (ex.: npm test)"))
+                    return "warning"
                 log("nenhum teste configurado para esta aplicação")
                 return "skipped"
             self._test_image(a["test_image"], log)
@@ -64,6 +67,8 @@ class ChecksStages:
         a = self.app
         if self.dep["trigger"] == "check":
             return image
+        if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name='publish'", (self.id,)):
+            self._publish()
         if a["require_ci"]:
             self._ci()
         if a["require_approval"]:
@@ -126,6 +131,15 @@ class ChecksStages:
                 self._record_artifact(image, log)
             return "warning" if warn else None
         self._stage("security", sec)
+
+    def _publish(self):
+        def publish(log):
+            dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
+            if not self.p.image_publish(self.p._images_of(self.app, dep), self.engine, log):
+                log("o deploy segue com a imagem que está no computador; confira o login em DevSecOps → Registries")
+                return "warning"
+            self.db.x("UPDATE deployments SET published=1 WHERE id=?", (self.id,))
+        self._stage("publish", publish)
 
     def _registry_hosts(self):
         df = self.repo / self.app["context_dir"] / self.app["dockerfile"]

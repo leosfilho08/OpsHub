@@ -4,7 +4,49 @@ import { h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
-import { ask, empty, field, modal, toast } from '../../core/ui.js';
+import { ask, badge, empty, field, modal, toast } from '../../core/ui.js';
+
+/** Para onde vão as imagens das versões publicadas. */
+async function publishCard() {
+  const c = await api('GET', '/api/image-publish');
+  const ref = h('input', {
+    value: c.ref,
+    placeholder: 'ghcr.io/sua-empresa',
+    disabled: !can('admin'),
+    'aria-label': 'Endereço do registry das imagens',
+  });
+  return h(
+    'div',
+    { class: 'card', style: 'margin-bottom:14px' },
+    h(
+      'div',
+      { class: 'row' },
+      h('h2', { style: 'margin:0' }, 'Guardar as versões num registry'),
+      badge(...(!c.ref ? ['neutral', 'desligado'] : c.login ? ['success', 'ligado'] : ['warning', 'ligado, sem login cadastrado'])),
+    ),
+    h(
+      'p',
+      { class: 'hint', style: 'margin:6px 0 8px' },
+      'Cada versão aprovada na segurança é enviada ao GHCR ou ao seu registry antes do deploy, e o rollback busca a imagem lá se ela não estiver mais neste computador. Cadastre o login abaixo (no GHCR, um token com permissão de escrita de pacotes). Deixe vazio para desligar.',
+    ),
+    h(
+      'div',
+      { class: 'row' },
+      ref,
+      can('admin') &&
+        h(
+          'button',
+          {
+            class: 'btn pri',
+            onclick: async () => {
+              if (await act(() => api('POST', '/api/image-publish', { ref: ref.value }), 'Salvo: vale no próximo deploy')) render();
+            },
+          },
+          'Salvar',
+        ),
+    ),
+  );
+}
 
 export async function tabRegistries() {
   const list = await api('GET', '/api/secops/registries');
@@ -48,6 +90,7 @@ export async function tabRegistries() {
   return h(
     'div',
     {},
+    await publishCard(),
     EXTRA.buildCacheCard && (await EXTRA.buildCacheCard()),
     can('admin') &&
       h('div', { class: 'row', style: 'margin-bottom:12px' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo registry')),

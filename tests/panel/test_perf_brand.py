@@ -137,3 +137,30 @@ def test_backup_slot_nunca_repete_nome(panel, monkeypatch):
         path.write_text("x")
         nomes.add(path.name)
     assert len(nomes) == 3
+
+
+def test_background_returns_to_normal_pace_when_someone_opens_the_panel(panel, monkeypatch):
+    """Ocioso, a coleta espera N voltas; com alguém usando ela retoma na volta seguinte, e uma falha fica no log sem parar a rotina."""
+    calls, seen, waits = [], [], []
+
+    class Stop:
+        def wait(self, every):
+            waits.append(every)
+            if len(waits) == 2:
+                panel.touch()          # alguém abriu o painel no meio da espera longa
+            seen.append(len(calls))
+            return len(waits) > 4
+
+    def sample_once():
+        calls.append(1)
+        raise RuntimeError("falha de coleta")
+    panel.cfg.eco_idle_factor, panel._last_activity, panel.stop_flag = 10, 0, Stop()
+    monkeypatch.setattr(panel, "sample_once", sample_once)
+
+    class Now:
+        def __init__(self, target, args, daemon): self.run = (lambda: target(*args)) if args[0] is sample_once else (lambda: None)
+        def start(self): self.run()
+    monkeypatch.setattr("panel.background.threading.Thread", Now)
+    panel.start_background()
+    assert seen == [0, 0, 1, 2, 3]
+    assert "rotina sample_once falhou" in (panel.cfg.logs_dir / "panel.log").read_text()

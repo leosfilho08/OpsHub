@@ -192,3 +192,15 @@ def test_release_command_runs_as_job_in_cluster(panel, admin, repo, cluster):
     assert d["status"] == "success"
     assert any(s["name"] == "release" and s["status"] == "success" for s in d["stages"])
     assert "tok-123456" not in str(kube(panel).calls)
+
+
+def test_private_registry_login_reaches_the_cluster_only_inside_a_secret(panel, admin, repo):
+    """Sem o login, o cluster não consegue baixar a imagem que o próprio painel enviou."""
+    panel.registry_add(admin, {"name": "time", "host": "reg.exemplo.com", "username": "robo", "password": "token-do-registry"})
+    sid = panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-terabits", "namespace": "terabits", "load_mode": "registry", "registry": "reg.exemplo.com/time"})
+    aid = new_app(panel, admin, repo, server_ids=[sid])
+    assert deploy(panel, aid)["status"] == "success"
+    k = kube(panel)
+    assert json.loads(k.secrets["terabits-registry"][".dockerconfigjson"])["auths"]["reg.exemplo.com"] == {"username": "robo", "password": "token-do-registry"}
+    assert not any("token-do-registry" in " ".join(args) for args, _ in k.calls)
+    assert k.deploys["tb-demo-app"]["manifest"]["spec"]["template"]["spec"]["imagePullSecrets"] == [{"name": "terabits-registry"}]

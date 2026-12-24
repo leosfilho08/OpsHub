@@ -257,6 +257,13 @@ class AppsMixin:
             raise PanelError("aplicação não encontrada", 404)
         return a
 
+    def _app_url(self, a):
+        """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
+        srv = self.db.one("SELECT s.host,s.kind FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND r.idx=0", (a["id"],))
+        if srv and srv["kind"] == "kubernetes":
+            return ""
+        return f"http://{srv['host'] if srv else '127.0.0.1'}:{a['host_port']}"
+
     def app_view(self, a, user=None, full=True):
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
                                "test_image", "test_command", "trivy", "auto_deploy", "memory", "cpus", "current_deployment_id", "last_seen_sha",
@@ -269,7 +276,7 @@ class AppsMixin:
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]
         v["repo_url"] = gitops.redact_url(a["repo_url"])
         v["has_git_token"] = bool(a["git_token"])
-        v["url"] = f"http://127.0.0.1:{a['host_port']}"
+        v["url"] = self._app_url(a)
         if a["domain"]:
             v["domain_url"] = f"https://{a['domain']}"
         v["replica_list"] = [{"idx": r["idx"], "server": (self.db.one("SELECT name FROM servers WHERE id=?", (r["server_id"],)) or {"name": "local"})["name"] if r["server_id"] else "local",

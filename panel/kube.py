@@ -9,6 +9,7 @@ import time
 
 NAME_RX = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 MANAGED = "terabits"
+PULL_SECRET = "terabits-registry"
 
 
 def mem_k8s(s):
@@ -36,6 +37,7 @@ class KubeEngine:
         self.context = server.get("kube_context") or ""
         self.ns = server.get("kube_namespace") or "terabits"
         self.registry = (server.get("kube_registry") or "").strip().rstrip("/")
+        self.pull_secret = PULL_SECRET if self.registry else ""       # se o Secret não existir, o cluster tenta baixar sem login
         self.ingress_class = server.get("kube_ingress_class") or ""
         self.load_mode = server.get("kube_load_mode") or ("registry" if self.registry else "none")
         self.issuer = server.get("kube_issuer") or ""
@@ -80,7 +82,7 @@ class KubeEngine:
     def ref(self, image):
         return f"{self.registry}/{image}" if self.registry else image
 
-    def receive_image(self, image, src):
+    def receive_image(self, image, src, config=None):
         """Faz a imagem construída localmente chegar ao cluster (registry, kind ou minikube)."""
         mode = self.load_mode
         if mode == "registry":
@@ -88,7 +90,8 @@ class KubeEngine:
                 return False, "informe o registry do cluster"
             rc, out = src._run(["tag", image, self.ref(image)], timeout=60)
             if rc == 0:
-                rc, out = src._run(["push", self.ref(image)], timeout=1800)
+                rc, out = src._run(["push", self.ref(image)], timeout=1800, **({"config": config} if config else {}))
+                src._run(["rmi", self.ref(image)], timeout=60)      # só a etiqueta extra; a imagem continua
             return rc == 0, out.strip()[-500:]
         if mode == "kind":
             import subprocess as sp
@@ -106,6 +109,13 @@ class KubeEngine:
                 return False, str(e)
             return r.returncode == 0, (r.stdout + r.stderr)[-500:]
         return True, "imagem assumida como já disponível para o cluster"
+
+    def set_pull_login(self, host, user, password):
+        """Registry privado: o cluster também precisa do login para baixar a imagem. Fica num Secret do namespace."""
+        cfg = json.dumps({"auths": {host: {"username": user, "password": password}}})
+        item = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": PULL_SECRET, "labels": {"app.kubernetes.io/managed-by": MANAGED}}, "type": "kubernetes.io/dockerconfigjson", "stringData": {".dockerconfigjson": cfg}}
+        rc, out = self._run(["apply", "-f", "-"], input_=json.dumps(item))
+        return rc == 0, out.strip()[-300:].replace(password, "***")
 
     # ------------------------------------------------------------------ manifestos
     def manifests(self, name, image, env, container_port, labels, memory, cpus, volumes, command, k8s):
@@ -129,6 +139,8 @@ class KubeEngine:
             c["livenessProbe"] = {"httpGet": {"path": hp, "port": "http"}, "initialDelaySeconds": 30, "periodSeconds": 20, "timeoutSeconds": 3, "failureThreshold": 3}
         pod = {"containers": [c], "automountServiceAccountToken": False, "terminationGracePeriodSeconds": 30}
         items = [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": f"{name}-env", "labels": lbl}, "type": "Opaque", "stringData": {k: str(v) for k, v in env.items()}}]
+        if self.pull_secret:
+            pod["imagePullSecrets"] = [{"name": self.pull_secret}]
         vols, mounts = [], []
         for i, (vol, path) in enumerate(volumes or []):
             pvc = re.sub(r"[^a-z0-9-]", "-", f"{name}-{vol}".lower())[:60].strip("-")

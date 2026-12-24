@@ -59,12 +59,12 @@ class ComposeAppMixin:
     def compose_save_meta(self, a, rid, meta):
         (self.compose_dir(a, rid) / "meta.json").write_text(json.dumps(meta))
 
-    def compose_missing(self, a, image):
+    def compose_missing(self, a, image, published=False):
         """Motivo para não conseguir voltar a esta versão, ou "" se está tudo guardado."""
         meta = self.compose_meta(a, image)
         if not meta:
             return "Os arquivos desta versão já foram removidos"
-        gone = [i for i in meta["images"] if not self.engine.image_exists(i)]
+        gone = [i for i in meta["images"] if not self.engine.image_exists(i) and not (published and i.startswith("tb/"))]
         return "Imagens removidas: " + ", ".join(gone) if gone else ""
 
     # ------------------------------------------------------------------ resolver e aplicar

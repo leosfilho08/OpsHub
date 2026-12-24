@@ -115,8 +115,10 @@ class Aws:
 
     # ---- S3 (caminho-estilo)
     def s3_create_bucket(self, name):
+        # fora de us-east-1 a AWS exige que o pedido repita a região no corpo
+        body = b"" if self.region == "us-east-1" else f"<CreateBucketConfiguration><LocationConstraint>{self.region}</LocationConstraint></CreateBucketConfiguration>".encode()
         try:
-            self.rest("PUT", f"/{name}", "s3")
+            self.rest("PUT", f"/{name}", "s3", body)
         except AwsError as e:
             if e.code not in ("BucketAlreadyOwnedByYou",):
                 raise

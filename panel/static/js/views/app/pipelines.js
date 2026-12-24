@@ -95,6 +95,7 @@ const GROUPS = [
   ['Qualidade', ['test', 'lint', 'custom']],
   ['Build', ['build']],
   ['Segurança', ['security']],
+  ['Registry', ['publish']],
   ['Liberação', ['ci', 'approval', 'backup', 'release']],
   ['Publicação', ['candidate', 'deploy', 'smoke']],
 ];

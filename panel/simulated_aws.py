@@ -136,6 +136,9 @@ class SimulatedAws:
             if method == "PUT":
                 if bucket in self.s3:
                     raise _Err(409, "BucketAlreadyOwnedByYou", bucket)
+                region = h.headers["Authorization"].split("/")[2]
+                if region != "us-east-1" and region.encode() not in body:
+                    raise _Err(400, "IllegalLocationConstraintException", bucket)
                 self.s3[bucket] = {}
                 return 200, b"", "application/xml", {}
             if bucket not in self.s3:
@@ -265,6 +268,8 @@ class SimulatedAws:
 
         def service(d):
             self._need(e["clusters"], d["cluster"], "ClusterNotFoundException")
+            if not d.get("networkConfiguration", {}).get("awsvpcConfiguration", {}).get("subnets"):
+                raise _Err(400, "InvalidParameterException", "networkConfiguration é obrigatório com awsvpc")
             e["services"][(d["cluster"], d["serviceName"])] = d
             return {"service": {"serviceName": d["serviceName"], "desiredCount": d.get("desiredCount", 1), "status": "ACTIVE"}}
 

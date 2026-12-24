@@ -145,7 +145,7 @@ class Run(ChecksStages, ReleaseStages):
         if sec_repo:
             log(f"{repoconfig.FILENAME}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
-        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy()))
+        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref"))))
         if self.extra:
             log(f"{repoconfig.FILENAME}: {len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app
@@ -202,7 +202,7 @@ class Run(ChecksStages, ReleaseStages):
                 why = "escala" if self.dep["trigger"] == "scale" else "rollback"
                 for s in ("source", "preflight", "scan", "test", "build", "security"):
                     self._skip(s, f"reaproveitando a imagem {image_override} ({why}, sem rebuild)")
-                for opt, msg in (("canary", "a versão já foi validada em produção"), ("bluegreen", "a versão já foi validada em produção"), ("ci", "a versão já passou pelo CI"), ("approval", "versão já aprovada anteriormente"), ("backup", "dados não mudam nesta operação"), ("release", "a versão já passou pelo release")):
+                for opt, msg in (("publish", "a imagem já foi publicada"), ("canary", "a versão já foi validada em produção"), ("bluegreen", "a versão já foi validada em produção"), ("ci", "a versão já passou pelo CI"), ("approval", "versão já aprovada anteriormente"), ("backup", "dados não mudam nesta operação"), ("release", "a versão já passou pelo release")):
                     if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name=?", (self.id, opt)):
                         self._skip(opt, f"{why}: {msg}")
             else:

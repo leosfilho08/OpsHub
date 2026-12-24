@@ -32,6 +32,12 @@ def register(route, panel):
     @route("POST", "/api/build-cache", "admin")
     def build_cache_set(ctx): return panel.build_cache_set(ctx.user, ctx.body)
 
+    @route("GET", "/api/image-publish", "dev")
+    def image_publish(ctx): return panel.image_publish_get()
+
+    @route("POST", "/api/image-publish", "admin")
+    def image_publish_set(ctx): return panel.image_publish_set(ctx.user, ctx.body)
+
     @route("GET", "/api/diagram", "viewer")
     def diagram_get(ctx): return panel.diagram()
 

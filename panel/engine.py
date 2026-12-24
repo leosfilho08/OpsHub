@@ -15,6 +15,8 @@ def port_free(port: int) -> bool:
         s.settimeout(0.3)
         return s.connect_ex(("127.0.0.1", port)) != 0
 
+RUNS_AS = ("Entrypoint", "Cmd", "Env", "User", "WorkingDir", "ExposedPorts", "Volumes", "Healthcheck", "Shell")     # o que muda o comportamento da imagem
+
 
 class DockerEngine(ComposeCliMixin):
     def __init__(self, network="terabits", host=None, name="local"):
@@ -46,10 +48,10 @@ class DockerEngine(ComposeCliMixin):
             env.pop("DOCKER_HOST", None)
         return env
 
-    def push_image_to(self, image, dest):
+    def push_image_to(self, image, dest, config=None):
         """Copia a imagem para outro servidor sem precisar de registry: docker save | docker load."""
         if getattr(dest, "kind", "docker") == "kubernetes":
-            return dest.receive_image(image, self)
+            return dest.receive_image(image, self, config)
         if dest is self or dest.host == self.host:
             return True, "mesmo servidor"
         try:
@@ -114,6 +116,14 @@ class DockerEngine(ComposeCliMixin):
         rc, out = self._run(args, timeout=1800, config=config)
         return rc == 0, out[-6000:]
 
+    def push_as(self, image, ref, config=None):
+        """Envia a imagem com o nome que ela tem no registry, sem deixar uma etiqueta a mais no computador."""
+        rc, out = self._run(["tag", image, ref], timeout=30)
+        if rc == 0:
+            rc, out = self._run(["push", "--quiet", ref], timeout=1800, config=config)
+            self._run(["rmi", ref], timeout=30)
+        return rc == 0, out.strip()[-300:]
+
     def push_cache(self, image, cache_ref, config=None):
         """Publica a imagem recém-construída como cache (tag buildcache) para os próximos builds."""
         rc, out = self._run(["tag", image, cache_ref], timeout=30)
@@ -143,6 +153,19 @@ class DockerEngine(ComposeCliMixin):
     def tag(self, src, dst):
         rc, _ = self._run(["tag", src, dst], timeout=30)
         return rc == 0
+
+    def image_fingerprint(self, image):
+        """O que a imagem é por dentro: camadas (hash do conteúdo) e como ela roda. O Id muda conforme o Docker guarda as imagens; isto não."""
+        rc, out = self._run(["image", "inspect", image], timeout=20)
+        try:
+            d = json.loads(out)[0] if rc == 0 else None
+        except (ValueError, IndexError):
+            d = None
+        layers = ((d or {}).get("RootFS") or {}).get("Layers")
+        if not layers:
+            return None
+        c = d.get("Config") or {}
+        return {"layers": layers, **{k: c[k] for k in RUNS_AS if c.get(k)}}
 
     def image_id(self, image):
         rc, out = self._run(["image", "inspect", "-f", "{{.Id}}", image], timeout=20)

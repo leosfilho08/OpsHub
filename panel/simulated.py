@@ -37,13 +37,13 @@ class SimulatedEngine(SimulatedComposeMixin):
             self.shared["servers"][key] = SimulatedEngine(key, self.shared)
         return self.shared["servers"][key]
 
-    def _run(self, args, timeout=0, input_=None):
+    def _run(self, args, timeout=0, input_=None, config=None):
         self.history.append(("docker", *args))
         return 0, "ok"
 
-    def push_image_to(self, image, dest):
+    def push_image_to(self, image, dest, config=None):
         if getattr(dest, "kind", "docker") == "kubernetes":
-            return dest.receive_image(image, self)
+            return dest.receive_image(image, self, config)
         if dest is self:
             return True, "mesmo servidor"
         if image not in self.images:
@@ -104,6 +104,13 @@ class SimulatedEngine(SimulatedComposeMixin):
         return True, "sem críticas", True
 
     # --- cadeia de suprimentos (simulado: os "registries" e as assinaturas são controlados por self.shared)
+    def push_as(self, image, ref, config=None):
+        if self.shared.get("push_fail") or image not in self.images:
+            return False, "denied: requested access to the resource is denied"
+        self.shared.setdefault("registry", {})[ref] = dict(self.images[image])
+        self.history.append(("push", ref))
+        return True, ""
+
     def push_cache(self, image, cache_ref, config=None):
         if self.shared.get("cache_push_fail"):
             return False, "denied: requested access to the resource is denied"
@@ -153,6 +160,10 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.images[dst] = dict(self.images[src])
         self.history.append(("tag", src, dst))
         return True
+
+    def image_fingerprint(self, image):
+        m = self.images.get(image)
+        return {"layers": [m.get("content") or m.get("id")]} if m else None
 
     def image_id(self, image):
         m = self.images.get(image)
