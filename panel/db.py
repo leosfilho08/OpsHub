@@ -179,6 +179,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE deployments ADD COLUMN published INTEGER DEFAULT 0",
     "ALTER TABLE envs ADD COLUMN updated_at REAL",
     "ALTER TABLE databases ADD COLUMN pw_rotated_at REAL",
+    "ALTER TABLE databases ADD COLUMN origin TEXT DEFAULT ''",      # como recriar o container de um banco que veio de uma loja
     "ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT ''",
@@ -192,7 +193,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 

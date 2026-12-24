@@ -262,6 +262,8 @@ EXTRA.handlers.previews = async a => {
             ['', 'Não (não liga o banco de produção)'],
             ['postgres', 'PostgreSQL novo e vazio'],
             ['mysql', 'MySQL novo e vazio'],
+            ['mariadb', 'MariaDB novo e vazio'],
+            ['mongo', 'MongoDB novo e vazio'],
             ['redis', 'Redis novo'],
           ],
           s.db,

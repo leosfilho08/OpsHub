@@ -156,8 +156,8 @@ async function migHome() {
   const counts = {
     'Aplicações (web e worker)': inv.apps.filter(a => a.kind !== 'cron').length,
     'Cron jobs': inv.apps.filter(a => a.kind === 'cron').length,
-    'Bancos PostgreSQL e MySQL': inv.databases.filter(d => d.engine !== 'redis').length,
-    'Banco Redis': inv.databases.filter(d => d.engine === 'redis').length,
+    'Bancos PostgreSQL, MySQL e MariaDB': inv.databases.filter(d => !['redis', 'mongo'].includes(d.engine)).length,
+    'Bancos Redis e MongoDB': inv.databases.filter(d => ['redis', 'mongo'].includes(d.engine)).length,
     'Domínios e DNS': inv.domains,
     'Backups (bancos, volumes, painel)': inv.backups,
   };

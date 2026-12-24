@@ -58,7 +58,7 @@ def test_casaos_plain_apps_are_installable_with_data_dirs():
 def test_casaos_databases_are_flagged_and_integrated_when_official():
     pg, maria = spec_of("PostgreSQL"), spec_of("MariaDB")
     assert pg["is_db"] and pg["engine"] == "postgres"
-    assert maria["is_db"] and maria["engine"] is None                    # só postgres/mysql/redis oficiais têm integração completa
+    assert maria["is_db"] and maria["engine"] is None                    # imagem do linuxserver: instala com a configuração da loja e depois é integrado
     assert any(e["name"] == "POSTGRES_PASSWORD" and e["secret"] and e["default"] == "casaos" for e in pg["env"])
 
 
@@ -106,7 +106,7 @@ def test_portainer_real_catalog_classification():
     installable = [k for k, s in items.items() if not s["unsupported"]]
     assert 25 < len(installable) < 70
     assert items["postgresql"]["engine"] == "postgres" and items["redis"]["engine"] == "redis" and items["postgresql"]["is_db"]
-    assert items["mongo"]["is_db"] and items["mongo"]["engine"] is None
+    assert items["mongo"]["is_db"] and items["mongo"]["engine"] == "mongo"
     assert not items["mariadb"]["unsupported"] and items["mariadb"]["is_db"]
     assert len([s for s in items.values() if "não existe mais no repositório" in s["unsupported"]]) >= 20          # sem rede, o compose dos itens com vários serviços não chega
     assert items["sql-server-2"]["unsupported"] == "template para Windows"
@@ -307,14 +307,11 @@ def test_weak_default_passwords_are_replaced_and_secrets_are_sealed(panel, admin
     res = panel.catalog_install(admin, it["id"], {"name": "maria1", "storage_id": loaded})
     assert res["generated"] and all(len(v) >= 20 and v.lower() != "casaos" for v in res["generated"].values())
     sid = res["id"]
-    env = panel.service_reveal(admin, sid)["env"]
+    env = json.loads(panel.db.one("SELECT origin FROM databases WHERE id=?", (sid,))["origin"])["env"]
     assert "casaos" not in [v for k, v in env.items() if "PASS" in k]
     assert env["PUID"] == "1000" and "$" not in "".join(env.values())
-    raw = panel.db.conn.execute("SELECT env FROM services WHERE id=?", (sid,)).fetchone()[0]
+    raw = panel.db.conn.execute("SELECT origin FROM databases WHERE id=?", (sid,)).fetchone()[0]
     assert not raw.startswith("{") and next(iter(res["generated"].values())) not in raw    # gravado cifrado
-    assert any(a["action"] == "servico.variaveis_reveladas" for a in panel.audit_log())
-    assert all(k in s_["env_keys"] or True for s_ in panel.services_list() for k in [])
-    assert "env" not in panel.services_list()[0]                                              # a lista nunca devolve valores
 
 
 def test_user_supplied_env_is_respected_and_unknown_vars_refused(panel, admin, loaded):
@@ -322,7 +319,7 @@ def test_user_supplied_env_is_respected_and_unknown_vars_refused(panel, admin, l
     names = [e["name"] for e in panel.catalog_item(it["id"])["env"]]
     pw = next(n for n in names if "ROOT_PASSWORD" in n or n.endswith("PASSWORD"))
     res = panel.catalog_install(admin, it["id"], {"name": "maria2", "storage_id": loaded, "env": {pw: "Minha-Senha-Forte-1"}})
-    assert pw not in res["generated"] and panel.service_reveal(admin, res["id"])["env"][pw] == "Minha-Senha-Forte-1"
+    assert pw not in res["generated"] and json.loads(panel.db.one("SELECT origin FROM databases WHERE id=?", (res["id"],))["origin"])["env"][pw] == "Minha-Senha-Forte-1"
     with pytest.raises(PanelError):
         panel.catalog_install(admin, it["id"], {"name": "maria3", "storage_id": loaded, "env": {"INVENTADA": "x"}})
     assert not any(s["name"] == "maria3" for s in panel.services_list())
@@ -429,24 +426,24 @@ def test_http_flow_storage_catalog_install(panel, disk):
         assert locs[0]["ok"] and locs[0]["name"] == "ssd1"
         s, items, _ = req(base, "/api/catalog?db=1&q=postgres", token=tok)
         assert s == 200 and items and all(i["is_db"] for i in items)
-        mem = next(i for i in req(base, "/api/catalog?db=1", token=tok)[1] if i["title"] == "MongoDB")
+        mem = next(i for i in req(base, "/api/catalog?db=1", token=tok)[1] if i["title"] == "Valkey")
         s, det, _ = req(base, f"/api/catalog/items/{mem['id']}", token=tok)
-        assert s == 200 and det["image"].startswith("mongo:") and det["volumes"]
-        s, r, _ = req(base, f"/api/catalog/items/{mem['id']}/install", "POST", {"name": "mongo1", "storage_id": lid}, tok)
-        assert s == 200 and r["generated"] and os.path.isdir(f"{disk}/terabits/svc-mongo1")
+        assert s == 200 and det["image"].startswith("valkey/") and det["volumes"]
+        s, r, _ = req(base, f"/api/catalog/items/{mem['id']}/install", "POST", {"name": "valkey1", "storage_id": lid}, tok)
+        assert s == 200 and r["generated"] and os.path.isdir(f"{disk}/terabits/svc-valkey1")
         s, svcs, _ = req(base, "/api/services", token=tok)
-        assert svcs[0]["name"] == "mongo1" and "env" not in svcs[0] and r["generated"][next(iter(r["generated"]))] not in json.dumps(svcs)
+        assert svcs[0]["name"] == "valkey1" and "env" not in svcs[0] and r["generated"][next(iter(r["generated"]))] not in json.dumps(svcs)
         s, rv, _ = req(base, f"/api/services/{r['id']}/reveal", "POST", {}, tok)
-        assert s == 200 and rv["env"]["MONGO_INITDB_ROOT_PASSWORD"] == r["generated"]["MONGO_INITDB_ROOT_PASSWORD"]
+        assert s == 200 and rv["env"]["VALKEY_PASSWORD"] == r["generated"]["VALKEY_PASSWORD"]
         # um dev enxerga o catálogo mas não instala nem revela
         panel.create_user(panel.auth(tok), "dev3", "Senha-Dev-12345", "dev")
         dtok = req(base, "/api/login", "POST", {"username": "dev3", "password": "Senha-Dev-12345"})[1]["token"]
         assert req(base, "/api/catalog", token=dtok)[0] == 200
-        assert req(base, f"/api/catalog/items/{mem['id']}/install", "POST", {"name": "mongo2", "storage_id": lid}, dtok)[0] == 403
+        assert req(base, f"/api/catalog/items/{mem['id']}/install", "POST", {"name": "valkey2", "storage_id": lid}, dtok)[0] == 403
         assert req(base, f"/api/services/{r['id']}/reveal", "POST", {}, dtok)[0] == 403
         assert req(base, "/api/catalog/sources", token=dtok)[0] == 403
         s, _, _ = req(base, f"/api/services/{r['id']}?delete_data=1", "DELETE", token=tok)
-        assert s == 200 and not os.path.exists(f"{disk}/terabits/svc-mongo1")
+        assert s == 200 and not os.path.exists(f"{disk}/terabits/svc-valkey1")
     finally:
         srv.shutdown()
         srv.server_close()                     # serve(port=0) cai em cfg.port: liberar a porta para os testes seguintes

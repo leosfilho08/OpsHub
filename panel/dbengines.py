@@ -1,0 +1,105 @@
+"""O que o painel precisa saber de cada banco de dados: imagem, senha, endereço, backup, restauração e como ver se está pronto.
+
+As senhas nunca vão na linha de comando: os comandos leem as variáveis que o container já tem. Assim eles também servem para um
+banco instalado por uma loja do catálogo, em que a senha do administrador é diferente da senha do usuário."""
+import re
+from urllib.parse import quote
+
+DB_ENGINES = {
+    "postgres": dict(label="PostgreSQL", image="postgres:16-alpine", port=5432, mount="/var/lib/postgresql/data", scheme="postgres", env="DATABASE_URL", ext="sql.gz"),
+    "mysql": dict(label="MySQL", image="mysql:8.4", port=3306, mount="/var/lib/mysql", scheme="mysql", env="DATABASE_URL", ext="sql.gz"),
+    "mariadb": dict(label="MariaDB", image="mariadb:11", port=3306, mount="/var/lib/mysql", scheme="mysql", env="DATABASE_URL", ext="sql.gz"),
+    "mongo": dict(label="MongoDB", image="mongo:7", port=27017, mount="/data/db", scheme="mongodb", env="MONGODB_URI", ext="archive.gz"),
+    "redis": dict(label="Redis", image="redis:7-alpine", port=6379, mount="/data", scheme="redis", env="REDIS_URL", ext="rdb"),
+}
+ENGINE_NAMES = ", ".join(DB_ENGINES)
+
+_MARIA = 'export MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}"; '
+# Guarda todos os bancos criados pelo usuário, e não só o inicial. O nome antigo do programa atende imagens antigas.
+_MARIA_DUMP = _MARIA + r'''C=$(command -v mariadb || command -v mysql); D=$(command -v mariadb-dump || command -v mysqldump)
+L=$("$C" -uroot -N -B -e "SELECT schema_name FROM information_schema.schemata WHERE schema_name NOT IN ('information_schema','performance_schema','mysql','sys')") || exit 1
+[ -n "$L" ] || { echo "-- nenhum banco criado ainda"; exit 0; }
+set -f; IFS='
+'
+exec "$D" -uroot --single-transaction --routines --events --triggers --add-drop-database --databases $L'''
+
+# A senha vai num arquivo que só o dono lê, apagado no fim: na linha de comando ela apareceria na lista de processos.
+_MONGO = r'''U="${MONGO_INITDB_ROOT_USERNAME:-$MONGODB_ROOT_USER}"; P="${MONGO_INITDB_ROOT_PASSWORD:-$MONGODB_ROOT_PASSWORD}"
+[ -z "$P" ] || U="${U:-root}"
+umask 077; F=$(mktemp); trap 'rm -f "$F"' EXIT
+if [ -n "$P" ]; then printf "password: '%s'\n" "$(printf %s "$P" | sed "s/'/''/g")" > "$F"; set -- --config="$F" --username="$U" --authenticationDatabase=admin; else set --; fi
+'''
+_MONGO_DUMP = _MONGO + 'mongodump "$@" --archive'
+# As contas do servidor (banco admin) ficam como estão: trazer as antigas poderia trocar a senha que o painel usa.
+_MONGO_RESTORE = _MONGO + "mongorestore \"$@\" --archive --drop --stopOnError --nsExclude='admin.*'"
+# Pelo nome da máquina, e não por 127.0.0.1: durante a criação, o MongoDB atende só no endereço local e ainda sem senha.
+_MONGO_READY = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD;
+if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok' '''
+
+
+def _sh(script):
+    return ["sh", "-c", script]
+
+
+def start_config(d):
+    """(variáveis, comando) para criar o container de um banco novo."""
+    user, pw, name = d["db_user"], d["db_password"], d["db_name"]
+    if d["engine"] == "postgres":
+        return {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": name}, None
+    if d["engine"] in ("mysql", "mariadb"):
+        p = "MYSQL" if d["engine"] == "mysql" else "MARIADB"
+        return {f"{p}_ROOT_PASSWORD": pw, f"{p}_DATABASE": name, f"{p}_USER": user, f"{p}_PASSWORD": pw}, None
+    if d["engine"] == "mongo":
+        return {"MONGO_INITDB_ROOT_USERNAME": user, "MONGO_INITDB_ROOT_PASSWORD": pw, "MONGO_INITDB_DATABASE": name}, None
+    return {"REDISCLI_AUTH": pw}, ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
+
+
+def url(d):
+    spec, pw = DB_ENGINES[d["engine"]], quote(d["db_password"] or "", safe="")
+    user = quote(d["db_user"] or "", safe="")
+    host = f"{d['container']}:{spec['port']}"
+    if d["engine"] == "redis":
+        return f"redis://:{pw}@{host}/0"
+    if d["engine"] == "mongo":
+        return f"mongodb://{user}:{pw}@{host}/{d['db_name']}?authSource=admin" if pw else f"mongodb://{host}/{d['db_name']}"
+    return f"{spec['scheme']}://{user}:{pw}@{host}/{d['db_name']}"
+
+
+def dump_command(d):
+    if d["engine"] == "postgres":
+        return ["pg_dump", "-U", d["db_user"], "--clean", "--if-exists", "--no-owner", d["db_name"]]
+    return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines "$MYSQL_DATABASE"', "mariadb": _MARIA_DUMP, "mongo": _MONGO_DUMP}[d["engine"]])
+
+
+def restore_command(d):
+    if d["engine"] == "postgres":
+        return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-v", "ON_ERROR_STOP=1", "-q"]
+    return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"', "mariadb": _MARIA + 'exec "$(command -v mariadb || command -v mysql)" -uroot', "mongo": _MONGO_RESTORE}[d["engine"]])
+
+
+def ready_command(d):
+    if d["engine"] == "postgres":
+        return ["pg_isready", "-h", "127.0.0.1", "-U", d["db_user"], "-d", d["db_name"]]      # por TCP: durante a criação o Postgres só atende no socket
+    if d["engine"] == "redis":
+        return ["redis-cli", "ping"]
+    return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin -h127.0.0.1 -uroot ping',
+                "mariadb": _MARIA + 'exec "$(command -v mariadb-admin || command -v mysqladmin)" -h127.0.0.1 -uroot ping', "mongo": _MONGO_READY}[d["engine"]])
+
+
+def recognize(image, env):
+    """Um serviço de loja que é MariaDB ou MongoDB: devolve motor, usuário, senha e banco, ou None quando falta a senha do administrador."""
+    repo = image.split("@")[0].rsplit("/", 1)[-1].split(":")[0].lower()
+    get = lambda *names: next((env[n] for n in names if env.get(n)), "")  # noqa: E731
+    if repo == "mariadb":
+        root = get("MARIADB_ROOT_PASSWORD", "MYSQL_ROOT_PASSWORD")
+        if not root:
+            return None
+        user, pw = get("MARIADB_USER", "MYSQL_USER"), get("MARIADB_PASSWORD", "MYSQL_PASSWORD")
+        if not (user and pw):
+            user, pw = "root", root
+        return {"engine": "mariadb", "db_user": user, "db_password": pw, "db_name": get("MARIADB_DATABASE", "MYSQL_DATABASE")}
+    if re.fullmatch(r"mongo(db)?", repo):
+        pw = get("MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD")
+        return {"engine": "mongo", "db_user": (get("MONGO_INITDB_ROOT_USERNAME", "MONGODB_ROOT_USER") or "root") if pw else "", "db_password": pw,
+                "db_name": get("MONGO_INITDB_DATABASE", "MONGODB_DATABASE") or "app"}
+    return None

@@ -88,6 +88,7 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin
         self.notifier = Notifier(self.db)
         self._authx_init()
         self._catalog_init()
+        self._adopt_catalog_databases()
         self._extvaults_init()
         self._health = {}
         self.stop_flag = threading.Event()

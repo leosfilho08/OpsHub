@@ -68,7 +68,9 @@ class MigrationEstimateMixin:
         if web:
             add("rede", "Balanceador (ALB)", "1 ALB, 1 LCU médio", (P["alb_h"] + P["alb_lcu_h"]) * HOURS)
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
-            if d["engine"] in ("postgres", "mysql"):
+            if d["engine"] == "mongo":      # DocumentDB não tem preço confiável na tabela do simulador
+                continue
+            if d["engine"] in ("postgres", "mysql", "mariadb"):
                 add("bancos", f"{d['name']} ({d['engine']})", "RDS db.t4g.micro + 20 GB gp3", P["rds_t4g_micro_h"] * HOURS + 20 * P["rds_gp3_gb"])
                 add("segredos", f"Credenciais de {d['name']}", "1 segredo", P["secret_month"])
             else:

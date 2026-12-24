@@ -17,7 +17,7 @@ IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@s
 SECRET_NAME = re.compile(r"(PASS(WORD)?|PWD|SECRET|TOKEN|API_?KEY|APP_?KEY|ENCRYPTION_?KEY|SALT|PRIVATE_?KEY|ACCESS_?KEY|AUTH_?KEY|MASTER_?KEY)", re.I)
 DB_IMAGE = re.compile(r"(^|/)(postgres|postgis|mysql|mariadb|mongo|mongodb|redis|valkey|keydb|memcached|influxdb|clickhouse|cockroach|couchdb|cassandra|mssql|sql-server|elasticsearch|opensearch|"
                       r"questdb|timescaledb|neo4j|arangodb|surrealdb|dragonfly|rethinkdb|cratedb|crate|mongo-express)([:/@-]|$)", re.I)
-INTEGRATED = {"postgres": "postgres", "mysql": "mysql", "redis": "redis"}      # imagens oficiais que o painel já sabe fazer backup, URL e vínculo
+INTEGRATED = {k: k for k in ("postgres", "mysql", "mariadb", "mongo", "redis")}      # imagens oficiais que o painel já sabe fazer backup, URL e vínculo
 SYSTEM_SRC = ("/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/run", "/var/lib/docker", "/var/lib")
 IGNORED_SRC = {"/etc/localtime", "/etc/timezone", "/etc/hosts", "/etc/resolv.conf", "/etc/machine-id", "/etc/passwd", "/etc/group"}
 DOCKER_CAPS = {"NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID", "FOWNER", "FSETID", "DAC_OVERRIDE", "KILL", "SETPCAP", "SETFCAP", "AUDIT_WRITE", "SYS_CHROOT", "MKNOD"}     # as que o Docker já dá por padrão
@@ -28,11 +28,10 @@ BUILTIN = [
     dict(key="mysql", title="MySQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mysql:8.4", engine="mysql",
          ports=[3306], volumes=["/var/lib/mysql"], env=[]),
     dict(key="redis", title="Redis", description="Cache e filas em memória (com senha). Integrado ao painel.", image="redis:7-alpine", engine="redis", ports=[6379], volumes=["/data"], env=[]),
-    dict(key="mariadb", title="MariaDB", description="Compatível com MySQL. Instala como serviço genérico (sem backup automático do painel).", image="mariadb:11", ports=[3306], volumes=["/var/lib/mysql"],
-         env=[dict(name="MARIADB_ROOT_PASSWORD", label="Senha do root", secret=True), dict(name="MARIADB_DATABASE", label="Banco inicial", default="app"),
-              dict(name="MARIADB_USER", label="Usuário", default="app"), dict(name="MARIADB_PASSWORD", label="Senha do usuário", secret=True)]),
-    dict(key="mongo", title="MongoDB", description="Banco de documentos. Serviço genérico (sem backup automático do painel).", image="mongo:7", ports=[27017], volumes=["/data/db"],
-         env=[dict(name="MONGO_INITDB_ROOT_USERNAME", label="Usuário administrador", default="root"), dict(name="MONGO_INITDB_ROOT_PASSWORD", label="Senha do administrador", secret=True)]),
+    dict(key="mariadb", title="MariaDB", description="Compatível com MySQL. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mariadb:11", engine="mariadb",
+         ports=[3306], volumes=["/var/lib/mysql"], env=[]),
+    dict(key="mongo", title="MongoDB", description="Banco de documentos. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações. Precisa de um processador com AVX.", image="mongo:7", engine="mongo",
+         ports=[27017], volumes=["/data/db"], env=[]),
     dict(key="valkey", title="Valkey", description="Cache/filas compatível com Redis, com senha. Serviço genérico.", image="valkey/valkey:8-alpine", ports=[6379], volumes=["/data"],
          env=[dict(name="VALKEY_PASSWORD", label="Senha", secret=True)], command=["sh", "-c", 'exec valkey-server --requirepass "$VALKEY_PASSWORD" --save 300 1 --appendonly no']),
     dict(key="memcached", title="Memcached", description="Cache em memória (sem persistência e sem senha: use só pela rede interna).", image="memcached:1.6-alpine", ports=[11211], volumes=[], env=[]),

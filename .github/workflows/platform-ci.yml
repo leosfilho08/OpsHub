@@ -69,8 +69,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install pytest pyyaml
-      - run: python -m pytest tests/panel -q
+      - run: pip install pytest pytest-xdist pyyaml
+      - run: python -m pytest tests/panel -q -n auto -p no:cacheprovider
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: ./scripts/check-js.sh

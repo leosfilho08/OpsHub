@@ -1,26 +1,21 @@
 """Bancos de dados gerenciados e seus vínculos com aplicações."""
+import json
+import os
 import re
 import secrets
 import time
 
+from . import dbengines
+from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .errors import PanelError
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
-DB_ENGINES = {
-    "postgres": dict(image="postgres:16-alpine", port=5432, mount="/var/lib/postgresql/data", scheme="postgres"),
-    "mysql": dict(image="mysql:8.4", port=3306, mount="/var/lib/mysql", scheme="mysql"),
-    "redis": dict(image="redis:7-alpine", port=6379, mount="/data", scheme="redis"),
-}
 
 
 class DatabasesMixin:
     def db_url(self, d):
-        spec = DB_ENGINES[d["engine"]]
-        host = d["container"]
-        if d["engine"] == "redis":
-            return f"redis://:{d['db_password']}@{host}:{spec['port']}/0"
-        return f"{spec['scheme']}://{d['db_user']}:{d['db_password']}@{host}:{spec['port']}/{d['db_name']}"
+        return dbengines.url(d)
 
     IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 
@@ -28,7 +23,7 @@ class DatabasesMixin:
         """Cria o banco. Com `storage_id`, os dados ficam em <local>/terabits/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
-            raise PanelError("motor inválido (postgres, mysql ou redis)")
+            raise PanelError(f"motor inválido (use um destes: {ENGINE_NAMES})")
         name = name.strip().lower()
         if not SLUG.match(name):
             raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
@@ -50,14 +45,7 @@ class DatabasesMixin:
                 raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
             data_base, volume = f"{loc['path']}/terabits/db-{name}", f"{loc['path']}/terabits/db-{name}/data"
         port = self.free_port(15000)
-        env, cmd = {}, None
-        if engine_name == "postgres":
-            env = {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": dbn}
-        elif engine_name == "mysql":
-            env = {"MYSQL_ROOT_PASSWORD": pw, "MYSQL_DATABASE": dbn, "MYSQL_USER": user, "MYSQL_PASSWORD": pw}
-        else:
-            env = {"REDISCLI_AUTH": pw}
-            cmd = ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
+        env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn})
         did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount))
         ok, out = self.engine.start_db(container, image, env, volume, mount, port, spec["port"], cmd)
@@ -77,7 +65,7 @@ class DatabasesMixin:
         for d in rows:
             links = self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],))
             out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": self.engine.status(d["container"]) if d["status"] != "error" else "error",
-                        "host": d["container"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
+                        "host": d["container"], "inner_port": DB_ENGINES[d["engine"]]["port"], "env_name": DB_ENGINES[d["engine"]]["env"], "exposed": bool(d["origin"]) and json.loads(d["origin"])["expose"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
                         "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
                         "url_masked": re.sub(r"(://[^:]*:)[^@]+@", r"\1••••@", self.db_url(d))})
         return out
@@ -95,16 +83,7 @@ class DatabasesMixin:
             raise PanelError("ação inválida")
         if action in ("start", "restart") and self.engine.status(d["container"]) == "absent":
             # o container não existe (falhou ao criar ou foi removido): recria com o mesmo volume e a mesma senha
-            spec, pw, user, dbn = DB_ENGINES[d["engine"]], d["db_password"], d["db_user"], d["db_name"]
-            env, cmd = {}, None
-            if d["engine"] == "postgres":
-                env = {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": dbn}
-            elif d["engine"] == "mysql":
-                env = {"MYSQL_ROOT_PASSWORD": pw, "MYSQL_DATABASE": dbn, "MYSQL_USER": user, "MYSQL_PASSWORD": pw}
-            else:
-                env = {"REDISCLI_AUTH": pw}
-                cmd = ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
-            ok, out = self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], cmd)
+            ok, out = self._recreate_database(d)
         else:
             ok, out = self.engine.container_action(d["container"], action)
         self.db.audit(actor["username"], f"banco.{action}", d["name"], "" if ok else out)
@@ -112,6 +91,47 @@ class DatabasesMixin:
             raise PanelError(f"falhou: {out}", 500)
         self.db.x("UPDATE databases SET status=? WHERE id=?", ("stopped" if action == "stop" else "running", db_id))
         return {"ok": True}
+
+    def _recreate_database(self, d):
+        spec = DB_ENGINES[d["engine"]]
+        if d["origin"]:
+            o = json.loads(d["origin"])
+            return self.engine.start_service(d["container"], d["image"], o["env"], [tuple(p) for p in o["ports"]], [tuple(m) for m in o["mounts"]], o["command"], "1g", "0.0.0.0" if o["expose"] else "127.0.0.1")  # nosec B104 - escolha de quem instalou
+        env, cmd = dbengines.start_config(d)
+        return self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], cmd)
+
+    def database_dirs(self, d, base):
+        """Pastas de dados do banco dentro do local de armazenamento `base` (caminhos relativos)."""
+        sources = [m[0] for m in json.loads(d["origin"])["mounts"]] if d["origin"] else [d["volume"]]
+        return [os.path.relpath(s, base) for s in sources]
+
+    # ------------------------------------------------------------------ bancos que vieram do catálogo como serviço
+    def adopt_service_database(self, sid):
+        """MariaDB ou MongoDB instalado como serviço passa a ser um banco do painel: backup automático, URL e vínculo.
+        O container não é tocado; o jeito de recriá-lo fica guardado em `origin`. Devolve o id do banco, ou None se não der."""
+        s = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
+        env, mounts = json.loads(s["env"] or "{}"), json.loads(s["mounts"] or "[]")
+        info = dbengines.recognize(s["image"], env)
+        if not info or not mounts or self.db.one("SELECT 1 FROM databases WHERE name=?", (s["name"],)):
+            return None
+        spec = DB_ENGINES[info["engine"]]
+        ports = [(p["host_port"], p["container_port"], p["proto"]) for p in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY container_port", (sid,))]
+        port = next((h for h, c, _ in ports if c == spec["port"]), 0)
+        source, mount = next((m for m in mounts if m[1] == spec["mount"]), mounts[0])
+        origin = {"env": env, "command": json.loads(s["command"]) if s["command"] else None, "mounts": mounts, "ports": ports, "expose": bool(s["expose"])}
+        with self.db.lock:
+            did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount,origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                            (s["name"], info["engine"], s["container"], source, info["db_name"], info["db_user"], self.db.seal(info["db_password"]), port, s["status"], s["created_at"],
+                             s["storage_id"], s["data_base"], s["image"], mount, self.db.seal(json.dumps(origin))))
+            self.db.x("DELETE FROM service_ports WHERE service_id=?", (sid,))
+            self.db.x("DELETE FROM services WHERE id=?", (sid,))
+        self.db.audit("sistema", "banco.integrado", s["name"], f"{spec['label']} do catálogo agora tem backup automático")
+        return did
+
+    def _adopt_catalog_databases(self):
+        """Quem já tinha instalado MariaDB ou MongoDB ganha o backup automático ao atualizar o painel."""
+        for s in self.db.q("SELECT id FROM services WHERE is_db=1"):
+            self.adopt_service_database(s["id"])
 
     def database_logs(self, actor, db_id):
         self.require(actor, "dev")
@@ -134,7 +154,7 @@ class DatabasesMixin:
         d = self._db(db_id)
         self.db.audit(actor["username"], "banco.senha_revelada", d["name"])
         internal = self.db_url(d)
-        local = internal.replace(f"@{d['container']}:{DB_ENGINES[d['engine']]['port']}", f"@127.0.0.1:{d['port']}")
+        local = internal.replace(f"{d['container']}:{DB_ENGINES[d['engine']]['port']}", f"127.0.0.1:{d['port']}")
         return {"url_internal": internal, "url_local": local, "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}
 
     def link_database(self, actor, app_id, db_id, env_name=None):
@@ -143,7 +163,7 @@ class DatabasesMixin:
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:
             raise PanelError("banco não encontrado", 404)
-        env_name = env_name or ("REDIS_URL" if d["engine"] == "redis" else "DATABASE_URL")
+        env_name = env_name or DB_ENGINES[d["engine"]]["env"]
         if not ENVKEY.match(env_name):
             raise PanelError("nome de variável inválido")
         self.db.x("INSERT OR REPLACE INTO app_databases(app_id,database_id,env_name) VALUES(?,?,?)", (app_id, db_id, env_name))
@@ -165,8 +185,9 @@ class DatabasesMixin:
         note = "dados preservados"
         if delete_data and d["data_base"] and d["storage_id"]:
             loc = self.db.one("SELECT * FROM storage_locations WHERE id=?", (d["storage_id"],))
-            if loc and d["data_base"] == f"{loc['path']}/terabits/db-{d['name']}":
-                ok, out = self.engine.remove_dirs(loc["path"], f"terabits/db-{d['name']}", d["image"] or None)
+            rel = next((r for r in (f"terabits/db-{d['name']}", f"terabits/svc-{d['name']}") if loc and d["data_base"] == f"{loc['path']}/{r}"), None)
+            if rel:
+                ok, out = self.engine.remove_dirs(loc["path"], rel, d["image"] or None)
                 if not ok:
                     raise PanelError(f"o banco foi parado, mas não consegui apagar os dados: {out}", 500)
                 note = "dados APAGADOS do disco"

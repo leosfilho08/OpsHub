@@ -312,16 +312,18 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
         """Executa o comando no container e grava a saída compactada (gzip) em dest, sem carregar tudo na memória."""
         import gzip
         import shutil
-        p = subprocess.Popen(["docker", "exec", container, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._env())
-        try:
-            with gzip.open(dest, "wb") as f:
-                shutil.copyfileobj(p.stdout, f, 1 << 20)
-            err = p.stderr.read().decode(errors="ignore")
-            p.wait(timeout=timeout)
-        except Exception as e:  # noqa: BLE001
-            p.kill()
-            return False, str(e)
-        return p.returncode == 0, err[-800:]
+        import tempfile
+        with tempfile.TemporaryFile() as errors:      # num arquivo: um programa que fala muito encheria um pipe que ninguém está lendo e travaria a cópia
+            p = subprocess.Popen(["docker", "exec", container, *args], stdout=subprocess.PIPE, stderr=errors, env=self._env())
+            try:
+                with gzip.open(dest, "wb") as f:
+                    shutil.copyfileobj(p.stdout, f, 1 << 20)
+                p.wait(timeout=timeout)
+            except Exception as e:  # noqa: BLE001
+                p.kill()
+                return False, str(e)
+            errors.seek(0)
+            return p.returncode == 0, errors.read().decode(errors="ignore")[-800:]
 
     def restore_from_file(self, container, args, src, timeout=3600):
         import gzip

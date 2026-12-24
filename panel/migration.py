@@ -243,8 +243,11 @@ class MigrationMixin(CutoverMixin):
                 add("imagens", "ecr", f"Repositório de imagens de {a['name']}", f"ecr:{a['slug']}", kind="ecr", repo=f"{prefix}/{a['slug']}", app_id=a["id"])
         if "bancos" in areas:
             for x in dbs:
-                if x["engine"] in ("postgres", "mysql"):
+                if x["engine"] in ("postgres", "mysql", "mariadb"):
                     add("bancos", "rds", f"Instância RDS para {x['name']} ({x['engine']})", f"rds:{x['name']}", kind="rds", db_id=x["id"], ident=f"{prefix}-{_safe(x['name'])}", engine=x["engine"], secret=f"{prefix}/databases/{_safe(x['name'])}/rds-master")
+                elif x["engine"] == "mongo":
+                    S.append({"area": "bancos", "service": "manual", "title": f"MongoDB {x['name']} → DocumentDB", "ref": f"manual:mongo:{x['name']}", "status": "manual",
+                              "detail": "Crie um cluster DocumentDB (ou MongoDB Atlas) na mesma VPC e carregue o último backup com mongorestore. O custo não entra na estimativa.", "params": {"kind": "manual"}})
                 else:
                     S.append({"area": "bancos", "service": "manual", "title": f"Redis {x['name']} → ElastiCache", "ref": f"manual:redis:{x['name']}", "status": "manual",
                               "detail": "Crie um cluster ElastiCache for Redis na mesma VPC, exporte o RDB (BGSAVE) e restaure. O emulador não cobre ElastiCache.", "params": {"kind": "manual"}})

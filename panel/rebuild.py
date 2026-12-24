@@ -11,13 +11,8 @@ import threading
 import time
 from pathlib import Path
 
+from . import dbengines
 from .backups import file_sha
-
-DB_READY = {
-    "postgres": lambda d: ["pg_isready", "-h", "127.0.0.1", "-U", d["db_user"], "-d", d["db_name"]],      # por TCP: durante a criação o Postgres só atende no socket
-    "mysql": lambda d: ["sh", "-c", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin -h127.0.0.1 -uroot ping'],
-    "redis": lambda d: ["redis-cli", "ping"],
-}
 
 
 class _Skip(Exception):
@@ -266,7 +261,7 @@ class RebuildMixin:
             loc = self.db.one("SELECT path FROM storage_locations WHERE id=?", (d["storage_id"],))
             if not loc or not Path(loc["path"]).is_dir():
                 raise _Skip(f"o disco em {loc['path'] if loc else d['data_base']} não existe aqui; monte o disco e tente de novo")
-            ok, out = self.engine.ensure_dirs(loc["path"], [f"terabits/db-{name}/data"], d["image"])
+            ok, out = self.engine.ensure_dirs(loc["path"], self.database_dirs(d, loc["path"]), d["image"])
             if not ok:
                 raise self.Error(f"não consegui criar a pasta de dados: {out}")
         was_stopped = d["status"] == "stopped"
@@ -281,7 +276,7 @@ class RebuildMixin:
             if fresh:      # sem isso, a próxima tentativa acharia um banco vazio e o trataria como pronto
                 self.engine.stop(d["container"])
                 if d["volume"].startswith("/"):
-                    self.engine.remove_dirs(loc["path"], f"terabits/db-{name}", d["image"])
+                    self.engine.remove_dirs(loc["path"], os.path.relpath(d["data_base"], loc["path"]), d["image"])
                 else:
                     self.engine.remove_volume(d["volume"])
             raise
@@ -292,7 +287,7 @@ class RebuildMixin:
     def _wait_db(self, d):
         end = time.time() + self.rebuild_db_timeout
         while time.time() < end:
-            ok, out = self.engine.exec(d["container"], DB_READY[d["engine"]](d), timeout=20)
+            ok, out = self.engine.exec(d["container"], dbengines.ready_command(d), timeout=20)
             if ok:
                 return
             time.sleep(1)

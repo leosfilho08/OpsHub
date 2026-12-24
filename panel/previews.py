@@ -5,6 +5,7 @@ import re
 import time
 
 from . import proxy as proxymod
+from .dbengines import DB_ENGINES, ENGINE_NAMES
 
 BOT = {"username": "preview-bot", "role": "admin"}
 DB_URL = re.compile(r"^\s*(postgres(ql)?|mysql|mariadb|mongodb(\+srv)?|redis|amqp)://", re.I)
@@ -41,8 +42,8 @@ class PreviewsMixin:
             except (TypeError, ValueError):
                 raise self.Error("limite de previews inválido") from None
         if "db" in d:
-            if d["db"] not in ("", "postgres", "mysql", "redis"):
-                raise self.Error("banco do preview: vazio, postgres, mysql ou redis")
+            if d["db"] and d["db"] not in DB_ENGINES:
+                raise self.Error(f"banco do preview: vazio ou um destes: {ENGINE_NAMES}")
             o["db"] = d["db"]
         for k, rx in (("memory", r"^\d+[mg]$"),):
             if k in d:

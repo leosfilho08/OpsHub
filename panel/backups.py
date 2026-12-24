@@ -8,6 +8,8 @@ import sqlite3
 import time
 from pathlib import Path
 
+from . import dbengines
+
 
 def file_sha(path):
     h = hashlib.sha256()
@@ -59,29 +61,17 @@ class BackupsMixin:
             self.db.x("DELETE FROM backups WHERE id=?", (r["id"],))
 
     # ------------------------------------------------------------------ bancos de dados
-    def _db_dump_cmd(self, d):
-        if d["engine"] == "postgres":
-            return ["pg_dump", "-U", d["db_user"], "--clean", "--if-exists", "--no-owner", d["db_name"]]
-        if d["engine"] == "mysql":  # a senha vem do ambiente do container, nunca da linha de comando
-            return ["sh", "-c", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines "$MYSQL_DATABASE"']
-        return None
-
-    def _db_restore_cmd(self, d):
-        if d["engine"] == "postgres":
-            return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-v", "ON_ERROR_STOP=1", "-q"]
-        return ["sh", "-c", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"']
-
     def load_database_backup(self, d, path):
         """Carrega um arquivo de backup no banco, que precisa estar no ar."""
         if d["engine"] != "redis":
-            return self.engine.restore_from_file(d["container"], self._db_restore_cmd(d), path)
+            return self.engine.restore_from_file(d["container"], dbengines.restore_command(d), path)
         self.engine.halt(d["container"])
         ok, out = self.engine.cp_to(d["container"], path, "/data/dump.rdb")
         self.engine.resume(d["container"])
         return ok, out
 
     def _backup_db(self, d, trigger, user):
-        ext = "rdb" if d["engine"] == "redis" else "sql.gz"
+        ext = dbengines.DB_ENGINES[d["engine"]]["ext"]
         bid, path = self._slot("database", d["id"], d["name"], trigger, user, ext)
         try:
             if d["engine"] == "redis":
@@ -91,10 +81,10 @@ class BackupsMixin:
                 else:
                     ok = False
             else:
-                ok, out = self.engine.dump_to_file(d["container"], self._db_dump_cmd(d), path)
+                ok, out = self.engine.dump_to_file(d["container"], dbengines.dump_command(d), path)
         except Exception as e:  # noqa: BLE001
             ok, out = False, str(e)
-        row = self._close(bid, path, ok, out)
+        row = self._close(bid, path, ok, "" if ok else out)
         if ok:
             self.db.x("UPDATE databases SET last_backup_at=? WHERE id=?", (time.time(), d["id"]))
             self.db.audit(user, "backup.banco", d["name"], f"{row['file']} ({trigger})")

@@ -6,6 +6,8 @@ import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { ask, badge, empty, field, head, modal, toast } from '../core/ui.js';
 
+const ENGINES = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongo: 'MongoDB', redis: 'Redis' };
+
 async function viewDatabases() {
   const [dbs, apps] = await Promise.all([api('GET', '/api/databases'), api('GET', '/api/apps')]);
   const create = async () => {
@@ -14,7 +16,7 @@ async function viewDatabases() {
       e = h(
         'select',
         {},
-        ['postgres', 'mysql', 'redis'].map(x => h('option', {}, x)),
+        Object.entries(ENGINES).map(([k, t]) => h('option', { value: k }, t)),
       );
     const st = h(
       'select',
@@ -44,7 +46,7 @@ async function viewDatabases() {
         h(
           'p',
           { class: 'muted' },
-          'O banco roda em um container com senha gerada. Só é acessível pela rede interna do painel e por 127.0.0.1. Quer outro banco (MariaDB, MongoDB…)? Veja o ',
+          'O banco roda em um container com senha gerada. Só é acessível pela rede interna do painel e por 127.0.0.1. Quer outro banco? Veja o ',
           h('a', { href: '#/catalog' }, 'Catálogo'),
           '.',
         ),
@@ -149,7 +151,7 @@ async function viewDatabases() {
         {},
         free.map(a => h('option', { value: a.id }, a.name)),
       ),
-      env = h('input', { value: d.engine === 'redis' ? 'REDIS_URL' : 'DATABASE_URL' });
+      env = h('input', { value: d.env_name });
     modal(
       'Vincular ' + d.name + ' a uma aplicação',
       h(
@@ -217,15 +219,19 @@ async function viewDatabases() {
                         ? 'sem container'
                         : d.status,
                 ),
-                h('span', { class: 'badge right' }, d.engine),
+                h('span', { class: 'badge right' }, ENGINES[d.engine]),
               ),
               h(
                 'div',
                 { class: 'kv', style: 'margin:10px 0' },
                 h('div', {}, 'Host interno'),
-                h('div', { class: 'mono' }, d.host + ':' + { postgres: 5432, mysql: 3306, redis: 6379 }[d.engine]),
+                h('div', { class: 'mono' }, d.host + ':' + d.inner_port),
                 h('div', {}, 'Porta local'),
-                h('div', { class: 'mono' }, '127.0.0.1:' + d.port),
+                h(
+                  'div',
+                  { class: 'mono' },
+                  d.port ? (d.exposed ? '0.0.0.0:' : '127.0.0.1:') + d.port + (d.exposed ? ' (aberta para a rede)' : '') : '—',
+                ),
                 h('div', {}, 'Conexão'),
                 h('div', { class: 'mono' }, d.url_masked),
                 h('div', {}, 'Dados'),

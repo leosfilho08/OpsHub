@@ -183,6 +183,8 @@ def seed_catalog(p: Panel, admin, tmp: Path):
                 p._catalog_store(src["id"], items)
     it = next(i for i in p.catalog_search("MariaDB") if i["source"] == "embutido")
     p.catalog_install(admin, it["id"], {"name": "mariadb-loja", "storage_id": lid})
+    it = next(i for i in p.catalog_search("Valkey") if i["source"] == "embutido")
+    p.catalog_install(admin, it["id"], {"name": "valkey-loja", "storage_id": lid})
     p.create_database(admin, "pg-analytics", "postgres", storage_id=lid)
 
 

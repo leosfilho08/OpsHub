@@ -6,6 +6,7 @@ docker.sock, pastas do sistema). Pastas de dados são sempre refeitas dentro do 
 Cada item é marcado como instalável ou "não suportado" (com o motivo), e o instalador é exclusivo de administradores.
 """
 import base64
+import hashlib
 import json
 import os
 import re
@@ -48,10 +49,17 @@ class CatalogMixin:
             sid = self.db.x("INSERT INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", ("embutido", "builtin", "", 1, 1, time.time()))
             self._catalog_store(sid, builtin_specs())
             self._catalog_add_sources(self.DEFAULT_SOURCES)
+        elif self.db.setting("catalog_builtin") != self._builtin_version():      # os itens que vêm com o painel mudam junto com ele
+            self._catalog_store(self.db.one("SELECT id FROM catalog_sources WHERE builtin=1")["id"], builtin_specs())
+        self.db.set_setting("catalog_builtin", self._builtin_version())
         if self.db.setting("catalog_community", "") != "1":
             known = {r["url"] for r in self.db.q("SELECT url FROM catalog_sources")}
             self._catalog_add_sources([s for s in self.COMMUNITY_SOURCES if s[2] not in known])
             self.db.set_setting("catalog_community", "1")
+
+    @staticmethod
+    def _builtin_version():
+        return hashlib.sha256(json.dumps(builtin_specs(), sort_keys=True).encode()).hexdigest()[:16]
 
     def _catalog_add_sources(self, sources):
         for name, kind, url in sources:
@@ -228,7 +236,7 @@ class CatalogMixin:
         overrides = {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and str(v) != ""}
         # bancos que o painel já domina (Postgres/MySQL/Redis oficiais): instala pelo caminho integrado (backup, URL, vínculo)
         if item["engine"]:
-            vol = item["volumes"][0]["container"] if item["volumes"] else None
+            vol = item["volumes"][0]["container"] if item["volumes"] and item["engine"] not in ("mariadb", "mongo") else None      # esses dois podem listar outras pastas antes da de dados
             sid = self.create_database(actor, name, item["engine"], storage_id, image=item["image"], mount=vol)
             self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} (integrado)")
             return {"kind": "database", "id": sid, "generated": {}, "ports": [], "note": "Banco integrado: use 'Revelar senha' em Bancos de dados."}
@@ -263,6 +271,9 @@ class CatalogMixin:
         self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} {item['image']}" + (f" em {loc['name']}" if loc else "") + (" EXPOSTO na rede" if expose else ""))
         if not ok:
             raise self.Error(f"serviço criado, mas falhou ao iniciar: {out}", 500)
+        adopted = self.adopt_service_database(sid) if item["is_db"] else None
+        if adopted:
+            return {"kind": "database", "id": adopted, "generated": generated, "ports": [], "note": "Banco integrado: veja em Bancos de dados."}
         return {"kind": "service", "id": sid, "generated": generated, "missing_optional": missing, "ports": [{"host": hp, "container": cp, "proto": pr} for hp, cp, pr in ports],
                 "bind": "0.0.0.0" if expose else "127.0.0.1"}
 

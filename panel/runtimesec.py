@@ -83,8 +83,8 @@ class RuntimeSecMixin:
             if not ok:
                 say(f"⚠ não foi possível criar a rede {net}: {msg}")
             else:
-                for r in self.db.q("SELECT d.name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app["id"],)):
-                    eng.connect_net(net, f"tb-db-{r['name']}")
+                for r in self.db.q("SELECT d.container FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app["id"],)):
+                    eng.connect_net(net, r["container"])
                 out["network"] = net
         return {k: v for k, v in out.items() if v not in ("", None, [], False) or k in ("pids_limit",)}
 

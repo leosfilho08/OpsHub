@@ -141,6 +141,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoramento em servidores), `infra/tofu/` (OpenTofu), `infra/floci/` (emulador AWS), `lab/` (laboratórios), `monitoring/` (Prometheus, Grafana, Alertmanager), `apps/hello-api` (aplicação de exemplo), `tests/panel/` (testes).
 
 ### Como os testes funcionam (importante para explicar a confiabilidade)
+- `make test-panel` roda os testes em partes ao mesmo tempo (`-n auto`, do pytest-xdist): menos de 3 minutos em 4 núcleos, contra quase 10 em sequência. Cada parte tem a sua faixa de portas (`tests/panel/conftest.py`). Não abra vários `pytest` soltos ao mesmo tempo sem `-n`: eles usariam as mesmas portas. Quem já tinha o `.venv` precisa rodar `make setup` de novo.
 - `pytest tests` roda sem Docker: o painel é instanciado com o **motor simulado** e um repositório git temporário.
 - Cada capítulo abaixo diz quais testes cobrem aquela parte. Para ver tudo: `make test-panel`.
 - Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 16).
@@ -191,7 +192,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 ## 6. Dados: bancos, backups e variáveis
 
-- **Bancos:** PostgreSQL, MySQL ou Redis em container com volume e senha gerada. Ao vincular, o painel injeta `DATABASE_URL`/`REDIS_URL`. A senha **nunca** vai na linha de comando (usa variável de ambiente do processo), e revelar a senha exige administrador e fica na auditoria.
+- **Bancos:** PostgreSQL, MySQL, MariaDB, MongoDB ou Redis em container com volume e senha gerada. Ao vincular, o painel injeta `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL`. A senha **nunca** vai na linha de comando (usa variável de ambiente do processo), e revelar a senha exige administrador e fica na auditoria.
 - **Variáveis:** por aplicação e em **grupos compartilhados**; as marcadas como *secretas* aparecem mascaradas (`••••`) e são cifradas no cofre. O endpoint de exportação **não** inclui segredos.
 - **Backups:** bancos (agendados, com retenção, restauração protegida), volumes das aplicações e o próprio painel (com cópia externa e conferência de hash). Arquivos de backup ficam com permissão 0600. Os volumes têm agenda própria (24 h, guarda 3); durante a cópia, os containers que usam o volume ficam parados por alguns instantes, para o arquivo não sair pela metade. Para levar tudo a outra máquina, veja o cap. 30.
 - **Volumes:** persistem dados entre versões. No Kubernetes viram `PersistentVolumeClaim` (cap. 12).
@@ -208,6 +209,17 @@ Conferido com Docker e PostgreSQL de verdade, em uma aplicação que roda a migr
 Para voltar no segundo caso, restaure o backup *antes do deploy* na tela **Backups** e faça o rollback logo depois. Entre um e outro a versão nova dá erro, e o que foi gravado depois do backup se perde (o painel guarda antes uma cópia do banco atual). O diagnóstico do rollback que falhou já indica qual backup usar.
 
 Os backups automáticos (antes de deploy, de rollback e de restauração) são limitados: ao fazer um novo antes de um deploy ou rollback, ficam os **20 mais recentes** de cada banco ou volume. Os manuais e os agendados seguem a regra própria.
+
+### 6.2 MariaDB e MongoDB
+Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração protegida, URL, vínculo e reconstrução em máquina nova.
+
+- **Já instalados pelo catálogo:** ao abrir o painel atualizado, passam da lista de serviços para *Bancos de dados*. O container e os dados não são tocados. Vale também para imagens de outras lojas, como a do LinuxServer, desde que a senha do administrador esteja nas variáveis; sem ela, o MariaDB continua como serviço, sem backup automático.
+- **MariaDB:** o backup leva todos os bancos criados por vocês. Usuários e permissões extras do servidor não entram. Restaurar troca cada banco por inteiro.
+- **MongoDB:** o backup leva todos os bancos; ao restaurar, as contas do servidor ficam como estão, e coleções criadas depois do backup não são apagadas. A imagem 7 precisa de um processador com AVX.
+- O vínculo do MongoDB entrega a conta de administrador do servidor em `MONGODB_URI`.
+- **Dentro de um Docker Compose:** o banco é salvo com os volumes da aplicação (cap. 27), e não por aqui.
+
+**Código:** `panel/dbengines.py` reúne o que muda de um banco para outro. **Testes:** `tests/panel/test_dbengines.py`.
 
 ---
 
@@ -427,7 +439,7 @@ Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. S
 ### 13.3 Fontes do catálogo (aba *Fontes*)
 | Fonte | Formato | Observação |
 |---|---|---|
-| Embutida | — | PostgreSQL, MySQL, Redis (integrados), MariaDB, MongoDB, Valkey, Memcached. Funciona **sem internet** |
+| Embutida | — | PostgreSQL, MySQL, MariaDB, MongoDB, Redis (integrados), Valkey, Memcached. Funciona **sem internet** |
 | Portainer | JSON `templates` (v2/v3) | loja oficial e a da comunidade (Lissy93); containers e stacks |
 | CasaOS / ZimaOS | zip com `Apps/<Nome>/docker-compose.yml` e `x-casaos` | lojas oficiais e quatro da comunidade; um ou vários serviços |
 
@@ -443,7 +455,7 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 - Só **administradores** cadastram fontes, instalam, revelam variáveis e removem.
 
 ### 13.5 Instalando
-*Catálogo → Instalar*: nome, disco, variáveis (senhas em branco = geradas), portas. PostgreSQL/MySQL/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
+*Catálogo → Instalar*: nome, disco, variáveis (senhas em branco = geradas), portas. PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
 
 **Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 
@@ -577,6 +589,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 |---|---|
 | Docker: build, versões, health check, versão quebrada, rollback, logs, 2 réplicas | **Real** |
 | Rollback depois de uma migração do banco (PostgreSQL 16) | **Real**: ver a tabela do cap. 6.1 |
+| MariaDB 11 e MongoDB 7: backup agendado, restauração, máquina nova e os instalados por uma versão antiga do painel | **Real** (cap. 6.2) |
 | Docker Compose (site + banco + migração) | **Real** (cap. 27) |
 | Registry privado com login: enviar, apagar a imagem daqui e voltar a versão baixando de lá | **Real** com o Docker Distribution; no **GHCR** ainda não |
 | Next.js e NestJS: projetos criados com os geradores oficiais, sem Dockerfile, com nova versão e rollback | **Real** |
@@ -602,7 +615,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 5. Exportação e retenção configurável da auditoria.
 6. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
 7. WebAuthn/chaves de segurança no 2FA.
-8. Catálogo: backup/URL automáticos para MariaDB/MongoDB, discos em outros servidores.
+8. Catálogo: discos em outros servidores.
 
 ### 16.3 Riscos (para a apresentação)
 - **Terminal web = execução de comandos.** Mitigado por 7 travas, mas é a funcionalidade a revisar primeiro em um teste de invasão.

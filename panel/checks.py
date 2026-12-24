@@ -96,12 +96,13 @@ class ChecksMixin:
             published = self.engine.published_ports()
         except Exception:  # noqa: BLE001
             published = []
+        databases = {d["container"]: d["name"] for d in self.db.q("SELECT name, container FROM databases")}
         for p in published:
             if not _is_public(p["ip"]):
                 continue
             known.add(p["host_port"])
-            if p["name"].startswith("tb-db-"):
-                F(f"port.exposed:{p['name']}", "ports", "critical", f"Banco {p['name'][6:]} exposto à rede (porta {p['host_port']})", f"o container publica {p['ip']}:{p['host_port']}",
+            if p["name"] in databases or p["name"].startswith("tb-db-"):
+                F(f"port.exposed:{p['name']}", "ports", "critical", f"Banco {databases.get(p['name'], p['name'][6:])} exposto à rede (porta {p['host_port']})", f"o container publica {p['ip']}:{p['host_port']}",
                   "bancos devem escutar só em 127.0.0.1; recrie o banco pelo painel (ele usa 127.0.0.1) e confira o firewall")
             elif p["name"] in managed_local:
                 F(f"port.exposed:{p['name']}", "ports", "high", f"{p['name']} exposto à rede na porta {p['host_port']}", f"publicado em {p['ip']}; réplicas locais devem usar 127.0.0.1 (o acesso externo passa pelo proxy)",

@@ -11,7 +11,7 @@ O **OpsHub** (antigo Terabits Panel) é uma plataforma de deploy própria (no es
 |---|---|
 | **Deploy** | Detecta commits (webhook do GitHub/GitLab ou consulta a cada minuto) → testes → build → segurança (Trivy) → aprovação opcional → backup → release (migrações) → candidato → deploy gradual → smoke test |
 | **Rollback** | Automático se algo falhar (volta todas as réplicas) e manual com um clique para qualquer versão anterior, sem rebuild |
-| **Backup** | Bancos (Postgres, MySQL, Redis), volumes das aplicações e o próprio painel; agendados, antes de cada deploy, com restauração protegida |
+| **Backup** | Bancos (Postgres, MySQL, MariaDB, MongoDB, Redis), volumes das aplicações e o próprio painel; agendados, antes de cada deploy, com restauração protegida |
 | **Monitoramento** | Servidor, servidores remotos, réplicas, bancos, backups, deploys (DORA) e alertas numa tela só; métricas em `/metrics` para Prometheus + Grafana |
 | **Configuração** | Modelos por linguagem, `terabits.toml` no repositório, grupos de variáveis compartilhadas, volumes, comando de release, exportar/importar |
 | **Terminal e CLI** | Terminal web por aplicação (admin, 2FA, gravação, desligado por padrão), CLI `tb` e acesso por túnel SSH |

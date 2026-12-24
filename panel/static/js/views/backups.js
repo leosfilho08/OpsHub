@@ -27,7 +27,7 @@ async function viewBackups() {
         h(
           'p',
           { class: 'muted' },
-          'Os backups mais antigos além do limite são apagados. Backups feitos antes de deploy e antes de restaurar nunca são apagados automaticamente.',
+          'Os backups mais antigos além do limite são apagados. Dos feitos antes de deploy, de rollback e de restauração, ficam os 20 mais recentes.',
         ),
       ),
       async () => {
