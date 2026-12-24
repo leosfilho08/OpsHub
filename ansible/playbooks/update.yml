@@ -37,6 +37,7 @@
             repo: "{{ panel_repo_url }}"
             dest: "{{ panel_dir }}"
             version: "{{ panel_repo_version }}"
+          environment: "{{ panel_git_env }}"
           register: upd
 
         - name: Reiniciar o painel
@@ -70,6 +71,7 @@
             dest: "{{ panel_dir }}"
             version: "{{ before.stdout }}"
             force: true
+          environment: "{{ panel_git_env }}"
         - name: Restaurar o banco do backup feito antes
           ansible.builtin.copy:
             src: "{{ panel_data_dir }}/pre-update/panel-{{ before.stdout[:8] }}.db"

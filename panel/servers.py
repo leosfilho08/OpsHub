@@ -101,7 +101,8 @@ class ServersMixin:
         if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
             raise PanelError("já existe um servidor com esse nome", 409)
         sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (name, host, ssh_user, ssh_port, time.time()))
-        self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}")
+        key = self.engine.trust_host(host, ssh_user, ssh_port)
+        self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}" + (f" chave {key}" if key else ""))
         self.check_server(actor, sid)
         return sid
 

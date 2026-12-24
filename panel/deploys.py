@@ -51,6 +51,8 @@ class DeploysMixin:
         stages = self._stages_for(a)
         if trigger == "check":
             stages = [x for x in stages if x in pipeline.CHECK_STAGES or x not in pipeline.STAGE_LABELS][:20]
+        if trigger != "check":
+            self.guard_missing_volumes(a)
         self._claim(app_id)
         try:
             did = self._new_deployment(a, trigger, actor_name, stages)

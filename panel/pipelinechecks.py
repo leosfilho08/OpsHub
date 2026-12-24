@@ -1,4 +1,5 @@
 """Estágios que validam antes de publicar: pré-verificação, análise do código, testes, build e segurança da imagem."""
+import json
 import re
 import shlex
 import shutil
@@ -318,8 +319,19 @@ class ChecksStages:
         if not pol["sbom"] and pol["attest"] == "off":
             return
         res = dict(self.scan_result or {"components": [], "summary": {}})
-        info = self.p.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res)
+        source = "embutido"
+        if not res["components"]:      # projeto sem lockfile: a lista vem da própria imagem
+            res["components"], source = self._image_components(image)
+        info = self.p.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res, source or "embutido")
         log(f"✔ SBOM CycloneDX com {info['components']} componente(s) (sha256 {info['sbom_sha256'][:12]}…) e atestado " + ("assinado" if info["signed"] else "SEM assinatura (cofre desligado)"))
+
+    def _image_components(self, image):
+        raw, tool = self.engine.sbom_image(image)
+        try:
+            found = json.loads(raw).get("components", []) if raw else []
+        except ValueError:
+            found = []
+        return [{"name": c["name"], "version": c.get("version", ""), "purl": c["purl"]} for c in found if c.get("name") and c.get("purl")], tool
 
     def _ci(self):
         """Porta de qualidade: só segue se o CI do GitHub/GitLab (checks, pipelines e status) do mesmo commit estiver verde."""

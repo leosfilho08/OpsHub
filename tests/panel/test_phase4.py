@@ -521,6 +521,7 @@ def test_posture_findings(panel, admin, repo, engine):
     g = panel.create_env_group(admin, "smtp", "")
     gid = g["id"] if isinstance(g, dict) else g
     panel.set_group_vars(admin, gid, [{"key": "SMTP_TOKEN", "value": "x", "secret": False}], [])
+    panel.db.x("UPDATE apps SET trivy=0 WHERE id=?", (aid,))
     panel.run_checks()
     k = keys(panel)
     assert {"sec.panel-exposed", "sec.bruteforce"} <= keys(panel, "high")

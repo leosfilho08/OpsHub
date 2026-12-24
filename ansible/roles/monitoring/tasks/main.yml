@@ -34,6 +34,14 @@
     mode: "0644"
   register: monitoring_token
 
+- name: Firewall - o Prometheus (rede do Docker) alcança as métricas do painel
+  community.general.ufw:
+    rule: allow
+    proto: tcp
+    port: "{{ panel_metrics_port | default(9101) }}"
+    from_ip: 172.16.0.0/12
+    to_ip: "{{ panel_metrics_bind | default('172.17.0.1') }}"
+
 - name: Subir Prometheus, Alertmanager, Grafana, cAdvisor e node-exporter
   ansible.builtin.command: docker compose up -d
   args:
@@ -43,4 +51,3 @@
     PROMETHEUS_RETENTION: "{{ monitoring_retention }}"
   register: monitoring_up
   changed_when: "'Started' in monitoring_up.stderr or 'Created' in monitoring_up.stderr or monitoring_files.changed or monitoring_token.changed"
-  no_log: true

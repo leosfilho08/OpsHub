@@ -4,6 +4,7 @@
 # O arquivo cifrado pode ir para o Git; a senha do vault NUNCA (.vault-pass está no .gitignore).
 vault_panel_admin_password: "troque-por-uma-senha-forte-1A"
 vault_grafana_admin_password: "troque-por-outra-senha-forte"
+vault_panel_repo_token: ""           # só se o repositório do painel for privado (token com leitura do código)
 vault_panel_api_token: ""            # opcional: token de API para cadastrar os workers no painel
 vault_backup_restic_password: ""     # só se backup_enabled
 vault_backup_s3_access_key: ""

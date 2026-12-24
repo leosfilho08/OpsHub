@@ -15,12 +15,22 @@
     mode: "0750"
   loop: ["{{ registry_dir }}", "{{ registry_dir }}/auth", "{{ registry_dir }}/data"]
 
+- name: A senha do registry já é esta?
+  ansible.builtin.command: "docker run --rm -i -v {{ registry_dir }}/auth:/auth:ro --entrypoint htpasswd httpd:2 -iv /auth/htpasswd {{ registry_user | quote }}"
+  args:
+    stdin: "{{ registry_password }}"
+  register: registry_same_password
+  changed_when: false
+  failed_when: false
+  no_log: true
+
 - name: Gerar o arquivo de senhas (bcrypt) sem expor a senha na linha de comando
   ansible.builtin.command: docker run --rm -i --entrypoint htpasswd httpd:2 -iBn {{ registry_user | quote }}
   args:
     stdin: "{{ registry_password }}"
   register: registry_htpasswd
   changed_when: false
+  when: registry_same_password.rc != 0
   no_log: true
 
 - name: Gravar o htpasswd (0600)
@@ -32,6 +42,7 @@
     mode: "0600"
   no_log: true
   register: registry_auth
+  when: registry_same_password.rc != 0
 
 - name: Compose do registry
   ansible.builtin.template:

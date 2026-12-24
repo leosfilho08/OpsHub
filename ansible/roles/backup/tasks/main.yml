@@ -47,6 +47,14 @@
     group: root
     mode: "0750"
 
+- name: Script de restauração (máquina nova)
+  ansible.builtin.template:
+    src: opshub-restore.sh.j2
+    dest: /usr/local/sbin/opshub-restore
+    owner: root
+    group: root
+    mode: "0750"
+
 - name: Units do systemd (backup e verificação)
   ansible.builtin.template:
     src: "{{ item }}.j2"

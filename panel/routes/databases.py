@@ -72,6 +72,17 @@ def register(route, panel):
         panel.set_panel_backup_policy(ctx.user, ctx.body.get("every_h"), ctx.body.get("keep"))
         return {"ok": True}
 
+    @route("PUT", "/api/backups/volumes/policy", "admin")
+    def backups_volumes_pol(ctx):
+        panel.set_volume_backup_policy(ctx.user, ctx.body.get("every_h"), ctx.body.get("keep"))
+        return {"ok": True}
+
+    @route("GET", "/api/rebuild", "admin")
+    def rebuild_get(ctx): return panel.rebuild_status(ctx.user)
+
+    @route("POST", "/api/rebuild", "admin")
+    def rebuild_post(ctx): return panel.rebuild_start(ctx.user)
+
     @route("PUT", "/api/databases/{id}/backup-policy", "dev")
     def db_policy(ctx, id):
         panel.set_backup_policy(ctx.user, int(id), ctx.body.get("every_h"), ctx.body.get("keep"))

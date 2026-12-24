@@ -34,6 +34,9 @@ credentials
 lab/.ssh/
 monitoring/panel.token
 
+# registry de imagens instalado pelo Ansible dentro da pasta do painel (senha e imagens)
+/registry/
+
 # ───────────────────────── OpenTofu / Terraform: estado, planos e variáveis com IP, conta e chave
 .terraform/
 .terraform.tfstate.lock.info

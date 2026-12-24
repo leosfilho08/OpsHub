@@ -1,4 +1,5 @@
 """Motor de containers. DockerEngine usa a CLI do Docker; os testes usam um motor simulado com a mesma interface."""
+import contextlib
 import json
 import os
 import re
@@ -6,7 +7,7 @@ import shutil
 import socket
 import subprocess
 
-from .imagescan import ImageScanMixin
+from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .engine_env import env_file
 
@@ -179,6 +180,11 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
                 rc, out = self._run_raw(cmd)
                 if rc == 0 and out.lstrip().startswith("{"):
                     return out, tool
+        if self.image_exists(TRIVY_IMAGE):        # já foi baixado para a varredura
+            with self._scan_lock:
+                rc, out = self._trivy(["image", "--quiet", "--format", "cyclonedx", *OFFLINE, image])
+            if rc == 0 and "{" in out:
+                return out[out.index("{"):], "trivy"
         return None, ""
 
     def cosign_verify(self, image, pubkey_path):
@@ -210,6 +216,13 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
         except ValueError:
             return None
 
+    def trust_host(self, host, user, port):
+        """Primeira conexão a um servidor: guarda a chave dele em known_hosts. Se a chave mudar depois, o SSH recusa. → impressão digital ou ""."""
+        self._run_raw(["ssh", "-o", "StrictHostKeyChecking=accept-new", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-p", str(port), "-l", user, "--", host, "true"], timeout=20)
+        rc, out = self._run_raw(["ssh-keygen", "-l", "-F", host if int(port) == 22 else f"[{host}]:{port}"], timeout=10)
+        m = re.search(r"SHA256:\S+", out)
+        return m[0] if rc == 0 and m else ""
+
     def ensure_net(self, name):
         rc, _ = self._run(["network", "inspect", name], timeout=15)
         if rc != 0:
@@ -226,9 +239,9 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
                              image, "sh", "-c", command], timeout=1200)
         return rc == 0, out[-6000:]
 
-    def _run_raw(self, cmd):
+    def _run_raw(self, cmd, timeout=900):
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
             return p.returncode, p.stdout + p.stderr
         except Exception as e:  # noqa: BLE001
             return 1, str(e)
@@ -334,9 +347,30 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
         return rc == 0, out.strip()[-500:]
 
     def backup_volume(self, volume, dest_dir, filename):
-        rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data:ro", "-v", f"{dest_dir}:/backup", "--entrypoint", "tar", "alpine:3.20",
-                             "czf", f"/backup/{filename}", "-C", "/data", "."], timeout=3600)
-        return rc == 0, out.strip()[-500:]
+        """Congela por instantes quem usa o volume: sem isso, um banco gravando no meio da cópia deixaria um backup que não abre."""
+        rc, ids = self._run(["ps", "-q", "--filter", f"volume={volume}", "--filter", "status=running"], timeout=30)
+        users = ids.split() if rc == 0 else []
+        try:
+            if users:
+                self._run(["pause", *users], timeout=60)
+            return self._volume_tar(["-v", f"{volume}:/data:ro"], ["tar", "czf", "-", "-C", "/data", "."], stdout=os.path.join(dest_dir, filename))
+        finally:
+            for c in users:      # um por um: se um deles já não existe, os outros voltam do mesmo jeito
+                self._run(["unpause", c], timeout=60)
+
+    def _volume_tar(self, mounts, cmd, stdin=None, stdout=None, timeout=3600):
+        """O conteúdo passa pela entrada/saída do container: o arquivo do backup é sempre do usuário do painel, que pode não ser o root."""
+        if not self.image_exists("alpine:3.20"):
+            self._run(["pull", "-q", "alpine:3.20"], timeout=300)
+        with contextlib.ExitStack() as files:
+            src = files.enter_context(open(stdin, "rb")) if stdin else subprocess.DEVNULL
+            dst = files.enter_context(open(stdout, "wb")) if stdout else subprocess.DEVNULL
+            try:
+                r = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", *mounts, "--entrypoint", cmd[0], "alpine:3.20", *cmd[1:]],
+                                   stdin=src, stdout=dst, stderr=subprocess.PIPE, env=self._env(), timeout=timeout)
+            except (OSError, subprocess.TimeoutExpired) as e:
+                return False, str(e)
+        return r.returncode == 0, r.stderr.decode(errors="ignore").strip()[-500:]
 
     def volumes_with(self, prefix):
         rc, out = self._run(["volume", "ls", "-q", "--filter", f"name=^{prefix}"], timeout=30)
@@ -346,9 +380,7 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
         self._run(["volume", "rm", "-f", volume], timeout=60)
 
     def restore_volume(self, volume, src_dir, filename):
-        rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data", "-v", f"{src_dir}:/backup:ro", "--entrypoint", "sh", "alpine:3.20",
-                             "-c", f"find /data -mindepth 1 -delete && tar xzf /backup/{filename} -C /data"], timeout=3600)
-        return rc == 0, out.strip()[-500:]
+        return self._volume_tar(["-v", f"{volume}:/data"], ["sh", "-c", "find /data -mindepth 1 -delete && tar xzf - -C /data"], stdin=os.path.join(src_dir, filename))
 
     def image_exists(self, image):
         rc, _ = self._run(["image", "inspect", image], timeout=15)

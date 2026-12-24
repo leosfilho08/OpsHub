@@ -263,7 +263,9 @@ def test_commits_metrics_overview_security(panel, admin, repo):
     assert ov["dora"]["deploys_30d"] == 2 and ov["dora"]["success_rate"] == 100
     sec = panel.security_overview()
     assert sec["apps"][0]["scan"]["status"] in ("success", "warning")
-    assert any(not c_["ok"] for c_ in sec["checks"])          # trivy desativado aparece como pendência
+    assert all(c_["ok"] for c_ in sec["checks"])              # o Trivy vem ligado por padrão
+    panel.db.x("UPDATE apps SET trivy=0 WHERE id=?", (aid,))
+    assert any(not c_["ok"] for c_ in panel.security_overview()["checks"])          # trivy desativado aparece como pendência
 
 
 def test_prune_keeps_recent_images(panel, admin, repo, engine):

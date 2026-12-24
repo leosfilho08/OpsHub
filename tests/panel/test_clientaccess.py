@@ -146,7 +146,7 @@ def test_user_rules_and_client_removal(panel, admin, two):
     with pytest.raises(PanelError) as e:
         panel.client_delete(admin, cid)
     assert e.value.status == 409
-    panel.set_user(admin, "dev-alfa", password="Outra-Senha-456")                                      # mexer em outra coisa não solta o limite
+    panel.set_user(admin, "dev-alfa", password=PW + "9")                                      # mexer em outra coisa não solta o limite
     assert panel.db.one("SELECT client_id FROM users WHERE username='dev-alfa'")["client_id"] == cid
     panel.set_user(admin, "dev-alfa", client_id=None)
     assert panel.client_delete(admin, cid) == {"ok": True}

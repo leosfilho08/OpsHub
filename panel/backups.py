@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 
-def _sha(path):
+def file_sha(path):
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -37,7 +37,7 @@ class BackupsMixin:
     def _close(self, bid, path, ok, note=""):
         if ok and Path(path).exists():
             os.chmod(path, 0o600)
-            self.db.x("UPDATE backups SET status='ok', size=?, sha256=?, note=? WHERE id=?", (Path(path).stat().st_size, _sha(path), note, bid))
+            self.db.x("UPDATE backups SET status='ok', size=?, sha256=?, note=? WHERE id=?", (Path(path).stat().st_size, file_sha(path), note, bid))
         else:
             Path(path).unlink(missing_ok=True)
             self.db.x("UPDATE backups SET status='failed', note=? WHERE id=?", (note[:400], bid))
@@ -46,8 +46,9 @@ class BackupsMixin:
             self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups")
         return row
 
-    def prune_backups(self, kind, ref_id, keep):
-        rows = self.db.q("SELECT id,file FROM backups WHERE kind=? AND ref_id IS ? AND status='ok' AND trigger IN ('manual','schedule') ORDER BY id DESC", (kind, ref_id))
+    def prune_backups(self, kind, ref_id, keep, ref_name=None):
+        rows = self.db.q("SELECT id,file FROM backups WHERE kind=? AND ref_id IS ? AND (? IS NULL OR ref_name=?) AND status='ok' AND trigger IN ('manual','schedule') ORDER BY created_at DESC, id DESC",
+                         (kind, ref_id, ref_name, ref_name))
         for r in rows[max(keep, 1):]:
             (self.cfg.backups_dir / r["file"]).unlink(missing_ok=True)
             self.db.x("DELETE FROM backups WHERE id=?", (r["id"],))
@@ -64,6 +65,15 @@ class BackupsMixin:
         if d["engine"] == "postgres":
             return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-v", "ON_ERROR_STOP=1", "-q"]
         return ["sh", "-c", 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"']
+
+    def load_database_backup(self, d, path):
+        """Carrega um arquivo de backup no banco, que precisa estar no ar."""
+        if d["engine"] != "redis":
+            return self.engine.restore_from_file(d["container"], self._db_restore_cmd(d), path)
+        self.engine.halt(d["container"])
+        ok, out = self.engine.cp_to(d["container"], path, "/data/dump.rdb")
+        self.engine.resume(d["container"])
+        return ok, out
 
     def _backup_db(self, d, trigger, user):
         ext = "rdb" if d["engine"] == "redis" else "sql.gz"
@@ -112,8 +122,11 @@ class BackupsMixin:
 
     # ------------------------------------------------------------------ volumes e painel
     def backup_volumes_of(self, a, trigger, user):
-        rows = []
+        """Volumes que ainda não existem ficam de fora: copiar um volume ausente faria o Docker criar um vazio."""
+        rows, existing = [], set(self.engine.volumes_with(f"tb-vol-{a['slug']}-"))
         for v in self.volumes(a["id"]):
+            if v["volume"] not in existing:
+                continue
             bid, path = self._slot("volume", a["id"], f"{a['slug']}-{v['name']}", trigger, user, "tar.gz")
             ok, out = self.engine.backup_volume(v["volume"], str(self.cfg.backups_dir), path.name)
             rows.append(self._close(bid, path, ok, out))
@@ -124,7 +137,7 @@ class BackupsMixin:
         a = self.get_app(app_id)
         rows = self.backup_volumes_of(a, "manual", actor["username"])
         if not rows:
-            raise self.Error("a aplicação não tem volumes", 409)
+            raise self.Error("a aplicação ainda não tem volumes com dados neste computador", 409)
         bad = [r for r in rows if r["status"] != "ok"]
         if bad:
             raise self.Error(f"backup falhou: {bad[0]['note']}", 500)
@@ -221,7 +234,7 @@ class BackupsMixin:
                         "count": len(self.db.q("SELECT id FROM backups WHERE kind='database' AND ref_id=? AND status='ok'", (d["id"],)))})
         apps = [{"id": a["id"], "name": a["name"], "volumes": self.volumes(a["id"]), "before_deploy": bool(a["backup_before_deploy"])} for a in self.db.q("SELECT * FROM apps ORDER BY name")]
         total = (self.db.one("SELECT COALESCE(SUM(size),0) s FROM backups WHERE status='ok'") or {"s": 0})["s"]
-        return {"databases": dbs, "apps": apps, "panel": {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24),
+        return {"databases": dbs, "apps": apps, "volumes": self.volume_backup_policy(), "panel": {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24),
                                                          "keep": int(self.db.setting("panel_backup_keep") or 7)}, "total_bytes": total}
 
     def backup_file(self, actor, bid):
@@ -262,13 +275,13 @@ class BackupsMixin:
         if not r:
             raise self.Error("backup não encontrado", 404)
         if r["kind"] == "panel":
-            raise self.Error("o banco do painel é restaurado manualmente (veja docs/13): pare o painel e troque o arquivo panel.db", 409)
+            raise self.Error("o banco do painel é restaurado com o painel parado: python -m panel restore-panel ARQUIVO", 409)
         if confirm != r["ref_name"]:
             raise self.Error(f"para confirmar, informe o nome do destino: {r['ref_name']}", 400)
         path = self.cfg.backups_dir / r["file"]
         if not path.exists():
             raise self.Error("arquivo do backup não existe mais no disco", 404)
-        if _sha(path) != r["sha256"]:
+        if file_sha(path) != r["sha256"]:
             raise self.Error("o arquivo do backup foi alterado ou está corrompido (checksum diferente); restauração abortada", 409)
         user = actor["username"]
         if r["kind"] == "database":
@@ -278,12 +291,7 @@ class BackupsMixin:
             safety = self._backup_db(d, "pre-restore", user)
             if safety["status"] != "ok":
                 raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
-            if d["engine"] == "redis":
-                self.engine.halt(d["container"])
-                ok, out = self.engine.cp_to(d["container"], path, "/data/dump.rdb")
-                self.engine.resume(d["container"])
-            else:
-                ok, out = self.engine.restore_from_file(d["container"], self._db_restore_cmd(d), path)
+            ok, out = self.load_database_backup(d, path)
             self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok={ok}")
             if not ok:
                 raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']} (pre-restore).", 500)
@@ -320,13 +328,40 @@ class BackupsMixin:
         return {"ok": True, "safety_backup": safety["id"]}
 
     # ------------------------------------------------------------------ agendador
+    def set_volume_backup_policy(self, actor, every_h, keep):
+        self.require(actor, "admin")
+        try:
+            every_h, keep = int(every_h), int(keep)
+        except (TypeError, ValueError):
+            raise self.Error("valores inválidos")
+        if not (0 <= every_h <= 24 * 30) or not (1 <= keep <= 90):
+            raise self.Error("intervalo: 0 (desligado) a 720 horas; manter: 1 a 90 backups")
+        self.db.set_setting("volumes_backup_every_h", str(every_h))
+        self.db.set_setting("volumes_backup_keep", str(keep))
+        self.db.audit(actor["username"], "backup.politica", "volumes", f"a cada {every_h}h, manter {keep}")
+
+    def volume_backup_policy(self):
+        return {"every_h": int(self.db.setting("volumes_backup_every_h") or 24), "keep": int(self.db.setting("volumes_backup_keep") or 3)}
+
+    def backup_volumes_tick(self, now):
+        pol = self.volume_backup_policy()
+        if not pol["every_h"] or now - float(self.db.setting("volumes_last_backup") or 0) < pol["every_h"] * 3600:
+            return
+        self.db.set_setting("volumes_last_backup", str(now))
+        for a in self.db.q("SELECT * FROM apps WHERE id IN (SELECT app_id FROM app_volumes) AND current_deployment_id IS NOT NULL"):
+            if a["id"] in self._running:      # o pipeline está mexendo nestes containers; fica para a próxima
+                continue
+            for name in {r["ref_name"] for r in self.backup_volumes_of(a, "schedule", "sistema")}:
+                self.prune_backups("volume", a["id"], pol["keep"], name)
+
     def backup_tick(self):
         now = time.time()
         for d in self.db.q("SELECT * FROM databases WHERE backup_every_h>0 AND status='running'"):
-            if now - (d["last_backup_at"] or 0) >= d["backup_every_h"] * 3600:
+            if now - (d["last_backup_at"] or 0) >= d["backup_every_h"] * 3600 and self.engine.status(d["container"]) != "absent":
                 self._backup_db(d, "schedule", "sistema")
                 self.prune_backups("database", d["id"], d["backup_keep"])
                 self.db.x("UPDATE databases SET last_backup_at=? WHERE id=?", (time.time(), d["id"]))  # evita insistir a cada minuto se falhar
+        self.backup_volumes_tick(now)
         every = int(self.db.setting("panel_backup_every_h") or 24)
         if every > 0 and now - float(self.db.setting("panel_last_backup") or 0) >= every * 3600:
             self.backup_panel()

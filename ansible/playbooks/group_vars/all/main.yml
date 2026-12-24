@@ -14,6 +14,11 @@ backup_s3_access_key: "{{ vault_backup_s3_access_key | default('') }}"
 backup_s3_secret_key: "{{ vault_backup_s3_secret_key | default('') }}"
 k3s_token: "{{ vault_k3s_token | default('') }}"
 registry_password: "{{ vault_registry_password | default('') }}"
+panel_repo_token: "{{ vault_panel_repo_token | default('') }}"
+# Repositório privado: o token vai só no ambiente do git durante o download; nada fica gravado no servidor.
+panel_git_env: >-
+  {{ {'GIT_TERMINAL_PROMPT': '0'} | combine({'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'http.extraheader',
+      'GIT_CONFIG_VALUE_0': 'Authorization: Basic ' ~ (('x-access-token:' ~ panel_repo_token) | b64encode)} if panel_repo_token | length > 0 else {}) }}
 
 # Papéis opcionais (veja roles/*/defaults/main.yml para todas as opções)
 caddy_enabled: false

@@ -45,7 +45,7 @@ Validações (qualquer erro falha o estágio *Código* com a lista de problemas)
 ## 2. Vários servidores e réplicas
 
 * **Servidores** (menu *Servidores*, só admin cadastra): o painel fala com o Docker de cada um por `DOCKER_HOST=ssh://usuario@servidor:porta`.
-  Pré-requisitos: Docker no servidor, usuário no grupo `docker`, acesso por chave SSH sem senha a partir do computador do painel e o servidor já em `~/.ssh/known_hosts`. O painel **não guarda chaves nem senhas SSH**.
+  Pré-requisitos: Docker no servidor, usuário no grupo `docker`, e acesso por chave SSH sem senha a partir do computador do painel. A identidade do servidor é guardada no primeiro contato e aparece na auditoria. O painel **não guarda chaves nem senhas SSH**.
 * **Réplicas** (1 a 10, em *Configuração → Réplicas e servidores*): distribuídas em rodízio entre os servidores marcados; nenhum marcado = este computador.
 * **Imagem sem registry**: o build acontece no computador do painel e a imagem vai para cada servidor com `docker save | docker load`.
 * **Atualização em sequência (rolling)**: uma réplica por vez, cada uma só conta como pronta depois do health check. Se **qualquer** réplica falhar, todas as já alteradas voltam para a versão anterior (rollback automático).

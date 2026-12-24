@@ -27,6 +27,7 @@
     repo: "{{ panel_repo_url }}"
     dest: "{{ panel_dir }}"
     version: "{{ panel_repo_version }}"
+  environment: "{{ panel_git_env }}"
   register: panel_code
   notify: Reiniciar o painel
 
@@ -56,6 +57,14 @@
     mode: "0600"
   no_log: true
   notify: Reiniciar o painel
+
+- name: Pasta da chave SSH do painel
+  ansible.builtin.file:
+    path: "{{ panel_data_dir }}/.ssh"
+    state: directory
+    owner: "{{ panel_user }}"
+    group: "{{ panel_user }}"
+    mode: "0700"
 
 - name: Chave SSH do painel para falar com os servidores de aplicação
   community.crypto.openssh_keypair:

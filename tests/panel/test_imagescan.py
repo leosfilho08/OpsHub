@@ -62,3 +62,23 @@ def test_existing_apps_start_warning_once_and_who_blocked_keeps_blocking(panel, 
     assert modes() == [(1, 0), (1, 1)]
     panel.update_app(admin, off, {"trivy": False})
     assert modes()[0][0] == 0                                            # desligada de propósito: a atualização não religa
+
+
+def test_missing_health_route_fails_early_and_says_so(monkeypatch):
+    from panel import pipelinebase
+    waited, said = [], []
+    monkeypatch.setattr(pipelinebase, "http_get", lambda *a, **k: (404, "", 1))
+    monkeypatch.setattr(pipelinebase.time, "sleep", waited.append)
+    assert not pipelinebase.wait_healthy(1, "/health", 300, said.append)
+    assert len(waited) < 20 and "não tem a rota /health" in said[0]
+
+
+def test_sbom_comes_from_the_image_when_there_is_no_lockfile(panel, admin, repo, engine, monkeypatch):
+    doc = {"components": [{"name": "openssl", "version": "3.5.4", "purl": "pkg:apk/alpine/openssl@3.5.4"}, {"name": "alpine", "version": "3.22"}]}
+    monkeypatch.setattr(engine, "sbom_image", lambda image: (json.dumps(doc), "trivy"))
+    aid = new_app(panel, admin, repo)
+    d = deploy(panel, aid)
+    assert d["status"] == "success"
+    row = panel.db.one("SELECT components, sbom_source FROM artifacts WHERE deployment_id=?", (d["id"],))
+    assert row == {"components": 1, "sbom_source": "trivy"}
+    assert [c["name"] for c in panel.sbom_get(admin, d["id"])["components"]] == ["openssl"]

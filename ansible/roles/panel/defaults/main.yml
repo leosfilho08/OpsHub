@@ -4,8 +4,8 @@ panel_dir: /opt/terabits
 panel_data_dir: /var/lib/terabits
 panel_env_dir: /etc/terabits
 panel_repo_url: https://github.com/leosfilho08/Terabits-software.git
-# Fixe uma TAG ou um COMMIT em produção ("main" muda a cada push e torna o deploy imprevisível)
-panel_repo_version: main
+# Fixe uma TAG ou um COMMIT em produção (uma branch muda a cada push e torna o deploy imprevisível)
+panel_repo_version: develop
 panel_port: 8090
 # O painel escuta só neste endereço. Para acessar de fora use túnel SSH ou o Caddy (papel caddy) com domínio.
 panel_bind: 127.0.0.1

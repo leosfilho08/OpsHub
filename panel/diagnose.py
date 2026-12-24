@@ -76,6 +76,8 @@ RULES = [
     ("app_not_web", ("candidate", "deploy", "smoke"), r"EOFError|EOF when reading a line|Escolha uma op[cç][aã]o|Press (Enter|any key)|Digite |Enter your ",
      "Este programa parece ser de terminal (ele ficou esperando alguém digitar), não um site: por isso nunca respondeu ao health check.",
      ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para worker (fica rodando, sem porta) ou cron (roda numa agenda).", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo worker."]),
+    ("health_404", ("candidate", "deploy", "smoke"), r"está no ar, mas não tem a rota",
+     "A aplicação subiu, mas o caminho do health check não existe nela.", ["Em Configuração, troque o caminho do health check por um que exista (/ serve para a maioria dos sites).", "Ou crie a rota na aplicação, respondendo 200 (ex.: GET /health)."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",

@@ -197,9 +197,7 @@ async function viewServers() {
           h(
             'p',
             { class: 'muted', style: 'margin-top:10px' },
-            'Pré-requisitos no servidor: Docker instalado e o usuário no grupo docker. No computador do painel: acesso por chave SSH (sem senha) e o servidor já conhecido em ~/.ssh/known_hosts (rode ',
-            h('span', { class: 'mono' }, 'ssh usuario@servidor'),
-            ' uma vez). O painel não guarda chaves nem senhas SSH.',
+            'Pré-requisitos no servidor: Docker instalado e o usuário no grupo docker. No computador do painel: acesso por chave SSH (sem senha). A identidade do servidor é guardada na primeira conexão; se ela mudar depois, o painel recusa. O painel não guarda chaves nem senhas SSH.',
           ),
           h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'),
         ),

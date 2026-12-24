@@ -6,7 +6,7 @@
 |---|---|---|
 | Bancos Postgres e MySQL | dump comprimido (`pg_dump` / `mysqldump`) feito dentro do container; a senha nunca vai na linha de comando | agenda por banco (padrão a cada 24 h, mantém 7), manual, antes de deploy, antes de restaurar |
 | Redis | persistência RDB (`SAVE` + cópia do arquivo) | igual |
-| Volumes das aplicações | `tar` em container temporário `alpine` | manual e antes de deploy |
+| Volumes das aplicações | `tar` em container temporário `alpine`, com os containers do volume parados por instantes | agenda (24 h, guarda 3), manual e antes de deploy |
 | Banco do próprio painel | cópia consistente pela API de backup do SQLite | agenda (24 h) e manual |
 
 Regras de segurança: arquivos com permissão `0600`; checksum SHA-256 conferido antes de qualquer restauração; **restaurar exige perfil admin, digitar o nome do alvo e cria antes um backup de segurança** (`pre-restore`); a retenção só apaga backups manuais e agendados (nunca os de deploy/restauração); falha no backup pré-deploy **bloqueia o deploy**.

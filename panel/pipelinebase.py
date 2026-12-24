@@ -31,11 +31,17 @@ def http_get(port, path, timeout=3, host="127.0.0.1"):
 
 
 def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <= st < 400):
-    end, last = time.time() + seconds, 0
+    end, last, missing = time.time() + seconds, 0, 0
     while time.time() < end:
         last, _, _ = http_get(port, path, host=host)
         if ok(last):
             return True
+        missing = missing + 1 if last == 404 else 0
+        if missing >= 20:      # está no ar e responde "não existe": esperar mais não cria a rota
+            break
         time.sleep(1)
+    if last == 404:
+        log(f"a aplicação está no ar, mas não tem a rota {path} (404). Em Configuração, troque o caminho do health check por um que exista, como /")
+        return False
     log(f"health check {path} não ficou saudável em {seconds}s (último status: {last or 'sem resposta'})")
     return False

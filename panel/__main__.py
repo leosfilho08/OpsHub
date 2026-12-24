@@ -6,20 +6,37 @@
    python -m panel doctor                   -> confere se git, docker, ansible etc. estão instalados e diz como corrigir
    python -m panel email-otp off            -> desliga o código por e-mail no login (SMTP fora do ar e ninguém consegue entrar)
    python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
-   python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)"""
-import gzip
+   python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)
+   python -m panel rebuild                  -> em uma máquina nova: recria bancos, volumes, serviços e aplicações a partir dos backups"""
 import os
 import shutil
 import signal
 import sqlite3
 import sys
-import time
+import threading
 from pathlib import Path
 
 from . import __version__
 from .api import serve, serve_metrics
 from .config import Config
+from .rebuild import restore_panel_file
 from .service import Panel
+
+
+def rebuild(p):
+    """Recria nesta máquina o que está cadastrado e não existe no Docker daqui, mostrando cada passo."""
+    marks = {"ok": "ok", "failed": "FALHOU", "manual": "PENDENTE"}
+
+    def show(step):
+        print(f"[{marks[step['status']]}] {step['name']}: {step['detail']}", flush=True)
+    try:
+        steps = p.rebuild_run("terminal", log=show)
+    except p.Error as e:
+        print(f"erro: {e}")
+        return 1
+    bad = sum(s["status"] != "ok" for s in steps)
+    print("Nada a fazer: tudo o que está cadastrado já existe aqui." if not steps else f"\n{len(steps) - bad} de {len(steps)} itens reconstruídos." + (" Resolva os pendentes e rode de novo." if bad else ""))
+    return 1 if bad else 0
 
 
 def main():
@@ -68,30 +85,18 @@ def main():
         print(f"Senha provisória de {sys.argv[2]}: {pw}\n(sessões encerradas; troque a senha depois de entrar. Se o login estiver bloqueado por captcha de um provedor fora do ar: PANEL_CAPTCHA=off)")
         return 0
     if len(sys.argv) > 2 and sys.argv[1] == "restore-panel":
-        src, dst = Path(sys.argv[2]), cfg.db_path
-        if not src.is_file():
-            print(f"arquivo não encontrado: {src}")
+        try:
+            saved = restore_panel_file(cfg, sys.argv[2])
+        except ValueError as e:
+            print(e)
             return 1
-        tmp = dst.with_suffix(".restore")
-        with gzip.open(src, "rb") as f, open(tmp, "wb") as g:
-            shutil.copyfileobj(f, g)
-        chk = sqlite3.connect(str(tmp))
-        res = chk.execute("PRAGMA integrity_check").fetchone()[0]
-        chk.close()
-        if res != "ok":
-            tmp.unlink(missing_ok=True)
-            print(f"o backup está corrompido: {res}")
-            return 1
-        if dst.exists():
-            bak = dst.with_name(f"panel.db.antes-da-restauracao-{int(time.time())}")
-            shutil.copy2(dst, bak)
-            print(f"banco atual guardado em {bak}")
-        for ext in ("-wal", "-shm"):
-            Path(str(dst) + ext).unlink(missing_ok=True)
-        os.replace(tmp, dst)
-        os.chmod(dst, 0o600)
-        print(f"restaurado em {dst}. Garanta que a chave mestra seja a mesma de quando o backup foi feito (data/master.key ou PANEL_MASTER_KEY).")
+        if saved:
+            print(f"banco atual guardado em {saved}")
+        print(f"restaurado em {cfg.db_path}. Garanta que a chave mestra seja a mesma de quando o backup foi feito (data/master.key ou PANEL_MASTER_KEY).\n"
+              "Em uma máquina nova, rode agora: python -m panel rebuild")
         return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "rebuild":
+        return rebuild(Panel(cfg))
     if len(sys.argv) > 1 and sys.argv[1] == "metrics-token":
         p = Panel(cfg)
         tok = p.metrics_token()
@@ -111,11 +116,11 @@ def main():
     srv = serve(p)
     msrv = serve_metrics(p)
     if msrv:
-        import threading
         threading.Thread(target=msrv.serve_forever, daemon=True).start()
         print(f"Métricas (Prometheus) em http://{cfg.metrics_bind}:{cfg.metrics_port}/metrics — somente com o token de métricas")
     if cfg.background:
         p.start_background()
+        threading.Thread(target=p.rebuild_alert, daemon=True).start()
     print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas os deploys vão falhar)'}")

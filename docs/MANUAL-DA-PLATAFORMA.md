@@ -37,6 +37,8 @@
 27. Aplicações Docker Compose (vários serviços)
 28. Cofres externos de segredos
 29. Guardar as versões num registry
+30. Restaurar tudo em uma máquina nova
+31. Acesso do cliente: cada um vê só o que é seu
 
 ---
 
@@ -127,11 +129,11 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
-| `backups.py` | Backups de bancos, volumes e do próprio painel. |
+| `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
 | `monitor.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
-| `clients.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Clientes e página de status pública; marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
+| `clients.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Clientes e página de status pública; marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
 | `websocket.py`, `terminal.py` | WebSocket (RFC 6455) escrito à mão e o terminal web (cap. 9). |
 | `aws.py`, `simulated_aws.py`, `migration.py` | Cliente AWS mínimo com assinatura SigV4, emulador AWS em memória e o ambiente de migração (cap. 11). |
 | `demo.py` | Dados de exemplo para conhecer a interface sem Docker. |
@@ -161,7 +163,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 | **Análise do código** | **Segredos no código e no histórico do Git, SAST, SCA (OSV), tags mutáveis**, avaliados pela política (avisa/bloqueia) e pelas exceções com validade (cap. 14.2–14.4). | Segurança **antes** do build (shift-left). |
 | **Testes** | Roda o comando de teste dentro de uma imagem escolhida. | Não publicar o que não passa nos testes. |
 | **Build** | `docker build` e etiqueta a imagem com `<número>-<commit>`. | A imagem fica guardada: é ela que permite o rollback sem reconstruir. |
-| **Segurança** | Confere o Dockerfile (usuário não-root, HEALTHCHECK, versão da base), roda o Trivy se ligado (bloqueia vulnerabilidade CRITICAL) e **gera o SBOM e o atestado assinado** da imagem. | Impedir que uma imagem vulnerável vá para produção e permitir provar que a imagem publicada é a construída. |
+| **Segurança** | Confere o Dockerfile (usuário não-root, HEALTHCHECK, versão da base), procura vulnerabilidades na imagem com o Trivy (cap. 14.9) e **gera o SBOM e o atestado assinado** da imagem. | Impedir que uma imagem vulnerável vá para produção e permitir provar que a imagem publicada é a construída. |
 | **CI** | Espera o resultado do GitHub Actions no commit. | Usar o CI existente como porta de qualidade. |
 | **Aprovação** | Pausa até um administrador aprovar (o link da notificação só **abre uma tela de confirmação**, nunca executa sozinho). | Controle humano em aplicações críticas. |
 | **Backup / Release** | Faz backup dos bancos vinculados; roda o comando de *release* (ex.: migrações). | Mudança de banco com rede de segurança. |
@@ -191,7 +193,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 - **Bancos:** PostgreSQL, MySQL ou Redis em container com volume e senha gerada. Ao vincular, o painel injeta `DATABASE_URL`/`REDIS_URL`. A senha **nunca** vai na linha de comando (usa variável de ambiente do processo), e revelar a senha exige administrador e fica na auditoria.
 - **Variáveis:** por aplicação e em **grupos compartilhados**; as marcadas como *secretas* aparecem mascaradas (`••••`) e são cifradas no cofre. O endpoint de exportação **não** inclui segredos.
-- **Backups:** bancos (agendados, com retenção, restauração protegida), volumes das aplicações e o próprio painel (com cópia externa e conferência de hash). Arquivos de backup ficam com permissão 0600. Restaurar o painel: `python -m panel restore-panel arquivo.sqlite.gz`.
+- **Backups:** bancos (agendados, com retenção, restauração protegida), volumes das aplicações e o próprio painel (com cópia externa e conferência de hash). Arquivos de backup ficam com permissão 0600. Os volumes têm agenda própria (24 h, guarda 3); durante a cópia, os containers que usam o volume ficam parados por alguns instantes, para o arquivo não sair pela metade. Para levar tudo a outra máquina, veja o cap. 30.
 - **Volumes:** persistem dados entre versões. No Kubernetes viram `PersistentVolumeClaim` (cap. 12).
 
 ---
@@ -413,12 +415,14 @@ Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. S
 | Fonte | Formato | Observação |
 |---|---|---|
 | Embutida | — | PostgreSQL, MySQL, Redis (integrados), MariaDB, MongoDB, Valkey, Memcached. Funciona **sem internet** |
-| Portainer | JSON `templates` (v2/v3) | tipo 1 (container) instala; tipos 2 e 3 (stacks) ficam como “não suportado” |
-| CasaOS / ZimaOS | zip com `Apps/<Nome>/docker-compose.yml` e `x-casaos` | só compose de **um serviço**; stacks (ex.: Immich) ficam para a fase 3 |
+| Portainer | JSON `templates` (v2/v3) | loja oficial e a da comunidade (Lissy93); containers e stacks |
+| CasaOS / ZimaOS | zip com `Apps/<Nome>/docker-compose.yml` e `x-casaos` | lojas oficiais e quatro da comunidade; um ou vários serviços |
+
+Contando a embutida, são oito fontes. Em 24/12/2026 elas somavam cerca de **1.200 aplicativos instaláveis** (antes eram 144). O número muda conforme as lojas mudam.
 Nada é baixado sem o administrador clicar em **Atualizar**. É possível cadastrar a sua própria loja (URL de um JSON ou zip).
 
 ### 13.4 Como o painel trata conteúdo de terceiros
-O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. YAML com âncoras, aliases ou tags é recusado. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
+O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. Âncoras e aliases são aceitos com limite de cópias; tags são recusadas. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
 - Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/terabits/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
 - **Senhas:** variáveis com nome de senha/segredo/token e valor vazio ou fraco (`casaos`, `password`, `admin`…) são **substituídas por senhas aleatórias**; elas aparecem **uma vez** ao instalar e depois só um administrador as revela (auditado). As variáveis ficam **cifradas** no banco do painel.
 - Redes: o serviço só abre portas em `127.0.0.1`; **“abrir para a rede”** é uma escolha explícita e fica na auditoria.
@@ -428,6 +432,8 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 ### 13.5 Instalando
 *Catálogo → Instalar*: nome, disco, variáveis (senhas em branco = geradas), portas. PostgreSQL/MySQL/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
 
+**Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
+
 ### 13.6 Como testar de verdade (checklist)
 1. Cadastre um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
 2. Instale PostgreSQL nele e verifique `ls <local>/terabits/db-<nome>/data` e `docker inspect` (mount do tipo bind).
@@ -436,7 +442,7 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 5. Tente instalar Home Assistant (privilegiado): deve mostrar o motivo do bloqueio.
 6. Remova com e sem “apagar dados” e confira o disco.
 
-**Limites desta fase:** não validado contra Docker real nem contra as lojas reais ao vivo (os testes usam arquivos reais baixados e um servidor local); stacks com vários serviços são a **fase 3**; sem logotipos externos (a política de segurança do painel não carrega imagens de terceiros).
+**Limites:** oito aplicativos de vários serviços foram instalados de verdade (cap. 16.1); os outros foram convertidos e conferidos, mas não executados um a um. Sem logotipos externos (a política de segurança do painel não carrega imagens de terceiros).
 
 ---
 
@@ -492,7 +498,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 
 ### 14.5 Cadeia de suprimentos
 - **Registries privados** (*DevSecOps → Registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
-- **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; se `syft`/`trivy` existirem, o painel sabe gerar o da imagem). Download na tela e em `GET /api/deployments/{id}/sbom`.
+- **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; sem lockfile, os da própria imagem, lidos pelo Trivy). Download na tela e em `GET /api/deployments/{id}/sbom`.
 - **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
   - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
 - **Verificação de assinatura das imagens base** com `cosign` (chave pública): opcional, modos aviso/bloqueio.
@@ -519,6 +525,11 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - A “resposta automatizada” é limitada a: rollback automático em falha, bloqueio por integridade e quarentena de container com desvio crítico.
 
 **Testes que cobrem:** `test_devsecops.py` (scanners, política, avaliação, exceções), `test_supplychain.py` (pipeline ponta a ponta, registries, atestado, runtime, host, rotação da chave, rotas HTTP).
+
+### 14.9 Trivy ligado por padrão
+- Toda imagem passa pelo Trivy, que roda em um container (`aquasec/trivy`, versão fixa). Não é preciso instalar nada no servidor.
+- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e o deploy segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `terabits.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
+- A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
 
 ---
 
@@ -554,7 +565,8 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 | Docker: build, versões, health check, versão quebrada, rollback, logs, 2 réplicas | **Real** |
 | Docker Compose (site + banco + migração) | **Real** (cap. 27) |
 | Registry privado com login: enviar, apagar a imagem daqui e voltar a versão baixando de lá | **Real** com o Docker Distribution; no **GHCR** ainda não |
-| Segundo servidor por SSH | **Real**, com um segundo Docker na mesma máquina; em outra máquina ou nuvem ainda não |
+| Next.js e NestJS: projetos criados com os geradores oficiais, sem Dockerfile, com nova versão e rollback | **Real** |
+| Segundo servidor por SSH | **Real**, com um segundo Docker e com um servidor montado pelo Ansible (container Ubuntu com systemd); em nuvem ainda não |
 | Kubernetes (K3s 1.31): 2 réplicas, nova versão, rollback, Secret, imagem de registry privado | **Real**, num cluster de uma máquina; Ingress e cert-manager ainda não |
 | Prometheus, Grafana e Alertmanager lendo o painel, e o alerta voltando para o painel | **Real** |
 | OpenTofu pelo painel (init, validate, plan, apply) | **Real**, contra o emulador Floci; nenhuma conta AWS foi usada |
@@ -562,19 +574,21 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 | Cofres Vaultwarden e OpenBao | **Real** (cap. 28); conta na nuvem do Bitwarden e Secrets Manager ainda não |
 | Domínio público com HTTPS (Caddy + Let's Encrypt) | Não testado |
 | GitHub (webhook, status, Actions) com token de verdade, login Google, SMTP | Só simulado |
-| Ansible em servidores | Só sintaxe e simulação |
-| Trivy, Gitleaks, Semgrep e cosign dentro da pipeline | Só simulado |
-| Restauração de backup numa máquina limpa | Não feito |
+| Ansible: `site.yml` do zero em dois servidores Ubuntu 24.04, segunda execução e `update.yml` | **Real**, em containers com systemd e SSH; numa VM de nuvem ainda não. Ficaram de fora `caddy`, `k3s`, `auditd` e o `sysctl` |
+| Restauração de backup numa máquina limpa | **Real** (cap. 30): 3 bancos, cofre e 2 aplicações com dados voltaram em 1 min 24 s |
+| Trivy dentro da pipeline | **Real** (cap. 14.9) |
+| Catálogo: aplicativos de vários serviços das lojas | **Real** para WordPress, Docmost, Etherpad, DocuSeal, Directus, Snipe-IT, Miniflux e Chatwoot; os outros foram só convertidos |
+| Gitleaks, Semgrep e cosign dentro da pipeline | Só simulado |
 
 ### 16.2 Pendências conhecidas
 1. **Validação real** do que ainda falta na tabela acima, começando por domínio com HTTPS e GitHub.
 2. **Revisão de segurança independente** antes de expor à internet.
-3. SSO/permissões por aplicação ou equipe (a rotação da chave mestra já existe: cap. 14.6).
+3. SSO e equipes com papéis próprios (a separação por cliente já existe: cap. 31).
 4. Alta disponibilidade do painel (1 processo, 1 SQLite).
 5. Exportação e retenção configurável da auditoria.
 6. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
 7. WebAuthn/chaves de segurança no 2FA.
-8. Catálogo: stacks com vários serviços (fase 3), backup/URL automáticos para MariaDB/MongoDB, discos em outros servidores.
+8. Catálogo: backup/URL automáticos para MariaDB/MongoDB, discos em outros servidores.
 
 ### 16.3 Riscos (para a apresentação)
 - **Terminal web = execução de comandos.** Mitigado por 7 travas, mas é a funcionalidade a revisar primeiro em um teste de invasão.
@@ -597,7 +611,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - **Idempotente:** repetir a operação não causa efeito duplicado.
 
 **Perguntas frequentes**
-- *Esqueci a senha do admin:* outro administrador redefine em Usuários. Se for o único, a senha inicial é definida por `PANEL_ADMIN_PASSWORD` no primeiro uso (`docs/01-INSTALACAO.md`); **não há comando de redefinição pela linha de comando** — é uma pendência (restaurar um backup do painel é o caminho de emergência).
+- *Esqueci a senha do admin:* outro administrador redefine em Usuários. Se for o único, rode no servidor `python -m panel reset-password USUARIO`, que mostra uma senha provisória.
 - *O terminal não abre:* política desligada, terminal desligado na aplicação, sem 2FA ativo, container parado ou painel atrás de um proxy que não repassa WebSocket.
 - *Aplicação não sobe no cluster:* `kubectl -n terabits describe pod ...` (ImagePullBackOff = imagem inacessível; veja `kube_load_mode`).
 - *A migração AWS mostra `nao_suportado`:* o emulador não implementa aquele serviço; registre no relatório.
@@ -790,17 +804,17 @@ Como: `assets.py` serve a interface com endereço versionado, que o navegador gu
 
 ## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 
-> **Honestidade:** o conteúdo Ansible passou em `--syntax-check`, `yamllint` e `ansible-lint`, e o painel foi testado com um executor simulado e com o `ansible-playbook --syntax-check` real. **Nada foi executado em servidores reais, o Molecule/CI não rodou e o `restic`/`k3s`/Caddy não foram exercitados.** Rode primeiro em um servidor de teste.
+> **O que rodou de verdade (24/12/2026):** `site.yml` completo em dois servidores Ubuntu 24.04 (containers com systemd e SSH): do zero em cerca de 2 minutos, com painel, monitoramento, registry, backup `restic` e um servidor de aplicação já cadastrado e recebendo deploy. Também rodaram a segunda execução, o `update.yml` e a restauração em máquina nova (cap. 30). **Não rodaram:** `caddy`, `k3s`, `auditd`, o endurecimento de `sysctl` e uma VM de nuvem.
 
 ### 22.1 O que o Ansible faz agora (pasta `ansible/`)
 | Papel | O que configura |
 |---|---|
 | `common` | fuso, `sysctl` de endurecimento, `auditd`, `chrony`, `fail2ban`, SSH (`MaxAuthTries`, sessão ociosa, `AllowUsers` com trava contra se bloquear fora), atualizações automáticas e UFW. **Recusa rodar sem `admin_cidr`** (ou sem `allow_open_ssh` explícito). |
 | `docker` | repositório apt oficial (`deb822`), versão opcional fixada, `daemon.json` com rotação de logs, `live-restore`, espelhos de registry. Só *recarrega* o Docker (reiniciar exige `docker_restart_on_change`). |
-| `panel` | instala/atualiza o OpsHub numa **versão fixa** (tag/commit), serviço systemd, fator de economia. |
+| `panel` | instala/atualiza o OpsHub na versão indicada (padrão `develop`; em produção use uma tag ou commit), serviço systemd, fator de economia. Repositório **privado**: preencha o segredo `panel_repo_token`; ele só existe na memória durante o download. |
 | `caddy` | HTTPS automático com domínio (Caddyfile validado antes de recarregar). |
 | `monitoring` | Prometheus/Grafana/Alertmanager, retenção configurável. (Os workers **não** recebem node-exporter: o painel já coleta as métricas deles por SSH.) |
-| `backup` | `restic` cifrado com *timer* diário, verificação e **teste mensal de restauração** do banco do painel. |
+| `backup` | `restic` cifrado com *timer* diário, verificação e **teste mensal de restauração** do banco do painel; instala também o `opshub-restore` (cap. 30). |
 | `k3s` | Kubernetes leve; portas liberadas só entre os nós. |
 
 Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers_serial` — parando se algo falhar) e `update.yml` (atualiza o OpsHub com backup do SQLite antes, *health check* e **rollback automático** do código; o banco só é restaurado com `restore_db`). Há inventário dinâmico a partir do OpenTofu (`inventory/tofu_inventory.py`), `requirements.yml`, `.ansible-lint`, `.yamllint`, cenário Molecule e CI (GitHub Actions e GitLab CI).
@@ -822,7 +836,7 @@ O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporár
 - Segredos cifrados no cofre do painel; **nunca** em linha de comando, variável de ambiente, log ou histórico de versões. O log é varrido e os valores, mascarados.
 - Entradas validadas por tipo e por lista de caracteres permitidos (sem `{{ }}`, aspas, `$`, crase, barra invertida ou quebra de linha), e os valores vão ao YAML sempre entre aspas.
 - Só administrador edita/aplica; desenvolvedor pode validar, testar e simular; uma execução por vez.
-- O painel guarda só o **caminho** da chave SSH, nunca a chave. Primeira conexão a um servidor novo aceita a chave (`accept-new`) por padrão; use `yes` se o `known_hosts` já estiver preenchido.
+- O painel guarda só o **caminho** da chave SSH, nunca a chave. Ao cadastrar um servidor de aplicação, o painel guarda a identidade dele no primeiro contato e registra a impressão digital na auditoria; se ela mudar depois, a conexão é recusada. Primeira conexão a um servidor novo aceita a chave (`accept-new`) por padrão; use `yes` se o `known_hosts` já estiver preenchido.
 - Há um teste que compara o catálogo com as variáveis reais dos papéis (impede a tela e o Ansible de divergirem).
 
 ## 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
@@ -1050,3 +1064,51 @@ Se o cluster usa um registry cadastrado com login, o painel cria o Secret `terab
 O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a mesma imagem. Por isso a conferência de integridade compara também o **conteúdo** (camadas e configuração). Conteúdo diferente continua bloqueado.
 
 **Testes:** `tests/panel/test_publish.py` e `tests/panel/test_kubernetes.py`; o que rodou de verdade está no cap. 16.1.
+
+---
+
+## 30. Restaurar tudo em uma máquina nova
+
+O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, trazer a pasta de dados e mandar reconstruir. O painel recria sozinho os bancos (com as mesmas senhas), o cofre, os volumes e as aplicações (no mesmo commit que estava no ar).
+
+### 30.1 Com o backup externo do Ansible (recomendado)
+1. Rode o `site.yml` na máquina nova com o **mesmo** `backup_repository` e a mesma senha do restic.
+2. Entre nela por SSH e rode:
+   ```bash
+   sudo opshub-restore --list     # mostra as cópias
+   sudo opshub-restore            # restaura a mais recente (ou informe o ID)
+   ```
+3. Entre no painel com o usuário e a senha de antes.
+
+Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/terabits.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
+
+### 30.2 Sem o Ansible
+1. Pare o painel e copie a pasta de dados inteira da máquina antiga (`panel/data` ou o que estiver em `PANEL_DATA`), com o arquivo `master.key`. Se você só tem o backup do banco do painel, use `python -m panel restore-panel arquivo.sqlite.gz` e copie também `master.key`, `backups/` e `managed-repos/`.
+2. Rode `python -m panel rebuild`, ou ligue o painel e use o botão **Reconstruir nesta máquina** em *Backups*.
+
+### 30.3 Regras
+- **O que já existe não é tocado.** Container presente fica como está, e volume presente nunca é sobrescrito. Pode rodar de novo sem medo.
+- Um arquivo de backup com checksum diferente é recusado, e a aplicação que depende dele não é publicada com dados vazios.
+- Enquanto faltar um volume que tem backup, publicar aquela aplicação é recusado. Sem essa trava, ela subiria com o volume vazio e pareceria pronta.
+- Dados guardados em **outro disco** (cap. 13.1) não entram no backup do painel. Monte o disco ou copie a pasta; o item aparece como *precisa de você*.
+- Sem a chave mestra (`master.key`), os segredos não abrem. Guarde uma cópia fora do servidor.
+- Aplicações com aprovação obrigatória esperam a sua aprovação.
+
+**Teste feito em 24/12/2026:** servidor antigo desligado; servidor novo montado pelo Ansible; `opshub-restore` levou 1 min 24 s. Conferido um a um: 5.000 linhas no PostgreSQL, tabela no MySQL, chave no Redis, arquivo de 3 MB com o mesmo hash, 20.000 linhas no banco de um aplicativo do catálogo, login do cofre e o segundo servidor respondendo.
+
+**Testes:** `tests/panel/test_rebuild.py`.
+
+---
+
+## 31. Acesso do cliente: cada um vê só o que é seu
+
+Em *Usuários*, um usuário pode ser ligado a um **cliente**. A partir daí ele só enxerga as aplicações daquele cliente.
+
+- **O que ele vê:** Visão geral, Notificações, Aplicações e Minha conta. O papel continua valendo dentro disso: *viewer* só olha, *dev* publica.
+- **O que ele não vê:** aplicações de outros clientes, servidores, bancos, catálogo, segurança, auditoria e configurações. Pedir o endereço direto devolve "não encontrado".
+- **Como funciona:** toda rota da API é fechada para clientes, a não ser que esteja marcada como aberta. Uma rota nova nasce fechada.
+- Um administrador não pode ser ligado a um cliente, e um cliente com usuários ligados não pode ser excluído.
+
+**Limite importante:** essa separação é do **painel**. No Docker, as aplicações dividem a mesma rede interna, a menos que a opção de rede por aplicação esteja ligada. Para clientes que não confiam uns nos outros, ligue essa opção ou use servidores separados.
+
+**Testes:** `tests/panel/test_clientaccess.py`.

@@ -85,13 +85,16 @@ def detect_node(p: Project):
     if build and site and ("start" not in scripts or site == "react-scripts"):      # só gera arquivos: não há servidor para rodar
         out = "build" if site == "react-scripts" else "dist"
         return Stack("node-site", "Site em JavaScript (build com Node, servido por Nginx)", "package.json", f"{base}\n" + _nginx(p, f"COPY --from=build /app/{out} /usr/share/nginx/html"))
-    if "start" in scripts:
+    if "start:prod" in scripts and "@nestjs/core" in deps:       # no NestJS, `start` recompila com as ferramentas de desenvolvimento a cada subida
+        cmd = ["npm", "run", "start:prod"]
+    elif "start" in scripts:
         cmd = ["npm", "start"]
     elif entry:
         cmd = ["node", entry]
     else:
         return None
-    return Stack("node", "Next.js" if "next" in deps else "Node.js", "package.json",
+    name = "Next.js" if "next" in deps else "NestJS" if "@nestjs/core" in deps else "Node.js"
+    return Stack("node", name, "package.json",
                  f"{base}\nFROM node:22-alpine\nWORKDIR /app\nENV NODE_ENV=production\nCOPY --from=build --chown=node:node /app ./\n" + p.footer("node", p.wget, cmd))
 
 

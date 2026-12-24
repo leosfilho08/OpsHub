@@ -42,7 +42,7 @@ export async function tabSegredos(cfg) {
             'sm pri',
           ),
         cfg.can_edit &&
-          !['panel_api_token', 'backup_s3_access_key', 'backup_s3_secret_key', 'k3s_token'].includes(s.key) &&
+          !['panel_repo_token', 'panel_api_token', 'backup_s3_access_key', 'backup_s3_secret_key', 'k3s_token'].includes(s.key) &&
           btn(
             'Gerar forte',
             async () => {

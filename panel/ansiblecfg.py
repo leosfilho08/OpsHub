@@ -193,8 +193,8 @@ class AnsibleCfgMixin(AnsibleJobsMixin):
             for h in inv:
                 if h["user"] not in allow:
                     add("error", f"“{h['user']}” (usado no servidor {h['name']}) não está em “Usuários permitidos no SSH”: você perderia o acesso.", "ssh_allow_users")
-        if values.get("panel_repo_version") == "main":
-            add("warn", "O painel acompanha a branch “main”: fixe uma tag ou commit para o deploy ser previsível.", "panel_repo_version")
+        if values.get("panel_repo_version") in ("main", "develop"):
+            add("warn", f"O painel acompanha a branch “{values['panel_repo_version']}”: fixe uma tag ou commit para o deploy ser previsível.", "panel_repo_version")
         if values.get("panel_bind") == "0.0.0.0":
             add("warn", "O painel escuta em todas as interfaces. Prefira 127.0.0.1 com HTTPS (Caddy) ou túnel SSH.", "panel_bind")
         if values.get("docker_restart_on_change"):

@@ -54,7 +54,7 @@ SECTIONS = [
     {"id": "painel", "title": "OpsHub (painel)", "icon": "panel", "tags": ["panel"],
      "desc": "De onde vem o código, em qual porta roda e como economiza recursos.", "fields": [
          F("panel_repo_url", "Repositório do código", "text", "https://github.com/leosfilho08/Terabits-software.git", pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/-]+$", patmsg="URL https do Git"),
-         F("panel_repo_version", "Versão (tag ou commit)", "text", "main", "Em produção fixe uma tag ou commit; “main” muda a cada push.", pattern=r"^[A-Za-z0-9._/-]{1,100}$", patmsg="tag, branch ou commit"),
+         F("panel_repo_version", "Versão (tag ou commit)", "text", "develop", "Em produção fixe uma tag ou commit; uma branch muda a cada push.", pattern=r"^[A-Za-z0-9._/-]{1,100}$", patmsg="tag, branch ou commit"),
          F("panel_port", "Porta do painel", "int", 8090, min=1024, max=65535),
          F("panel_bind", "Endereço em que o painel escuta", "text", "127.0.0.1", "127.0.0.1 = só local (acesse por túnel SSH ou HTTPS/Caddy). 0.0.0.0 expõe na rede.", pattern=r"^(\d{1,3}\.){3}\d{1,3}$", patmsg="IPv4", danger_if="0.0.0.0"),
          F("panel_eco_idle_factor", "Modo econômico (fator)", "int", 3, "Com ninguém usando, as rotinas rodam N vezes mais espaçadas. 1 desliga.", min=1, max=10),
@@ -100,6 +100,7 @@ SECTIONS = [
 ]
 SECRETS = [
     {"key": "panel_admin_password", "label": "Senha do administrador do OpsHub", "section": "painel", "min": 10, "required": True, "help": "10+ caracteres com maiúscula, minúscula e número.", "complex": True},
+    {"key": "panel_repo_token", "label": "Token do repositório do painel (se for privado)", "section": "painel", "min": 0, "required": False, "help": "Token do GitHub ou GitLab com leitura do código. Vai só na hora de baixar; não fica gravado no servidor."},
     {"key": "panel_api_token", "label": "Token de API do painel (opcional)", "section": "painel", "min": 20, "required": False, "help": "Para cadastrar os workers sem usar a senha do admin. Crie em Configurações → Token de API."},
     {"key": "grafana_admin_password", "label": "Senha do Grafana", "section": "monitoramento", "min": 8, "required": "monitoring_enabled", "help": "8+ caracteres."},
     {"key": "backup_restic_password", "label": "Senha do repositório de backup", "section": "backup", "min": 12, "required": "backup_enabled", "help": "12+ caracteres. GUARDE FORA DO SERVIDOR: sem ela o backup não abre."},

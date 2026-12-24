@@ -5,16 +5,20 @@ import { ago, bytes, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { ask, badge, empty, field, head, modal } from '../core/ui.js';
+import { rebuildCard } from './backups-rebuild.js';
 
 async function viewBackups() {
-  const r = await api('GET', '/api/backups'),
+  const [r, rb] = await Promise.all([
+      api('GET', '/api/backups'),
+      can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
+    ]),
     o = r.overview,
     items = r.items;
-  const policy = d => {
+  const policy = (d, title = `Política de backup — ${d.name}`, url = `/api/databases/${d.id}/backup-policy`) => {
     const e = h('input', { type: 'number', value: d.every_h, min: 0, max: 720 }),
       k = h('input', { type: 'number', value: d.keep, min: 1, max: 90 });
     modal(
-      `Política de backup — ${d.name}`,
+      title,
       h(
         'div',
         {},
@@ -27,13 +31,7 @@ async function viewBackups() {
         ),
       ),
       async () => {
-        if (
-          !(await act(
-            () => api('PUT', `/api/databases/${d.id}/backup-policy`, { every_h: Number(e.value), keep: Number(k.value) }),
-            'Política salva',
-          ))
-        )
-          return false;
+        if (!(await act(() => api('PUT', url, { every_h: Number(e.value), keep: Number(k.value) }), 'Política salva'))) return false;
         render();
       },
       'Salvar',
@@ -118,6 +116,7 @@ async function viewBackups() {
     'div',
     {},
     head('Backups', `Bancos, volumes das aplicações e o próprio painel · ${bytes(o.total_bytes)} em disco`),
+    rebuildCard(rb),
     h(
       'div',
       { class: 'card', style: 'margin-bottom:14px' },
@@ -211,8 +210,17 @@ async function viewBackups() {
         h(
           'p',
           { class: 'muted', style: 'margin-top:8px' },
-          'Aplicações com "backup antes do deploy" salvam bancos vinculados e volumes automaticamente antes de cada publicação.',
+          o.volumes.every_h
+            ? `Cópia automática a cada ${o.volumes.every_h} h, guardando ${o.volumes.keep} de cada volume. Durante a cópia, quem usa o volume fica parado por alguns instantes. `
+            : 'A cópia automática dos volumes está desligada. ',
+          'Aplicações com "backup antes do deploy" também salvam bancos vinculados e volumes antes de cada publicação.',
         ),
+        can('admin') &&
+          h(
+            'button',
+            { class: 'btn sm', onclick: () => policy(o.volumes, 'Política de backup dos volumes', '/api/backups/volumes/policy') },
+            'Agenda dos volumes',
+          ),
       ),
       h(
         'div',
@@ -261,7 +269,7 @@ async function viewBackups() {
         : empty('Nenhum backup ainda.'),
     ),
   );
-  return { node };
+  return rb && rb.running ? { node, poll: true, every: 3000 } : { node };
 }
 
 export { viewBackups };

@@ -105,6 +105,7 @@ class SimulatedComposeMixin:
     def compose_up(self, project, workdir, doc, network="", main="", env=None, timeout=900):
         old = self._compose_state().get(project, {})
         now, out = {}, []
+        self._create_volumes([(v.get("name", k), "") for k, v in (doc.get("volumes") or {}).items()])
         for name, s in doc["services"].items():
             c = s["container_name"]
             if s["image"] not in self.images:

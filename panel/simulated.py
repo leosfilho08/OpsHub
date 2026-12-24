@@ -100,6 +100,9 @@ class SimulatedEngine(SimulatedComposeMixin):
             return False, "1 teste falhou"
         return True, "todos os testes passaram"
 
+    def trust_host(self, host, user, port):
+        return "SHA256:simulado"
+
     def scan_image(self, image):
         return True, "sem críticas", True
 
@@ -213,6 +216,7 @@ class SimulatedEngine(SimulatedComposeMixin):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
+        self._create_volumes(volumes or [])
         meta = self.images.get(image)
         if meta is None:
             return False, f"imagem inexistente: {image}"
@@ -254,6 +258,7 @@ class SimulatedEngine(SimulatedComposeMixin):
     def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
         if str(volume).startswith("/") and not os.path.isdir(volume):
             return False, f"invalid mount config for type \"bind\": bind source path does not exist: {volume}"      # como o Docker real com --mount
+        self._create_volumes([(volume, mount_path)])
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path}
         return True, "ok"
 
@@ -261,6 +266,7 @@ class SimulatedEngine(SimulatedComposeMixin):
         for src, _ in mounts:
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
+        self._create_volumes(mounts)
         p0 = ports[0] if ports else (0, 0, "tcp")
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
         self.history.append(("service", name, image))
@@ -330,6 +336,12 @@ class SimulatedEngine(SimulatedComposeMixin):
             f.write(self.volumes.get(volume, "").encode())
         self.history.append(("vol-backup", volume))
         return True, ""
+
+    def _create_volumes(self, mounts):
+        """Como o Docker: o volume nomeado que ainda não existe nasce vazio."""
+        for src, _ in mounts:
+            if not str(src).startswith("/"):
+                self.volumes.setdefault(src, "")
 
     def volumes_with(self, prefix):
         return [v for v in self.volumes if v.startswith(prefix)]
