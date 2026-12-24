@@ -21,7 +21,7 @@ import zipfile
 
 from . import miniyaml
 
-MAX_JSON, MAX_ZIP, MAX_COMPOSE, MAX_ITEMS, MAX_ZIP_FILES = 8 << 20, 150 << 20, 2 << 20, 4000, 30000
+MAX_JSON, MAX_ZIP, MAX_COMPOSE, MAX_ITEMS, MAX_ZIP_FILES = 8 << 20, 400 << 20, 2 << 20, 4000, 30000
 IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 SECRET_NAME = re.compile(r"(PASS(WORD)?|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|AUTH_?KEY|MASTER_?KEY)", re.I)
 WEAK = {"", "casaos", "password", "senha", "changeme", "change-me", "admin", "root", "postgres", "mysql", "mariadb", "secret", "123456", "12345678", "test", "user", "dbpass"}

@@ -525,7 +525,7 @@ async function tabSources() {
         'Permitir fontes na rede interna (http / IPs privados). Endereços de metadados de nuvem (169.254.x.x) continuam sempre bloqueados.',
       ),
     ),
-    h('p', { class: 'hint' }, 'Nada é baixado sem você clicar em Atualizar. Limites: JSON até 8 MB, zip até 150 MB, 2 MB por compose.'),
+    h('p', { class: 'hint' }, 'Nada é baixado sem você clicar em Atualizar. Limites: JSON até 8 MB, zip até 400 MB, 2 MB por compose.'),
   );
 }
 

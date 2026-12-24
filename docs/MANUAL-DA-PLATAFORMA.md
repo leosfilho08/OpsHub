@@ -418,7 +418,7 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 - Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/terabits/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
 - **Senhas:** variáveis com nome de senha/segredo/token e valor vazio ou fraco (`casaos`, `password`, `admin`…) são **substituídas por senhas aleatórias**; elas aparecem **uma vez** ao instalar e depois só um administrador as revela (auditado). As variáveis ficam **cifradas** no banco do painel.
 - Redes: o serviço só abre portas em `127.0.0.1`; **“abrir para a rede”** é uma escolha explícita e fica na auditoria.
-- Downloads: bloqueio de SSRF (endereços de metadados `169.254.x.x` nunca; rede interna só se o administrador ligar), https obrigatório fora da rede interna, redirecionamentos conferidos de novo, limites de tamanho (JSON 8 MB, zip 150 MB, compose 2 MB).
+- Downloads: bloqueio de SSRF (endereços de metadados `169.254.x.x` nunca; rede interna só se o administrador ligar), https obrigatório fora da rede interna, redirecionamentos conferidos de novo, limites de tamanho (JSON 8 MB, zip 400 MB, compose 2 MB).
 - Só **administradores** cadastram fontes, instalam, revelam variáveis e removem.
 
 ### 13.5 Instalando
