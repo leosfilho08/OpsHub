@@ -17,6 +17,7 @@ try:
 except Exception:  # noqa: BLE001
     AESGCM = None
 
+WRONG_KEY = "não foi possível decifrar: a chave mestra não confere com a deste banco"
 P_AES, P_STD = "enc:v1:", "enc:s1:"
 
 
@@ -96,12 +97,12 @@ class Vault:
             b = _unb64(token[len(P_STD):])
             nonce, ct, tag = b[:16], b[16:-32], b[-32:]
             if not hmac.compare_digest(tag, hmac.new(self._k_mac, nonce + ct, hashlib.sha256).digest()):
-                raise VaultError("etiqueta inválida")
+                raise VaultError(WRONG_KEY)
             return bytes(a ^ c for a, c in zip(ct, self._stream(nonce, len(ct)))).decode()
         except VaultError:
             raise
         except Exception as e:  # noqa: BLE001
-            raise VaultError("não foi possível decifrar: a chave mestra não confere com a deste banco") from e
+            raise VaultError(WRONG_KEY) from e
 
     # ---- assinatura de atestados (integridade entre build e deploy). Chave derivada: nunca usa a chave mestra diretamente
     def sign(self, data: bytes) -> str:
