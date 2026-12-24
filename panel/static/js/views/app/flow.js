@@ -145,7 +145,7 @@ async function tabFlow(a) {
   );
   f.release_command = txt('release_command', 'ex.: npm run migrate', true);
   f.release_command.oninput = draw;
-  ['trivy', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
+  ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
   const group = (title, sub, ...kids) =>
     h(
       'div',
@@ -169,7 +169,7 @@ async function tabFlow(a) {
     ])
       b[k] = f[k].value;
     b.container_port = Number(f.container_port.value);
-    for (const k of ['trivy', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci']) b[k] = f[k].checked;
+    for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci']) b[k] = f[k].checked;
     if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salva — vale a partir do próximo deploy')) render();
   };
   const toml = () => {
@@ -179,6 +179,7 @@ async function tabFlow(a) {
     L.push(
       '[security]',
       `trivy = ${f.trivy.checked}`,
+      `trivy_block = ${f.trivy_block.checked}`,
       '',
       '[deploy]',
       `approval = ${f.require_approval.checked}`,
@@ -419,7 +420,12 @@ async function tabFlow(a) {
         '3 · Build e segurança',
         'Imagem Docker e verificações antes de publicar.',
         h('div', { class: 'form' }, field('Dockerfile', f.dockerfile)),
-        sw('trivy', 'Varredura de vulnerabilidades (Trivy)', 'CVE crítica bloqueia o deploy. Segredos no código sempre bloqueiam.'),
+        sw(
+          'trivy',
+          'Procurar vulnerabilidades na imagem (Trivy)',
+          'Mostra as críticas que já têm correção. Segredos no código sempre bloqueiam.',
+        ),
+        sw('trivy_block', 'CVE crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'),
       ),
       group(
         '4 · Liberação',

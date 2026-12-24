@@ -5,6 +5,7 @@ Princípio de segurança: um arquivo de loja é conteúdo de terceiros. O painel
 docker.sock, pastas do sistema). Pastas de dados são sempre refeitas dentro do local de armazenamento escolhido.
 Cada item é marcado como instalável ou "não suportado" (com o motivo), e o instalador é exclusivo de administradores.
 """
+import base64
 import json
 import os
 import re
@@ -14,9 +15,17 @@ import urllib.parse
 import urllib.request
 
 from . import miniyaml
-from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, slug
+from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, prefetch, slug, WEAK
 
-WEAK = {"", "casaos", "password", "senha", "changeme", "change-me", "admin", "root", "postgres", "mysql", "mariadb", "secret", "123456", "12345678", "test", "user", "dbpass"}
+
+
+LONG_KEY = re.compile(r"(SECRET|KEY|SALT)(_BASE)?$", re.I)      # chaves de assinatura costumam exigir 32 bytes ou mais
+
+
+def strong_value(name):
+    if re.search(r"(^|_)APP_KEY$", name, re.I):
+        return "base64:" + base64.b64encode(_secrets.token_bytes(32)).decode()       # formato do Laravel, de onde vem esse nome
+    return _secrets.token_hex(32) if LONG_KEY.search(name) else _secrets.token_urlsafe(18)
 
 
 # ------------------------------------------------------------------ painel
@@ -25,13 +34,28 @@ class CatalogMixin:
         ("portainer-oficial", "portainer", "https://raw.githubusercontent.com/portainer/templates/v3/templates.json"),
         ("casaos-oficial", "casaos", "https://github.com/IceWhaleTech/CasaOS-AppStore/archive/refs/heads/main.zip"),
     ]
+    # lojas da comunidade: entram uma vez (também em quem já usava o painel); as que o administrador remover não voltam
+    COMMUNITY_SOURCES = [
+        ("portainer-comunidade", "portainer", "https://raw.githubusercontent.com/Lissy93/portainer-templates/main/templates.json"),
+        ("casaos-linuxserver", "casaos", "https://github.com/WisdomSky/CasaOS-LinuxServer-AppStore/archive/refs/heads/main.zip"),
+        ("casaos-coolstore", "casaos", "https://github.com/WisdomSky/CasaOS-Coolstore/archive/refs/heads/main.zip"),
+        ("casaos-casa-inteligente", "casaos", "https://github.com/mr-manuel/CasaOS-HomeAutomation-AppStore/archive/refs/tags/latest.zip"),
+        ("zimaos-justserdar", "casaos", "https://github.com/justserdar/ZimaOS-AppStore/archive/refs/heads/main.zip"),
+    ]
 
     def _catalog_init(self):
         if not self.db.one("SELECT 1 FROM catalog_sources WHERE builtin=1"):
             sid = self.db.x("INSERT INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", ("embutido", "builtin", "", 1, 1, time.time()))
             self._catalog_store(sid, builtin_specs())
-            for name, kind, url in self.DEFAULT_SOURCES:
-                self.db.x("INSERT OR IGNORE INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", (name, kind, url, 1, 0, time.time()))
+            self._catalog_add_sources(self.DEFAULT_SOURCES)
+        if self.db.setting("catalog_community", "") != "1":
+            known = {r["url"] for r in self.db.q("SELECT url FROM catalog_sources")}
+            self._catalog_add_sources([s for s in self.COMMUNITY_SOURCES if s[2] not in known])
+            self.db.set_setting("catalog_community", "1")
+
+    def _catalog_add_sources(self, sources):
+        for name, kind, url in sources:
+            self.db.x("INSERT OR IGNORE INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", (name, kind, url, 1, 0, time.time()))
 
     def _catalog_store(self, sid, items):
         self.db.x("DELETE FROM catalog_items WHERE source_id=?", (sid,))
@@ -83,6 +107,10 @@ class CatalogMixin:
         self.db.x("DELETE FROM catalog_sources WHERE id=?", (sid,))
         self.db.audit(actor["username"], "catalogo.fonte_removida", r["name"])
 
+    def _parse_portainer(self, data):
+        templates = data.get("templates") if isinstance(data, dict) else data
+        return parse_portainer(data, get=prefetch(templates if isinstance(templates, list) else [], self._allow_private_sources()))
+
     def catalog_refresh(self, actor, sid):
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM catalog_sources WHERE id=?", (sid,))
@@ -93,7 +121,7 @@ class CatalogMixin:
         try:
             buf = fetch(r["url"], MAX_ZIP if r["kind"] == "casaos" else MAX_JSON, self._allow_private_sources())
             try:
-                items = parse_casaos_zip(buf) if r["kind"] == "casaos" else parse_portainer(json.loads(buf.read().decode("utf-8", "replace")))
+                items = parse_casaos_zip(buf) if r["kind"] == "casaos" else self._parse_portainer(json.loads(buf.read().decode("utf-8", "replace")))
             finally:
                 buf.close()
         except (CatalogError, json.JSONDecodeError, miniyaml.YamlError) as e:
@@ -104,6 +132,27 @@ class CatalogMixin:
         self.db.audit(actor["username"], "catalogo.fonte_atualizada", r["name"], f"{len(items)} itens")
         ok = sum(1 for _, s in items if not s["unsupported"])
         return {"items": len(items), "installable": ok}
+
+    def catalog_page(self, q="", source="", only_db=False, blocked=False, offset=0, limit=60):
+        """Uma página da vitrine: as lojas somam mais de mil itens, então quem filtra é o banco."""
+        where, args = ["s.enabled=1"], []
+        for word in q.split()[:6]:
+            where.append("(i.title LIKE ? OR i.description LIKE ? OR i.image LIKE ? OR i.category LIKE ?)")
+            args += [f"%{word}%"] * 4
+        if source:
+            where.append("s.name=?")
+            args.append(source)
+        if only_db:
+            where.append("i.is_db=1")
+        frm = "FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id WHERE " + " AND ".join(where)
+        n = self.db.one(f"SELECT COUNT(*) total, COALESCE(SUM(i.unsupported<>''),0) hidden {frm}", tuple(args))      # nosec B608 (frm só tem texto fixo)
+        if not blocked:
+            frm += " AND i.unsupported=''"
+        rows = self.db.q("SELECT i.id,i.key,i.title,i.description,i.category,i.image,i.is_db,i.unsupported,i.spec LIKE '%\"stack\": {%' stack,s.name source "      # nosec B608
+                         f"{frm} ORDER BY (i.unsupported<>''), (i.title LIKE ?) DESC, s.builtin DESC, i.title COLLATE NOCASE, i.id LIMIT ? OFFSET ?",
+                         (*args, f"{q.strip()}%", max(1, min(int(limit), 200)), max(0, int(offset))))
+        return {"items": [dict(r, is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
+                "sources": [r["name"] for r in self.db.q("SELECT name FROM catalog_sources WHERE enabled=1 AND item_count>0 ORDER BY builtin DESC, name")]}
 
     def catalog_search(self, q="", category="", only_db=False, limit=300):
         sql = ("SELECT i.id,i.key,i.title,i.description,i.category,i.logo,i.image,i.is_db,i.unsupported,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
@@ -129,7 +178,7 @@ class CatalogMixin:
         for e in spec.get("env", []):
             if e.get("secret") and e.get("default") and e["default"].lower() in WEAK:
                 e["default"] = ""                # nunca sugerimos senha fraca da loja
-        return dict(id=r["id"], key=r["key"], source=r["source"], **{k: spec.get(k) for k in ("title", "description", "category", "logo", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db")})
+        return dict(id=r["id"], key=r["key"], source=r["source"], **{k: spec.get(k) for k in ("title", "description", "category", "logo", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação
     def _resolve_env(self, spec, name, overrides):
@@ -148,7 +197,7 @@ class CatalogMixin:
                 generated[n] = pw
                 val = val.replace("$default_pwd", pw)
             elif e.get("secret") and (overrides.get(n) is None) and val.strip().lower() in WEAK:
-                val = _secrets.token_urlsafe(18)
+                val = strong_value(n)
                 generated[n] = val
             if not re.fullmatch(r"[^\x00\r\n]{0,2000}", val):
                 raise self.Error(f"valor inválido em {n}")
@@ -166,6 +215,10 @@ class CatalogMixin:
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
             raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+        if item["stack"]:
+            overrides = {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and str(v) != ""}
+            env, generated = self._resolve_env(item, name, overrides)
+            return self.stack_install(actor, item, name, env, generated, discard=d.get("discard") is True)
         if self.db.one("SELECT 1 FROM services WHERE name=?", (name,)) or self.db.one("SELECT 1 FROM databases WHERE name=?", (name,)):
             raise self.Error("já existe um banco/serviço com esse nome", 409)
         self.image_policy_gate(item["image"])

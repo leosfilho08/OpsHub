@@ -35,7 +35,8 @@ class ClientsMixin:
     def _client_view(self, c, secret=True):
         apps = self.db.q("SELECT id,name FROM apps WHERE client_id=? AND preview_of IS NULL ORDER BY name", (c["id"],))
         v = {"id": c["id"], "name": c["name"], "slug": c["slug"], "title": c["title"], "contact": c["contact"], "status_public": bool(c["status_public"]),
-             "price_cpu_h": c["price_cpu_h"], "price_gb_h": c["price_gb_h"], "price_backup_gb": c["price_backup_gb"], "apps": apps}
+             "price_cpu_h": c["price_cpu_h"], "price_gb_h": c["price_gb_h"], "price_backup_gb": c["price_backup_gb"], "apps": apps,
+             "users": [u["username"] for u in self.db.q("SELECT username FROM users WHERE client_id=? ORDER BY username", (c["id"],))]}
         v["status_path"] = f"/status/{c['slug']}-{c['status_token']}"
         base = self.db.setting("public_url")
         v["status_url"] = (base + v["status_path"]) if base else ""
@@ -121,6 +122,8 @@ class ClientsMixin:
     def client_delete(self, actor, cid):
         self.require(actor, "admin")
         c = self._client(cid)
+        if self.client_people(cid):       # sem o cliente, essas contas ficariam sem dono
+            raise self.Error("há usuários ou convites ligados a este cliente: remova a ligação antes, em Usuários e em Acesso e login", 409)
         self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=?", (cid,))
         self.db.x("DELETE FROM clients WHERE id=?", (cid,))
         self.db.audit(actor["username"], "cliente.removido", c["name"])

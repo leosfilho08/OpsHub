@@ -110,7 +110,7 @@ class GoogleLoginMixin:
         if not u:
             inv = self.db.one("SELECT * FROM access_invites WHERE email=? AND used_at IS NULL", (email,))
             if inv:       # convite = autorização explícita de um administrador (vale mesmo fora dos domínios permitidos)
-                u = self._google_create(cl, inv["role"])
+                u = self._google_create(cl, inv["role"], inv["client_id"])
                 self.db.x("UPDATE access_invites SET used_at=? WHERE email=?", (time.time(), email))
                 self.db.audit(u["username"], "google.conta_criada", email, f"convite de {inv['created_by']}, perfil {u['role']}", ip)
             elif self.db.setting("google_auto_create") == "1" and self._google_domain_ok(cl):
@@ -124,7 +124,7 @@ class GoogleLoginMixin:
             raise self.Error("este usuário está desativado")
         return u
 
-    def _google_create(self, cl, role=None):
+    def _google_create(self, cl, role=None, client_id=None):
         email = cl["email"].lower()
         base = re.sub(r"[^a-z0-9_.-]", "", email.split("@")[0].lower())[:28] or "usuario"
         if len(base) < 3:
@@ -136,8 +136,8 @@ class GoogleLoginMixin:
         role = role or self.db.setting("google_role") or "viewer"
         if role not in ("viewer", "dev"):
             role = "viewer"
-        uid = self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,google_sub) VALUES(?,?,?,?,?,1,?)",
-                        (name, security.hash_password(secrets.token_urlsafe(24) + "Aa1"), role, time.time(), email, str(cl["sub"])))
+        uid = self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,google_sub,client_id) VALUES(?,?,?,?,?,1,?,?)",
+                        (name, security.hash_password(secrets.token_urlsafe(24) + "Aa1"), role, time.time(), email, str(cl["sub"]), client_id))
         return self.db.one("SELECT * FROM users WHERE id=?", (uid,))
 
     def google_finish(self, x, ip="", ua=""):

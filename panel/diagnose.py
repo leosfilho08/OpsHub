@@ -53,7 +53,7 @@ RULES = [
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
      "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
-     ["Atualize a imagem base (ex.: node:22-alpine mais recente) e as dependências.", "Rode `trivy image <imagem>` para ver qual pacote é o culpado.", "Se for falso positivo, desligue o Trivy só nesta aplicação e registre o motivo."]),
+     ["Atualize a imagem base (ex.: node:22-alpine mais recente) e as dependências.", "Rode `trivy image <imagem>` para ver qual pacote é o culpado.", "Se for falso positivo, desligue «CVE crítica bloqueia o deploy» só nesta aplicação: ela continua sendo avisada."]),
     ("dockerfile_copy", ("build",), r"COPY failed|file not found in build context|failed to compute cache key.*not found|no such file or directory.*COPY",
      "O Dockerfile copia um arquivo que não existe no contexto de build.", ["Confira o nome do arquivo e o caminho (maiúsculas/minúsculas importam).", "Veja se o arquivo não está no .dockerignore.", "Confira \"Pasta do código\" (context_dir) na configuração da pipeline."]),
     ("image_pull", ("build", "candidate", "deploy", "test"), r"pull access denied|manifest unknown|repository does not exist|toomanyrequests|not found: manifest",

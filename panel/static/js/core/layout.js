@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { logout } from './session.js';
-import { S, can } from './state.js';
+import { S, can, isClient } from './state.js';
 import { badge } from './ui.js';
 
 const NAV = [
@@ -33,6 +33,11 @@ const NAV = [
   ['#/users', 'Usuários', '☺', 'admin'],
   ['#/settings', 'Configurações', '⚙'],
 ];
+
+// O que aparece para quem é de um cliente
+const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/settings'];
+
+const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[3] || can(n[3])));
 
 const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 
@@ -128,7 +133,7 @@ function openMore() {
     sheet.remove();
   };
   const here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
-  const items = NAV.filter(n => !n[3] || can(n[3]));
+  const items = navItems();
   const scrim = h('div', { class: 'scrim', onclick: close });
   const sections = [...NAV_GROUPS.map(g => g[0]), 'Outros'].map(name => {
     const l = items.filter(n => groupOfNav(n[0]) === name);
@@ -173,7 +178,7 @@ function openMore() {
 function shell() {
   const app = document.getElementById('app');
   app.replaceChildren();
-  const items = NAV.filter(n => !n[3] || can(n[3]));
+  const items = navItems();
   const q = h('input', {
     class: 'nav-q',
     type: 'search',
@@ -241,7 +246,7 @@ function shell() {
           'div',
           { class: 'who' },
           h('span', { class: 'av' }, initials(S.user.username)),
-          h('div', { class: 'wm' }, h('b', {}, S.user.username), badge(S.user.role, S.user.role)),
+          h('div', { class: 'wm' }, h('b', {}, S.user.username), badge(S.user.role, S.user.client || S.user.role)),
           h(
             'a',
             {
@@ -300,4 +305,4 @@ async function loadBrand() {
   }
 }
 
-export { PRIMARY, brandEl, loadBrand, shell };
+export { CLIENT_NAV, PRIMARY, brandEl, loadBrand, shell };

@@ -136,7 +136,7 @@ def toml_for(t):
     L = ["[app]", f"port = {t['port'] or 3000}", f'health_path = "{t["health"]}"', ""]
     if t.get("test_command"):
         L += ["[test]", f'image = "{t["test_image"]}"', f'command = "{t["test_command"]}"', ""]
-    L += ["[security]", "trivy = false", ""]
+    L += ["[security]", "trivy = true", ""]
     return "\n".join(L)
 
 
@@ -164,13 +164,7 @@ def make_zip(tid):
 
 def write_repo(tid, dest: Path):
     """Cria um repositório Git local com os arquivos do template e um commit inicial."""
-    dest.mkdir(parents=True, exist_ok=True)
-    for name, text in files_of(tid).items():
-        f = dest / name
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(text)
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=Terabits", "-c", "user.email=terabits@localhost", "commit", "-q", "-m", f"Projeto inicial ({TEMPLATES[tid]['name']})"]):
-        gitops._run(args, cwd=dest)
+    gitops.create_repo(dest, files_of(tid), f"Projeto inicial ({TEMPLATES[tid]['name']})")
 
 
 class TemplatesMixin:

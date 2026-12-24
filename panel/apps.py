@@ -93,7 +93,7 @@ class AppsMixin:
             if errs:
                 raise PanelError("; ".join(errs))
             out["custom_stages"] = json.dumps(norm)
-        for k in ("trivy", "auto_deploy", "require_approval", "backup_before_deploy", "require_ci", "previews_enabled"):
+        for k in ("trivy", "trivy_block", "auto_deploy", "require_approval", "backup_before_deploy", "require_ci", "previews_enabled"):
             if need(k):
                 out[k] = 1 if d[k] else 0
         if need("kind"):
@@ -193,6 +193,8 @@ class AppsMixin:
         port = self.free_port(self.cfg.port_base)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
         cols.setdefault("auto_deploy", 1)
+        cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar o deploy por causa delas é escolha de cada aplicação
+        cols.setdefault("trivy_block", 0)
         cols["webhook_secret"] = self.db.seal(cols["webhook_secret"])
         if cols.get("git_token"):
             cols["git_token"] = self.db.seal(cols["git_token"])
@@ -257,6 +259,15 @@ class AppsMixin:
             raise PanelError("aplicação não encontrada", 404)
         return a
 
+    @staticmethod
+    def code_ok(a, status):
+        """A resposta HTTP conta como saudável? Um aplicativo de loja não tem health check próprio: pedir senha (401) também é estar no ar."""
+        return 200 <= status < (500 if a.get("store_item") else 400)
+
+    def start_seconds(self, a):
+        """Quanto esperar a aplicação responder. Aplicativos de loja criam banco e tabelas na primeira vez."""
+        return max(self.health_timeout, 300) if a.get("store_item") else self.health_timeout
+
     def _app_url(self, a):
         """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
         srv = self.db.one("SELECT s.host,s.kind FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND r.idx=0", (a["id"],))
@@ -266,8 +277,8 @@ class AppsMixin:
 
     def app_view(self, a, user=None, full=True):
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
-                               "test_image", "test_command", "trivy", "auto_deploy", "memory", "cpus", "current_deployment_id", "last_seen_sha",
-                               "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "compose_file", "compose_service", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
+                               "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "memory", "cpus", "current_deployment_id", "last_seen_sha",
+                               "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "compose_file", "compose_service", "store_item", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
         v["rollout"] = rolloutmod.normalize(json.loads(a["rollout"] or "{}"))
         v["custom_stages"] = json.loads(a["custom_stages"] or "[]")
         v["compose_services"] = json.loads(a["compose_services"] or "[]")

@@ -53,16 +53,24 @@ class InboxMixin:
         lvl = security.ROLES[user["role"]]
         return [r for r, n in security.ROLES.items() if n <= lvl]
 
-    def inbox_count(self, user):
+    def _inbox_scope(self, user):
+        """Trecho de SQL com o que a pessoa pode ver: avisos do perfil dela e, para um cliente, só os das próprias aplicações."""
         roles = self._inbox_roles(user)
-        ph = ",".join("?" * len(roles))
-        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.min_role IN ({ph}) GROUP BY i.severity", (user["username"], *roles))
+        sql, args = f"min_role IN ({','.join('?' * len(roles))})", list(roles)
+        if user.get("client_id") is not None:
+            ids = [a["id"] for a in self.visible_apps(user)]
+            sql, args = f"{sql} AND app_id IN ({','.join('?' * len(ids)) or 'NULL'})", args + ids
+        return sql, args
+
+    def inbox_count(self, user):
+        scope, args = self._inbox_scope(user)
+        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
         by = {r["severity"]: r["n"] for r in rows}
         return {"unread": sum(by.values()), "critical": by.get("critical", 0), "warning": by.get("warning", 0)}
 
     def inbox_list(self, user, filt="all", app_id=None, q="", before=None, limit=40):
-        roles = self._inbox_roles(user)
-        where, args = [f"i.min_role IN ({','.join('?' * len(roles))})"], list(roles)
+        scope, args = self._inbox_scope(user)
+        where = [scope]
         if filt == "unread":
             where.append("r.inbox_id IS NULL")
         elif filt in SEVERITIES:
@@ -87,10 +95,9 @@ class InboxMixin:
         return {"items": items, "more": more, "counts": self.inbox_count(user)}
 
     def inbox_mark(self, user, d):
-        roles = self._inbox_roles(user)
-        ph = ",".join("?" * len(roles))
+        scope, args = self._inbox_scope(user)
         if d.get("all"):
-            self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE min_role IN ({ph})", (user["username"], *roles))
+            self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE {scope}", (user["username"], *args))
         else:
             ids = d.get("ids")
             if not isinstance(ids, list) or len(ids) > 200 or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
@@ -99,7 +106,7 @@ class InboxMixin:
                 if d.get("unread"):
                     self.db.x("DELETE FROM inbox_read WHERE user=? AND inbox_id=?", (user["username"], i))
                 else:
-                    self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE id=? AND min_role IN ({ph})", (user["username"], i, *roles))
+                    self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE id=? AND {scope}", (user["username"], i, *args))
         return self.inbox_count(user)
 
     def inbox_clear(self, actor):

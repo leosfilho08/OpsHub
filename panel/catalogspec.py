@@ -8,17 +8,20 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 
 from . import miniyaml
 
 MAX_JSON, MAX_ZIP, MAX_COMPOSE, MAX_ITEMS, MAX_ZIP_FILES = 8 << 20, 400 << 20, 2 << 20, 4000, 30000
 IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
-SECRET_NAME = re.compile(r"(PASS(WORD)?|PWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|ACCESS_?KEY|AUTH_?KEY|MASTER_?KEY)", re.I)
+SECRET_NAME = re.compile(r"(PASS(WORD)?|PWD|SECRET|TOKEN|API_?KEY|APP_?KEY|ENCRYPTION_?KEY|SALT|PRIVATE_?KEY|ACCESS_?KEY|AUTH_?KEY|MASTER_?KEY)", re.I)
 DB_IMAGE = re.compile(r"(^|/)(postgres|postgis|mysql|mariadb|mongo|mongodb|redis|valkey|keydb|memcached|influxdb|clickhouse|cockroach|couchdb|cassandra|mssql|sql-server|elasticsearch|opensearch|"
                       r"questdb|timescaledb|neo4j|arangodb|surrealdb|dragonfly|rethinkdb|cratedb|crate|mongo-express)([:/@-]|$)", re.I)
 INTEGRATED = {"postgres": "postgres", "mysql": "mysql", "redis": "redis"}      # imagens oficiais que o painel já sabe fazer backup, URL e vínculo
 SYSTEM_SRC = ("/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/run", "/var/lib/docker", "/var/lib")
 IGNORED_SRC = {"/etc/localtime", "/etc/timezone", "/etc/hosts", "/etc/resolv.conf", "/etc/machine-id", "/etc/passwd", "/etc/group"}
+DOCKER_CAPS = {"NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID", "FOWNER", "FSETID", "DAC_OVERRIDE", "KILL", "SETPCAP", "SETFCAP", "AUDIT_WRITE", "SYS_CHROOT", "MKNOD"}     # as que o Docker já dá por padrão
+WEAK = {"", "casaos", "password", "senha", "changeme", "change-me", "admin", "root", "postgres", "mysql", "mariadb", "secret", "123456", "12345678", "test", "user", "dbpass"}
 BUILTIN = [
     dict(key="postgres", title="PostgreSQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="postgres:16-alpine", engine="postgres",
          ports=[5432], volumes=["/var/lib/postgresql/data"], env=[]),
@@ -173,9 +176,41 @@ def _port_list(raw):
     return out[:12]
 
 
-def _volume_check(src, dst, spec, readonly=False):
+def split_volume(v):
+    """'origem:destino:opções' → (origem, destino, só leitura)."""
+    parts = str(v).split(":")
+    return (parts[0], parts[1], "ro" in ",".join(parts[2:]).split(",")) if len(parts) >= 2 else ("", parts[0], False)
+
+
+def service_risks(svc, prefix=""):
+    """Levanta CatalogError se um serviço de compose pede poder sobre o servidor."""
+    def no(msg):
+        raise CatalogError(prefix + msg)
+    if svc.get("privileged"):
+        no("pede modo privilegiado (acesso total à máquina)")
+    caps = [str(c) for c in svc.get("cap_add") or [] if str(c).upper().removeprefix("CAP_") not in DOCKER_CAPS]
+    if caps:
+        no("pede capacidades extras do kernel (" + ", ".join(caps)[:60] + ")")
+    if svc.get("devices"):
+        no("pede acesso a dispositivos do host (devices)")
+    nm = str(svc.get("network_mode") or "").lower()
+    if nm and nm not in ("bridge", "default") and not (prefix and nm.startswith("service:")):
+        no(f"usa network_mode: {nm} (rede do host ou de outro container)")
+    for key in ("pid", "ipc", "userns_mode", "uts", "cgroup"):
+        if str(svc.get(key) or "") == "host":
+            no(f"usa {key}: host")
+    if "unconfined" in " ".join(str(x) for x in (svc.get("security_opt") or [])):
+        no("desliga a proteção do kernel (security_opt unconfined)")
+    if svc.get("runtime") or svc.get("gpus") or ((svc.get("deploy") or {}).get("resources") or {}).get("reservations", {}).get("devices"):
+        no("pede GPU/runtime especial")
+    if svc.get("build"):
+        no("é construído a partir de código (build), não de uma imagem pronta")
+
+
+def volume_check(src, dst, spec, readonly=False):
     """Decide o que fazer com uma pasta pedida: ('keep', ...) vira pasta de dados no disco escolhido; ('skip') é ignorada; levanta se perigosa."""
-    dst = str(dst)
+    dst, _, opts = str(dst).partition(":")
+    readonly = readonly or "ro" in opts.split(",")
     if not re.match(r"^/[A-Za-z0-9._/@+-]{1,200}$", dst):
         raise CatalogError(f"pasta de destino inválida no container: {dst[:60]}")
     s = "" if src is None else str(src)
@@ -191,18 +226,52 @@ def _volume_check(src, dst, spec, readonly=False):
         if s == "/":
             raise CatalogError("monta a raiz do host")
     if s.startswith("/DATA/") and not re.search(r"AppData|\$AppID|\$\{AppID\}", s):
-        spec["warnings"].append(f"{dst}: a loja usaria a pasta compartilhada {s}; aqui ela é criada vazia dentro do disco escolhido (aponte-a depois, se quiser dados existentes).")
+        spec["warnings"].append(f"{dst}: a loja usaria a pasta compartilhada {s}; aqui ela começa vazia, só deste aplicativo.")
     return {"container": dst, "readonly": bool(readonly), "shared": bool(s.startswith("/DATA/") and not re.search(r"AppData|\$AppID|\$\{AppID\}", s))}
 
 
-def normalize_portainer(t, source_label):
+def portainer_stack(t, spec, get):
+    """O item aponta para um compose em um repositório do GitHub: `get(url)` devolve o texto (ou None)."""
+    from .catalogstack import convert
+    repo = t.get("repository") if isinstance(t.get("repository"), dict) else {}
+    m = re.match(r"^https://github\.com/([\w.-]+)/([\w.-]+?)(\.git)?/?$", str(repo.get("url") or ""))
+    path = str(repo.get("stackfile") or "").lstrip("/")
+    if not m or not re.match(r"^[\w. @+/-]{1,300}$", path) or ".." in path.split("/"):
+        spec["unsupported"] = "o compose não está em um repositório público do GitHub"
+        return finish(spec)
+    base = f"https://raw.githubusercontent.com/{m[1]}/{m[2]}/HEAD/"
+    body = get(base + urllib.parse.quote(path)) if get else None
+    if body is None:
+        spec["unsupported"] = "o compose deste item não existe mais no repositório de origem"
+        return finish(spec)
+    values = {}
+    for e in t.get("env") or []:
+        if isinstance(e, dict) and e.get("name"):
+            d = e.get("default", e.get("value"))
+            values[str(e["name"])] = "" if d is None else str(d)
+    try:
+        doc = miniyaml.load(body)
+    except (miniyaml.YamlError, RecursionError) as e:
+        spec["unsupported"] = f"não consegui ler o compose: {str(e)[:100]}"
+        return finish(spec)
+    if not isinstance(doc, dict):
+        doc = {}
+    folder = path.rpartition("/")[0]
+    convert(doc, spec, values=values, fetch_file=lambda rel: get(base + urllib.parse.quote(f"{folder}/{rel}".lstrip("/"))))
+    labels = {str(e.get("name")): str(e.get("label") or "") for e in t.get("env") or [] if isinstance(e, dict)}
+    for e in spec["env"]:
+        e["label"] = (labels.get(e["name"]) or e["label"])[:120]
+    return finish(spec)
+
+
+def normalize_portainer(t, source_label, get=None):
     title = str(t.get("title") or t.get("name") or "").strip()
     spec = dict(title=title, description=str(t.get("description") or "")[:600], category=", ".join(str(c) for c in (t.get("categories") or []))[:120], logo=str(t.get("logo") or "")[:300],
                 image=str(t.get("image") or "").strip(), warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
     typ = t.get("type")
-    if typ in (2, 3):
-        spec["unsupported"] = "stack com vários serviços (Compose/Swarm): previsto para a próxima fase"
-    elif typ != 1:
+    if typ in (2, 3) and t.get("platform") != "windows":
+        return portainer_stack(t, spec, get)
+    if typ != 1:
         spec["unsupported"] = f"tipo de template {typ!r} desconhecido"
     elif t.get("platform") == "windows":
         spec["unsupported"] = "template para Windows"
@@ -223,7 +292,7 @@ def normalize_portainer(t, source_label):
                 if not isinstance(v, dict) or not v.get("container"):
                     continue
                 bind = str(v.get("bind") or "")
-                r = _volume_check(bind, v["container"], spec, v.get("readonly"))
+                r = volume_check(bind, v["container"], spec, v.get("readonly"))
                 if r:
                     spec["volumes"].append(r)
             spec["command"] = shell_words(t.get("command"))
@@ -251,32 +320,11 @@ def normalize_compose(doc, folder=""):
     desc = pick_lang(xc.get("tagline")) or pick_lang(xc.get("description"))
     spec = dict(title=title.strip(), description=desc.strip()[:600], category=str(xc.get("category") or "")[:60], logo=str(xc.get("icon") or "")[:300], image=str(svc.get("image") or "").strip(),
                 warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
-    if len(svcs) > 1:
-        spec["unsupported"] = f"stack com {len(svcs)} serviços: previsto para a próxima fase"
-        return finish(spec)
+    if len(svcs) > 1 or svc.get("entrypoint"):
+        from .catalogstack import convert
+        return finish(convert(doc, spec, main=main, port=xc.get("port_map")))
     try:
-        for key in ("privileged",):
-            if svc.get(key):
-                raise CatalogError("pede modo privilegiado (acesso total à máquina)")
-        if svc.get("cap_add"):
-            raise CatalogError("pede capacidades extras do kernel (" + ", ".join(map(str, svc["cap_add"]))[:60] + ")")
-        if svc.get("devices"):
-            raise CatalogError("pede acesso a dispositivos do host (devices)")
-        nm = str(svc.get("network_mode") or "").lower()
-        if nm and nm not in ("bridge", "default"):
-            raise CatalogError(f"usa network_mode: {nm} (rede do host ou de outro container)")
-        for key in ("pid", "ipc", "userns_mode", "uts", "cgroup"):
-            if str(svc.get(key) or "") == "host":
-                raise CatalogError(f"usa {key}: host")
-        so = " ".join(str(x) for x in (svc.get("security_opt") or []))
-        if "unconfined" in so:
-            raise CatalogError("desliga a proteção do kernel (security_opt unconfined)")
-        if svc.get("runtime") or svc.get("gpus") or ((svc.get("deploy") or {}).get("resources") or {}).get("reservations", {}).get("devices"):
-            raise CatalogError("pede GPU/runtime especial")
-        if svc.get("entrypoint"):
-            raise CatalogError("usa entrypoint personalizado")
-        if svc.get("build"):
-            raise CatalogError("é construído a partir de código (build), não de uma imagem pronta")
+        service_risks(svc)
         if svc.get("sysctls"):
             spec["warnings"].append("pede ajustes de sysctl; foram ignorados.")
         envs = svc.get("environment") or {}
@@ -286,19 +334,18 @@ def normalize_compose(doc, folder=""):
         for k, v in envs.items():
             if not re.match(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$", str(k)):
                 continue
-            spec["env"].append(dict(name=str(k), label=(desc_by.get(k) or str(k))[:120], default="" if v is None else str(v), preset=False, secret=bool(SECRET_NAME.search(str(k)))))
+            spec["env"].append(dict(name=str(k), label=(desc_by.get(k) or str(k))[:120], default="" if v is None else str(v).lower() if isinstance(v, bool) else str(v), preset=False, secret=bool(SECRET_NAME.search(str(k)))))
         spec["ports"] = _port_list(svc.get("ports"))
         for v in svc.get("volumes") or []:
             if isinstance(v, str):
-                parts = v.split(":")
-                src, dst, ro = (parts[0], parts[1], "ro" in parts[2:]) if len(parts) >= 2 else ("", parts[0], False)
+                src, dst, ro = split_volume(v)
             elif isinstance(v, dict):
                 if str(v.get("type") or "") == "tmpfs":
                     continue
                 src, dst, ro = v.get("source", ""), v.get("target", ""), bool(v.get("read_only"))
             else:
                 continue
-            r = _volume_check(src, dst, spec, ro)
+            r = volume_check(src, dst, spec, ro)
             if r:
                 spec["volumes"].append(r)
         spec["command"] = shell_words(svc.get("command"))
@@ -307,7 +354,28 @@ def normalize_compose(doc, folder=""):
     return finish(spec)
 
 
-def parse_portainer(data, limit=MAX_ITEMS):
+def prefetch(templates, allow_private=False):
+    """Baixa em paralelo os composes dos itens com vários serviços. Devolve get(url) → texto ou None, com memória."""
+    cache = {}
+
+    def get(url):
+        if url not in cache:
+            try:
+                with fetch(url, 256 << 10, allow_private, timeout=20) as f:
+                    cache[url] = f.read().decode("utf-8")
+            except (CatalogError, UnicodeError, OSError):
+                cache[url] = None
+        return cache[url]
+    urls = set()
+    for t in templates:
+        if isinstance(t, dict) and t.get("type") in (2, 3):
+            portainer_stack(t, dict(warnings=[], title="", env=[]), lambda u: urls.add(u))
+    with ThreadPoolExecutor(12) as pool:
+        list(pool.map(get, urls))
+    return get
+
+
+def parse_portainer(data, limit=MAX_ITEMS, get=None):
     if isinstance(data, dict):
         data = data.get("templates")
     if not isinstance(data, list):
@@ -316,7 +384,7 @@ def parse_portainer(data, limit=MAX_ITEMS):
     for t in data[:limit]:
         if not isinstance(t, dict):
             continue
-        spec = normalize_portainer(t, "portainer")
+        spec = normalize_portainer(t, "portainer", get)
         if not spec["title"]:
             continue
         key = slug(spec["title"])

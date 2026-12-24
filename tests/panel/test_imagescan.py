@@ -1,0 +1,64 @@
+"""Varredura de CVEs: ligada por padrão, avisa sem barrar, barra quando pedido e nunca confunde falha do Trivy com resultado."""
+import json
+
+import pytest
+
+from helpers import deploy, new_app
+from panel import imagescan
+from panel.db import DB
+
+REPORT = json.dumps({"Results": [{"Vulnerabilities": [{"VulnerabilityID": "CVE-1", "PkgName": "cross-spawn", "InstalledVersion": "7.0.6", "FixedVersion": "7.1.0"}] * 2}]})
+
+
+class Engine(imagescan.ImageScanMixin):
+    def __init__(self, *answers):
+        self.answers, self.calls = list(answers), []
+
+    def _run(self, args, timeout=0):
+        self.calls.append(args)
+        return self.answers.pop(0)
+
+
+@pytest.mark.parametrize("answers,expected", [
+    ([(0, '{"Results": []}')], (True, "nenhuma", True)), ([(10, "aviso\n" + REPORT)], (False, "CVE-1  cross-spawn 7.0.6 → corrigida em 7.1.0", True)),
+    ([(1, "sem rede"), (10, REPORT)], (False, "CVE-1", True)), ([(1, "FATAL sem rede"), (1, "sem banco local")], (True, "FATAL sem rede", False))])
+def test_scan_results_and_failures(monkeypatch, answers, expected):
+    monkeypatch.setattr(imagescan.shutil, "which", lambda tool: None)
+    e = Engine(*answers)
+    ok, out, ran = e.scan_image("app:1")
+    assert (ok, ran) == (expected[0], expected[2]) and expected[1] in out and out.count("CVE-1") <= 1
+    assert f"{imagescan.CACHE_VOLUME}:/root/.cache/trivy" in e.calls[0] and ("--skip-db-update" in e.calls[-1]) == (len(answers) == 2)
+
+
+def stage(panel, did):
+    return panel.db.one("SELECT status,log FROM stages WHERE deployment_id=? AND name='security'", (did,))
+
+
+def test_on_by_default_warns_and_blocks_only_when_asked(panel, admin, engine, repo, monkeypatch):
+    aid = new_app(panel, admin, repo)
+    a = panel.get_app(aid)
+    assert a["trivy"] == 1 and a["trivy_block"] == 0
+    monkeypatch.setattr(engine, "scan_image", lambda image: (False, "CVE-1 crítica", True))
+    did = deploy(panel, aid)["id"]
+    assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "success"
+    s = stage(panel, did)
+    assert s["status"] == "warning" and "CVE-1" in s["log"] and "o deploy segue" in s["log"]
+    panel.update_app(admin, aid, {"trivy_block": True})
+    did = deploy(panel, aid)["id"]
+    assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "failed" and stage(panel, did)["status"] == "failed"
+    monkeypatch.setattr(engine, "scan_image", lambda image: (True, "sem rede", False))
+    did = deploy(panel, aid)["id"]
+    assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "success" and "não rodou (sem rede)" in stage(panel, did)["log"]
+
+
+def test_existing_apps_start_warning_once_and_who_blocked_keeps_blocking(panel, admin, repo):
+    off, on = (panel.create_app(admin, {"name": n, "repo_url": str(repo.path)}) for n in ("antiga", "rigida"))
+    panel.db.x("UPDATE apps SET trivy=0, trivy_block=1 WHERE id=?", (off,))
+    panel.db.x("UPDATE apps SET trivy_block=1 WHERE id=?", (on,))
+    panel.db.x("DELETE FROM settings WHERE key='trivy_default'")         # como estava o banco antes da atualização
+
+    def modes():
+        return [tuple(r.values()) for r in DB(panel.cfg.db_path).q("SELECT trivy, trivy_block FROM apps ORDER BY id")]
+    assert modes() == [(1, 0), (1, 1)]
+    panel.update_app(admin, off, {"trivy": False})
+    assert modes()[0][0] == 0                                            # desligada de propósito: a atualização não religa

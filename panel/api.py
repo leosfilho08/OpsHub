@@ -28,10 +28,10 @@ def make_handler(panel: Panel):
     rl_pub, rl_auth, rl_hook = security.RateLimiter(panel.cfg.rate_public), security.RateLimiter(panel.cfg.rate_auth), security.RateLimiter(max(600, panel.cfg.rate_public))
     access, errlog = get_logger(panel.cfg.logs_dir, "access"), get_logger(panel.cfg.logs_dir, "panel")
 
-    def route(method, pattern, role=None):
+    def route(method, pattern, role=None, client=None):       # client: ver clientaccess.py (sem marca = fechado para clientes)
         rx = re.compile("^" + re.sub(r"\{(\w+)\}", r"(?P<\1>[^/]+)", pattern) + "$")
         def deco(fn):
-            routes.append((method, rx, role, fn))
+            routes.append((method, rx, role, client, fn))
             return fn
         return deco
 
@@ -219,7 +219,7 @@ def make_handler(panel: Panel):
                     panel.logout(sess_tok)
                     self._set_cookies = [self._cookie("", clear=True)]
                     return self._send(200, {"ok": True})
-                for m, rx, role, fn in routes:
+                for m, rx, role, client, fn in routes:
                     mt = rx.match(path)
                     if m != method or not mt:
                         continue
@@ -232,6 +232,7 @@ def make_handler(panel: Panel):
                         if ctx.user.get("must_2fa") and not path.startswith(("/api/me", "/api/brand")):
                             return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações → Minha conta", "must_2fa": True})
                         panel.require(ctx.user, role)
+                        panel.client_guard(ctx.user, client, mt.groupdict())
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)
                     if isinstance(res, Redirect):
                         return self._redirect(str(res))

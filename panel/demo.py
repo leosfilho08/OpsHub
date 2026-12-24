@@ -139,6 +139,7 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
     c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4})
     p.client_update(admin, c["id"], {"apps": [api_id, site_id, cron["app_id"]]})
+    p.create_user(admin, "cliente", PASSWORD, "dev", client_id=c["id"])       # entra com a mesma senha e só enxerga as aplicações do Colégio Exemplo
     now = time.time()
     for a in (p.get_app(api_id), p.get_app(site_id)):
         for d in range(30):
@@ -171,7 +172,7 @@ def seed_catalog(p: Panel, admin, tmp: Path):
     fx = Path(__file__).resolve().parent.parent / "tests" / "panel" / "fixtures"
     if (fx / "portainer-templates.json").is_file():
         import json
-        for src in p.db.q("SELECT * FROM catalog_sources WHERE builtin=0"):
+        for src in p.db.q("SELECT * FROM catalog_sources WHERE name IN ('portainer-oficial','casaos-oficial')"):
             if src["kind"] == "portainer":
                 p._catalog_store(src["id"], catalog.parse_portainer(json.loads((fx / "portainer-templates.json").read_text())))
             else:
@@ -215,8 +216,8 @@ def seed_vault(p: Panel, admin):
     p.simulated_vaults, p.vault_client = True, SimulatedProvider
     p.vault_register, p._hosted_wait = (lambda *a: None), (lambda port: True)
     SimulatedProvider.store["cofre-da-equipe"] = {"Banco de produção": {"usuario": "app", "senha": "demo-senha"}, "API de pagamentos": {"token": "demo-token"}, "SMTP": {"usuario": "avisos", "senha": "demo-smtp"}}
-    p.vault_create(admin, {"name": "cofre-da-equipe", "kind": "simulado", "secrets": {"password": "demo"}})
     a = p.db.one("SELECT id FROM apps ORDER BY id LIMIT 1")
+    p.vault_create(admin, {"name": "cofre-da-equipe", "kind": "simulado", "secrets": {"password": "demo"}, "app_ids": [a["id"]] if a else []})
     if a:
         p.set_env(admin, a["id"], [{"key": "PAGAMENTOS_TOKEN", "value": "cofre://cofre-da-equipe/API de pagamentos#token", "secret": True}])
 

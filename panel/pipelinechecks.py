@@ -118,19 +118,33 @@ class ChecksStages:
                 log(f"{'⚠' if level == 'aviso' else '✘'} Dockerfile: {msg}")
                 warn = warn or level == "aviso"
             log("ℹ segredos, dependências (SCA), SAST e tags: veja o estágio Análise do código (executado antes do build)")
-            if a["trivy"]:
-                ok, out, ran = self.engine.scan_image(image)
-                log(out if ran else "Trivy indisponível; varredura de vulnerabilidades ignorada")
-                if not ok:
-                    raise StageFailed("vulnerabilidades CRITICAL encontradas na imagem")
-                if ran:
-                    log("✔ sem vulnerabilidades CRITICAL corrigíveis")
-            else:
-                log("Trivy desativado para esta aplicação (ative nas configurações)")
+            warn = self._scan_cves({"imagem": image}, log) or warn
             if self.dep["trigger"] != "check":
                 self._record_artifact(image, log)
             return "warning" if warn else None
         self._stage("security", sec)
+
+    def _scan_cves(self, images, log, ready=()):
+        """Procura CVEs nas imagens {nome: ref}. `ready`: as que vieram prontas, que só avisam. Devolve True se há algo a olhar."""
+        a, warn, done = self.app, False, set()
+        if not a["trivy"]:
+            log("varredura de vulnerabilidades desligada nesta aplicação (ligue em Configuração)")
+            return False
+        for name, ref in images.items():
+            if ref in done:
+                continue
+            done.add(ref)
+            ok, out, ran = self.engine.scan_image(ref)
+            if not ran:
+                log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({out}); o deploy segue")
+                return True         # a causa é do Trivy ou da rede: tentar nas outras imagens daria no mesmo
+            log(f"{'✔' if ok else '⚠'} {name}: {out}")
+            if not ok and a["trivy_block"] and name not in ready:
+                raise StageFailed(f"vulnerabilidades CRITICAL encontradas ({name})")
+            warn = warn or not ok
+        if warn:
+            log("o deploy segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia o deploy» em Configuração")
+        return warn
 
     def _publish(self):
         def publish(log):

@@ -140,7 +140,7 @@ class OtpMixin:
     # ------------------------------------------------------------------ convites (lista de e-mails autorizados)
     def invites_list(self, actor):
         self.require(actor, "admin")
-        return {"invites": self.db.q("SELECT email, role, note, created_by, created_at, used_at FROM access_invites ORDER BY created_at DESC"),
+        return {"invites": self.db.q("SELECT email, role, note, created_by, created_at, used_at, client_id FROM access_invites ORDER BY created_at DESC"),
                 "smtp_ready": self.notifier.mail_ready(), "google_active": self.google_enabled()}
 
     def invite_add(self, actor, d):
@@ -152,6 +152,7 @@ class OtpMixin:
             raise self.Error("e-mail inválido")
         if role not in ("viewer", "dev"):
             raise self.Error("convites só podem dar o perfil viewer ou dev (administrador é sempre promovido manualmente)")
+        client_id = self.user_client(d.get("client_id"), role)
         if self.db.one("SELECT 1 FROM users WHERE email=? AND email_verified=1", (email,)):
             raise self.Error("já existe um usuário com este e-mail confirmado: ele já pode entrar com o Google sem convite")
         cur = self.db.one("SELECT 1 FROM access_invites WHERE email=?", (email,))
@@ -159,9 +160,9 @@ class OtpMixin:
             raise self.Error(f"limite de {MAX_INVITES} convites; remova os antigos")
         now = time.time()
         if cur:
-            self.db.x("UPDATE access_invites SET role=?, note=?, created_by=?, created_at=?, used_at=NULL WHERE email=?", (role, note, actor["username"], now, email))
+            self.db.x("UPDATE access_invites SET role=?, note=?, created_by=?, created_at=?, used_at=NULL, client_id=? WHERE email=?", (role, note, actor["username"], now, client_id, email))
         else:
-            self.db.x("INSERT INTO access_invites(email,role,note,created_by,created_at) VALUES(?,?,?,?,?)", (email, role, note, actor["username"], now))
+            self.db.x("INSERT INTO access_invites(email,role,note,created_by,created_at,client_id) VALUES(?,?,?,?,?,?)", (email, role, note, actor["username"], now, client_id))
         self.db.audit(actor["username"], "convite.criado", email, role)
         sent = False
         if d.get("send") and self.notifier.mail_ready() and self._base_url():

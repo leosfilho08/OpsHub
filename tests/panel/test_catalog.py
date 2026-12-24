@@ -34,7 +34,7 @@ def test_miniyaml_edge_cases():
     assert y == {"a": 1, "b": "x: y", "c": "t\tq", "d": [1, "two", "three"], "e": {"k": "v", "n": 2}, "f": "l1\nl2\n", "g": "a b", "h": ["x", {"y": 1, "z": 2}], "i": True, "j": None, "k": 1.5, "l": "012x"}
 
 
-@pytest.mark.parametrize("bad", ["a: &x 1\nb: *x\n", "a: !!python/object/apply:os.system ['id']\n", "a: 1\na: 2\n", "a:\n\t- 1\n", "a: [1, 2\n", "a: \"aberta\n"])
+@pytest.mark.parametrize("bad", ["a: *x\n", "a: &x {b: 1}\nc:\n  <<: 3\n", "a: !!python/object/apply:os.system ['id']\n", "a: 1\na: 2\n", "a:\n\t- 1\n", "a: [1, 2\n", "a: \"aberta\n"])
 def test_miniyaml_refuses_what_it_does_not_understand(bad):
     with pytest.raises(miniyaml.YamlError):
         miniyaml.load(bad)
@@ -63,7 +63,7 @@ def test_casaos_databases_are_flagged_and_integrated_when_official():
 
 
 @pytest.mark.parametrize("name,reason", [("HomeAssistant", "privilegiado"), ("Pihole", "capacidades"), ("Jellyfin", "dispositivos"), ("Plex", "dispositivos"),
-                                         ("Portainer", "docker.sock"), ("OpenWebUI", "ipc"), ("Immich", "4 serviços")])
+                                         ("Portainer", "docker.sock"), ("OpenWebUI", "ipc")])
 def test_dangerous_or_unsupported_apps_are_blocked_with_a_reason(name, reason):
     s = spec_of(name)
     assert s["unsupported"] and reason in s["unsupported"]
@@ -73,7 +73,7 @@ def test_synthetic_dangerous_compose_variants_are_blocked():
     base = {"services": {"a": {"image": "nginx:1.27", "ports": ["80:80"]}}}
     assert not catalogspec.normalize_compose(base)["unsupported"]
     variants = [{"privileged": True}, {"cap_add": ["SYS_ADMIN"]}, {"devices": ["/dev/sda:/dev/sda"]}, {"network_mode": "host"}, {"network_mode": "container:x"}, {"pid": "host"},
-                {"security_opt": ["seccomp:unconfined"]}, {"entrypoint": ["sh"]}, {"build": "."}, {"runtime": "nvidia"},
+                {"security_opt": ["seccomp:unconfined"]}, {"build": "."}, {"runtime": "nvidia"},
                 {"volumes": ["/var/run/docker.sock:/var/run/docker.sock"]}, {"volumes": ["/etc:/host-etc"]}, {"volumes": ["/:/host"]}, {"volumes": ["/root/.ssh:/ssh"]},
                 {"volumes": [{"type": "bind", "source": "/proc", "target": "/p"}]}, {"volumes": ["/data:relativo"]}]
     for v in variants:
@@ -108,8 +108,7 @@ def test_portainer_real_catalog_classification():
     assert items["postgresql"]["engine"] == "postgres" and items["redis"]["engine"] == "redis" and items["postgresql"]["is_db"]
     assert items["mongo"]["is_db"] and items["mongo"]["engine"] is None
     assert not items["mariadb"]["unsupported"] and items["mariadb"]["is_db"]
-    stacks = [s for s in items.values() if "stack" in s["unsupported"]]
-    assert len(stacks) >= 20                                              # tipos 2 e 3 ficam para a fase 3
+    assert len([s for s in items.values() if "não existe mais no repositório" in s["unsupported"]]) >= 20          # sem rede, o compose dos itens com vários serviços não chega
     assert items["sql-server-2"]["unsupported"] == "template para Windows"
 
 

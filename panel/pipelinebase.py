@@ -30,11 +30,11 @@ def http_get(port, path, timeout=3, host="127.0.0.1"):
         return 0, "", (time.time() - t0) * 1000
 
 
-def wait_healthy(port, path, seconds, log, host="127.0.0.1"):
+def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <= st < 400):
     end, last = time.time() + seconds, 0
     while time.time() < end:
         last, _, _ = http_get(port, path, host=host)
-        if 200 <= last < 400:
+        if ok(last):
             return True
         time.sleep(1)
     log(f"health check {path} não ficou saudável em {seconds}s (último status: {last or 'sem resposta'})")

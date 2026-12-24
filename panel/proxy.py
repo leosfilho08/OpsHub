@@ -26,13 +26,13 @@ def render(entries, email=""):
         ups = [u for u in e["upstreams"] if UPSTREAM.match(u)]
         w = e.get("weights")
         weights = [int(x) for x in w] if w and len(w) == len(e["upstreams"]) == len(ups) and all(isinstance(x, int) and 0 <= x <= 100000 for x in w) else None
-        if not valid_domain(d) or not ups or not HEALTH.match(e.get("health_path", "/")):
+        if not valid_domain(d) or not ups or not HEALTH.match(e.get("health_path") or "/"):
             continue  # nunca escreve valor não validado no arquivo
+        hp = e.get("health_path", "/")       # vazio: não se sabe o caminho (aplicativo de loja), então só o erro de conexão tira do ar
         out.append(f"{d} {{")
         if is_internal(d):
             out.append("\ttls internal")
-        out += ["\tencode zstd gzip", f"\treverse_proxy {' '.join(ups)} {{", (f"\t\tlb_policy weighted_round_robin {' '.join(map(str, weights))}" if weights else "\t\tlb_policy round_robin"), f"\t\thealth_uri {e.get('health_path', '/')}",
-                "\t\thealth_interval 5s", "\t\thealth_timeout 3s", "\t\tfail_duration 20s", "\t\tlb_try_duration 5s", "\t}", "\theader {",
+        out += ["\tencode zstd gzip", f"\treverse_proxy {' '.join(ups)} {{", (f"\t\tlb_policy weighted_round_robin {' '.join(map(str, weights))}" if weights else "\t\tlb_policy round_robin"), *([f"\t\thealth_uri {hp}", "\t\thealth_interval 5s", "\t\thealth_timeout 3s"] if hp else []), "\t\tfail_duration 20s", "\t\tlb_try_duration 5s", "\t}", "\theader {",
                 "\t\tX-Content-Type-Options nosniff", "\t\tReferrer-Policy no-referrer", "\t\t-Server"]
         if not is_internal(d):
             out.append('\t\tStrict-Transport-Security "max-age=31536000"')

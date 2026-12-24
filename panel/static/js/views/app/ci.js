@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, dur } from '../../core/format.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, staff } from '../../core/state.js';
 import { badge } from '../../core/ui.js';
 
 EXTRA.sideBySide = (a, did, sha) => {
@@ -135,7 +135,7 @@ EXTRA.sideBySide = (a, did, sha) => {
       h('input', {
         type: 'checkbox',
         checked: !!a.require_ci,
-        disabled: !can('dev') || !hasCi,
+        disabled: !staff('dev') || !hasCi,
         style: 'width:auto;flex:none;margin:3px 0 0',
         onchange: async e => {
           const on = e.target.checked;

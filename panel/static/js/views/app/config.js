@@ -162,7 +162,13 @@ async function tabConfig(a) {
             'label',
             { class: 'opt' },
             (f.trivy = h('input', { type: 'checkbox', checked: !!a.trivy, style: 'width:auto', disabled: !can('dev') })),
-            'Trivy',
+            'Procurar vulnerabilidades (Trivy)',
+          ),
+          h(
+            'label',
+            { class: 'opt' },
+            (f.trivy_block = h('input', { type: 'checkbox', checked: !!a.trivy_block, style: 'width:auto', disabled: !can('dev') })),
+            'CVE crítica bloqueia o deploy',
           ),
         ),
       ),
@@ -194,6 +200,7 @@ async function tabConfig(a) {
                 b.require_approval = f.require_approval.checked;
                 b.backup_before_deploy = f.backup_before_deploy.checked;
                 b.trivy = f.trivy.checked;
+                b.trivy_block = f.trivy_block.checked;
                 if (f.git_token.value) b.git_token = f.git_token.value;
                 await act(() => api('PATCH', `/api/apps/${a.id}`, b), 'Configuração salva');
               },

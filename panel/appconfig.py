@@ -27,7 +27,7 @@ def _toml(t):
     out = ["[app]", f"port = {t['container_port']}", f'health_path = "{t["health_path"]}"', ""]
     if t["test_command"]:
         out += ["[test]", f'image = "{t["test_image"]}"', f'command = "{t["test_command"]}"', ""]
-    out += ["[security]", "trivy = true", "", "[deploy]", "backup = true       # backup dos bancos vinculados antes de cada deploy", "approval = false", ""]
+    out += ["[security]", "trivy = true", "trivy_block = false   # true: CVE crítica com correção impede o deploy", "", "[deploy]", "backup = true       # backup dos bancos vinculados antes de cada deploy", "approval = false", ""]
     if t["release_command"]:
         out += ["[release]", f'command = "{t["release_command"]}"   # roda na imagem nova antes de trocar a produção', ""]
     out += ["[env]            # variáveis NÃO secretas, versionadas junto com o código", 'LOG_LEVEL = "info"', "", "[resources]", 'memory = "512m"', 'cpus = "1"']
@@ -177,7 +177,7 @@ class AppConfigMixin:
         self.db.audit(actor["username"], "volumes.alterados", a["name"], ",".join(f"{i['name']}:{i['path']}" for i in items))
 
     # ------------------------------------------------------------------ exportar / importar como código
-    EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "auto_deploy", "memory", "cpus",
+    EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "memory", "cpus",
                    "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "custom_stages", "kind", "schedule", "run_command", "compose_file", "compose_service")
 
     def export_app(self, actor, app_id):

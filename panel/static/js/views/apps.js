@@ -3,7 +3,7 @@ import { act, api, saveJson } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { APP_STATE, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
-import { EXTRA, can } from '../core/state.js';
+import { EXTRA, staff } from '../core/state.js';
 import { badge, empty, field, head, modal, sel, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
 
@@ -65,8 +65,8 @@ async function viewApps() {
     head(
       'Aplicações',
       null,
-      can('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
-      can('admin') &&
+      staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
+      staff('admin') &&
         h(
           'button',
           {
@@ -78,7 +78,7 @@ async function viewApps() {
           },
           'Exportar tudo',
         ),
-      can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
+      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
     ),
     h(
       'div',
@@ -222,8 +222,8 @@ async function viewNewApp() {
         h(
           'label',
           { class: 'opt' },
-          (f.trivy = h('input', { type: 'checkbox', style: 'width:auto' })),
-          'Varredura de vulnerabilidades (Trivy; mais lenta)',
+          (f.trivy = h('input', { type: 'checkbox', checked: true, style: 'width:auto' })),
+          'Procurar vulnerabilidades na imagem (avisa, não barra)',
         ),
       ),
       h(

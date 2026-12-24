@@ -127,17 +127,7 @@ class ComposeRun(Run):
                     log(f"{'⚠' if level == 'aviso' else '✘'} {name}: {msg}")
                     warn = warn or level == "aviso"
             log("✔ o compose não pede acesso ao servidor (privilégios, pastas, rede e dispositivos conferidos)")
-            if self.app["trivy"]:
-                for name, s in self.plan["doc"]["services"].items():
-                    ok, out, ran = self.engine.scan_image(s["image"])
-                    log(f"— {name}: " + (out if ran else "Trivy indisponível; varredura ignorada"))
-                    if ran and not ok and name not in self.plan["pulls"]:
-                        raise StageFailed(f"vulnerabilidades CRITICAL na imagem do serviço {name}")
-                    if ran and not ok:
-                        log(f"⚠ a imagem pronta {s['image']} tem vulnerabilidades CRITICAL; use uma versão mais nova")
-                        warn = True
-            else:
-                log("Trivy desativado para esta aplicação (ative nas configurações)")
+            warn = self._scan_cves({n: s["image"] for n, s in self.plan["doc"]["services"].items()}, log, ready=self.plan["pulls"]) or warn
             if self.dep["trigger"] != "check":
                 self._record_artifact(image, log)
             return "warning" if warn else None
@@ -164,8 +154,8 @@ class ComposeRun(Run):
             except self.p.Error as e:
                 self._service_logs(log)
                 raise StageFailed(str(e)) from None
-            ok, msg = self.p.compose_wait(a, plan["services"], max(self.p.health_timeout, 5), log)
-            if ok and not wait_healthy(pl["port"], a["health_path"], self.p.health_timeout, log):
+            ok, msg = self.p.compose_wait(a, plan["services"], max(self.p.start_seconds(a), 5), log)
+            if ok and not wait_healthy(pl["port"], a["health_path"], self.p.start_seconds(a), log, ok=lambda st: self.p.code_ok(a, st)):
                 ok, msg = False, f"o serviço principal não respondeu em {a['health_path']}"
             if not ok:
                 self._service_logs(log)
@@ -176,7 +166,7 @@ class ComposeRun(Run):
 
         def smoke(log):
             st, _, ms = http_get(pl["port"], a["health_path"])
-            if not 200 <= st < 400:
+            if not self.p.code_ok(a, st):
                 raise StageFailed(f"smoke test falhou: {a['health_path']} devolveu {st or 'nada'}")
             log(f"✔ {a['health_path']} respondeu {st} em {ms:.0f} ms")
             ok, msg = self.p.compose_wait(a, self._services(), 5)
@@ -205,7 +195,7 @@ class ComposeRun(Run):
             return 0, 1, ""
         try:
             plan = self.p.compose_apply(self.app, prev, {**self.env(), **self.p.version_env(self.prev)})
-            ok, msg = self.p.compose_wait(self.app, plan["services"], self.p.health_timeout)
+            ok, msg = self.p.compose_wait(self.app, plan["services"], self.p.start_seconds(self.app))
         except self.p.Error as e:
             ok, msg = False, str(e)
         return (1, 1, "") if ok else (0, 1, f" · {msg}")

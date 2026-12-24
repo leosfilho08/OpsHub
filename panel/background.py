@@ -75,7 +75,7 @@ class BackgroundMixin:
                 else:
                     st, ms = self._probe(a, pl)
                 codes.append(st)
-                if 200 <= st < 400:
+                if self.code_ok(a, st):
                     up += 1
                     lat = max(lat, ms)
                 c, m = stats_by[key].get(pl["name"], (0.0, 0.0))
@@ -89,7 +89,7 @@ class BackgroundMixin:
                 containers.append((now, "app", a["id"], c, act[0]["where"], cc, cm, 1 if seen else 0))
             for pl, code in zip(act, codes):
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
-                containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
+                containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if self.code_ok(a, code) else 0))
             samples.append((now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
             self._health_alert(a, up, total)
             self._usage_add(a, now, cpu, mem, up, total, lat)

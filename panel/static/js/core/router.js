@@ -1,7 +1,7 @@
 /* Roteador por hash e atualização automática das telas. */
 import { h } from './dom.js';
-import { PRIMARY } from './layout.js';
-import { EXTRA, S } from './state.js';
+import { CLIENT_NAV, PRIMARY } from './layout.js';
+import { EXTRA, S, isClient } from './state.js';
 import { decorateTables } from './ui.js';
 import { viewApp } from '../views/app/detail.js';
 import { viewApps, viewNewApp } from '../views/apps.js';
@@ -87,7 +87,8 @@ async function render() {
       settings: viewSettings,
       ...EXTRA.views,
     };
-    view = await (R[parts[0]] || viewOverview)(parts);
+    const open = !isClient() || (CLIENT_NAV.includes(hash) && parts[1] !== 'new');
+    view = await ((open && R[parts[0]]) || viewOverview)(parts);
   } catch (e) {
     view = { node: h('div', { class: 'card' }, h('h2', {}, 'Não foi possível carregar'), h('p', {}, e.message)) };
   }

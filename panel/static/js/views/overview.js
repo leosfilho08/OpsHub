@@ -4,7 +4,7 @@ import { spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
 import { APP_STATE, LABEL, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
-import { EXTRA, can } from '../core/state.js';
+import { EXTRA, can, isClient, staff } from '../core/state.js';
 import { badge, empty, head } from '../core/ui.js';
 
 // "Grade de Bits": cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
@@ -40,7 +40,7 @@ const bitGrid = (recent, appId, n = 8) => {
 };
 
 async function viewOverview() {
-  const onboarding = EXTRA.onboardingCard ? EXTRA.onboardingCard().catch(() => null) : null;
+  const onboarding = EXTRA.onboardingCard && !isClient() ? EXTRA.onboardingCard().catch(() => null) : null;
   const ov = await api('GET', '/api/overview');
   const d = ov.dora;
   const priority = a => APP_STATE[a.state][2];
@@ -135,7 +135,7 @@ async function viewOverview() {
     head(
       'Visão geral',
       'O que está no ar, o que falhou e o que fazer agora',
-      can('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
+      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
     ),
     onb,
     h(
@@ -147,8 +147,8 @@ async function viewOverview() {
       k(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso', d.success_rate != null && d.success_rate < 50 ? 'bad' : ''),
       k(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'),
       h(
-        'a',
-        { class: 'k', href: '#/databases', style: 'text-decoration:none' },
+        isClient() ? 'div' : 'a',
+        { class: 'k', href: isClient() ? null : '#/databases', style: 'text-decoration:none' },
         h('b', {}, ov.databases),
         h('span', {}, 'bancos de dados'),
       ),
@@ -182,7 +182,11 @@ async function viewOverview() {
       : h(
           'div',
           { class: 'card' },
-          empty('Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.'),
+          empty(
+            isClient()
+              ? 'Nenhuma aplicação foi ligada ao seu cadastro ainda. Fale com a equipe que administra a plataforma.'
+              : 'Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.',
+          ),
         ),
   );
   return { node, poll: true, every: ov.running_pipelines > 0 || apps.some(a => a.state === 'checking') ? 3000 : 20000 };

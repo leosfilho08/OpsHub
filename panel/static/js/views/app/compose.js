@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, staff } from '../../core/state.js';
 import { badge, btn, empty, field } from '../../core/ui.js';
 
 const STATUS = { ok: 'success', wait: 'running', bad: 'failed' };
@@ -27,7 +27,7 @@ const describe = s => {
 
 EXTRA.handlers.services = async a => {
   const d = await api('GET', `/api/apps/${a.id}/services`),
-    dis = !can('dev'),
+    dis = !staff('dev'),
     opts = composeFields(a, dis);
   const save = async () => {
     if (await act(() => api('PATCH', `/api/apps/${a.id}`, opts.values()), 'Salvo. Vale a partir do próximo deploy')) render();

@@ -2,19 +2,79 @@
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { render } from '../core/router.js';
-import { EXTRA, S, can } from '../core/state.js';
+import { EXTRA, S, can, isClient } from '../core/state.js';
 import { liteSwitch, themeSeg } from '../core/theme.js';
 import { badge, field, head } from '../core/ui.js';
 
-async function viewSettings(parts) {
-  const sec = (parts && parts[1]) || '';
-  const st = await api('GET', '/api/settings'),
-    f = {};
-  const I = k => (f[k] = h('input', { value: st[k] || '', placeholder: 'http://localhost:3001', disabled: !can('admin') }));
+// Senha, aparência, sessões e tokens: igual para a equipe e para quem é de um cliente
+function accountCards() {
   const old = h('input', { type: 'password' }),
     nw = h('input', { type: 'password' }),
     label = h('input', { placeholder: 'github-actions' }),
     out = h('pre', { class: 'log', style: 'display:none;margin-top:8px' });
+  return [
+    h(
+      'div',
+      { class: 'card' },
+      h('h2', {}, 'Minha conta'),
+      field('Senha atual', old),
+      field('Nova senha', nw),
+      h(
+        'button',
+        {
+          class: 'btn pri',
+          style: 'margin-top:12px',
+          onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada'),
+        },
+        'Alterar senha',
+      ),
+      can('dev') && [
+        h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'),
+        field('Descrição', label),
+        h(
+          'button',
+          {
+            class: 'btn',
+            style: 'margin-top:10px',
+            onclick: async () => {
+              const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
+              if (r) {
+                out.style.display = 'block';
+                out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)';
+              }
+            },
+          },
+          'Gerar token',
+        ),
+        out,
+      ],
+    ),
+    h(
+      'div',
+      { class: 'card' },
+      h('h2', {}, 'Aparência'),
+      h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'),
+      themeSeg(),
+      liteSwitch(),
+    ),
+    EXTRA.accountCard(),
+  ];
+}
+
+async function viewSettings(parts) {
+  if (isClient())
+    return {
+      node: h(
+        'div',
+        {},
+        head('Minha conta', 'Senha, aparência, sessões e tokens de API'),
+        h('div', { class: 'grid g2 settings' }, accountCards(), EXTRA.loginCard && EXTRA.loginCard()),
+      ),
+    };
+  const sec = (parts && parts[1]) || '';
+  const st = await api('GET', '/api/settings'),
+    f = {};
+  const I = k => (f[k] = h('input', { value: st[k] || '', placeholder: 'http://localhost:3001', disabled: !can('admin') }));
   const al = await api('GET', '/api/alerts'),
     tf = {};
   const px = await api('GET', '/api/proxy'),
@@ -23,58 +83,7 @@ async function viewSettings(parts) {
     nf = {};
   // Seções em abas (#/settings/<seção>): cada pessoa acha o que procura sem rolar uma parede de cartões.
   const groups = [
-    [
-      'conta',
-      'Minha conta',
-      'Senha, aparência, sessões e tokens de API',
-      [
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Minha conta'),
-          field('Senha atual', old),
-          field('Nova senha', nw),
-          h(
-            'button',
-            {
-              class: 'btn pri',
-              style: 'margin-top:12px',
-              onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada'),
-            },
-            'Alterar senha',
-          ),
-          can('dev') && [
-            h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'),
-            field('Descrição', label),
-            h(
-              'button',
-              {
-                class: 'btn',
-                style: 'margin-top:10px',
-                onclick: async () => {
-                  const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
-                  if (r) {
-                    out.style.display = 'block';
-                    out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)';
-                  }
-                },
-              },
-              'Gerar token',
-            ),
-            out,
-          ],
-        ),
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Aparência'),
-          h('p', { class: 'muted' }, 'Auto segue o tema do seu sistema. A escolha vale só para este navegador.'),
-          themeSeg(),
-          liteSwitch(),
-        ),
-        EXTRA.accountCard(),
-      ],
-    ],
+    ['conta', 'Minha conta', 'Senha, aparência, sessões e tokens de API', accountCards()],
     [
       'plataforma',
       'Plataforma',

@@ -4,7 +4,7 @@ from ..errors import PanelError
 
 
 def register(route, panel):
-    @route("GET", "/api/overview", "viewer")
+    @route("GET", "/api/overview", "viewer", client="list")
     def overview(ctx): return panel.overview(ctx.user)
 
     @route("GET", "/api/notifications", "admin")
@@ -20,13 +20,13 @@ def register(route, panel):
         panel.notify_test(ctx.user)
         return {"ok": True}
 
-    @route("GET", "/api/apps/{id}/usage", "viewer")
+    @route("GET", "/api/apps/{id}/usage", "viewer", client="app")
     def app_usage(ctx, id): return panel.app_usage(int(id), int(ctx.query.get("days", 7) or 7))
 
     @route("GET", "/api/usage", "viewer")
     def usage_all(ctx): return panel.usage_overview(int(ctx.query.get("days", 7) or 7))
 
-    @route("GET", "/api/apps/{id}/metrics", "viewer")
+    @route("GET", "/api/apps/{id}/metrics", "viewer", client="app")
     def metrics(ctx, id): return panel.metrics(int(id), float(ctx.query.get("hours", 6)))
 
     @route("GET", "/healthz")
@@ -66,13 +66,13 @@ def register(route, panel):
             raise PanelError("token de métricas inválido", 401)
         return panel.alertmanager_webhook(ctx.body)
 
-    @route("GET", "/api/inbox", "viewer")
+    @route("GET", "/api/inbox", "viewer", client="list")
     def inbox_list(ctx): return panel.inbox_list(ctx.user, ctx.query.get("filter", "all"), ctx.query.get("app") or None, ctx.query.get("q", ""), ctx.query.get("before") or None, ctx.query.get("limit", 40))
 
-    @route("GET", "/api/inbox/count", "viewer")
+    @route("GET", "/api/inbox/count", "viewer", client="list")
     def inbox_count(ctx): return panel.inbox_count(ctx.user)
 
-    @route("POST", "/api/inbox/read", "viewer")
+    @route("POST", "/api/inbox/read", "viewer", client="list")
     def inbox_read(ctx): return panel.inbox_mark(ctx.user, ctx.body)
 
     @route("DELETE", "/api/inbox", "admin")

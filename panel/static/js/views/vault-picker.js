@@ -1,7 +1,7 @@
 /* Busca de segredos nos cofres externos (só nomes, nunca valores) e a tabela de variáveis que sabe usá-los. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
-import { can } from '../core/state.js';
+import { can, staff } from '../core/state.js';
 import { badge, btn, empty, field, modal, sel } from '../core/ui.js';
 
 const isRef = v => String(v || '').startsWith('cofre://');
@@ -22,7 +22,7 @@ const refLabel = v => {
 
 // Cofres que esta pessoa pode usar nesta aplicação (sem aplicação: num grupo de variáveis comuns)
 const usableVaults = async app => {
-  if (!can('dev')) return [];
+  if (!staff('dev')) return [];
   const all = await api('GET', '/api/vaults').catch(() => []);
   return all.filter(v => !app || !v.app_ids.length || v.app_ids.includes(app.id) || v.app_ids.includes(app.preview_of));
 };

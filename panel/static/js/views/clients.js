@@ -160,6 +160,14 @@ async function viewClients() {
         h('span', { class: 'muted' }, c.apps.map(a => a.name).join(', ') || 'sem aplicações'),
         can('admin') && h('button', { class: 'btn sm right', onclick: () => edit(c) }, 'Editar'),
       ),
+      h(
+        'p',
+        { class: 'hint' },
+        c.users.length
+          ? 'Entram no painel vendo só estas aplicações: ' + c.users.join(', ') + '. '
+          : 'Ninguém deste cliente entra no painel ainda. ',
+        can('admin') && h('a', { href: '#/users' }, 'Gerenciar em Usuários'),
+      ),
       c.status_public &&
         h(
           'div',

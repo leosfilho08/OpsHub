@@ -331,6 +331,9 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("vol-backup", volume))
         return True, ""
 
+    def volumes_with(self, prefix):
+        return [v for v in self.volumes if v.startswith(prefix)]
+
     def remove_volume(self, volume):
         self.volumes.pop(volume, None)
         self.history.append(("vol-remove", volume))

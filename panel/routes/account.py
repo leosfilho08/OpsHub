@@ -4,9 +4,11 @@ from . import Redirect
 
 
 def register(route, panel):
-    @route("GET", "/api/me", "viewer")
+    @route("GET", "/api/me", "viewer", client="self")
     def me(ctx):
         out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+        if ctx.user.get("client_id") is not None:
+            out["client"] = (panel.db.one("SELECT name FROM clients WHERE id=?", (ctx.user["client_id"],)) or {"name": ""})["name"] or "cliente"
         ck = security.cookie_value(ctx.headers.get("Cookie", ""))
         if ck and not ctx.headers.get("Authorization"):         # sessão do navegador (cookie): devolve o token anti-CSRF depois de recarregar a página
             out["csrf"] = security.csrf_for(ck)
@@ -72,39 +74,39 @@ def register(route, panel):
     @route("POST", "/api/users/{name}/reset-link", "admin")
     def user_reset_link(ctx, name): return panel.admin_reset_link(ctx.user, name)
 
-    @route("GET", "/api/me/profile", "viewer")
+    @route("GET", "/api/me/profile", "viewer", client="self")
     def my_profile(ctx): return panel.my_profile(ctx.user)
 
-    @route("PUT", "/api/me/email", "viewer")
+    @route("PUT", "/api/me/email", "viewer", client="self")
     def my_email(ctx): return panel.set_my_email(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("email", "")))
 
-    @route("POST", "/api/me/google/unlink", "viewer")
+    @route("POST", "/api/me/google/unlink", "viewer", client="self")
     def my_google_unlink(ctx): return panel.google_unlink(ctx.user, str(ctx.body.get("password", "")))
 
-    @route("GET", "/api/me/2fa", "viewer")
+    @route("GET", "/api/me/2fa", "viewer", client="self")
     def twofa_get(ctx): return panel.twofa_status(ctx.user)
 
-    @route("POST", "/api/me/2fa/setup", "viewer")
+    @route("POST", "/api/me/2fa/setup", "viewer", client="self")
     def twofa_setup(ctx): return panel.twofa_setup(ctx.user, str(ctx.body.get("password", "")))
 
-    @route("POST", "/api/me/2fa/enable", "viewer")
+    @route("POST", "/api/me/2fa/enable", "viewer", client="self")
     def twofa_enable(ctx): return panel.twofa_enable(ctx.user, str(ctx.body.get("code", "")))
 
-    @route("POST", "/api/me/2fa/disable", "viewer")
+    @route("POST", "/api/me/2fa/disable", "viewer", client="self")
     def twofa_disable(ctx): return panel.twofa_disable(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("code", "")))
 
-    @route("POST", "/api/me/2fa/recovery", "viewer")
+    @route("POST", "/api/me/2fa/recovery", "viewer", client="self")
     def twofa_recovery(ctx): return panel.twofa_regenerate_codes(ctx.user, str(ctx.body.get("password", "")), str(ctx.body.get("code", "")))
 
-    @route("GET", "/api/me/sessions", "viewer")
+    @route("GET", "/api/me/sessions", "viewer", client="self")
     def sessions_get(ctx): return panel.sessions(ctx.user)
 
-    @route("DELETE", "/api/me/sessions/{sid}", "viewer")
+    @route("DELETE", "/api/me/sessions/{sid}", "viewer", client="self")
     def sessions_del(ctx, sid):
         panel.session_revoke(ctx.user, sid)
         return {"ok": True}
 
-    @route("POST", "/api/me/sessions/revoke-others", "viewer")
+    @route("POST", "/api/me/sessions/revoke-others", "viewer", client="self")
     def sessions_others(ctx):
         panel.sessions_revoke_others(ctx.user)
         return {"ok": True}
@@ -120,23 +122,23 @@ def register(route, panel):
         return {"ok": True}
 
     @route("GET", "/api/users", "admin")
-    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled,email,email_verified,(google_sub<>'') AS google FROM users ORDER BY username")
+    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled,email,email_verified,client_id,(google_sub<>'') AS google FROM users ORDER BY username")
 
     @route("POST", "/api/users", "admin")
     def users_create(ctx):
-        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")), str(ctx.body.get("email", "")))
+        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")), str(ctx.body.get("email", "")), ctx.body.get("client_id"))
         return {"ok": True}
 
     @route("PATCH", "/api/users/{name}", "admin")
     def users_patch(ctx, name):
         b = ctx.body
-        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"), b.get("email"))
+        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"), b.get("email"), b.get("client_id", False))
         return {"ok": True}
 
-    @route("POST", "/api/me/password", "viewer")
+    @route("POST", "/api/me/password", "viewer", client="self")
     def my_pw(ctx):
         panel.change_own_password(ctx.user, str(ctx.body.get("old", "")), str(ctx.body.get("new", "")))
         return {"ok": True}
 
-    @route("POST", "/api/tokens", "dev")
+    @route("POST", "/api/tokens", "dev", client="self")
     def tokens(ctx): return {"token": panel.create_api_token(ctx.user, str(ctx.body.get("label", "api")))}

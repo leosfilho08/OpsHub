@@ -88,7 +88,7 @@ async function boot() {
       S.csrf = S.user.csrf;
       S.web = true;
     } else if (!S.token) return renderLogin();
-    if (!S.user.must_2fa) S.settings = await settings;
+    if (!S.user.must_2fa && !S.user.client) S.settings = await settings;
   } catch {
     return renderLogin();
   }

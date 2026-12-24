@@ -6,7 +6,14 @@ import { S } from '../core/state.js';
 import { ask, badge, copy, field, head, modal } from '../core/ui.js';
 
 async function viewUsers() {
-  const us = await api('GET', '/api/users');
+  const [us, clients] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/clients')]);
+  const clientSelect = (value, attrs) =>
+    h(
+      'select',
+      attrs,
+      h('option', { value: '' }, 'todas (equipe)'),
+      clients.map(c => h('option', { value: c.id, selected: c.id === value }, 'só de ' + c.name)),
+    );
   const create = () => {
     const n = h('input'),
       e = h('input', { type: 'email', placeholder: 'opcional; confirmado automaticamente' }),
@@ -15,7 +22,8 @@ async function viewUsers() {
         'select',
         {},
         ['viewer', 'dev', 'admin'].map(x => h('option', {}, x)),
-      );
+      ),
+      c = clientSelect(null, {});
     modal(
       'Novo usuário',
       h(
@@ -28,6 +36,7 @@ async function viewUsers() {
           p,
         ),
         field('Perfil', r),
+        clients.length > 0 && field('Aplicações que pode ver', c),
         h(
           'p',
           { class: 'muted' },
@@ -36,7 +45,7 @@ async function viewUsers() {
       ),
       async () => {
         const x = await act(
-          () => api('POST', '/api/users', { username: n.value, email: e.value, password: p.value, role: r.value }),
+          () => api('POST', '/api/users', { username: n.value, email: e.value, password: p.value, role: r.value, client_id: c.value }),
           'Usuário criado',
         );
         if (!x) return false;
@@ -52,10 +61,16 @@ async function viewUsers() {
         'aria-label': 'Perfil de ' + u.username,
         style: 'width:auto',
         disabled: u.username === S.user.username,
-        onchange: e => act(() => api('PATCH', '/api/users/' + u.username, { role: e.target.value }), 'Perfil alterado'),
+        onchange: e => act(() => api('PATCH', '/api/users/' + u.username, { role: e.target.value }), 'Perfil alterado').then(render),
       },
       ['viewer', 'dev', 'admin'].map(x => h('option', { selected: x === u.role }, x)),
     );
+    const scope = clientSelect(u.client_id, {
+      'aria-label': 'Aplicações que ' + u.username + ' pode ver',
+      style: 'width:auto',
+      disabled: u.role === 'admin',
+      onchange: e => act(() => api('PATCH', '/api/users/' + u.username, { client_id: e.target.value }), 'Acesso alterado').then(render),
+    });
     const reset = h(
       'button',
       {
@@ -205,6 +220,7 @@ async function viewUsers() {
       {},
       h('td', {}, u.username, u.email && h('div', { class: 'hint' }, u.email, ' ', u.email_verified ? '✓' : '(não confirmado)')),
       h('td', {}, roleSel),
+      h('td', {}, scope),
       h(
         'td',
         {},
@@ -233,7 +249,7 @@ async function viewUsers() {
           h(
             'tr',
             {},
-            ['Usuário', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)),
+            ['Usuário', 'Perfil', 'Aplicações', 'Situação', ''].map(x => h('th', {}, x)),
           ),
         ),
         h('tbody', {}, us.map(row)),

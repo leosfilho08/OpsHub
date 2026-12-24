@@ -45,6 +45,8 @@ class ExtVaultsMixin:
     def _vault_allows_app(self, v, app):
         """Conexão sem lista vale para todas; o preview de um PR herda a permissão da aplicação de origem."""
         ids = self._vault_apps(v)
+        if not ids and app.get("client_id"):
+            return False      # o cliente controla o código e o terabits.toml: só usa o cofre que alguém liberou para esta aplicação
         return not ids or app["id"] in ids or app.get("preview_of") in ids
 
     def vault_list(self, actor):
@@ -230,6 +232,8 @@ class ExtVaultsMixin:
         """Chamado ao salvar uma variável. Uma referência que já estava lá pode ficar, mesmo que a pessoa não possa criar outra igual."""
         if not is_ref(value) or value == previous:
             return
+        if actor.get("client_id") is not None:
+            raise self.Error("só a equipe da plataforma liga uma variável ao cofre", 403)
         try:
             ref = parse_ref(value)
         except SecretVaultError as e:

@@ -1,12 +1,15 @@
 """Leitor de YAML mínimo (só biblioteca padrão) para arquivos docker-compose de lojas de aplicativos.
 
 Cobre o que os composes reais usam: mapas e listas em bloco, escalares simples/aspas, `|` e `>` (com -, +), listas/mapas em linha ([a, b], {a: b}),
-comentários e linhas de continuação. NÃO cobre âncoras, aliases, tags nem chaves complexas: nesses casos levanta YamlError e o item vira "não suportado"
+comentários, linhas de continuação, âncoras (&x), aliases (*x) e a junção de mapas (<<: *x), com teto de expansão. NÃO cobre tags nem chaves complexas:
+nesses casos levanta YamlError e o item vira "não suportado"
 (o painel nunca executa conteúdo que não entendeu). É conferido contra o PyYAML nos testes, com arquivos reais da loja do CasaOS.
 """
 import re
 
-MAX_LINES, MAX_DEPTH = 20000, 40
+MAX_LINES, MAX_DEPTH, MAX_COPIES = 20000, 40, 50000
+_ANCHOR = re.compile(r"^&([\w.-]+)(?:\s+(.*))?$")
+_ALIAS = re.compile(r"^\*([\w.-]+)$")
 
 
 class YamlError(ValueError):
@@ -16,7 +19,7 @@ class YamlError(ValueError):
 _BOOL = {"true": True, "false": False, "yes": True, "no": False, "on": True, "off": False}
 _INT = re.compile(r"^[-+]?(0|[1-9][0-9]*)$")
 _FLOAT = re.compile(r"^[-+]?(\.[0-9]+|[0-9]+\.[0-9]*)([eE][-+]?[0-9]+)?$|^[-+]?[0-9]+[eE][-+]?[0-9]+$")
-_ESC = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "/": "/", " ": " ", "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "v": "\v"}
+_ESC = {"n": "\n", "t": "\t", "r": "\r", "0": "\0", "\\": "\\", '"': '"', "/": "/", " ": " ", "_": "\u00a0", "N": "\u0085", "a": "\a", "b": "\b", "e": "\x1b", "f": "\f", "v": "\v"}
 
 
 def _plain(s):
@@ -54,7 +57,7 @@ def _dq(s, i):
         if ch == "\\":
             i += 1
             if i >= len(s):
-                raise YamlError("escape incompleto")
+                raise YamlError("aspas não fechadas")
             c = s[i]
             if c == "x":
                 out.append(chr(int(s[i + 1:i + 3], 16)))
@@ -164,7 +167,31 @@ class _P:
         self.lines = text.splitlines()
         if len(self.lines) > MAX_LINES:
             raise YamlError("arquivo grande demais")
-        self.i = 0
+        self.i, self.anchors, self.copies = 0, {}, 0
+
+    def alias(self, rest):
+        """Cópia do valor marcado com &nome; o teto impede um arquivo pequeno de virar gigabytes."""
+        m = _ALIAS.match(rest)
+        if not m or m[1] not in self.anchors:
+            raise YamlError(f"alias desconhecido: {rest[:40]}")
+
+        def copy(v):
+            self.copies += 1
+            if self.copies > MAX_COPIES:
+                raise YamlError("aliases demais")
+            return {k: copy(x) for k, x in v.items()} if isinstance(v, dict) else [copy(x) for x in v] if isinstance(v, list) else v
+        return copy(self.anchors[m[1]])
+
+    def merge(self, out, rest):
+        """`<<: *x` ou `<<: [*x, *y]`: o que já está escrito no mapa vale mais."""
+        names = [x.strip() for x in rest[1:-1].split(",")] if rest.startswith("[") and rest.endswith("]") else [rest]
+        base = {}
+        for n in names:
+            v = self.alias(n)
+            if not isinstance(v, dict):
+                raise YamlError("<<: precisa apontar para um mapa")
+            base = {**v, **base}
+        return {**base, **out}
 
     def peek(self):
         while self.i < len(self.lines):
@@ -218,22 +245,32 @@ class _P:
                 out.append(self.node(ind + 1, depth + 1))
 
     def map(self, ind, depth):
-        out = {}
+        out, merges = {}, []
         while True:
             t = self.peek()
             if not t or t[0] < ind:
+                for rest in merges:
+                    out = self.merge(out, rest)
                 return out
             if t[0] > ind:
                 raise YamlError(f"indentação inesperada na linha {self.i + 1}")
             kv = _split_key(t[1])
             if kv is None:
                 if t[1] == "-" or t[1].startswith("- "):
+                    for rest in merges:
+                        out = self.merge(out, rest)
                     return out
                 raise YamlError(f"linha {self.i + 1}: esperado 'chave: valor'")
             k, rest = kv
             if k in out:
                 raise YamlError(f"chave repetida: {k}")
             self.i += 1
+            if k == "<<":
+                merges.append(rest)
+                continue
+            anchor = _ANCHOR.match(rest)
+            if anchor and anchor[2] is None:
+                rest = ""
             if rest == "":
                 nxt = self.peek()
                 if nxt and nxt[0] > ind:
@@ -244,11 +281,21 @@ class _P:
                     out[k] = None
             else:
                 out[k] = self.value_from(rest, ind, depth)
+            if anchor:
+                self.anchors[anchor[1]] = out[k]
 
     def value_from(self, rest, parent_indent, depth):
         """Valor escalar/coleção em linha que começou em `rest` (a linha já foi consumida)."""
-        if rest[0] in "&*!":
-            raise YamlError("âncoras, aliases e tags não são suportados")
+        if rest[0] == "*":
+            return self.alias(rest)
+        m = _ANCHOR.match(rest)
+        if m and m[2]:
+            if _split_key(m[2]) is not None:
+                raise YamlError("âncora nesta posição não é suportada")
+            v = self.anchors[m[1]] = self.value_from(m[2], parent_indent, depth)
+            return v
+        if rest[0] in "&!":
+            raise YamlError("âncoras sem valor e tags não são suportadas")
         if rest[0] in "|>":
             return self.block_scalar(rest, parent_indent)
         if rest[0] in "[{":
@@ -276,7 +323,10 @@ class _P:
                     if "não fechadas" not in str(e) or self.i >= len(self.lines):
                         raise
                     nxt = self.lines[self.i].strip()
-                    text = text + (" " if nxt else "\n") + nxt if not text.endswith("\n") else text + nxt
+                    if text[0] == '"' and re.search(r"(?<!\\)(\\\\)*\\$", text):      # \ no fim da linha: junta sem espaço
+                        text = text[:-1] + nxt
+                    else:
+                        text = text + (" " if nxt else "\n") + nxt if not text.endswith("\n") else text + nxt
                     self.i += 1
         # escalar simples; linhas mais indentadas continuam o texto
         parts = [rest]

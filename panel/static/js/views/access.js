@@ -114,7 +114,11 @@ EXTRA.views.access = async () => {
     g = st.google,
     r = st.reset,
     eo = st.email_otp || { mode: 'off', smtp_ready: false };
-  const inv = await api('GET', '/api/access/invites').catch(() => ({ invites: [] }));
+  const [inv, clients] = await Promise.all([
+    api('GET', '/api/access/invites').catch(() => ({ invites: [] })),
+    api('GET', '/api/clients').catch(() => []),
+  ]);
+  const clientName = id => (clients.find(c => c.id === id) || {}).name;
   const sw = (checked, title, hint) => {
     const i = h('input', { type: 'checkbox', checked });
     return [
@@ -397,6 +401,12 @@ EXTRA.views.access = async () => {
       ].map(([v, l]) => h('option', { value: v }, l)),
     ),
     iNote = h('input', { placeholder: 'quem é (opcional)', maxlength: 80 }),
+    iClient = h(
+      'select',
+      {},
+      h('option', { value: '' }, 'todas (equipe)'),
+      clients.map(c => h('option', { value: c.id }, 'só de ' + c.name)),
+    ),
     iSend = h('input', { type: 'checkbox' });
   const when = t => (t ? new Date(t * 1000).toLocaleDateString('pt-BR') : '');
   const invRows = (inv.invites || []).map(i =>
@@ -404,7 +414,7 @@ EXTRA.views.access = async () => {
       'tr',
       {},
       h('td', { style: 'word-break:break-all' }, i.email, i.note && h('span', { class: 'hint', style: 'display:block' }, i.note)),
-      h('td', {}, i.role),
+      h('td', {}, i.role, i.client_id && h('span', { class: 'hint', style: 'display:block' }, 'só ' + clientName(i.client_id))),
       h('td', {}, i.used_at ? badge('success', 'usado ' + when(i.used_at)) : badge('warning', 'pendente')),
       h(
         'td',
@@ -432,7 +442,14 @@ EXTRA.views.access = async () => {
       { class: 'muted' },
       'Lista de quem pode entrar com o Google mesmo sem ter usuário: o primeiro login com um e-mail convidado cria a conta com o perfil escolhido (nunca administrador). Quem não está na lista nem em um domínio permitido é recusado — desconhecidos não conseguem publicar contêineres.',
     ),
-    h('div', { class: 'form' }, field('E-mail da conta Google', iMail), field('Perfil', iRole), field('Observação', iNote)),
+    h(
+      'div',
+      { class: 'form' },
+      field('E-mail da conta Google', iMail),
+      field('Perfil', iRole),
+      clients.length > 0 && field('Aplicações que pode ver', iClient),
+      field('Observação', iNote),
+    ),
     h('label', { class: 'opt' }, iSend, 'Enviar e-mail de convite (precisa de SMTP e URL pública)'),
     h(
       'button',
@@ -442,7 +459,14 @@ EXTRA.views.access = async () => {
           if (!iMail.value.trim()) return toast('Informe o e-mail', true);
           if (
             await act(
-              () => api('POST', '/api/access/invites', { email: iMail.value, role: iRole.value, note: iNote.value, send: iSend.checked }),
+              () =>
+                api('POST', '/api/access/invites', {
+                  email: iMail.value,
+                  role: iRole.value,
+                  note: iNote.value,
+                  send: iSend.checked,
+                  client_id: iClient.value,
+                }),
               'Convite criado',
             )
           )

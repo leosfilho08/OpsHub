@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { APP_STATE, hasUrl, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, can, isClient } from '../../core/state.js';
 import { ask, head } from '../../core/ui.js';
 import { tabConfig } from './config.js';
 import { tabDbs, tabEnv } from './env.js';
@@ -12,9 +12,12 @@ import { tabPipelines } from './pipelines.js';
 import { tabLogs, tabMetrics } from './runtime.js';
 import { tabVersions } from './versions.js';
 
+// Abas de quem é de um cliente: acompanhar, publicar e editar as próprias variáveis; a configuração fica com a equipe
+const CLIENT_TABS = ['pipelines', 'versions', 'services', 'logs', 'metrics', 'commits', 'env', 'jobs'];
+
 async function viewApp(parts) {
   const id = parts[1],
-    tab = parts[2] || 'pipelines';
+    tab = isClient() && !CLIENT_TABS.includes(parts[2]) ? 'pipelines' : parts[2] || 'pipelines';
   const a = await api('GET', '/api/apps/' + id);
   // abas em dois grupos: acompanhar (pipelines, versões, logs, métricas, histórico) e configurar (variáveis, bancos, pipeline, configuração...)
   const tabs = [
@@ -29,7 +32,7 @@ async function viewApp(parts) {
     ['flow', 'Configurar pipeline'],
     ['config', 'Configuração'],
     ...EXTRA.tabs(a),
-  ];
+  ].filter(([key]) => !isClient() || CLIENT_TABS.includes(key));
   const dot = { live: 'ok', scheduled: 'ok', running: 'run', checking: 'run', waiting: 'wait', down: 'bad', failed: 'bad' }[a.state] || '';
   const phrase =
     { live: 'no ar e saudável', down: hasUrl(a) ? 'sem resposta no health check' : 'o processo parou' }[a.state] || APP_STATE[a.state][1];

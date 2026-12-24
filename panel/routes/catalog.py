@@ -5,6 +5,12 @@ def register(route, panel):
     @route("GET", "/api/catalog", "viewer")
     def cat_list(ctx): return panel.catalog_search(ctx.query.get("q", ""), ctx.query.get("category", ""), ctx.query.get("db") == "1")
 
+    @route("GET", "/api/catalog/page", "viewer")
+    def cat_page(ctx):
+        g = ctx.query.get
+        n = {k: int(g(k)) if str(g(k) or "").isdigit() else d for k, d in (("offset", 0), ("limit", 60))}
+        return panel.catalog_page(g("q", "")[:100], g("source", ""), g("db") == "1", g("blocked") == "1", **n)
+
     @route("GET", "/api/catalog/settings", "admin")
     def cat_settings(ctx): return panel.catalog_settings(ctx.user)
 

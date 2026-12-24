@@ -171,6 +171,10 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE apps ADD COLUMN sec_repo TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN compose_file TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN compose_service TEXT DEFAULT ''",
+    "ALTER TABLE apps ADD COLUMN trivy_block INTEGER DEFAULT 1",        # quem já usava a varredura continua barrando
+    "UPDATE apps SET trivy=1, trivy_block=0 WHERE trivy=0 AND NOT EXISTS (SELECT 1 FROM settings WHERE key='trivy_default')",
+    "INSERT OR IGNORE INTO settings(key,value) VALUES('trivy_default','1')",
+    "ALTER TABLE apps ADD COLUMN store_item TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN compose_services TEXT DEFAULT ''",
     "ALTER TABLE migration_runs ADD COLUMN cutover TEXT DEFAULT ''",
     "ALTER TABLE deployments ADD COLUMN published INTEGER DEFAULT 0",
@@ -180,6 +184,8 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE users ADD COLUMN email_verified INTEGER DEFAULT 0",
     "ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN pw_changed_at REAL",
+    "ALTER TABLE users ADD COLUMN client_id INTEGER",
+    "ALTER TABLE access_invites ADD COLUMN client_id INTEGER",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

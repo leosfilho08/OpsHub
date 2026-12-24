@@ -45,6 +45,17 @@ def auth_url(url: str, token: str) -> str:
     return url
 
 
+def create_repo(dest: Path, files: dict, message: str):
+    """Cria um repositório local com os arquivos dados e um commit inicial."""
+    dest.mkdir(parents=True, exist_ok=True)
+    for name, body in files.items():
+        f = dest / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(body)
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=Terabits", "-c", "user.email=terabits@localhost", "commit", "-q", "-m", message]):
+        _run(args, cwd=dest)
+
+
 def sync(url: str, token: str, branch: str, dest: Path, ref: str | None = None) -> dict:
     """Clona/atualiza e faz checkout do branch (ou de um commit). Devolve sha, mensagem e autor."""
     full = auth_url(url, token)

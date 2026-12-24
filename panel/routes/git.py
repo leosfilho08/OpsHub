@@ -2,19 +2,19 @@
 
 
 def register(route, panel):
-    @route("GET", "/api/apps/{id}/history", "viewer")
+    @route("GET", "/api/apps/{id}/history", "viewer", client="app")
     def commits_list(ctx, id):
         q = ctx.query
         return panel.history_list(int(id), ctx.user, q=q.get("q", ""), author=q.get("author", ""), deployment=q.get("deployment") or None,
                                   limit=q.get("limit", 50), offset=q.get("offset", 0), since=q.get("since") or None, until=q.get("until") or None)
 
-    @route("GET", "/api/apps/{id}/history/{sha}", "viewer")
+    @route("GET", "/api/apps/{id}/history/{sha}", "viewer", client="app")
     def commits_one(ctx, id, sha): return panel.history_commit(int(id), sha, ctx.user, diff=bool(ctx.query.get("diff")))
 
-    @route("POST", "/api/apps/{id}/history-sync", "dev")
+    @route("POST", "/api/apps/{id}/history-sync", "dev", client="app")
     def commits_sync(ctx, id): return panel.history_sync(ctx.user, int(id), ctx.body.get("limit"))
 
-    @route("GET", "/api/apps/{id}/commits", "viewer")
+    @route("GET", "/api/apps/{id}/commits", "viewer", client="app")
     def commits(ctx, id): return panel.commits(int(id))
 
     @route("GET", "/api/apps/{id}/webhook", "dev")
@@ -26,10 +26,10 @@ def register(route, panel):
     @route("POST", "/api/apps/{id}/webhook/remove", "admin")
     def app_hook_del(ctx, id): return panel.webhook_remove(ctx.user, int(id))
 
-    @route("GET", "/api/apps/{id}/ci", "viewer")
+    @route("GET", "/api/apps/{id}/ci", "viewer", client="app")
     def app_ci(ctx, id): return panel.ci_runs(int(id), str(ctx.query.get("sha", "")))
 
-    @route("GET", "/api/apps/{id}/ci/{run}", "viewer")
+    @route("GET", "/api/apps/{id}/ci/{run}", "viewer", client="app")
     def app_ci_run(ctx, id, run): return panel.ci_run(int(id), run)
 
     @route("GET", "/api/github", "viewer")

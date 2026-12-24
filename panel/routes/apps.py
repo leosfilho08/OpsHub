@@ -2,15 +2,15 @@
 
 
 def register(route, panel):
-    @route("GET", "/api/apps", "viewer")
-    def apps(ctx): return [panel.app_view(a, ctx.user, full=False) for a in panel.db.q("SELECT * FROM apps ORDER BY name")]
+    @route("GET", "/api/apps", "viewer", client="list")
+    def apps(ctx): return [panel.app_view(a, ctx.user, full=False) for a in panel.visible_apps(ctx.user)]
 
     @route("POST", "/api/apps", "dev")
     def create_app(ctx):
         aid = panel.create_app(ctx.user, ctx.body)
         return {"id": aid}
 
-    @route("GET", "/api/apps/{id}", "viewer")
+    @route("GET", "/api/apps/{id}", "viewer", client="app")
     def app_get(ctx, id): return panel.app_view(panel.get_app(int(id)), ctx.user)
 
     @route("PATCH", "/api/apps/{id}", "dev")
@@ -23,18 +23,18 @@ def register(route, panel):
         panel.delete_app(ctx.user, int(id))
         return {"ok": True}
 
-    @route("POST", "/api/apps/{id}/deploy", "dev")
+    @route("POST", "/api/apps/{id}/deploy", "dev", client="app")
     def deploy(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id))}
 
-    @route("POST", "/api/apps/{id}/rollback", "dev")
+    @route("POST", "/api/apps/{id}/rollback", "dev", client="app")
     def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
 
-    @route("POST", "/api/apps/{id}/restart", "dev")
+    @route("POST", "/api/apps/{id}/restart", "dev", client="app")
     def restart(ctx, id):
         panel.restart_app(ctx.user, int(id))
         return {"ok": True}
 
-    @route("GET", "/api/apps/{id}/services", "viewer")
+    @route("GET", "/api/apps/{id}/services", "viewer", client="app")
     def services(ctx, id): return panel.compose_status(int(id))
 
     @route("POST", "/api/apps/{id}/scale", "dev")
@@ -52,39 +52,39 @@ def register(route, panel):
         panel.approve_deployment(ctx.user, int(id), False)
         return {"ok": True}
 
-    @route("GET", "/api/apps/{id}/deployments", "viewer")
+    @route("GET", "/api/apps/{id}/deployments", "viewer", client="app")
     def deployments(ctx, id): return panel.deployments(int(id))
 
-    @route("GET", "/api/deployments/{id}/history", "viewer")
+    @route("GET", "/api/deployments/{id}/history", "viewer", client="deployment")
     def dep_commits(ctx, id): return panel.deployment_history(int(id), ctx.user)
 
-    @route("GET", "/api/deployments/{id}", "viewer")
+    @route("GET", "/api/deployments/{id}", "viewer", client="deployment")
     def dep(ctx, id): return panel.deployment_view(int(id))
 
-    @route("GET", "/api/apps/{id}/env", "viewer")
+    @route("GET", "/api/apps/{id}/env", "viewer", client="app")
     def env_get(ctx, id): return panel.get_env(ctx.user, int(id), reveal=ctx.query.get("reveal") == "1")
 
-    @route("PUT", "/api/apps/{id}/env", "dev")
+    @route("PUT", "/api/apps/{id}/env", "dev", client="app")
     def env_put(ctx, id):
         panel.set_env(ctx.user, int(id), ctx.body.get("set", []), ctx.body.get("delete", []))
         return {"ok": True}
 
-    @route("GET", "/api/apps/{id}/logs", "dev")
+    @route("GET", "/api/apps/{id}/logs", "dev", client="app")
     def logs(ctx, id): return {"logs": panel.app_logs(int(id))}
 
     @route("GET", "/api/apps/{id}/domain-check", "dev")
     def app_domain_check(ctx, id): return panel.domain_check(int(id), str(ctx.query.get("domain", "")))
 
-    @route("GET", "/api/apps/{id}/versions", "viewer")
+    @route("GET", "/api/apps/{id}/versions", "viewer", client="app")
     def versions_get(ctx, id): return panel.rollback_overview(int(id))
 
-    @route("GET", "/api/apps/{id}/rollback-plan", "viewer")
+    @route("GET", "/api/apps/{id}/rollback-plan", "viewer", client="app")
     def rb_plan(ctx, id): return panel.rollback_plan(int(id), int(ctx.query.get("deployment", 0)))
 
-    @route("POST", "/api/apps/{id}/commit-deploy", "dev")
+    @route("POST", "/api/apps/{id}/commit-deploy", "dev", client="app")
     def commit_deploy(ctx, id): return {"deployment": panel.start_commit(ctx.user, int(id), ctx.body.get("sha"), bool(ctx.body.get("validate_only")))}
 
-    @route("POST", "/api/apps/{id}/check", "dev")
+    @route("POST", "/api/apps/{id}/check", "dev", client="app")
     def app_check(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id), "check")}
 
     @route("GET", "/api/apps/{id}/pipeline-code", "viewer")
@@ -96,20 +96,20 @@ def register(route, panel):
     @route("PUT", "/api/apps/{id}/pipeline-code", "dev")
     def pc_put(ctx, id): return panel.pipeline_code_set(ctx.user, int(id), ctx.body.get("code", ""))
 
-    @route("GET", "/api/deployments/{id}/diagnosis", "viewer")
+    @route("GET", "/api/deployments/{id}/diagnosis", "viewer", client="deployment")
     def diag_get(ctx, id): return {"diagnosis": panel.diagnosis_for(int(id))}
 
     @route("POST", "/api/deployments/{id}/diagnosis", "dev")
     def diag_ai(ctx, id): return {"diagnosis": panel.ai_explain(ctx.user, int(id))}
 
-    @route("GET", "/api/apps/{id}/jobs", "viewer")
+    @route("GET", "/api/apps/{id}/jobs", "viewer", client="app")
     def jobs_list(ctx, id): return panel.job_runs(int(id))
 
-    @route("POST", "/api/apps/{id}/jobs/run", "dev")
+    @route("POST", "/api/apps/{id}/jobs/run", "dev", client="app")
     def jobs_run(ctx, id):
         return {"run_id": panel.run_job(int(id), "manual", ctx.user)}
 
-    @route("GET", "/api/jobs/runs/{id}", "viewer")
+    @route("GET", "/api/jobs/runs/{id}", "viewer", client="job")
     def jobs_log(ctx, id): return panel.job_run_log(int(id))
 
     @route("POST", "/api/cron/preview", "viewer")

@@ -6,6 +6,7 @@ import shutil
 import socket
 import subprocess
 
+from .imagescan import ImageScanMixin
 from .composecli import ComposeCliMixin
 from .engine_env import env_file
 
@@ -18,7 +19,7 @@ def port_free(port: int) -> bool:
 RUNS_AS = ("Entrypoint", "Cmd", "Env", "User", "WorkingDir", "ExposedPorts", "Volumes", "Healthcheck", "Shell")     # o que muda o comportamento da imagem
 
 
-class DockerEngine(ComposeCliMixin):
+class DockerEngine(ComposeCliMixin, ImageScanMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -225,17 +226,6 @@ class DockerEngine(ComposeCliMixin):
                              image, "sh", "-c", command], timeout=1200)
         return rc == 0, out[-6000:]
 
-    def scan_image(self, image):
-        """Trivy: usa o binário local ou a imagem oficial. Retorna (ok, log, executou)."""
-        if shutil.which("trivy"):
-            rc, out = self._run_raw(["trivy", "image", "--quiet", "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", image])
-        else:
-            rc, out = self._run(["run", "--rm", "-v", "/var/run/docker.sock:/var/run/docker.sock", "aquasec/trivy:latest", "image", "--quiet",
-                                 "--severity", "CRITICAL", "--ignore-unfixed", "--exit-code", "1", image], timeout=900)
-            if rc == 127 or "Unable to find image" in out and "pull access denied" in out:
-                return True, out[-2000:], False
-        return rc == 0, out[-4000:], True
-
     def _run_raw(self, cmd):
         try:
             p = subprocess.run(cmd, capture_output=True, text=True, timeout=900)
@@ -347,6 +337,10 @@ class DockerEngine(ComposeCliMixin):
         rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data:ro", "-v", f"{dest_dir}:/backup", "--entrypoint", "tar", "alpine:3.20",
                              "czf", f"/backup/{filename}", "-C", "/data", "."], timeout=3600)
         return rc == 0, out.strip()[-500:]
+
+    def volumes_with(self, prefix):
+        rc, out = self._run(["volume", "ls", "-q", "--filter", f"name=^{prefix}"], timeout=30)
+        return [v for v in out.split() if v.startswith(prefix)] if rc == 0 else []
 
     def remove_volume(self, volume):
         self._run(["volume", "rm", "-f", volume], timeout=60)

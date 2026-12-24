@@ -8,7 +8,7 @@ def register(route, panel):
     @route("PUT", "/api/security/policy", "admin")
     def policy_put(ctx): return panel.security_policy_set(ctx.user, ctx.body or {})
 
-    @route("GET", "/api/security/password-policy", "viewer")
+    @route("GET", "/api/security/password-policy", "viewer", client="self")
     def pw_policy(ctx): return panel.pw_policy()
 
     @route("POST", "/api/security/password-policy", "admin")

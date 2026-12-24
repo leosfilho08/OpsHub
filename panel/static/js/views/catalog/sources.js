@@ -15,6 +15,17 @@ export async function tabSources() {
     if (r) toast(`${r.items} itens (${r.installable} instaláveis)`);
     render();
   };
+  const refreshAll = async btn => {
+    btn.disabled = true;
+    const stores = list.filter(s => !s.builtin);
+    let done = 0;
+    for (const s of stores) {
+      btn.textContent = `Baixando ${s.name} (${stores.indexOf(s) + 1} de ${stores.length})…`;
+      if (await act(() => api('POST', `/api/catalog/sources/${s.id}/refresh`), null)) done++;
+    }
+    toast(`${done} de ${stores.length} lojas atualizadas`);
+    render();
+  };
   const add = () => {
     const n = h('input', { placeholder: 'minha-loja' }),
       k = h(
@@ -64,6 +75,7 @@ export async function tabSources() {
       'div',
       { class: 'row', style: 'margin-bottom:12px' },
       can('admin') && h('button', { class: 'btn pri', onclick: add }, '+ Nova fonte'),
+      can('admin') && h('button', { class: 'btn', onclick: e => refreshAll(e.currentTarget) }, 'Atualizar todas'),
     ),
     h(
       'div',

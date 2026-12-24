@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { dur, when } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, can, staff } from '../../core/state.js';
 import { ask, badge, btn, chk, empty, field, modal, sel, toast } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
@@ -462,10 +462,10 @@ EXTRA.pipelineExtras = (d, a) => {
           : null,
         g.hint && h('p', { class: 'muted' }, g.hint),
         g.category === 'rede' &&
-          can('dev') &&
+          staff('dev') &&
           h('button', { class: 'btn sm', onclick: e => EXTRA.netCheck(a, e.target) }, '⌁ Testar conexão do repositório'),
         g.last_good &&
-          can('dev') &&
+          staff('dev') &&
           h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, '↶ Ver versões para rollback'),
         g.ai
           ? h(
@@ -475,7 +475,7 @@ EXTRA.pipelineExtras = (d, a) => {
               h('p', { style: 'white-space:pre-wrap' }, g.ai.text),
               h('div', { class: 'muted', style: 'font-size:12px' }, 'Segredos foram removidos do log antes do envio.'),
             )
-          : can('dev') &&
+          : staff('dev') &&
               h(
                 'button',
                 {
