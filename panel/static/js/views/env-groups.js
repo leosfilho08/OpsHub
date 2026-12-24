@@ -4,71 +4,18 @@ import { h } from '../core/dom.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { ask, empty, field, head, modal } from '../core/ui.js';
+import { usableVaults, varsTable } from './vault-picker.js';
 
 async function viewGroups() {
   const gs = await api('GET', '/api/env-groups');
-  const edit = g => {
-    const body = h('tbody'),
-      dels = [];
-    const add = (k, v, sec) => {
-      const kk = h('input', { value: k || '', readOnly: !!k, placeholder: 'NOME', class: 'mono' }),
-        vv = h('input', { value: v || '', placeholder: 'valor', class: 'mono' }),
-        sc = h('input', { type: 'checkbox', checked: sec !== false, style: 'width:auto' });
-      const tr = h(
-        'tr',
-        {},
-        h('td', {}, kk),
-        h('td', {}, vv),
-        h('td', {}, sc),
-        h(
-          'td',
-          {},
-          h(
-            'button',
-            {
-              class: 'btn sm dan',
-              onclick: () => {
-                if (k) dels.push(k);
-                tr.remove();
-              },
-            },
-            'x',
-          ),
-        ),
-      );
-      tr._g = () => ({ key: kk.value.trim(), value: vv.value, secret: sc.checked });
-      body.append(tr);
-    };
-    g.vars.forEach(v => add(v.key, v.value, v.secret));
+  const edit = async g => {
+    const table = varsTable(g.vars, { vaults: await usableVaults() });
     modal(
       `Grupo ${g.name}`,
-      h(
-        'div',
-        {},
-        h(
-          'table',
-          {},
-          h(
-            'thead',
-            {},
-            h(
-              'tr',
-              {},
-              ['Nome', 'Valor', 'Secreto', ''].map(x => h('th', {}, x)),
-            ),
-          ),
-          body,
-        ),
-        h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: () => add('', '', true) }, '+ Variável'),
-      ),
+      h('div', {}, table.node, h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: table.add }, '+ Variável')),
       async () => {
-        if (
-          !(await act(
-            () => api('PUT', `/api/env-groups/${g.id}`, { vars: [...body.children].map(t => t._g()).filter(x => x.key), delete: dels }),
-            'Grupo salvo',
-          ))
-        )
-          return false;
+        const c = table.changes();
+        if (!(await act(() => api('PUT', `/api/env-groups/${g.id}`, { vars: c.set, delete: c.delete }), 'Grupo salvo'))) return false;
         render();
       },
       'Salvar',

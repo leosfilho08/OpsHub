@@ -325,6 +325,9 @@ class DockerEngine(ComposeCliMixin):
                              "czf", f"/backup/{filename}", "-C", "/data", "."], timeout=3600)
         return rc == 0, out.strip()[-500:]
 
+    def remove_volume(self, volume):
+        self._run(["volume", "rm", "-f", volume], timeout=60)
+
     def restore_volume(self, volume, src_dir, filename):
         rc, out = self._run(["run", "--rm", "-v", f"{volume}:/data", "-v", f"{src_dir}:/backup:ro", "--entrypoint", "sh", "alpine:3.20",
                              "-c", f"find /data -mindepth 1 -delete && tar xzf /backup/{filename} -C /data"], timeout=3600)

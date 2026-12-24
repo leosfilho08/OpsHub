@@ -83,7 +83,7 @@ async function viewBackups() {
         {},
         h('b', {}, b.ref_name),
         ' ',
-        badge('skipped', b.kind === 'database' ? 'banco' : b.kind === 'volume' ? 'volume' : 'painel'),
+        badge('skipped', b.kind === 'database' ? 'banco' : b.kind === 'volume' ? 'volume' : b.kind === 'service' ? 'cofre' : 'painel'),
       ),
       h('td', {}, badge(b.trigger === 'manual' ? 'skipped' : 'warning', TRG[b.trigger] || b.trigger)),
       h(

@@ -289,6 +289,8 @@ class BackupsMixin:
                 raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']} (pre-restore).", 500)
             self.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
             return {"ok": True, "safety_backup": safety["id"]}
+        if r["kind"] == "service":
+            return self.restore_service(r, user)
         a = self.db.one("SELECT * FROM apps WHERE id=?", (r["ref_id"],))
         if not a:
             raise self.Error("a aplicação deste backup não existe mais", 404)

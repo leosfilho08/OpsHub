@@ -134,7 +134,7 @@ class DeploysMixin:
         cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if not cur:
             raise PanelError("a aplicação ainda não foi publicada", 409)
-        env = {**self.effective_env(app_id), **self.version_env(cur)}
+        env = {**self.runtime_env(app_id), **self.version_env(cur)}
         env.setdefault("PORT", str(a["container_port"]))
         act, _ = self.placements(a, persist=False)
         fails = []

@@ -209,6 +209,18 @@ def seed_secops(p: Panel, admin):
         p.set_sec_policy_app(admin, a["id"], {"preset": "strict", "runtime": {"read_only": True, "tmpfs": ["/var/cache"]}})
 
 
+def seed_vault(p: Panel, admin):
+    """Cofre de mentira com alguns itens e uma variável da primeira aplicação guardada nele."""
+    from .secretvault.simulated import SimulatedProvider
+    p.simulated_vaults, p.vault_client = True, SimulatedProvider
+    p.vault_register, p._hosted_wait = (lambda *a: None), (lambda port: True)
+    SimulatedProvider.store["cofre-da-equipe"] = {"Banco de produção": {"usuario": "app", "senha": "demo-senha"}, "API de pagamentos": {"token": "demo-token"}, "SMTP": {"usuario": "avisos", "senha": "demo-smtp"}}
+    p.vault_create(admin, {"name": "cofre-da-equipe", "kind": "simulado", "secrets": {"password": "demo"}})
+    a = p.db.one("SELECT id FROM apps ORDER BY id LIMIT 1")
+    if a:
+        p.set_env(admin, a["id"], [{"key": "PAGAMENTOS_TOKEN", "value": "cofre://cofre-da-equipe/API de pagamentos#token", "secret": True}])
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
@@ -224,6 +236,7 @@ def main():
     seed_catalog(p, {"username": "admin", "role": "admin"}, tmp)
     seed_secops(p, {"username": "admin", "role": "admin"})
     seed_access(p)
+    seed_vault(p, {"username": "admin", "role": "admin"})
     from .simulated_aws import SimulatedAws
     p.sim_aws = SimulatedAws().start()          # emulador AWS embutido para a tela de migração
     p.db.set_setting("migration_endpoint", p.sim_aws.endpoint)

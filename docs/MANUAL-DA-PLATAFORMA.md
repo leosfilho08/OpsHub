@@ -964,3 +964,41 @@ As 5 últimas versões ficam guardadas para rollback. Nenhum segredo é gravado 
 Roda neste computador, com uma cópia de cada serviço (sem réplicas, servidores remotos ou Kubernetes). Não há canário: a troca causa uma pausa de alguns segundos. Para trocar entre Compose e outro tipo depois de publicar, crie outra aplicação.
 
 **Testes:** `tests/panel/test_compose.py`. Com Docker real (Compose 5.8.1, Ubuntu) foram conferidos: site + Redis + migração, variáveis com símbolos, versão quebrada, migração que falha, rollback com os dados mantidos, reinício e arquivo perigoso.
+
+---
+
+## 28. Cofres externos de segredos
+
+### 28.1 A ideia
+A variável deixa de guardar a senha e passa a guardar o **caminho** até ela: `cofre://<conexão>/<item>#<campo>`. O valor é lido na hora de publicar, reiniciar ou rodar uma tarefa. Trocar a senha vira: mudar no cofre e reiniciar a aplicação.
+
+A referência funciona na aba *Variáveis*, em *Variáveis comuns* e no `[env]` do `terabits.toml`.
+
+### 28.2 Quais cofres
+| Cofre | Como o painel entra | Grava? |
+|---|---|---|
+| **Bitwarden / Vaultwarden** | e-mail e senha mestra, com chave de API pessoal se houver duas etapas | sim |
+| **Bitwarden Secrets Manager** | token de acesso de uma conta de máquina | não |
+| **OpenBao / HashiCorp Vault** (KV v2) | AppRole (melhor) ou token | sim |
+
+Em **Cofres de segredos** há dois caminhos: *Conectar um cofre* e *Instalar um cofre aqui*. O segundo instala o **Vaultwarden**, servidor livre compatível com os aplicativos do Bitwarden (não é um produto da Bitwarden). Escolhemos ele porque o servidor oficial é bem mais pesado e porque hospedar o Secrets Manager exige plano Enterprise.
+
+A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o backup diário (7 últimos). A página de administração do Vaultwarden fica desligada. Com um domínio e o proxy ligado, a equipe acessa por HTTPS.
+
+### 28.3 Usar no dia a dia
+- **cofre…** (em cada variável): busca o item e o campo. Só aparecem nomes, nunca valores.
+- **Mover para o cofre:** grava, lê de volta para conferir e só então troca o valor pela referência.
+- **Testar segredos do cofre:** diz quais referências abrem.
+
+### 28.4 Segurança
+- O protocolo do Bitwarden é falado direto pelo painel (`panel/secretvault/`). A senha mestra não sai daqui: o servidor só recebe um derivado dela.
+- As credenciais da conexão ficam cifradas no banco do painel e nunca voltam para a tela. Mudar o endereço exige digitá-las de novo.
+- O administrador decide se desenvolvedores usam o cofre e em quais aplicações. A regra é conferida ao salvar **e** ao publicar, inclusive para grupos e `terabits.toml`.
+- Use uma conta só para o painel, vendo apenas o necessário. Quem pode publicar uma aplicação consegue, pelo código dela, ler os segredos que ela recebe.
+
+### 28.5 Quando algo dá errado
+- **Item ou campo não existe:** o deploy para na pré-verificação, diz qual variável e a produção não muda.
+- **Cofre fora do ar:** o painel usa a última cópia cifrada dos segredos já usados, avisa no log e abre um alerta. A cópia pode ser desligada por cofre; sem ela, publicar e reiniciar falham até o cofre voltar.
+- **Valor com várias linhas** (ex.: chave PEM): variável de ambiente não aceita; guarde em base64.
+
+**Testes:** `tests/panel/test_extvault.py`. Com servidores reais (Vaultwarden 1.38.0 e OpenBao 2.7.4) foram conferidos: instalar, entrar com senha e com chave de API, item de organização, mover, publicar, reiniciar com o cofre parado, backup, restauração, domínio com HTTPS local e AppRole vencido. **Não foram testados** com uma conta na nuvem do Bitwarden; o Secrets Manager foi conferido só com os vetores publicados e um servidor simulado. Contas no formato de criptografia mais novo do Bitwarden ainda não são lidas, e o painel avisa.

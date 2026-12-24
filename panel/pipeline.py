@@ -12,6 +12,7 @@ from .db import ident
 from . import diagnose, gitops, repoconfig, rollout, security, stackdetect
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
+ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de um deploy (uma aprovação pode demorar horas)
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
 BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
 CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
@@ -68,6 +69,7 @@ class Run:
         self.stale = []
         self.scan_result = {}
         self.image_id = None
+        self._env = None
         self.policy = panel.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
@@ -191,10 +193,20 @@ class Run:
         self.db.x("UPDATE deployments SET snapshot=? WHERE id=?", (json.dumps(snap), self.id))
 
     def env(self):
-        env = self.p.effective_env(self.app["id"])
+        env = self._values()
         env["APP_VERSION"] = self.sha7 or env.get("APP_VERSION", "dev")
         env.setdefault("PORT", str(self.app["container_port"]))
         return env
+
+    def _values(self, log=lambda m: None):
+        """Variáveis com os segredos do cofre externo já lidos. Ficam na memória deste deploy: assim a volta para a versão anterior não depende do cofre."""
+        if not self._env or time.time() - self._env[0] > ENV_SECONDS:
+            try:
+                self._env = (time.time(), self.p.runtime_env(self.app["id"], log))
+            except self.p.Error as e:
+                if not self._env:
+                    raise StageFailed(str(e)) from None
+        return dict(self._env[1])
 
     def _k8s_pl(self):
         act, _ = self.p.placements(self.app, persist=False)
@@ -225,6 +237,7 @@ class Run:
         image = image_override or self.dep["image"]
         try:
             if image_override:
+                self._values()
                 why = "escala" if self.dep["trigger"] == "scale" else "rollback"
                 for s in ("source", "preflight", "scan", "test", "build", "security"):
                     self._skip(s, f"reaproveitando a imagem {image_override} ({why}, sem rebuild)")
@@ -406,6 +419,7 @@ class Run:
                 if not ok:
                     raise StageFailed(f"o Docker/cluster de {pl['where']} não está acessível ({ver or 'sem resposta'}); nada foi construído")
             log(f"✔ {len(act)} destino(s) de deploy acessível(is)")
+            self._values(log)
             root = self.repo.resolve()
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()

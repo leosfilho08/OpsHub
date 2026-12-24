@@ -158,7 +158,7 @@ class JobsMixin:
 
         def go():
             try:
-                env = {**self.effective_env(app_id), **self.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
+                env = {**self.runtime_env(app_id, fresh=False), **self.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
                 ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout)
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"erro: {e}"

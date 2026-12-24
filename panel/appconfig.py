@@ -3,6 +3,7 @@ import json
 import re
 
 from . import gitops
+from .secretvault import is_ref
 
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 VOL = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")
@@ -51,7 +52,7 @@ class AppConfigMixin:
         for g in self.db.q("SELECT * FROM env_groups ORDER BY name"):
             vars_ = self.db.q("SELECT key,value,secret FROM env_group_vars WHERE group_id=? ORDER BY key", (g["id"],))
             out.append({"id": g["id"], "name": g["name"], "description": g["description"],
-                        "vars": [{"key": v["key"], "value": v["value"] if (reveal or not v["secret"]) else "••••••••", "secret": bool(v["secret"])} for v in vars_],
+                        "vars": [{"key": v["key"], "value": v["value"] if (reveal or not v["secret"] or is_ref(v["value"])) else "••••••••", "secret": bool(v["secret"])} for v in vars_],
                         "apps": [{"id": a["id"], "name": a["name"]} for a in self.db.q("SELECT a.id,a.name FROM app_env_groups x JOIN apps a ON a.id=x.app_id WHERE x.group_id=?", (g["id"],))]})
         return out
 
@@ -71,6 +72,9 @@ class AppConfigMixin:
         g = self.db.one("SELECT * FROM env_groups WHERE id=?", (gid,))
         if not g:
             raise self.Error("grupo não encontrado", 404)
+        old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM env_group_vars WHERE group_id=?", (gid,))}
+        for it in items:
+            self.check_env_ref(actor, str(it.get("value", "")), previous=old.get(str(it.get("key", ""))))
         for it in items:
             k, v = str(it.get("key", "")), str(it.get("value", ""))
             if not ENVKEY.match(k):
@@ -112,7 +116,9 @@ class AppConfigMixin:
         return [r["group_id"] for r in self.db.q("SELECT group_id FROM app_env_groups WHERE app_id=?", (app_id,))]
 
     def effective_env(self, app_id):
-        """Prioridade (menor → maior): grupos compartilhados < [env] do terabits.toml < variáveis da aplicação < URLs dos bancos."""
+        """Variáveis como estão guardadas; as que moram num cofre externo continuam como referência (veja `runtime_env`).
+
+        Prioridade (menor → maior): grupos compartilhados < [env] do terabits.toml < variáveis da aplicação < URLs dos bancos."""
         env = {}
         for r in self.db.q("SELECT v.key,v.value FROM app_env_groups x JOIN env_group_vars v ON v.group_id=x.group_id WHERE x.app_id=? ORDER BY x.group_id", (app_id,)):
             env[r["key"]] = r["value"]

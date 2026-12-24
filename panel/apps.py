@@ -11,6 +11,7 @@ from .appstate import app_state
 from .db import ident
 from .engine import port_free
 from .errors import PanelError
+from .secretvault import is_ref
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -162,6 +163,7 @@ class AppsMixin:
                 if not proxymod.valid_domain(dom):
                     raise PanelError("domínio inválido (ex.: app.exemplo.com.br ou meu-app.localhost)")
                 other = self.db.one("SELECT name FROM apps WHERE domain=? AND id!=?", (dom, d.get("_app_id", 0)))
+                other = other or self.db.one("SELECT name FROM services WHERE domain=?", (dom,))
                 if other:
                     raise PanelError(f"o domínio já está em uso por {other['name']}", 409)
             out["domain"] = dom
@@ -295,11 +297,14 @@ class AppsMixin:
             self.require(actor, "admin")
             self.db.audit(actor["username"], "env.revelada", str(app_id))
         rows = self.db.q("SELECT key,value,secret FROM envs WHERE app_id=? ORDER BY key", (app_id,))
-        return [{"key": r["key"], "value": r["value"] if (reveal or not r["secret"]) else "••••••••", "secret": bool(r["secret"])} for r in rows]
+        return [{"key": r["key"], "value": r["value"] if (reveal or not r["secret"] or is_ref(r["value"])) else "••••••••", "secret": bool(r["secret"]), "vault": is_ref(r["value"])} for r in rows]
 
     def set_env(self, actor, app_id, items, delete=()):
         self.require(actor, "dev")
-        self.get_app(app_id)
+        a = self.get_app(app_id)
+        old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
+        for it in items:
+            self.check_env_ref(actor, str(it.get("value", "")), a, old.get(str(it.get("key", ""))))
         for it in items:
             k = str(it.get("key", ""))
             if not ENVKEY.match(k):

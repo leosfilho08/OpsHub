@@ -212,6 +212,8 @@ class ServersMixin:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
             ups, weights = self.traffic_entry(a["id"], ups)
             out.append({"domain": a["domain"], "upstreams": ups, "health_path": a["health_path"], **({"weights": weights} if weights else {})})
+        for s in self.db.q("SELECT s.domain,s.container,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id WHERE s.domain!='' ORDER BY s.name"):
+            out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "/alive"})
         return out
 
     def sync_proxy(self, force=False):

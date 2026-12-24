@@ -248,7 +248,7 @@ class SimulatedEngine(SimulatedComposeMixin):
 
     def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
         for src, _ in mounts:
-            if not os.path.isdir(src):
+            if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
         p0 = ports[0] if ports else (0, 0, "tcp")
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
@@ -319,6 +319,10 @@ class SimulatedEngine(SimulatedComposeMixin):
             f.write(self.volumes.get(volume, "").encode())
         self.history.append(("vol-backup", volume))
         return True, ""
+
+    def remove_volume(self, volume):
+        self.volumes.pop(volume, None)
+        self.history.append(("vol-remove", volume))
 
     def restore_volume(self, volume, src_dir, filename):
         from pathlib import Path

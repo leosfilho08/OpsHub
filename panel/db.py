@@ -46,6 +46,9 @@ CREATE TABLE IF NOT EXISTS catalog_items(id INTEGER PRIMARY KEY, source_id INTEG
 CREATE TABLE IF NOT EXISTS services(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, title TEXT, image TEXT, container TEXT, env TEXT, command TEXT,
   storage_id INTEGER, data_base TEXT, mounts TEXT, status TEXT DEFAULT 'created', source TEXT, item_key TEXT, expose INTEGER DEFAULT 0, is_db INTEGER DEFAULT 0, created_at REAL);
 CREATE TABLE IF NOT EXISTS service_ports(service_id INTEGER NOT NULL, host_port INTEGER NOT NULL, container_port INTEGER NOT NULL, proto TEXT DEFAULT 'tcp', PRIMARY KEY(service_id, container_port, proto));
+CREATE TABLE IF NOT EXISTS secret_vaults(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, config TEXT DEFAULT '{}', secrets TEXT DEFAULT '', dev_use INTEGER DEFAULT 1,
+  keep_copy INTEGER DEFAULT 1, app_ids TEXT DEFAULT '', service_id INTEGER, last_check REAL, last_ok INTEGER DEFAULT 1, last_message TEXT DEFAULT '', created_at REAL, updated_at REAL);
+CREATE TABLE IF NOT EXISTS vault_copies(vault_id INTEGER NOT NULL, item TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, saved_at REAL, PRIMARY KEY(vault_id,item,field));
 CREATE TABLE IF NOT EXISTS waivers(id INTEGER PRIMARY KEY, app_id INTEGER, fingerprint TEXT NOT NULL, reason TEXT NOT NULL, created_by TEXT, created_at REAL, expires_at REAL NOT NULL,
   revoked_at REAL, revoked_by TEXT DEFAULT '', warned INTEGER DEFAULT 0);
 CREATE TABLE IF NOT EXISTS registries(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, host TEXT UNIQUE NOT NULL, username TEXT NOT NULL, secret TEXT NOT NULL, created_at REAL, last_ok REAL, last_error TEXT DEFAULT '');
@@ -111,6 +114,7 @@ CREATE TABLE IF NOT EXISTS terminal_sessions(id TEXT PRIMARY KEY, user TEXT, app
 
 
 MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
+    "ALTER TABLE services ADD COLUMN domain TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN replicas INTEGER DEFAULT 1",
     "ALTER TABLE apps ADD COLUMN server_ids TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN domain TEXT DEFAULT ''",
@@ -180,7 +184,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 

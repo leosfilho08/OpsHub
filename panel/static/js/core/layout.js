@@ -19,6 +19,7 @@ const NAV = [
   ['#/monitoring', 'Monitoramento', '◎'],
   ['#/checks', 'Verificações', '✓'],
   ['#/security', 'Segurança', '◈'],
+  ['#/vaults', 'Cofres de segredos', '⚿', 'admin'],
   ['#/github', 'GitHub e GitLab', '⌥'],
   ['#/ansible', 'Ansible', '⚒'],
   ['#/infra', 'Infraestrutura', '⛭', 'dev'],
@@ -39,7 +40,7 @@ const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 const NAV_GROUPS = [
   ['Operação', ['#/', '#/inbox', '#/apps', '#/docker', '#/databases', '#/backups', '#/catalog']],
   ['Infraestrutura', ['#/servers', '#/diagram', '#/infra', '#/groups', '#/ansible', '#/migration']],
-  ['Qualidade e segurança', ['#/monitoring', '#/checks', '#/security', '#/devsecops']],
+  ['Qualidade e segurança', ['#/monitoring', '#/checks', '#/security', '#/vaults', '#/devsecops']],
   ['Integrações', ['#/github', '#/clients']],
   ['Administração', ['#/audit', '#/users', '#/access', '#/settings']],
 ];

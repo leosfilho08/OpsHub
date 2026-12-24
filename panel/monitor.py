@@ -46,7 +46,7 @@ def _prom_escape(v):
 def alert_link(key):
     """Para onde o aviso leva: a tela onde o problema se resolve."""
     k = key or ""
-    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/checks"), ("server", "#/servers"), ("host", "#/monitoring")):
+    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/checks"), ("server", "#/servers"), ("host", "#/monitoring"), ("vault", "#/vaults")):
         if k.startswith(pre):
             return to
     return "#/monitoring"

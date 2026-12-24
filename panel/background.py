@@ -138,7 +138,7 @@ class BackgroundMixin:
                     fn()
                 except Exception:  # noqa: BLE001
                     pass
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.ansible_drift_tick, 3600)):
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600)):
             threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.cron_tick) else 1), daemon=True).start()
 
     # ------------------------------------------------------------------ modo econômico

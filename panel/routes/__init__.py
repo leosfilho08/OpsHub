@@ -9,9 +9,9 @@ class Redirect(str):
     """Resposta 302 para um caminho do próprio painel (usada no retorno do login com Google)."""
 
 
-from . import account, apps, automation, catalog, databases, devsecops, git, infrastructure, monitoring, platform  # noqa: E402  (os módulos usam o Redirect acima)
+from . import account, apps, automation, catalog, databases, devsecops, git, infrastructure, monitoring, platform, vaults  # noqa: E402  (os módulos usam o Redirect acima)
 
-MODULES = (account, apps, databases, catalog, infrastructure, automation, devsecops, git, monitoring, platform)
+MODULES = (account, apps, databases, catalog, infrastructure, automation, devsecops, git, monitoring, platform, vaults)
 
 
 def register_all(route, panel):

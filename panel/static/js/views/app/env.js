@@ -3,43 +3,25 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, badge, empty } from '../../core/ui.js';
+import { ask, badge, btn, empty } from '../../core/ui.js';
+import { checkRefsButton, moveToVault, usableVaults, varsTable } from '../vault-picker.js';
 
 async function tabEnv(a) {
-  const rows = await api('GET', `/api/apps/${a.id}/env`),
-    body = h('tbody'),
-    dels = [];
-  const addRow = (k, v, secret) => {
-    const kk = h('input', { value: k || '', placeholder: 'NOME', readOnly: !!k, class: 'mono' }),
-      vv = h('input', { value: v || '', placeholder: 'valor', class: 'mono' }),
-      sc = h('input', { type: 'checkbox', checked: secret !== false, style: 'width:auto', title: 'segredo (mascarado)' });
-    const tr = h(
-      'tr',
-      {},
-      h('td', {}, kk),
-      h('td', {}, vv),
-      h('td', {}, sc),
-      h(
-        'td',
-        {},
-        can('dev') &&
-          h(
-            'button',
-            {
-              class: 'btn sm dan',
-              onclick: () => {
-                if (k) dels.push(k);
-                tr.remove();
-              },
-            },
-            'remover',
-          ),
-      ),
-    );
-    tr._g = () => ({ key: kk.value.trim(), value: vv.value, secret: sc.checked });
-    body.append(tr);
+  const [rows, vaults] = await Promise.all([api('GET', `/api/apps/${a.id}/env`), usableVaults(a)]);
+  const table = varsTable(rows, { vaults }),
+    writable = vaults.filter(v => v.can_write),
+    local = rows.filter(r => !r.vault && r.value);
+  const save = async () => {
+    if (!(await act(() => api('PUT', `/api/apps/${a.id}/env`, table.changes()), 'Variáveis salvas'))) return;
+    table.saved();
+    if (a.current && (await ask('Reiniciar agora para aplicar?'))) await act(() => api('POST', `/api/apps/${a.id}/restart`), 'Reiniciado');
+    render();
   };
-  rows.forEach(r => addRow(r.key, r.value, r.secret));
+  const reveal = async () => {
+    if (!(await ask('Mostrar os valores secretos? Isso fica registrado na auditoria.'))) return;
+    const r = await act(() => api('GET', `/api/apps/${a.id}/env?reveal=1`));
+    if (r) table.load(r);
+  };
   const node = h(
     'div',
     { class: 'card' },
@@ -48,57 +30,27 @@ async function tabEnv(a) {
       { class: 'muted' },
       'As variáveis chegam ao container como variáveis de ambiente. Valores secretos aparecem mascarados. Depois de salvar, clique em Reiniciar para aplicar sem novo build.',
     ),
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          ['Nome', 'Valor', 'Secreto', ''].map(x => h('th', {}, x)),
-        ),
-      ),
-      body,
-    ),
+    table.node,
     can('dev') &&
       h(
         'div',
         { class: 'row', style: 'margin-top:12px' },
-        h('button', { class: 'btn', onclick: () => addRow('', '', true) }, '+ Variável'),
-        h(
-          'button',
-          {
-            class: 'btn pri',
-            onclick: async () => {
-              const set = [...body.children].map(t => t._g()).filter(x => x.key);
-              const ok = await act(() => api('PUT', `/api/apps/${a.id}/env`, { set, delete: dels }), 'Variáveis salvas');
-              if (ok) {
-                dels.length = 0;
-                if (a.current && (await ask('Reiniciar agora para aplicar?')))
-                  act(() => api('POST', `/api/apps/${a.id}/restart`), 'Reiniciado');
-              }
-            },
-          },
-          'Salvar',
-        ),
-        can('admin') &&
-          h(
-            'button',
-            {
-              class: 'btn right',
-              onclick: async () => {
-                if (!(await ask('Mostrar os valores secretos? Isso fica registrado na auditoria.'))) return;
-                const r = await act(() => api('GET', `/api/apps/${a.id}/env?reveal=1`));
-                if (r) {
-                  body.replaceChildren();
-                  r.forEach(x => addRow(x.key, x.value, x.secret));
-                }
-              },
-            },
-            'Revelar segredos',
-          ),
+        h('button', { class: 'btn', onclick: table.add }, '+ Variável'),
+        btn('Salvar', save, 'pri'),
+        writable.length > 0 &&
+          local.length > 0 &&
+          h('button', { class: 'btn', onclick: () => moveToVault(a, writable, local, render) }, 'Mover para o cofre'),
+        rows.some(r => r.vault) && checkRefsButton(a),
+        can('admin') && h('button', { class: 'btn right', onclick: reveal }, 'Revelar segredos'),
+      ),
+    can('admin') &&
+      !vaults.length &&
+      h(
+        'p',
+        { class: 'hint', style: 'margin:12px 0 0' },
+        'Quer guardar os segredos fora do painel? ',
+        h('a', { href: '#/vaults' }, 'Conecte ou instale um cofre'),
+        '.',
       ),
   );
   return { node };

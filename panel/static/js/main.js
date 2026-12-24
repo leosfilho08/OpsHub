@@ -35,5 +35,6 @@ import './views/infra.js';
 import './views/login.js';
 import './views/migration.js';
 import './views/starters.js';
+import './views/vaults.js';
 
 boot();

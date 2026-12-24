@@ -27,6 +27,8 @@ from .diagnose import DiagnoseMixin
 from .actions import ActionsMixin
 from .jobs import JobsMixin
 from .composeapp import ComposeAppMixin
+from .extvaults import ExtVaultsMixin
+from .hostedvault import HostedVaultMixin
 from .previews import PreviewsMixin
 from .templates import TemplatesMixin
 from .clients import ClientsMixin
@@ -57,8 +59,9 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, ComposeAppMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
     Error = PanelError
+    simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 
     def __init__(self, cfg: Config | None = None, engine=None):
         self.cfg = cfg or Config()
@@ -79,6 +82,7 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin
         self.notifier = Notifier(self.db)
         self._authx_init()
         self._catalog_init()
+        self._extvaults_init()
         self._health = {}
         self.stop_flag = threading.Event()
         self.bootstrap_admin()

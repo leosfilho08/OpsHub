@@ -628,6 +628,8 @@ class CatalogMixin:
     def service_remove(self, actor, sid, delete_data=False):
         self.require(actor, "admin")
         r = self._svc(sid)
+        if self.db.one("SELECT 1 FROM secret_vaults WHERE service_id=?", (sid,)):
+            raise self.Error("este serviço é o cofre de segredos do painel; remova-o na página Cofres de segredos", 409)
         self.engine.stop(r["container"])
         note = "dados preservados"
         if delete_data and r["data_base"] and r["storage_id"]:

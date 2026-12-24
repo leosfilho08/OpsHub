@@ -10,6 +10,7 @@ import time
 from . import aws as awsmod
 from .db import ident
 from .aws import Aws, AwsError, Unsupported
+from .secretvault import is_ref
 
 PREFIX_RX = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 REGION_RX = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
@@ -130,7 +131,7 @@ class MigrationMixin:
 
     def _app_env_split(self, app_id):
         env, src = self.effective_env(app_id), self.env_sources(app_id)
-        sec = {k: v for k, v in env.items() if self._is_secret(k, src)}
+        sec = {k: v for k, v in env.items() if is_ref(v) or self._is_secret(k, src)}
         return sec, {k: v for k, v in env.items() if k not in sec}
 
     def migration_inventory(self, actor=None):
@@ -355,6 +356,8 @@ class MigrationMixin:
             return f"{key} · {f.stat().st_size} bytes · sha256 {sha[:12]}…", {"bucket": p["bucket"], "key": key}, "ok"
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
+            values = self.runtime_env(p["app_id"])         # o que está num cofre externo vai com o valor de verdade
+            sec = {k: values[k] for k in sec}
             a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "terabits"})
             return f"{len(sec)} variáveis ({', '.join(sorted(sec)[:6])}{'…' if len(sec) > 6 else ''})", {"secret": p["name"]}, "ok"
         if k == "secret_db":
