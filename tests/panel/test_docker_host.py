@@ -162,22 +162,15 @@ def test_diagram_nodes_edges_and_layout(panel, admin, repo, engine):
     panel.link_database(admin, aid, did)
     engine.ext["nginx-teste"] = {"image": "nginx", "state": "running"}
     g = panel.diagram()
-    ids = {n["id"] for n in g["nodes"]}
-    assert {f"app:{aid}", f"repo:{aid}", f"db:{did}", "proxy", "server:local", "ext:nginx-teste"} <= ids
+    n = {x["id"]: x for x in g["nodes"]}
+    assert {f"app:{aid}", f"db:{did}", "proxy", "server:local", "ext:nginx-teste"} <= set(n)
     ed = {e["id"]: e for e in g["edges"]}
     assert ed[f"app:{aid}>db:{did}"]["removable"] and ed[f"app:{aid}>db:{did}"]["label"] == "DATABASE_URL"
-    assert f"repo:{aid}>app:{aid}" in ed and f"proxy>app:{aid}" in ed and f"app:{aid}>server:local" in ed
-    assert next(n for n in g["nodes"] if n["id"] == f"app:{aid}")["status"] == "ok"
-    assert "x" not in next(n for n in g["nodes"] if n["id"] == f"app:{aid}")
-    panel.diagram_save(admin, {f"app:{aid}": {"x": 120.5, "y": -40}})
-    n = next(n for n in panel.diagram()["nodes"] if n["id"] == f"app:{aid}")
-    assert (n["x"], n["y"]) == (120.5, -40)
-    for bad in ({"a b": {"x": 1, "y": 1}}, {"app:1": {"x": "z", "y": 1}}, {"app:1": {"x": 10**9, "y": 1}}, {"app:1": 5}, [1]):
-        with pytest.raises(PanelError):
-            panel.diagram_save(admin, bad)
-    with pytest.raises(PanelError):
-        panel.diagram_save(admin | {"role": "viewer"}, {"app:1": {"x": 1, "y": 1}})
+    assert f"proxy>app:{aid}" in ed and f"app:{aid}>server:local" in ed
+    assert all(e["from"] in n and e["to"] in n for e in g["edges"])
+    app = n[f"app:{aid}"]
+    assert app["status"] == panel.app_view(panel.get_app(aid), admin)["state"]          # o mesmo estado das outras telas
+    assert app["servers"] == [{"id": "server:local", "label": "Este computador", "count": 1}] and "/" not in app["repo"]
+    assert {ln["id"] for ln in n[f"db:{did}"]["links"]} == {f"app:{aid}"}
     panel.unlink_database(admin, aid, did)                       # desligar a ligação some com a aresta
     assert f"app:{aid}>db:{did}" not in {e["id"] for e in panel.diagram()["edges"]}
-    panel.diagram_reset(admin)
-    assert "x" not in next(n for n in panel.diagram()["nodes"] if n["id"] == f"app:{aid}")

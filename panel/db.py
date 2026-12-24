@@ -58,7 +58,6 @@ CREATE TABLE IF NOT EXISTS artifacts(id INTEGER PRIMARY KEY, deployment_id INTEG
 CREATE INDEX IF NOT EXISTS ix_art_image ON artifacts(image);
 CREATE TABLE IF NOT EXISTS seccomp_profiles(name TEXT PRIMARY KEY, content TEXT NOT NULL, sha256 TEXT, created_by TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS osv_cache(id TEXT PRIMARY KEY, data TEXT, fetched REAL);
-CREATE TABLE IF NOT EXISTS diagram_pos(id TEXT PRIMARY KEY, x REAL NOT NULL, y REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS app_databases(app_id INTEGER NOT NULL, database_id INTEGER NOT NULL, env_name TEXT NOT NULL, PRIMARY KEY(app_id,database_id));
 CREATE TABLE IF NOT EXISTS samples(ts REAL, app_id INTEGER, cpu REAL, mem_mb REAL, healthy INTEGER, latency_ms REAL, up INTEGER DEFAULT 1, total INTEGER DEFAULT 1);
 CREATE INDEX IF NOT EXISTS ix_samples ON samples(app_id,ts);

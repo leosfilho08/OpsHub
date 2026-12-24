@@ -12,10 +12,10 @@ Tudo abaixo está dentro do painel (menus **Infraestrutura**, **Clientes**, **Di
 - Depois do apply: aba de saídas e botão **Cadastrar workers como servidores** (usa `worker_public_ips` e leva ao menu Servidores/Ansible).
 - Usa o binário `tofu` ou, se não existir, `terraform`. Notificações: `infra.apply`, `infra.failed`.
 
-## 2. Diagrama novo
-- Faixa de **integrações** (Docker, GitHub, Proxy, Monitoramento, Notificações, Ansible, OpenTofu) com estado real.
-- **Clicar em um bloco abre o painel lateral**: detalhes, checklist de integrações (✔ / ✘ / ○ com o que fazer), configuração rápida, ações (deploy, logs, rollback…) e "ligado a". O restante do grafo fica esmaecido.
-- Barra com zoom, ajustar à tela, reorganizar, busca e filtros (previews, infra, bancos…). Arestas têm legenda e dica.
+## 2. Diagrama
+- Duas visões: **Caminho do acesso** (Entrada, Aplicações, Bancos de dados, com as linhas entre eles) e **Por servidor**.
+- **Clicar em um item abre o painel lateral**: ações, ligações (vincular e desvincular banco) e configuração rápida.
+- A organização é automática. Arrastar blocos e zoom foram retirados. Detalhes no cap. 33 do manual.
 
 ## 3. Ambientes de preview por Pull Request
 Aba **Previews de PR** da aplicação. Cada PR aberto ganha `{app}-pr{N}` com porta/URL própria, atualizado a cada push e removido ao fechar/mesclar (webhook `pull_request` ou varredura a cada 120 s). Comenta a URL no PR.

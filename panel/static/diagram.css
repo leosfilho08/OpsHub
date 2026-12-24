@@ -1,0 +1,67 @@
+/* Diagrama (js/views/diagram.js): colunas fixas por tipo de item. Não há posição livre: a organização é sempre a mesma. */
+.mp-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:14px}
+.mp-tools input[type=search]{width:min(260px,100%)}
+.mp-lay{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:16px;align-items:start}
+
+/* as três colunas do caminho: quem chega, o que atende, onde os dados ficam */
+.mp-flow{position:relative;display:grid;grid-template-columns:minmax(172px,.9fr) minmax(230px,1.35fr) minmax(170px,1fr);column-gap:clamp(36px,6vw,84px);padding:16px 18px 20px}
+.mp-flow>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.mp-col{position:relative;display:flex;flex-direction:column;gap:10px;min-width:0}
+.mp-h{margin:0 0 4px}.mp-h h2{margin:0}.mp-h .hint{display:block;min-height:1.5em}
+.mp-line{fill:none;stroke:var(--line2);stroke-width:2;transition:stroke .15s,opacity .15s}
+.mp-line.on{stroke:var(--acc-c);stroke-width:3}
+.has-sel .mp-line:not(.on){opacity:.35}
+
+/* item do diagrama */
+.mp-n{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 11px;align-items:start;width:100%;text-align:left;font:inherit;color:var(--text);cursor:pointer;
+  padding:11px 13px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--surface);position:relative}
+.mp-n:hover{border-color:var(--muted)}
+.mp-n>svg{width:20px;height:20px;margin-top:2px;color:var(--muted)}
+.mp-n .b{min-width:0}
+.mp-n .t{display:flex;flex-direction:column;gap:3px;align-items:flex-start;margin-bottom:3px}
+.mp-n .t b{font-weight:650;overflow-wrap:anywhere}
+.mp-n .s{display:block;font-size:12.5px;color:var(--muted);overflow-wrap:anywhere}
+.mp-n .on-srv{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:12.5px;color:var(--muted)}
+.mp-n .on-srv svg{width:13px;height:13px;flex:none}
+.mp-n .uses{display:none}
+.mp-n.child{margin-left:22px;width:calc(100% - 22px);border-style:dashed}
+.mp-n.bad{border-color:var(--red)}
+.mp-n.sel{border-color:var(--acc-c);box-shadow:0 0 0 2px var(--acc-c)}
+.has-sel .mp-n:not(.sel,.near){background:var(--surface-2);border-color:var(--line)}
+.has-sel .mp-n.near{border-color:var(--acc-c)}
+.mp-none{padding:12px;border:1px dashed var(--line2);border-radius:var(--rs);color:var(--muted);font-size:13.5px}
+.mp-sub{margin:8px 0 0;font-size:12.5px;font-weight:600;color:var(--muted)}
+
+/* por servidor: uma caixa por máquina */
+.mp-srvs{display:grid;gap:14px}
+.mp-srv .top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}
+.mp-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:10px}
+.mp-srv h3{margin:14px 0 8px;font-size:13px;color:var(--muted)}
+.mp-out{margin-top:16px}
+
+/* muitas aplicações: nome e estado na mesma linha, para caber mais na tela */
+.mp-flow.dense .mp-col{gap:7px}
+.mp-flow.dense .mp-n{padding:8px 11px}
+.mp-flow.dense .mp-n .t{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0}
+
+/* painel lateral */
+.mp-side{position:sticky;top:14px;max-height:calc(100vh / var(--z,1) - 28px);overflow:auto}
+.mp-ih{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.mp-ih h2{margin:0;overflow-wrap:anywhere}
+.mp-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+.mp-sec h3{margin:0 0 8px}
+.mp-list{list-style:none;margin:0;padding:0}
+.mp-list li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;justify-content:space-between;padding:6px 0}
+.mp-list li>span:first-child{min-width:0;overflow-wrap:anywhere}
+.mp-side .form.one{grid-template-columns:minmax(0,1fr);gap:8px;margin-bottom:8px}
+
+/* A largura que conta é a do espaço da tela (data-w, posto por diagram.js), não a da janela: assim funciona também com texto ampliado */
+[data-w=mid] .mp-lay,[data-w=small] .mp-lay{grid-template-columns:minmax(0,1fr)}
+[data-w=mid] .mp-side,[data-w=small] .mp-side{position:static;max-height:none}
+[data-w=mid] .mp-side.open,[data-w=small] .mp-side.open{position:fixed;top:auto;left:auto;right:16px;bottom:16px;width:min(370px,calc(100% - 16px));max-height:calc(62vh / var(--z,1));z-index:40;box-shadow:0 -6px 30px rgb(0 0 0/.3)}
+/* pouco espaço: as colunas viram blocos um embaixo do outro, e a ligação passa a ser dita em texto */
+[data-w=small] .mp-flow{grid-template-columns:minmax(0,1fr);row-gap:20px;padding:14px}
+[data-w=small] .mp-flow>svg{display:none}
+[data-w=small] .mp-h .hint{min-height:0}
+[data-w=small] .mp-n .uses{display:block}
+@media(max-width:900px){[data-w] .mp-side.open{left:8px;right:8px;width:auto;bottom:calc(74px + var(--sab,0px))}}

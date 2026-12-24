@@ -115,3 +115,29 @@ def test_alert_channels_page_opens_each_channel(page, panel_url):
     page.wait_for_selector("text=Reconhecido: Discord", timeout=5000)
     assert "deploy.success" not in page.locator("#main").inner_text()
     assert page.errors == []
+
+
+def test_diagram_organizes_items_and_opens_details_by_keyboard(page, panel_url):
+    login(page, panel_url)
+    graph = {"integrations": [], "edges": [{"id": "e1", "from": "proxy", "to": "app:1", "kind": "http", "label": "loja.exemplo", "removable": False},
+                                           {"id": "e2", "from": "app:1", "to": "db:1", "kind": "data", "label": "DATABASE_URL", "removable": True}]}
+    app = {"id": "app:1", "kind": "app", "ref": 1, "label": "loja", "sub": "1 cópia", "status": "live", "app_type": "web", "domain": "loja.exemplo", "repo": "loja", "branch": "main",
+           "servers": [{"id": "server:local", "label": "Este computador", "count": 1}], "detail": {}, "cfg": {"kind": "web"},
+           "links": [{"id": "db:1", "label": "loja-db", "kind": "data", "dir": "out", "text": "DATABASE_URL"}]}
+    others = [{"id": "proxy", "kind": "proxy", "label": "Proxy HTTPS"}, {"id": "db:1", "kind": "db", "ref": 1, "label": "loja-db"}, {"id": "db:2", "kind": "db", "ref": 2, "label": "avulso"},
+              {"id": "server:local", "kind": "server", "label": "Este computador"}]
+    graph["nodes"] = [app] + [{"sub": "", "status": "bad" if o["id"] == "db:2" else "ok", "links": [], **o} for o in others]
+    page.route("**/api/diagram", lambda r: r.fulfill(json=graph))
+    page.goto(panel_url + "/#/diagram")
+    page.wait_for_selector(".mp-line", state="attached", timeout=10000)
+    page.wait_for_function("[...document.querySelectorAll('.mp-line')].every(l => l.getAttribute('d'))", timeout=5000)
+    assert page.locator(".mp-line").count() == 2
+    page.locator(".mp-n[data-id='app:1']").focus()
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".mp-side.open >> text=Vincular banco", timeout=5000)
+    assert page.locator(".mp-n.near").count() == 1 and page.locator(".mp-line.on").count() == 2
+    page.keyboard.press("Escape")
+    assert page.evaluate("document.activeElement.dataset.id") == "app:1" and not page.locator(".mp-side.open").count()
+    page.get_by_role("button", name="Com problema", exact=True).click()
+    assert page.locator(".mp-n").all_inner_texts()[0].startswith("avulso") and page.locator(".mp-n").count() == 1
+    assert page.errors == []

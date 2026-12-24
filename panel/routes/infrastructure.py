@@ -41,12 +41,6 @@ def register(route, panel):
     @route("GET", "/api/diagram", "viewer")
     def diagram_get(ctx): return panel.diagram()
 
-    @route("PUT", "/api/diagram", "dev")
-    def diagram_put(ctx): return panel.diagram_save(ctx.user, ctx.body.get("positions"))
-
-    @route("DELETE", "/api/diagram", "dev")
-    def diagram_del(ctx): return panel.diagram_reset(ctx.user)
-
     @route("GET", "/api/docker", "viewer")
     def docker_list(ctx): return panel.docker_overview()
 

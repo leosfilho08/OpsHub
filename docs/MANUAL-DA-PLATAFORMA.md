@@ -1154,3 +1154,22 @@ A chave tem perto de 40 caracteres ou mais e começa com `AIza` ou `AQ.` (format
 - a chave de um provedor nunca é enviada para outro.
 
 **Testes:** `tests/panel/test_prefs_avisos.py`, `tests/panel/test_ai_gemini.py` e `tests/ui/test_smoke.py`.
+
+---
+
+## 33. Diagrama: o que está rodando e como tudo se liga
+A tela *Diagrama* se organiza sozinha: não é preciso arrastar nem dar zoom, e nada fica por cima de nada.
+
+| Visão | O que mostra |
+|---|---|
+| Caminho do acesso | três colunas, da esquerda para a direita: **Entrada** (o proxy que recebe os domínios), **Aplicações** e **Bancos de dados**, com linhas entre o que está ligado |
+| Por servidor | um quadro por máquina, com as aplicações e quantas cópias rodam nela |
+
+- **Filtros:** *Com problema* deixa só o que precisa de atenção; a busca procura pelo nome.
+- **Detalhes:** clicar em um item (ou Tab e Enter) destaca as ligações dele e abre o painel com ações, ligações e configuração rápida. Esc fecha e volta para o item.
+- **Vincular um banco:** abra a aplicação no painel, escolha o banco e clique em *Vincular banco*. A variável de conexão é criada na hora e entra em uso no próximo deploy. *Desvincular* desfaz.
+- **Outros itens:** infraestrutura, monitoramento e containers que não são do painel ficam em uma lista fechada no fim.
+- **Sem espaço para as colunas** (celular ou texto ampliado), elas viram blocos um embaixo do outro, e cada item diz por escrito a que está ligado.
+- O estado de cada aplicação é o mesmo das outras telas (`app_view` em `panel/apps.py`), para o diagrama nunca dizer algo diferente.
+
+**Código:** dados em `panel/diagram.py`; desenho em `static/js/views/diagram.js` e `views/diagram/{map,node}.js`; visual em `static/diagram.css`. **Testes:** `tests/panel/test_docker_host.py` e `tests/ui/test_smoke.py`.

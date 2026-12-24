@@ -9,7 +9,6 @@ html[data-text] body{zoom:var(--z)}
 html[data-text] body .side{height:calc(100vh / var(--z))}
 html[data-text] body,html[data-text] .shell,html[data-text] .login{min-height:calc(100vh / var(--z))}
 html[data-text] .modal .card{max-height:calc(90vh / var(--z))}
-html[data-text] .dg{zoom:calc(1 / var(--z))}                 /* o mapa tem o próprio zoom, e arrastar precisa de 1 para 1 */
 @media(max-width:900px){
   html[data-text="150"]{--z:1.3}                             /* em tela estreita, mais que isso cortaria botões */
   html[data-text] body .side{height:auto}
@@ -66,11 +65,11 @@ html[data-hv-color=purple]{--hv:var(--purple)}
   html[data-hv-link=outline] body .main a:not(.btn):hover,html[data-hv-link=outline] body .linkish:hover{outline:3px solid var(--hv);outline-offset:2px;border-radius:3px}
 
   html[data-hv-row=none] body tbody tr:hover{background:none}
-  html[data-hv-row=none] body :is(.card,.node,.pick,.dg-node):hover{transform:none;box-shadow:none}
+  html[data-hv-row=none] body :is(.card,.node,.pick,.mp-n):hover{transform:none;box-shadow:none}
   html[data-hv-row=strong] body tbody tr:hover{background:color-mix(in srgb,var(--hv) 16%,var(--surface));box-shadow:inset 4px 0 0 var(--hv)}
-  html[data-hv-row=strong] body :is(.card.hov,.appc,.node,.pick):hover{background:color-mix(in srgb,var(--hv) 12%,var(--surface));border-color:var(--hv)}
+  html[data-hv-row=strong] body :is(.card.hov,.appc,.node,.pick,.mp-n):hover{background:color-mix(in srgb,var(--hv) 12%,var(--surface));border-color:var(--hv)}
   html[data-hv-row=outline] body tbody tr:hover{outline:3px solid var(--hv);outline-offset:-3px}
-  html[data-hv-row=outline] body :is(.card.hov,.appc,.node,.pick):hover{outline:3px solid var(--hv);outline-offset:1px}
+  html[data-hv-row=outline] body :is(.card.hov,.appc,.node,.pick,.mp-n):hover{outline:3px solid var(--hv);outline-offset:1px}
 
   html[data-hv-nav=none] body .nav a:not(.on):hover{background:none}
   html[data-hv-nav=strong] body .nav a:hover{background:color-mix(in srgb,var(--hv) 26%,transparent);color:var(--text);box-shadow:inset 5px 0 0 var(--hv)}
@@ -137,4 +136,4 @@ html[data-tip-size=large] .tip{font-size:calc(17px * var(--z,1));padding:10px 14
 
 /* telas estreitas (ou texto ampliado): nada empurra a página para o lado */
 .grid>*{min-width:0}
-@media(max-width:900px){html body .btn{white-space:normal;max-width:100%}.dg-fm{left:auto;right:0}.dg-chip{max-width:100%;flex-wrap:wrap}}
+@media(max-width:900px){html body .btn{white-space:normal;max-width:100%}}
