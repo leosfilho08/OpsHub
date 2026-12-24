@@ -9,7 +9,7 @@ import shutil
 
 from . import devsecops as ds
 from .db import ident
-from . import diagnose, gitops, repoconfig, rollout, security
+from . import diagnose, gitops, repoconfig, rollout, security, stackdetect
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
@@ -402,9 +402,15 @@ class Run:
             df = (ctx / a["dockerfile"]).resolve()
             if not str(ctx).startswith(str(root)) or not str(df).startswith(str(root)):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            if not df.is_file():
-                raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}); confira a configuração da pipeline")
-            log(f"✔ Dockerfile {a['dockerfile']} encontrado")
+            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web") if ctx.is_dir() else None
+            if stack:
+                log(f"✔ o repositório não tem Dockerfile; detectei {stack.name} (por {stack.reason}) e gerei um para este build:")
+                log("\n".join("    " + line for line in stack.dockerfile.splitlines()))
+                log("ℹ para ajustar o build, copie esse conteúdo para um arquivo Dockerfile no repositório: ele passa a valer no lugar do gerado")
+            elif not df.is_file():
+                raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}) e não reconheci a tecnologia do projeto; confira a configuração da pipeline")
+            else:
+                log(f"✔ Dockerfile {a['dockerfile']} encontrado")
             refs, unresolved = ds.dockerfile_refs(df)
             hosts = {r["parsed"]["registry"] for r in refs}
             with self.p.registry_scope(hosts=hosts) as (cfg, errs):

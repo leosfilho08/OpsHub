@@ -1,0 +1,79 @@
+"""Repositório sem Dockerfile: a tecnologia é reconhecida e um Dockerfile é gerado só para o build."""
+import json
+
+import pytest
+
+from helpers import deploy, new_app
+from panel import devsecops, security, stackdetect
+
+PKG = {"name": "x", "scripts": {"start": "node server.js"}}
+
+
+def make(tmp_path, files):
+    for name, text in files.items():
+        f = tmp_path / name
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(text)
+    return tmp_path
+
+
+CASES = {
+    "node com start": ({"package.json": json.dumps(PKG)}, "node", '["npm", "start"]'),
+    "node só com main": ({"package.json": '{"main": "api.js"}', "api.js": ""}, "node", '["node", "api.js"]'),
+    "vite": ({"package.json": json.dumps({"scripts": {"build": "vite build"}, "devDependencies": {"vite": "5"}})}, "node-site", "/app/dist"),
+    "create-react-app": ({"package.json": json.dumps({"scripts": {"build": "b", "start": "s"}, "dependencies": {"react-scripts": "5"}})}, "node-site", "/app/build"),
+    "fastapi": ({"requirements.txt": "fastapi", "main.py": "from fastapi import FastAPI\napi = FastAPI()\n"}, "python", '"main:api"'),
+    "flask em módulo": ({"app/main.py": "app = Flask(__name__)\n", "pyproject.toml": "[project]\nname='x'\n"}, "python", '"app.main:app"'),
+    "django": ({"manage.py": "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'loja.settings')"}, "python", '"loja.wsgi:application"'),
+    "script python": ({"main.py": "print(1)"}, "python", '["python", "main.py"]'),
+    "spring boot": ({"pom.xml": "<artifactId>spring-boot-starter-web</artifactId>"}, "java", "--server.port=4000"),
+    "go": ({"go.mod": "module x\n\ngo 1.22\n", "main.go": "package main\n"}, "go", "golang:1.22-alpine"),
+    "go em cmd/": ({"go.mod": "module x\n", "cmd/api/main.go": "package main\n"}, "go", "./cmd/api"),
+    "html puro": ({"index.html": "<h1>oi</h1>"}, "static", "listen 4000;"),
+    "html em public/": ({"public/index.html": "<h1>oi</h1>"}, "static", "COPY public "),
+}
+
+
+@pytest.mark.parametrize("files,stack_id,expected", CASES.values(), ids=CASES.keys())
+def test_detects_stack_and_generates_a_dockerfile_that_passes_the_panel_lint(tmp_path, files, stack_id, expected):
+    ctx = make(tmp_path, files)
+    s = stackdetect.ensure_dockerfile(ctx, "Dockerfile", 4000, "/health")
+    assert s.id == stack_id and expected in s.dockerfile
+    assert security.lint_dockerfile(ctx / "Dockerfile") == []      # sem root, com HEALTHCHECK e versão fixa
+    refs, unresolved = devsecops.dockerfile_refs(ctx / "Dockerfile")
+    assert refs and not unresolved
+    assert ".git" in (ctx / ".dockerignore").read_text().split()
+
+
+@pytest.mark.parametrize("files", [{}, {"README.md": "oi"}, {"package.json": "não é json"}, {"package.json": "[]"}, {"package.json": '{"name": "sem-nada-para-rodar"}'}])
+def test_unknown_project_is_not_guessed(tmp_path, files):
+    assert stackdetect.ensure_dockerfile(make(tmp_path, files), "Dockerfile", 3000, "/health") is None
+    assert not (tmp_path / "Dockerfile").exists()
+
+
+def test_never_replaces_a_file_or_follows_a_link(tmp_path):
+    ctx = make(tmp_path / "a", {"package.json": json.dumps(PKG), "Dockerfile": "FROM meu:1\n", ".dockerignore": "x\n"})
+    assert stackdetect.ensure_dockerfile(ctx, "Dockerfile", 3000, "/health") is None
+    assert (ctx / "Dockerfile").read_text() == "FROM meu:1\n"
+    ctx = make(tmp_path / "b", {"package.json": json.dumps(PKG)})
+    (ctx / "Dockerfile").symlink_to(tmp_path / "fora.txt")
+    assert stackdetect.ensure_dockerfile(ctx, "Dockerfile", 3000, "/health") is None and not (tmp_path / "fora.txt").exists()
+    assert stackdetect.ensure_dockerfile(make(tmp_path / "c", {"package.json": json.dumps(PKG)}), "docker/Prod.Dockerfile", 3000, "/health") is None
+
+
+def test_worker_has_no_port_nor_http_healthcheck(tmp_path):
+    s = stackdetect.detect(make(tmp_path, {"main.py": "print(1)"}), web=False)
+    assert "EXPOSE" not in s.dockerfile and "HEALTHCHECK" not in s.dockerfile
+
+
+def test_pipeline_publishes_repo_without_dockerfile_and_then_respects_the_one_committed(panel, admin, repo):
+    repo.commit("sem dockerfile", **{"Dockerfile": None, "package.json": json.dumps(PKG), "server.js": ""})
+    aid = new_app(panel, admin, repo)
+    d = deploy(panel, aid)
+    log = next(s["log"] for s in d["stages"] if s["name"] == "preflight")
+    assert d["status"] == "success", d["note"]
+    assert "detectei Node.js (por package.json)" in log and "FROM node:22-alpine" in log
+    repo.commit("agora com o meu", Dockerfile="FROM node:20-alpine\nHEALTHCHECK CMD true\nUSER node\nCMD [\"node\"]\n")
+    d = deploy(panel, aid)
+    log = next(s["log"] for s in d["stages"] if s["name"] == "preflight")
+    assert d["status"] == "success" and "detectei" not in log and "node:20-alpine" in log

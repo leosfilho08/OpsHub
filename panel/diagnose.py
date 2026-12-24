@@ -22,7 +22,7 @@ def _gh_transport():
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
 RULES = [
     ("no_dockerfile", ("preflight", "build"), r"Dockerfile n[ãa]o encontrado|failed to read dockerfile|unable to prepare context: .*Dockerfile|no such file or directory.*Dockerfile",
-     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado: o OpsHub só publica aplicações que sabem se empacotar em imagem.",
+     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go e sites estáticos).",
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e deploys seguidos esgotam esse limite.",
