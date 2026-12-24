@@ -291,6 +291,18 @@ class DB:
         with self.lock:
             return self.conn.execute(sql, args).lastrowid
 
+    def many(self, sql, rows):
+        """Várias linhas numa transação só: uma ida ao disco em vez de uma por linha."""
+        if rows:
+            with self.lock:
+                self.conn.execute("BEGIN")
+                try:
+                    self.conn.executemany(sql, rows)
+                    self.conn.execute("COMMIT")
+                except BaseException:
+                    self.conn.execute("ROLLBACK")
+                    raise
+
     def setting(self, key, default=""):
         r = self.one("SELECT value FROM settings WHERE key=?", (key,))
         return r["value"] if r else default

@@ -3,6 +3,8 @@ import os
 import shutil
 import time
 
+from .db import ident
+
 DEFAULT_THRESHOLDS = {"alert_cpu": 90, "alert_mem": 90, "alert_disk": 85}
 _prev = {"cpu": None}
 
@@ -30,6 +32,10 @@ def read_host(path="/"):
                 "disk_used_gb": round(du.used / 2**30, 2), "disk_total_gb": round(du.total / 2**30, 2)}
     except Exception:  # noqa: BLE001
         return None
+
+
+CHART_POINTS = 80           # pontos por gráfico pequeno do Monitoramento
+HISTORY_SECONDS = 15
 
 
 def downsample(rows, n=120):
@@ -64,10 +70,12 @@ class MonitorMixin:
         return h
 
     def sample_databases(self, now, stats):
+        rows = []
         for d in self.db.q("SELECT * FROM databases"):
             up = 1 if self.engine.status(d["container"]) == "running" else 0
             cpu, mem = stats.get(d["container"], (0.0, 0.0))
-            self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", (now, "db", d["id"], d["container"], "local", cpu, mem, up))
+            rows.append((now, "db", d["id"], d["container"], "local", cpu, mem, up))
+        self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", rows)
 
     def sample_proxy(self):
         enabled = self.db.setting("proxy_enabled") == "1"
@@ -133,6 +141,29 @@ class MonitorMixin:
         return {"active": active, "recent": recent, "thresholds": self.thresholds()}
 
     # ------------------------------------------------------------------ painel central
+    def _series(self, table, extra, where, args, hours):
+        """No máximo CHART_POINTS pontos, resumidos pelo próprio SQLite; com poucas amostras, todas elas."""
+        many = self.db.one(f"SELECT COUNT(*) n FROM {ident(table)} WHERE {where}", args)["n"] > CHART_POINTS
+        width = hours * 3600 / CHART_POINTS if many else 0.001
+        return self.db.q(f"SELECT ROUND(MAX(ts),1) ts,ROUND(AVG(cpu),2) cpu,ROUND(AVG(mem_mb),1) mem_mb,{extra} FROM {ident(table)} WHERE {where} GROUP BY CAST(ts/? AS INT) ORDER BY 1", (*args, width))
+
+    def _app_history(self, hours, now):
+        """{app: (última amostra, % no ar em 24 h, pontos do gráfico)}. O SQLite resume; antes, milhares de linhas vinham para o Python a cada
+        atualização da tela. As amostras só mudam a cada coleta, então o resultado vale até a próxima."""
+        newest = (self.db.one("SELECT ts FROM host_samples ORDER BY ts DESC LIMIT 1") or {"ts": 0})["ts"]
+        key, cached = (hours, newest, int(now // HISTORY_SECONDS)), getattr(self, "_history", None)
+        if cached and cached[0] == key:
+            return cached[1]
+        out, since = {}, now - hours * 3600
+        for a in self.db.q("SELECT id FROM apps"):
+            args = (a["id"], since)
+            last = self.db.one("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts DESC LIMIT 1", args)
+            up = self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (a["id"], now - 86400))["v"]
+            series = self._series("samples", "MIN(healthy) healthy,ROUND(MAX(latency_ms),1) latency_ms,MIN(up) up,MAX(total) total", "app_id=? AND ts>?", args, hours) if last else []
+            out[a["id"]] = (last, up, series)
+        self._history = (key, out)
+        return out
+
     def monitoring_overview(self, hours=6):
         now = time.time()
         since = now - hours * 3600
@@ -141,24 +172,23 @@ class MonitorMixin:
         servers = [{"name": "este computador", "host": "local", "status": "online", "id": None}] + [
             {"name": s["name"], "host": s["host"], "status": s["status"], "id": s["id"], "checked_at": s["checked_at"]} for s in self.db.q("SELECT * FROM servers ORDER BY name")]
         apps = []
+        history = self._app_history(hours, now)
         for a in self.db.q("SELECT * FROM apps ORDER BY name"):
-            s = self.db.q("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts", (a["id"], since))
-            day = self.db.q("SELECT healthy FROM samples WHERE app_id=? AND ts>?", (a["id"], now - 86400))
-            last = s[-1] if s else None
+            last, uptime, series = history.get(a["id"], (None, None, []))
             apps.append({"id": a["id"], "name": a["name"], "kind": a["kind"], "published": a["current_deployment_id"] is not None, "replicas": a["replicas"], "up": last["up"] if last else None,
                          "total": last["total"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
-                         "latency_ms": last["latency_ms"] if last else None, "uptime_24h": round(100 * sum(r["healthy"] for r in day) / len(day), 2) if day else None,
-                         "series": downsample(s, 80), "domain": a["domain"]})
+                         "latency_ms": last["latency_ms"] if last else None, "uptime_24h": uptime,
+                         "series": series, "domain": a["domain"]})
         for sv in servers:
             reps = self.db.q("SELECT a.name FROM replicas r JOIN apps a ON a.id=r.app_id WHERE r.server_id IS ?", (sv["id"],))
             sv["replicas"] = len(reps) if sv["id"] else len(self.db.q("SELECT 1 FROM replicas WHERE server_id IS NULL"))
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
-            s = self.db.q("SELECT ts,cpu,mem_mb,up FROM ctr_samples WHERE kind='db' AND ref_id=? AND ts>? ORDER BY ts", (d["id"], since))
-            last = s[-1] if s else None
+            last = self.db.one("SELECT cpu,mem_mb,up FROM ctr_samples WHERE kind='db' AND ref_id=? AND ts>? ORDER BY ts DESC LIMIT 1", (d["id"], since))
+            s = self._series("ctr_samples", "MIN(up) up", "kind='db' AND ref_id=? AND ts>?", (d["id"], since), hours)
             lb = self.db.one("SELECT created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' ORDER BY id DESC LIMIT 1", (d["id"],))
             dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "up": last["up"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
-                        "last_backup": lb, "series": downsample(s, 80)})
+                        "last_backup": lb, "series": s})
         out.update(servers=servers, apps=apps, databases=dbs, alerts=self.alerts(10), deploys=self.deploy_stats(14), proxy=self.proxy_status(),
                    backups={"total_bytes": self.backup_overview()["total_bytes"], "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
         return out

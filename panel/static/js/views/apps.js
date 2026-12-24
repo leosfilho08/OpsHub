@@ -117,7 +117,7 @@ async function viewApps() {
         : empty('Nenhuma aplicação cadastrada.'),
     ),
   );
-  return { node, poll: true };
+  return { node, poll: true, every: apps.some(a => a.running_pipeline) ? 3000 : 15000 };
 }
 
 async function viewNewApp() {

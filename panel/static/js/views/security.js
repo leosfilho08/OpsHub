@@ -200,7 +200,7 @@ async function viewChecks() {
       ),
     ),
   );
-  return { node, poll: true };
+  return { node, poll: true, every: 15000 };
 }
 
 export { viewChecks, viewSecurity };

@@ -269,10 +269,11 @@ def test_reset_does_not_bypass_2fa(panel, vera, mails):
     assert e.value.extra["need_2fa"]
     with pytest.raises(PanelError):
         panel.reset_password(t, "Nova-Senha-456", "123456", "1.2.3.4")
-    panel.reset_password(t, "Nova-Senha-456", security.totp_now(secret), "1.2.3.4")
+    now = time.time()                                                           # guardado: o relógio pode virar o código no meio do teste
+    panel.reset_password(t, "Nova-Senha-456", security.totp_now(secret, now), "1.2.3.4")
     with pytest.raises(PanelError):                                            # o mesmo código não vale duas vezes
-        panel.login("vera", "Nova-Senha-456", "1.2.3.4", code=security.totp_now(secret))
-    assert panel.login("vera", "Nova-Senha-456", "1.2.3.4", code=security.totp_now(secret, time.time() + 30))[0]
+        panel.login("vera", "Nova-Senha-456", "1.2.3.4", code=security.totp_now(secret, now))
+    assert panel.login("vera", "Nova-Senha-456", "1.2.3.4", code=security.totp_now(secret, now + 30))[0]
 
 
 def test_reset_token_expires_and_is_stored_hashed(panel, vera, mails):

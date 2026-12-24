@@ -136,7 +136,7 @@ async function viewAnsible() {
       ),
     ),
   );
-  return { node, poll: true };
+  return { node, poll: true, every: 15000 };
 }
 
 export { viewAnsible };

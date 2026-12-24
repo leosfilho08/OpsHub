@@ -327,7 +327,7 @@ async function viewDatabases() {
         )
       : empty('Nenhum banco ainda. Clique em "+ Novo banco".'),
   );
-  return { node, poll: true };
+  return { node, poll: true, every: 15000 };
 }
 
 export { viewDatabases };

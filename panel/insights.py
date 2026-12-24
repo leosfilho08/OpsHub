@@ -26,6 +26,7 @@ class InsightsMixin:
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
             last = self.db.q("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 8", (a["id"],))
             a["recent"] = [{"id": d["id"], "status": d["status"]} for d in reversed(last)]
+            a["cpu_hour"] = self.db.q("SELECT ROUND(AVG(cpu),2) cpu FROM samples WHERE app_id=? AND ts>? GROUP BY CAST(ts/90 AS INT) ORDER BY MAX(ts)", (a["id"], time.time() - 3600)) if a["current"] else []
         since = time.time() - 30 * 86400
         deps = self.db.q("SELECT status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
         ok = [d for d in deps if d["status"] == "success"]

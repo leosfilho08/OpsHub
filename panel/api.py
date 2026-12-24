@@ -1,43 +1,25 @@
 """Servidor HTTP (JSON + arquivos estáticos). A interface usa cookie HttpOnly com proteção CSRF; scripts usam token Bearer.
 As rotas ficam em `panel/routes/`, um módulo por assunto; aqui estão só o protocolo, os limites e a segurança da requisição."""
 import gzip
-import hashlib
 import hmac
 import json
-import mimetypes
 import re
 import socket
 import ssl
 import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qsl
 
 from . import routes as routes_pkg, security, websocket
+from .assets import Assets, compressible
 from .errors import PanelError
 from .logs import get_logger
 from .routes import Redirect
 from .service import Panel
 
-COMPRESSIBLE = {"application/json", "application/javascript", "text/javascript", "image/svg+xml", "application/xml"}
-_GZ = {}
-
-
-def _gzip(data: bytes, cache=False) -> bytes:
-    """gzip; os arquivos estáticos ficam em cache para a CPU ser gasta uma vez só."""
-    if not cache:
-        return gzip.compress(data, 4, mtime=0)
-    key = (len(data), hash(data))
-    if key not in _GZ:
-        if len(_GZ) > 64:
-            _GZ.clear()
-        _GZ[key] = gzip.compress(data, 5, mtime=0)
-    return _GZ[key]
-
-
-STATIC = Path(__file__).parent / "static"
 MAX_BODY = 1_000_000
+IDLE_SECONDS = 65            # conexão parada é fechada; precisa ser maior que o intervalo das telas que se atualizam (15 s)
 
 
 def make_handler(panel: Panel):
@@ -54,6 +36,7 @@ def make_handler(panel: Panel):
         return deco
 
     routes_pkg.register_all(route, panel)
+    assets = Assets()
 
     # ------------------------------------------------------------------ handler
     class Ctx:  # contexto da requisição
@@ -62,15 +45,25 @@ def make_handler(panel: Panel):
     class H(BaseHTTPRequestHandler):
         server_version = "TerabitsPanel"
         sys_version = ""
+        protocol_version = "HTTP/1.1"       # reaproveita a conexão: cada pedido novo custava uma viagem de rede (e um aperto de mãos TLS)
+        timeout = IDLE_SECONDS
+        disable_nagle_algorithm = True
 
         def log_message(self, *a):
             pass
 
         def send_response(self, code, message=None):
-            self._status = code
+            self._status, self._sized = code, code in (101, 304)
             super().send_response(code, message)
 
+        def send_header(self, name, value):
+            self._sized = self._sized or name == "Content-Length"
+            super().send_header(name, value)
+
         def end_headers(self):
+            # Corpo do pedido ainda não lido, ou resposta sem tamanho: reaproveitar a conexão misturaria um pedido com o seguinte
+            if self._status != 101 and (self._unread or not self._sized) or self.close_connection:
+                super().send_header("Connection", "close")      # também marca a conexão para fechar
             if getattr(self, "_secure", False):
                 self.send_header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
             super().end_headers()
@@ -78,19 +71,16 @@ def make_handler(panel: Panel):
         def _send(self, code, payload, ctype="application/json"):
             if isinstance(payload, tuple):
                 payload, ctype = payload
-            data = payload.encode() if isinstance(payload, str) else (payload if isinstance(payload, bytes) else json.dumps(payload, default=str).encode())
+            data = payload.encode() if isinstance(payload, str) else (payload if isinstance(payload, bytes) else json.dumps(payload, default=str, separators=(",", ":")).encode())
             gz = None
-            if len(data) > 1200 and "gzip" in self.headers.get("Accept-Encoding", "") and (ctype.startswith("text/") or ctype in COMPRESSIBLE):
-                gz = _gzip(data, cache=bool(getattr(self, "_cache_hdrs", None)))
+            if len(data) > 1200 and "gzip" in self.headers.get("Accept-Encoding", "") and compressible(ctype):
+                gz = gzip.compress(data, 4, mtime=0)
             self.send_response(code)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text") or ctype == "application/json" else ""))
             if gz is not None:
                 data = gz
                 self.send_header("Content-Encoding", "gzip")
             self.send_header("Vary", "Accept-Encoding")
-            for k, v in (getattr(self, "_cache_hdrs", None) or {}).items():
-                self.send_header(k, v)
-            self._cache_hdrs = None
             for ck in (getattr(self, "_set_cookies", None) or []):
                 self.send_header("Set-Cookie", ck)
             self._set_cookies = []
@@ -152,7 +142,9 @@ def make_handler(panel: Panel):
 
         def _handle(self, method):
             t0 = time.time()
-            self._status, self._uid = 0, "-"
+            self._status, self._uid, self._set_cookies = 0, "-", []
+            size = self.headers.get_all("Content-Length") or ["0"]
+            self._unread = size != ["0"] or "Transfer-Encoding" in self.headers
             peer = self.client_address[0]
             self._ip = security.real_ip(peer, self.headers.get("X-Forwarded-For", ""), nets)
             trusted = any(_in(peer, n) for n in nets)
@@ -167,6 +159,9 @@ def make_handler(panel: Panel):
 
         def _handle_inner(self, method):
             path, _, qs = self.path.partition("?")
+            size = self.headers.get_all("Content-Length") or ["0"]
+            if "Transfer-Encoding" in self.headers or len(size) > 1 or not (size[0].isascii() and size[0].isdigit()):
+                return self._send(400, {"error": "tamanho do corpo inválido"})
             if method == "GET" and path == "/ws/terminal":
                 return self._terminal_ws(qs)
             if method == "GET" and not path.startswith("/api/") and not path.startswith("/status/") and path not in ("/healthz", "/readyz", "/metrics") and path != "/brand/logo":
@@ -198,10 +193,11 @@ def make_handler(panel: Panel):
             ctx.ip = self._ip
             ctx.query = dict(parse_qsl(qs, keep_blank_values=True))      # decodifica %C3%A1 e "+": sem isto, buscar "cálculo" não achava nada
             ctx.headers = {k: v for k, v in self.headers.items()}
-            n = int(self.headers.get("Content-Length") or 0)
+            n = int(size[0])
             if n > MAX_BODY:
                 return self._send(413, {"error": "corpo grande demais"})
             ctx.raw = self.rfile.read(n) if n else b""
+            self._unread = False
             ctx.body = {}
             if ctx.raw and not path.startswith("/api/webhooks/"):
                 try:
@@ -275,6 +271,7 @@ def make_handler(panel: Panel):
             self.end_headers()
             self.wfile.flush()
             self.close_connection = True
+            self.connection.settimeout(None)        # o terminal pode ficar parado muito tempo; ele tem o próprio limite
             ws = websocket.WebSocket(self.rfile, self.wfile)
 
             def abort():
@@ -302,33 +299,24 @@ def make_handler(panel: Panel):
             self.wfile.write(data)
 
         def _static(self, path):
-            rel = "index.html" if path in ("/", "") else path.lstrip("/")
-            f = (STATIC / rel).resolve()
-            if not f.is_relative_to(STATIC.resolve()) or not f.is_file():
-                f = STATIC / "index.html"
-            ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
-            body = f.read_bytes()
-            if f.name == "index.html":
-                body = body.decode().replace("<!--BRAND-->", panel.brand_head()).encode()
-                self.send_response(200)
-                self.send_header("Content-Type", "text/html; charset=utf-8")
-                self.send_header("Content-Length", str(len(body)))
-                self.send_header("Cache-Control", "no-cache")
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("X-Frame-Options", "DENY")
-                self.send_header("Referrer-Policy", "no-referrer")
-                self.send_header("Content-Security-Policy", panel.csp())
-                self.end_headers()
-                return self.wfile.write(body)
-            etag = '"' + hashlib.sha1(body, usedforsecurity=False).hexdigest()[:16] + '"'
-            if self.headers.get("If-None-Match") == etag:
-                self.send_response(304)
-                self.send_header("ETag", etag)
-                self.send_header("Cache-Control", "public, max-age=60, must-revalidate")
-                self.send_header("Content-Length", "0")
-                return self.end_headers()
-            self._cache_hdrs = {"ETag": etag, "Cache-Control": "public, max-age=60, must-revalidate"}
-            self._send(200, body, ctype)
+            a, cache = assets.get(path)
+            if not a:
+                body = assets.index(panel.brand_head()).encode()
+                gz = "gzip" in self.headers.get("Accept-Encoding", "")
+                return self._asset(200, gzip.compress(body, 4, mtime=0) if gz else body, "text/html; charset=utf-8", gz, {"Cache-Control": "no-cache", "Content-Security-Policy": panel.csp()})
+            head = {"ETag": a.etag, "Cache-Control": cache}
+            if self.headers.get("If-None-Match") == a.etag:
+                return self._asset(304, b"", a.ctype, False, head)
+            gz = a.gz is not None and "gzip" in self.headers.get("Accept-Encoding", "")
+            self._asset(200, a.gz if gz else a.body, a.ctype + ("; charset=utf-8" if a.ctype.startswith("text") else ""), gz, head)
+
+        def _asset(self, code, data, ctype, gz, head):
+            self.send_response(code)
+            for k, v in {"Content-Type": ctype, "Content-Length": str(len(data)), "Vary": "Accept-Encoding", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY",
+                         "Referrer-Policy": "no-referrer", **head, **({"Content-Encoding": "gzip"} if gz else {})}.items():
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
 
         def do_GET(self): self._handle("GET")
         def do_POST(self): self._handle("POST")
@@ -410,6 +398,7 @@ def serve(panel: Panel, bind=None, port=None):
         ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(panel.cfg.tls_cert, panel.cfg.tls_key)
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        # o aperto de mãos acontece na thread de cada cliente: antes, um cliente mudo travava a entrada de todos
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True, do_handshake_on_connect=False)
         srv.is_tls = True
     return srv

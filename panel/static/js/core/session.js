@@ -70,6 +70,11 @@ function renderLogin() {
 }
 
 async function boot() {
+  // Os três pedidos saem juntos: em fila, cada um custava uma viagem de rede antes da primeira tela
+  const me = api('GET', '/api/me'),
+    settings = api('GET', '/api/settings');
+  me.catch(() => {});
+  settings.catch(() => {});
   await loadBrand();
   if (EXTRA.publicRoute && EXTRA.publicRoute()) return;
   try {
@@ -78,12 +83,12 @@ async function boot() {
     /* ignore */
   } // resto de versões antigas, que guardavam o token no JavaScript
   try {
-    S.user = await api('GET', '/api/me');
+    S.user = await me;
     if (S.user.csrf) {
       S.csrf = S.user.csrf;
       S.web = true;
     } else if (!S.token) return renderLogin();
-    S.settings = await api('GET', '/api/settings');
+    if (!S.user.must_2fa) S.settings = await settings;
   } catch {
     return renderLogin();
   }

@@ -7,6 +7,9 @@ from . import gitops, pipeline, security
 from .errors import PanelError
 
 
+HOUSEKEEPING_SECONDS = 3600
+
+
 class BackgroundMixin:
     # ------------------------------------------------------------------ webhook GitHub
     def webhook(self, app_id, headers, body, provider="github"):
@@ -53,11 +56,12 @@ class BackgroundMixin:
 
     def sample_once(self):
         now = time.time()
-        stats_by = {}
+        stats_by, samples, containers, local_placements = {}, [], [], []
         for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'"):
             act, _ = self.placements(a, persist=False)
             up, cpu, mem, lat = 0, 0.0, 0.0, 0.0
             codes = []      # uma sondagem por réplica e por ciclo (antes eram duas: metade das chamadas HTTP e ao Docker)
+            local_placements += [pl for pl in act if not pl["server"]]
             for pl in act:
                 key = pl["where"]
                 if key not in stats_by:
@@ -81,19 +85,31 @@ class BackgroundMixin:
                 cc, cm = seen or (0.0, 0.0)
                 cpu, mem, total = cpu + cc, mem + cm, total + 1
                 up += 1 if up and seen else 0
-                self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", (now, "app", a["id"], c, act[0]["where"], cc, cm, 1 if seen else 0))
+                containers.append((now, "app", a["id"], c, act[0]["where"], cc, cm, 1 if seen else 0))
             for pl, code in zip(act, codes):
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
-                self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)",
-                          (now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
-            self.db.x("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", (now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
+                containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
+            samples.append((now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
             self._health_alert(a, up, total)
             self._usage_add(a, now, cpu, mem, up, total, lat)
+        self.db.many("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", samples)
+        self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", containers)
         self.sample_host(now)
         try:
-            self.sample_databases(now, self.engine.stats())
+            if self.db.one("SELECT 1 FROM databases LIMIT 1"):
+                local = next((stats_by[pl["where"]] for pl in local_placements if pl["where"] in stats_by), None)
+                self.sample_databases(now, self.engine.stats() if local is None else local)     # `docker stats` ocupa o Docker por 1 a 2 s: uma leitura por ciclo
         except Exception:  # noqa: BLE001
             pass
+        if now - self._housekept >= HOUSEKEEPING_SECONDS:
+            self._housekept = now
+            self._housekeeping(now)
+        self.evaluate_alerts()
+
+    _housekept = 0.0
+
+    def _housekeeping(self, now):
+        """Limpeza que varre tabelas inteiras: de hora em hora basta."""
         for t in ("samples", "host_samples", "ctr_samples"):
             self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
@@ -103,7 +119,6 @@ class BackgroundMixin:
         except Exception:  # noqa: BLE001
             pass
         self.db.seal_existing()   # rede de segurança: cifra qualquer segredo que tenha entrado em texto puro
-        self.evaluate_alerts()
 
     def _health_alert(self, a, up, total):
         """Aplicação fora do ar (2 amostras seguidas sem resposta, evita alarme falso) ou degradada (parte das réplicas)."""
