@@ -1,7 +1,7 @@
 /* Página de uma aplicação: cabeçalho, estado e abas. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { APP_STATE, sha7 } from '../../core/format.js';
+import { APP_STATE, hasUrl, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
 import { ask, head } from '../../core/ui.js';
@@ -20,6 +20,7 @@ async function viewApp(parts) {
   const tabs = [
     ['pipelines', 'Pipelines'],
     ['versions', 'Versões e rollback'],
+    ...(a.kind === 'compose' ? [['services', 'Serviços']] : []),
     ['logs', 'Logs'],
     ['metrics', 'Métricas'],
     ['commits', 'Histórico'],
@@ -31,8 +32,7 @@ async function viewApp(parts) {
   ];
   const dot = { live: 'ok', scheduled: 'ok', running: 'run', checking: 'run', waiting: 'wait', down: 'bad', failed: 'bad' }[a.state] || '';
   const phrase =
-    { live: 'no ar e saudável', down: a.kind === 'web' ? 'sem resposta no health check' : 'o processo parou' }[a.state] ||
-    APP_STATE[a.state][1];
+    { live: 'no ar e saudável', down: hasUrl(a) ? 'sem resposta no health check' : 'o processo parou' }[a.state] || APP_STATE[a.state][1];
   const header = head(
     a.name,
     [
@@ -41,9 +41,7 @@ async function viewApp(parts) {
       a.branch,
       a.preview_of && [' · ', h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number)],
     ],
-    a.current &&
-      a.kind === 'web' &&
-      h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
+    a.current && hasUrl(a) && h('a', { class: 'btn', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' }, 'Abrir aplicação'),
     can('dev') &&
       a.kind !== 'cron' &&
       h(
@@ -76,6 +74,7 @@ async function viewApp(parts) {
     phrase,
     a.current && [' · versão ', h('b', { class: 'mono' }, sha7(a.current.commit_sha))],
     a.replicas > 1 && [' · ', h('b', {}, (a.sample && a.sample.total ? a.sample.up : '?') + '/' + a.replicas), ' réplicas saudáveis'],
+    a.compose_services.length > 0 && [' · ', h('a', { href: `#/apps/${id}/services` }, a.compose_services.length + ' serviços')],
     a.domain_url && [' · ', h('a', { href: a.domain_url, target: '_blank', rel: 'noopener' }, a.domain)],
   );
   const waiting =

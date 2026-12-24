@@ -1,4 +1,5 @@
 """Gerenciador dos containers Docker da máquina: lista TODOS (do painel e de terceiros), com ações e limites."""
+import json
 import re
 import threading
 import time
@@ -36,10 +37,12 @@ class DockerHostMixin:
     def _owner_map(self):
         """container -> {kind, ref, name} para o que o painel gerencia."""
         m = {}
-        for a in self.db.q("SELECT id,name,slug FROM apps"):
+        for a in self.db.q("SELECT id,name,slug,compose_services FROM apps"):
+            for c in json.loads(a["compose_services"] or "[]"):
+                m[c["container"]] = {"kind": "app", "id": a["id"], "name": a["name"]}
             m[f"tb-{a['slug']}"] = {"kind": "app", "id": a["id"], "name": a["name"]}
-            for r in self.db.q("SELECT idx FROM replicas WHERE app_id=?", (a["id"],)):
-                m[f"tb-{a['slug']}-{r['idx']}"] = {"kind": "app", "id": a["id"], "name": a["name"]}
+            for r in self.db.q("SELECT idx FROM replicas WHERE app_id=? AND idx>0", (a["id"],)):
+                m[f"tb-{a['slug']}-r{r['idx']}"] = {"kind": "app", "id": a["id"], "name": a["name"]}
         for d in self.db.q("SELECT id,name,container FROM databases"):
             m[d["container"]] = {"kind": "database", "id": d["id"], "name": d["name"]}
         m["tb-proxy"] = {"kind": "proxy", "id": 0, "name": "Proxy HTTPS (Caddy)"}

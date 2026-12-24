@@ -26,6 +26,7 @@ from .versions import VersionsMixin
 from .diagnose import DiagnoseMixin
 from .actions import ActionsMixin
 from .jobs import JobsMixin
+from .composeapp import ComposeAppMixin
 from .previews import PreviewsMixin
 from .templates import TemplatesMixin
 from .clients import ClientsMixin
@@ -56,7 +57,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, ComposeAppMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):

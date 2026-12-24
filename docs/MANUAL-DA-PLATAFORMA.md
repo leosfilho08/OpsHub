@@ -936,3 +936,31 @@ Na página de cada pipeline, um cartão mostra, **para o mesmo commit**, o CI do
 - **Repositório local** (o painel criou a pasta, como no `testeapp`): o cartão explica que não há CI e mostra os passos para ligar a aplicação a um repositório no GitHub (remote, push e troca da URL em *Configuração*). O painel não faz esse vínculo sozinho.
 - Segurança: reaproveita as consultas somente leitura da seção 20.5 (id só com dígitos, escopo do repositório da aplicação, textos sem segredos e exibidos como texto). Rollbacks não mostram o cartão.
 - Validação: lógica de dados testada em `tests/panel/test_sidebyside.py`; a tela foi vista no navegador com respostas simuladas, não com um GitHub real.
+
+---
+
+## 27. Aplicações Docker Compose (vários serviços)
+
+### 27.1 Como usar
+Em **Nova aplicação**, escolha *Docker Compose* em "Como o projeto roda" (ou o modelo **Site + Redis com Docker Compose**). O painel encontra `compose.yaml`, `compose.yml`, `docker-compose.yml` ou `docker-compose.yaml` na pasta do código.
+
+- **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `terabits.main: "true"`.
+- **Variáveis:** as da aba *Variáveis* preenchem os `${NOMES}` do arquivo e chegam ao serviço principal. Um serviço com `env_file: .env` que não está no Git recebe essas mesmas variáveis.
+- **Migração de banco:** crie um serviço que roda e termina, e faça o principal esperar por ele com `condition: service_completed_successfully`.
+- **Volumes:** ficam entre deploys e entram nos backups. Uma pasta como `./dados`, que não está no Git, vira volume sozinha.
+
+### 27.2 O que acontece em um deploy
+1. O repositório é copiado para `data/compose/<aplicação>/<deploy>/` e o `docker compose config` resolve o arquivo. As variáveis do próprio painel **não** ficam visíveis para ele.
+2. O painel monta um arquivo novo só com o que é aceito (`compose.py`). Todos os problemas aparecem de uma vez, antes de construir.
+3. As imagens são construídas com a etiqueta do deploy e o `up` recria **só os serviços que mudaram**: um banco sem mudança nem reinicia.
+4. O painel espera cada serviço ficar como deveria e confere o endereço de saúde. Se algo falhar, **a versão anterior volta sozinha**, mas uma migração já aplicada no banco não é desfeita.
+
+As 5 últimas versões ficam guardadas para rollback. Nenhum segredo é gravado nessas pastas.
+
+### 27.3 O que é recusado, e por quê
+`privileged`, `cap_add` fora do padrão, rede/PID/IPC do servidor, dispositivos, `security_opt`, volumes e redes externas, pastas fora do repositório (inclusive por atalho e `docker.sock`), `include` e `extends` de outro arquivo. Opção desconhecida também é recusada. Só o serviço principal publica porta, em `127.0.0.1`.
+
+### 27.4 Limites de hoje
+Roda neste computador, com uma cópia de cada serviço (sem réplicas, servidores remotos ou Kubernetes). Não há canário: a troca causa uma pausa de alguns segundos. Para trocar entre Compose e outro tipo depois de publicar, crie outra aplicação.
+
+**Testes:** `tests/panel/test_compose.py`. Com Docker real (Compose 5.8.1, Ubuntu) foram conferidos: site + Redis + migração, variáveis com símbolos, versão quebrada, migração que falha, rollback com os dados mantidos, reinício e arquivo perigoso.

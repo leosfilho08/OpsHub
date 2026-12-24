@@ -1,12 +1,13 @@
 """Motor de containers. DockerEngine usa a CLI do Docker; os testes usam um motor simulado com a mesma interface."""
-import contextlib
 import json
 import os
 import re
 import shutil
 import socket
 import subprocess
-import tempfile
+
+from .composecli import ComposeCliMixin
+from .engine_env import env_file
 
 
 def port_free(port: int) -> bool:
@@ -15,21 +16,7 @@ def port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 
-@contextlib.contextmanager
-def env_file(env):
-    """Arquivo temporário (0600) com as variáveis: evita expor segredos na linha de comando (visível no `ps`)."""
-    fd, path = tempfile.mkstemp(prefix="tb-env-")
-    try:
-        with os.fdopen(fd, "w") as f:
-            for k, v in env.items():
-                f.write(f"{k}={v}\n")
-        yield path
-    finally:
-        with contextlib.suppress(OSError):
-            os.unlink(path)
-
-
-class DockerEngine:
+class DockerEngine(ComposeCliMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -117,8 +104,8 @@ class DockerEngine:
             self._run(["network", "create", self.network], timeout=30)
 
     # ------------------------------------------------------------- imagens
-    def build(self, image, context, dockerfile, build_args, config=None, cache_ref=""):
-        args = ["build", "-t", image, "-f", str(dockerfile)]
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target=""):
+        args = ["build", "-t", image, "-f", str(dockerfile), *(["--target", target] if target else [])]
         if cache_ref:       # reaproveita camadas de builds anteriores (cache inline publicado no registry)
             args += ["--cache-from", cache_ref, "--build-arg", "BUILDKIT_INLINE_CACHE=1"]
         for k, v in build_args.items():

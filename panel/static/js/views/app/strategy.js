@@ -22,6 +22,7 @@ EXTRA.handlers.deploy = async a => {
     web: 'Aplicação com porta e health check (site, API).',
     worker: 'Processo contínuo sem porta (consumidor de fila). O painel acompanha pelo estado do container.',
     cron: 'Roda no horário agendado e termina. Histórico e alerta de falha.',
+    compose: 'Vários containers descritos no docker-compose.yml do repositório. Veja a aba Serviços.',
   };
   const info = h('p', { class: 'muted' }, kindInfo[a.kind]);
   const kind = (f.kind = sel(
@@ -29,6 +30,7 @@ EXTRA.handlers.deploy = async a => {
       ['web', 'Web (porta + health check)'],
       ['worker', 'Worker (processo em segundo plano)'],
       ['cron', 'Cron job (agendado)'],
+      ['compose', 'Docker Compose (vários serviços)'],
     ],
     a.kind,
     dis,
@@ -79,7 +81,7 @@ EXTRA.handlers.deploy = async a => {
     info.textContent = kindInfo[k];
     webOnly.style.display = k === 'web' ? '' : 'none';
     cronOnly.style.display = k === 'cron' ? '' : 'none';
-    run_.style.display = k === 'web' ? 'none' : '';
+    run_.style.display = k === 'web' || k === 'compose' ? 'none' : '';
     rollBox.style.display = strat.value === 'rolling' ? 'none' : '';
     webOnly.querySelector('#sinfo').textContent = {
       rolling: 'Rolling é o mais simples e usa menos recursos.',

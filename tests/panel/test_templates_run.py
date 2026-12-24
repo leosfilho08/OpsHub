@@ -8,7 +8,7 @@ import pytest
 
 from panel import diagnose, templates as T
 
-OFFLINE = {"nextjs-postgres": "node", "node-worker": "node", "python-cron": "python3", "static-nginx": "test"}
+OFFLINE = {"nextjs-postgres": "node", "node-worker": "node", "node-compose": "node", "python-cron": "python3", "static-nginx": "test"}
 
 
 @pytest.mark.parametrize("tid", sorted(OFFLINE))

@@ -34,6 +34,9 @@ def register(route, panel):
         panel.restart_app(ctx.user, int(id))
         return {"ok": True}
 
+    @route("GET", "/api/apps/{id}/services", "viewer")
+    def services(ctx, id): return panel.compose_status(int(id))
+
     @route("POST", "/api/apps/{id}/scale", "dev")
     def scale(ctx, id):
         b = ctx.body or {}

@@ -61,6 +61,8 @@ class ServersMixin:
         if a["kind"] == "cron":
             last = self.db.one("SELECT id FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT 1", (app_id,))
             return self.job_run_log(last["id"])["log"] if last else "(a tarefa ainda não rodou; use Executar agora na aba da tarefa)"
+        if a["kind"] == "compose":
+            return self.compose_logs(a, tail)
         act, _ = self.placements(a, persist=False)
         parts = [(pl, self.engine.for_server(pl["server"]).logs(pl["name"], tail // len(act))) for pl in act]
         if len(parts) == 1:
@@ -201,7 +203,7 @@ class ServersMixin:
 
     def proxy_entries(self):
         out = []
-        for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND kind='web' ORDER BY name"):
+        for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND kind IN ('web','compose') ORDER BY name"):
             ups = []
             act, _ = self.placements(a, persist=False)
             if act and act[0].get("k8s"):

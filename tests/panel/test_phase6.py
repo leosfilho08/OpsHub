@@ -167,8 +167,9 @@ def test_catalog_and_files():
     assert {"nestjs", "spring-boot", "nextjs-postgres", "node-worker", "python-cron", "static-nginx"} <= set(cat)
     for tid in cat:
         f = templates.files_of(tid)
-        assert "Dockerfile" in f and "terabits.toml" in f and "README.md" in f
-        assert "USER" in f["Dockerfile"] and "HEALTHCHECK" in f["Dockerfile"]
+        assert ("Dockerfile" in f or "compose.yaml" in f) and "terabits.toml" in f and "README.md" in f
+        docker = next(text for name, text in f.items() if name.endswith("Dockerfile"))
+        assert "USER" in docker and "HEALTHCHECK" in docker
     assert cat["nextjs-postgres"]["needs_db"] == "postgres"
     assert cat["python-cron"]["kind"] == "cron" and cat["python-cron"]["schedule"] == "0 3 * * *"
     json.loads(templates.files_of("nestjs")["package.json"])

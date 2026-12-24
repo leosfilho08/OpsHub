@@ -1,4 +1,5 @@
 """Diagrama da plataforma: nós (repositórios, aplicações, bancos, servidores, proxy, containers) e ligações, com posições salvas."""
+import json
 import re
 
 COORD = 100000
@@ -23,11 +24,13 @@ class DiagramMixin:
                 st = "ok" if (smp is None or smp["healthy"]) else "bad"
             reps = self.db.q("SELECT * FROM replicas WHERE app_id=? ORDER BY idx", (a["id"],))
             last = self.db.one("SELECT id,status,commit_sha,commit_msg,started_at,trigger FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
-            typ = {"web": "web", "worker": "worker", "cron": "cron"}.get(a["kind"], "web")
+            typ = {"web": "web", "worker": "worker", "cron": "cron", "compose": "compose"}.get(a["kind"], "web")
             if typ == "cron":
                 sub = f"cron · {a['schedule'] or 'sem agenda'}"
             elif typ == "worker":
                 sub = f"worker · {len(reps) or a['replicas']} instância(s)"
+            elif typ == "compose":
+                sub = f"compose · {len(json.loads(a['compose_services'] or '[]'))} serviço(s)" + (f" · {a['domain']}" if a["domain"] else "")
             else:
                 sub = f"{len(reps) or a['replicas']} réplica(s) · :{a['container_port']}" + (f" · {a['domain']}" if a["domain"] else "")
             if a["preview_of"]:
@@ -114,9 +117,9 @@ class DiagramMixin:
         ]
 
     def _app_detail(self, a, reps, last):
-        d = {"Tipo": {"web": "Aplicação web", "worker": "Worker (sem porta)", "cron": "Cron job"}.get(a["kind"], a["kind"]), "Branch": a["branch"], "Estratégia de deploy": {"rolling": "Rolling (padrão)", "canary": "Canário", "bluegreen": "Blue-green"}.get(a["strategy"], a["strategy"]),
+        d = {"Tipo": {"web": "Aplicação web", "worker": "Worker (sem porta)", "cron": "Cron job", "compose": "Docker Compose"}.get(a["kind"], a["kind"]), "Branch": a["branch"], "Estratégia de deploy": {"rolling": "Rolling (padrão)", "canary": "Canário", "bluegreen": "Blue-green"}.get(a["strategy"], a["strategy"]),
              "Memória / CPU": f"{a['memory']} / {a['cpus']}"}
-        if a["kind"] == "web":
+        if a["kind"] in ("web", "compose"):
             d["Porta do container"] = a["container_port"]
             d["Health check"] = a["health_path"]
             d["Domínio"] = a["domain"] or "—"

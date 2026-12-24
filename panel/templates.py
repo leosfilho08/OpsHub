@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from . import gitops
+from .templates_compose import TEMPLATE as TEMPLATE_COMPOSE
 
 IGNORE = "node_modules\n.git\n.env\n*.log\ndist\n.next\ntarget\n"
 
@@ -127,6 +128,7 @@ TEMPLATES = {
             ".dockerignore": ".git\n",
         },
     },
+    "node-compose": TEMPLATE_COMPOSE,
 }
 
 
@@ -142,7 +144,7 @@ def files_of(tid):
     t = TEMPLATES[tid]
     f = dict(t["files"])
     f["terabits.toml"] = toml_for(t)
-    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Stack: {t['stack']}\n- Pipeline: veja `terabits.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] == "web" else \
+    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Stack: {t['stack']}\n- Pipeline: veja `terabits.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] in ("web", "compose") else \
         f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Tipo: {t['kind']}\n- Comando: `{t.get('run_command','')}`\n" + (f"- Agendamento: `{t['schedule']}`\n" if t.get("schedule") else "")
     return f
 

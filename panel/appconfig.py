@@ -151,6 +151,8 @@ class AppConfigMixin:
     def set_volumes(self, actor, app_id, items):
         self.require(actor, "dev")
         a = self.get_app(app_id)
+        if a["kind"] == "compose":
+            raise self.Error("os volumes desta aplicação vêm do arquivo do Compose, no repositório", 409)
         if len(items) > 5:
             raise self.Error("no máximo 5 volumes por aplicação")
         seen, paths = set(), set()
@@ -170,7 +172,7 @@ class AppConfigMixin:
 
     # ------------------------------------------------------------------ exportar / importar como código
     EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "auto_deploy", "memory", "cpus",
-                   "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "custom_stages")
+                   "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "custom_stages", "kind", "schedule", "run_command", "compose_file", "compose_service")
 
     def export_app(self, actor, app_id):
         self.require(actor, "dev")
@@ -215,7 +217,7 @@ class AppConfigMixin:
                 items.append({"key": e["key"], "value": e["value"], "secret": bool(e.get("secret"))})
         if items:
             self.set_env(actor, aid, items)
-        if d.get("volumes"):
+        if d.get("volumes") and d.get("kind") != "compose":
             self.set_volumes(actor, aid, d["volumes"])
         for gname in d.get("env_groups", []):
             g = self.db.one("SELECT id FROM env_groups WHERE name=?", (gname,))

@@ -301,6 +301,25 @@ class Run:
 
         image = f"tb/{self.slug}:{self.id}-{self.sha7}"
 
+        self._build(image)
+        self._security(image)
+
+        a = self.app
+        if self.dep["trigger"] == "check":
+            return image
+        if a["require_ci"]:
+            self._ci()
+        if a["require_approval"]:
+            self._approval()
+        if a["backup_before_deploy"]:
+            self._backup()
+        if a["release_command"]:
+            self._release(image)
+        return image
+
+    def _build(self, image):
+        a = self.app
+
         def build(log):
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()
@@ -327,6 +346,9 @@ class Run:
                 log(f"imagem {self.image_id[7:19]} registrada para verificação de integridade")
         self._stage("build", build)
 
+    def _security(self, image):
+        a = self.app
+
         def sec(log):
             warn = False
             df = self.repo / a["context_dir"] / a["dockerfile"]
@@ -347,19 +369,6 @@ class Run:
                 self._record_artifact(image, log)
             return "warning" if warn else None
         self._stage("security", sec)
-
-        a = self.app
-        if self.dep["trigger"] == "check":
-            return image
-        if a["require_ci"]:
-            self._ci()
-        if a["require_approval"]:
-            self._approval()
-        if a["backup_before_deploy"]:
-            self._backup()
-        if a["release_command"]:
-            self._release(image)
-        return image
 
     # ------------------------------------------------------------ integridade do artefato (build → deploy)
     def _gate(self, image, eng, log, label):
@@ -481,13 +490,16 @@ class Run:
             return "warning" if warn else None
         self._stage("preflight", preflight)
 
+    def _dockerfile(self):
+        return self.repo / self.app["context_dir"] / self.app["dockerfile"]
+
     # ------------------------------------------------------------ análise do código (shift-left)
     def _scan(self):
         a = self.app
 
         def scan(log):
             pol = self.policy
-            df = self.repo / a["context_dir"] / a["dockerfile"]
+            df = self._dockerfile()
             log(f"política: {pol['preset']} · segredos={pol['secrets']} histórico={pol['history']} SAST={pol['sast']} SCA={pol['sca']} tags={pol['tags']}")
             res = self.p.run_scan(a, self.repo, pol, log, df)
             self.scan_result = res
@@ -754,7 +766,6 @@ class Run:
 
         def deploy(log):
             self._gate(image, self.engine, log, "deploy")
-            old = self.prev["image"] if self.prev and self.prev.get("image") and self.prev["image"] != image else None
             log(f"agendamento «{a['schedule']}» passa a usar a imagem {image}")
             log(f"comando: {a['run_command']}")
         self._stage("deploy", deploy)
@@ -762,6 +773,29 @@ class Run:
         self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
         self._finish("success")
         self.p.prune_images(a["id"])
+
+    def _restore(self):
+        """Volta cada réplica já alterada para a versão anterior. → (restauradas, total, observações)"""
+        a, note = self.app, ""
+        restored = 0
+        for pl in self.touched:
+            eng = self.engine.for_server(pl["server"])
+            if self.prev and self.prev.get("image") and self.engine.image_exists(self.prev["image"]):
+                if pl["server"]:
+                    self.engine.push_image_to(self.prev["image"], eng)
+                try:
+                    self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
+                except self.p.Error as e:
+                    note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
+                    eng.stop(pl["name"])
+                    continue
+                ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
+                                  memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
+                                  runtime=self.p.runtime_for(a, eng, local=not pl["server"]))
+                restored += 1 if ok else 0
+            else:
+                eng.stop(pl["name"])
+        return restored, len(self.touched), note
 
     def _on_failure(self, why):
         """Falha: marca pendentes como ignorados; se a produção foi tocada, restaura a versão anterior em cada réplica."""
@@ -776,24 +810,8 @@ class Run:
             note += " · a produção não foi alterada"
         a = self.app
         if deploy_touched:
-            restored, total = 0, len(self.touched)
-            for pl in self.touched:
-                eng = self.engine.for_server(pl["server"])
-                if self.prev and self.prev.get("image") and self.engine.image_exists(self.prev["image"]):
-                    if pl["server"]:
-                        self.engine.push_image_to(self.prev["image"], eng)
-                    try:
-                        self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
-                    except self.p.Error as e:
-                        note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
-                        eng.stop(pl["name"])
-                        continue
-                    ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
-                                      memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
-                                      runtime=self.p.runtime_for(a, eng, local=not pl["server"]))
-                    restored += 1 if ok else 0
-                else:
-                    eng.stop(pl["name"])
+            restored, total, extra = self._restore()
+            note += extra
             if self.prev and self.prev.get("image"):
                 note += f" · rollback automático para o deploy #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
             else:

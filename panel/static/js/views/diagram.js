@@ -1,6 +1,7 @@
 /* Diagrama interativo da plataforma. */
 import { act, api } from '../core/api.js';
 import { fill, h, svg } from '../core/dom.js';
+import { hasUrl } from '../core/format.js';
 import { IC } from '../core/icons.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
@@ -20,7 +21,7 @@ const DK = {
 const NW = 210,
   NH = 64;
 
-const TYPE_LABEL = { web: 'Web', worker: 'Worker', cron: 'Cron' };
+const TYPE_LABEL = { web: 'Web', worker: 'Worker', cron: 'Cron', compose: 'Compose' };
 
 DK.infra = ['Infraestrutura', '#5E5CE6', IC['#/infra']];
 
@@ -194,8 +195,7 @@ async function viewDiagram() {
         'Pipeline',
         n.last ? `#${n.last.id} ${n.last.status} (${n.last.sha})` : 'nunca executou — clique em Deploy',
       ]);
-      if (c.kind === 'web')
-        out.push([c.domain ? !!I.proxy?.ok : null, 'Domínio e HTTPS', c.domain || 'sem domínio (acesso só pela porta local)']);
+      if (hasUrl(c)) out.push([c.domain ? !!I.proxy?.ok : null, 'Domínio e HTTPS', c.domain || 'sem domínio (acesso só pela porta local)']);
       out.push([I.monitoring?.ok, 'Monitoramento', I.monitoring?.detail || '']);
       out.push([I.notify?.ok, 'Notificações', I.notify?.detail || '']);
       out.push([

@@ -47,9 +47,9 @@ class AppsMixin:
             if err:
                 raise PanelError(err)
             out["repo_url"] = d["repo_url"].strip()
-        for k in ("context_dir", "dockerfile"):
+        for k, blank in (("context_dir", "."), ("dockerfile", "Dockerfile"), ("compose_file", "")):
             if need(k):
-                v = str(d[k]).strip() or ("." if k == "context_dir" else "Dockerfile")
+                v = str(d[k]).strip() or blank
                 if v.startswith("/") or ".." in Path(v).parts or "\n" in v:
                     raise PanelError(f"{k} inválido (use caminho relativo dentro do repositório)")
                 out[k] = v
@@ -97,8 +97,13 @@ class AppsMixin:
                 out[k] = 1 if d[k] else 0
         if need("kind"):
             if d["kind"] not in jobsmod.KINDS:
-                raise PanelError("tipo inválido (web, worker ou cron)")
+                raise PanelError("tipo inválido (web, worker, cron ou compose)")
             out["kind"] = d["kind"]
+        if need("compose_service"):
+            svc = str(d["compose_service"]).strip()
+            if svc and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$", svc):
+                raise PanelError("nome do serviço principal inválido")
+            out["compose_service"] = svc
         if need("run_command"):
             rc = str(d["run_command"]).strip()
             if len(rc) > 500 or "\n" in rc or "\r" in rc:
@@ -206,6 +211,10 @@ class AppsMixin:
             raise PanelError("worker não recebe tráfego HTTP: remova o domínio")
         if kind != "web" and v.get("strategy", "rolling") != "rolling":
             raise PanelError("canário e blue-green só valem para aplicações web")
+        if kind == "compose":
+            self.check_compose_app({**(cur or {}), **v})
+        if cur and cur["current_deployment_id"] and kind != cur["kind"] and "compose" in (kind, cur["kind"]):
+            raise PanelError("esta aplicação já foi publicada: para trocar entre Docker Compose e outro tipo, crie uma aplicação nova", 409)
 
     def update_app(self, actor, app_id, d):
         self.require(actor, "dev")
@@ -227,6 +236,8 @@ class AppsMixin:
         act, stale = self.placements(a, persist=False)
         for pl in act + stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
+        if a["kind"] == "compose":
+            self.compose_remove(a)
         for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "commits"):
             self.db.x(f"DELETE FROM {t} WHERE app_id=?", (app_id,))
         for d in self.db.q("SELECT id FROM deployments WHERE app_id=?", (app_id,)):
@@ -247,9 +258,10 @@ class AppsMixin:
     def app_view(self, a, user=None, full=True):
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
                                "test_image", "test_command", "trivy", "auto_deploy", "memory", "cpus", "current_deployment_id", "last_seen_sha",
-                               "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
+                               "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "compose_file", "compose_service", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
         v["rollout"] = rolloutmod.normalize(json.loads(a["rollout"] or "{}"))
         v["custom_stages"] = json.loads(a["custom_stages"] or "[]")
+        v["compose_services"] = json.loads(a["compose_services"] or "[]")
         v["volumes"] = self.volumes(a["id"])
         v["env_group_ids"] = self.app_env_groups(a["id"])
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]

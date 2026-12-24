@@ -1,9 +1,9 @@
-"""Tipos de aplicação além do site: WORKER (processo contínuo, sem porta) e CRON (comando agendado)."""
+"""Tipos de aplicação além do site: WORKER (processo contínuo, sem porta) e CRON (comando agendado). COMPOSE mora em composeapp.py."""
 import threading
 import time
 from datetime import datetime, timedelta
 
-KINDS = ("web", "worker", "cron")
+KINDS = ("web", "worker", "cron", "compose")
 ALIASES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *"}
 RANGES = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
 NAMES = {3: {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}, 4: {d: i for i, d in enumerate("sun mon tue wed thu fri sat".split())}}

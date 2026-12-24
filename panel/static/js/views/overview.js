@@ -2,7 +2,7 @@
 import { act, api } from '../core/api.js';
 import { spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
-import { APP_STATE, LABEL, ago, sha7 } from '../core/format.js';
+import { APP_STATE, LABEL, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { badge, empty, head } from '../core/ui.js';
@@ -51,7 +51,7 @@ async function viewOverview() {
       const s = a.sample,
         ld = a.last_deployment,
         busy = a.state === 'running' || a.state === 'waiting',
-        isWeb = a.kind === 'web',
+        isWeb = hasUrl(a),
         [stateClass, stateText] = APP_STATE[a.state];
       return h(
         'article',

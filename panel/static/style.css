@@ -25,6 +25,9 @@
   --ok-bg:rgba(48,209,88,.20);--bad-bg:rgba(255,69,58,.22);--warn-bg:rgba(255,159,10,.22);--info-bg:rgba(10,132,255,.24);--neutral-bg:rgba(235,235,245,.12);
   --teal-d:#3DDBC5;
 }
+[hidden] {
+  display: none !important;
+}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{color-scheme:light dark}:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 body{margin:0;min-height:100vh;font:14px/1.47 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter","Segoe UI",Roboto,system-ui,sans-serif;color:var(--text);

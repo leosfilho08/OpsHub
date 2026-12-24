@@ -1,10 +1,11 @@
 /* Lista, importação e cadastro de aplicações. */
 import { act, api, saveJson } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { APP_STATE, ago, sha7 } from '../core/format.js';
+import { APP_STATE, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { badge, empty, field, head, modal, toast } from '../core/ui.js';
+import { badge, empty, field, head, modal, sel, toast } from '../core/ui.js';
+import { composeFields } from './app/compose.js';
 
 function importApp() {
   const file = h('input', { type: 'file', accept: '.json' }),
@@ -108,7 +109,7 @@ async function viewApps() {
                   h('td', {}, a.branch),
                   h('td', { class: 'mono' }, a.current ? sha7(a.current.commit_sha) : '—'),
                   h('td', {}, a.last_deployment ? [badge(a.last_deployment.status), ' ', ago(a.last_deployment.started_at)] : '—'),
-                  h('td', {}, a.current && a.kind === 'web' ? h('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.url) : '—'),
+                  h('td', {}, a.current && hasUrl(a) ? h('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.url) : '—'),
                 ),
               ),
             ),
@@ -141,6 +142,26 @@ async function viewNewApp() {
     dock.style.display = tomlBox.style.display = 'block';
     dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile;
     tomlBox.textContent = '# terabits.toml sugerido (na raiz do repositório)\n' + t.terabits_toml;
+  };
+  const compose = composeFields(),
+    kind = sel(
+      [
+        ['web', 'Um container (Dockerfile ou detecção automática)'],
+        ['compose', 'Docker Compose (vários serviços juntos)'],
+      ],
+      'web',
+    ),
+    dockerfile = field(
+      'Dockerfile (se o repositório não tiver, o painel detecta a tecnologia e gera um)',
+      inp('dockerfile', 'Dockerfile', 'Dockerfile'),
+    ),
+    composeOnly = h('div', { class: 'form', style: 'margin-top:10px', hidden: true }, compose.nodes);
+  kind.onchange = () => {
+    const on = kind.value === 'compose';
+    composeOnly.hidden = !on;
+    dockerfile.hidden = on;
+    if (on && f.health_path.value === '/health') f.health_path.value = '/';
+    if (!on && f.health_path.value === '/') f.health_path.value = '/health';
   };
   const node = h(
     'div',
@@ -176,20 +197,19 @@ async function viewNewApp() {
       h(
         'div',
         { class: 'form' },
+        field('Como o projeto roda', kind),
         field('Nome (minúsculas, números e hífen)', inp('name', 'minha-api')),
         field('Endereço do repositório Git', inp('repo_url', 'https://github.com/org/repo.git')),
         field('Token de acesso (só para repositório privado)', inp('git_token', 'opcional', '', 'password')),
         field('Branch', inp('branch', 'main', 'main')),
         field('Pasta do código dentro do repositório', inp('context_dir', '.', '.')),
-        field(
-          'Dockerfile (se o repositório não tiver, o painel detecta a tecnologia e gera um)',
-          inp('dockerfile', 'Dockerfile', 'Dockerfile'),
-        ),
+        dockerfile,
         field('Porta do container', inp('container_port', '3000', '3000', 'number')),
         field('Caminho do health check', inp('health_path', '/health', '/health')),
         field('Imagem para rodar os testes (opcional)', inp('test_image', 'node:22-alpine')),
         field('Comando de testes (opcional)', inp('test_command', 'npm test')),
       ),
+      composeOnly,
       h(
         'div',
         { class: 'row', style: 'margin-top:14px' },
@@ -219,6 +239,8 @@ async function viewNewApp() {
                   .filter(([k]) => !['auto', 'trivy'].includes(k))
                   .map(([k, e]) => [k, e.value]),
               );
+              body.kind = kind.value;
+              if (kind.value === 'compose') Object.assign(body, compose.values());
               body.auto_deploy = f.auto.checked;
               body.trivy = f.trivy.checked;
               body.container_port = Number(body.container_port);

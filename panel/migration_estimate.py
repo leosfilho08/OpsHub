@@ -58,7 +58,7 @@ class MigrationEstimateMixin:
                 add("computacao", f"{a['name']} (cron)", f"{vcpu:g} vCPU · {gb:g} GB · 30 × 5 min", hourly * 30 * 5 / 60)
             else:
                 n = max(1, int(a["replicas"] or 1))
-                web = web or a["kind"] == "web"
+                web = web or a["kind"] in ("web", "compose")
                 add("computacao", a["name"], f"{n} × Fargate {vcpu:g} vCPU · {gb:g} GB", hourly * HOURS * n)
             add("logs", f"Logs de {a['name']}", "1 GB/mês", P["logs_ingest_gb"] + P["logs_store_gb"])
             add("imagens", f"Imagens de {a['name']}", "0,5 GB no ECR", 0.5 * P["ecr_gb"])

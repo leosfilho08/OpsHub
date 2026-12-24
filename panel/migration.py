@@ -213,6 +213,10 @@ class MigrationMixin:
                               "detail": f"Agenda '{a['schedule']}': crie uma regra do EventBridge Scheduler que dispare ecs:RunTask com a mesma task definition.", "params": {"kind": "manual"}})
                 else:
                     add("computacao", "ecs", f"Serviço {a['name']} ({a['replicas']} réplica(s), {a['kind']})", f"ecs:app:{a['slug']}", kind="ecs_app", app_id=a["id"], cluster=prefix, family=f"{prefix}-{a['slug']}")
+                    side = [s["name"] for s in json.loads(a["compose_services"] or "[]") if not s["main"]]
+                    if side:
+                        S.append({"area": "computacao", "service": "manual", "title": f"Outros serviços do Compose de {a['name']}: {', '.join(side)}", "ref": f"manual:compose:{a['slug']}", "status": "manual",
+                                  "detail": "Bancos viram RDS ou ElastiCache; os demais viram contêineres da mesma task definition ou serviços ECS próprios, com Service Connect para se acharem pelo nome.", "params": {"kind": "manual"}})
         if "dns" in areas:
             zones = {}
             for a in apps:
@@ -390,7 +394,7 @@ class MigrationMixin:
             cd = {"name": ap["slug"], "image": f"{uri}:{tag}", "essential": True, "environment": [{"name": k2, "value": str(v)} for k2, v in sorted(plain.items())],
                   "secrets": [{"name": k2, "valueFrom": f"{arn}:{k2}::"} for k2 in sorted(sec)],
                   "logConfiguration": {"logDriver": "awslogs", "options": {"awslogs-group": f"/{prefix}/{ap['slug']}", "awslogs-region": run["region"], "awslogs-stream-prefix": "ecs"}}}
-            if ap["kind"] == "web":
+            if ap["kind"] in ("web", "compose"):
                 cd["portMappings"] = [{"containerPort": ap["container_port"], "protocol": "tcp"}]
             td = a.ecs("RegisterTaskDefinition", {"family": p["family"], "networkMode": "awsvpc", "requiresCompatibilities": ["FARGATE"], "cpu": str(cpu), "memory": str(mem),
                                                   "executionRoleArn": f"arn:aws:iam::000000000000:role/{prefix}-task-exec", "containerDefinitions": [cd]})

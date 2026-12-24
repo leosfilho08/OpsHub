@@ -1,4 +1,5 @@
 """Webhook do Git, coleta de saúde, busca de commits e modo econômico."""
+import json
 import threading
 import time
 
@@ -21,7 +22,6 @@ class BackgroundMixin:
             raise PanelError("assinatura inválida" if provider == "github" else "token do webhook inválido", 401)
         if ev == "ping":
             return {"ok": True, "msg": "pong"}
-        import json
         try:
             payload = json.loads(body)
         except ValueError:
@@ -46,6 +46,10 @@ class BackgroundMixin:
             return st, ms
         st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
         return st, ms
+
+    @staticmethod
+    def _compose_sides(a):
+        return [s["container"] for s in json.loads(a["compose_services"] or "[]") if not s["main"] and not s["once"]] if a["kind"] == "compose" else []
 
     def sample_once(self):
         now = time.time()
@@ -72,6 +76,12 @@ class BackgroundMixin:
                 c, m = stats_by[key].get(pl["name"], (0.0, 0.0))
                 cpu, mem = cpu + c, mem + m
             total = len(act)
+            for c in self._compose_sides(a):     # os outros serviços do compose contam no consumo e na saúde, com a mesma leitura do `docker stats`
+                seen = stats_by[act[0]["where"]].get(c)
+                cc, cm = seen or (0.0, 0.0)
+                cpu, mem, total = cpu + cc, mem + cm, total + 1
+                up += 1 if up and seen else 0
+                self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", (now, "app", a["id"], c, act[0]["where"], cc, cm, 1 if seen else 0))
             for pl, code in zip(act, codes):
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
                 self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)",

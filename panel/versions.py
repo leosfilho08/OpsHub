@@ -26,6 +26,9 @@ class VersionsMixin:
             add("ok", "Imagem Docker disponível", t["image"])
         else:
             add("fail", "A imagem desta versão foi removida", "Use \"Deploy deste commit\" para reconstruir com testes e validações.")
+        if a["kind"] == "compose":
+            miss = self.compose_missing(a, t["image"])
+            add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Deploy deste commit\" para reconstruir." if miss else "")
         st = self._stage_status(t["id"])
         tst = st.get("test")
         add({"success": "ok", "warning": "ok"}.get(tst, "warn"), "Testes passaram quando foi publicada" if tst in ("success", "warning") else "Esta versão foi publicada sem testes",

@@ -6,23 +6,25 @@ import { EXTRA, can } from '../../core/state.js';
 import { ask, badge, field } from '../../core/ui.js';
 
 async function tabConfig(a) {
-  const f = {};
+  const f = {},
+    compose = a.kind === 'compose';
   const I = (k, type) => (f[k] = h('input', { value: a[k] ?? '', type: type || 'text', disabled: !can('dev') }));
   const origin = location.origin,
     gl = a.git_provider === 'gitlab',
     hook = `${origin}/api/webhooks/${gl ? 'gitlab' : 'github'}/${a.id}`;
   const servers = await api('GET', '/api/servers'),
     groups = await api('GET', '/api/env-groups');
+  const edit = can('dev') && !compose;
   const vrows = h('tbody');
   const addVol = (n, p) => {
-    const nn = h('input', { value: n || '', placeholder: 'dados', disabled: !can('dev') }),
-      pp = h('input', { value: p || '', placeholder: '/app/uploads', class: 'mono', disabled: !can('dev') });
+    const nn = h('input', { value: n || '', placeholder: 'dados', disabled: !edit }),
+      pp = h('input', { value: p || '', placeholder: '/app/uploads', class: 'mono', disabled: !edit });
     const tr = h(
       'tr',
       {},
       h('td', {}, nn),
       h('td', {}, pp),
-      h('td', {}, can('dev') && h('button', { class: 'btn sm dan', onclick: () => tr.remove() }, 'x')),
+      h('td', {}, edit && h('button', { class: 'btn sm dan', onclick: () => tr.remove() }, 'x')),
     );
     tr._g = () => ({ name: nn.value.trim(), path: pp.value.trim() });
     vrows.append(tr);
@@ -84,7 +86,7 @@ async function tabConfig(a) {
           { class: 'form' },
           field('Branch', I('branch')),
           field('Pasta do código', I('context_dir')),
-          field('Dockerfile', I('dockerfile')),
+          !compose && field('Dockerfile', I('dockerfile')),
           field(
             'Novo token do Git (deixe vazio para manter)',
             (f.git_token = h('input', {
@@ -118,7 +120,7 @@ async function tabConfig(a) {
           { class: 'form' },
           field('Imagem de testes', I('test_image')),
           field('Comando de testes', I('test_command')),
-          field('Comando de release (ex.: migração do banco; roda antes de publicar)', I('release_command')),
+          !compose && field('Comando de release (ex.: migração do banco; roda antes de publicar)', I('release_command')),
         ),
       ),
       h(
@@ -186,7 +188,7 @@ async function tabConfig(a) {
                   'domain',
                   'release_command',
                 ])
-                  b[k] = f[k].value;
+                  if (f[k]) b[k] = f[k].value;
                 b.container_port = Number(f.container_port.value);
                 b.auto_deploy = f.auto_deploy.checked;
                 b.require_approval = f.require_approval.checked;
@@ -220,43 +222,44 @@ async function tabConfig(a) {
     h(
       'div',
       {},
-      h(
-        'div',
-        { class: 'card', style: 'margin-bottom:16px' },
-        h('h2', {}, 'Réplicas e servidores'),
-        h(
-          'p',
-          { class: 'muted' },
-          'As réplicas são distribuídas em rodízio entre os servidores marcados (nenhum marcado = este computador). A atualização é uma réplica por vez; se uma falhar, todas voltam para a versão anterior.',
-        ),
-        field('Número de réplicas (1 a 10)', rep),
+      !compose &&
         h(
           'div',
-          { style: 'margin-top:10px' },
-          servers.length ? srvBox : h('span', { class: 'muted' }, 'Nenhum servidor cadastrado — veja a aba Servidores.'),
-        ),
-        a.replica_list.length
-          ? h(
-              'table',
-              { style: 'margin-top:12px' },
-              h(
-                'thead',
-                {},
+          { class: 'card', style: 'margin-bottom:16px' },
+          h('h2', {}, 'Réplicas e servidores'),
+          h(
+            'p',
+            { class: 'muted' },
+            'As réplicas são distribuídas em rodízio entre os servidores marcados (nenhum marcado = este computador). A atualização é uma réplica por vez; se uma falhar, todas voltam para a versão anterior.',
+          ),
+          field('Número de réplicas (1 a 10)', rep),
+          h(
+            'div',
+            { style: 'margin-top:10px' },
+            servers.length ? srvBox : h('span', { class: 'muted' }, 'Nenhum servidor cadastrado — veja a aba Servidores.'),
+          ),
+          a.replica_list.length
+            ? h(
+                'table',
+                { style: 'margin-top:12px' },
                 h(
-                  'tr',
+                  'thead',
                   {},
-                  ['Réplica', 'Servidor', 'Porta'].map(x => h('th', {}, x)),
+                  h(
+                    'tr',
+                    {},
+                    ['Réplica', 'Servidor', 'Porta'].map(x => h('th', {}, x)),
+                  ),
                 ),
-              ),
-              h(
-                'tbody',
-                {},
-                a.replica_list.map(r => h('tr', {}, h('td', {}, '#' + r.idx), h('td', {}, r.server), h('td', { class: 'mono' }, r.port))),
-              ),
-            )
-          : null,
-        can('dev') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: apply }, 'Aplicar agora (sem rebuild)'),
-      ),
+                h(
+                  'tbody',
+                  {},
+                  a.replica_list.map(r => h('tr', {}, h('td', {}, '#' + r.idx), h('td', {}, r.server), h('td', { class: 'mono' }, r.port))),
+                ),
+              )
+            : null,
+          can('dev') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: apply }, 'Aplicar agora (sem rebuild)'),
+        ),
       h(
         'div',
         { class: 'card', style: 'margin-bottom:16px' },
@@ -264,7 +267,9 @@ async function tabConfig(a) {
         h(
           'p',
           { class: 'muted' },
-          'Pastas que sobrevivem a novos deploys (uploads, arquivos). Entram nos backups. Em vários servidores, cada servidor tem o seu volume.',
+          compose
+            ? 'Vêm do arquivo do Compose e entram nos backups. Para mudar, edite o arquivo no repositório.'
+            : 'Pastas que sobrevivem a novos deploys (uploads, arquivos). Entram nos backups. Em vários servidores, cada servidor tem o seu volume.',
         ),
         h(
           'table',
@@ -281,6 +286,7 @@ async function tabConfig(a) {
           vrows,
         ),
         can('dev') &&
+          !compose &&
           h(
             'div',
             { class: 'row', style: 'margin-top:10px' },

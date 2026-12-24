@@ -1,0 +1,75 @@
+"""Parte do motor Docker que fala com o `docker compose`. O documento aplicado já vem pronto de compose.py."""
+import json
+import os
+import re
+import subprocess
+
+from .engine_env import quoted_env_file
+
+
+class ComposeCliMixin:
+    def _compose_env(self):
+        """Ambiente mínimo: sem isso, um compose com ${PANEL_ADMIN_PASSWORD} leria os segredos do próprio painel."""
+        full = self._env()
+        keep = {k: full[k] for k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY") if k in full}
+        return {**keep, "COMPOSE_DISABLE_ENV_FILE": "1", "COMPOSE_EXPERIMENTAL_GIT_REMOTE": "0", "COMPOSE_EXPERIMENTAL_OCI_REMOTE": "0", "COMPOSE_MENU": "0", "COMPOSE_ANSI": "never"}
+
+    def _compose(self, args, timeout, input_=None, env=None):
+        """→ (código, stdout, stderr)"""
+        try:
+            p = subprocess.run(["docker", "compose", *args], capture_output=True, text=True, timeout=timeout, input=input_, env={**self._compose_env(), **(env or {})})
+        except FileNotFoundError:
+            return 127, "", "docker não encontrado no PATH"
+        except subprocess.TimeoutExpired:
+            return 124, "", f"tempo esgotado ({timeout}s): docker compose"
+        return p.returncode, p.stdout, p.stderr
+
+    def compose_version(self):
+        rc, out, _ = self._compose(["version", "--short"], 15)
+        return out.strip().lstrip("v") if rc == 0 else ""
+
+    def compose_config(self, project, workdir, file, env, env_files=(), resolve=True):
+        """Resolve o arquivo do repositório. → (documento | None, avisos ou erro)."""
+        with quoted_env_file(env) as ef:
+            args = ["--project-directory", str(workdir), "-p", project, "-f", str(file)]
+            for f in [*env_files, ef]:      # o último vence: as variáveis do painel valem mais que as do repositório
+                args += ["--env-file", str(f)]
+            rc, out, err = self._compose([*args, "config", "--format", "json", *([] if resolve else ["--no-env-resolution"])], 60)
+        warns = sorted({m.replace('\\"', '"') for m in re.findall(r'level=warning msg="((?:[^"\\]|\\.)*)"', err)})
+        if rc != 0:
+            text = "\n".join(line for line in err.splitlines() if "level=warning" not in line)
+            return None, text.replace(str(workdir) + os.sep, "").strip()[-1500:]
+        return json.loads(out), "\n".join(warns)
+
+    def compose_up(self, project, workdir, doc, network="", main="", env=None, timeout=900):
+        """Cria, liga o serviço principal à rede do painel (bancos e proxy) e só então inicia. Serviços sem mudança continuam no ar."""
+        base = ["--project-directory", str(workdir), "-p", project, "-f", "-"]
+        text = json.dumps(doc)
+        rc, out, err = self._compose([*base, "up", "-d", "--no-start", "--no-build", "--remove-orphans"], timeout, text, env)
+        if rc == 0:
+            for net, name in ([(network, main)] if network and main else []):
+                ok, why = self.connect_net(net, name)
+                if not ok:
+                    return False, f"não foi possível ligar {name} à rede {net}: {why}"
+            rc, out, err = self._compose([*base, "up", "-d", "--no-build"], timeout, text, env)
+        return rc == 0, (out + err).strip()[-3000:]
+
+    def compose_ps(self, project):
+        rc, out, _ = self._compose(["-p", project, "ps", "-a", "--format", "json"], 30)
+        rows = []
+        for line in out.splitlines() if rc == 0 else []:
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            rows += [{"service": x.get("Service", ""), "name": x.get("Name", ""), "state": x.get("State", ""), "health": x.get("Health", ""), "exit_code": x.get("ExitCode", 0)} for x in (d if isinstance(d, list) else [d])]
+        return rows
+
+    def compose_down(self, project):
+        """Remove containers e redes; os volumes (dados) ficam."""
+        rc, out, err = self._compose(["-p", project, "down", "--remove-orphans", "-t", "20"], 180)
+        return rc == 0, (out + err).strip()[-800:]
+
+    def container_started(self, name):
+        rc, out = self._run(["inspect", "-f", "{{.State.StartedAt}}", name], timeout=15)
+        return out.strip() if rc == 0 else ""

@@ -133,6 +133,8 @@ def seed_phase5(p: Panel, admin, tmp: Path):
         pass
     wk = p.starter_create(admin, "node-worker", {"name": "fila-emails", "deploy": True})
     p.wait_idle(60, paused_ok=True)
+    p.starter_create(admin, "node-compose", {"name": "mural-turma", "deploy": True})
+    p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
     c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4})

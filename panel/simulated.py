@@ -6,8 +6,10 @@ import re
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .simulated_compose import SimulatedComposeMixin
 
-class SimulatedEngine:
+
+class SimulatedEngine(SimulatedComposeMixin):
     def __init__(self, name="local", shared=None):
         self.name = name
         self.images = {}          # imagem -> {"broken","wrong_version","sha"}
@@ -75,7 +77,7 @@ class SimulatedEngine:
         pass
 
     # --- imagens
-    def build(self, image, context, dockerfile, build_args, config=None, cache_ref=""):
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target=""):
         from pathlib import Path
         ctx = Path(context)
         if (ctx / "FAIL_BUILD").exists():

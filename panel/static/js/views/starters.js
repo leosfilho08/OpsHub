@@ -8,7 +8,7 @@ import { badge, chk, field, modal } from '../core/ui.js';
 EXTRA.starters = async () => {
   const list = await api('GET', '/api/starters').catch(() => []);
   if (!list.length) return null;
-  const KIND = { web: 'web', worker: 'worker', cron: 'cron' };
+  const KIND = { web: 'web', worker: 'worker', cron: 'cron', compose: 'compose' };
   const open = t => {
     const name = h('input', { placeholder: 'minha-api', value: '' }),
       gh = h('input', { placeholder: 'dono/repositorio (opcional)' }),
@@ -69,7 +69,12 @@ EXTRA.starters = async () => {
         h(
           'div',
           { class: 'card tpl' },
-          h('div', { class: 'row' }, h('b', {}, t.name), badge(t.kind === 'web' ? 'success' : 'warning', KIND[t.kind])),
+          h(
+            'div',
+            { class: 'row' },
+            h('b', {}, t.name),
+            badge(t.kind === 'web' ? 'success' : t.kind === 'compose' ? 'running' : 'warning', KIND[t.kind]),
+          ),
           h('div', { class: 'muted' }, t.stack),
           h('p', { style: 'margin:8px 0' }, t.desc),
           h(

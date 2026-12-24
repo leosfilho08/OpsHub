@@ -59,4 +59,7 @@ const APP_STATE = {
   new: ['skipped', 'não publicada', 6],
 };
 
-export { APP_STATE, ICON, LABEL, ago, bytes, dur, money, safeLink, sha7, when };
+/** Tem endereço para abrir no navegador? (worker e cron não têm) */
+const hasUrl = a => a.kind === 'web' || a.kind === 'compose';
+
+export { hasUrl, APP_STATE, ICON, LABEL, ago, bytes, dur, money, safeLink, sha7, when };

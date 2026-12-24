@@ -5,7 +5,7 @@ import re
 import threading
 import time
 
-from . import gitops, pipeline
+from . import composerun, gitops, pipeline
 from .db import ident
 from .errors import PanelError
 
@@ -31,10 +31,14 @@ class DeploysMixin:
             self.db.x("INSERT INTO stages(deployment_id,ord,name) VALUES(?,?,?)", (did, i, s))
         return did
 
+    def _pipeline(self, did):
+        kind = self.db.one("SELECT a.kind FROM deployments d JOIN apps a ON a.id=d.app_id WHERE d.id=?", (did,))["kind"]
+        return (composerun.ComposeRun if kind == "compose" else pipeline.Run)(self, did)
+
     def _spawn(self, did, image_override=None):
         def go():
             try:
-                pipeline.Run(self, did).execute(image_override)
+                self._pipeline(did).execute(image_override)
             except Exception as e:  # noqa: BLE001
                 self.db.x("UPDATE deployments SET status='failed', finished_at=?, note=? WHERE id=?", (time.time(), f"erro interno: {e}", did))
                 self.release(self.db.one("SELECT app_id FROM deployments WHERE id=?", (did,))["app_id"])
@@ -136,6 +140,12 @@ class DeploysMixin:
         fails = []
         pol = self.effective_policy(a)
         with self._restart_slot(app_id):
+            if a["kind"] == "compose":
+                try:
+                    self.compose_restart(a, cur, env)
+                except PanelError as e:
+                    fails.append(str(e))
+                act = []
             for pl in act:
                 kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
                 eng = self.engine.for_server(pl["server"])
@@ -158,6 +168,8 @@ class DeploysMixin:
             change["replicas"] = replicas
         if server_ids is not None:
             change["server_ids"] = server_ids
+        if a["kind"] == "compose":
+            raise PanelError("aplicação Docker Compose roda com uma cópia, neste computador")
         if change:
             v = self._validate_app(change, partial=True)
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
