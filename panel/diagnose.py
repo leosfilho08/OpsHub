@@ -70,6 +70,8 @@ RULES = [
      ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para worker (fica rodando, sem porta) ou cron (roda numa agenda).", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo worker."]),
     ("health_404", ("candidate", "deploy", "smoke"), r"está no ar, mas não tem a rota",
      "A aplicação subiu, mas o caminho do health check não existe nela.", ["Em Configuração, troque o caminho do health check por um que exista (/ serve para a maioria dos sites).", "Ou crie a rota na aplicação, respondendo 200 (ex.: GET /health)."]),
+    ("app_5xx", ("candidate", "deploy", "smoke"), r"último status: 5\d\d",
+     "A aplicação subiu e respondeu, mas com erro interno (5xx).", ["Veja os logs do container no final deste estágio: a causa costuma estar ali.", "Confira se o banco, as variáveis e as tabelas que ela usa existem.", "Se o caminho do health check consulta o banco, um banco fora do ar também dá esse erro."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",
@@ -91,7 +93,7 @@ RULES = [
 META = {"no_dockerfile": ("configuração", False), "dockerhub_rate": ("limite do Docker Hub", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
         "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
         "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "test_cmd_path": ("testes", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
-        "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
+        "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_5xx": ("aplicação", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
         "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
         "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
@@ -354,6 +356,21 @@ class DiagnoseMixin:
         self.db.x("UPDATE deployments SET diagnosis=? WHERE id=?", (json.dumps(r), dep_id))
         return r
 
+    def _rollback_diagnosis(self, d, stage, r):
+        """Versão antiga que não sobe depois de uma migração: a causa provável é o banco, que já mudou, e não a porta."""
+        later = self.migrations_after(d["app_id"], d["rollback_of"])
+        if not later:
+            return r
+        cause = "A versão antiga não funcionou com o banco atual: ele foi alterado por uma migração depois dela. A versão nova continua no ar."
+        # pelo horário do deploy, e não pela anotação: backups feitos por versões antigas do painel não têm anotação
+        saved = self.db.one("SELECT b.created_at FROM backups b JOIN app_databases ad ON ad.database_id=b.ref_id AND ad.app_id=? JOIN deployments m ON m.id=? "
+                            "WHERE b.kind='database' AND b.status='ok' AND b.trigger='pre-deploy' AND b.created_at BETWEEN m.started_at AND m.finished_at ORDER BY b.id LIMIT 1", (d["app_id"], later[0]))
+        fix = [f"Na tela Backups, restaure o backup do banco feito antes do deploy #{later[0]} ({time.strftime('%d/%m às %H:%M', time.localtime(saved['created_at']))}) e volte a versão logo em seguida. O que foi gravado depois dele se perde; o painel guarda antes uma cópia do banco atual." if saved
+               else "Não há backup do banco de antes dessa migração. Ligue \"backup antes do deploy\" para ter um nas próximas vezes.",
+               "Ou corrija o problema na versão nova e publique de novo: assim nenhum dado se perde.",
+               "Para as próximas: primeiro crie a coluna nova e só apague ou renomeie a antiga em um deploy seguinte. Assim o rollback continua funcionando."]
+        return {**r, "matched": "rollback_db", "cause": cause, "fix": fix, "category": "banco de dados", "confidence": "média", "summary": f"{STAGE_LABEL.get(stage, stage)} falhou: {cause}"[:300]}
+
     def _compute_diagnosis(self, d):
         st = self.db.one("SELECT name,log FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (d["id"],))
         name, log = (st["name"], st["log"]) if st else ("", "")
@@ -361,6 +378,8 @@ class DiagnoseMixin:
         pf = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='preflight'", (d["id"],))
         sc = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='scan'", (d["id"],))
         r = refine(r, (pf or {}).get("log") or "", (sc or {}).get("log") or "")
+        if d["trigger"] == "rollback" and name in ("candidate", "deploy", "smoke"):
+            r = self._rollback_diagnosis(d, name, r)
         prev = self.db.one("SELECT id FROM deployments WHERE app_id=? AND id<? AND status='success' AND trigger NOT IN ('rollback','scale','check') ORDER BY id DESC LIMIT 1", (d["app_id"], d["id"]))
         if prev:
             r["last_good"] = prev["id"]

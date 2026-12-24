@@ -39,3 +39,8 @@ def test_segredo_aponta_arquivo_e_linha():
 def test_app_web_normal_sem_aviso_nao_e_alterado():
     r = diagnose.analyze("candidate", CAND_WEB)
     assert diagnose.refine(dict(r), "✔ tudo certo") == r
+
+
+def test_erro_interno_nao_e_porta_errada():
+    r = diagnose.analyze("candidate", "health check / não ficou saudável em 45s (último status: 500)\n✘ candidato não ficou saudável; produção NÃO foi alterada")
+    assert r["matched"] == "app_5xx" and "porta" not in r["cause"]

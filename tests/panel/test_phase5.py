@@ -48,7 +48,7 @@ def test_diagnosis_mentions_last_good_version(panel, admin, repo):
     ok = deploy(panel, aid)
     repo.commit("quebra", BREAK="1")
     bad = deploy(panel, aid)
-    assert bad["status"] == "failed" and bad["diagnosis"]["matched"] == "wrong_port"
+    assert bad["status"] == "failed" and bad["diagnosis"]["matched"] == "app_5xx"
     assert bad["diagnosis"]["last_good"] == ok["id"]
 
 

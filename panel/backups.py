@@ -17,6 +17,10 @@ def file_sha(path):
     return h.hexdigest()
 
 
+AUTO_TRIGGERS = ("pre-deploy", "pre-rollback", "pre-restore")  # feitos sozinhos antes de uma mudança
+KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada deploy ocuparia mais disco para sempre
+
+
 class BackupsMixin:
     # ------------------------------------------------------------------ núcleo
     def _slot(self, kind, ref_id, ref_name, trigger, user, ext):
@@ -46,9 +50,10 @@ class BackupsMixin:
             self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups")
         return row
 
-    def prune_backups(self, kind, ref_id, keep, ref_name=None):
-        rows = self.db.q("SELECT id,file FROM backups WHERE kind=? AND ref_id IS ? AND (? IS NULL OR ref_name=?) AND status='ok' AND trigger IN ('manual','schedule') ORDER BY created_at DESC, id DESC",
-                         (kind, ref_id, ref_name, ref_name))
+    def prune_backups(self, kind, ref_id, keep, ref_name=None, triggers=("manual", "schedule")):
+        marks = ",".join("?" * len(triggers))
+        rows = self.db.q(f"SELECT id,file FROM backups WHERE kind=? AND ref_id IS ? AND (? IS NULL OR ref_name=?) AND status='ok' AND trigger IN ({marks}) ORDER BY created_at DESC, id DESC",  # nosec B608 - só marcadores "?"
+                         (kind, ref_id, ref_name, ref_name, *triggers))
         for r in rows[max(keep, 1):]:
             (self.cfg.backups_dir / r["file"]).unlink(missing_ok=True)
             self.db.x("DELETE FROM backups WHERE id=?", (r["id"],))
@@ -144,19 +149,26 @@ class BackupsMixin:
         self.db.audit(actor["username"], "backup.volumes", a["name"], f"{len(rows)} volume(s)")
         return rows
 
-    def backup_app_data(self, a, trigger, user, log=lambda m: None):
-        """Bancos vinculados + volumes da aplicação (usado antes de cada deploy). Falha de qualquer um aborta."""
+    def backup_app_data(self, a, trigger, user, log=lambda m: None, why=""):
+        """Bancos vinculados + volumes da aplicação (antes de um deploy ou rollback). Falha de qualquer um aborta.
+        `why` aparece na lista de backups, para saber qual deles restaurar."""
         n = 0
+
+        def done(row):
+            self.db.x("UPDATE backups SET note=? WHERE id=?", (why, row["id"]))
+            self.prune_backups(row["kind"], row["ref_id"], KEEP_AUTO, row["ref_name"], AUTO_TRIGGERS)
         for d in self.db.q("SELECT d.* FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (a["id"],)):
             row = self._backup_db(d, trigger, user)
             log(f"banco {d['name']}: {row['file']} ({row['size']} bytes)" if row["status"] == "ok" else f"banco {d['name']}: FALHOU — {row['note']}")
             if row["status"] != "ok":
                 raise self.Error(f"backup do banco {d['name']} falhou: {row['note']}")
+            done(row)
             n += 1
         for row in self.backup_volumes_of(a, trigger, user):
             log(f"volume {row['ref_name']}: {row['file']}" if row["status"] == "ok" else f"volume {row['ref_name']}: FALHOU — {row['note']}")
             if row["status"] != "ok":
                 raise self.Error(f"backup do volume {row['ref_name']} falhou: {row['note']}")
+            done(row)
             n += 1
         return n
 

@@ -9,6 +9,11 @@ class VersionsMixin:
     def _stage_status(self, dep_id):
         return {r["name"]: r["status"] for r in self.db.q("SELECT name,status FROM stages WHERE deployment_id=?", (dep_id,))}
 
+    def migrations_after(self, app_id, dep_id):
+        """Deploys que rodaram o comando de release (migração do banco) depois da versão `dep_id`, do mais antigo ao mais novo."""
+        rows = self.db.q("SELECT d.id FROM deployments d JOIN stages s ON s.deployment_id=d.id WHERE d.app_id=? AND d.id>? AND d.status='success' AND d.trigger NOT IN ('rollback','scale') AND s.name='release' AND s.status='success' ORDER BY d.id", (app_id, dep_id))
+        return [r["id"] for r in rows]
+
     def rollback_plan(self, app_id, dep_id):
         """Checagens antes de voltar para a versão `dep_id`. level: ok | warn | fail. safe = nenhuma falha."""
         a = self.get_app(app_id)
@@ -50,7 +55,7 @@ class VersionsMixin:
                 add("ok", "Variáveis de ambiente compatíveis")
         else:
             add("warn", "Sem registro da configuração daquela época", "Versão publicada antes do registro de configuração; a validação será feita pelo health check e smoke test.")
-        later = self.db.q("SELECT d.id FROM deployments d JOIN stages s ON s.deployment_id=d.id WHERE d.app_id=? AND d.id>? AND d.status='success' AND d.trigger NOT IN ('rollback','scale') AND s.name='release' AND s.status='success'", (app_id, dep_id))
+        later = self.migrations_after(app_id, dep_id)
         if later:
             add("warn", f"{len(later)} migração(ões) de banco rodaram depois desta versão", "O banco pode estar mais novo que o código antigo. Marque \"fazer backup antes\" e confira a compatibilidade.")
         dbs = self.db.q("SELECT d.id,d.name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,))

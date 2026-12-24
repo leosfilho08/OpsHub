@@ -101,8 +101,7 @@ class DeploysMixin:
         if not plan["safe"]:
             raise PanelError("rollback bloqueado: " + "; ".join(c["title"] for c in plan["checks"] if c["level"] == "fail"), 409)
         if backup_first:
-            for d in self.db.q("SELECT d.id FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,)):
-                self.backup_database(actor, d["id"])
+            self.backup_app_data(a, "pre-rollback", actor["username"], why=f"antes de voltar para o deploy #{t['id']}")
         self._claim(app_id)
         try:
             did = self._new_deployment(a, "rollback", actor["username"], self._stages_for(a), sha=t["commit_sha"], msg=t["commit_msg"],

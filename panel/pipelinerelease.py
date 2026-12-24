@@ -8,7 +8,7 @@ from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
 class ReleaseStages:
     def _backup(self):
         def backup(log):
-            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log)
+            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes do deploy #{self.dep['id']}")
             if not made:
                 log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
                 return "skipped"

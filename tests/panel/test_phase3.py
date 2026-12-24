@@ -187,7 +187,34 @@ def test_backup_before_deploy_stage(panel, admin, repo, engine):
     assert d["status"] == "success" and status_of(d)["backup"] == "success"
     names = [s["name"] for s in d["stages"]]
     assert names.index("security") < names.index("backup") < names.index("candidate")
-    assert panel.backups("database", dbid)[0]["trigger"] == "pre-deploy"
+    row = panel.backups("database", dbid)[0]
+    assert row["trigger"] == "pre-deploy" and row["note"] == f"antes do deploy #{d['id']}"
+
+
+def test_automatic_backups_are_limited_and_never_remove_the_manual_ones(panel, admin, repo, engine, monkeypatch):
+    monkeypatch.setattr("panel.backups.KEEP_AUTO", 2)
+    dbid, _ = mkdb(panel, admin, engine)
+    aid = new_app(panel, admin, repo)
+    panel.link_database(admin, aid, dbid)
+    manual = [panel.backup_database(admin, dbid)["id"] for _ in range(3)]
+    for n in range(4):
+        panel.backup_app_data(panel.get_app(aid), "pre-deploy", "teste", why=f"antes do deploy #{n}")
+    left = panel.backups("database", dbid)
+    assert sorted(b["note"] for b in left if b["trigger"] == "pre-deploy") == ["antes do deploy #2", "antes do deploy #3"]
+    assert {b["id"] for b in left if b["trigger"] == "manual"} == set(manual)
+
+
+def test_failed_rollback_after_a_migration_blames_the_database(panel, admin, repo, engine):
+    dbid, _ = mkdb(panel, admin, engine)
+    aid = new_app(panel, admin, repo, backup_before_deploy=True, release_command="python migrate.py")
+    panel.link_database(admin, aid, dbid)
+    first = run(panel, aid)
+    repo.commit("v2 renomeia a coluna")
+    second = run(panel, aid)
+    rid = panel.db.x("INSERT INTO deployments(app_id,status,trigger,rollback_of) VALUES(?,'failed','rollback',?)", (aid, first["id"]))
+    panel.db.x("INSERT INTO stages(deployment_id,ord,name,status,log) VALUES(?,1,'candidate','failed','health check / não ficou saudável em 45s (último status: 500)')", (rid,))
+    r = panel.diagnosis_for(rid)
+    assert r["matched"] == "rollback_db" and f"antes do deploy #{second['id']}" in r["fix"][0]
 
 
 def test_backup_stage_skipped_without_data_and_on_rollback(panel, admin, repo, engine):

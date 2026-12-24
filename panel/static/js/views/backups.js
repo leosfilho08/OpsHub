@@ -70,7 +70,13 @@ async function viewBackups() {
       'Restaurar',
     );
   };
-  const TRG = { manual: 'manual', schedule: 'agendado', 'pre-deploy': 'antes do deploy', 'pre-restore': 'antes de restaurar' };
+  const TRG = {
+    manual: 'manual',
+    schedule: 'agendado',
+    'pre-deploy': 'antes do deploy',
+    'pre-rollback': 'antes do rollback',
+    'pre-restore': 'antes de restaurar',
+  };
   const row = b =>
     h(
       'tr',
@@ -83,7 +89,12 @@ async function viewBackups() {
         ' ',
         badge('skipped', b.kind === 'database' ? 'banco' : b.kind === 'volume' ? 'volume' : b.kind === 'service' ? 'cofre' : 'painel'),
       ),
-      h('td', {}, badge(b.trigger === 'manual' ? 'skipped' : 'warning', TRG[b.trigger] || b.trigger)),
+      h(
+        'td',
+        {},
+        badge(b.trigger === 'manual' ? 'skipped' : 'warning', TRG[b.trigger] || b.trigger),
+        b.status === 'ok' && b.note.startsWith('antes ') ? h('div', { class: 'muted' }, b.note) : '',
+      ),
       h(
         'td',
         {},

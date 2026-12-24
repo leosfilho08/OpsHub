@@ -196,6 +196,19 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 - **Backups:** bancos (agendados, com retenção, restauração protegida), volumes das aplicações e o próprio painel (com cópia externa e conferência de hash). Arquivos de backup ficam com permissão 0600. Os volumes têm agenda própria (24 h, guarda 3); durante a cópia, os containers que usam o volume ficam parados por alguns instantes, para o arquivo não sair pela metade. Para levar tudo a outra máquina, veja o cap. 30.
 - **Volumes:** persistem dados entre versões. No Kubernetes viram `PersistentVolumeClaim` (cap. 12).
 
+### 6.1 Rollback quando o banco mudou
+Conferido com Docker e PostgreSQL de verdade, em uma aplicação que roda a migração no comando de release:
+
+| O que a versão nova fez no banco | Voltar para a versão antiga |
+|---|---|
+| Criou uma coluna | Funciona, e nenhum dado se perde |
+| Renomeou uma coluna que a versão antiga usa | A versão antiga não passa na verificação; a nova continua no ar |
+| A migração falhou no meio | O deploy para antes da troca; a versão no ar e os dados não mudam (a migração do teste usava uma transação) |
+
+Para voltar no segundo caso, restaure o backup *antes do deploy* na tela **Backups** e faça o rollback logo depois. Entre um e outro a versão nova dá erro, e o que foi gravado depois do backup se perde (o painel guarda antes uma cópia do banco atual). O diagnóstico do rollback que falhou já indica qual backup usar.
+
+Os backups automáticos (antes de deploy, de rollback e de restauração) são limitados: ao fazer um novo antes de um deploy ou rollback, ficam os **20 mais recentes** de cada banco ou volume. Os manuais e os agendados seguem a regra própria.
+
 ---
 
 ## 7. Segurança
@@ -563,6 +576,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 | Item | Situação |
 |---|---|
 | Docker: build, versões, health check, versão quebrada, rollback, logs, 2 réplicas | **Real** |
+| Rollback depois de uma migração do banco (PostgreSQL 16) | **Real**: ver a tabela do cap. 6.1 |
 | Docker Compose (site + banco + migração) | **Real** (cap. 27) |
 | Registry privado com login: enviar, apagar a imagem daqui e voltar a versão baixando de lá | **Real** com o Docker Distribution; no **GHCR** ainda não |
 | Next.js e NestJS: projetos criados com os geradores oficiais, sem Dockerfile, com nova versão e rollback | **Real** |
