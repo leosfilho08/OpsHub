@@ -18,7 +18,7 @@
 8. Monitoramento, alertas e verificações
 9. Terminal web por aplicação
 10. Acesso remoto (túnel SSH) e a CLI `tb`
-11. Migração para a AWS (ambiente de simulação com Floci)
+11. Migração para a AWS (ambiente de simulação)
 12. Kubernetes como destino de deploy
 13. Armazenamento e catálogo de aplicações
 14. DevSecOps: segurança antes do build (shift-left)
@@ -105,20 +105,20 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
 | `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
-| `pipeline.py` | O deploy em **estágios** (cap. 4). |
+| `pipeline.py`, `pipelinechecks.py`, `pipelinerelease.py`, `pipelinebase.py` | O deploy em **estágios** (cap. 4): a sequência; os estágios que só validam; os que mudam a produção e voltam atrás; as peças comuns. |
 | `stackdetect.py` | Reconhece Node.js, Python, Java, Go e sites estáticos e **gera o Dockerfile** quando o repositório não tem um. |
 | `appstate.py` | A situação de cada aplicação em uma palavra (no ar, fora do ar, agendada, aguardando aprovação…): fonte única para todas as telas. |
-| `static/js/` | A interface em módulos ES: `main.js` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
+| `static/js/` | A interface em módulos ES: `main.js` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; as telas com abas têm uma pasta com o mesmo nome e um arquivo por aba, como `views/ansible/` e `views/devsecops/`; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
-| `authx.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
 | `doctor.py`, `static/dio.css` | **Diagnóstico do ambiente**, guia de primeiros passos e o visual editorial (cap. 25) |
-| `ansiblecfg.py`, `static/js/views/ansible.js` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
+| `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
 | `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
-| `devsecops.py`, `secops.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
+| `devsecops/`, `secops.py`, `imagetrust.py`, `runtimesec.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
 | `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `terabits.toml` (pipeline como código). |
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
@@ -254,11 +254,11 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 ---
 
-## 11. Migração para a AWS (ambiente de simulação com Floci)
+## 11. Migração para a AWS (ambiente de simulação)
 
 **Pedido do grupo:** "ter pelo menos uma simulação com aquela API gratuita (Floci), vista **dentro da plataforma**, com testes passando", simulando **todos os serviços da plataforma** migrando para a AWS.
 
-**Onde:** menu **Migração AWS** (só administrador) — é um ambiente separado dentro do painel (`migration.py`).
+**Onde:** menu **Migração AWS** (só administrador) — é um ambiente separado dentro do painel (`migration.py`, `cutover.py`). **Por decisão do grupo, a AWS fica só no ambiente simulado:** o cliente vê a migração inteira, do inventário à virada, sem conta e sem custo.
 
 ### 11.1 O mapeamento (o que vira o quê)
 | Na plataforma | Na AWS | Como é migrado |
@@ -271,16 +271,17 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 | Bancos de dados | **RDS** | instância cifrada; a senha mestra é aleatória e guardada no Secrets Manager |
 | Aplicações (containers) | **ECS Fargate** | cluster, definição de tarefa e serviço com o número de réplicas |
 | Domínios | **Route 53** | zona e registros |
-| Redis, cron jobs, rede/HTTPS, alarmes, CI/CD, restauração dos dumps e a virada (*cutover*) | ElastiCache, EventBridge Scheduler, VPC/ALB/ACM, CloudWatch Alarms etc. | **passos manuais** descritos no plano (o emulador não cobre; ficam marcados `manual`) |
+| Redis, cron jobs, rede/HTTPS, alarmes, CI/CD, restauração dos dumps | ElastiCache, EventBridge Scheduler, VPC/ALB/ACM, CloudWatch Alarms etc. | **passos manuais** descritos no plano (ficam marcados `manual`); a virada é **ensaiada** na tela (passo 7) |
 
 ### 11.2 Como o ambiente funciona
-1. **Configurar** (`migration_endpoint`, região `sa-east-1`, prefixo `terabits`). Por padrão o endereço é `http://localhost:4566`, a porta do **Floci** (`make aws-up` sobe `infra/floci/docker-compose.yml`, a mesma porta do LocalStack).
+1. **Nada para instalar:** o destino padrão é o **simulador do próprio painel** (`simulated_aws.py`). Ele liga na primeira vez que alguém usa, só atende a própria máquina, usa uma chave sorteada e guarda os arquivos do S3 em `data/aws-sim`, apagada quando o painel reinicia (a migração volta para *planejado*). Quem preferir informa outro emulador local, como o **Floci** (`make aws-up`, porta 4566).
 2. **Sondar** (*probe*): testa cada um dos 8 serviços e marca `ok`, `nao_suportado` ou `erro`. Se o emulador não implementa um serviço, isso aparece na tela — **não falha em silêncio**.
 3. **Inventariar e planejar:** o painel lê o que existe na plataforma e monta um plano por área (logs, backups, segredos, config, imagens, bancos, computação, DNS) + passos manuais que não dá para automatizar.
 4. **Ensaio** (*dry-run*): mostra o que seria feito, sem chamar a AWS.
 5. **Executar:** roda em segundo plano, uma execução por vez. Cada passo termina em `ok`, `erro`, `nao_suportado`, `pulado` (ex.: backup grande demais), `manual` ou `pendente`. É **idempotente**: repetir depois de um erro refaz só o que falta, e uma segunda migração **adota** o que já existe (ex.: uma instância RDS) sem trocar a senha mestra nem incluí-la no rollback.
 6. **Verificar:** confere de verdade o resultado (SHA-256 dos backups no S3, valores de segredos e parâmetros, ECR existe, RDS disponível e cifrado, ECS com as réplicas, registros do Route 53). Adulterar um objeto no emulador faz a verificação **falhar** (há teste para isso).
-7. **Relatório** em Markdown e **Reverter** (*rollback*): desfaz na ordem inversa usando o "como desfazer" guardado em cada passo.
+7. **Dia da virada (simulado):** congela as gravações, leva os dados, liga os serviços, troca o DNS, testa e libera, com o tempo estimado de cada passo. Confere no simulador se backups, bancos, serviços e registros existem mesmo; se faltar algo, para **antes** do DNS. O botão *Simular uma falha e a volta* treina o dia ruim. O tempo é estimativa (tamanho do backup e TTL do DNS), não medição.
+8. **Relatório** em Markdown e **Reverter** (*rollback*): desfaz na ordem inversa usando o "como desfazer" guardado em cada passo.
 
 ### 11.3 Travas de segurança
 - **Nunca fala com a AWS de verdade:** `check_endpoint` recusa `*.amazonaws.com` e qualquer host público; só aceita loopback e redes privadas. É uma simulação, e isso é imposto no código.
@@ -289,9 +290,9 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 ### 11.4 Como foi construído (para explicar)
 - `aws.py`: **assinatura SigV4** escrita à mão (verificada contra o vetor de teste publicado na documentação da AWS) e chamadas JSON/Query/REST/XML para os 8 serviços.
-- `simulated_aws.py`: um **emulador AWS em memória** que fala o protocolo e **verifica a assinatura**. É o que roda nos testes e no `make panel-demo` (o modo demonstração já vem com o emulador ligado). Aceita injeção de falhas e de "serviço não suportado".
+- `simulated_aws.py`: um **simulador da AWS** que fala o protocolo e **verifica a assinatura**. É o destino padrão no painel, nos testes e no `make panel-demo`. Aceita injeção de falhas e de "serviço não suportado".
 - `migration.py`: o plano, a execução em segundo plano, a verificação e o rollback.
-- **Testes:** `tests/panel/test_migration.py` (21): vetor SigV4, bloqueio de endpoint real, credencial errada, validação de configurações, sonda, inventário e plano, execução completa + verificação + relatório, detecção de adulteração, serviço não suportado, falha e nova tentativa, rollback, ensaio, seleção de áreas, backup grande pulado, permissões, fluxo HTTP e a segunda execução adotando o RDS existente.
+- **Testes:** `tests/panel/test_migration.py` (25): vetor SigV4, bloqueio de endpoint real, credencial errada, validação de configurações, sonda, inventário e plano, execução completa + verificação + relatório, detecção de adulteração, serviço não suportado, falha e nova tentativa, rollback, ensaio, seleção de áreas, backup grande pulado, permissões, fluxo HTTP e a segunda execução adotando o RDS existente.
 
 ### 11.5 Validar com o Floci de verdade
 ```bash
@@ -445,7 +446,7 @@ Código → Pré-verificação → Análise do código → Testes → Build → 
            (falhar cedo)       (shift-left)               (atesta)               (confere a integridade)
 ```
 
-Arquivos: `devsecops.py` (scanners, política e SBOM — funções puras), `secops.py` (política, exceções, registries, atestados, runtime, host), `static/js/views/devsecops.js` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
+Arquivos: `devsecops/` (scanners, política e SBOM — funções puras, um assunto por arquivo), `secops.py` (política e exceções), `imagetrust.py` (registries e atestados), `runtimesec.py` (seccomp, runtime e host), `static/js/views/devsecops/` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
 
 ### 14.1 Pré-verificação (estágio `preflight`)
 Descobre antes do build o que antes só aparecia no meio do pipeline:
@@ -612,7 +613,7 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 
 ## 19. Acesso e login: captcha, entrada com Google e recuperação de senha
 
-**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (regras), `captcha.py` (imagem do captcha embutido), `static/js/views/login.js` e `access.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
+**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (captcha, sessão e configuração), `googlelogin.py`, `recovery.py`, `captcha.py` (imagem do captcha embutido), `static/js/views/login.js` e `access.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
 
 ### 19.1 Captcha
 | Modo | Quando aparece |
@@ -766,6 +767,16 @@ Estado e planos do OpenTofu/Terraform (`*.tfstate*`, `*.tfplan`, `.terraform/`),
 
 > **Se algo já foi commitado**, ignorar não basta: `git rm --cached caminho/do/arquivo`, commit, e **troque a credencial** (ela continua no histórico). Para varrer o histórico use `gitleaks detect` antes de publicar.
 
+
+### 21.5 Fluidez e consumo (dezembro/2026)
+| O que mudou | Antes | Depois |
+|---|---|---|
+| Processador gasto por consulta da tela Monitoramento (40 aplicações) | 313 ms | 13 ms |
+| Processador gasto por ciclo de coleta (a cada 15 s) | 35 ms | 3,3 ms |
+| Voltar ao painel com rede lenta (80 ms de atraso) | 0,92 s | 0,32 s |
+| Pedidos da Visão geral parada, em 6 s | 14 | 4 |
+
+Como: `assets.py` serve a interface com endereço versionado, que o navegador guarda; a conexão é reaproveitada; o SQLite resume as medidas antes de mandar; a coleta usa uma leitura do Docker por ciclo. Medido com o motor simulado, numa máquina de 4 núcleos: em outra os números mudam.
 
 ## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from panel import catalog, miniyaml, storage
+from panel import catalog, catalogspec, miniyaml, storage
 from panel.service import PanelError
 
 FIX = Path(__file__).parent / "fixtures"
@@ -18,7 +18,7 @@ CASAOS = sorted(glob.glob(str(FIX / "casaos" / "*.yml")))
 
 
 def spec_of(name):
-    return catalog.normalize_compose(miniyaml.load((FIX / "casaos" / f"{name}.yml").read_text()), name)
+    return catalogspec.normalize_compose(miniyaml.load((FIX / "casaos" / f"{name}.yml").read_text()), name)
 
 
 # --------------------------------------------------------------------------- leitor de YAML
@@ -71,27 +71,27 @@ def test_dangerous_or_unsupported_apps_are_blocked_with_a_reason(name, reason):
 
 def test_synthetic_dangerous_compose_variants_are_blocked():
     base = {"services": {"a": {"image": "nginx:1.27", "ports": ["80:80"]}}}
-    assert not catalog.normalize_compose(base)["unsupported"]
+    assert not catalogspec.normalize_compose(base)["unsupported"]
     variants = [{"privileged": True}, {"cap_add": ["SYS_ADMIN"]}, {"devices": ["/dev/sda:/dev/sda"]}, {"network_mode": "host"}, {"network_mode": "container:x"}, {"pid": "host"},
                 {"security_opt": ["seccomp:unconfined"]}, {"entrypoint": ["sh"]}, {"build": "."}, {"runtime": "nvidia"},
                 {"volumes": ["/var/run/docker.sock:/var/run/docker.sock"]}, {"volumes": ["/etc:/host-etc"]}, {"volumes": ["/:/host"]}, {"volumes": ["/root/.ssh:/ssh"]},
                 {"volumes": [{"type": "bind", "source": "/proc", "target": "/p"}]}, {"volumes": ["/data:relativo"]}]
     for v in variants:
         doc = {"services": {"a": dict(base["services"]["a"], **v)}}
-        assert catalog.normalize_compose(doc)["unsupported"], v
+        assert catalogspec.normalize_compose(doc)["unsupported"], v
     ok = {"services": {"a": dict(base["services"]["a"], volumes=["/etc/localtime:/etc/localtime:ro"])}}
-    s = catalog.normalize_compose(ok)
+    s = catalogspec.normalize_compose(ok)
     assert not s["unsupported"] and s["volumes"] == [] and any("ignorado" in w for w in s["warnings"])
 
 
 def test_invalid_images_are_rejected():
     for img in ("nginx; rm -rf /", "$IMAGE", "Nginx:1", "", "a b", "x" * 200):
-        s = catalog.normalize_compose({"services": {"a": {"image": img}}})
+        s = catalogspec.normalize_compose({"services": {"a": {"image": img}}})
         assert s["unsupported"], img
 
 
 def test_latest_tag_warns():
-    s = catalog.normalize_compose({"services": {"a": {"image": "nginx"}}})
+    s = catalogspec.normalize_compose({"services": {"a": {"image": "nginx"}}})
     assert any("versão fixa" in w for w in s["warnings"])
 
 

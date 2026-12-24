@@ -160,7 +160,7 @@ def seed_phase5(p: Panel, admin, tmp: Path):
 
 def seed_catalog(p: Panel, admin, tmp: Path):
     """Armazenamento e catálogo: um 'disco' de mentira (discos reais não existem na demonstração) e as lojas de exemplo dos testes."""
-    from . import catalog, storage
+    from . import catalog, catalogspec, storage
     disk = tmp / "ssd-demo"
     disk.mkdir()
     mounts = tmp / "mounts"
@@ -177,7 +177,7 @@ def seed_catalog(p: Panel, admin, tmp: Path):
             else:
                 items = []
                 for f in sorted((fx / "casaos").glob("*.yml")):
-                    spec = catalog.normalize_compose(catalog.miniyaml.load(f.read_text()), f.stem)
+                    spec = catalogspec.normalize_compose(catalog.miniyaml.load(f.read_text()), f.stem)
                     items.append((catalog.slug(f.stem), spec))
                 p._catalog_store(src["id"], items)
     it = next(i for i in p.catalog_search("MariaDB") if i["source"] == "embutido")
@@ -237,9 +237,6 @@ def main():
     seed_secops(p, {"username": "admin", "role": "admin"})
     seed_access(p)
     seed_vault(p, {"username": "admin", "role": "admin"})
-    from .simulated_aws import SimulatedAws
-    p.sim_aws = SimulatedAws().start()          # emulador AWS embutido para a tela de migração
-    p.db.set_setting("migration_endpoint", p.sim_aws.endpoint)
     srv = serve(p)
     p.start_background()
     print(f"\nModo DEMONSTRAÇÃO (Docker simulado)  →  http://{cfg.bind}:{cfg.port}\nUsuário: admin   Senha: {PASSWORD}\nCtrl+C para sair.")

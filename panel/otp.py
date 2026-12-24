@@ -14,7 +14,7 @@ import re
 import secrets
 import time
 
-from .authx import EMAIL_RE
+from .authbase import EMAIL_RE
 
 OTP_TTL = 300
 OTP_LIFE = 900          # um ticket (com reenvios) nunca passa de 15 minutos

@@ -242,3 +242,59 @@ def test_second_run_adopts_existing_rds_without_touching_master_secret(panel, ad
     assert {k: v for k, v in em.secrets.items() if k.endswith("/rds-master")} == before          # senha mestra intacta
     panel.migration_rollback(admin, r2["id"])
     assert em.rds                                                                                  # a 2ª execução não criou, então não apaga a instância da 1ª
+
+
+# ------------------------------------------------------------------ simulador do próprio painel e ensaio da virada
+@pytest.fixture
+def builtin(panel, admin, world):
+    panel.migration_settings_set(admin, {"endpoint": ""})
+    yield panel
+    panel._aws_sim and panel._aws_sim.stop()
+
+
+def test_builtin_simulator_runs_whole_migration_without_any_setup(builtin, admin):
+    assert builtin.migration_settings()["builtin"] and builtin._aws_sim is None            # só liga quando alguém usa
+    v = run_all(builtin, admin, builtin.migration_plan(admin)["id"])
+    assert v["status"] == "concluido" and v["endpoint"] == "embutido"
+    v = builtin.migration_verify(admin, v["id"])
+    assert "0 divergente(s), 0 ausente(s)" in v["summary"]
+    store = builtin.cfg.data_dir / "aws-sim"
+    assert any(store.iterdir()) and store.stat().st_mode & 0o077 == 0
+    with pytest.raises(aws.AwsError):                                                     # a chave é sorteada: outro programa da máquina não entra
+        aws.Aws(builtin._aws_sim.endpoint).secret_get("tb/apps/loja/env")
+    builtin.migration_rollback(admin, v["id"])
+    assert not any(store.iterdir())
+
+
+def test_builtin_simulator_is_empty_after_restart_and_run_goes_back_to_plan(builtin, admin):
+    rid = run_all(builtin, admin, builtin.migration_plan(admin)["id"])["id"]
+    builtin.migration_cutover(admin, rid)
+    builtin._aws_sim.stop()
+    builtin._migration_init()
+    v = builtin.migration_view(rid)
+    assert v["status"] == "planejado" and v["cutover"] is None and "reiniciado" in v["summary"] and "ok" not in v["counts"]
+    assert run_all(builtin, admin, rid)["status"] == "concluido"
+
+
+def test_cutover_rehearsal_success_failure_and_report(builtin, admin):
+    rid = builtin.migration_plan(admin)["id"]
+    with pytest.raises(Exception, match="até o fim"):
+        builtin.migration_cutover(admin, rid)
+    run_all(builtin, admin, rid)
+    c = builtin.migration_cutover(admin, rid)["cutover"]
+    titles = [s["title"] for s in c["steps"]]
+    assert c["status"] == "ok" and c["warn"]                                              # o Redis pede atenção
+    assert titles.index("Levar os dados de pedidos") < titles.index("Ligar as aplicações na AWS") < titles.index("Trocar o DNS") < titles.index("Liberar as gravações")
+    assert next(s for s in c["steps"] if s["title"] == "Levar os dados de pedidos")["status"] == "ok"
+    assert c["downtime"] == sum(s["seconds"] for s in c["steps"])
+    assert builtin.migration_runs()[0]["cutover"] and "Ensaio da virada" in builtin.migration_report(admin, rid)
+    c = builtin.migration_cutover(admin, rid, fail=True)["cutover"]
+    assert c["status"] == "voltou" and [s["status"] for s in c["steps"]][-2:] == ["falhou", "voltou"]
+
+
+def test_cutover_stops_before_dns_when_something_is_missing(builtin, admin):
+    rid = run_all(builtin, admin, builtin.migration_plan(admin)["id"])["id"]
+    builtin._aws_sim.ecs["services"].clear()
+    c = builtin.migration_cutover(admin, rid)["cutover"]
+    assert c["status"] == "interrompida" and "Trocar o DNS" not in [s["title"] for s in c["steps"]]
+    assert c["steps"][-1]["status"] == "voltou"

@@ -1,0 +1,305 @@
+"""Estágios que validam antes de publicar: pré-verificação, análise do código, testes, build e segurança da imagem."""
+import re
+import shlex
+import shutil
+import time
+
+from . import devsecops as ds, gitops, repoconfig, security, stackdetect
+from .pipelinebase import StageFailed
+
+
+class ChecksStages:
+    def _source_to_security(self):
+        a = self.app
+
+        def source(log):
+            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], a["git_token"], a["branch"], self.repo, ref=self.dep["target_sha"] or None))
+            self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
+            self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
+            self.sha7 = info["sha"][:7]
+            self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (info["sha"], a["id"]))
+            log(f"commit {self.sha7} por {info['author']}: {info['message']}")
+            self.p.history_capture(a, self.id, info["sha"], log)
+            try:
+                cfg = repoconfig.load(self.repo)
+                if not cfg and a["pipeline_toml"]:
+                    cfg = repoconfig.parse_text(a["pipeline_toml"])
+                    log("usando o código da pipeline cadastrado no painel (o repositório não tem terabits.toml)")
+            except repoconfig.ConfigError as e:
+                raise StageFailed(str(e))
+            self._apply_repo_config(cfg, log)
+        self._stage("source", source)
+        a = self.app
+        self._preflight()
+        self._scan()
+
+        def test(log):
+            if not (a["test_command"] and a["test_image"]):
+                log("nenhum teste configurado para esta aplicação")
+                return "skipped"
+            self._test_image(a["test_image"], log)
+            ok, out = self.engine.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"])
+            log(out)
+            if not ok:
+                raise StageFailed("testes falharam")
+        self._stage("test", test)
+
+        for st in self.extra:
+            def custom(log, st=st):
+                self._test_image(st["image"], log)
+                ok, out = self.engine.run_tests(st["image"], st["command"], self.repo, a["context_dir"])
+                log(out)
+                if not ok:
+                    if st["allow_failure"]:
+                        log("✘ falhou, mas o estágio permite falha (allow_failure) — o pipeline continua")
+                        return "warning"
+                    raise StageFailed(f"estágio {st['name']} falhou")
+            self._stage(st["name"], custom)
+
+        image = f"tb/{self.slug}:{self.id}-{self.sha7}"
+
+        self._build(image)
+        self._security(image)
+
+        a = self.app
+        if self.dep["trigger"] == "check":
+            return image
+        if a["require_ci"]:
+            self._ci()
+        if a["require_approval"]:
+            self._approval()
+        if a["backup_before_deploy"]:
+            self._backup()
+        if a["release_command"]:
+            self._release(image)
+        return image
+
+    def _build(self, image):
+        a = self.app
+
+        def build(log):
+            ctx = (self.repo / a["context_dir"]).resolve()
+            df = (ctx / a["dockerfile"]).resolve()
+            if not str(ctx).startswith(str(self.repo.resolve())) or not str(df).startswith(str(self.repo.resolve())):
+                raise StageFailed("contexto/Dockerfile fora do repositório")
+            cache = self.p.build_cache_ref_for(a)
+            hosts = self._registry_hosts() | ({cache.split("/")[0]} if cache else set())
+            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
+                for e in errs:
+                    if not cache or cache.split("/")[0] not in e:      # falha de login só no cache não derruba o build
+                        raise StageFailed(e)
+                    log("⚠ cache de build indisponível (login no registry falhou); seguindo sem cache")
+                    cache = ""
+                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7}, config=cfg, cache_ref=cache)
+                if ok and cache:
+                    pok, pout = self.engine.push_cache(image, cache, config=cfg)
+                    log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (o deploy segue): " + pout)
+            log(out)
+            if not ok:
+                raise StageFailed("build falhou")
+            self.image_id = self.engine.image_id(image)
+            self.db.x("UPDATE deployments SET image=? WHERE id=?", (image, self.id))
+            if self.image_id:
+                log(f"imagem {self.image_id[7:19]} registrada para verificação de integridade")
+        self._stage("build", build)
+
+    def _security(self, image):
+        a = self.app
+
+        def sec(log):
+            warn = False
+            df = self.repo / a["context_dir"] / a["dockerfile"]
+            for level, msg in security.lint_dockerfile(df):
+                log(f"{'⚠' if level == 'aviso' else '✘'} Dockerfile: {msg}")
+                warn = warn or level == "aviso"
+            log("ℹ segredos, dependências (SCA), SAST e tags: veja o estágio Análise do código (executado antes do build)")
+            if a["trivy"]:
+                ok, out, ran = self.engine.scan_image(image)
+                log(out if ran else "Trivy indisponível; varredura de vulnerabilidades ignorada")
+                if not ok:
+                    raise StageFailed("vulnerabilidades CRITICAL encontradas na imagem")
+                if ran:
+                    log("✔ sem vulnerabilidades CRITICAL corrigíveis")
+            else:
+                log("Trivy desativado para esta aplicação (ative nas configurações)")
+            if self.dep["trigger"] != "check":
+                self._record_artifact(image, log)
+            return "warning" if warn else None
+        self._stage("security", sec)
+
+    def _registry_hosts(self):
+        df = self.repo / self.app["context_dir"] / self.app["dockerfile"]
+        try:
+            refs, _ = ds.dockerfile_refs(df)
+        except OSError:
+            return set()
+        return {r["parsed"]["registry"] for r in refs}
+
+    def _test_image(self, ref, log):
+        """Imagem de teste do Docker Hub: mesma proteção contra o limite de downloads que as imagens base."""
+        try:
+            with self.p.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
+                log(f"imagem de teste {ref}: {self.p.ensure_base_image(ref, cfg, log, engine=self.engine)}")
+        except self.p.Error as e:
+            raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
+
+    # ------------------------------------------------------------ pré-verificação (falhar cedo)
+    def _preflight(self):
+        a = self.app
+
+        def preflight(log):
+            warn = False
+            act, _ = self.p.placements(a, persist=False)
+            for pl in act:
+                eng = self.engine.for_server(pl["server"])
+                ok, ver = eng.available()
+                if not ok:
+                    raise StageFailed(f"o Docker/cluster de {pl['where']} não está acessível ({ver or 'sem resposta'}); nada foi construído")
+            log(f"✔ {len(act)} destino(s) de deploy acessível(is)")
+            self._values(log)
+            root = self.repo.resolve()
+            ctx = (self.repo / a["context_dir"]).resolve()
+            df = (ctx / a["dockerfile"]).resolve()
+            if not str(ctx).startswith(str(root)) or not str(df).startswith(str(root)):
+                raise StageFailed("contexto/Dockerfile fora do repositório")
+            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web") if ctx.is_dir() else None
+            if stack:
+                log(f"✔ o repositório não tem Dockerfile; detectei {stack.name} (por {stack.reason}) e gerei um para este build:")
+                log("\n".join("    " + line for line in stack.dockerfile.splitlines()))
+                log("ℹ para ajustar o build, copie esse conteúdo para um arquivo Dockerfile no repositório: ele passa a valer no lugar do gerado")
+            elif not df.is_file():
+                raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}) e não reconheci a tecnologia do projeto; confira a configuração da pipeline")
+            else:
+                log(f"✔ Dockerfile {a['dockerfile']} encontrado")
+            refs, unresolved = ds.dockerfile_refs(df)
+            hosts = {r["parsed"]["registry"] for r in refs}
+            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
+                for e in errs:
+                    raise StageFailed(e)
+                if cfg:
+                    log("✔ login nos registries privados: " + ", ".join(sorted(h for h in hosts if h in {r['host'] for r in self.db.q('SELECT host FROM registries')})))
+                pk = self.cfg.data_dir / "cosign.pub"
+                for r in refs:
+                    try:
+                        why = self.p.ensure_base_image(r["ref"], cfg, log, engine=self.engine)
+                    except self.p.Error as e:
+                        raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {e}") from None
+                    log(f"✔ imagem base {r['ref']}: {why}")
+                    if self.policy["verify_signatures"] != "off":
+                        if not pk.exists():
+                            log("⚠ verificação de assinatura pedida pela política, mas não há chave pública (data/cosign.pub)")
+                            warn = True
+                            continue
+                        sok, detail, ran = self.engine.cosign_verify(r["ref"], pk)
+                        if not ran:
+                            log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
+                            warn = True
+                        elif not sok:
+                            if self.policy["verify_signatures"] == "block":
+                                raise StageFailed(f"assinatura de {r['ref']} não verificada: {detail}")
+                            log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
+                            warn = True
+                        else:
+                            log(f"✔ assinatura de {r['ref']} verificada (cosign)")
+            for ln, ref in unresolved:
+                log(f"⚠ FROM {ref} (linha {ln}) usa variável sem valor padrão: não foi possível validar essa imagem agora")
+                warn = True
+            # variáveis esperadas pelo código x variáveis cadastradas
+            ex = ctx / ".env.example"
+            if ex.is_file():
+                want = {m.group(1) for m in re.finditer(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=", ex.read_text(errors="ignore"))}
+                have = set(self.p.effective_env(a["id"])) | {"PORT", "APP_VERSION", "NODE_ENV", "PYTHONUNBUFFERED", "TZ", "LOG_LEVEL"}
+                miss = sorted(want - have)
+                if miss:
+                    log(f"⚠ .env.example lista variáveis sem valor no painel: {', '.join(miss[:15])}" + (" …" if len(miss) > 15 else "") + " (cadastre em Variáveis se a aplicação precisar)")
+                    warn = True
+                else:
+                    log("✔ todas as variáveis do .env.example têm valor")
+            exposed = {int(x) for m in re.finditer(r"(?im)^\s*EXPOSE\s+(.+)$", df.read_text(errors="ignore")) for x in re.findall(r"\b(\d{2,5})\b", m.group(1))}
+            if a["kind"] == "web" and exposed and a["container_port"] not in exposed:
+                log(f"⚠ a porta configurada ({a['container_port']}) não está no EXPOSE do Dockerfile ({', '.join(map(str, sorted(exposed)))}); se o health check falhar, confira a porta")
+                warn = True
+            if a["kind"] == "web" and not exposed:
+                log("ℹ o Dockerfile não tem EXPOSE; se este programa não for um site (terminal ou tarefa), mude o Tipo da aplicação para worker ou cron")
+            rc = a["release_command"]
+            if rc:
+                try:
+                    shlex.split(rc)
+                except ValueError as e:
+                    raise StageFailed(f"comando de release inválido ({e}); a falha seria descoberta só depois do build")
+                if re.search(r"rm\s+-rf\s+/(\s|$)|(curl|wget)[^|;&]*\|\s*(ba)?sh|mkfs|dd\s+if=", rc):
+                    log("⚠ o comando de release contém um padrão perigoso (rm -rf /, curl | sh, mkfs, dd)")
+                    warn = True
+                else:
+                    log("✔ comando de release com sintaxe válida")
+            free = shutil.disk_usage(self.cfg.data_dir).free / 1e9
+            if free < 0.3:
+                raise StageFailed(f"pouco espaço em disco ({free:.1f} GB livres); o build falharia no meio")
+            if free < 2:
+                log(f"⚠ pouco espaço em disco ({free:.1f} GB livres)")
+                warn = True
+            return "warning" if warn else None
+        self._stage("preflight", preflight)
+
+    def _dockerfile(self):
+        return self.repo / self.app["context_dir"] / self.app["dockerfile"]
+
+    # ------------------------------------------------------------ análise do código (shift-left)
+    def _scan(self):
+        a = self.app
+
+        def scan(log):
+            pol = self.policy
+            df = self._dockerfile()
+            log(f"política: {pol['preset']} · segredos={pol['secrets']} histórico={pol['history']} SAST={pol['sast']} SCA={pol['sca']} tags={pol['tags']}")
+            res = self.p.run_scan(a, self.repo, pol, log, df)
+            self.scan_result = res
+            for n in res["notes"]:
+                log(f"ℹ {n}")
+            for t in res["tools"]:
+                log(f"ℹ {t}")
+            if res["ignored"]:
+                log(f"ℹ {res['ignored']} linha(s) ignorada(s) por comentário (nosec/nosemgrep) — conferir em revisão")
+            fl = res["findings"]
+            if self.app.get("preview_of"):          # previews: tags mutáveis só avisam
+                pol = dict(pol, tags="warn" if pol["tags"] == "block" else pol["tags"])
+            blocking, warns, waived = ds.evaluate(fl, pol, self.p.active_waivers(), a["id"])
+            for w in waived:
+                log(f"⊘ isento até {time.strftime('%d/%m/%Y', time.localtime(w['waiver']['expires_at']))} ({w['waiver']['created_by']}: {w['waiver']['reason'][:80]}): {w['fp']}")
+            for x in warns[:25]:
+                log(f"⚠ [{x['cat'].upper()} {x['sev']}] {x['msg']} — {x['loc']}" + (f" → {x['fix']}" if x["fix"] else ""))
+            if len(warns) > 25:
+                log(f"⚠ … mais {len(warns) - 25} aviso(s)")
+            for x in blocking[:40]:
+                log(f"✘ [{x['cat'].upper()} {x['sev']}] {x['msg']} — {x['loc']}" + (f" → {x['fix']}" if x["fix"] else "") + f"  (id: {x['fp']})")
+            res["summary"] = {"blocking": len(blocking), "warnings": len(warns), "waived": len(waived), "components": len(res["components"]),
+                              "by_cat": {c: sum(1 for x in fl if x["cat"] == c) for c in sorted({x["cat"] for x in fl})}}
+            if blocking:
+                secrets = [x for x in blocking if x["cat"] in ("secrets", "history")]
+                head = f"{len(secrets)} possível(is) segredo(s) no código/histórico" if secrets else f"{len(blocking)} achado(s) bloqueado(s) pela política de segurança ({pol['preset']})"
+                raise StageFailed(head + "; corrija ou peça uma exceção com validade a um administrador. Veja o log do estágio")
+            if not fl:
+                log("✔ nenhum achado")
+            else:
+                log(f"✔ {len(res['components'])} dependência(s) analisada(s); nada bloqueante")
+            return "warning" if (warns or waived) else None
+        self._stage("scan", scan)
+
+    def _record_artifact(self, image, log):
+        pol = self.policy
+        if not pol["sbom"] and pol["attest"] == "off":
+            return
+        res = dict(self.scan_result or {"components": [], "summary": {}})
+        info = self.p.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res)
+        log(f"✔ SBOM CycloneDX com {info['components']} componente(s) (sha256 {info['sbom_sha256'][:12]}…) e atestado " + ("assinado" if info["signed"] else "SEM assinatura (cofre desligado)"))
+
+    def _ci(self):
+        """Porta de qualidade: só segue se o CI do GitHub/GitLab (checks, pipelines e status) do mesmo commit estiver verde."""
+        def ci(log):
+            state, detail = self.p.github_wait_ci(self.app, self.dep["commit_sha"] or "", log)
+            if state == "skipped":
+                return "skipped"
+            if state != "success":
+                raise StageFailed(detail)
+            log(f"✔ {detail}")
+        self._stage("ci", ci)

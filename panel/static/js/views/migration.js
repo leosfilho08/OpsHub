@@ -1,40 +1,13 @@
 /* Migração simulada para a AWS. */
-import { act, api, authHeaders } from '../core/api.js';
+import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { when } from '../core/format.js';
 import { IC } from '../core/icons.js';
-import { go, render } from '../core/router.js';
+import { go } from '../core/router.js';
 import { EXTRA } from '../core/state.js';
-import { ask, badge, empty, field, head, modal } from '../core/ui.js';
-
-const MIG_ST = {
-  ok: ['success', 'ok'],
-  erro: ['failed', 'erro'],
-  nao_suportado: ['warning', 'sem suporte no emulador'],
-  pulado: ['warning', 'pulado'],
-  manual: ['neutral', 'manual'],
-  pendente: ['neutral', 'pendente'],
-  executando: ['running', 'executando'],
-  revertido: ['neutral', 'revertido'],
-};
-
-const MIG_RUN = {
-  planejado: ['neutral', 'planejado'],
-  executando: ['running', 'executando'],
-  ensaio: ['running', 'ensaio'],
-  ensaio_ok: ['success', 'ensaio ok'],
-  concluido: ['success', 'concluído'],
-  concluido_com_ressalvas: ['warning', 'concluído com ressalvas'],
-  falhou: ['failed', 'falhou'],
-  revertido: ['neutral', 'revertido'],
-};
-
-const migBadge = (map, k) => {
-  const [c, t] = map[k] || ['neutral', k];
-  return badge(c, t);
-};
-
-const VERIFY = { ok: ['success', 'confere'], divergente: ['failed', 'diverge'], ausente: ['failed', 'ausente'] };
+import { badge, empty, field, head, modal } from '../core/ui.js';
+import { MIG_RUN, migBadge } from './migration/common.js';
+import { migRun } from './migration/run.js';
 
 EXTRA.views.migration = async parts => (parts[1] ? migRun(+parts[1]) : migHome());
 
@@ -48,7 +21,7 @@ async function migHome() {
   ]);
   const st = ov.settings,
     f = {};
-  const conn = h('div', { class: 'muted' }, 'Clique em "Testar conexão" para ver quais serviços AWS o emulador implementa.');
+  const conn = h('div', { class: 'muted' }, 'Clique em "Testar conexão" para ver quais serviços da AWS o simulador imita.');
   const test = async () => {
     const r = await act(() => api('POST', '/api/migration/probe'));
     if (!r) return;
@@ -68,7 +41,7 @@ async function migHome() {
         ? h(
             'div',
             {},
-            badge('success', 'emulador respondeu'),
+            badge('success', 'simulador respondeu'),
             ' ',
             Object.entries(r.services).map(([k, v]) =>
               h(
@@ -89,7 +62,7 @@ async function migHome() {
             h(
               'div',
               { class: 'hint' },
-              'Suba o emulador com "make aws-up" (Floci, porta 4566) ou use o modo demo, que já traz um emulador embutido.',
+              'Deixe o endereço vazio para usar o simulador que já vem no painel, ou ligue o seu com "make aws-up" (Floci, porta 4566).',
             ),
           ),
     );
@@ -127,7 +100,7 @@ async function migHome() {
           { class: 'grid g2', style: 'margin-top:8px' },
           boxes.map(([, c, l]) => h('label', { class: 'opt' }, c, l)),
         ),
-        h('p', { class: 'hint' }, 'Só gera o plano. Nada é criado no emulador até você executar.'),
+        h('p', { class: 'hint' }, 'Só gera o plano. Nada é criado no simulador até você executar.'),
       ),
       async () => {
         const r = await act(() =>
@@ -148,16 +121,16 @@ async function migHome() {
       dry: ['ensaio_ok', 'concluido', 'concluido_com_ressalvas'].includes(st),
       exec: ['concluido', 'concluido_com_ressalvas'].includes(st),
       verify: !!(last && /verificação:/.test(last.summary || '')),
-      cut: false,
+      cut: !!last?.cutover,
     }[k];
   };
   const STEPS = [
     ['inv', 'Inventário', 'O painel lista aplicações, bancos, segredos, backups e domínios.', 'real'],
     ['plan', 'Plano', 'Cada item vira uma etapa com o serviço AWS de destino.', 'real'],
-    ['dry', 'Ensaio', 'Confere plano e conexão com o emulador, sem criar nada.', 'simulado'],
-    ['exec', 'Executar', 'Cria os recursos no emulador (Floci) e envia backups e segredos.', 'simulado'],
-    ['verify', 'Verificar', 'Lê de volta do emulador e compara item a item (hash, valores, réplicas).', 'simulado'],
-    ['cut', 'Virada', 'Na AWS real, feita por você fora do painel, com o roteiro do relatório.', 'manual'],
+    ['dry', 'Ensaio', 'Confere o plano e a conexão com o simulador, sem criar nada.', 'simulado'],
+    ['exec', 'Executar', 'Cria os recursos no simulador e envia backups e segredos.', 'simulado'],
+    ['verify', 'Verificar', 'Lê de volta do simulador e compara item a item (hash, valores, réplicas).', 'simulado'],
+    ['cut', 'Virada', 'Ensaia o dia da troca: dados, serviços, DNS, tempo fora do ar e a volta se algo falhar.', 'simulado'],
   ];
   const stepper = h(
     'ol',
@@ -176,10 +149,7 @@ async function migHome() {
         },
         h('div', { class: 'row', style: 'gap:6px' }, badge(done(k) ? 'success' : 'neutral', done(k) ? '✓' : String(n + 1)), h('b', {}, t)),
         h('p', { class: 'hint', style: 'margin:6px 0' }, d),
-        badge(
-          kind === 'real' ? 'info' : kind === 'manual' ? 'warning' : 'neutral',
-          kind === 'real' ? 'dados reais do painel' : kind === 'manual' ? 'manual, fora do painel' : 'no emulador',
-        ),
+        badge(kind === 'real' ? 'info' : 'neutral', kind === 'real' ? 'dados reais do painel' : 'no simulador'),
       ),
     ),
   );
@@ -282,7 +252,7 @@ async function migHome() {
     {},
     head(
       'Migração para a AWS',
-      'Veja como a plataforma ficaria na AWS: o que muda, quanto custaria e um ensaio completo num emulador local',
+      'Veja como a plataforma ficaria na AWS: o que muda, quanto custaria e um ensaio completo, da cópia à virada, sem precisar de conta na AWS',
       h('button', { class: 'btn pri', onclick: newPlan }, 'Nova migração simulada'),
     ),
     h(
@@ -301,7 +271,7 @@ async function migHome() {
             'ul',
             { style: 'margin:4px 0 0 18px;padding:0' },
             h('li', {}, 'o inventário (seus apps, bancos, segredos, backups)'),
-            h('li', {}, 'o plano e as chamadas de API, feitas ao emulador'),
+            h('li', {}, 'o plano e as chamadas de API, feitas ao simulador'),
             h('li', {}, 'a verificação: hashes dos backups e valores conferidos'),
           ),
         ),
@@ -312,9 +282,9 @@ async function migHome() {
           h(
             'ul',
             { style: 'margin:4px 0 0 18px;padding:0' },
-            h('li', {}, 'a AWS: um emulador local (Floci, porta 4566)'),
+            h('li', {}, 'a AWS: um simulador que já vem no painel, sem conta e sem custo'),
             h('li', {}, 'o custo: estimativa com preços públicos'),
-            h('li', {}, 'a virada de DNS e o envio das imagens: roteiro manual'),
+            h('li', {}, 'a virada: passo a passo com tempo estimado, sem trocar o DNS de verdade'),
           ),
         ),
       ),
@@ -396,16 +366,19 @@ async function migHome() {
     h(
       'details',
       { class: 'card' },
-      h('summary', { style: 'cursor:pointer' }, h('b', {}, 'Emulador da AWS (configuração)')),
+      h('summary', { style: 'cursor:pointer' }, h('b', {}, 'Simulador da AWS (configuração)')),
       h(
         'p',
         { class: 'muted' },
-        'Este ambiente nunca usa a AWS de verdade: o painel recusa endereços *.amazonaws.com e hosts públicos. O alvo padrão é o Floci (gratuito, sem conta), na porta 4566.',
+        'Este ambiente nunca usa a AWS de verdade: o painel recusa endereços *.amazonaws.com e hosts públicos. O padrão é o simulador do próprio painel, que liga sozinho e é apagado quando o painel reinicia. Se preferir, informe outro emulador local, como o Floci.',
       ),
       h(
         'div',
         { class: 'grid g2' },
-        field('Endereço do emulador', (f.endpoint = h('input', { value: st.endpoint, class: 'mono' }))),
+        field(
+          'Endereço de outro emulador (opcional)',
+          (f.endpoint = h('input', { value: st.builtin ? '' : st.endpoint, placeholder: 'vazio = simulador do painel', class: 'mono' })),
+        ),
         field('Região', (f.region = h('input', { value: st.region }))),
         field('Prefixo dos recursos', (f.prefix = h('input', { value: st.prefix }))),
       ),
@@ -419,96 +392,4 @@ async function migHome() {
     ),
   );
   return { node };
-}
-
-async function migRun(id) {
-  const v = await api('GET', '/api/migration/runs/' + id);
-  const busy = v.busy || v.status === 'executando' || v.status === 'ensaio';
-  const run = (path, body, msg, confirmTxt) => async () => {
-    if (confirmTxt && !(await ask(confirmTxt))) return;
-    if (await act(() => api('POST', `/api/migration/runs/${id}/${path}`, body), msg)) render();
-  };
-  const areas = [...new Set(v.steps.map(s => s.area))];
-  const counts = Object.entries(v.counts).map(([k, n]) => h('span', { style: 'margin-right:10px' }, migBadge(MIG_ST, k), ' ', n));
-  const report = async () => {
-    const r = await fetch(`/api/migration/runs/${id}/report`, { credentials: 'same-origin', headers: authHeaders() });
-    const b = await r.blob();
-    const a = h('a', { href: URL.createObjectURL(b), download: `migracao-${id}.md` });
-    document.body.append(a);
-    a.click();
-    a.remove();
-  };
-  const node = h(
-    'div',
-    {},
-    head(
-      v.name,
-      [h('a', { href: '#/migration' }, '← migrações'), ' · ', migBadge(MIG_RUN, v.status), ' · ', v.endpoint, ' · ', v.region],
-      h('button', { class: 'btn', disabled: busy, onclick: run('execute', { dry_run: true }, 'Ensaio iniciado') }, 'Ensaio'),
-      h(
-        'button',
-        { class: 'btn pri', disabled: busy, onclick: run('execute', {}, 'Execução iniciada') },
-        v.status === 'planejado' ? 'Executar' : 'Executar de novo',
-      ),
-      h('button', { class: 'btn', disabled: busy, onclick: run('verify', {}, 'Verificação concluída') }, 'Verificar'),
-      h('button', { class: 'btn', onclick: report }, 'Relatório'),
-      h(
-        'button',
-        {
-          class: 'btn dan',
-          disabled: busy,
-          onclick: run('rollback', {}, 'Revertido', 'Remover do emulador tudo o que esta migração criou?'),
-        },
-        'Reverter',
-      ),
-    ),
-    h(
-      'div',
-      { class: 'card', style: 'margin-bottom:16px' },
-      h('div', { class: 'row', style: 'flex-wrap:wrap' }, counts),
-      v.summary && h('p', { class: 'muted' }, v.summary),
-      h(
-        'p',
-        { class: 'hint' },
-        'Ensaio só confere o plano e a conexão. Executar cria os recursos no emulador; Verificar lê de volta e compara (hash dos backups, valores dos segredos, réplicas). Reverter remove tudo em ordem inversa. Nada disso altera o painel.',
-      ),
-    ),
-    areas.map(a =>
-      h(
-        'div',
-        { class: 'card', style: 'margin-bottom:12px' },
-        h('h2', {}, (v.area_labels || {})[a] || a),
-        h(
-          'table',
-          {},
-          h(
-            'thead',
-            {},
-            h(
-              'tr',
-              {},
-              ['Etapa', 'Resultado', 'Verificação', 'Detalhe'].map(x => h('th', {}, x)),
-            ),
-          ),
-          h(
-            'tbody',
-            {},
-            v.steps
-              .filter(s => s.area === a)
-              .map(s =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, s.title),
-                  h('td', {}, migBadge(MIG_ST, s.status)),
-                  h('td', {}, s.verify ? migBadge(VERIFY, s.verify) : '—'),
-                  h('td', { class: 'muted' }, s.verify_detail || s.detail || '—'),
-                ),
-              ),
-          ),
-        ),
-      ),
-    ),
-  );
-  return { node, poll: busy };
 }

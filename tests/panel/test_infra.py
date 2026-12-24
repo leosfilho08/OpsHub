@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from panel import infra
+from panel import hcl, infra
 from panel.service import PanelError
 
 PROJECT = Path(__file__).resolve().parents[2] / "infra" / "tofu"
@@ -81,23 +81,23 @@ def ws(panel, admin, tofu):
 
 def test_parse_variables_from_real_code():
     text = "\n".join(f.read_text() for f in sorted(PROJECT.glob("*.tf")))
-    vs = {v["name"]: v for v in infra.parse_variables(text)}
+    vs = {v["name"]: v for v in hcl.parse_variables(text)}
     assert vs["worker_count"]["type"] == "number" and vs["worker_count"]["default"] == "1" and vs["worker_count"]["validation"]
     assert "0 e 10" in vs["worker_count"]["validation_msg"]
     assert vs["ssh_public_key"]["required"] is True
     assert vs["use_emulator"]["type"] == "bool" and vs["region"]["description"] == ""
     assert vs["tags"]["type"].startswith("map")
-    outs = {o["name"] for o in infra.parse_outputs(text)}
+    outs = {o["name"] for o in hcl.parse_outputs(text)}
     assert {"worker_public_ips", "alb_dns_name", "control_public_ip"} <= outs
-    assert any(r["type"] == "aws_vpc" for r in infra.parse_resources(text))
+    assert any(r["type"] == "aws_vpc" for r in hcl.parse_resources(text))
 
 
 def test_coerce_types():
-    assert infra.coerce("3", "number") == 3 and infra.coerce("true", "bool") is True and infra.coerce("2.5", "number") == 2.5
-    assert infra.coerce('{"a":"b"}', "map(string)") == {"a": "b"} and infra.coerce('["x"]', "list(string)") == ["x"]
+    assert hcl.coerce("3", "number") == 3 and hcl.coerce("true", "bool") is True and hcl.coerce("2.5", "number") == 2.5
+    assert hcl.coerce('{"a":"b"}', "map(string)") == {"a": "b"} and hcl.coerce('["x"]', "list(string)") == ["x"]
     for bad, t in (("abc", "number"), ("talvez", "bool"), ("[1]", "map(string)"), ("{}", "list(string)"), ("a\nb", "string")):
         with pytest.raises(Exception):
-            infra.coerce(bad, t)
+            hcl.coerce(bad, t)
 
 
 def test_discover_and_create_rules(panel, admin, tofu, tmp_path):

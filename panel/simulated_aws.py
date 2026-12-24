@@ -1,5 +1,5 @@
-"""Emulador AWS EM MEMÓRIA (demonstração e testes): fala o protocolo de verdade (SigV4 verificado) para os serviços usados na migração.
-Serve para o modo demo e para os testes; no uso normal o alvo é o emulador Floci (porta 4566)."""
+"""Simulador da AWS embutido no painel: fala o protocolo de verdade (SigV4 verificado) para os serviços usados na migração.
+É o destino padrão da tela de migração. Quem preferir pode apontar para outro emulador local, como o Floci (porta 4566)."""
 import hashlib
 import hmac
 import json
@@ -14,7 +14,8 @@ from .aws import signing_key
 
 
 class SimulatedAws:
-    def __init__(self, access="test", secret="test", unsupported=(), region="sa-east-1"):
+    def __init__(self, access="test", secret="test", unsupported=(), region="sa-east-1", store=None):
+        self.store = store                          # pasta para os arquivos do S3; sem ela, tudo fica na memória
         self.access, self.secret, self.region = access, secret, region
         self.unsupported, self.fail = set(unsupported), set()      # serviços ausentes; "servico:Operacao" que devem falhar
         self.lock = threading.Lock()
@@ -116,6 +117,14 @@ class SimulatedAws:
         return 200, fn(json.loads(body or b"{}")), "application/x-amz-json-1.1", {}
 
     # ---- S3
+    def _keep(self, bucket, key, body):
+        if not self.store:
+            return body
+        f = self.store / hashlib.sha256(f"{bucket}/{key}".encode()).hexdigest()
+        f.write_bytes(body)
+        f.chmod(0o600)
+        return f
+
     def _svc_s3(self, h, method, path, query, body):
         parts = urllib.parse.unquote(path).lstrip("/").split("/", 1)
         bucket, key = parts[0], (parts[1] if len(parts) > 1 else "")
@@ -137,21 +146,23 @@ class SimulatedAws:
                 del self.s3[bucket]
                 return 204, b"", "application/xml", {}
             prefix = dict(urllib.parse.parse_qsl(query)).get("prefix", "")
-            keys = "".join(f"<Contents><Key>{escape(k)}</Key><Size>{len(v['data'])}</Size></Contents>" for k, v in sorted(self.s3[bucket].items()) if k.startswith(prefix))
+            keys = "".join(f"<Contents><Key>{escape(k)}</Key><Size>{v['size']}</Size></Contents>" for k, v in sorted(self.s3[bucket].items()) if k.startswith(prefix))
             return 200, f"<ListBucketResult><Name>{bucket}</Name>{keys}</ListBucketResult>", "application/xml", {}
         if bucket not in self.s3:
             raise _Err(404, "NoSuchBucket", bucket)
         if method == "PUT":
             meta = {k.lower(): v for k, v in h.headers.items() if k.lower().startswith("x-amz-meta-")}
-            self.s3[bucket][key] = {"data": body, "meta": meta}
-            return 200, b"", "application/xml", {"ETag": '"' + hashlib.md5(body, usedforsecurity=False).hexdigest() + '"'}
+            self.s3[bucket][key] = {"data": self._keep(bucket, key, body), "size": len(body), "etag": hashlib.md5(body, usedforsecurity=False).hexdigest(), "meta": meta}
+            return 200, b"", "application/xml", {"ETag": f'"{self.s3[bucket][key]["etag"]}"'}
         obj = self.s3[bucket].get(key)
         if method == "DELETE":
-            self.s3[bucket].pop(key, None)
+            gone = self.s3[bucket].pop(key, None)
+            if gone and self.store:
+                gone["data"].unlink(missing_ok=True)
             return 204, b"", "application/xml", {}
         if not obj:
             raise _Err(404, "NoSuchKey", key)
-        return 200, obj["data"], "application/octet-stream", {"ETag": '"' + hashlib.md5(obj["data"], usedforsecurity=False).hexdigest() + '"', **obj["meta"]}
+        return 200, obj["data"].read_bytes() if self.store else obj["data"], "application/octet-stream", {"ETag": f'"{obj["etag"]}"', **obj["meta"]}
 
     # ---- Secrets Manager
     def _svc_secretsmanager(self, h, method, path, query, body):

@@ -48,7 +48,7 @@ function chartAt(points, key, o, W) {
   const vals = points.map(p => p[key] || 0),
     max = o.max || Math.max(1, ...vals) * 1.15;
   const t0 = points[0].ts,
-    t1 = points[points.length - 1].ts || t0 + 1,
+    t1 = Math.max(points[points.length - 1].ts, t0 + 1), // uma medida só não pode virar divisão por zero
     span = Math.max(1, t1 - t0);
   const X = t => pl + ((t - t0) / span) * (W - pl - 6),
     Y = v => pt + (1 - v / max) * (H - pt - pb);

@@ -1,0 +1,282 @@
+"""Estágios que mudam a produção: backup, release, aprovação, candidata, troca das réplicas, conferência e volta em caso de falha."""
+import json
+import time
+
+from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
+
+
+class ReleaseStages:
+    def _backup(self):
+        def backup(log):
+            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log)
+            if not made:
+                log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
+                return "skipped"
+            log(f"✔ {made} backup(s) criado(s); para voltar os dados use a aba Backups")
+        self._stage("backup", backup)
+
+    def _release(self, image):
+        def release(log):
+            cmd = self.app["release_command"]
+            self._gate(image, self.engine, log, "antes do release")
+            log(f"$ {cmd}")
+            kp = self._k8s_pl()
+            if kp:
+                keng = self.engine.for_server(kp["server"])
+                ok, out = self.engine.push_image_to(image, keng)
+                ok, out = keng.run_release(image, cmd, self.env()) if ok else (ok, out)
+            else:
+                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]))
+            log(out)
+            if not ok:
+                raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")
+        self._stage("release", release)
+
+    def _approval(self):
+        def approval(log):
+            self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
+            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}: {self.dep['commit_msg'] or ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"])
+            log("⏸ testes e segurança passaram; aguardando um administrador aprovar o deploy em produção")
+            end = time.time() + self.p.approval_timeout
+            while time.time() < end and not self.p.stop_flag.is_set():
+                r = self.db.one("SELECT approval, approved_by FROM deployments WHERE id=?", (self.id,))
+                if r["approval"] == "approved":
+                    self.db.x("UPDATE deployments SET status='running' WHERE id=?", (self.id,))
+                    log(f"✔ aprovado por {r['approved_by']}")
+                    return
+                if r["approval"] == "rejected":
+                    raise StageFailed(f"rejeitado por {r['approved_by']}")
+                time.sleep(0.1)
+            self.db.x("UPDATE deployments SET approval='expired' WHERE id=?", (self.id,))
+            raise StageFailed("tempo de aprovação esgotado")
+        self._stage("approval", approval)
+
+    def _candidate(self, image):
+        a = self.app
+        if a["kind"] == "cron":
+            return self._stage("candidate", lambda log: (log("cron job: não há container permanente para testar; o comando roda nos horários agendados"), "skipped")[1])
+        if a["kind"] == "worker":
+            return self._worker_candidate(image)
+
+        def cand(log):
+            self._gate(image, self.engine, log, "candidato")
+            name = f"tb-{self.slug}-cand"
+            with self.p.temp_port() as port:
+                self._start(name, image, port, log)
+            log(f"candidato iniciado em 127.0.0.1:{port}; aguardando health check {a['health_path']}")
+            try:
+                if not wait_healthy(port, a["health_path"], self.p.health_timeout, log):
+                    log(self.engine.logs(name, 30))
+                    raise StageFailed("candidato não ficou saudável; produção NÃO foi alterada")
+                log("✔ candidato saudável")
+            finally:
+                self.engine.stop(name)
+        self._stage("candidate", cand)
+
+    def _traffic_cleanup(self):
+        """Remove containers temporários do canário/blue-green e devolve 100% do tráfego às réplicas normais."""
+        if not self.rollout_names:
+            return
+        names, self.rollout_names = self.rollout_names, []
+        try:
+            self.p.set_traffic(self.app["id"], None)
+        except Exception:  # noqa: BLE001
+            pass
+        for n in names:
+            try:
+                self.engine.stop(n)
+            except Exception:  # noqa: BLE001
+                pass
+
+    def _worker_candidate(self, image):
+        def cand(log):
+            self._gate(image, self.engine, log, "candidato")
+            name = f"tb-{self.slug}-cand"
+            self._start(name, image, 0, log, noport=True)
+            time.sleep(self.p.worker_grace)
+            st = self.engine.status(name)
+            log(f"worker iniciado; estado após {self.p.worker_grace:g}s: {st}")
+            try:
+                if st != "running":
+                    log(self.engine.logs(name, 30))
+                    raise StageFailed("o worker encerrou logo ao iniciar; produção NÃO foi alterada")
+            finally:
+                self.engine.stop(name)
+        self._stage("candidate", cand)
+
+    def _placements(self):
+        act, self.stale = self.p.placements(self.app)
+        return act
+
+    def _deploy_and_smoke(self, image):
+        a = self.app
+        plc = self._placements()
+
+        if a["kind"] == "cron":
+            return self._cron_deploy(image)
+        worker = a["kind"] == "worker"
+
+        def deploy(log):
+            n = len(plc)
+            touched_gate = []
+            log(f"{n} réplica(s); atualização uma a uma (rolling): " + ("cada réplica só é considerada pronta depois de ficar rodando" if worker else "cada réplica só é considerada pronta depois do health check"))
+            for pl in plc:
+                eng = self.engine.for_server(pl["server"])
+                self.touched.append(pl)
+                if pl.get("k8s"):
+                    self._deploy_k8s(pl, eng, image, log, worker)
+                    continue
+                if pl["server"]:
+                    ok, msg = self.engine.push_image_to(image, eng)
+                    log(f"imagem enviada para {pl['server']['name']}" if ok else f"falha ao enviar a imagem para {pl['server']['name']}: {msg}")
+                    if not ok:
+                        raise StageFailed(f"não foi possível enviar a imagem para {pl['server']['name']}")
+                    self._gate(image, eng, log, f"depois do envio para {pl['server']['name']}")
+                elif not touched_gate:
+                    self._gate(image, self.engine, log, "deploy")
+                    touched_gate.append(1)
+                self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]))
+                if worker:
+                    time.sleep(self.p.worker_grace)
+                    if eng.status(pl["name"]) != "running":
+                        log(eng.logs(pl["name"], 30))
+                        raise StageFailed(f"worker {pl['name']} encerrou logo ao iniciar")
+                elif not wait_healthy(pl["port"], a["health_path"], self.p.health_timeout, log, host=pl["host"]):
+                    log(eng.logs(pl["name"], 30))
+                    raise StageFailed(f"réplica {pl['name']} não ficou saudável")
+                log(f"✔ {pl['name']} em {pl['where']}")
+            self.p.remove_replicas(a["id"], self.stale)
+        self._stage("deploy", deploy)
+
+        def smoke(log):
+            for pl in plc:
+                if pl.get("k8s"):
+                    self._smoke_k8s(pl, self.engine.for_server(pl["server"]), worker, log)
+                    continue
+                if worker:
+                    eng = self.engine.for_server(pl["server"])
+                    if eng.status(pl["name"]) != "running":
+                        raise StageFailed(f"smoke test falhou: worker {pl['name']} não está rodando")
+                    log(f"✔ {pl['name']} rodando")
+                    continue
+                if not wait_healthy(pl["port"], a["health_path"], self.p.health_timeout, log, host=pl["host"]):
+                    raise StageFailed(f"smoke test falhou em {pl['name']}")
+                st, body, ms = http_get(pl["port"], "/version", host=pl["host"])
+                if st == 200:
+                    try:
+                        v = json.loads(body).get("version")
+                    except Exception:  # noqa: BLE001
+                        v = None
+                    if v is not None and self.sha7 and v != self.sha7:
+                        raise StageFailed(f"/version de {pl['name']} devolveu {v}, esperado {self.sha7}")
+                log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
+        self._stage("smoke", smoke)
+        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
+        self._finish("success")
+        self.p.prune_images(a["id"])
+        self.p.sync_proxy()
+
+    def _deploy_k8s(self, pl, eng, image, log, worker):
+        a = self.app
+        log(f"destino: cluster Kubernetes {pl['server']['name']} (namespace {eng.ns}); {pl['replicas']} réplica(s) dentro de um Deployment, com atualização progressiva nativa")
+        ok, msg = self.engine.push_image_to(image, eng)
+        log(f"imagem disponível para o cluster ({eng.load_mode})" if ok else f"falha ao enviar a imagem ao cluster: {msg}")
+        if not ok:
+            raise StageFailed("não foi possível enviar a imagem para o cluster")
+        if self.db.one("SELECT 1 FROM app_databases WHERE app_id=?", (a["id"],)):
+            log("aviso: os bancos vinculados são containers deste servidor e não são alcançáveis de dentro do cluster; aponte as variáveis de conexão para um banco acessível pelo cluster")
+        k8s = {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"], "deadline": max(120, int(self.p.health_timeout) * 10)}
+        self._start(pl["name"], image, pl["port"], log, eng=eng, volumes=self.p.volume_mounts(a["id"]), k8s=k8s)
+        ok, out = eng.wait_ready(pl["name"], timeout=max(60, int(self.p.health_timeout) * 10))
+        log(out)
+        if not ok:
+            log(eng.logs(pl["name"], 30))
+            raise StageFailed(f"o Deployment {pl['name']} não ficou pronto: o Kubernetes mantém as réplicas da versão anterior atendendo")
+        log(f"✔ {pl['name']} no cluster {pl['server']['name']} ({pl['replicas']} réplica(s))")
+
+    def _smoke_k8s(self, pl, eng, worker, log):
+        a = self.app
+        if worker:
+            if eng.status(pl["name"]) != "running":
+                raise StageFailed(f"smoke test falhou: worker {pl['name']} não está rodando")
+            log(f"✔ {pl['name']} rodando")
+            return
+        st, _, ms = eng.probe(pl["name"], a["container_port"], a["health_path"])
+        if not 200 <= st < 400:
+            raise StageFailed(f"smoke test falhou em {pl['name']} (health check pelo API server)")
+        st, body, ms2 = eng.probe(pl["name"], a["container_port"], "/version")
+        if st == 200:
+            try:
+                v = json.loads(body).get("version")
+            except Exception:  # noqa: BLE001
+                v = None
+            if v is not None and self.sha7 and v != self.sha7:
+                raise StageFailed(f"/version de {pl['name']} devolveu {v}, esperado {self.sha7}")
+        log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
+
+    def _cron_deploy(self, image):
+        a = self.app
+
+        def deploy(log):
+            self._gate(image, self.engine, log, "deploy")
+            log(f"agendamento «{a['schedule']}» passa a usar a imagem {image}")
+            log(f"comando: {a['run_command']}")
+        self._stage("deploy", deploy)
+        self._stage("smoke", lambda log: (log("verificação: a imagem existe e o comando está definido"), None)[1] if self.engine.image_exists(image) and a["run_command"] else (_ for _ in ()).throw(StageFailed("imagem ausente ou comando vazio")))
+        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
+        self._finish("success")
+        self.p.prune_images(a["id"])
+
+    def _restore(self):
+        """Volta cada réplica já alterada para a versão anterior. → (restauradas, total, observações)"""
+        a, note = self.app, ""
+        restored = 0
+        for pl in self.touched:
+            eng = self.engine.for_server(pl["server"])
+            if self.prev and self.prev.get("image") and self.engine.image_exists(self.prev["image"]):
+                if pl["server"]:
+                    self.engine.push_image_to(self.prev["image"], eng)
+                try:
+                    self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
+                except self.p.Error as e:
+                    note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
+                    eng.stop(pl["name"])
+                    continue
+                ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
+                                  memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
+                                  runtime=self.p.runtime_for(a, eng, local=not pl["server"]))
+                restored += 1 if ok else 0
+            else:
+                eng.stop(pl["name"])
+        return restored, len(self.touched), note
+
+    def _on_failure(self, why):
+        """Falha: marca pendentes como ignorados; se a produção foi tocada, restaura a versão anterior em cada réplica."""
+        for s in self.db.q("SELECT id FROM stages WHERE deployment_id=? AND status IN ('pending','running')", (self.id,)):
+            self.db.x("UPDATE stages SET status='skipped' WHERE id=?", (s["id"],))
+        names = {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=?", (self.id,))}
+        deploy_row = self.db.one("SELECT status FROM stages WHERE deployment_id=? AND name='deploy'", (self.id,))
+        deploy_touched = bool(deploy_row) and deploy_row["status"] in ("success", "failed")
+        label = STAGE_LABELS.get(why, why)
+        note = f"Falhou em: {label}" if why in names else f"Falhou: {why}"
+        if not deploy_touched:
+            note += " · a produção não foi alterada"
+        a = self.app
+        if deploy_touched:
+            restored, total, extra = self._restore()
+            note += extra
+            if self.prev and self.prev.get("image"):
+                note += f" · rollback automático para o deploy #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
+            else:
+                note += " · sem versão anterior; containers removidos"
+        try:
+            dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
+            dep["note"] = note
+            diag = self.p._compute_diagnosis(dep)
+            self.db.x("UPDATE deployments SET diagnosis=? WHERE id=?", (json.dumps(diag), self.id))
+        except Exception:  # noqa: BLE001
+            diag = None
+        self._diag = diag
+        self._finish("failed", note)
+        self.db.audit("sistema", "deploy.falhou", f"{a['name']}#{self.id}", note)
+        self.p.ai_auto_explain(self.id)

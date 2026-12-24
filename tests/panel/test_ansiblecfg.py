@@ -11,6 +11,7 @@ import pytest
 
 from helpers import ADMIN_PW
 from panel import ansiblecfg as A
+from panel import ansiblejobs
 from panel.service import PanelError
 
 ROOT = Path(__file__).resolve().parents[2] / "ansible"
@@ -476,7 +477,7 @@ def test_ansible_de_verdade_valida_a_sintaxe(panel, admin, monkeypatch):
     if not shutil.which("ansible-playbook"):
         pytest.skip("Ansible não instalado")
     ready(panel, admin)
-    panel.ansible_runner = A.default_runner
+    panel.ansible_runner = ansiblejobs.default_runner
     r = panel.ansible_start(admin, {"mode": "syntax", "playbook": "site"})
     j = wait_job(panel, admin, r["id"], 120)
     assert j["status"] == "success", j["log"][-1500:]
@@ -487,13 +488,12 @@ def test_ansible_de_verdade_valida_a_sintaxe(panel, admin, monkeypatch):
 
 # ------------------------------------------------------------------ hospedagem gratuita / pouca memória
 def test_hosting_section_preset_and_roles_files():
-    from panel import ansiblecfg as ac
-    assert {"cloud_provider", "common_swap_mb", "common_swappiness"} <= set(ac.FIELDS)
-    p = ac.PRESETS["pouca_ram"]["values"]
+    assert {"cloud_provider", "common_swap_mb", "common_swappiness"} <= set(A.FIELDS)
+    p = A.PRESETS["pouca_ram"]["values"]
     assert p["common_swap_mb"] == 2048 and p["common_auditd"] is False
     for k, v in p.items():
-        assert k in ac.FIELDS, k
-    base = ac.PROJECT_ANSIBLE / "roles" / "common" / "tasks"
+        assert k in A.FIELDS, k
+    base = ansiblejobs.PROJECT_ANSIBLE / "roles" / "common" / "tasks"
     main = (base / "main.yml").read_text()
     assert "swap.yml" in main and "oracle.yml" in main and "cloud_provider" in main
     swap = (base / "swap.yml").read_text()

@@ -1,0 +1,41 @@
+"""Peças comuns aos estágios da pipeline: nomes, falha de estágio e espera pela saúde."""
+import time
+import urllib.error
+import urllib.request
+
+STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
+CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
+STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança",
+                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test"}
+
+
+def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling"):
+    """Ordem: código, pré-verificação, análise do código, testes, estágios do repositório, build, segurança, [CI GitHub/GitLab], [aprovação], [backup], [release], candidato, deploy, smoke."""
+    return ["source", "preflight", "scan", "test", *extra, "build", "security", *(["ci"] if ci else []), *(["approval"] if require_approval else []), *(["backup"] if backup else []),
+            *(["release"] if release else []), "candidate", *([strategy] if strategy in ("canary", "bluegreen") else []), "deploy", "smoke"]
+
+
+class StageFailed(Exception):
+    pass
+
+
+def http_get(port, path, timeout=3, host="127.0.0.1"):
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(f"http://{host}:{port}{path}", timeout=timeout) as r:
+            return r.status, r.read(4096).decode(errors="ignore"), (time.time() - t0) * 1000
+    except urllib.error.HTTPError as e:
+        return e.code, "", (time.time() - t0) * 1000
+    except Exception:  # noqa: BLE001
+        return 0, "", (time.time() - t0) * 1000
+
+
+def wait_healthy(port, path, seconds, log, host="127.0.0.1"):
+    end, last = time.time() + seconds, 0
+    while time.time() < end:
+        last, _, _ = http_get(port, path, host=host)
+        if 200 <= last < 400:
+            return True
+        time.sleep(1)
+    log(f"health check {path} não ficou saudável em {seconds}s (último status: {last or 'sem resposta'})")
+    return False

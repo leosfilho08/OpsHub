@@ -172,6 +172,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE apps ADD COLUMN compose_file TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN compose_service TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN compose_services TEXT DEFAULT ''",
+    "ALTER TABLE migration_runs ADD COLUMN cutover TEXT DEFAULT ''",
     "ALTER TABLE envs ADD COLUMN updated_at REAL",
     "ALTER TABLE databases ADD COLUMN pw_rotated_at REAL",
     "ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''",

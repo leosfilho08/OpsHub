@@ -113,6 +113,9 @@ def register(route, panel):
     @route("POST", "/api/migration/runs/{id}/verify", "admin")
     def mig_verify(ctx, id): return panel.migration_verify(ctx.user, int(id))
 
+    @route("POST", "/api/migration/runs/{id}/cutover", "admin")
+    def mig_cutover(ctx, id): return panel.migration_cutover(ctx.user, int(id), bool(ctx.body.get("fail")))
+
     @route("POST", "/api/migration/runs/{id}/rollback", "admin")
     def mig_rollback(ctx, id): return panel.migration_rollback(ctx.user, int(id))
 

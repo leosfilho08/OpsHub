@@ -1,17 +1,23 @@
-"""Ambiente de migração para a AWS (SIMULADO): inventaria os serviços da plataforma, gera um plano por etapas, executa contra o emulador
-(Floci, ou o emulador em memória no modo demo), verifica item a item e permite reverter. Nunca altera os dados do painel nem fala com a AWS real."""
+"""Ambiente de migração para a AWS (SIMULADO): inventaria os serviços da plataforma, gera um plano por etapas, executa contra o simulador
+embutido (ou outro emulador local, como o Floci), verifica item a item, ensaia a virada (cutover.py) e permite reverter.
+Nunca altera os dados do painel nem fala com a AWS real."""
 import hashlib
 import json
+import os
 import re
 import secrets as _secrets
+import shutil
 import threading
 import time
 
 from . import aws as awsmod
 from .db import ident
 from .aws import Aws, AwsError, Unsupported
+from .cutover import CutoverMixin
 from .secretvault import is_ref
+from .simulated_aws import SimulatedAws
 
+BUILTIN = "embutido"          # o simulador que vem dentro do painel
 PREFIX_RX = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
 REGION_RX = re.compile(r"^[a-z]{2}-[a-z]+-\d$")
 SECRET_KEY_RX = re.compile(r"(PASSWORD|PASSWD|SECRET|TOKEN|PRIVATE|API_?KEY|CREDENTIAL|_KEY$|DATABASE_URL|REDIS_URL|_URL$|DSN)", re.I)
@@ -56,25 +62,43 @@ def _fargate(cpus, mem_mb):
     return u, min(max(lo, int(mem_mb)), hi)
 
 
-class MigrationMixin:
+class MigrationMixin(CutoverMixin):
     def _migration_init(self):
         self._mig_threads = {}
         self._mig_lock = threading.Lock()
+        self._aws_sim = None
+        shutil.rmtree(self.cfg.data_dir / "aws-sim", ignore_errors=True)
+        # o simulador vive junto com o painel: depois de reiniciar ele está vazio, e o registro não pode dizer o contrário
+        stale = self.db.q("SELECT id FROM migration_runs WHERE endpoint=? AND status NOT IN ('planejado','revertido')", (BUILTIN,))
+        for r in stale:
+            self.db.x("UPDATE migration_steps SET status='pendente', detail='', undo='{}', verify='', verify_detail='' WHERE run_id=? AND status<>'manual'", (r["id"],))
+            self.db.x("UPDATE migration_runs SET status='planejado', cutover='', summary='o painel foi reiniciado e a simulação recomeça do plano: execute de novo' WHERE id=?", (r["id"],))
+
+    def _aws_builtin(self):
+        """Liga o simulador na primeira vez que alguém usa; parado, ele não consome nada."""
+        with self._mig_lock:
+            if not self._aws_sim:
+                store = self.cfg.data_dir / "aws-sim"
+                store.mkdir(mode=0o700, exist_ok=True)
+                self._aws_sim = SimulatedAws(secret=_secrets.token_urlsafe(24), store=store).start()      # chave sorteada: outro programa da máquina não lê o que está lá
+            return self._aws_sim
 
     # ------------------------------------------------------------------ configuração
     def migration_settings(self):
         g = self.db.setting
-        import os
-        return {"endpoint": g("migration_endpoint") or os.environ.get("PANEL_AWS_ENDPOINT", "http://localhost:4566"), "region": g("migration_region") or "sa-east-1", "prefix": g("migration_prefix") or "terabits"}
+        end = g("migration_endpoint") or os.environ.get("PANEL_AWS_ENDPOINT") or BUILTIN
+        return {"endpoint": end, "builtin": end == BUILTIN, "region": g("migration_region") or "sa-east-1", "prefix": g("migration_prefix") or "terabits"}
 
     def migration_settings_set(self, actor, d):
         self.require(actor, "admin")
         if "endpoint" in d:
-            try:
-                awsmod.check_endpoint(str(d["endpoint"]))      # recusa a AWS real e hosts públicos
-            except AwsError as e:
-                raise self.Error(str(e)) from None
-            self.db.set_setting("migration_endpoint", str(d["endpoint"]).rstrip("/"))
+            end = str(d["endpoint"] or "").strip().rstrip("/") or BUILTIN
+            if end != BUILTIN:
+                try:
+                    awsmod.check_endpoint(end)      # recusa a AWS real e hosts públicos
+                except AwsError as e:
+                    raise self.Error(str(e)) from None
+            self.db.set_setting("migration_endpoint", end)
         if "region" in d:
             if not REGION_RX.match(str(d["region"])):
                 raise self.Error("região inválida (ex.: sa-east-1)")
@@ -88,6 +112,9 @@ class MigrationMixin:
 
     def _aws(self):
         s = self.migration_settings()
+        if s["builtin"]:
+            sim = self._aws_builtin()
+            return Aws(sim.endpoint, s["region"], sim.access, sim.secret)
         try:
             return Aws(s["endpoint"], s["region"])
         except AwsError as e:
@@ -239,7 +266,7 @@ class MigrationMixin:
 
     # ------------------------------------------------------------------ consulta
     def migration_runs(self, actor=None):
-        rows = self.db.q("SELECT id,name,status,created_by,created_at,started_at,finished_at,summary FROM migration_runs ORDER BY id DESC LIMIT 30")
+        rows = self.db.q("SELECT id,name,status,created_by,created_at,started_at,finished_at,summary,cutover<>'' AS cutover FROM migration_runs ORDER BY id DESC LIMIT 30")
         return rows
 
     def migration_view(self, rid):
@@ -251,6 +278,7 @@ class MigrationMixin:
         for s in steps:
             counts[s["status"]] = counts.get(s["status"], 0) + 1
         r["options"] = json.loads(r["options"] or "{}")
+        r["cutover"] = json.loads(r["cutover"] or "null")
         return {**r, "steps": steps, "counts": counts, "area_labels": AREA_LABEL, "busy": rid in self._mig_threads and self._mig_threads[rid].is_alive()}
 
     # ------------------------------------------------------------------ execução
@@ -263,16 +291,17 @@ class MigrationMixin:
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not run:
             raise self.Error("migração não encontrada", 404)
+        a = self._aws()
         with self._mig_lock:
             if any(t.is_alive() for t in self._mig_threads.values()):
                 raise self.Error("já existe uma migração em andamento", 409)
             if run["status"] not in ("planejado", "falhou", "ensaio_ok", "concluido_com_ressalvas") and not dry_run:
                 raise self.Error(f"esta migração está '{run['status']}'; gere um novo plano")
             try:
-                self._aws().ping()
+                a.ping()
             except AwsError as e:
-                raise self.Error(f"o emulador não respondeu: {e}", 502) from None
-            self.db.x("UPDATE migration_runs SET status=?, started_at=?, finished_at=NULL WHERE id=?", ("executando" if not dry_run else "ensaio", time.time(), rid))
+                raise self.Error(f"o simulador não respondeu: {e}", 502) from None
+            self.db.x("UPDATE migration_runs SET status=?, started_at=?, finished_at=NULL, cutover='' WHERE id=?", ("executando" if not dry_run else "ensaio", time.time(), rid))
             self.db.audit(actor["username"], "migracao.ensaio" if dry_run else "migracao.executou", run["name"])
             t = threading.Thread(target=self._mig_worker, args=(rid, actor["username"], dry_run), daemon=True)
             self._mig_threads[rid] = t
@@ -455,6 +484,8 @@ class MigrationMixin:
             return ("ok", f"sha256 {sha[:12]}… confere") if local in (None, sha) else ("divergente", "o arquivo mudou no painel desde o envio")
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
+            values = self.runtime_env(p["app_id"])
+            sec = {k: values[k] for k in sec}
             return ("ok", "valores idênticos aos do painel") if json.loads(a.secret_get(undo["secret"])) == sec else ("divergente", "os segredos diferem do painel (mudaram depois da migração?)")
         if k == "secret_db":
             d = self.db.one("SELECT * FROM databases WHERE id=?", (p["db_id"],))
@@ -506,7 +537,7 @@ class MigrationMixin:
                 else:
                     errs += 1
                     self._set_step(s["id"], detail=f"falha ao reverter: {e}"[:250])
-        self.db.x("UPDATE migration_runs SET status=?, finished_at=? WHERE id=?", ("falhou" if errs else "revertido", time.time(), rid))
+        self.db.x("UPDATE migration_runs SET status=?, finished_at=?, cutover='' WHERE id=?", ("falhou" if errs else "revertido", time.time(), rid))
         self.db.audit(actor["username"], "migracao.reverteu", run["name"], f"{errs} erro(s)")
         return self.migration_view(rid)
 
@@ -543,7 +574,7 @@ class MigrationMixin:
         self.require(actor, "admin")
         v = self.migration_view(rid)
         L = [f"# Relatório de migração para a AWS (simulada): {v['name']}", "",
-             f"- Estado: **{v['status']}** · Emulador: `{v['endpoint']}` · Região: `{v['region']}` · Prefixo: `{v['prefix']}`",
+             f"- Estado: **{v['status']}** · Simulador: `{v['endpoint']}` · Região: `{v['region']}` · Prefixo: `{v['prefix']}`",
              f"- Resumo: {v['summary'] or '—'}", "", "> Ambiente de simulação: nada foi criado na AWS real e nenhum dado do painel foi alterado.", ""]
         for area in AREAS + ["manual"]:
             ss = [s for s in v["steps"] if s["area"] == area]
@@ -553,6 +584,7 @@ class MigrationMixin:
             for s in ss:
                 L.append(f"| {s['title']} | {s['status']} | {s['verify'] or '—'} | {(s['verify_detail'] or s['detail'] or '').replace('|', '/')} |")
             L.append("")
+        L += self._cutover_report(v["cutover"])
         self.db.audit(actor["username"], "migracao.relatorio", v["name"])
         return "\n".join(L)
 
@@ -564,7 +596,7 @@ class MigrationMixin:
         if run["status"] in ("executando", "ensaio"):
             raise self.Error("aguarde a execução terminar", 409)
         if run["status"] in ("concluido", "concluido_com_ressalvas", "falhou") and self.db.one("SELECT 1 FROM migration_steps WHERE run_id=? AND status='ok'", (rid,)):
-            raise self.Error("há recursos criados no emulador: reverta antes de apagar o registro", 409)
+            raise self.Error("há recursos criados no simulador: reverta antes de apagar o registro", 409)
         self.db.x("DELETE FROM migration_steps WHERE run_id=?", (rid,))
         self.db.x("DELETE FROM migration_runs WHERE id=?", (rid,))
         return {"ok": True}
