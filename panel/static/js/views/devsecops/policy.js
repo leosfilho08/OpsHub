@@ -17,7 +17,11 @@ const MODE_KEYS = [
   ['tags', 'Imagem base com tag mutável', 'latest, main, sem tag…'],
   ['pin_digest', 'Imagem base sem digest', 'Fixar @sha256 deixa o build reproduzível'],
   ['attest', 'Integridade build → deploy', 'Compara a imagem a publicar com a atestada no build'],
-  ['verify_signatures', 'Assinatura das imagens base (cosign)', 'Precisa do cosign e da chave pública data/cosign.pub'],
+  [
+    'verify_signatures',
+    'Assinatura das imagens base (cosign)',
+    'Precisa do cosign e da chave pública data/cosign.pub. Em “bloqueia”, sem eles nada é publicado',
+  ],
 ];
 
 export function policyForm(view, opts) {

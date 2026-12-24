@@ -4,6 +4,7 @@ doctor: confere se as ferramentas que o painel chama (git, docker, ssh, ansible�
 e o disco estão ok, e diz o comando exato para corrigir cada falta. Nunca executa nada além de `<ferramenta> --version`.
 onboarding: lista o que falta para a primeira publicação, calculado a partir do estado real do painel (nada é marcado à mão)."""
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -21,14 +22,15 @@ TOOLS = [
     ("caddy", "HTTPS automático (proxy)", False, ["version"], "https://caddyserver.com/docs/install#debian-ubuntu-raspbian"),
     ("trivy", "varredura de vulnerabilidades das imagens", False, ["--version"], "https://trivy.dev/latest/getting-started/installation/"),
     ("gitleaks", "varredura de segredos no código", False, ["version"], "https://github.com/gitleaks/gitleaks#installing"),
+    ("semgrep", "análise de código inseguro", False, ["--version", "--disable-version-check"], "pipx install semgrep"),
+    ("cosign", "conferir a assinatura das imagens base", False, ["version"], "https://docs.sigstore.dev/cosign/system_config/installation/"),
 ]
 
 
-def _first_line(text):
-    for ln in (text or "").splitlines():
-        if ln.strip():
-            return ln.strip()[:90]
-    return ""
+def _version_line(text):
+    """A linha com o número da versão (o cosign escreve um desenho antes dela); sem número, a primeira com texto."""
+    lines = [ln.strip()[:90] for ln in (text or "").splitlines() if ln.strip()]
+    return next((ln for ln in lines if re.search(r"\d+\.\d+", ln)), lines[0] if lines else "")
 
 
 def default_run(cmd):
@@ -67,7 +69,7 @@ class DoctorMixin:
                 add("Ferramentas", name, False, f"não encontrado — serve para {why}" + ("" if req else " (opcional)"), fix, req)
                 continue
             rc, out = self.run_fn([path, *vcmd])
-            add("Ferramentas", name, rc == 0, _first_line(out) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale", req)
+            add("Ferramentas", name, rc == 0, _version_line(out) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale", req)
         ok, info = self.engine.available()
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
             "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)

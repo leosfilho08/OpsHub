@@ -175,7 +175,7 @@ class SimulatedEngine(SimulatedComposeMixin):
     def sbom_image(self, image):
         return None, ""
 
-    def cosign_verify(self, image, pubkey_path):
+    def cosign_verify(self, image, pubkey_path, config=None):
         if not self.shared.get("cosign"):
             return False, "cosign não instalado", False
         ok = image in self.shared.get("cosign_signed", set())

@@ -487,7 +487,7 @@ Descobre antes do build o que antes só aparecia no meio do pipeline:
 - o Docker/cluster de **cada servidor de destino** responde;
 - o `Dockerfile` existe e está dentro do repositório; se faltar (com o nome padrão), o painel reconhece a tecnologia e gera um só para aquele build, mostrando o conteúdo no log;
 - **cada imagem do `FROM`** está disponível (e as credenciais do registry servem): `docker manifest inspect` com login isolado — erro típico de GHCR privado aparece aqui, não no build;
-- (opcional) assinatura `cosign` das imagens base, com a chave pública em `data/cosign.pub`;
+- (opcional) assinatura `cosign` das imagens base, com a chave pública em `data/cosign.pub` (cap. 14.10);
 - variáveis do `.env.example` sem valor no painel (aviso); porta do app × `EXPOSE`; **sintaxe do comando de release** e padrões perigosos (`rm -rf /`, `curl | sh`); espaço em disco.
 
 ### 14.2 Análise do código (estágio `scan`)
@@ -495,7 +495,7 @@ Descobre antes do build o que antes só aparecia no meio do pipeline:
 |---|---|---|
 | **Segredos no código** | Chaves AWS/Google/Stripe/GitHub/Slack, chave privada, URL de banco com senha, `password = "…"`. Ignora `.env.example`, `.md` e valores de exemplo. | Sempre bloqueia (todos os presets). |
 | **Segredos no histórico do Git** | `git log --all -p`: acha segredo que foi **apagado depois**. Mostra tipo, arquivo e commit — **nunca o valor**. | Se o clone for raso, só vê o que foi baixado (o log avisa). |
-| **SAST** | ~30 regras por padrão (Python, JS/TS, Java, PHP, Go, Ruby, shell): `eval`, `shell=True`, SQL montado com texto, `verify=False`, `yaml.load`, `innerHTML`… Ignora pastas de teste e dependências. | **É regex, não análise de fluxo de dados.** Pega o óbvio; não substitui Semgrep/CodeQL. Se `semgrep`/`gitleaks`/`trivy` estiverem instalados, o painel os usa **além** da análise embutida. |
+| **SAST** | ~30 regras por padrão (Python, JS/TS, Java, PHP, Go, Ruby, shell): `eval`, `shell=True`, SQL montado com texto, `verify=False`, `yaml.load`, `innerHTML`… Ignora pastas de teste e dependências. | **É regex, não análise de fluxo de dados.** Pega o óbvio; não substitui Semgrep/CodeQL. Se `semgrep`/`gitleaks`/`trivy` estiverem instalados, o painel os usa **além** da análise embutida (cap. 14.10). |
 | **SCA** | Lê lockfiles (npm, yarn, pnpm, pip/requirements, poetry, uv, Pipfile, Go, Cargo, Bundler, Composer), consulta a base **OSV** (`api.osv.dev`) e mostra a versão corrigida. Higiene: sem lockfile, dependência por URL/Git, sem versão fixa. Dependência de desenvolvimento só avisa. | **Precisa de internet.** Sem rede, só a higiene roda e o log avisa. Maven/Gradle não são lidos (use o Trivy). |
 | **Imagens base** | Tag mutável (`latest`, `main`, sem tag), sem digest, registry fora da lista permitida; `curl \| sh`, `ADD` de URL, segredo em `ENV`, `EXPOSE 22`. | A lista de registries permitidos **sempre bloqueia** quando preenchida. |
 
@@ -526,7 +526,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; sem lockfile, os da própria imagem, lidos pelo Trivy). Download na tela e em `GET /api/deployments/{id}/sbom`.
 - **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
   - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
-- **Verificação de assinatura das imagens base** com `cosign` (chave pública): opcional, modos aviso/bloqueio.
+- **Verificação de assinatura das imagens base** com `cosign` (chave pública): opcional, modos aviso/bloqueio (cap. 14.10).
 
 ### 14.6 Runtime, rede e host
 - **Todo caminho que sobe container** (pipeline, candidato, reinício, restauração após falha) aplica a política de runtime: `--read-only` + `tmpfs` (`/tmp` sempre incluso), **perfil seccomp** cadastrado (JSON do Docker; perfil “libera tudo” é recusado), **AppArmor** (o perfil já precisa estar carregado no host), `--user` não-root, `--pids-limit`. Além do que já existia: `no-new-privileges`, `cap-drop ALL`, limites de memória/CPU.
@@ -544,7 +544,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 6. *Postura e runtime*: confira o host e os desvios.
 
 ### 14.8 O que **não** está nesta versão (honestidade)
-- Nada disso foi validado contra **Docker, GHCR, OSV, cosign, AppArmor ou seccomp reais**: os testes usam o motor simulado, repositórios sintéticos e um cliente OSV de mentira (`tests/panel/test_devsecops.py`, `test_supplychain.py`). **Faça o roteiro de validação do cap. 16.1 antes de confiar.**
+- Os testes automáticos usam o motor simulado, repositórios sintéticos e um cliente OSV de mentira (`tests/panel/test_devsecops.py`, `test_supplychain.py`). O que já rodou com os programas de verdade está na tabela do cap. 16.1; **GHCR, AppArmor e perfis seccomp próprios ainda não**.
 - SAST por regex tem falsos positivos e falsos negativos; SCA depende da base OSV e do lockfile estar correto; análise de imagem continua sendo o Trivy.
 - Sem Sigstore/transparency log, sem política OPA/Kyverno no Kubernetes, sem DAST, sem varredura de IaC (Terraform/Ansible) e sem rotação automática das senhas dos bancos (a recomendação é trocar a senha e reiniciar os apps vinculados).
 - A “resposta automatizada” é limitada a: rollback automático em falha, bloqueio por integridade e quarentena de container com desvio crítico.
@@ -555,6 +555,28 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - Toda imagem passa pelo Trivy, que roda em um container (`aquasec/trivy`, versão fixa). Não é preciso instalar nada no servidor.
 - **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e o deploy segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `terabits.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
 - A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
+
+### 14.10 Gitleaks, Semgrep e assinatura de imagens
+São programas opcionais, instalados na máquina do painel (`python -m panel doctor` mostra quais faltam). O log de **Análise do código** diz o resultado de cada um:
+- `Gitleaks: ok, 2 achado(s)`: terminou e disse o que encontrou.
+- `⚠ Semgrep NÃO verificou o código: …`: está instalado, mas falhou. O estágio fica amarelo. Uma varredura que falhou nunca aparece como "ok".
+- `trivy não instalado`: a análise embutida continua valendo.
+
+**Gitleaks** olha os arquivos de agora (bloqueia) e o histórico do Git (segue a política). Se duas ferramentas apontam o mesmo segredo no mesmo lugar, ele aparece uma vez só.
+
+**Semgrep** baixa as regras `p/default` de semgrep.dev a cada varredura, então precisa de internet. Sem internet, ou para usar as regras da sua equipe, aponte `PANEL_SEMGREP_CONFIG` para um arquivo ou pasta de regras.
+
+**Assinatura das imagens base (cosign).** Serve para só aceitar imagens que a sua equipe aprovou:
+1. Crie as chaves: `cosign generate-key-pair`. Guarde a `cosign.key` fora do servidor.
+2. Assine a imagem já enviada ao registry: `cosign sign --key cosign.key registry.exemplo.com/base@sha256:…`.
+3. Copie a `cosign.pub` para a pasta de dados do painel (`data/cosign.pub`).
+4. Em *DevSecOps → Política*, mude **Assinatura das imagens base** para *avisa* ou *bloqueia*.
+
+- Em *bloqueia*, só passa a imagem conferida. Imagem sem assinatura, assinada com outra chave, falta da `cosign.pub` ou do programa `cosign`: tudo isso para o deploy antes do build, e a versão no ar não muda.
+- Todas as imagens do `FROM` precisam da assinatura, inclusive as oficiais. O caminho comum é ter cópias assinadas no seu registry.
+- O painel confere o conteúdo que vai ser usado (`@sha256`), não só o nome da imagem, e usa o login cadastrado em *Registries*.
+- Assinaturas feitas com `--tlog-upload=false`, sem o registro público Rekor, são aceitas; o log informa qual foi o caso.
+- Testado com Gitleaks 8.30.1, Semgrep 1.190.0, Trivy 0.77.0 e cosign 2.4.1.
 
 ---
 
@@ -605,7 +627,9 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 | Restauração de backup numa máquina limpa | **Real** (cap. 30): 3 bancos, cofre e 2 aplicações com dados voltaram em 1 min 24 s |
 | Trivy dentro da pipeline | **Real** (cap. 14.9) |
 | Catálogo: aplicativos de vários serviços das lojas | **Real** para WordPress, Docmost, Etherpad, DocuSeal, Directus, Snipe-IT, Miniflux e Chatwoot; os outros foram só convertidos |
-| Gitleaks, Semgrep e cosign dentro da pipeline | Só simulado |
+| Gitleaks e Trivy (código) dentro da pipeline | **Real** (cap. 14.10) |
+| Semgrep dentro da pipeline | **Real** com regras locais; as regras prontas de semgrep.dev ainda não, porque o ambiente de teste não acessa o site |
+| Assinatura das imagens base com cosign | **Real** (cap. 14.10), com chave própria e registry privado com senha; o registro público (Rekor) ainda não |
 
 ### 16.2 Pendências conhecidas
 1. **Validação real** do que ainda falta na tabela acima, começando por domínio com HTTPS e GitHub.
@@ -926,7 +950,7 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 A camada `panel/static/dio.css` (carregada por último) dá ao OpsHub uma leitura limpa de portal de tecnologia: fundo quase branco (ou grafite no modo escuro), cartões sólidos com borda fina e cantos de 12 px, botões e abas em pílula, faixa de cor (azul → magenta) no topo da página e no cartão de login, e **logs em terminal escuro** com a barra de três pontos. Inspirado na paleta e no espaçamento do Diolinux, sem copiar logotipo, imagens ou textos. O desfoque (vidro) foi removido: fica mais leve e legível. A cor principal continua sendo a da marca (*Configurações → Marca*); o segundo tom (`--acc2`) só aparece em detalhes. Para voltar ao visual anterior, remova a linha `dio.css` de `index.html`.
 
 ### 25.2 Diagnóstico do ambiente (menu *Qualidade e segurança → Diagnóstico*)
-Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
+Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 ### 25.3 Primeiros passos
 Cartão na *Visão geral* com 7 passos calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, URL pública, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo.

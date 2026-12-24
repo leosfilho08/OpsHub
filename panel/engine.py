@@ -18,6 +18,8 @@ def port_free(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) != 0
 
 RUNS_AS = ("Entrypoint", "Cmd", "Env", "User", "WorkingDir", "ExposedPorts", "Volumes", "Healthcheck", "Shell")     # o que muda o comportamento da imagem
+COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no matching signatures", "a imagem foi assinada com outra chave, diferente da que está em data/cosign.pub"),
+                 ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em DevSecOps, Registries"))
 
 
 class DockerEngine(ComposeCliMixin, ImageScanMixin):
@@ -187,12 +189,36 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
                 return out[out.index("{"):], "trivy"
         return None, ""
 
-    def cosign_verify(self, image, pubkey_path):
+    def signed_ref(self, image):
+        """A cópia que está nesta máquina, pelo conteúdo (nome@sha256). Conferir só a tag olharia o que está no registry agora, que pode ser outra imagem."""
+        if "@sha256:" in image:
+            return image
+        rc, out = self._run(["image", "inspect", "-f", "{{range .RepoDigests}}{{println .}}{{end}}", image], timeout=20)
+        known = [ln for ln in out.split() if "@sha256:" in ln] if rc == 0 else []
+        if not known:
+            return None
+        head, _, last = image.rpartition("/")
+        name = f"{head}/{last.split(':')[0]}" if head else last.split(":")[0]
+        return next((d for d in known if d.split("@")[0] == name), f"{name}@{known[0].split('@', 1)[1]}")
+
+    def cosign_verify(self, image, pubkey_path, config=None):
         """→ (ok, detalhe, executou). Só verifica assinaturas com chave pública (cosign); sem o binário, não executa."""
         if not shutil.which("cosign"):
             return False, "cosign não instalado", False
-        rc, out = self._run_raw(["cosign", "verify", "--key", str(pubkey_path), image])
-        return rc == 0, out.strip()[-300:], True
+        ref = self.signed_ref(image)
+        if not ref:
+            return False, "esta imagem só existe nesta máquina, então não há assinatura no registry para conferir", True
+        cmd = ["cosign", "verify", "--key", str(pubkey_path)]
+        rc, out = self._run_raw([*cmd, ref], timeout=180, config=config)
+        if rc == 0:
+            return True, f"conteúdo {ref.rsplit(':', 1)[1][:12]}, com registro público (Rekor)", True
+        # assinar sem publicar no registro de transparência é comum em projeto privado; a assinatura com a chave continua sendo conferida
+        rc, again = self._run_raw([*cmd, "--insecure-ignore-tlog=true", ref], timeout=180, config=config)
+        if rc == 0:
+            return True, f"conteúdo {ref.rsplit(':', 1)[1][:12]}, sem registro público (Rekor)", True
+        errors = [ln for ln in again.splitlines() if ln.strip() and not ln.startswith("WARNING")]
+        why = (errors or ["sem detalhes"])[-1].split("error during command execution: ")[-1].strip()[-300:]
+        return False, next((text for mark, text in COSIGN_ERRORS if mark in why), why), True
 
     def inspect_runtime(self, name):
         """Configuração REAL de um container em execução (para detectar desvios): privilégios, capacidades, montagens, imagem."""
@@ -239,9 +265,9 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
                              image, "sh", "-c", command], timeout=1200)
         return rc == 0, out[-6000:]
 
-    def _run_raw(self, cmd, timeout=900):
+    def _run_raw(self, cmd, timeout=900, config=None):
         try:
-            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL)
+            p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, stdin=subprocess.DEVNULL, env={**os.environ, "DOCKER_CONFIG": config} if config else None)
             return p.returncode, p.stdout + p.stderr
         except Exception as e:  # noqa: BLE001
             return 1, str(e)

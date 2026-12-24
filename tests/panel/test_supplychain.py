@@ -209,6 +209,56 @@ def test_base_image_unavailable_fails_early(panel, admin, repo, engine):
 
 
 # ------------------------------------------------------------------ atestado / SBOM / integridade
+def test_assinatura_exigida_so_libera_o_que_foi_conferido(panel, admin, repo, engine):
+    aid = new_app(panel, admin, repo)
+    base = next(ln.split()[1] for ln in (repo.path / "Dockerfile").read_text().splitlines() if ln.startswith("FROM"))
+    panel.set_sec_policy_global(admin, {"preset": "standard", "overrides": {"verify_signatures": "block"}})
+    d = deploy(panel, aid)
+    assert stages(d)["preflight"] == "failed" and "falta a chave pública" in log_of(d, "preflight")
+    (panel.cfg.data_dir / "cosign.pub").write_text("chave")
+    assert "cosign não instalado" in log_of(deploy(panel, aid), "preflight")
+    engine.shared["cosign"] = True
+    d = deploy(panel, aid)
+    assert d["status"] == "failed" and "no matching signatures" in log_of(d, "preflight")
+    engine.shared["cosign_signed"] = {base}
+    d = deploy(panel, aid)
+    assert d["status"] == "success" and "verificada (cosign)" in log_of(d, "preflight")
+    engine.shared["cosign_signed"] = set()
+    panel.set_sec_policy_global(admin, {"preset": "standard", "overrides": {"verify_signatures": "warn"}})
+    d = deploy(panel, aid)
+    assert d["status"] == "success" and stages(d)["preflight"] == "warning"
+
+
+def test_cosign_confere_o_conteudo_local_e_explica_o_erro(monkeypatch):
+    """O que vale é a cópia desta máquina (nome@sha256), não o que a tag aponta agora no registry."""
+    from panel import engine as eng
+    e, calls = eng.DockerEngine(), []
+    monkeypatch.setattr(eng.shutil, "which", lambda c: "/bin/" + c)
+    monkeypatch.setattr(e, "_run", lambda a, **k: (0, "outro.io/base@sha256:bbb\nr.io:5000/base@sha256:aaa\n"))
+
+    def raw(rc_tlog, rc_key, msg=""):
+        def run(cmd, timeout=0, config=None):
+            calls.append((cmd, config))
+            return (rc_key if "--insecure-ignore-tlog=true" in cmd else rc_tlog), msg
+        return run
+    monkeypatch.setattr(e, "_run_raw", raw(0, 0))
+    ok, detail, _ = e.cosign_verify("r.io:5000/base:1", "k.pub", "/cfg")
+    assert ok and "com registro público" in detail and calls[-1][0][-1] == "r.io:5000/base@sha256:aaa" and calls[-1][1] == "/cfg"
+    monkeypatch.setattr(e, "_run_raw", raw(1, 0))
+    ok, detail, _ = e.cosign_verify("r.io:5000/base:1", "k.pub")
+    assert ok and "sem registro público" in detail
+    monkeypatch.setattr(e, "_run_raw", raw(1, 1, "WARNING: x\nmain.go:69: error during command execution: no signatures found"))
+    assert e.cosign_verify("r.io:5000/base:1", "k.pub") == (False, "a imagem não foi assinada", True)
+    monkeypatch.setattr(e, "_run", lambda a, **k: (0, ""))
+    assert e.cosign_verify("local:1", "k.pub")[0] is False
+
+
+def test_ferramenta_externa_que_nao_verificou_deixa_aviso_no_estagio(panel, admin, repo):
+    panel.external_scan_fn = lambda r: ([], ["Gitleaks: ok, 0 achado(s)", "⚠ Semgrep NÃO verificou o código: sem acesso"])
+    d = deploy(panel, new_app(panel, admin, repo))
+    assert stages(d)["scan"] == "warning" and "\u26a0 Semgrep NÃO verificou" in log_of(d, "scan") and "ℹ Gitleaks" in log_of(d, "scan")
+
+
 def test_artifact_signed_sbom_and_verify(panel, admin, repo):
     panel.osv_transport = osv("LOW")
     repo.commit("deps", **{"package-lock.json": LOCK})

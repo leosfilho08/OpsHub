@@ -209,7 +209,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
             f += df
         if policy.get("external_tools"):
             ex, tl = (self.external_scan_fn or ds.external_scans)(repo)
-            f += ex
+            f += ds.drop_repeated_secrets(f, ex)
             res["tools"] = tl
         # deduplicação por impressão digital
         seen, uniq = set(), []

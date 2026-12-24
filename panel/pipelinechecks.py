@@ -215,21 +215,18 @@ class ChecksStages:
                         raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {e}") from None
                     log(f"✔ imagem base {r['ref']}: {why}")
                     if self.policy["verify_signatures"] != "off":
-                        if not pk.exists():
-                            log("⚠ verificação de assinatura pedida pela política, mas não há chave pública (data/cosign.pub)")
-                            warn = True
-                            continue
-                        sok, detail, ran = self.engine.cosign_verify(r["ref"], pk)
-                        if not ran:
-                            log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
-                            warn = True
-                        elif not sok:
+                        if pk.exists():
+                            sok, detail, _ = self.engine.cosign_verify(r["ref"], pk, cfg)
+                        else:
+                            sok, detail = False, "falta a chave pública de quem assina, no arquivo data/cosign.pub"
+                        # sem a chave ou sem o programa também não há garantia: em "bloquear", só passa o que foi conferido
+                        if not sok:
                             if self.policy["verify_signatures"] == "block":
                                 raise StageFailed(f"assinatura de {r['ref']} não verificada: {detail}")
                             log(f"⚠ assinatura de {r['ref']} não verificada: {detail}")
                             warn = True
                         else:
-                            log(f"✔ assinatura de {r['ref']} verificada (cosign)")
+                            log(f"✔ assinatura de {r['ref']} verificada (cosign): {detail}")
             for ln, ref in unresolved:
                 log(f"⚠ FROM {ref} (linha {ln}) usa variável sem valor padrão: não foi possível validar essa imagem agora")
                 warn = True
@@ -285,8 +282,9 @@ class ChecksStages:
             self.scan_result = res
             for n in res["notes"]:
                 log(f"ℹ {n}")
+            broken = [t for t in res["tools"] if t.startswith("⚠")]
             for t in res["tools"]:
-                log(f"ℹ {t}")
+                log(t if t in broken else f"ℹ {t}")
             if res["ignored"]:
                 log(f"ℹ {res['ignored']} linha(s) ignorada(s) por comentário (nosec/nosemgrep) — conferir em revisão")
             fl = res["findings"]
@@ -311,7 +309,7 @@ class ChecksStages:
                 log("✔ nenhum achado")
             else:
                 log(f"✔ {len(res['components'])} dependência(s) analisada(s); nada bloqueante")
-            return "warning" if (warns or waived) else None
+            return "warning" if (warns or waived or broken) else None
         self._stage("scan", scan)
 
     def _record_artifact(self, image, log):

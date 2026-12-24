@@ -199,12 +199,60 @@ def test_evaluate_modes_thresholds_dev_and_waivers():
     assert {f["rule"] for f in ds.evaluate(fs, strict)[0]} >= {"aws", "CVE-1", "CVE-2", "PY-EVAL", "MUTABLE-TAG"}
 
 
-def test_external_tools_optional_and_parsed():
-    fs, log = ds.external_scans(__import__("pathlib").Path("."), which=lambda c: None)
+class Out:
+    def __init__(self, stdout="", rc=0, stderr=""):
+        self.stdout, self.returncode, self.stderr = stdout, rc, stderr
+
+
+def only(program):
+    return lambda c: "/bin/" + c if c == program else None
+
+
+def gitleaks_runner(current, history=None):
+    """Grava o relatório no arquivo pedido, como o programa real (a versão 8.30 não escreve em /dev/stdout)."""
+    def run(cmd, **k):
+        with open(cmd[cmd.index("--report-path") + 1], "w") as f:
+            json.dump(current if "--no-git" in cmd else history or [], f)
+        return Out()
+    return run
+
+
+def test_external_tools_optional_and_parsed(tmp_path):
+    fs, log = ds.external_scans(tmp_path, which=lambda c: None)
     assert fs == [] and all("não instalado" in l for l in log)
     out = json.dumps({"Results": [{"Target": "package-lock.json", "Vulnerabilities": [{"VulnerabilityID": "CVE-9", "PkgName": "a", "InstalledVersion": "1", "Severity": "CRITICAL", "FixedVersion": "2", "Title": "t"}]}]})
+    fs, log = ds.external_scans(tmp_path, which=only("trivy"), runner=lambda *a, **k: Out(out))
+    assert fs and fs[0]["sev"] == "critical" and fs[0]["tool"] == "trivy" and "Trivy fs: ok, 1 achado(s)" in log
 
-    class P:
-        stdout = out
-    fs, log = ds.external_scans(__import__("pathlib").Path("."), which=lambda c: "/bin/" + c if c == "trivy" else None, runner=lambda *a, **k: P())
-    assert fs and fs[0]["sev"] == "critical" and fs[0]["tool"] == "trivy"
+
+def test_gitleaks_separa_codigo_de_historico_sem_repetir(tmp_path):
+    (tmp_path / ".git").mkdir()
+    now = [{"File": str(tmp_path / "cfg.py"), "RuleID": "slack", "StartLine": 1}, {"File": str(tmp_path / ".git/x"), "RuleID": "slack", "StartLine": 1}]
+    old = [{"File": "cfg.py", "RuleID": "slack", "StartLine": 1, "Commit": "a" * 40}, {"File": "old.py", "RuleID": "github", "StartLine": 3, "Commit": "b" * 40}]
+    fs, log = ds.external_scans(tmp_path, which=only("gitleaks"), runner=gitleaks_runner(now, old))
+    assert [(f["cat"], f["loc"]) for f in fs] == [("secrets", "cfg.py:1"), ("history", "old.py:3 (commit bbbbbbbbbb)")]
+
+
+@pytest.mark.parametrize("program,result", [
+    ("trivy", Out(rc=1, stderr="FATAL sem banco")), ("trivy", Out("não é json")),
+    ("gitleaks", Out()),                                          # terminou bem, mas não gravou o relatório
+    ("semgrep", Out("", 0)), ("semgrep", Out('{"results": [], "errors": [{"message": "regra inválida"}]}', 7))])
+def test_ferramenta_que_falhou_nunca_aparece_como_ok(tmp_path, program, result):
+    fs, log = ds.external_scans(tmp_path, which=only(program), runner=lambda *a, **k: result)
+    line = next(l for l in log if "não instalado" not in l)
+    assert fs == [] and line.startswith("⚠") and "NÃO verificou" in line
+
+
+def test_semgrep_le_achados_e_aceita_regras_locais(tmp_path, monkeypatch):
+    monkeypatch.setenv("PANEL_SEMGREP_CONFIG", "/regras.yml")
+    seen = []
+    res = {"results": [{"check_id": "tmp.shell", "path": str(tmp_path / "app.py"), "start": {"line": 6}, "extra": {"severity": "ERROR", "message": "m"}}], "errors": []}
+    fs, _ = ds.external_scans(tmp_path, which=only("semgrep"), runner=lambda cmd, **k: seen.append(cmd) or Out(json.dumps(res)))
+    assert fs[0]["loc"] == "app.py:6" and fs[0]["sev"] == "high" and "/regras.yml" in seen[0]
+
+
+def test_mesmo_segredo_apontado_por_duas_ferramentas_vira_um_achado():
+    mk = lambda cat, rule, loc: ds.finding(cat, rule, "high", "cfg.py", loc, "m")
+    known = [mk("secrets", "embutido", "cfg.py:1"), mk("history", "embutido", "cfg.py (commit 0872d87722)")]
+    extra = [mk("secrets", "gitleaks", "cfg.py:1"), mk("secrets", "gitleaks", "cfg.py:9"), mk("secrets", "trivy", "cfg.py:9"), mk("history", "gitleaks", "cfg.py:1 (commit 0872d87722)"), mk("sast", "a", "x:1"), mk("sast", "b", "x:1")]
+    assert [f["loc"] for f in ds.drop_repeated_secrets(known, extra)] == ["cfg.py:9", "x:1", "x:1"]

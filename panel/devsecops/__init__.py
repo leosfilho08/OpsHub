@@ -10,8 +10,8 @@ from .deps import build_sbom, comp, scan_dependencies
 from .images import analyze_dockerfile, dockerfile_refs, is_mutable, parse_ref, registry_allowed
 from .osv import cvss3_score, http_transport, osv_lookup, severity_of
 from .policy import MODES, NAME_RX, PRESET_ORDER, PRESETS, RANK, RUNTIME_DEFAULT, SEV, PolicyError, evaluate, finding, merge_runtime, normalize_policy, normalize_runtime, resolve_policy, waiver_matches
-from .tools import external_scans, run_tool
+from .tools import drop_repeated_secrets, external_scans
 
-__all__ = ["MODES", "NAME_RX", "PRESETS", "PRESET_ORDER", "RANK", "RUNTIME_DEFAULT", "SEV", "PolicyError", "analyze_dockerfile", "build_sbom", "comp", "cvss3_score", "dockerfile_refs", "evaluate", "external_scans",
-           "finding", "http_transport", "is_mutable", "merge_runtime", "normalize_policy", "normalize_runtime", "osv_lookup", "parse_ref", "registry_allowed", "resolve_policy", "run_tool",
+__all__ = ["drop_repeated_secrets", "MODES", "NAME_RX", "PRESETS", "PRESET_ORDER", "RANK", "RUNTIME_DEFAULT", "SEV", "PolicyError", "analyze_dockerfile", "build_sbom", "comp", "cvss3_score", "dockerfile_refs", "evaluate", "external_scans",
+           "finding", "http_transport", "is_mutable", "merge_runtime", "normalize_policy", "normalize_runtime", "osv_lookup", "parse_ref", "registry_allowed", "resolve_policy",
            "scan_dependencies", "scan_history", "scan_sast", "severity_of", "waiver_matches"]
