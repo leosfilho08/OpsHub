@@ -108,9 +108,9 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
         n_new = 1 if strat == "canary" else len(plc)
         news = []
         for i in range(n_new):
-            port = p.free_port(23500 + i * 7)
             name = f"tb-{run.slug}-canary" if strat == "canary" else f"tb-{run.slug}-green{i}"
-            run._start(name, image, port, log)
+            with p.temp_port(500 + i * 7) as port:
+                run._start(name, image, port, log)
             run.rollout_names.append(name)
             news.append((name, port))
             if not wait_healthy(port, a["health_path"], p.health_timeout, log):

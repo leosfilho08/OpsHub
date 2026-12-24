@@ -1,4 +1,5 @@
 """Aplicações: cadastro, validação, visão para as telas e variáveis de ambiente."""
+import contextlib
 import json
 import re
 import secrets
@@ -19,11 +20,23 @@ class AppsMixin:
     # ------------------------------------------------------------------ portas
     def free_port(self, start):
         used = ({r["host_port"] for r in self.db.q("SELECT host_port FROM apps")} | {r["port"] for r in self.db.q("SELECT port FROM databases")}
-                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")})
+                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")} | self._temp_ports)
         for p in range(start, start + 2000):
             if p not in used and port_free(p):
                 return p
         raise PanelError("sem portas livres", 500)
+
+    @contextlib.contextmanager
+    def temp_port(self, offset=0):
+        """Porta para um container temporário, reservada até ele iniciar: dois deploys ao mesmo tempo nunca recebem a mesma."""
+        with self._mu:
+            port = self.free_port(self.cfg.temp_port_base + offset)
+            self._temp_ports.add(port)
+        try:
+            yield port
+        finally:
+            with self._mu:
+                self._temp_ports.discard(port)
 
     # ------------------------------------------------------------------ apps
     def _validate_app(self, d, partial=False):

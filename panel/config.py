@@ -9,6 +9,7 @@ class Config:
         self.port = int(over.get("port") or os.environ.get("PANEL_PORT", "8090"))
         self.allow_local_repos = over.get("allow_local_repos", os.environ.get("PANEL_ALLOW_LOCAL_REPOS", "0") == "1")
         self.network = over.get("network") or os.environ.get("PANEL_NETWORK", "terabits")
+        self.temp_port_base = int(over.get("temp_port_base") or os.environ.get("PANEL_TEMP_PORT_BASE", "23000"))      # versão nova em teste (candidato, canário)
         self.port_base = int(over.get("port_base") or os.environ.get("PANEL_PORT_BASE", "13100"))
         self.poll_seconds = int(over.get("poll_seconds") or os.environ.get("PANEL_POLL_SECONDS", "60"))
         self.eco_idle_factor = int(over.get("eco_idle_factor") or os.environ.get("PANEL_ECO_IDLE_FACTOR", "3"))

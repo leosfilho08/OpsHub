@@ -55,6 +55,18 @@ class ServersMixin:
                 stale.append(self._placement(a, idx, srv, r["host_port"]))
         return act, stale
 
+    def app_logs(self, app_id, tail=300):
+        """Logs de onde a aplicação roda de verdade: todas as réplicas, nos servidores delas; cron mostra a última execução."""
+        a = self.get_app(app_id)
+        if a["kind"] == "cron":
+            last = self.db.one("SELECT id FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT 1", (app_id,))
+            return self.job_run_log(last["id"])["log"] if last else "(a tarefa ainda não rodou; use Executar agora na aba da tarefa)"
+        act, _ = self.placements(a, persist=False)
+        parts = [(pl, self.engine.for_server(pl["server"]).logs(pl["name"], tail // len(act))) for pl in act]
+        if len(parts) == 1:
+            return parts[0][1]
+        return "\n\n".join(f"===== {pl['name']} ({pl['where']}) =====\n{text}" for pl, text in parts)
+
     @staticmethod
     def _placement(a, idx, srv, port):
         return {"idx": idx, "server": srv, "port": port, "name": f"tb-{a['slug']}" if idx == 0 else f"tb-{a['slug']}-r{idx}",

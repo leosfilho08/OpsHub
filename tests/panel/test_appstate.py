@@ -56,3 +56,22 @@ def test_two_restarts_at_once_do_not_fight_for_the_same_port(panel, admin, repo,
     go.set()
     t.join(10)
     panel.restart_app(admin, aid)                                             # terminou: a vez é liberada
+
+
+def test_logs_cover_every_replica_and_cron_shows_the_last_run(panel, admin, repo):
+    aid = new_app(panel, admin, repo, replicas=2)
+    deploy(panel, aid)
+    text = panel.app_logs(aid)
+    assert "logs de tb-demo-app\n" in text and "tb-demo-app-" in text and text.count("=====") == 4
+    cid = new_app(panel, admin, repo, name="tarefa", kind="cron", schedule="0 3 * * *", run_command="echo oi")
+    assert "ainda não rodou" in panel.app_logs(cid)
+    deploy(panel, cid)
+    panel.run_job(cid, "manual", "teste", wait=True)
+    assert "ainda não rodou" not in panel.app_logs(cid)
+
+
+def test_simultaneous_deploys_never_get_the_same_temporary_port(panel):
+    with panel.temp_port() as a, panel.temp_port() as b:
+        assert a != b
+    with panel.temp_port() as c:
+        assert c == a                                                         # devolvida depois do uso

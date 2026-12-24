@@ -69,6 +69,7 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin
         self._migration_init()
         self.started_at = time.time()
         self._running, self._restarting, self._mu = set(), set(), threading.Lock()
+        self._temp_ports = set()
         self.threads = []
         self.health_timeout = 45
         self.worker_grace = 5

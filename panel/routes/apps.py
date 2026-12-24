@@ -67,9 +67,7 @@ def register(route, panel):
         return {"ok": True}
 
     @route("GET", "/api/apps/{id}/logs", "dev")
-    def logs(ctx, id):
-        a = panel.get_app(int(id))
-        return {"logs": panel.engine.logs(f"tb-{a['slug']}", 300)}
+    def logs(ctx, id): return {"logs": panel.app_logs(int(id))}
 
     @route("GET", "/api/apps/{id}/domain-check", "dev")
     def app_domain_check(ctx, id): return panel.domain_check(int(id), str(ctx.query.get("domain", "")))

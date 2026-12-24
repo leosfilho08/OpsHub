@@ -21,7 +21,7 @@ make panel         # sobe o painel em http://127.0.0.1:8090
 
 No primeiro uso o painel cria o usuário `admin`. Defina a senha com `PANEL_ADMIN_PASSWORD='...' make panel`. Os dados (SQLite, backups, chave interna) ficam em `panel/data/`.
 
-Variáveis úteis: `PANEL_BIND` (padrão 127.0.0.1), `PANEL_PORT` (8090), `PANEL_DATA`, `PANEL_PORT_BASE` (13100, portas das aplicações), `PANEL_SAMPLE_SECONDS` (15), `PANEL_POLL_SECONDS` (60), `PANEL_METRICS_BIND`/`PANEL_METRICS_PORT` (listener só de métricas).
+Variáveis úteis: `PANEL_BIND` (padrão 127.0.0.1), `PANEL_PORT` (8090), `PANEL_DATA`, `PANEL_PORT_BASE` (13100, portas das aplicações), `PANEL_TEMP_PORT_BASE` (23000, portas da versão nova enquanto é testada), `PANEL_SAMPLE_SECONDS` (15), `PANEL_POLL_SECONDS` (60), `PANEL_METRICS_BIND`/`PANEL_METRICS_PORT` (listener só de métricas).
 
 **Nunca exponha o painel direto na internet.** Para uso fora da sua máquina, ponha-o atrás de um proxy HTTPS (o próprio Caddy do painel serve às aplicações; para o painel use outro Caddy/Nginx) ou acesse por VPN/túnel SSH.
 

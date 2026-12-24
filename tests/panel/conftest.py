@@ -47,7 +47,7 @@ def engine():
 @pytest.fixture
 def panel(tmp_path, engine, monkeypatch):
     monkeypatch.setenv("PANEL_ADMIN_PASSWORD", ADMIN_PW)
-    cfg = Config(data_dir=tmp_path / "data", allow_local_repos=True, port_base=worker_port_base(), background=False)
+    cfg = Config(data_dir=tmp_path / "data", allow_local_repos=True, port_base=worker_port_base(), temp_port_base=worker_port_base() + 4000, background=False)
     p = Panel(cfg, engine)
     p.health_timeout = 4
     return p

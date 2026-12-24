@@ -595,9 +595,9 @@ class Run:
 
         def cand(log):
             self._gate(image, self.engine, log, "candidato")
-            port = self.p.free_port(23000)
             name = f"tb-{self.slug}-cand"
-            self._start(name, image, port, log)
+            with self.p.temp_port() as port:
+                self._start(name, image, port, log)
             log(f"candidato iniciado em 127.0.0.1:{port}; aguardando health check {a['health_path']}")
             try:
                 if not wait_healthy(port, a["health_path"], self.p.health_timeout, log):
