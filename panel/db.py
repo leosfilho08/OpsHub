@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS app_databases(app_id INTEGER NOT NULL, database_id IN
 CREATE TABLE IF NOT EXISTS samples(ts REAL, app_id INTEGER, cpu REAL, mem_mb REAL, healthy INTEGER, latency_ms REAL, up INTEGER DEFAULT 1, total INTEGER DEFAULT 1);
 CREATE INDEX IF NOT EXISTS ix_samples ON samples(app_id,ts);
 CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, ts REAL, user TEXT, action TEXT, target TEXT, detail TEXT, ip TEXT);
+CREATE INDEX IF NOT EXISTS ix_audit_ts ON audit(ts);
 CREATE TABLE IF NOT EXISTS replicas(app_id INTEGER NOT NULL, idx INTEGER NOT NULL, server_id INTEGER, host_port INTEGER NOT NULL, PRIMARY KEY(app_id, idx));
 CREATE TABLE IF NOT EXISTS servers(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, host TEXT NOT NULL, ssh_user TEXT NOT NULL, ssh_port INTEGER DEFAULT 22, status TEXT DEFAULT 'unknown', detail TEXT DEFAULT '', checked_at REAL, created_at REAL);
 CREATE TABLE IF NOT EXISTS env_groups(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT DEFAULT '');

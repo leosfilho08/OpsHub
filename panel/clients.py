@@ -251,7 +251,7 @@ section{{background:#fff;border-radius:14px;padding:14px 16px;margin:10px 0;box-
         w.writerow([])
         w.writerow(["aplicacao", "tipo", "horas_observadas", "disponibilidade_pct", "cpu_media_pct", "memoria_media_mb", "latencia_media_ms", "cpu_horas", "gb_horas", "deploys", "execucoes_jobs", "segundos_jobs"])
         for a in r["apps"]:
-            w.writerow([_csv_safe(a["app"]), a["kind"], a["hours_observed"], a["uptime_pct"], a["avg_cpu_pct"], a["avg_mem_mb"], a["avg_latency_ms"], a["cpu_hours"], a["gb_hours"], a["deploys"], a["job_runs"], a["job_seconds"]])
+            w.writerow([csv_safe(a["app"]), a["kind"], a["hours_observed"], a["uptime_pct"], a["avg_cpu_pct"], a["avg_mem_mb"], a["avg_latency_ms"], a["cpu_hours"], a["gb_hours"], a["deploys"], a["job_runs"], a["job_seconds"]])
         w.writerow([])
         w.writerow(["total_cpu_horas", r["totals"]["cpu_h"], "preco", r["prices"]["price_cpu_h"], "custo", r["cost"]["cpu"]])
         w.writerow(["total_gb_horas", r["totals"]["gb_h"], "preco", r["prices"]["price_gb_h"], "custo", r["cost"]["memory"]])
@@ -260,7 +260,7 @@ section{{background:#fff;border-radius:14px;padding:14px 16px;margin:10px 0;box-
         return buf.getvalue()
 
 
-def _csv_safe(v):
+def csv_safe(v):
     """Evita injeção de fórmula ao abrir o CSV no Excel/Sheets."""
     s = str(v)
-    return "'" + s if s[:1] in "=+-@\t\r" else s
+    return "'" + s if s.startswith(tuple("=+-@\t\r")) else s

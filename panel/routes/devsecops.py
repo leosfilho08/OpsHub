@@ -84,7 +84,19 @@ def register(route, panel):
     def sec(ctx): return panel.security_overview()
 
     @route("GET", "/api/audit", "admin")
-    def audit(ctx): return panel.audit_log()
+    def audit(ctx): return panel.audit_log(ctx.query)
+
+    @route("GET", "/api/audit/info", "admin")
+    def audit_info(ctx): return panel.audit_info()
+
+    @route("GET", "/api/audit/export", "admin")
+    def audit_export(ctx): return panel.audit_export(ctx.user, ctx.query.get("format") or "csv", ctx.query)
+
+    @route("GET", "/api/audit/retention", "admin")
+    def audit_retention(ctx): return panel.audit_retention_preview(ctx.query.get("days"))
+
+    @route("PUT", "/api/audit/retention", "admin")
+    def audit_retention_set(ctx): return panel.set_audit_retention(ctx.user, ctx.body.get("days"), ctx.body.get("confirm"))
 
     @route("GET", "/api/checks", "viewer")
     def checks_get(ctx): return panel.checks_overview() if ctx.query.get("cached") else panel.run_checks()

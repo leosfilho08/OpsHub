@@ -115,10 +115,11 @@ class BackgroundMixin:
             self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
         self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
-        try:
-            self.terminal_cleanup()
-        except Exception:  # noqa: BLE001
-            pass
+        for clean in (self.terminal_cleanup, self.audit_cleanup):
+            try:
+                clean()
+            except Exception:  # noqa: BLE001
+                pass
         self.db.seal_existing()   # rede de segurança: cifra qualquer segredo que tenha entrado em texto puro
 
     def _health_alert(self, a, up, total):

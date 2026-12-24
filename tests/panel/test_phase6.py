@@ -334,8 +334,8 @@ def test_usage_report_and_csv(panel, admin, repo):
 
 
 def test_csv_formula_injection_guard():
-    from panel.clients import _csv_safe
-    assert _csv_safe("=1+1").startswith("'") and _csv_safe("normal") == "normal"
+    from panel.clients import csv_safe
+    assert csv_safe("=1+1").startswith("'") and csv_safe("normal") == "normal"
 
 
 def test_http_public_status_and_new_routes(panel, admin, repo):

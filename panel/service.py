@@ -58,6 +58,7 @@ from .deploys import DeploysMixin
 from .servers import ServersMixin
 from .notifyconfig import NotifyConfigMixin
 from .databases import DatabasesMixin
+from .auditlog import AuditLogMixin
 from .insights import InsightsMixin
 from .background import BackgroundMixin
 from .config import Config
@@ -65,7 +66,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 

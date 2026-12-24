@@ -1,4 +1,4 @@
-"""Visão geral, métricas, commits e auditoria."""
+"""Visão geral, métricas e commits."""
 import time
 
 from . import gitops
@@ -57,6 +57,3 @@ class InsightsMixin:
             {"name": "Trivy ativo em todas as aplicações", "ok": all(r["trivy"] for r in rows) if rows else False, "hint": "ative nas configurações de cada aplicação"},
         ]
         return {"apps": rows, "checks": checks, "failed_logins_24h": len(self.db.q("SELECT id FROM audit WHERE action='login.falhou' AND ts>?", (time.time() - 86400,)))}
-
-    def audit_log(self, limit=200):
-        return self.db.q("SELECT ts,user,action,target,detail,ip FROM audit ORDER BY id DESC LIMIT ?", (limit,))

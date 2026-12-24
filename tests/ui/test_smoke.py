@@ -141,3 +141,21 @@ def test_diagram_organizes_items_and_opens_details_by_keyboard(page, panel_url):
     page.get_by_role("button", name="Com problema", exact=True).click()
     assert page.locator(".mp-n").all_inner_texts()[0].startswith("avulso") and page.locator(".mp-n").count() == 1
     assert page.errors == []
+
+
+def test_audit_filters_exports_and_changes_retention(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/audit")
+    page.get_by_label("Buscar", exact=True).fill("nada-com-esse-nome")
+    page.wait_for_selector("text=Nenhum registro com esses filtros")
+    page.get_by_label("Buscar", exact=True).fill("login.ok")
+    page.wait_for_selector("tbody >> text=login.ok")
+    with page.expect_download() as d:
+        page.click("text=Exportar planilha (CSV)")
+    text = open(d.value.path(), encoding="utf-8-sig").read()
+    assert text.startswith("quando (UTC") and "login.ok" in text and re.fullmatch(r"auditoria-\d{4}-\d\d-\d\d\.csv", d.value.suggested_filename)
+    page.get_by_role("button", name="Tempo de guarda").click()
+    page.get_by_label("Guardar os registros por").select_option("365")
+    page.get_by_role("button", name="Salvar", exact=True).click()
+    page.wait_for_selector("text=tempo de guarda: 1 ano")
+    assert page.errors == []

@@ -235,7 +235,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 | **Tokens de API** | Longos, 90 dias, aparecem na lista de sessões e podem ser revogados (usados pela CLI). | `service.py` |
 | **Endurecimento** | Limite de requisições (429), cabeçalhos de segurança, HSTS com HTTPS, logs sem query string, arquivos 0600, `/healthz` e `/readyz`, painel em `127.0.0.1` por padrão. | `api.py`, `logs.py` |
 | **Aplicações** | Containers com limite de memória/CPU, sem privilégios extras; segredos nunca em linha de comando nem em arquivo. | `engine.py` |
-| **Auditoria** | Quem fez o quê, quando e de onde, inclusive abrir terminal e revelar senha. | `db.py` |
+| **Auditoria** | Quem fez o quê, quando e de onde, inclusive abrir terminal e revelar senha. Busca, exportação e tempo de guarda no cap. 34. | `auditlog.py`, `db.py` |
 | **Prontidão** | Segurança → *Prontidão para produção*: 19 verificações com nota. | `accounts.py` |
 | **DevSecOps** | Segredos/SAST/SCA antes do build, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host e rotação da chave mestra. **Capítulo 14.** | `devsecops.py`, `secops.py` |
 
@@ -636,10 +636,9 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 2. **Revisão de segurança independente** antes de expor à internet.
 3. SSO e equipes com papéis próprios (a separação por cliente já existe: cap. 31).
 4. Alta disponibilidade do painel (1 processo, 1 SQLite).
-5. Exportação e retenção configurável da auditoria.
-6. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
-7. WebAuthn/chaves de segurança no 2FA.
-8. Catálogo: discos em outros servidores.
+5. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
+6. WebAuthn/chaves de segurança no 2FA.
+7. Catálogo: discos em outros servidores.
 
 ### 16.3 Riscos (para a apresentação)
 - **Terminal web = execução de comandos.** Mitigado por 7 travas, mas é a funcionalidade a revisar primeiro em um teste de invasão.
@@ -1224,3 +1223,28 @@ A tela *Diagrama* se organiza sozinha: não é preciso arrastar nem dar zoom, e 
 - O estado de cada aplicação é o mesmo das outras telas (`app_view` em `panel/apps.py`), para o diagrama nunca dizer algo diferente.
 
 **Código:** dados em `panel/diagram.py`; desenho em `static/js/views/diagram.js` e `views/diagram/{map,node}.js`; visual em `static/diagram.css`. **Testes:** `tests/panel/test_docker_host.py` e `tests/ui/test_smoke.py`.
+
+---
+
+## 34. Auditoria: buscar, exportar e escolher o tempo de guarda
+A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando e de onde.
+
+- **Buscar:** por texto, período, usuário e assunto. A tela traz 200 registros por vez; *Carregar mais* busca os seguintes.
+- **Exportar:** *Exportar planilha (CSV)* abre direto no Excel em português; *Exportar JSON* serve para outros programas. O arquivo leva **todos** os registros do filtro, com as horas no fuso do seu computador. Acima de 200 mil registros, o painel pede um período menor em vez de cortar o arquivo. Cada exportação fica registrada na própria auditoria.
+- **Tempo de guarda:** o padrão é **guardar tudo**, e atualizar o painel não apaga nada. Em *Tempo de guarda* dá para escolher de 90 dias a 5 anos (pela API, de 30 a 3650 dias).
+
+**Antes de escolher um prazo**
+- Apagar não tem volta. Se já houver registros mais antigos que o prazo, a tela diz quantos saem e pede confirmação. Se precisar deles, exporte antes.
+- Depois de salvo, a limpeza roda sozinha de hora em hora. A troca de prazo (`auditoria.prazo`) e cada limpeza (`auditoria.limpeza`) ficam registradas.
+- Os backups do painel feitos antes da limpeza continuam com os registros antigos, até eles mesmos expirarem.
+
+**Limite:** quem tem acesso direto ao arquivo do banco no servidor consegue alterar os registros. Para uma prova independente, exporte com frequência e guarde a cópia fora do servidor.
+
+| API (administrador) | O que faz |
+|---|---|
+| `GET /api/audit?q=&user=&area=&since=&until=&before=` | uma página; `since` e `until` em segundos (epoch), `before` é o `id` do último recebido |
+| `GET /api/audit/export?format=csv` ou `json` | exporta com os mesmos filtros; `tz` é o fuso em minutos |
+| `GET /api/audit/retention?days=365` | quantos registros sairiam agora |
+| `PUT /api/audit/retention` com `{"days": 365, "confirm": true}` | muda o prazo; `0` guarda tudo |
+
+**Código:** `panel/auditlog.py` e `static/js/views/audit.js`. **Testes:** `tests/panel/test_auditlog.py` e `tests/ui/test_smoke.py`.
