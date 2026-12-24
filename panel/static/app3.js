@@ -140,7 +140,7 @@ EXTRA.views.migration = async (parts) => (parts[1] ? migRun(+parts[1]) : migHome
 IC['#/migration'] = 'M18 10a6 6 0 0 0-11.7-1.5A4.5 4.5 0 0 0 7 18h11a4 4 0 0 0 0-8z';
 
 async function migHome() {
-  const [ov, inv] = await Promise.all([api('GET', '/api/migration'), api('GET', '/api/migration/inventory')]);
+  const [ov, inv, est] = await Promise.all([api('GET', '/api/migration'), api('GET', '/api/migration/inventory'), api('GET', '/api/migration/estimate').catch(() => null)]);
   const st = ov.settings, f = {};
   const conn = h('div', { class: 'muted' }, 'Clique em "Testar conexão" para ver quais serviços AWS o emulador implementa.');
   const test = async () => {
@@ -157,17 +157,44 @@ async function migHome() {
       h('p', { class: 'hint' }, 'Só gera o plano. Nada é criado no emulador até você executar.')),
     async () => { const r = await act(() => api('POST', '/api/migration/plans', { name: name.value, areas: boxes.filter(b => b[1].checked).map(b => b[0]) })); if (!r) return false; go('#/migration/' + r.id); });
   };
-  const node = h('div', {}, head('Migração para a AWS', 'Ambiente de simulação: leva tudo o que a plataforma tem para um emulador da AWS, sem tocar na produção',
-    h('button', { class: 'btn pri', onclick: newPlan }, 'Nova migração')),
-    h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Emulador da AWS'),
+  const usd = (v) => 'US$ ' + (Number(v) || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const last = ov.runs[0];
+  const done = (k) => { const st = last ? last.status : '';
+    return { inv: inv.apps.length + inv.databases.length > 0, plan: !!last, dry: ['ensaio_ok', 'concluido', 'concluido_com_ressalvas'].includes(st), exec: ['concluido', 'concluido_com_ressalvas'].includes(st), verify: !!(last && /verificação:/.test(last.summary || '')), cut: false }[k]; };
+  const STEPS = [['inv', 'Inventário', 'O painel lista aplicações, bancos, segredos, backups e domínios.', 'real'], ['plan', 'Plano', 'Cada item vira uma etapa com o serviço AWS de destino.', 'real'],
+    ['dry', 'Ensaio', 'Confere plano e conexão com o emulador, sem criar nada.', 'simulado'], ['exec', 'Executar', 'Cria os recursos no emulador (Floci) e envia backups e segredos.', 'simulado'],
+    ['verify', 'Verificar', 'Lê de volta do emulador e compara item a item (hash, valores, réplicas).', 'simulado'], ['cut', 'Virada', 'Na AWS real, feita por você fora do painel, com o roteiro do relatório.', 'manual']];
+  const stepper = h('ol', { class: 'mig-steps', 'aria-label': 'Etapas da migração', style: 'list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px' },
+    STEPS.map(([k, t, d, kind], n) => h('li', { class: 'card', style: 'margin:0;padding:12px', 'aria-current': !done(k) && STEPS.slice(0, n).every(x => done(x[0])) ? 'step' : null },
+      h('div', { class: 'row', style: 'gap:6px' }, badge(done(k) ? 'success' : 'neutral', done(k) ? '✓' : String(n + 1)), h('b', {}, t)),
+      h('p', { class: 'hint', style: 'margin:6px 0' }, d), badge(kind === 'real' ? 'info' : kind === 'manual' ? 'warning' : 'neutral', kind === 'real' ? 'dados reais do painel' : kind === 'manual' ? 'manual, fora do painel' : 'no emulador'))));
+  const counts = { 'Aplicações (web e worker)': inv.apps.filter(a => a.kind !== 'cron').length, 'Cron jobs': inv.apps.filter(a => a.kind === 'cron').length, 'Bancos PostgreSQL e MySQL': inv.databases.filter(d => d.engine !== 'redis').length, 'Banco Redis': inv.databases.filter(d => d.engine === 'redis').length, 'Domínios e DNS': inv.domains, 'Backups (bancos, volumes, painel)': inv.backups };
+  const AREA_PT = { computacao: 'Aplicações (Fargate)', rede: 'Balanceador', bancos: 'Bancos', segredos: 'Segredos', imagens: 'Imagens (ECR)', logs: 'Logs', backups: 'Backups (S3)', dns: 'DNS' };
+  const estCard = est && h('div', { class: 'card', style: 'margin-bottom:16px' }, h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Estimativa de custo mensal na AWS'), badge('warning', 'estimativa')),
+    h('div', { class: 'row', style: 'align-items:baseline;gap:14px;margin:10px 0' }, h('span', { style: 'font-size:28px;font-weight:700' }, usd(est.total_month)), h('span', { class: 'muted' }, `por mês em ${est.region} · com NAT Gateway (sub-redes privadas): ${usd(est.total_with_nat)}`)),
+    h('div', { style: 'display:grid;gap:6px' }, Object.entries(est.by_area).sort((a, b) => b[1] - a[1]).map(([k, v]) => h('div', { style: 'display:grid;grid-template-columns:150px 1fr 90px;gap:8px;align-items:center' },
+      h('span', {}, AREA_PT[k] || k), h('div', { role: 'img', 'aria-label': `${AREA_PT[k] || k}: ${usd(v)}`, style: 'height:10px;border-radius:5px;background:var(--neutral-bg);overflow:hidden' }, h('div', { style: `height:100%;width:${est.total_month ? Math.max(2, Math.round(100 * v / est.total_month)) : 0}%;background:var(--grad)` })), h('span', { class: 'mono', style: 'text-align:right' }, usd(v))))),
+    h('details', { style: 'margin-top:10px' }, h('summary', { style: 'cursor:pointer' }, 'Ver item por item e as suposições'),
+      h('table', {}, h('thead', {}, h('tr', {}, ['Item', 'Como foi calculado', 'Por mês'].map(x => h('th', {}, x)))), h('tbody', {}, est.items.map(i => h('tr', {}, h('td', {}, i.item), h('td', { class: 'muted' }, i.detail), h('td', { class: 'mono' }, usd(i.usd)))))),
+      h('ul', { class: 'hint' }, est.assumptions.map(a => h('li', {}, a)))),
+    h('p', { class: 'hint', style: 'margin:8px 0 0' }, est.note, ' Para orçamento, confira na ', h('a', { href: est.calculator_url, target: '_blank', rel: 'noopener noreferrer' }, 'Calculadora de Preços da AWS ↗'), '.'));
+  const node = h('div', {}, head('Migração para a AWS', 'Veja como a plataforma ficaria na AWS: o que muda, quanto custaria e um ensaio completo num emulador local',
+    h('button', { class: 'btn pri', onclick: newPlan }, 'Nova migração simulada')),
+    h('div', { class: 'card warnbox', role: 'note', style: 'margin-bottom:16px' }, h('b', {}, 'Ambiente de simulação. '), 'Nada aqui cria recursos na AWS de verdade nem altera a produção.',
+      h('div', { class: 'grid g2', style: 'margin-top:8px' },
+        h('div', {}, h('b', {}, 'É real'), h('ul', { style: 'margin:4px 0 0 18px;padding:0' }, h('li', {}, 'o inventário (seus apps, bancos, segredos, backups)'), h('li', {}, 'o plano e as chamadas de API, feitas ao emulador'), h('li', {}, 'a verificação: hashes dos backups e valores conferidos'))),
+        h('div', {}, h('b', {}, 'É simulado'), h('ul', { style: 'margin:4px 0 0 18px;padding:0' }, h('li', {}, 'a AWS: um emulador local (Floci, porta 4566)'), h('li', {}, 'o custo: estimativa com preços públicos'), h('li', {}, 'a virada de DNS e o envio das imagens: roteiro manual'))))),
+    h('div', { style: 'margin-bottom:16px' }, h('h2', {}, 'Passo a passo'), stepper),
+    h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'O que muda'),
+      h('p', { class: 'muted' }, `${inv.apps.length} aplicação(ões), ${inv.databases.length} banco(s), ${inv.backups} backup(s) e ${inv.domains} domínio(s) encontrados no painel.`),
+      h('table', {}, h('thead', {}, h('tr', {}, ['Hoje na plataforma', 'Quantos', 'Na AWS', 'Como'].map(x => h('th', {}, x)))), h('tbody', {}, inv.mapping.map(m => h('tr', {}, h('td', {}, m.service), h('td', { class: 'mono' }, counts[m.service] != null ? String(counts[m.service]) : '—'), h('td', {}, m.aws), h('td', {}, m.mode === 'auto' ? badge('success', 'automático no ensaio') : badge('neutral', 'manual guiado'))))))),
+    estCard,
+    h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Migrações simuladas'), ov.runs.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Nome', 'Estado', 'Resumo', 'Criada', ''].map(x => h('th', {}, x)))),
+      h('tbody', {}, ov.runs.map(r => h('tr', {}, h('td', {}, r.name), h('td', {}, migBadge(MIG_RUN, r.status)), h('td', { class: 'muted' }, r.summary || '—'), h('td', { class: 'muted' }, when(r.created_at)), h('td', {}, h('a', { class: 'btn sm', href: '#/migration/' + r.id }, 'Abrir')))))) : empty('Nenhuma migração ainda. Clique em "Nova migração simulada".')),
+    h('details', { class: 'card' }, h('summary', { style: 'cursor:pointer' }, h('b', {}, 'Emulador da AWS (configuração)')),
       h('p', { class: 'muted' }, 'Este ambiente nunca usa a AWS de verdade: o painel recusa endereços *.amazonaws.com e hosts públicos. O alvo padrão é o Floci (gratuito, sem conta), na porta 4566.'),
       h('div', { class: 'grid g2' }, field('Endereço do emulador', f.endpoint = h('input', { value: st.endpoint, class: 'mono' })), field('Região', f.region = h('input', { value: st.region })), field('Prefixo dos recursos', f.prefix = h('input', { value: st.prefix }))),
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: save }, 'Salvar'), h('button', { class: 'btn', onclick: test }, 'Testar conexão')), conn),
-    h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'O que será migrado'),
-      h('p', { class: 'muted' }, `${inv.apps.length} aplicação(ões), ${inv.databases.length} banco(s), ${inv.backups} backup(s) e ${inv.domains} domínio(s) encontrados no painel.`),
-      h('table', {}, h('thead', {}, h('tr', {}, ['Na plataforma', 'Na AWS', 'Como'].map(x => h('th', {}, x)))), h('tbody', {}, inv.mapping.map(m => h('tr', {}, h('td', {}, m.service), h('td', {}, m.aws), h('td', {}, m.mode === 'auto' ? badge('success', 'automático') : badge('neutral', 'manual guiado'))))))),
-    h('div', { class: 'card' }, h('h2', {}, 'Migrações'), ov.runs.length ? h('table', {}, h('thead', {}, h('tr', {}, ['Nome', 'Estado', 'Resumo', 'Criada', ''].map(x => h('th', {}, x)))),
-      h('tbody', {}, ov.runs.map(r => h('tr', {}, h('td', {}, r.name), h('td', {}, migBadge(MIG_RUN, r.status)), h('td', { class: 'muted' }, r.summary || '—'), h('td', { class: 'muted' }, when(r.created_at)), h('td', {}, h('a', { class: 'btn sm', href: '#/migration/' + r.id }, 'Abrir')))))) : empty('Nenhuma migração ainda. Clique em "Nova migração".')));
+      h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn', onclick: save }, 'Salvar'), h('button', { class: 'btn', onclick: test }, 'Testar conexão')), conn));
   return { node };
 }
 

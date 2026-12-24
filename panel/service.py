@@ -39,6 +39,7 @@ from .terminal import TerminalMixin
 from .storage import StorageMixin
 from .catalog import CatalogMixin
 from .migration import MigrationMixin
+from .migration_estimate import MigrationEstimateMixin
 from .baseimages import BaseImagesMixin
 from .secops import SecOpsMixin
 from .authx import AuthxMixin
@@ -67,7 +68,7 @@ DB_ENGINES = {
 }
 
 
-class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
+class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, ActionsMixin, JobsMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, InfraMixin, BrandMixin, AccountMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PwPolicyMixin):
     Error = PanelError
 
     def __init__(self, cfg: Config | None = None, engine=None):

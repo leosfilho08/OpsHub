@@ -7,7 +7,17 @@ import re
 import socket
 import subprocess
 import threading
+import time
 from urllib.parse import urlsplit
+
+GEMINI_DEFAULT_MODEL = "gemini-flash-latest"       # apelido do Google que sempre aponta para o Flash atual (plano gratuito)
+GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"]
+
+
+def _gh_transport():
+    from . import github as _g
+    return _g.urllib_transport
+
 
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
 RULES = [
@@ -367,51 +377,159 @@ class DiagnoseMixin:
         return r
 
     # ------------------------------------------------------------------ IA opcional
+    AI_PROVIDERS = [{"id": "none", "label": "Desligada (somente regras)"},
+                    {"id": "gemini", "label": "Google Gemini (AI Studio, tem plano gratuito)", "default_model": GEMINI_DEFAULT_MODEL,
+                     "models": GEMINI_MODELS, "key_url": "https://aistudio.google.com/app/apikey"},
+                    {"id": "anthropic", "label": "Anthropic (Claude)"},
+                    {"id": "openai", "label": "Compatível com OpenAI (OpenAI, Ollama, vLLM, LM Studio…)"}]
+
     def ai_settings(self, actor=None):
         g = self.db.setting
         k = g("ai_key")
+        wait = max(0, int(self._ai_cooldown() - time.time()))
         return {"provider": g("ai_provider") or "none", "model": g("ai_model"), "url": g("ai_url"), "has_key": bool(k), "key_hint": ("…" + k[-4:]) if k else "", "auto": g("ai_auto") == "1",
-                "providers": [{"id": "none", "label": "Desligada (somente regras)"}, {"id": "anthropic", "label": "Anthropic (Claude)"}, {"id": "openai", "label": "Compatível com OpenAI (OpenAI, Ollama, vLLM, LM Studio…)"}]}
+                "last_test": json.loads(g("ai_last_test") or "null"), "limited_for": wait, "providers": self.AI_PROVIDERS}
+
+    def _ai_cooldown(self):
+        return getattr(self, "_ai_limited_until", 0)
 
     def ai_configure(self, actor, d):
         self.require(actor, "admin")
         prov = str(d.get("provider", "none"))
-        if prov not in ("none", "anthropic", "openai"):
+        if prov not in ("none", "anthropic", "openai", "gemini"):
             raise self.Error("provedor inválido")
         url = str(d.get("url", "")).strip()
         if url and not re.match(r"^https?://[^\s]+$", url):
             raise self.Error("URL inválida")
-        model = str(d.get("model", "")).strip()[:100]
+        model = str(d.get("model", "")).strip()[:100] or (GEMINI_DEFAULT_MODEL if prov == "gemini" else "")
         if prov != "none" and not model:
             raise self.Error("informe o modelo")
+        if prov == "gemini" and not re.fullmatch(r"(models/)?[a-z0-9][a-z0-9.\-]{1,80}", model):
+            raise self.Error("modelo inválido (ex.: gemini-flash-latest)")
+        key = str(d.get("key") or "").strip()
+        if key and key != "••••" and (len(key) > 300 or re.search(r"\s", key)):
+            raise self.Error("chave inválida (sem espaços nem quebras de linha)")
+        if prov == "gemini" and not key and not self.db.setting("ai_key"):
+            raise self.Error("cole a chave de API do Google AI Studio")
+        if prov != (self.db.setting("ai_provider") or "none"):
+            self.db.set_setting("ai_last_test", "")
         self.db.set_setting("ai_provider", prov)
-        self.db.set_setting("ai_model", model)
+        self.db.set_setting("ai_model", model.removeprefix("models/"))
         self.db.set_setting("ai_url", url)
         self.db.set_setting("ai_auto", "1" if d.get("auto") else "0")
-        if d.get("key") and d["key"] != "••••":
-            self.db.set_setting("ai_key", str(d["key"]).strip())
+        if key and key != "••••":
+            self.db.set_setting("ai_key", key)
         if d.get("clear_key"):
             self.db.set_setting("ai_key", "")
-        self.db.audit(actor["username"], "ia.configurada", prov, model)
+        self._ai_limited_until = 0
+        self.db.audit(actor["username"], "ia.configurada", prov, model)      # nunca a chave
         return self.ai_settings()
 
-    def ai_complete(self, system, prompt):
+    def _gemini_base(self):
+        return (self.db.setting("ai_url") or "https://generativelanguage.googleapis.com").rstrip("/")
+
+    def _gemini_error(self, status, text, headers=None):
+        """Erro do Gemini em português, sem nunca repetir a chave."""
+        try:
+            err = json.loads(text).get("error", {})
+        except (ValueError, AttributeError):
+            err = {}
+        msg, reason = str(err.get("message", ""))[:200], json.dumps(err.get("details", ""))
+        if status == 0:
+            return self.Error("sem conexão com a API do Gemini (rede, DNS ou proxy desta máquina)", 502)
+        if status == 429:
+            m = re.search(r'"retryDelay":\s*"(\d+)', reason)
+            wait = int(m.group(1)) if m else 60
+            self._ai_limited_until = time.time() + min(wait, 3600)
+            daily = "PerDay" in reason or "per day" in msg.lower()
+            return self.Error(("limite diário do plano gratuito do Gemini atingido; volta a funcionar amanhã (o contador zera à meia-noite do Pacífico)"
+                               if daily else f"limite do plano gratuito do Gemini (requisições por minuto); tente de novo em {wait} s"), 429, {"retry_in": wait})
+        if status == 400 and ("API_KEY_INVALID" in reason or "API key not valid" in msg):
+            return self.Error("a chave de API do Gemini é inválida: gere outra em aistudio.google.com/app/apikey", 400)
+        if status in (401, 403):
+            return self.Error("a chave não tem permissão para a API do Gemini (confira se a Generative Language API está ativa no projeto da chave)", 403)
+        if status == 404:
+            return self.Error(f"modelo {self.db.setting('ai_model')} não encontrado: use “Testar conexão” para ver os modelos disponíveis", 404)
+        if status >= 500:
+            return self.Error(f"o Gemini está instável agora ({status}); tente em alguns minutos", 502)
+        return self.Error(f"o Gemini respondeu {status}: {msg or 'erro'}", 502)
+
+    def _gemini_generate(self, system, prompt, max_tokens=700):
+        tr = self.ai_transport or _gh_transport()
+        model = self.db.setting("ai_model") or GEMINI_DEFAULT_MODEL
+        endpoint = f"{self._gemini_base()}/v1beta/models/{model}:generateContent"
+        headers = {"content-type": "application/json", "x-goog-api-key": self.db.setting("ai_key")}      # chave no cabeçalho, nunca na URL
+        body = json.dumps({"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+                           "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.2}}).encode()
+        for attempt in (1, 2):
+            status, text, hdrs = tr("POST", endpoint, headers, body, timeout=45)
+            if status in (500, 502, 503, 504) and attempt == 1:
+                time.sleep(2)
+                continue
+            break
+        if status != 200:
+            raise self._gemini_error(status, text, hdrs)
+        try:
+            data = json.loads(text)
+            cand = (data.get("candidates") or [{}])[0]
+            out = "".join(p.get("text", "") for p in cand.get("content", {}).get("parts", [])).strip()
+        except (ValueError, AttributeError, IndexError):
+            raise self.Error("resposta inesperada do Gemini", 502) from None
+        if not out:
+            why = cand.get("finishReason") or (data.get("promptFeedback") or {}).get("blockReason") or "vazia"
+            raise self.Error(f"o Gemini não devolveu texto (motivo: {why})", 502)
+        return out
+
+    def ai_test(self, actor):
+        """“Testar conexão”: lista os modelos que a chave enxerga e faz uma pergunta mínima ao modelo escolhido."""
+        self.require(actor, "admin")
+        g = self.db.setting
+        prov = g("ai_provider") or "none"
+        if prov == "none":
+            raise self.Error("escolha um provedor e salve antes de testar", 409)
+        t0 = time.time()
+        res = {"provider": prov, "model": g("ai_model"), "ok": False, "models": [], "at": t0}
+        try:
+            if prov == "gemini":
+                tr = self.ai_transport or _gh_transport()
+                status, text, hdrs = tr("GET", f"{self._gemini_base()}/v1beta/models?pageSize=200", {"x-goog-api-key": g("ai_key")}, None, timeout=20)
+                if status != 200:
+                    raise self._gemini_error(status, text, hdrs)
+                ms = [m.get("name", "").removeprefix("models/") for m in json.loads(text).get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])]
+                res["models"] = sorted(m for m in ms if m.startswith("gemini"))[:60]
+            answer = self.ai_complete("Responda só com a palavra pedida.", "Responda apenas: ok", max_tokens=20)
+            res.update(ok=True, answer=answer[:40], detail="conexão ok: o modelo respondeu")
+        except self.Error as e:
+            res.update(detail=str(e), status=e.status, **({"retry_in": e.extra["retry_in"]} if e.extra.get("retry_in") else {}))
+        res["latency_ms"] = int((time.time() - t0) * 1000)
+        self.db.set_setting("ai_last_test", json.dumps({k: res[k] for k in ("ok", "detail", "at", "model", "latency_ms", "models")}))
+        self.db.audit(actor["username"], "ia.testada", prov, "ok" if res["ok"] else res["detail"][:150])
+        return res
+
+    def ai_complete(self, system, prompt, max_tokens=700):
         """Chamada genérica ao provedor configurado. Levanta Error se não houver IA configurada."""
-        from . import github as _g
         g = self.db.setting
         prov, model, key, url = g("ai_provider") or "none", g("ai_model"), g("ai_key"), g("ai_url")
         if prov == "none":
             raise self.Error("a IA não está configurada (Configurações → Assistente de IA)", 409)
-        tr = self.ai_transport or _g.urllib_transport
+        wait = int(self._ai_cooldown() - time.time())
+        if wait > 0:
+            raise self.Error(f"a IA está no limite de uso do plano; tente de novo em {wait} s", 429, {"retry_in": wait})
+        if prov == "gemini":
+            return self._gemini_generate(system, prompt, max_tokens)
+        tr = self.ai_transport or _gh_transport()
         if prov == "anthropic":
             endpoint = (url or "https://api.anthropic.com").rstrip("/") + "/v1/messages"
             headers = {"x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json"}
-            body = {"model": model, "max_tokens": 700, "system": system, "messages": [{"role": "user", "content": prompt}]}
+            body = {"model": model, "max_tokens": max_tokens, "system": system, "messages": [{"role": "user", "content": prompt}]}
         else:
             endpoint = (url or "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
             headers = {"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})}
-            body = {"model": model, "max_tokens": 700, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+            body = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
         status, text, _ = tr("POST", endpoint, headers, json.dumps(body).encode())
+        if status == 429:
+            self._ai_limited_until = time.time() + 60
+            raise self.Error("a IA recusou por limite de uso (429); tente de novo em 1 minuto", 429, {"retry_in": 60})
         if status != 200:
             raise self.Error(f"a IA respondeu {status}", 502)
         try:
@@ -419,6 +537,21 @@ class DiagnoseMixin:
             return (data["content"][0]["text"] if prov == "anthropic" else data["choices"][0]["message"]["content"]).strip()
         except (ValueError, KeyError, IndexError):
             raise self.Error("resposta inesperada da IA", 502) from None
+
+    def ai_auto_explain(self, dep_id):
+        """“Analisar sozinha toda falha”: roda em segundo plano e nunca derruba o pipeline (sem IA, limite atingido etc.)."""
+        g = self.db.setting
+        if g("ai_auto") != "1" or (g("ai_provider") or "none") == "none" or self._ai_cooldown() > time.time():
+            return None
+
+        def job():
+            try:
+                self.ai_explain({"username": "sistema", "role": "admin", "id": 0}, dep_id)
+            except Exception:  # noqa: BLE001
+                pass
+        t = threading.Thread(target=job, daemon=True, name=f"ia-{dep_id}")
+        t.start()
+        return t
 
     def ai_explain(self, actor, dep_id):
         self.require(actor, "dev")
