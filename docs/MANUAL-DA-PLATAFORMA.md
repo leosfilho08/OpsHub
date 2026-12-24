@@ -82,7 +82,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 |---|---|
 | **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography` para o cofre. |
 | **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
-| **Página web sem build** (`app.js`, `app2.js`, `app3.js`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
+| **Página web sem build** (módulos ES nativos em `static/js/`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
 | **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker (e é também a nossa maior limitação: o real não foi exercitado). |
 | **Token Bearer, sem cookies** | Sem cookies não existe ataque CSRF. |
@@ -103,15 +103,18 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `api.py` | Servidor HTTP: roteia `/api/...`, aplica perfis, limita requisições, serve a página e o WebSocket do terminal. |
 | `service.py` | **O cérebro**: regras de negócio (aplicações, variáveis, deploys, rollback, bancos, escalas, clusters). Une os módulos abaixo como "mixins". |
 | `pipeline.py` | O deploy em **estágios** (cap. 4). |
+| `stackdetect.py` | Reconhece Node.js, Python, Java, Go e sites estáticos e **gera o Dockerfile** quando o repositório não tem um. |
+| `appstate.py` | A situação de cada aplicação em uma palavra (no ar, fora do ar, agendada, aguardando aprovação…): fonte única para todas as telas. |
+| `static/js/` | A interface em módulos ES: `main.js` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
-| `authx.py`, `otp.py`, `captcha.py`, `static/app6.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `authx.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
 | `doctor.py`, `static/dio.css` | **Diagnóstico do ambiente**, guia de primeiros passos e o visual editorial (cap. 25) |
-| `ansiblecfg.py`, `static/app8.js` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; `app8.js` também tem a tela *Notificações* |
+| `ansiblecfg.py`, `static/js/views/ansible.js` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
-| `gitlab.py`, `github.py`, `history.py`, `static/app7.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
+| `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
 | `devsecops.py`, `secops.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
 | `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `terabits.toml` (pipeline como código). |
@@ -439,12 +442,12 @@ Código → Pré-verificação → Análise do código → Testes → Build → 
            (falhar cedo)       (shift-left)               (atesta)               (confere a integridade)
 ```
 
-Arquivos: `devsecops.py` (scanners, política e SBOM — funções puras), `secops.py` (política, exceções, registries, atestados, runtime, host), `static/app5.js` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
+Arquivos: `devsecops.py` (scanners, política e SBOM — funções puras), `secops.py` (política, exceções, registries, atestados, runtime, host), `static/js/views/devsecops.js` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
 
 ### 14.1 Pré-verificação (estágio `preflight`)
 Descobre antes do build o que antes só aparecia no meio do pipeline:
 - o Docker/cluster de **cada servidor de destino** responde;
-- o `Dockerfile` existe e está dentro do repositório;
+- o `Dockerfile` existe e está dentro do repositório; se faltar (com o nome padrão), o painel reconhece a tecnologia e gera um só para aquele build, mostrando o conteúdo no log;
 - **cada imagem do `FROM`** está disponível (e as credenciais do registry servem): `docker manifest inspect` com login isolado — erro típico de GHCR privado aparece aqui, não no build;
 - (opcional) assinatura `cosign` das imagens base, com a chave pública em `data/cosign.pub`;
 - variáveis do `.env.example` sem valor no painel (aviso); porta do app × `EXPOSE`; **sintaxe do comando de release** e padrões perigosos (`rm -rf /`, `curl | sh`); espaço em disco.
@@ -606,7 +609,7 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 
 ## 19. Acesso e login: captcha, entrada com Google e recuperação de senha
 
-**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (regras), `captcha.py` (imagem do captcha embutido), `static/app6.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
+**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (regras), `captcha.py` (imagem do captcha embutido), `static/js/views/login.js` e `access.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
 
 ### 19.1 Captcha
 | Modo | Quando aparece |

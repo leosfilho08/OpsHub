@@ -43,7 +43,7 @@ def test_default_brand_is_opshub_with_logo(panel, admin, base):
     assert st == 200 and hdr["Content-Type"] == "image/png" and body[:8] == b"\x89PNG\r\n\x1a\n"
     assert get(base + b["hero_url"])[0] == 200
     html = get(base + "/")[2].decode()
-    assert "<title>OpsHub</title>" in html and 'href="/img/opshub-64.png"' in html and "/opshub.css" in html and "/app7.js" in html
+    assert "<title>OpsHub</title>" in html and 'href="/img/opshub-64.png"' in html and "/opshub.css" in html and "/js/main.js" in html
 
 
 def test_custom_brand_still_editable_and_logo_overrides_default(panel, admin):
@@ -59,16 +59,16 @@ def test_custom_brand_still_editable_and_logo_overrides_default(panel, admin):
 
 # ------------------------------------------------------------------ HTTP: gzip e cache
 def test_static_gzip_etag_and_304(base):
-    raw = (STATIC / "app.js").read_bytes()
-    st, hdr, body = get(base + "/app.js", **{"Accept-Encoding": "gzip"})
+    raw = (STATIC / "js" / "main.js").read_bytes()
+    st, hdr, body = get(base + "/js/main.js", **{"Accept-Encoding": "gzip"})
     assert st == 200 and hdr["Content-Encoding"] == "gzip" and gzip.decompress(body) == raw and len(body) < len(raw) / 2
     etag = hdr["ETag"]
     assert "must-revalidate" in hdr["Cache-Control"] and hdr["Vary"] == "Accept-Encoding"
-    st, hdr, body = get(base + "/app.js", **{"If-None-Match": etag})
+    st, hdr, body = get(base + "/js/main.js", **{"If-None-Match": etag})
     assert st == 304 and body == b""
-    st, hdr, body = get(base + "/app.js")                                   # sem Accept-Encoding: sem gzip
+    st, hdr, body = get(base + "/js/main.js")                                   # sem Accept-Encoding: sem gzip
     assert st == 200 and "Content-Encoding" not in hdr and body == raw
-    assert get(base + "/app.js", **{"If-None-Match": '"outro"'})[0] == 200
+    assert get(base + "/js/main.js", **{"If-None-Match": '"outro"'})[0] == 200
 
 
 def test_api_json_gzip_only_when_big_and_asked(panel, admin, base):

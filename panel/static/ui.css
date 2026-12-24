@@ -124,6 +124,7 @@ tbody tr:hover{background:var(--surface-2)}
 .appc .acts{display:flex;gap:8px;margin-top:auto;padding-top:10px;border-top:1px solid var(--line)}
 .appc.attn{border-left:3px solid var(--red)!important}
 .appc.live{border-left:3px solid var(--green)!important}
+.appc.wait{border-left:3px solid var(--amber)!important}
 .appc.busy{border-left:3px solid var(--blue)!important}
 
 /* títulos de seção com contagem e ação à direita */
@@ -217,3 +218,38 @@ html body .nbadge{background:var(--acc-c);color:#fff}
 html body .nbadge.crit{background:#c4281c;color:#fff}
 .ix-warning .ixi{color:var(--amber)!important}.ix-critical .ixi{color:var(--red)!important}.ix-success .ixi{color:var(--green)!important}
 .afield.danger label{color:var(--amber)!important}
+
+/* caixas de seleção e opções: a caixa fica ao lado do texto, mesmo quando ele quebra em várias linhas */
+label.opt{display:flex;align-items:flex-start;gap:8px;margin:6px 0;font-size:inherit;font-weight:500;color:inherit;cursor:pointer;min-width:0}
+label.opt>input{flex:none;width:auto;min-height:0;margin:.25em 0 0}
+.row>label.opt{margin:0}
+label.opt:has(>input:disabled){cursor:default}
+.dot.wait{background:var(--amber)}
+
+/* o título recebe foco só para o leitor de tela anunciar a troca de tela: não é um controle, então não mostra o anel */
+html body h1:focus-visible{outline:none;box-shadow:none}
+
+/* etapa ignorada ou pendente: discreta pela borda e pelo ícone, com o texto legível (contraste AA) */
+.node.s-skipped,.node.s-pending{opacity:1;border-style:dashed}
+.node.s-skipped .nm,.node.s-pending .nm{font-weight:500;color:var(--muted)}
+.card a:not(.btn):not(.badge):not(.k):not([class]),p a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+td a:not(.btn):not([class]),h2 a,h3 a,.ah a,.onb-list a{text-decoration:none!important}
+.card a:hover{text-decoration-thickness:2px}
+
+.modal .card.ask{width:min(460px,100%)}
+.modal .card.ask .muted{margin:0 0 12px}
+@media(max-width:900px){
+  .nav a{position:relative}
+  html body .nav .nbadge{position:absolute;top:2px;left:calc(50% + 6px);margin:0;min-width:18px;height:18px;padding:0 4px;font-size:10px}
+  .appc .met{flex-wrap:wrap;row-gap:2px}
+  .appc .met .right{margin-left:0}
+}
+.appc{min-width:0}
+.appc .met svg.spark{flex:none}
+
+/* botão com aparência de texto (assunto do commit) */
+.linkish{border:0;background:none;padding:0;font:inherit;color:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}
+
+/* grupos de botões (filtros) no celular: rolam na horizontal em vez de se sobreporem */
+.seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.seg button{flex:none;white-space:nowrap}
+.appc .met{flex-wrap:wrap}

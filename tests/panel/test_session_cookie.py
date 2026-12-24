@@ -128,7 +128,7 @@ def test_secure_flag_behind_trusted_https_proxy(tmp_path, engine, monkeypatch):
 
 
 def test_ui_code_never_stores_session_token():
-    js = "".join(p.read_text() for p in (security.__file__ and __import__("pathlib").Path(security.__file__).parent / "static").glob("*.js"))
+    js = "".join(p.read_text() for p in (security.__file__ and __import__("pathlib").Path(security.__file__).parent / "static").rglob("js/**/*.js"))
     assert "setItem('tb_token'" not in js and "S.token = r.token" not in js
 
 
