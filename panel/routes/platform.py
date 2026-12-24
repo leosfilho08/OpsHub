@@ -64,7 +64,7 @@ def register(route, panel):
     def ai_put(ctx): return panel.ai_configure(ctx.user, ctx.body or {})
 
     @route("POST", "/api/ai/test", "admin")
-    def ai_test(ctx): return panel.ai_test(ctx.user)
+    def ai_test(ctx): return panel.ai_connect(ctx.user, ctx.body) if (ctx.body or {}).get("provider") else panel.ai_test(ctx.user)
 
     @route("GET", "/api/settings", "viewer")
     def settings_get(ctx):

@@ -2,19 +2,13 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
+import { secret } from '../../core/secret.js';
 import { ask, badge, btn, copy } from '../../core/ui.js';
 import {} from './common.js';
 
 export async function tabSegredos(cfg) {
   const rows = cfg.secrets.map(s => {
-    const inp = h('input', {
-      type: 'password',
-      placeholder: s.set ? '•••••• (definido — digite para trocar)' : 'não definido',
-      autocomplete: 'new-password',
-      spellcheck: 'false',
-      disabled: !cfg.can_edit,
-      'aria-label': s.label,
-    });
+    const inp = secret({ saved: s.set, placeholder: 'não definido', label: s.label, disabled: !cfg.can_edit });
     const shown = h('div', {});
     return h(
       'div',

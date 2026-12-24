@@ -3,6 +3,7 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { IC } from '../core/icons.js';
 import { EXTRA, can } from '../core/state.js';
+import { secret } from '../core/secret.js';
 import { ask, badge, btn, copy, field, head, modal, toast } from '../core/ui.js';
 
 IC['#/access'] = 'M15 7a4 4 0 1 1-3.4 6.1L4 20.7V22H2v-2l8.6-8.6A4 4 0 0 1 15 7z M16 9h.01';
@@ -68,7 +69,7 @@ EXTRA.loginCard = () => {
             {
               class: 'btn dan',
               onclick: () => {
-                const pw = h('input', { type: 'password' });
+                const pw = h('input', { type: 'password', autocomplete: 'current-password' });
                 modal(
                   'Desvincular o Google',
                   h(
@@ -155,11 +156,7 @@ EXTRA.views.access = async () => {
   );
   const after = h('input', { type: 'number', min: 1, max: 4, value: c.after }),
     site = h('input', { value: c.site_key, placeholder: 'chave do site (pública)', autocomplete: 'off' }),
-    sec = h('input', {
-      type: 'password',
-      placeholder: c.has_secret ? '•••••• (definida; deixe vazio para manter)' : 'chave secreta',
-      autocomplete: 'new-password',
-    });
+    sec = secret({ saved: c.has_secret, placeholder: 'chave secreta', label: 'Chave secreta' });
   const ext = h('div', { class: 'form' }, field('Chave do site', site), field('Chave secreta', sec));
   const syncProv = () => {
     ext.style.display = prov.value === 'builtin' ? 'none' : '';
@@ -218,11 +215,7 @@ EXTRA.views.access = async () => {
       'Só para os domínios permitidos abaixo. Sem isto, só entra quem já tem usuário com o mesmo e-mail confirmado.',
     );
   const cid = h('input', { value: g.client_id, placeholder: '1234567890-abc.apps.googleusercontent.com', autocomplete: 'off' }),
-    gsec = h('input', {
-      type: 'password',
-      placeholder: g.has_secret ? '•••••• (definido; deixe vazio para manter)' : 'segredo do cliente',
-      autocomplete: 'new-password',
-    });
+    gsec = secret({ saved: g.has_secret, placeholder: 'segredo do cliente', label: 'Segredo do cliente' });
   const doms = h('input', { value: g.domains, placeholder: 'suaempresa.com.br, outra.com.br' }),
     role = h(
       'select',

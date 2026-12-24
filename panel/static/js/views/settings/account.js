@@ -202,7 +202,7 @@ EXTRA.accountCard = () => {
   const paint = async () => {
     const [st, ss] = await Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/me/sessions')]);
     const pwc = (title, extra) => {
-      const pw = h('input', { type: 'password' }),
+      const pw = h('input', { type: 'password', autocomplete: 'current-password' }),
         code = h('input', { inputmode: 'numeric', placeholder: 'código do aplicativo', maxlength: 16 });
       modal(
         title,

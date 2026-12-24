@@ -1,13 +1,27 @@
-"""Notificações: webhook genérico (compatível com Slack/Teams/Discord via campo "text") e e-mail SMTP."""
+"""Notificações: Slack, Teams, Discord ou webhook próprio, WhatsApp (Cloud API da Meta) e e-mail por SMTP."""
 import json
 import smtplib
+import socket
+import ssl
 import threading
+import time
+import urllib.error
 import urllib.request
 from email.message import EmailMessage
 
 from . import inbox
 
-EVENTS = ("deploy.success", "deploy.failed", "deploy.attention", "rollback", "approval", "health.down", "health.up", "alert.firing", "alert.resolved", "backup.failed", "backup.restored", "job.failed", "preview", "canary", "infra.apply", "infra.failed", "ansible.failed", "check.attention")
+# Eventos agrupados do jeito que a tela mostra: (id, título, [(código, nome)])
+GROUPS = [
+    ("deploy", "Publicações", [("deploy.failed", "Uma publicação falhou"), ("deploy.attention", "Passou, mas com avisos"), ("deploy.success", "Deu tudo certo"), ("approval", "Está esperando aprovação"),
+                               ("rollback", "Voltou para a versão anterior"), ("preview", "Prévia de pull request"), ("canary", "Liberação aos poucos (canário)")]),
+    ("health", "Aplicações e servidor", [("health.down", "Uma aplicação saiu do ar"), ("health.up", "Uma aplicação voltou"), ("alert.firing", "CPU, memória ou disco no limite"), ("alert.resolved", "O alerta foi resolvido")]),
+    ("data", "Backups e tarefas", [("backup.failed", "Um backup falhou"), ("backup.restored", "Um backup foi restaurado"), ("job.failed", "Uma tarefa agendada falhou")]),
+    ("infra", "Infraestrutura", [("infra.failed", "Uma mudança de infraestrutura falhou"), ("infra.apply", "Infraestrutura atualizada"), ("ansible.failed", "O Ansible falhou"), ("check.attention", "Uma verificação precisa de atenção")]),
+]
+EVENTS = tuple(code for _, _, items in GROUPS for code, _ in items)
+KINDS = {"slack": "Slack", "teams": "Microsoft Teams", "discord": "Discord", "generic": "Webhook"}
+CHANNELS = ("webhook", "whatsapp", "email")
 ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱", "deploy.attention": "⚠️", "ansible.failed": "🛠️", "check.attention": "🔎"}
 
 
@@ -73,30 +87,52 @@ class Notifier:
             return {"content": f"{msg}\n{text}".strip()[:1900] + "".join(f"\n[{a['label']}]({a['url']})" for a in actions)}
         return {"text": f"{msg}\n{text}".strip() + "".join(f"\n{a['label']}: {a['url']}" for a in actions), "event": event, "title": title, "detail": text, "actions": actions}
 
-    def _deliver(self, c, event, title, text):
+    def _post(self, url, body, headers=None):
+        # o Discord bloqueia o User-Agent padrão do Python
+        self.opener(urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "OpsHub-Notificacoes/1.0", **(headers or {})}))
+
+    def _targets(self, c, event, title, text):
+        """Cada destino configurado: (canal, nome do destino, função que envia)."""
+        actions = c.get("actions", [])
         msg = f"{ICON.get(event, '')} {title}".strip()
-        for url in c["webhook"].split():
-            try:
-                body = json.dumps(self.payload(url, event, title, text, c.get("actions", []))).encode()
-                req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"}, method="POST")
-                self.opener(req)
-            except Exception as e:  # noqa: BLE001
-                self.db.audit("sistema", "notificacao.falhou", "webhook", str(e)[:200])
+        for n, url in enumerate(c["webhook"].split(), 1):
+            yield "webhook", f"{KINDS[self.kind_of(url)]} (nº {n})", lambda url=url: self._post(url, self.payload(url, event, title, text, actions))
         wa = self.whatsapp()
         if wa["ready"]:
-            lines = [msg] + ([text] if text else []) + [f"{a['label']}: {a['url']}" for a in c.get("actions", [])]
+            lines = [msg] + ([text] if text else []) + [f"{a['label']}: {a['url']}" for a in actions]
             for to in wa["to"]:
-                try:
-                    body = json.dumps({"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"preview_url": False, "body": "\n".join(lines)[:3800]}}).encode()
-                    req = urllib.request.Request(f"https://graph.facebook.com/v20.0/{wa['phone_id']}/messages", data=body, method="POST",
-                                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {wa['token']}"})
-                    self.opener(req)
-                except Exception as e:  # noqa: BLE001
-                    self.db.audit("sistema", "notificacao.falhou", "whatsapp", str(e)[:200])
+                body = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"preview_url": False, "body": "\n".join(lines)[:3800]}}
+                yield "whatsapp", to, lambda body=body: self._post(f"https://graph.facebook.com/v20.0/{wa['phone_id']}/messages", body, {"Authorization": f"Bearer {wa['token']}"})
         if c["smtp_host"] and c["smtp_to"]:
-            ok, err = self.mail(c["smtp_to"], title, f"{title}\n\n{text}\n", c)
-            if not ok:
-                self.db.audit("sistema", "notificacao.falhou", "email", err[:200])
+            yield "email", ", ".join(c["smtp_to"]), lambda: self._mail_or_raise(c["smtp_to"], title, f"{title}\n\n{text}\n", c)
+
+    def _deliver(self, c, event, title, text, only=""):
+        """Envia para os destinos (todos ou só os de um canal), guarda o último resultado de cada canal e devolve a lista de resultados."""
+        out = []
+        for channel, target, send in self._targets(c, event, title, text):
+            if only and channel != only:
+                continue
+            try:
+                send()
+                err = ""
+            except Exception as e:  # noqa: BLE001
+                err = explain(e, channel)
+                for secret in (*c["webhook"].split(), self.whatsapp()["token"], c["smtp_password"]):
+                    err = err.replace(secret, "••••") if secret else err
+                self.db.audit("sistema", "notificacao.falhou", channel, err[:200])
+            out.append({"channel": channel, "target": target, "ok": not err, "detail": err or "entregue"})
+        for channel in {r["channel"] for r in out}:
+            mine = [r for r in out if r["channel"] == channel]
+            bad = next((r for r in mine if not r["ok"]), None)
+            self.db.set_setting(f"notify_last_{channel}", json.dumps({"ok": bad is None, "detail": bad["detail"] if bad else "", "at": time.time()}))
+        return out
+
+    def test(self, title, text, channel=""):
+        """Teste de verdade: espera a resposta de cada destino."""
+        return self._deliver(self.config(), "test", title, text, channel)
+
+    def last(self, channel):
+        return json.loads(self.db.setting(f"notify_last_{channel}") or "null")
 
     def mail_ready(self):
         c = self.config()
@@ -104,22 +140,55 @@ class Notifier:
 
     def mail(self, to, subject, text, c=None):
         """Envia um e-mail pelo SMTP configurado. Devolve (ok, erro)."""
-        c = c or self.config()
-        if not c["smtp_host"]:
-            return False, "SMTP não configurado"
         try:
-            m = EmailMessage()
-            m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Terabits'}] {subject}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(to if isinstance(to, (list, tuple)) else [to])
-            m.set_content(text)
-            with smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15) as s:
-                if c["smtp_port"] != 25:
-                    try:
-                        s.starttls()
-                    except smtplib.SMTPException:
-                        pass
-                if c["smtp_user"]:
-                    s.login(c["smtp_user"], c["smtp_password"])
-                s.send_message(m)
+            self._mail_or_raise(to, subject, text, c or self.config())
             return True, ""
         except Exception as e:  # noqa: BLE001
-            return False, str(e)
+            return False, explain(e, "email")
+
+    def _mail_or_raise(self, to, subject, text, c):
+        if not c["smtp_host"]:
+            raise ValueError("SMTP não configurado")
+        m = EmailMessage()
+        m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Terabits'}] {subject}", c["smtp_from"] or c["smtp_user"] or "terabits@localhost", ", ".join(to if isinstance(to, (list, tuple)) else [to])
+        m.set_content(text)
+        secure = c["smtp_port"] == 465          # 465 já começa cifrada; as outras portas pedem STARTTLS
+        with (smtplib.SMTP_SSL(c["smtp_host"], 465, timeout=15, context=ssl.create_default_context()) if secure else smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15)) as s:
+            if not secure and c["smtp_port"] != 25:
+                try:
+                    s.starttls()
+                except smtplib.SMTPException:
+                    pass
+            if c["smtp_user"]:
+                s.login(c["smtp_user"], c["smtp_password"])
+            s.send_message(m)
+
+
+def explain(e, channel):
+    """Erro de entrega em português, com o que a própria plataforma respondeu."""
+    if isinstance(e, urllib.error.HTTPError):
+        try:
+            raw = e.read(2000).decode("utf-8", "replace")
+        except (OSError, ValueError):
+            raw = ""
+        try:
+            err = json.loads(raw).get("error")
+            said = err.get("message", "") if isinstance(err, dict) else str(err or json.loads(raw).get("message", ""))
+        except (ValueError, AttributeError):
+            said = raw.strip()
+        why = {400: "recusou a mensagem", 401: "recusou o acesso (token errado ou vencido)", 403: "não deu permissão", 404: "não encontrou este endereço (ele foi apagado ou copiado pela metade)", 429: "pediu para esperar (muitas mensagens)"}.get(e.code, "respondeu com erro")
+        return f"o serviço {why}, código {e.code}" + (f": {said[:160]}" if said else "")
+    if isinstance(e, smtplib.SMTPAuthenticationError):
+        return "o servidor de e-mail recusou o usuário ou a senha (Gmail e Outlook pedem uma “senha de app”, não a senha normal)"
+    if isinstance(e, (smtplib.SMTPServerDisconnected, ssl.SSLError)) and channel == "email":
+        return "o servidor de e-mail fechou a conexão: confira a porta (587 ou 465)"
+    if isinstance(e, smtplib.SMTPRecipientsRefused):
+        return "o servidor de e-mail recusou os destinatários"
+    cause = getattr(e, "reason", e)
+    if isinstance(cause, socket.gaierror):
+        return "endereço do servidor não encontrado: confira se foi digitado certo e se há internet"
+    if isinstance(cause, TimeoutError):
+        return "o servidor não respondeu a tempo: confira o endereço, a porta e o firewall"
+    if isinstance(cause, ConnectionRefusedError):
+        return "a conexão foi recusada: confira o endereço e a porta"
+    return str(e) or type(e).__name__

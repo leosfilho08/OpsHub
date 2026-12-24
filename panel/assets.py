@@ -61,6 +61,6 @@ class Assets:
         self._refresh()
         base = f"/v/{self.version}/"
         html = self.files["index.html"].body.decode()
-        html = re.sub(r'(<link rel="stylesheet" href=|<script type="module" src=)"/', rf'\1"{base}', html)
+        html = re.sub(r'(<link rel="stylesheet" href=|<script (?:type="module" )?src=)"/', rf'\1"{base}', html)
         preload = "\n".join(f'<link rel="modulepreload" href="{base}{n}">' for n in self.files if n.startswith("js/"))
         return html.replace("<!--BRAND-->", head).replace("</head>", preload + "\n</head>")

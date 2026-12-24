@@ -86,8 +86,8 @@ class DoctorMixin:
             ("docker", "Docker funcionando", docker_ok, "#/doctor", "O painel precisa falar com o Docker para construir e rodar as aplicações."),
             ("app", "Criar a primeira aplicação", q1("SELECT COUNT(*) FROM apps WHERE preview_of IS NULL") > 0, "#/apps/new", "Cole o endereço do repositório (GitHub ou GitLab) e o painel cuida do resto."),
             ("deploy", "Fazer o primeiro deploy com sucesso", q1("SELECT COUNT(*) FROM deployments WHERE status='success'") > 0, "#/apps", "Abra a aplicação e clique em Deploy agora. Se falhar, o painel explica o motivo e sugere a correção."),
-            ("notify", "Receber avisos (e-mail ou webhook)", bool(g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id")), "#/settings/plataforma", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
-            ("url", "Definir a URL pública do painel", bool(g("public_url")), "#/settings/plataforma", "Usada nos links de e-mails, no login com Google e nos webhooks."),
+            ("notify", "Receber avisos (e-mail ou webhook)", bool(g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id")), "#/settings/avisos", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
+            ("url", "Definir a URL pública do painel", bool(g("public_url")), "#/settings/avisos", "Usada nos links de e-mails, no login com Google e nos webhooks."),
             ("backup", "Fazer o primeiro backup do painel", bool(float(g("panel_last_backup") or 0)), "#/backups", "Sem backup, perder o disco significa perder usuários, segredos e configurações."),
             ("2fa", "Ativar a verificação em duas etapas do administrador", q1("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0 AND totp_enabled=1") > 0, "#/settings/conta", "É a proteção mais importante da conta que pode publicar contêineres."),
         ]

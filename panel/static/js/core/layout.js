@@ -2,6 +2,7 @@
 import { api } from './api.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { adoptPrefs } from './prefs.js';
 import { logout } from './session.js';
 import { S, can, isClient } from './state.js';
 import { badge } from './ui.js';
@@ -35,6 +36,7 @@ const NAV = [
 ];
 
 // O que aparece para quem é de um cliente
+const A11Y = '#/settings/acessibilidade';
 const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/settings'];
 
 const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[3] || can(n[3])));
@@ -159,10 +161,11 @@ function openMore() {
       'div',
       { class: 'foot' },
       h('div', {}, h('b', {}, S.user.username), ' ', badge(S.user.role, S.user.role)),
+      h('a', { class: 'btn sm right', href: A11Y, onclick: close }, 'Acessibilidade'),
       h(
         'button',
         {
-          class: 'btn sm right',
+          class: 'btn sm',
           onclick: () => {
             close();
             logout();
@@ -176,6 +179,7 @@ function openMore() {
 }
 
 function shell() {
+  adoptPrefs();
   const app = document.getElementById('app');
   app.replaceChildren();
   const items = navItems();
@@ -247,6 +251,7 @@ function shell() {
           { class: 'who' },
           h('span', { class: 'av' }, initials(S.user.username)),
           h('div', { class: 'wm' }, h('b', {}, S.user.username), badge(S.user.role, S.user.client || S.user.role)),
+          h('a', { href: A11Y, class: 'out', title: 'Acessibilidade: texto, contraste, mouse e dicas' }, icon('a11y')),
           h(
             'a',
             {

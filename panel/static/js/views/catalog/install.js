@@ -4,6 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
+import { secret } from '../../core/secret.js';
 import { badge, btn, copy, empty, field, modal, toast } from '../../core/ui.js';
 
 export const slug = s =>
@@ -73,12 +74,10 @@ async function installDialog(it) {
   const envRows = d.env
     .filter(e => !e.preset)
     .map(e => {
-      const i = h('input', {
-        type: e.secret ? 'password' : 'text',
-        value: e.default || '',
-        placeholder: e.secret ? 'deixe em branco para gerar uma senha forte' : '',
-        autocomplete: 'off',
-      });
+      const i = e.secret
+        ? secret({ placeholder: 'em branco: gera uma senha forte', label: e.label || e.name })
+        : h('input', { autocomplete: 'off' });
+      i.value = e.default || '';
       envIn[e.name] = i;
       return field(`${e.label && e.label !== e.name ? e.label + ' · ' : ''}${e.name}${e.required && !e.secret ? ' (obrigatório)' : ''}`, i);
     });

@@ -17,7 +17,7 @@ async function viewUsers() {
   const create = () => {
     const n = h('input'),
       e = h('input', { type: 'email', placeholder: 'opcional; confirmado automaticamente' }),
-      p = h('input', { type: 'password' }),
+      p = h('input', { type: 'password', autocomplete: 'new-password' }),
       r = h(
         'select',
         {},
@@ -76,7 +76,7 @@ async function viewUsers() {
       {
         class: 'btn sm',
         onclick: () => {
-          const p = h('input', { type: 'password' });
+          const p = h('input', { type: 'password', autocomplete: 'new-password' });
           modal('Nova senha para ' + u.username, field('Senha', p), async () => {
             const x = await act(
               () => api('PATCH', '/api/users/' + u.username, { password: p.value }),

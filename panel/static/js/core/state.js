@@ -19,7 +19,6 @@ const EXTRA = {
   tabs: () => [],
   pipelineExtras: () => null,
   starters: () => null,
-  notifyCard: () => null,
   aiCard: () => null,
 };
 

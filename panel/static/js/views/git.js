@@ -3,14 +3,14 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
+import { secret } from '../core/secret.js';
 import { badge, empty, field, head, toast } from '../core/ui.js';
 
 async function viewGithub() {
   const g = await api('GET', '/api/github'),
     st = g.settings,
     gl = st.gitlab || {};
-  const mk = (ph, set, hint) =>
-    h('input', { type: 'password', placeholder: set ? 'token salvo (' + hint + ') — deixe vazio para manter' : ph, autocomplete: 'off' });
+  const mk = (placeholder, saved, hint) => secret({ saved, hint, placeholder, label: 'Token de acesso' });
   const tok = mk('ghp_… ou github_pat_…', st.token_set, st.token_hint),
     gtok = mk('glpat-…', gl.token_set, gl.token_hint);
   const hosts = h('input', {

@@ -6,7 +6,7 @@ from . import Redirect
 def register(route, panel):
     @route("GET", "/api/me", "viewer", client="self")
     def me(ctx):
-        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa"))}
+        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user)}
         if ctx.user.get("client_id") is not None:
             out["client"] = (panel.db.one("SELECT name FROM clients WHERE id=?", (ctx.user["client_id"],)) or {"name": ""})["name"] or "cliente"
         ck = security.cookie_value(ctx.headers.get("Cookie", ""))
@@ -73,6 +73,9 @@ def register(route, panel):
 
     @route("POST", "/api/users/{name}/reset-link", "admin")
     def user_reset_link(ctx, name): return panel.admin_reset_link(ctx.user, name)
+
+    @route("PUT", "/api/me/prefs", "viewer", client="self")
+    def my_prefs(ctx): return panel.set_my_prefs(ctx.user, ctx.body)
 
     @route("GET", "/api/me/profile", "viewer", client="self")
     def my_profile(ctx): return panel.my_profile(ctx.user)

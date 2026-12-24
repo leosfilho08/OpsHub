@@ -1,72 +1,26 @@
-/* Tema claro, escuro ou automático e o modo leve. */
+/* Botões de tema (claro, escuro ou automático), usados em Minha conta e em Acessibilidade. */
 import { h } from './dom.js';
+import { prefs, setPrefs } from './prefs.js';
 
-function applyTheme(t) {
-  try {
-    localStorage.setItem('tb_theme', t);
-  } catch {
-    /* ignore */
-  }
-  if (t === 'auto') delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = t;
-}
-
-try {
-  const t = localStorage.getItem('tb_theme');
-  if (t && t !== 'auto') document.documentElement.dataset.theme = t;
-  if (localStorage.getItem('tb_lite') === '1') document.documentElement.classList.add('lite');
-} catch {
-  /* ignore */
-}
-
-const liteSwitch = () => {
-  const i = h('input', {
-    type: 'checkbox',
-    checked: document.documentElement.classList.contains('lite'),
-    onchange: () => {
-      document.documentElement.classList.toggle('lite', i.checked);
-      try {
-        localStorage.setItem('tb_lite', i.checked ? '1' : '0');
-      } catch {
-        /* ignore */
-      }
-    },
-  });
-  return h(
-    'label',
-    { class: 'switch', style: 'margin-top:12px' },
-    i,
-    h('span', { class: 'sw' }),
-    h(
-      'span',
-      {},
-      h('b', {}, 'Modo leve'),
-      h(
-        'span',
-        { class: 'hint', style: 'display:block' },
-        'Sem desfoque nem brilho no fundo: usa menos placa de vídeo e bateria (vale só para este navegador).',
-      ),
-    ),
-  );
-};
-
-const themeSeg = () => {
-  const cur = document.documentElement.dataset.theme || 'auto';
+// Grupo de botões ligado a uma preferência
+const prefSeg = (key, label, options, after) => {
   const seg = h(
     'div',
-    { class: 'seg', role: 'group', 'aria-label': 'Tema' },
-    [
-      ['auto', 'Auto'],
-      ['light', 'Claro'],
-      ['dark', 'Escuro'],
-    ].map(([k, l]) =>
+    { class: 'seg', role: 'group', 'aria-label': label },
+    options.map(([v, l]) =>
       h(
         'button',
         {
-          class: k === cur ? 'on' : '',
-          onclick: () => {
-            applyTheme(k);
-            seg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === l));
+          type: 'button',
+          class: prefs()[key] === v ? 'on' : '',
+          'aria-pressed': String(prefs()[key] === v),
+          onclick: e => {
+            setPrefs({ [key]: v });
+            seg.querySelectorAll('button').forEach(b => {
+              b.classList.toggle('on', b === e.currentTarget);
+              b.setAttribute('aria-pressed', String(b === e.currentTarget));
+            });
+            if (after) after();
           },
         },
         l,
@@ -76,4 +30,11 @@ const themeSeg = () => {
   return seg;
 };
 
-export { liteSwitch, themeSeg };
+const themeSeg = () =>
+  prefSeg('theme', 'Tema', [
+    ['auto', 'Automático'],
+    ['light', 'Claro'],
+    ['dark', 'Escuro'],
+  ]);
+
+export { prefSeg, themeSeg };

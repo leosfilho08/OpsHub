@@ -3,6 +3,7 @@ import { act, api, saveJson } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { go } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
+import { secret } from '../../core/secret.js';
 import { ask, badge, field } from '../../core/ui.js';
 
 async function tabConfig(a) {
@@ -89,11 +90,7 @@ async function tabConfig(a) {
           !compose && field('Dockerfile', I('dockerfile')),
           field(
             'Novo token do Git (deixe vazio para manter)',
-            (f.git_token = h('input', {
-              type: 'password',
-              placeholder: a.has_git_token ? '•••••• (definido)' : 'não definido',
-              disabled: !can('dev'),
-            })),
+            (f.git_token = secret({ saved: a.has_git_token, placeholder: 'não definido', label: 'Token do Git', disabled: !can('dev') })),
           ),
         ),
       ),

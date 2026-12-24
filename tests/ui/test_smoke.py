@@ -71,3 +71,47 @@ def test_destructive_action_asks_inside_the_page_and_escape_cancels(page, panel_
     page.keyboard.press("Escape")
     page.wait_for_selector("[role=dialog]", state="detached", timeout=5000)
     assert page.errors == []
+
+
+def test_accessibility_choices_apply_at_once_and_follow_the_account(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/settings/acessibilidade")
+    page.get_by_role("group", name="Tamanho do texto").get_by_role("button", name="125%").click()
+    page.get_by_role("group", name="Efeito nos botões").get_by_role("button", name="Contorno").click()
+    page.hover(".try .btn.pri")
+    page.wait_for_selector(".tip:not([hidden])", timeout=3000)
+    assert "Botão principal" in page.locator(".tip").inner_text()
+    assert page.eval_on_selector(".try .btn.pri", "e => getComputedStyle(e).outlineStyle") == "solid"
+    page.keyboard.press("Escape")
+    assert not page.locator(".tip").is_visible() and page.locator(".try .btn.pri").get_attribute("title")
+    page.wait_for_timeout(600)                                                 # a escolha vai para a conta
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.wait_for_selector("html[data-text='125'][data-hv-btn=outline]", timeout=10000)
+    page.get_by_role("button", name="Voltar ao padrão").click()
+    page.wait_for_selector("html:not([data-text])", timeout=5000)
+    page.wait_for_timeout(400)
+    assert page.errors == []
+
+
+def test_api_key_field_is_not_a_password_field_and_refuses_a_password(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/settings/ia")
+    key = page.locator("#ai-card .secret-in")
+    key.wait_for(timeout=10000)
+    assert key.get_attribute("type") == "text" and page.locator("#ai-card input[type=password]").count() == 0
+    key.fill("minhasenha1")
+    assert key.evaluate("e => getComputedStyle(e).webkitTextSecurity") == "disc"      # escondida na tela mesmo assim
+    page.get_by_role("button", name="Salvar e testar").click()
+    page.wait_for_selector("#ai-card .note.bad", timeout=10000)
+    assert "não parece uma chave do Gemini" in page.locator("#ai-card .note.bad").inner_text()
+
+
+def test_alert_channels_page_opens_each_channel(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/settings/avisos")
+    page.locator("#canal-webhook summary").click()
+    page.get_by_placeholder("https://hooks.slack.com/services/…").fill("https://discord.com/api/webhooks/1/x")
+    page.wait_for_selector("text=Reconhecido: Discord", timeout=5000)
+    assert "deploy.success" not in page.locator("#main").inner_text()
+    assert page.errors == []

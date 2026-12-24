@@ -64,9 +64,9 @@
       });
   }
 
-  // blocos de código com rolagem: precisam receber foco para rolar com as setas
+  // blocos de código e tabelas largas com rolagem: precisam receber foco para rolar com as setas
   function scrollables() {
-    document.querySelectorAll('pre:not([tabindex])').forEach(p => {
+    document.querySelectorAll('pre:not([tabindex]),.card:has(> table, > div > table):not([tabindex])').forEach(p => {
       if (p.scrollWidth > p.clientWidth + 1 || p.scrollHeight > p.clientHeight + 1) p.setAttribute('tabindex', '0');
     });
   }

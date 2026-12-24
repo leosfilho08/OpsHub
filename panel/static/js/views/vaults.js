@@ -4,6 +4,7 @@ import { fill, h } from '../core/dom.js';
 import { ago } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA } from '../core/state.js';
+import { secret } from '../core/secret.js';
 import { ask, badge, btn, chk, copy, field, head, kv, menu, modal, sel } from '../core/ui.js';
 
 const REGIONS = [
@@ -75,12 +76,13 @@ async function vaultForm(old) {
       const input =
         key === 'region'
           ? sel(REGIONS, old?.config.region || 'us')
-          : h('input', {
-              type: part === 'secrets' ? 'password' : 'text',
-              autocomplete: part === 'secrets' ? 'new-password' : 'off',
-              value: part === 'config' ? old?.config[key] || '' : '',
-              placeholder: saved ? 'guardado; deixe vazio para manter' : hint || '',
-            });
+          : part === 'secrets'
+            ? secret({ saved, placeholder: hint || '', label })
+            : h('input', {
+                autocomplete: 'off',
+                value: old?.config[key] || '',
+                placeholder: saved ? 'guardado; deixe vazio para manter' : hint || '',
+              });
       return { part, key, input, box: field(label, input) };
     });
     const region = inputs.find(i => i.key === 'region'),

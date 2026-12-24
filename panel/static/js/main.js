@@ -3,6 +3,7 @@
    views/ = uma tela (ou aba, ou cartão) por arquivo. As telas importam core/, nunca o contrário, exceto o roteador, que conhece as rotas.
    A ordem abaixo importa só para quem estende EXTRA.pipelineExtras (cada módulo embrulha o anterior). */
 import './core/a11y.js';
+import './core/tips.js';
 import { boot } from './core/session.js';
 import './core/router.js';
 
@@ -19,7 +20,6 @@ import './views/settings/ai.js';
 import './views/settings/brand.js';
 import './views/settings/build-cache.js';
 import './views/settings/dockerhub.js';
-import './views/settings/notify.js';
 import './views/settings/readiness.js';
 
 import './views/access.js';

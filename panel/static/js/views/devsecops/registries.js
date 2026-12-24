@@ -4,6 +4,7 @@ import { h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
+import { secret } from '../../core/secret.js';
 import { ask, badge, empty, field, modal, toast } from '../../core/ui.js';
 
 /** Para onde vão as imagens das versões publicadas. */
@@ -54,7 +55,7 @@ export async function tabRegistries() {
     const n = h('input', { placeholder: 'GitHub Container Registry' }),
       host = h('input', { placeholder: 'ghcr.io' }),
       u = h('input', { placeholder: 'usuario' }),
-      p = h('input', { type: 'password', placeholder: 'token com permissão de leitura de pacotes', autocomplete: 'off' });
+      p = secret({ placeholder: 'token com permissão de leitura de pacotes', label: 'Token ou senha' });
     modal(
       'Novo registry privado',
       h(

@@ -3,6 +3,7 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { EXTRA, can } from '../../core/state.js';
+import { secret } from '../../core/secret.js';
 import { ask, badge, field, toast } from '../../core/ui.js';
 
 EXTRA.dockerHubCard = () => {
@@ -15,11 +16,7 @@ EXTRA.dockerHubCard = () => {
   const paint = async () => {
     const d = await api('GET', '/api/dockerhub');
     const user = h('input', { value: d.login ? d.login.username : '', placeholder: 'usuario-do-docker-hub', autocomplete: 'off' });
-    const tok = h('input', {
-      type: 'password',
-      autocomplete: 'off',
-      placeholder: d.login ? '•••••• (salvo; preencha só para trocar)' : 'dckr_pat_…',
-    });
+    const tok = secret({ saved: !!d.login, placeholder: 'dckr_pat_…', label: 'Token do Docker Hub' });
     const mirrorOn = h('input', { type: 'checkbox', checked: d.mirror_enabled });
     const mirrors = h('input', { value: d.mirrors.join(', '), placeholder: d.default_mirrors.join(', ') });
     const pol = h(

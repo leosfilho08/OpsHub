@@ -853,7 +853,7 @@ Toda notificação do sistema é gravada numa **caixa de entrada** do painel (me
 - Contador de **não lidas** no menu (vermelho se houver falha), atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
-- Webhooks, e-mail e WhatsApp continuam nas *Configurações*; a caixa de entrada é independente deles.
+- Webhooks, e-mail e WhatsApp ficam em *Configurações → Avisos* (cap. 32.2); a caixa de entrada é independente deles.
 
 ### 23.3 Segurança
 - Todo texto passa pelo mesmo removedor de segredos do diagnóstico (tokens, senhas, chaves) **antes de gravar**; o título e o corpo têm tamanho máximo.
@@ -1104,7 +1104,7 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ter
 
 Em *Usuários*, um usuário pode ser ligado a um **cliente**. A partir daí ele só enxerga as aplicações daquele cliente.
 
-- **O que ele vê:** Visão geral, Notificações, Aplicações e Minha conta. O papel continua valendo dentro disso: *viewer* só olha, *dev* publica.
+- **O que ele vê:** Visão geral, Notificações, Aplicações, Minha conta e Acessibilidade. O papel continua valendo dentro disso: *viewer* só olha, *dev* publica.
 - **O que ele não vê:** aplicações de outros clientes, servidores, bancos, catálogo, segurança, auditoria e configurações. Pedir o endereço direto devolve "não encontrado".
 - **Como funciona:** toda rota da API é fechada para clientes, a não ser que esteja marcada como aberta. Uma rota nova nasce fechada.
 - Um administrador não pode ser ligado a um cliente, e um cliente com usuários ligados não pode ser excluído.
@@ -1112,3 +1112,45 @@ Em *Usuários*, um usuário pode ser ligado a um **cliente**. A partir daí ele 
 **Limite importante:** essa separação é do **painel**. No Docker, as aplicações dividem a mesma rede interna, a menos que a opção de rede por aplicação esteja ligada. Para clientes que não confiam uns nos outros, ligue essa opção ou use servidores separados.
 
 **Testes:** `tests/panel/test_clientaccess.py`.
+
+---
+
+## 32. Configurações: acessibilidade, avisos e assistente de IA
+
+Cada aba de *Configurações* tem endereço próprio e só busca o que mostra: Minha conta, Acessibilidade, Plataforma, Avisos, Assistente de IA, Segurança e acesso, Marca.
+
+### 32.1 Acessibilidade (todas as pessoas, inclusive clientes)
+O ícone de pessoa ao lado de *Sair* abre a tela. Tudo muda na hora, e a área **Experimente aqui** mostra o resultado.
+
+| Grupo | O que dá para mudar |
+|---|---|
+| Ajustes prontos | Padrão, Enxergar melhor, Leitura confortável, Menos distração |
+| Texto | tamanho (100% a 150%; no celular o máximo é 130%), letra mais legível, espaço maior, links sempre sublinhados |
+| Cores | tema, alto contraste, efeitos de vidro e brilho |
+| Efeito ao passar o mouse | Nenhum, Suave, Forte ou Contorno, separado para botões, nomes e links, linhas e cartões, e menu; cor do efeito |
+| Dicas | ligar ou desligar, tamanho e tempo para aparecer. Também aparecem com a tecla Tab, e Esc fecha |
+| Teclado e movimento | marca de foco mais forte, botões maiores, sem animações |
+
+- As escolhas ficam na **conta** (coluna `users.prefs`, `panel/prefs.py`) e valem em qualquer computador. O navegador guarda uma cópia para aplicar antes de a tela aparecer (`static/boot.js`).
+- Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `static/js/core/prefs.js` e o visual em `static/a11y.css`. Um teste confere se as duas listas são iguais.
+
+### 32.2 Avisos
+Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp** e **E-mail**. Cada um tem a sua situação (desligado, falta testar, funcionando, com erro), o seu botão de salvar e o seu **Enviar teste**, que espera a resposta do serviço e mostra o motivo quando não chega.
+
+- **WhatsApp:** a Meta só entrega texto livre até 24 horas depois da última mensagem que a pessoa mandou para o número.
+- **Gmail e Outlook:** pedem uma "senha de app". A porta 465 já começa cifrada; a 587 usa STARTTLS.
+- **Endereço do painel:** com `127.0.0.1` ou `localhost`, os botões das mensagens só abrem no próprio computador do painel.
+
+### 32.3 Assistente de IA e a chave do Gemini
+1. Abra o [Google AI Studio](https://aistudio.google.com/app/apikey), clique em criar chave e copie com o botão.
+2. Cole em *Configurações → Assistente de IA* e clique em **Salvar e testar**.
+
+A chave tem perto de 40 caracteres ou mais e começa com `AIza` ou `AQ.` (formato novo).
+
+**Por que dava "chave inválida" com tudo preenchido:** o campo era do tipo senha, e o navegador colocava nele a senha salva do painel. O valor errado era gravado por cima da chave. Agora:
+- campos de chave e token (`static/js/core/secret.js`) não são campos de senha, então o navegador não os preenche; o botão *Mostrar* deixa conferir;
+- um valor que não parece chave é recusado e **não é enviado** ao Google; se já havia um salvo, a tela pede para colar de novo;
+- se uma chave nova é recusada, a anterior, que funcionava, volta;
+- a chave de um provedor nunca é enviada para outro.
+
+**Testes:** `tests/panel/test_prefs_avisos.py`, `tests/panel/test_ai_gemini.py` e `tests/ui/test_smoke.py`.

@@ -4,6 +4,7 @@ import { add, fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
+import { secret } from '../../core/secret.js';
 import { ask, badge, btn, empty, field, head, modal, sel, toast } from '../../core/ui.js';
 
 const ACT = {
@@ -39,8 +40,9 @@ export async function viewInfraWs(id) {
       ));
     if (/^(list|set|map|object|tuple)/.test(v.type))
       return (vf[v.name] = h('textarea', { rows: 2, class: 'mono', placeholder: ph || '{ }', disabled: !can('admin') }, val));
+    if (v.secret) return (vf[v.name] = secret({ saved: v.set, placeholder: ph, label: v.name, disabled: !can('admin') }));
     return (vf[v.name] = h('input', {
-      type: v.secret ? 'password' : v.type === 'number' ? 'number' : 'text',
+      type: v.type === 'number' ? 'number' : 'text',
       value: val,
       placeholder: ph,
       disabled: !can('admin'),

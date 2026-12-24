@@ -1,8 +1,17 @@
-"""Configuração dos canais de notificação."""
+"""Canais de aviso (Slack, Teams, Discord, webhook, WhatsApp e e-mail) e o teste de cada um."""
 import re
+from urllib.parse import urlsplit
 
 from .errors import PanelError
-from .notify import EVENTS
+from .notify import CHANNELS, EVENTS, GROUPS, KINDS
+
+LOCAL = re.compile(r"^(localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1\])$")
+WHATSAPP_HINT = ("isto não parece um token do WhatsApp: o da Meta começa com “EAA” e tem mais de 100 letras. "
+                 "Pode ser uma senha que o navegador preencheu sozinho; copie o token no painel da Meta e cole de novo")
+
+
+def whatsapp_token_ok(token):
+    return bool(re.fullmatch(r"EAA\S+|\S{40,}", token))
 
 
 class NotifyConfigMixin:
@@ -12,58 +21,107 @@ class NotifyConfigMixin:
         hook = c["webhook"]
         wa = self.notifier.whatsapp()
         urls = hook.split()
+        base = self.db.setting("public_url")
         return {"webhook": ("\n".join((u[:28] + "••••") for u in urls)), "has_webhook": bool(hook), "channels": [self.notifier.kind_of(u) for u in urls],
-                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "to": ",".join(wa["to"]), "ready": wa["ready"]}, "public_url": self.db.setting("public_url"), "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"],
+                "webhooks": [{"kind": self.notifier.kind_of(u), "label": KINDS[self.notifier.kind_of(u)], "host": urlsplit(u).hostname or "", "tail": u[-4:]} for u in urls],
+                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "to": ",".join(wa["to"]), "ready": wa["ready"],
+                             "token_problem": WHATSAPP_HINT if wa["token"] and not whatsapp_token_ok(wa["token"]) else ""},
+                "public_url": base, "public_url_local": bool(base and LOCAL.match(urlsplit(base).hostname or "")), "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"],
                 "smtp_user": c["smtp_user"], "has_smtp_password": bool(c["smtp_password"]), "smtp_from": c["smtp_from"], "smtp_to": ",".join(c["smtp_to"]),
-                "events": c["events"], "all_events": list(EVENTS)}
+                "events": c["events"], "all_events": list(EVENTS), "last": {ch: self.notifier.last(ch) for ch in CHANNELS},
+                "event_groups": [{"id": i, "label": label, "events": [{"id": e, "label": name} for e, name in items]} for i, label, items in GROUPS]}
 
-    def notify_configure(self, actor, d):
-        self.require(actor, "admin")
+    @staticmethod
+    def _webhook_url(u):
+        if not re.match(r"^https?://[^\s]+$", u):
+            raise PanelError("cada webhook deve começar com http:// ou https:// (um por linha)")
+        return u
+
+    def _notify_webhooks(self, d):
+        urls = self.db.setting("notify_webhook").split()
         hook = d.get("webhook")
         if hook is not None and "••••" not in hook:
-            urls = hook.split()
-            for u in urls:
-                if not re.match(r"^https?://[^\s]+$", u):
-                    raise PanelError("cada webhook deve começar com http:// ou https:// (um por linha)")
-            self.db.set_setting("notify_webhook", " ".join(urls))
-        w = d.get("whatsapp")
-        if isinstance(w, dict):
-            if w.get("phone_id") is not None:
-                if w["phone_id"] and not str(w["phone_id"]).isdigit():
-                    raise PanelError("ID do número do WhatsApp deve ter só dígitos")
-                self.db.set_setting("wa_phone_id", str(w["phone_id"]))
-            if w.get("to") is not None:
-                nums = [x.strip() for x in str(w["to"]).replace(";", ",").split(",") if x.strip()]
-                if any(not n.isdigit() or not 8 <= len(n) <= 15 for n in nums):
-                    raise PanelError("números do WhatsApp: só dígitos com DDI e DDD, ex.: 5581999990000")
-                self.db.set_setting("wa_to", ",".join(nums))
-            if w.get("token") and w["token"] != "••••":
-                self.db.set_setting("wa_token", str(w["token"]).strip())
+            urls = [self._webhook_url(u) for u in hook.split()]
+        if d.get("webhook_add"):
+            new = self._webhook_url(str(d["webhook_add"]).strip())
+            if new in urls:
+                raise PanelError("este endereço já está na lista")
+            urls.append(new)
+        if d.get("webhook_remove") is not None:
+            i = d["webhook_remove"]
+            if not isinstance(i, int) or not 0 <= i < len(urls):
+                raise PanelError("webhook não encontrado", 404)
+            urls.pop(i)
+        self._save_channel("webhook", {"notify_webhook": " ".join(urls)})
+
+    def _save_channel(self, channel, values):
+        """Grava só o que mudou; se algo mudou, o resultado do último envio deixa de valer."""
+        changed = {k: v for k, v in values.items() if v != self.db.setting(k)}
+        for k, v in changed.items():
+            self.db.set_setting(k, v)
+        if changed:
+            self.db.set_setting(f"notify_last_{channel}", "")
+
+    def _notify_whatsapp(self, w):
+        out = {}
+        if w.get("phone_id") is not None:
+            if w["phone_id"] and not str(w["phone_id"]).isdigit():
+                raise PanelError("ID do número do WhatsApp deve ter só dígitos")
+            out["wa_phone_id"] = str(w["phone_id"])
+        if w.get("to") is not None:
+            nums = [x.strip() for x in str(w["to"]).replace(";", ",").split(",") if x.strip()]
+            if any(not n.isdigit() or not 8 <= len(n) <= 15 for n in nums):
+                raise PanelError("números do WhatsApp: só dígitos com DDI e DDD, ex.: 5581999990000")
+            out["wa_to"] = ",".join(nums)
+        token = str(w.get("token") or "").strip()
+        if token and token != "••••":
+            if not whatsapp_token_ok(token):
+                raise PanelError(WHATSAPP_HINT)
+            out["wa_token"] = token
+        if w.get("clear"):
+            out = {"wa_phone_id": "", "wa_to": "", "wa_token": ""}
+        self._save_channel("whatsapp", out)
+
+    def _notify_email(self, d):
+        out = {k: str(d[k]).strip() for k in ("smtp_host", "smtp_user", "smtp_from", "smtp_to") if d.get(k) is not None}
+        for m in [x.strip() for x in out.get("smtp_to", "").split(",") if x.strip()]:
+            if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", m):
+                raise PanelError(f"e-mail inválido: {m}")
+        if d.get("smtp_port") not in (None, ""):
+            try:
+                out["smtp_port"] = str(int(d["smtp_port"]))
+            except (TypeError, ValueError):
+                raise PanelError("porta SMTP inválida")
+        if d.get("smtp_password"):
+            out["smtp_password"] = str(d["smtp_password"])
+        if d.get("smtp_clear"):
+            out = {k: "" for k in ("smtp_host", "smtp_port", "smtp_user", "smtp_from", "smtp_to", "smtp_password")}
+        self._save_channel("email", out)
+
+    def notify_configure(self, actor, d):
+        """Só mexe no que veio no pedido: cada canal da tela salva a sua parte."""
+        self.require(actor, "admin")
+        self._notify_webhooks(d)
+        if isinstance(d.get("whatsapp"), dict):
+            self._notify_whatsapp(d["whatsapp"])
         pu = d.get("public_url")
         if pu is not None:
             pu = str(pu).strip().rstrip("/")
             if pu and not re.match(r"^https?://[^\s/]+(:\d+)?$", pu):
                 raise PanelError("URL pública do painel: ex. https://painel.exemplo.com.br")
             self.db.set_setting("public_url", pu)
-        for k in ("smtp_host", "smtp_user", "smtp_from", "smtp_to"):
-            if d.get(k) is not None:
-                if k == "smtp_to":
-                    for m in [x.strip() for x in str(d[k]).split(",") if x.strip()]:
-                        if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", m):
-                            raise PanelError(f"e-mail inválido: {m}")
-                self.db.set_setting(k, str(d[k]).strip())
-        if d.get("smtp_port") not in (None, ""):
-            try:
-                self.db.set_setting("smtp_port", str(int(d["smtp_port"])))
-            except (TypeError, ValueError):
-                raise PanelError("porta SMTP inválida")
-        if d.get("smtp_password"):
-            self.db.set_setting("smtp_password", str(d["smtp_password"]))
+        self._notify_email(d)
         if d.get("events") is not None:
             ev = [e for e in d["events"] if e in EVENTS]
             self.db.set_setting("notify_events", ",".join(ev) if ev else "-")
         self.db.audit(actor["username"], "notificacoes.configuradas")
 
-    def notify_test(self, actor):
+    def notify_test(self, actor, channel=""):
+        """Envia uma mensagem de teste e espera a resposta: a tela mostra se chegou ou o motivo de não ter chegado."""
         self.require(actor, "admin")
-        self.notifier.send("test", "Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.")
+        if channel and channel not in CHANNELS:
+            raise PanelError("canal desconhecido")
+        results = self.notifier.test("Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.", channel)
+        if not results:
+            raise PanelError("nenhum canal pronto para testar: preencha e salve um canal primeiro", 409)
+        return {"ok": all(r["ok"] for r in results), "results": results}

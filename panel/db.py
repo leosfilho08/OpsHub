@@ -186,6 +186,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE users ADD COLUMN pw_changed_at REAL",
     "ALTER TABLE users ADD COLUMN client_id INTEGER",
     "ALTER TABLE access_invites ADD COLUMN client_id INTEGER",
+    "ALTER TABLE users ADD COLUMN prefs TEXT DEFAULT ''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

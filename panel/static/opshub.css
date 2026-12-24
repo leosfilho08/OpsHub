@@ -101,7 +101,7 @@ html body .login .card{width:min(420px,100%);padding:30px 30px 26px;border-radiu
 .logtools{margin-top:10px;flex-wrap:wrap;gap:8px}.diag-sum{font-weight:600;font-size:15px}.diag-first{display:flex;flex-direction:column;gap:2px;margin:6px 0}.diag-first code{background:var(--bad-bg);padding:6px 10px;border-radius:8px;overflow-wrap:anywhere;white-space:pre-wrap}
 .atabs{display:flex;flex-wrap:wrap;margin-bottom:14px;max-width:100%;overflow-x:auto}
 .asec>summary{cursor:pointer;list-style:none;display:flex;flex-wrap:wrap;gap:6px;align-items:baseline}.asec>summary::-webkit-details-marker{display:none}.asec[open]>summary{margin-bottom:12px}
-.afields{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px 18px}
+.afields{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px 18px}
 .afield{display:flex;flex-direction:column;gap:4px;padding:10px;border-radius:10px;border:1px solid transparent}.afield.mod{border-color:var(--acc-c);background:color-mix(in srgb,var(--acc-c) 6%,transparent)}.afield.danger label{color:var(--orange,#ff9f0a)}
 .afield .hint{font-size:12px;color:var(--muted)}.afield .reset{font-size:12px;align-self:flex-start}
 .afield .chip,.asec .chip{display:inline-block;padding:1px 8px;margin-left:6px;border-radius:999px;background:var(--info-bg);color:var(--blue,#0a84ff);font-size:11px;font-weight:600}.asec .chip.c2{background:var(--neutral-bg);color:var(--muted)}.asec .chip.c3{background:var(--neutral-bg);color:var(--muted);font-weight:500;margin:0 3px 0 0}
@@ -132,7 +132,7 @@ html body .login .card{width:min(420px,100%);padding:30px 30px 26px;border-radiu
 
 /* ───────── economia: sem transparência/desfoque quando o sistema pede ou no Modo leve */
 @media(prefers-reduced-transparency:reduce){html body *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}.side,.toast,.sheet,.login .card,.main>div>.bar:first-child{background:var(--surface)!important}}
-html.lite body *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
-html.lite .side,html.lite .toast,html.lite .sheet,html.lite .login .card,html.lite .main>div>.bar:first-child{background:var(--surface)!important}
-html.lite body::before{display:none}
+html[data-effects=lite] body *{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+html[data-effects=lite] .side,html[data-effects=lite] .toast,html[data-effects=lite] .sheet,html[data-effects=lite] .login .card,html[data-effects=lite] .main>div>.bar:first-child{background:var(--surface)!important}
+html[data-effects=lite] body::before{display:none}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

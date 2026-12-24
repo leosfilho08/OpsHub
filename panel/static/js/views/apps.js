@@ -4,6 +4,7 @@ import { h } from '../core/dom.js';
 import { APP_STATE, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
 import { EXTRA, staff } from '../core/state.js';
+import { secret } from '../core/secret.js';
 import { badge, empty, field, head, modal, sel, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
 
@@ -200,7 +201,10 @@ async function viewNewApp() {
         field('Como o projeto roda', kind),
         field('Nome (minúsculas, números e hífen)', inp('name', 'minha-api')),
         field('Endereço do repositório Git', inp('repo_url', 'https://github.com/org/repo.git')),
-        field('Token de acesso (só para repositório privado)', inp('git_token', 'opcional', '', 'password')),
+        field(
+          'Token de acesso (só para repositório privado)',
+          (f.git_token = secret({ placeholder: 'opcional', label: 'Token de acesso' })),
+        ),
         field('Branch', inp('branch', 'main', 'main')),
         field('Pasta do código dentro do repositório', inp('context_dir', '.', '.')),
         dockerfile,
