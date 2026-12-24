@@ -1,0 +1,79 @@
+"""Visão geral, métricas, alertas, saúde e notificações."""
+
+from ..errors import PanelError
+
+
+def register(route, panel):
+    @route("GET", "/api/overview", "viewer")
+    def overview(ctx): return panel.overview(ctx.user)
+
+    @route("GET", "/api/notifications", "admin")
+    def notif_get(ctx): return panel.notify_settings(ctx.user)
+
+    @route("PUT", "/api/notifications", "admin")
+    def notif_put(ctx):
+        panel.notify_configure(ctx.user, ctx.body or {})
+        return {"ok": True}
+
+    @route("POST", "/api/notifications/test", "admin")
+    def notif_test(ctx):
+        panel.notify_test(ctx.user)
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/usage", "viewer")
+    def app_usage(ctx, id): return panel.app_usage(int(id), int(ctx.query.get("days", 7) or 7))
+
+    @route("GET", "/api/usage", "viewer")
+    def usage_all(ctx): return panel.usage_overview(int(ctx.query.get("days", 7) or 7))
+
+    @route("GET", "/api/apps/{id}/metrics", "viewer")
+    def metrics(ctx, id): return panel.metrics(int(id), float(ctx.query.get("hours", 6)))
+
+    @route("GET", "/healthz")
+    def healthz(ctx): return {"ok": True}
+
+    @route("GET", "/readyz")
+    def readyz(ctx):
+        r = panel.ready()
+        if not r["ready"]:
+            raise PanelError("não está pronto", 503, r)
+        return r
+
+    @route("GET", "/metrics")
+    def prom(ctx):
+        tok = ctx.headers.get("Authorization", "")[7:]
+        import hmac
+        if not tok or not (hmac.compare_digest(tok, panel.metrics_token()) or panel.auth(tok)):
+            raise PanelError("não autenticado (use o token de métricas)", 401)
+        return (panel.prometheus_text(), "text/plain; version=0.0.4")
+
+    @route("GET", "/api/monitoring", "viewer")
+    def mon(ctx): return panel.monitoring_overview(min(float(ctx.query.get("hours", 6)), 72))
+
+    @route("GET", "/api/alerts", "viewer")
+    def alerts_get(ctx): return panel.alerts()
+
+    @route("PUT", "/api/alerts/thresholds", "admin")
+    def alerts_put(ctx):
+        panel.set_thresholds(ctx.user, ctx.body or {})
+        return {"ok": True}
+
+    @route("POST", "/api/alertmanager/webhook")
+    def am_hook(ctx):
+        import hmac
+        tok = ctx.headers.get("Authorization", "")[7:]
+        if not tok or not hmac.compare_digest(tok, panel.metrics_token()):
+            raise PanelError("token de métricas inválido", 401)
+        return panel.alertmanager_webhook(ctx.body)
+
+    @route("GET", "/api/inbox", "viewer")
+    def inbox_list(ctx): return panel.inbox_list(ctx.user, ctx.query.get("filter", "all"), ctx.query.get("app") or None, ctx.query.get("q", ""), ctx.query.get("before") or None, ctx.query.get("limit", 40))
+
+    @route("GET", "/api/inbox/count", "viewer")
+    def inbox_count(ctx): return panel.inbox_count(ctx.user)
+
+    @route("POST", "/api/inbox/read", "viewer")
+    def inbox_read(ctx): return panel.inbox_mark(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/inbox", "admin")
+    def inbox_clear(ctx): return panel.inbox_clear(ctx.user)

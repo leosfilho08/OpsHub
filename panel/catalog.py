@@ -5,7 +5,6 @@ Princípio de segurança: um arquivo de loja é conteúdo de terceiros. O painel
 docker.sock, pastas do sistema). Pastas de dados são sempre refeitas dentro do local de armazenamento escolhido.
 Cada item é marcado como instalável ou "não suportado" (com o motivo), e o instalador é exclusivo de administradores.
 """
-import io
 import ipaddress
 import json
 import os

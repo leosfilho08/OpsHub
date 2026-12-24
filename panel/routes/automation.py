@@ -1,0 +1,123 @@
+"""Ansible, infraestrutura como código e migração para a AWS."""
+
+
+def register(route, panel):
+    @route("GET", "/api/infra", "dev")
+    def infra_l(ctx): return {"status": panel.infra_status(), "workspaces": panel.infra_list(ctx.user), "available": panel.infra_discover(ctx.user)}
+
+    @route("POST", "/api/infra", "admin")
+    def infra_c(ctx): return panel.infra_create(ctx.user, ctx.body or {})
+
+    @route("GET", "/api/infra/{id}", "dev")
+    def infra_g(ctx, id): return panel.infra_view(int(id))
+
+    @route("DELETE", "/api/infra/{id}", "admin")
+    def infra_d(ctx, id): return panel.infra_delete(ctx.user, int(id))
+
+    @route("PUT", "/api/infra/{id}/vars", "admin")
+    def infra_v(ctx, id): return panel.infra_set_vars(ctx.user, int(id), ctx.body or {})
+
+    @route("POST", "/api/infra/{id}/action", "dev")
+    def infra_a(ctx, id):
+        b = ctx.body or {}
+        return panel.infra_action(ctx.user, int(id), str(b.get("action", "")), b)
+
+    @route("GET", "/api/infra/{id}/runs", "dev")
+    def infra_r(ctx, id): return panel.infra_runs(ctx.user, int(id))
+
+    @route("GET", "/api/infra/runs/{id}", "dev")
+    def infra_run(ctx, id): return panel.infra_run(ctx.user, int(id))
+
+    @route("GET", "/api/infra/{id}/file", "dev")
+    def infra_f(ctx, id):
+        return panel.infra_file(ctx.user, int(id), ctx.query.get("name", ""))
+
+    @route("GET", "/api/infra/{id}/resources", "dev")
+    def infra_res(ctx, id): return panel.infra_resources(ctx.user, int(id))
+
+    @route("GET", "/api/ansible", "viewer")
+    def ans_get(ctx): return panel.ansible_overview()
+
+    @route("POST", "/api/ansible/runs", "dev")
+    def ans_post(ctx): return panel.ansible_report(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/config", "viewer")
+    def anc_get(ctx): return panel.ansible_config(ctx.user)
+
+    @route("PUT", "/api/ansible/config", "admin")
+    def anc_put(ctx): return panel.ansible_save_config(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/config/validate", "viewer")
+    def anc_validate(ctx): return panel.ansible_validate(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/config/preset", "admin")
+    def anc_preset(ctx): return panel.ansible_apply_preset(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/preview", "viewer")
+    def anc_preview(ctx): return panel.ansible_preview(ctx.user)
+
+    @route("GET", "/api/ansible/versions", "viewer")
+    def anc_versions(ctx): return panel.ansible_versions(ctx.user)
+
+    @route("POST", "/api/ansible/versions/{id}/restore", "admin")
+    def anc_restore(ctx, id): return panel.ansible_restore_version(ctx.user, int(id))
+
+    @route("POST", "/api/ansible/import-servers", "admin")
+    def anc_import(ctx): return panel.ansible_import_servers(ctx.user)
+
+    @route("PUT", "/api/ansible/secrets", "admin")
+    def anc_secrets(ctx): return panel.ansible_set_secrets(ctx.user, ctx.body)
+
+    @route("POST", "/api/ansible/secrets/generate", "admin")
+    def anc_gen(ctx): return panel.ansible_generate_secret(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/secrets/{key}", "admin")
+    def anc_reveal(ctx, key): return panel.ansible_reveal_secret(ctx.user, key)
+
+    @route("POST", "/api/ansible/start", "dev")
+    def anc_start(ctx): return panel.ansible_start(ctx.user, ctx.body)
+
+    @route("GET", "/api/ansible/jobs", "viewer")
+    def anc_jobs(ctx): return panel.ansible_jobs(ctx.user)
+
+    @route("GET", "/api/ansible/jobs/{id}", "viewer")
+    def anc_job(ctx, id): return panel.ansible_jobs(ctx.user, int(id), int(ctx.query.get("offset", 0) or 0))
+
+    @route("POST", "/api/ansible/jobs/{id}/cancel", "dev")
+    def anc_cancel(ctx, id): return panel.ansible_cancel(ctx.user, int(id))
+
+    @route("GET", "/api/migration", "admin")
+    def mig_overview(ctx): return {"settings": panel.migration_settings(), "runs": panel.migration_runs(ctx.user)}
+
+    @route("PUT", "/api/migration/settings", "admin")
+    def mig_settings(ctx): return panel.migration_settings_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/migration/probe", "admin")
+    def mig_probe(ctx): return panel.migration_probe(ctx.user)
+
+    @route("GET", "/api/migration/inventory", "admin")
+    def mig_inv(ctx): return panel.migration_inventory(ctx.user)
+
+    @route("GET", "/api/migration/estimate", "admin")
+    def mig_estimate(ctx): return panel.migration_estimate(ctx.user)
+
+    @route("POST", "/api/migration/plans", "admin")
+    def mig_plan(ctx): return panel.migration_plan(ctx.user, ctx.body)
+
+    @route("GET", "/api/migration/runs/{id}", "admin")
+    def mig_view(ctx, id): return panel.migration_view(int(id))
+
+    @route("POST", "/api/migration/runs/{id}/execute", "admin")
+    def mig_exec(ctx, id): return panel.migration_execute(ctx.user, int(id), bool(ctx.body.get("dry_run")))
+
+    @route("POST", "/api/migration/runs/{id}/verify", "admin")
+    def mig_verify(ctx, id): return panel.migration_verify(ctx.user, int(id))
+
+    @route("POST", "/api/migration/runs/{id}/rollback", "admin")
+    def mig_rollback(ctx, id): return panel.migration_rollback(ctx.user, int(id))
+
+    @route("DELETE", "/api/migration/runs/{id}", "admin")
+    def mig_del(ctx, id): return panel.migration_delete(ctx.user, int(id))
+
+    @route("GET", "/api/migration/runs/{id}/report", "admin")
+    def mig_report(ctx, id): return panel.migration_report(ctx.user, int(id)), "text/markdown"

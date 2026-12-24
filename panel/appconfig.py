@@ -2,7 +2,7 @@
 import json
 import re
 
-from . import gitops, security
+from . import gitops
 
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 VOL = re.compile(r"^[a-z0-9][a-z0-9-]{0,30}$")

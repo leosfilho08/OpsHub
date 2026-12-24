@@ -1,5 +1,4 @@
 """Tipos de aplicação além do site: WORKER (processo contínuo, sem porta) e CRON (comando agendado)."""
-import re
 import threading
 import time
 from datetime import datetime, timedelta

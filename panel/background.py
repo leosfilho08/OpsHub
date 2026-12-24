@@ -1,0 +1,165 @@
+"""Webhook do Git, coleta de saúde, busca de commits e modo econômico."""
+import threading
+import time
+
+from . import gitops, pipeline, security
+from .errors import PanelError
+
+
+class BackgroundMixin:
+    # ------------------------------------------------------------------ webhook GitHub
+    def webhook(self, app_id, headers, body, provider="github"):
+        a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
+        if provider == "gitlab":
+            ok = bool(a) and security.verify_gitlab_token(a["webhook_secret"], headers.get("X-Gitlab-Token", ""))
+            ev = {"Push Hook": "push", "Merge Request Hook": "pull_request", "Pipeline Hook": "pipeline", "Tag Push Hook": "tag"}.get(headers.get("X-Gitlab-Event", ""), headers.get("X-Gitlab-Event", ""))
+        else:
+            ok = bool(a) and security.verify_github_signature(a["webhook_secret"], body, headers.get("X-Hub-Signature-256", ""))
+            ev = headers.get("X-GitHub-Event", "")
+        if not ok:
+            self.db.audit(provider, "webhook.rejeitado", str(app_id))
+            raise PanelError("assinatura inválida" if provider == "github" else "token do webhook inválido", 401)
+        if ev == "ping":
+            return {"ok": True, "msg": "pong"}
+        import json
+        try:
+            payload = json.loads(body)
+        except ValueError:
+            raise PanelError("payload inválido")
+        if ev == "pipeline":      # GitLab: Pipeline Hook concluído = CI mudou
+            st = (payload.get("object_attributes") or {}).get("status")
+            ev, payload = "workflow_run", {"action": "completed" if st in ("success", "failed", "canceled", "skipped") else "in_progress"}
+        if ev != "push":
+            return self.github_webhook_event(a, ev, payload) or {"ok": True, "msg": f"evento {ev} ignorado"}
+        if payload.get("ref") != f"refs/heads/{a['branch']}":
+            return {"ok": True, "msg": "branch diferente; ignorado"}
+        if not a["auto_deploy"]:
+            return {"ok": True, "msg": "deploy automático desativado"}
+        did = self.start_deploy(provider, app_id, "webhook")
+        return {"ok": True, "deployment": did}
+
+    # ------------------------------------------------------------------ rotinas em segundo plano
+    def _probe(self, a, pl):
+        """(status HTTP, ms) do health check: direto na porta do container ou pelo proxy do API server quando é cluster."""
+        if pl.get("k8s"):
+            st, _, ms = self.engine.for_server(pl["server"]).probe(pl["name"], a["container_port"], a["health_path"], 3)
+            return st, ms
+        st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
+        return st, ms
+
+    def sample_once(self):
+        now = time.time()
+        stats_by = {}
+        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'"):
+            act, _ = self.placements(a, persist=False)
+            up, cpu, mem, lat = 0, 0.0, 0.0, 0.0
+            codes = []      # uma sondagem por réplica e por ciclo (antes eram duas: metade das chamadas HTTP e ao Docker)
+            for pl in act:
+                key = pl["where"]
+                if key not in stats_by:
+                    try:
+                        stats_by[key] = self.engine.for_server(pl["server"]).stats()
+                    except Exception:  # noqa: BLE001
+                        stats_by[key] = {}
+                if a["kind"] == "worker":
+                    st, ms = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0), 0.0
+                else:
+                    st, ms = self._probe(a, pl)
+                codes.append(st)
+                if 200 <= st < 400:
+                    up += 1
+                    lat = max(lat, ms)
+                c, m = stats_by[key].get(pl["name"], (0.0, 0.0))
+                cpu, mem = cpu + c, mem + m
+            total = len(act)
+            for pl, code in zip(act, codes):
+                c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
+                self.db.x("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)",
+                          (now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if 200 <= code < 400 else 0))
+            self.db.x("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", (now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
+            self._health_alert(a, up, total)
+            self._usage_add(a, now, cpu, mem, up, total, lat)
+        self.sample_host(now)
+        try:
+            self.sample_databases(now, self.engine.stats())
+        except Exception:  # noqa: BLE001
+            pass
+        for t in ("samples", "host_samples", "ctr_samples"):
+            self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
+        self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
+        self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
+        try:
+            self.terminal_cleanup()
+        except Exception:  # noqa: BLE001
+            pass
+        self.db.seal_existing()   # rede de segurança: cifra qualquer segredo que tenha entrado em texto puro
+        self.evaluate_alerts()
+
+    def _health_alert(self, a, up, total):
+        """Aplicação fora do ar (2 amostras seguidas sem resposta, evita alarme falso) ou degradada (parte das réplicas)."""
+        st = self._health.setdefault(a["id"], {"fails": 0})
+        st["fails"] = st["fails"] + 1 if up == 0 else 0
+        self.set_alert(f"app.down:{a['id']}", st["fails"] >= 2, "critical", f"{a['name']} está fora do ar",
+                       f"nenhuma das {total} réplica(s) respondeu ao health check {a['health_path']}", "health.down", "health.up")
+        self.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
+
+    def poll_once(self):
+        for a in self.db.q("SELECT * FROM apps WHERE auto_deploy=1"):
+            try:
+                head = gitops.remote_head(a["repo_url"], a["git_token"], a["branch"])
+            except gitops.GitError:
+                continue
+            if not head:
+                continue
+            if not a["last_seen_sha"]:
+                self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (head, a["id"]))
+            elif head != a["last_seen_sha"]:
+                self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (head, a["id"]))
+                try:
+                    self.start_deploy("github-poll", a["id"], "poll")
+                except PanelError:
+                    pass
+
+    def start_background(self):
+        def loop(fn, every, stretch=1):
+            # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes
+            while not self.stop_flag.wait(every * (self.eco_factor() if stretch else 1)):
+                try:
+                    fn()
+                except Exception:  # noqa: BLE001
+                    pass
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.ansible_drift_tick, 3600)):
+            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.cron_tick) else 1), daemon=True).start()
+
+    # ------------------------------------------------------------------ modo econômico
+    _last_activity = 0.0
+
+    def touch(self):
+        """Chamado a cada requisição autenticada: marca que há alguém usando o painel agora."""
+        self._last_activity = time.time()
+
+    def eco_factor(self):
+        """1 com o painel em uso (ou com alerta aberto); N vezes mais espaçado quando está ocioso. PANEL_ECO_IDLE_FACTOR=1 desliga."""
+        n = int(getattr(self.cfg, "eco_idle_factor", 1) or 1)
+        if n <= 1 or time.time() - self._last_activity < 300:
+            return 1
+        try:
+            if self.db.one("SELECT 1 FROM alerts WHERE resolved_at IS NULL AND severity='critical' LIMIT 1"):
+                return 1
+        except Exception:  # noqa: BLE001
+            pass
+        return n
+
+    def busy_apps(self):
+        """Pipelines que estão mesmo trabalhando: os pausados à espera de aprovação podem ficar assim por horas e não contam."""
+        paused = {r["app_id"] for r in self.db.q("SELECT app_id FROM deployments WHERE approval='pending'")}
+        return self._running - paused
+
+    def wait_idle(self, timeout=60, paused_ok=False):
+        """Espera os pipelines terminarem; com `paused_ok`, os pausados à espera de aprovação não seguram a espera."""
+        end = time.time() + timeout
+        while time.time() < end:
+            if not (self.busy_apps() if paused_ok else self._running):
+                return True
+            time.sleep(0.05)
+        return False

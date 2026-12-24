@@ -4,7 +4,6 @@ Só leitura das amostras que o painel já coleta; nada novo é medido. As recome
 import re
 import time
 
-from . import security
 
 MEM_RX = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmg]?)b?$", re.I)
 CACHE_RX = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?(:\d{2,5})?(/[a-z0-9][a-z0-9._-]{0,40}){0,3}$")

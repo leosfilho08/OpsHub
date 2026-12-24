@@ -100,8 +100,11 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `security.py` | Hash de senha, tokens, perfis (`viewer` < `dev` < `admin`), TOTP, varredura de segredos no código. |
 | `vault.py` | **Cofre**: cifra com AES-256-GCM tudo que é segredo antes de gravar no SQLite. |
 | `accounts.py` | 2FA por aplicativo autenticador, sessões e o **checklist de prontidão para produção**. |
-| `api.py` | Servidor HTTP: roteia `/api/...`, aplica perfis, limita requisições, serve a página e o WebSocket do terminal. |
-| `service.py` | **O cérebro**: regras de negócio (aplicações, variáveis, deploys, rollback, bancos, escalas, clusters). Une os módulos abaixo como "mixins". |
+| `routes/` | As rotas da API, um módulo por assunto (`account`, `apps`, `databases`, `git`, `monitoring`…). Só leem a requisição e chamam o `Panel`. |
+| `api.py` | Servidor HTTP: entrega `/api/...` às rotas, aplica perfis, limita requisições, serve a página e o WebSocket do terminal. |
+| `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
+| `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
+| `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
 | `pipeline.py` | O deploy em **estágios** (cap. 4). |
 | `stackdetect.py` | Reconhece Node.js, Python, Java, Go e sites estáticos e **gera o Dockerfile** quando o repositório não tem um. |
 | `appstate.py` | A situação de cada aplicação em uma palavra (no ar, fora do ar, agendada, aguardando aprovação…): fonte única para todas as telas. |

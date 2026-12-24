@@ -1,6 +1,5 @@
 """Central de versões e rollback: quais versões/commits dá para voltar, com checagens de segurança antes."""
 import json
-import re
 import time
 
 from . import gitops, pipeline, repoconfig

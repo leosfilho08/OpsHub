@@ -29,7 +29,7 @@ def test_local_repo_reports_unavailable_with_reason(panel, admin, repo):
 def test_gate_route_requires_dev_and_unknown_app_is_refused(panel, admin):
     import pathlib
     import re
-    src = pathlib.Path(__file__).resolve().parents[2].joinpath("panel", "api.py").read_text()
+    src = pathlib.Path(__file__).resolve().parents[2].joinpath("panel", "routes", "apps.py").read_text()
     assert re.search(r'@route\("PATCH", "/api/apps/\{id\}", "dev"\)', src)      # leitor (viewer) não liga/desliga o portão
     from panel.service import PanelError
     with pytest.raises(PanelError):

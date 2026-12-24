@@ -1,0 +1,219 @@
+"""Réplicas, servidores, clusters e proxy com HTTPS."""
+import re
+import time
+
+from . import proxy as proxymod
+from .errors import PanelError
+
+SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
+
+
+class ServersMixin:
+    # ------------------------------------------------------------------ réplicas e servidores
+    def placements(self, a, persist=True):
+        """Onde cada réplica roda: distribui em rodízio entre os servidores escolhidos (vazio = este computador).
+        Em um cluster Kubernetes há UM só item (o Deployment), e o número de réplicas vai dentro dele."""
+        ids = [int(x) for x in (a["server_ids"] or "").split(",") if x]
+        servers = [self.db.one("SELECT * FROM servers WHERE id=?", (i,)) for i in ids]
+        servers = [x for x in servers if x] or [None]
+        rows = {r["idx"]: r for r in self.db.q("SELECT * FROM replicas WHERE app_id=?", (a["id"],))}
+        if servers[0] and servers[0].get("kind") == "kubernetes":
+            kube = servers[0]
+            r0 = rows.get(0)
+            port = r0["host_port"] if r0 else a["host_port"]
+            if persist and (not r0 or r0["server_id"] != kube["id"]):
+                self.db.x("INSERT OR REPLACE INTO replicas(app_id,idx,server_id,host_port) VALUES(?,?,?,?)", (a["id"], 0, kube["id"], port))
+            pl = self._placement(a, 0, kube, port)
+            pl.update(k8s=True, replicas=a["replicas"], where=f"cluster {kube['name']}", host=kube["name"])
+            stale = []
+            for idx, r in rows.items():
+                if idx >= 1 or (idx == 0 and r["server_id"] != kube["id"]):
+                    srv = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],)) if r["server_id"] else None
+                    sp = self._placement(a, idx, srv, r["host_port"])
+                    if idx == 0:
+                        sp["keep_row"] = True
+                    stale.append(sp)
+            return [pl], stale
+        act = []
+        stale = []
+        for idx in range(a["replicas"]):
+            srv = servers[idx % len(servers)]
+            r = rows.get(idx)
+            port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.free_port(self.cfg.port_base))
+            if r and r["server_id"] and r["server_id"] != (srv["id"] if srv else None):
+                old = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],))
+                if old and old.get("kind") == "kubernetes":      # a aplicação saiu do cluster: remove o Deployment antigo
+                    sp = self._placement(a, idx, old, r["host_port"])
+                    sp.update(keep_row=True, k8s=True)
+                    stale.append(sp)
+            if persist and (not r or r["server_id"] != (srv["id"] if srv else None) or r["host_port"] != port):
+                self.db.x("INSERT OR REPLACE INTO replicas(app_id,idx,server_id,host_port) VALUES(?,?,?,?)", (a["id"], idx, srv["id"] if srv else None, port))
+            act.append(self._placement(a, idx, srv, port))
+        for idx, r in rows.items():
+            if idx >= a["replicas"]:
+                srv = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],)) if r["server_id"] else None
+                stale.append(self._placement(a, idx, srv, r["host_port"]))
+        return act, stale
+
+    @staticmethod
+    def _placement(a, idx, srv, port):
+        return {"idx": idx, "server": srv, "port": port, "name": f"tb-{a['slug']}" if idx == 0 else f"tb-{a['slug']}-r{idx}",
+                "bind": "0.0.0.0" if srv else "127.0.0.1", "host": srv["host"] if srv else "127.0.0.1", "where": srv["name"] if srv else "este computador"}
+
+    def remove_replicas(self, app_id, stale):
+        for pl in stale:
+            self.engine.for_server(pl["server"]).stop(pl["name"])
+            if not pl.get("keep_row"):
+                self.db.x("DELETE FROM replicas WHERE app_id=? AND idx=?", (app_id, pl["idx"]))
+
+    HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
+
+    def add_server(self, actor, name, host, ssh_user, ssh_port=22):
+        self.require(actor, "admin")
+        name = name.strip().lower()
+        if not SLUG.match(name):
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+        host, ssh_user = host.strip(), ssh_user.strip()
+        if not self.HOST.match(host) or host.startswith("-"):
+            raise PanelError("endereço do servidor inválido (nome DNS ou IP)")
+        if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", ssh_user):
+            raise PanelError("usuário SSH inválido")
+        try:
+            ssh_port = int(ssh_port)
+        except (TypeError, ValueError):
+            raise PanelError("porta SSH inválida")
+        if not 1 <= ssh_port <= 65535:
+            raise PanelError("porta SSH inválida")
+        if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
+            raise PanelError("já existe um servidor com esse nome", 409)
+        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (name, host, ssh_user, ssh_port, time.time()))
+        self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}")
+        self.check_server(actor, sid)
+        return sid
+
+    KUBE_CTX = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._@:/-]{0,127}$")
+    KUBE_REG = re.compile(r"^[a-z0-9][a-z0-9.:/_-]{0,200}$")
+    KUBE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
+
+    def add_cluster(self, actor, d):
+        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de deploy."""
+        self.require(actor, "admin")
+        name = str(d.get("name", "")).strip().lower()
+        if not SLUG.match(name):
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+        ctx = str(d.get("context", "")).strip()
+        if not self.KUBE_CTX.match(ctx):
+            raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)")
+        ns = str(d.get("namespace") or "terabits").strip()
+        if not self.KUBE_NAME.match(ns):
+            raise PanelError("namespace inválido")
+        reg = str(d.get("registry", "")).strip().rstrip("/")
+        if reg and (not self.KUBE_REG.match(reg) or "://" in reg):
+            raise PanelError("registry inválido (ex.: ghcr.io/empresa ou localhost:5001)")
+        mode = str(d.get("load_mode") or ("registry" if reg else "none"))
+        if mode not in ("registry", "kind", "minikube", "none"):
+            raise PanelError("modo de envio de imagem inválido")
+        if mode == "registry" and not reg:
+            raise PanelError("informe o registry para enviar as imagens")
+        ing = str(d.get("ingress_class", "")).strip()
+        if ing and not self.KUBE_NAME.match(ing):
+            raise PanelError("classe de Ingress inválida")
+        iss = str(d.get("issuer", "")).strip()
+        if iss and not self.KUBE_NAME.match(iss):
+            raise PanelError("ClusterIssuer inválido")
+        if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
+            raise PanelError("já existe um servidor com esse nome", 409)
+        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at,kind,kube_context,kube_namespace,kube_registry,kube_load_mode,kube_ingress_class,kube_issuer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (name, ctx, "-", 0, time.time(), "kubernetes", ctx, ns, reg, mode, ing, iss))
+        self.db.audit(actor["username"], "cluster.adicionado", name, f"contexto={ctx} namespace={ns}")
+        self.check_server(actor, sid)
+        return sid
+
+    def check_server(self, actor, server_id):
+        self.require(actor, "dev")
+        srv = self.db.one("SELECT * FROM servers WHERE id=?", (server_id,))
+        if not srv:
+            raise PanelError("servidor não encontrado", 404)
+        eng = self.engine.for_server(srv)
+        ok, detail = eng.available()
+        if ok:
+            eng.ensure_network()
+        self.db.x("UPDATE servers SET status=?, detail=?, checked_at=? WHERE id=?", ("online" if ok else "offline", str(detail)[:300], time.time(), server_id))
+        return {"status": "online" if ok else "offline", "detail": detail}
+
+    def servers(self):
+        rows = self.db.q("SELECT * FROM servers ORDER BY name")
+        for r in rows:
+            r["apps"] = [x["name"] for x in self.db.q("SELECT DISTINCT a.name FROM replicas rp JOIN apps a ON a.id=rp.app_id WHERE rp.server_id=?", (r["id"],))]
+        return rows
+
+    def delete_server(self, actor, server_id):
+        self.require(actor, "admin")
+        srv = self.db.one("SELECT * FROM servers WHERE id=?", (server_id,))
+        if not srv:
+            raise PanelError("servidor não encontrado", 404)
+        users = [a["name"] for a in self.db.q("SELECT name,server_ids FROM apps") if str(server_id) in (a["server_ids"] or "").split(",")]
+        if users:
+            raise PanelError("servidor em uso por: " + ", ".join(users), 409)
+        self.db.x("DELETE FROM servers WHERE id=?", (server_id,))
+        self.db.audit(actor["username"], "servidor.removido", srv["name"])
+
+    # ------------------------------------------------------------------ domínios e HTTPS (proxy Caddy)
+    def proxy_status(self):
+        g = self.db.setting
+        return {"enabled": g("proxy_enabled") == "1", "http_port": int(g("proxy_http_port") or 80), "https_port": int(g("proxy_https_port") or 443), "email": g("proxy_email"),
+                "running": self.engine.status("tb-proxy") == "running" if g("proxy_enabled") == "1" else False,
+                "domains": [{"app": a["name"], "domain": a["domain"], "internal": proxymod.is_internal(a["domain"])} for a in self.db.q("SELECT name,domain FROM apps WHERE domain!='' ORDER BY name")]}
+
+    def proxy_configure(self, actor, enabled, http_port=80, https_port=443, email=""):
+        self.require(actor, "admin")
+        try:
+            http_port, https_port = int(http_port), int(https_port)
+        except (TypeError, ValueError):
+            raise PanelError("portas inválidas")
+        if not (1 <= http_port <= 65535 and 1 <= https_port <= 65535) or http_port == https_port:
+            raise PanelError("portas inválidas")
+        email = (email or "").strip()
+        if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+            raise PanelError("e-mail inválido")
+        for k, v in (("proxy_enabled", "1" if enabled else "0"), ("proxy_http_port", str(http_port)), ("proxy_https_port", str(https_port)), ("proxy_email", email)):
+            self.db.set_setting(k, v)
+        self.db.audit(actor["username"], "proxy.configurado", "", f"ativo={enabled} http={http_port} https={https_port}")
+        if not enabled:
+            self.engine.remove_proxy()
+            return {"ok": True}
+        ok, msg = self.sync_proxy(force=True)
+        if not ok:
+            raise PanelError(f"proxy não iniciou: {msg}", 500)
+        return {"ok": True}
+
+    def proxy_entries(self):
+        out = []
+        for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND kind='web' ORDER BY name"):
+            ups = []
+            act, _ = self.placements(a, persist=False)
+            if act and act[0].get("k8s"):
+                continue                      # em cluster, o domínio é servido pelo Ingress
+            for pl in act:
+                ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
+            ups, weights = self.traffic_entry(a["id"], ups)
+            out.append({"domain": a["domain"], "upstreams": ups, "health_path": a["health_path"], **({"weights": weights} if weights else {})})
+        return out
+
+    def sync_proxy(self, force=False):
+        if self.db.setting("proxy_enabled") != "1":
+            return True, "proxy desativado"
+        pdir = self.cfg.data_dir / "proxy"
+        pdir.mkdir(parents=True, exist_ok=True)
+        f = pdir / "Caddyfile"
+        f.write_text(proxymod.render(self.proxy_entries(), self.db.setting("proxy_email")))
+        try:
+            if force or self.engine.status("tb-proxy") != "running":
+                self.engine.ensure_network()
+                ok, msg = self.engine.ensure_proxy(str(f.resolve()), int(self.db.setting("proxy_http_port") or 80), int(self.db.setting("proxy_https_port") or 443))
+                if ok and force:
+                    self.engine.reload_proxy()
+                return ok, msg
+            return self.engine.reload_proxy()
+        except Exception as e:  # noqa: BLE001
+            return False, str(e)

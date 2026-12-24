@@ -1,0 +1,223 @@
+"""Aplicações: cadastro, deploys, variáveis, versões, jobs, previews e terminal."""
+
+
+def register(route, panel):
+    @route("GET", "/api/apps", "viewer")
+    def apps(ctx): return [panel.app_view(a, ctx.user, full=False) for a in panel.db.q("SELECT * FROM apps ORDER BY name")]
+
+    @route("POST", "/api/apps", "dev")
+    def create_app(ctx):
+        aid = panel.create_app(ctx.user, ctx.body)
+        return {"id": aid}
+
+    @route("GET", "/api/apps/{id}", "viewer")
+    def app_get(ctx, id): return panel.app_view(panel.get_app(int(id)), ctx.user)
+
+    @route("PATCH", "/api/apps/{id}", "dev")
+    def app_patch(ctx, id):
+        panel.update_app(ctx.user, int(id), ctx.body)
+        return {"ok": True}
+
+    @route("DELETE", "/api/apps/{id}", "admin")
+    def app_del(ctx, id):
+        panel.delete_app(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/deploy", "dev")
+    def deploy(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id))}
+
+    @route("POST", "/api/apps/{id}/rollback", "dev")
+    def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
+
+    @route("POST", "/api/apps/{id}/restart", "dev")
+    def restart(ctx, id):
+        panel.restart_app(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/scale", "dev")
+    def scale(ctx, id):
+        b = ctx.body or {}
+        return {"deployment": panel.start_scale(ctx.user, int(id), b.get("replicas"), b.get("server_ids"))}
+
+    @route("POST", "/api/deployments/{id}/approve", "admin")
+    def approve(ctx, id):
+        panel.approve_deployment(ctx.user, int(id), True)
+        return {"ok": True}
+
+    @route("POST", "/api/deployments/{id}/reject", "admin")
+    def reject(ctx, id):
+        panel.approve_deployment(ctx.user, int(id), False)
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/deployments", "viewer")
+    def deployments(ctx, id): return panel.deployments(int(id))
+
+    @route("GET", "/api/deployments/{id}/history", "viewer")
+    def dep_commits(ctx, id): return panel.deployment_history(int(id), ctx.user)
+
+    @route("GET", "/api/deployments/{id}", "viewer")
+    def dep(ctx, id): return panel.deployment_view(int(id))
+
+    @route("GET", "/api/apps/{id}/env", "viewer")
+    def env_get(ctx, id): return panel.get_env(ctx.user, int(id), reveal=ctx.query.get("reveal") == "1")
+
+    @route("PUT", "/api/apps/{id}/env", "dev")
+    def env_put(ctx, id):
+        panel.set_env(ctx.user, int(id), ctx.body.get("set", []), ctx.body.get("delete", []))
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/logs", "dev")
+    def logs(ctx, id):
+        a = panel.get_app(int(id))
+        return {"logs": panel.engine.logs(f"tb-{a['slug']}", 300)}
+
+    @route("GET", "/api/apps/{id}/domain-check", "dev")
+    def app_domain_check(ctx, id): return panel.domain_check(int(id), str(ctx.query.get("domain", "")))
+
+    @route("GET", "/api/apps/{id}/versions", "viewer")
+    def versions_get(ctx, id): return panel.rollback_overview(int(id))
+
+    @route("GET", "/api/apps/{id}/rollback-plan", "viewer")
+    def rb_plan(ctx, id): return panel.rollback_plan(int(id), int(ctx.query.get("deployment", 0)))
+
+    @route("POST", "/api/apps/{id}/commit-deploy", "dev")
+    def commit_deploy(ctx, id): return {"deployment": panel.start_commit(ctx.user, int(id), ctx.body.get("sha"), bool(ctx.body.get("validate_only")))}
+
+    @route("POST", "/api/apps/{id}/check", "dev")
+    def app_check(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id), "check")}
+
+    @route("GET", "/api/apps/{id}/pipeline-code", "viewer")
+    def pc_get(ctx, id): return panel.pipeline_code_get(int(id))
+
+    @route("POST", "/api/pipeline-code/check", "viewer")
+    def pc_check(ctx): return panel.pipeline_code_check(ctx.body.get("code", ""))
+
+    @route("PUT", "/api/apps/{id}/pipeline-code", "dev")
+    def pc_put(ctx, id): return panel.pipeline_code_set(ctx.user, int(id), ctx.body.get("code", ""))
+
+    @route("GET", "/api/deployments/{id}/diagnosis", "viewer")
+    def diag_get(ctx, id): return {"diagnosis": panel.diagnosis_for(int(id))}
+
+    @route("POST", "/api/deployments/{id}/diagnosis", "dev")
+    def diag_ai(ctx, id): return {"diagnosis": panel.ai_explain(ctx.user, int(id))}
+
+    @route("GET", "/api/apps/{id}/jobs", "viewer")
+    def jobs_list(ctx, id): return panel.job_runs(int(id))
+
+    @route("POST", "/api/apps/{id}/jobs/run", "dev")
+    def jobs_run(ctx, id):
+        return {"run_id": panel.run_job(int(id), "manual", ctx.user)}
+
+    @route("GET", "/api/jobs/runs/{id}", "viewer")
+    def jobs_log(ctx, id): return panel.job_run_log(int(id))
+
+    @route("POST", "/api/cron/preview", "viewer")
+    def cron_prev(ctx): return panel.cron_preview(str((ctx.body or {}).get("expr", "")))
+
+    @route("GET", "/api/apps/{id}/previews", "viewer")
+    def prev_list(ctx, id): return {"settings": panel.preview_settings(int(id)), "previews": panel.previews_list(int(id))}
+
+    @route("PUT", "/api/apps/{id}/previews", "dev")
+    def prev_cfg(ctx, id): return panel.previews_configure(ctx.user, int(id), ctx.body or {})
+
+    @route("POST", "/api/apps/{id}/previews/sync", "dev")
+    def prev_sync(ctx, id): return panel.previews_sync(int(id))
+
+    @route("DELETE", "/api/previews/{id}", "dev")
+    def prev_del(ctx, id): return panel.previews_remove(ctx.user, int(id))
+
+    @route("GET", "/api/starters", "viewer")
+    def stp_list(ctx): return panel.starters()
+
+    @route("GET", "/api/starters/{id}/files", "viewer")
+    def stp_files(ctx, id): return panel.starter_files(id)
+
+    @route("GET", "/api/starters/{id}/zip", "viewer")
+    def stp_zip(ctx, id): return (panel.starter_zip(id), "application/zip")
+
+    @route("POST", "/api/starters/{id}/create", "dev")
+    def stp_create(ctx, id): return panel.starter_create(ctx.user, id, ctx.body or {})
+
+    @route("GET", "/api/actions/preview", "viewer")
+    def act_prev(ctx): return panel.action_preview(ctx.user, ctx.query.get("token", ""))
+
+    @route("POST", "/api/actions/execute", "viewer")
+    def act_exec(ctx): return panel.action_execute(ctx.user, (ctx.body or {}).get("token", ""))
+
+    @route("GET", "/api/deployments/{id}/sbom", "viewer")
+    def sec_sbom(ctx, id): return panel.sbom_get(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/net-check", "dev")
+    def app_net_check(ctx, id): return panel.net_check(ctx.user, int(id))
+
+    @route("GET", "/api/templates", "viewer")
+    def templates(ctx): return panel.templates()
+
+    @route("GET", "/api/env-groups", "viewer")
+    def groups(ctx): return panel.env_groups(ctx.user, reveal=ctx.query.get("reveal") == "1")
+
+    @route("POST", "/api/env-groups", "dev")
+    def groups_create(ctx): return {"id": panel.create_env_group(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("description", "")))}
+
+    @route("PUT", "/api/env-groups/{id}", "dev")
+    def groups_put(ctx, id):
+        panel.set_group_vars(ctx.user, int(id), ctx.body.get("vars", []), ctx.body.get("delete", []))
+        return {"ok": True}
+
+    @route("DELETE", "/api/env-groups/{id}", "admin")
+    def groups_del(ctx, id):
+        panel.delete_env_group(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/env-groups/{gid}", "dev")
+    def app_group_add(ctx, id, gid):
+        panel.attach_env_group(ctx.user, int(id), int(gid), True)
+        return {"ok": True}
+
+    @route("DELETE", "/api/apps/{id}/env-groups/{gid}", "dev")
+    def app_group_del(ctx, id, gid):
+        panel.attach_env_group(ctx.user, int(id), int(gid), False)
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/env-sources", "viewer")
+    def env_src(ctx, id): return panel.env_sources(int(id))
+
+    @route("PUT", "/api/apps/{id}/volumes", "dev")
+    def vols_put(ctx, id):
+        panel.set_volumes(ctx.user, int(id), ctx.body.get("volumes", []))
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/export", "dev")
+    def app_export(ctx, id): return panel.export_app(ctx.user, int(id))
+
+    @route("POST", "/api/apps/import", "dev")
+    def app_import(ctx): return panel.import_app(ctx.user, ctx.body.get("data"), ctx.body.get("repo_url"), ctx.body.get("name"))
+
+    @route("GET", "/api/export", "admin")
+    def export_all(ctx): return panel.export_all(ctx.user)
+
+    @route("GET", "/api/terminal", "admin")
+    def term_sessions(ctx): return panel.terminal_sessions(ctx.user)
+
+    @route("PUT", "/api/terminal", "admin")
+    def term_policy(ctx): return panel.terminal_policy_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/terminal/sessions/{sid}/kill", "admin")
+    def term_kill(ctx, sid): return panel.terminal_kill(ctx.user, sid)
+
+    @route("GET", "/api/terminal/sessions/{sid}/text", "admin")
+    def term_text(ctx, sid): return panel.terminal_recording(ctx.user, sid)
+
+    @route("GET", "/api/terminal/sessions/{sid}/cast", "admin")
+    def term_cast(ctx, sid):
+        data, name = panel.terminal_cast_file(ctx.user, sid)
+        return data, "application/x-asciicast"
+
+    @route("GET", "/api/apps/{id}/terminal", "viewer")
+    def term_info(ctx, id): return panel.terminal_info(ctx.user, int(id))
+
+    @route("PUT", "/api/apps/{id}/terminal", "admin")
+    def term_app(ctx, id): return panel.terminal_app_set(ctx.user, int(id), bool(ctx.body.get("enabled")))
+
+    @route("POST", "/api/apps/{id}/terminal/ticket", "admin")
+    def term_ticket(ctx, id): return panel.terminal_ticket(ctx.user, int(id), ctx.body, ctx.ip)

@@ -1,0 +1,223 @@
+"""Deploy, rollback, escala, reinício e aprovação."""
+import contextlib
+import json
+import re
+import threading
+import time
+
+from . import gitops, pipeline
+from .db import ident
+from .errors import PanelError
+
+
+class DeploysMixin:
+    def release(self, app_id):
+        with self._mu:
+            self._running.discard(app_id)
+
+    def _claim(self, app_id):
+        with self._mu:
+            if app_id in self._running:
+                raise PanelError("já existe um pipeline em andamento para esta aplicação", 409)
+            self._running.add(app_id)
+
+    def _stages_for(self, a):
+        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
+
+    def _new_deployment(self, a, trigger, user, stages, **extra):
+        did = self.db.x("INSERT INTO deployments(app_id,branch,trigger,status,started_at,created_by,commit_sha,commit_msg,commit_author,image,rollback_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                        (a["id"], a["branch"], trigger, "queued", time.time(), user, extra.get("sha", ""), extra.get("msg", ""), extra.get("author", ""), extra.get("image", ""), extra.get("rollback_of")))
+        for i, s in enumerate(stages):
+            self.db.x("INSERT INTO stages(deployment_id,ord,name) VALUES(?,?,?)", (did, i, s))
+        return did
+
+    def _spawn(self, did, image_override=None):
+        def go():
+            try:
+                pipeline.Run(self, did).execute(image_override)
+            except Exception as e:  # noqa: BLE001
+                self.db.x("UPDATE deployments SET status='failed', finished_at=?, note=? WHERE id=?", (time.time(), f"erro interno: {e}", did))
+                self.release(self.db.one("SELECT app_id FROM deployments WHERE id=?", (did,))["app_id"])
+        t = threading.Thread(target=go, daemon=True, name=f"pipeline-{did}")
+        t.start()
+        self.threads.append(t)
+
+    def start_deploy(self, actor_name, app_id, trigger="manual", sha=None):
+        a = self.get_app(app_id)
+        stages = self._stages_for(a)
+        if trigger == "check":
+            stages = [x for x in stages if x in pipeline.CHECK_STAGES or x not in pipeline.STAGE_LABELS][:20]
+        self._claim(app_id)
+        try:
+            did = self._new_deployment(a, trigger, actor_name, stages)
+            if sha:
+                self.db.x("UPDATE deployments SET target_sha=? WHERE id=?", (sha, did))
+        except Exception:
+            self.release(app_id)
+            raise
+        self.db.audit(actor_name, "deploy.iniciado" if trigger != "check" else "pipeline.validacao", a["name"], f"#{did} ({trigger})" + (f" commit {sha[:7]}" if sha else ""))
+        self._spawn(did)
+        return did
+
+    def resolve_commit(self, app_id, sha):
+        a = self.get_app(app_id)
+        sha = str(sha or "").strip().lower()
+        if not re.match(r"^[0-9a-f]{7,40}$", sha):
+            raise PanelError("commit inválido")
+        dest = self.cfg.repos_dir / a["slug"]
+        gitops.refresh(a["repo_url"], a["git_token"], dest)
+        known = [c["sha"] for c in gitops.commits(dest, days=3650, limit=2000, ref=f"origin/{a['branch']}") if c["sha"].startswith(sha)]
+        if len(known) != 1:
+            raise PanelError("commit não encontrado no histórico da branch (faça um pipeline antes para sincronizar)", 404)
+        return known[0]
+
+    def start_commit(self, actor, app_id, sha, validate_only=False):
+        """Roda a pipeline completa (testes, build, segurança, portões) para um commit específico, sem precisar de nada no servidor."""
+        self.require(actor, "dev")
+        full = self.resolve_commit(app_id, sha)
+        return self.start_deploy(actor["username"], app_id, "check" if validate_only else "manual", sha=full)
+
+    def start_rollback(self, actor, app_id, target_id=None, backup_first=False):
+        self.require(actor, "dev")
+        a = self.get_app(app_id)
+        if target_id:
+            t = self.db.one("SELECT * FROM deployments WHERE id=? AND app_id=? AND status='success' AND image!=''", (target_id, app_id))
+        else:
+            t = self.db.one("SELECT * FROM deployments WHERE app_id=? AND status='success' AND image!='' AND id<? ORDER BY id DESC LIMIT 1",
+                            (app_id, a["current_deployment_id"] or 10**12))
+        if not t:
+            raise PanelError("não há versão anterior com sucesso para voltar", 404)
+        if t["id"] == a["current_deployment_id"]:
+            raise PanelError("esta já é a versão em produção")
+        if not self.engine.image_exists(t["image"]):
+            raise PanelError("a imagem dessa versão foi removida; faça um novo deploy daquele commit", 410)
+        plan = self.rollback_plan(app_id, t["id"])
+        if not plan["safe"]:
+            raise PanelError("rollback bloqueado: " + "; ".join(c["title"] for c in plan["checks"] if c["level"] == "fail"), 409)
+        if backup_first:
+            for d in self.db.q("SELECT d.id FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,)):
+                self.backup_database(actor, d["id"])
+        self._claim(app_id)
+        try:
+            did = self._new_deployment(a, "rollback", actor["username"], self._stages_for(a), sha=t["commit_sha"], msg=t["commit_msg"],
+                                       author=t["commit_author"], image=t["image"], rollback_of=t["id"])
+        except Exception:
+            self.release(app_id)
+            raise
+        self.db.audit(actor["username"], "rollback.iniciado", a["name"], f"para #{t['id']} ({(t['commit_sha'] or '')[:7]})")
+        self._spawn(did, image_override=t["image"])
+        return did
+
+    @contextlib.contextmanager
+    def _restart_slot(self, app_id):
+        """Um reinício ao mesmo tempo que um pipeline (ou outro reinício) disputaria os mesmos containers e portas.
+        Pipeline pausado à espera de aprovação não impede: ele não está mexendo em nada."""
+        busy = app_id in self.busy_apps()
+        with self._mu:
+            if busy or app_id in self._restarting:
+                raise PanelError("já existe um pipeline ou reinício em andamento para esta aplicação", 409)
+            self._restarting.add(app_id)
+        try:
+            yield
+        finally:
+            with self._mu:
+                self._restarting.discard(app_id)
+
+    def restart_app(self, actor, app_id):
+        """Aplica novas variáveis/bancos reiniciando todas as réplicas com a mesma imagem."""
+        self.require(actor, "dev")
+        a = self.get_app(app_id)
+        cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
+        if not cur:
+            raise PanelError("a aplicação ainda não foi publicada", 409)
+        env = {**self.effective_env(app_id), **self.version_env(cur)}
+        env.setdefault("PORT", str(a["container_port"]))
+        act, _ = self.placements(a, persist=False)
+        fails = []
+        pol = self.effective_policy(a)
+        with self._restart_slot(app_id):
+            for pl in act:
+                kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
+                eng = self.engine.for_server(pl["server"])
+                if not pl.get("k8s"):
+                    self.gate_artifact(a, cur["image"], eng, pol, lambda m: None, "reinício")
+                ok, out = eng.start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id),
+                                    runtime=self.runtime_for(a, eng, local=not pl["server"]), **kw)
+                if not ok:
+                    fails.append(f"{pl['name']}: {out[:120]}")
+        self.db.audit(actor["username"], "app.reiniciada", a["name"], "ok" if not fails else "; ".join(fails))
+        if fails:
+            raise PanelError("falha ao reiniciar: " + "; ".join(fails), 502)
+
+    def start_scale(self, actor, app_id, replicas=None, server_ids=None):
+        """Muda réplicas/servidores e reaplica a versão atual (sem rebuild), registrado como um deploy."""
+        self.require(actor, "dev")
+        a = self.get_app(app_id)
+        change = {}
+        if replicas is not None:
+            change["replicas"] = replicas
+        if server_ids is not None:
+            change["server_ids"] = server_ids
+        if change:
+            v = self._validate_app(change, partial=True)
+            self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
+            a = self.get_app(app_id)
+        cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
+        self.db.audit(actor["username"], "app.escala", a["name"], f"réplicas={a['replicas']} servidores={a['server_ids'] or 'local'}")
+        if not cur:
+            return None  # ainda sem versão publicada: vale a partir do primeiro deploy
+        if not self.engine.image_exists(cur["image"]):
+            raise PanelError("a imagem atual foi removida; faça um novo deploy", 410)
+        self._claim(app_id)
+        try:
+            did = self._new_deployment(a, "scale", actor["username"], self._stages_for(a), sha=cur["commit_sha"], msg=cur["commit_msg"],
+                                       author=cur["commit_author"], image=cur["image"], rollback_of=cur["id"])
+        except Exception:
+            self.release(app_id)
+            raise
+        self._spawn(did, image_override=cur["image"])
+        return did
+
+    def approve_deployment(self, actor, dep_id, approve=True):
+        self.require(actor, "admin")
+        d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
+        if not d:
+            raise PanelError("deploy não encontrado", 404)
+        if d["approval"] != "pending":
+            raise PanelError("este deploy não está aguardando aprovação", 409)
+        self.db.x("UPDATE deployments SET approval=?, approved_by=? WHERE id=?", ("approved" if approve else "rejected", actor["username"], dep_id))
+        self.db.audit(actor["username"], "deploy.aprovado" if approve else "deploy.rejeitado", f"#{dep_id}")
+
+    def prune_images(self, app_id, keep=10):
+        a = self.get_app(app_id)
+        rows = self.db.q("SELECT image FROM deployments WHERE app_id=? AND image!='' ORDER BY id DESC", (app_id,))
+        seen = []
+        for r in rows:
+            if r["image"] not in seen:
+                seen.append(r["image"])
+        for img in seen[keep:]:
+            self.engine.remove_image(img)
+
+    def deployment_view(self, dep_id):
+        d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
+        if not d:
+            raise PanelError("deploy não encontrado", 404)
+        d["stages"] = self.db.q("SELECT id,ord,name,status,started_at,finished_at,log FROM stages WHERE deployment_id=? ORDER BY ord", (dep_id,))
+        d["rollout"] = self.rollout_view(dep_id)
+        d["diagnosis"] = json.loads(d["diagnosis"]) if d.get("diagnosis") else (self.diagnosis_for(dep_id) if d["status"] in ("failed", "check_failed") else None)
+        for s in d["stages"]:
+            s["label"] = pipeline.STAGE_LABELS.get(s["name"], s["name"])
+        return d
+
+    def deployments(self, app_id, limit=30):
+        a = self.get_app(app_id)
+        rows = self.db.q("""SELECT d.id,d.commit_sha,d.commit_msg,d.commit_author,d.trigger,d.status,d.image,d.started_at,d.finished_at,d.created_by,d.rollback_of,d.note,d.approval,d.approved_by
+                            FROM deployments d WHERE app_id=? ORDER BY id DESC LIMIT ?""", (app_id, limit))
+        for r in rows:
+            r["current"] = r["id"] == a["current_deployment_id"]
+            r["stages"] = self.db.q("SELECT name,status FROM stages WHERE deployment_id=? ORDER BY ord", (r["id"],))
+            r["rollbackable"] = bool(r["status"] == "success" and r["image"] and not r["current"])
+        counts = self.history_counts([r["id"] for r in rows])
+        for r in rows:
+            r["commit_count"] = counts.get(r["id"], 0)
+        return rows

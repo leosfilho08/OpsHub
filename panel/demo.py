@@ -124,7 +124,6 @@ def seed_phase4(p: Panel, admin):
 def seed_phase5(p: Panel, admin, tmp: Path):
     """Fase 5/6: cron, worker, canário, cliente com status público e uso, e um workspace de infraestrutura simulado."""
     import time
-    from pathlib import Path as _P
     from .infra import PROJECT_INFRA
     cron = p.starter_create(admin, "python-cron", {"name": "relatorio-noturno", "deploy": True})
     p.wait_idle(60, paused_ok=True)

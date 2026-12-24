@@ -1,0 +1,72 @@
+"""Servidores, clusters, proxy, Docker e diagrama."""
+
+
+def register(route, panel):
+    @route("GET", "/api/servers", "viewer")
+    def servers(ctx): return panel.servers()
+
+    @route("POST", "/api/servers", "admin")
+    def servers_add(ctx):
+        b = ctx.body or {}
+        return {"id": panel.add_server(ctx.user, str(b.get("name", "")), str(b.get("host", "")), str(b.get("ssh_user", "")), b.get("ssh_port", 22))}
+
+    @route("POST", "/api/servers/{id}/check", "dev")
+    def servers_check(ctx, id): return panel.check_server(ctx.user, int(id))
+
+    @route("DELETE", "/api/servers/{id}", "admin")
+    def servers_del(ctx, id):
+        panel.delete_server(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/proxy", "viewer")
+    def proxy_get(ctx): return panel.proxy_status()
+
+    @route("PUT", "/api/proxy", "admin")
+    def proxy_put(ctx):
+        b = ctx.body or {}
+        return panel.proxy_configure(ctx.user, bool(b.get("enabled")), b.get("http_port", 80), b.get("https_port", 443), str(b.get("email", "")))
+
+    @route("GET", "/api/build-cache", "dev")
+    def build_cache(ctx): return panel.build_cache_get()
+
+    @route("POST", "/api/build-cache", "admin")
+    def build_cache_set(ctx): return panel.build_cache_set(ctx.user, ctx.body)
+
+    @route("GET", "/api/diagram", "viewer")
+    def diagram_get(ctx): return panel.diagram()
+
+    @route("PUT", "/api/diagram", "dev")
+    def diagram_put(ctx): return panel.diagram_save(ctx.user, ctx.body.get("positions"))
+
+    @route("DELETE", "/api/diagram", "dev")
+    def diagram_del(ctx): return panel.diagram_reset(ctx.user)
+
+    @route("GET", "/api/docker", "viewer")
+    def docker_list(ctx): return panel.docker_overview()
+
+    @route("POST", "/api/docker/{name}/action", "dev")
+    def docker_act(ctx, name): return panel.docker_action(ctx.user, name, str(ctx.body.get("action", "")))
+
+    @route("GET", "/api/docker/{name}/logs", "dev")
+    def docker_lg(ctx, name): return panel.docker_logs(ctx.user, name, ctx.query.get("tail", 300))
+
+    @route("GET", "/api/docker/{name}/limits", "viewer")
+    def docker_lim(ctx, name): return panel.docker_limits(ctx.user, name)
+
+    @route("PUT", "/api/docker/{name}/limits", "admin")
+    def docker_lim_put(ctx, name): return panel.docker_update(ctx.user, name, ctx.body)
+
+    @route("POST", "/api/clusters", "admin")
+    def cluster_add(ctx): return {"id": panel.add_cluster(ctx.user, ctx.body)}
+
+    @route("GET", "/api/dockerhub", "admin")
+    def dh_get(ctx): return panel.dockerhub_info(ctx.user)
+
+    @route("PUT", "/api/dockerhub", "admin")
+    def dh_put(ctx): return panel.dockerhub_set(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/dockerhub/login", "admin")
+    def dh_logout(ctx): return panel.dockerhub_logout(ctx.user)
+
+    @route("POST", "/api/dockerhub/test", "admin")
+    def dh_test(ctx): return panel.dockerhub_test(ctx.user)

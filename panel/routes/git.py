@@ -1,0 +1,48 @@
+"""GitHub, GitLab, webhooks, histórico de commits e CI."""
+
+
+def register(route, panel):
+    @route("GET", "/api/apps/{id}/history", "viewer")
+    def commits_list(ctx, id):
+        q = ctx.query
+        return panel.history_list(int(id), ctx.user, q=q.get("q", ""), author=q.get("author", ""), deployment=q.get("deployment") or None,
+                                  limit=q.get("limit", 50), offset=q.get("offset", 0), since=q.get("since") or None, until=q.get("until") or None)
+
+    @route("GET", "/api/apps/{id}/history/{sha}", "viewer")
+    def commits_one(ctx, id, sha): return panel.history_commit(int(id), sha, ctx.user, diff=bool(ctx.query.get("diff")))
+
+    @route("POST", "/api/apps/{id}/history-sync", "dev")
+    def commits_sync(ctx, id): return panel.history_sync(ctx.user, int(id), ctx.body.get("limit"))
+
+    @route("GET", "/api/apps/{id}/commits", "viewer")
+    def commits(ctx, id): return panel.commits(int(id))
+
+    @route("GET", "/api/apps/{id}/webhook", "dev")
+    def app_hook(ctx, id): return panel.webhook_status(int(id))
+
+    @route("POST", "/api/apps/{id}/webhook", "admin")
+    def app_hook_make(ctx, id): return panel.webhook_install(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/webhook/remove", "admin")
+    def app_hook_del(ctx, id): return panel.webhook_remove(ctx.user, int(id))
+
+    @route("GET", "/api/apps/{id}/ci", "viewer")
+    def app_ci(ctx, id): return panel.ci_runs(int(id), str(ctx.query.get("sha", "")))
+
+    @route("GET", "/api/apps/{id}/ci/{run}", "viewer")
+    def app_ci_run(ctx, id, run): return panel.ci_run(int(id), run)
+
+    @route("GET", "/api/github", "viewer")
+    def gh_get(ctx): return panel.github_overview(bool(ctx.query.get("refresh")))
+
+    @route("PUT", "/api/github", "admin")
+    def gh_put(ctx): return panel.github_configure(ctx.user, ctx.body)
+
+    @route("POST", "/api/github/test", "admin")
+    def gh_test(ctx): return panel.github_test(ctx.user, ctx.body)
+
+    @route("POST", "/api/webhooks/github/{id}")
+    def gh(ctx, id): return panel.webhook(int(id), ctx.headers, ctx.raw)
+
+    @route("POST", "/api/webhooks/gitlab/{id}")
+    def gl(ctx, id): return panel.webhook(int(id), ctx.headers, ctx.raw, provider="gitlab")

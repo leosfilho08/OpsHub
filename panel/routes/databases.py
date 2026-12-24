@@ -1,0 +1,94 @@
+"""Bancos de dados, backups e locais de armazenamento."""
+
+
+def register(route, panel):
+    @route("GET", "/api/apps/{id}/databases", "viewer")
+    def app_dbs(ctx, id):
+        return panel.db.q("SELECT d.id,d.name,d.engine,ad.env_name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (int(id),))
+
+    @route("POST", "/api/apps/{id}/databases", "dev")
+    def link_db(ctx, id):
+        panel.link_database(ctx.user, int(id), int(ctx.body.get("database_id", 0)), ctx.body.get("env_name"))
+        return {"ok": True}
+
+    @route("DELETE", "/api/apps/{id}/databases/{dbid}", "dev")
+    def unlink_db(ctx, id, dbid):
+        panel.unlink_database(ctx.user, int(id), int(dbid))
+        return {"ok": True}
+
+    @route("GET", "/api/databases", "viewer")
+    def dbs(ctx): return panel.databases(ctx.user)
+
+    @route("POST", "/api/databases", "dev")
+    def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")), ctx.body.get("storage_id") or None)}
+
+    @route("POST", "/api/databases/{id}/backup", "dev")
+    def dbs_backup(ctx, id):
+        r = panel.backup_database(ctx.user, int(id))
+        return {"id": r["id"], "file": r["file"], "size": r["size"]}
+
+    @route("GET", "/api/databases/{id}", "viewer")
+    def dbs_detail(ctx, id): return panel.database_detail(ctx.user, int(id))
+
+    @route("PUT", "/api/databases/{id}", "admin")
+    def dbs_edit(ctx, id): return panel.database_update(ctx.user, int(id), ctx.body)
+
+    @route("POST", "/api/databases/{id}/action", "dev")
+    def dbs_action(ctx, id): return panel.database_action(ctx.user, int(id), str(ctx.body.get("action", "")))
+
+    @route("GET", "/api/databases/{id}/logs", "dev")
+    def dbs_logs(ctx, id): return panel.database_logs(ctx.user, int(id))
+
+    @route("POST", "/api/databases/{id}/reveal", "admin")
+    def dbs_reveal(ctx, id): return panel.database_reveal(ctx.user, int(id))
+
+    @route("DELETE", "/api/databases/{id}", "admin")
+    def dbs_del(ctx, id):
+        panel.delete_database(ctx.user, int(id), delete_data=ctx.query.get("delete_data") == "1")
+        return {"ok": True}
+
+    @route("GET", "/api/storage", "viewer")
+    def storage_list(ctx): return panel.storage_locations()
+
+    @route("GET", "/api/storage/discover", "admin")
+    def storage_disc(ctx): return panel.storage_discover(ctx.user)
+
+    @route("POST", "/api/storage", "admin")
+    def storage_add(ctx): return {"id": panel.storage_add(ctx.user, ctx.body)}
+
+    @route("DELETE", "/api/storage/{id}", "admin")
+    def storage_del(ctx, id):
+        panel.storage_remove(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/backups", "viewer")
+    def backups_list(ctx): return {"overview": panel.backup_overview(), "items": panel.backups(ctx.query.get("kind"), int(ctx.query["ref"]) if ctx.query.get("ref") else None, 200)}
+
+    @route("POST", "/api/backups/panel", "admin")
+    def backups_panel(ctx): return panel.backup_panel_now(ctx.user)
+
+    @route("PUT", "/api/backups/panel/policy", "admin")
+    def backups_panel_pol(ctx):
+        panel.set_panel_backup_policy(ctx.user, ctx.body.get("every_h"), ctx.body.get("keep"))
+        return {"ok": True}
+
+    @route("PUT", "/api/databases/{id}/backup-policy", "dev")
+    def db_policy(ctx, id):
+        panel.set_backup_policy(ctx.user, int(id), ctx.body.get("every_h"), ctx.body.get("keep"))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/backup-volumes", "dev")
+    def app_vol_backup(ctx, id): return {"items": panel.backup_volumes(ctx.user, int(id))}
+
+    @route("GET", "/api/backups/{id}/download", "admin")
+    def backup_dl(ctx, id):
+        path, r = panel.backup_file(ctx.user, int(id))
+        return (path.read_bytes(), "application/octet-stream")
+
+    @route("POST", "/api/backups/{id}/restore", "admin")
+    def backup_restore(ctx, id): return panel.restore_backup(ctx.user, int(id), str((ctx.body or {}).get("confirm", "")))
+
+    @route("DELETE", "/api/backups/{id}", "admin")
+    def backup_del(ctx, id):
+        panel.delete_backup(ctx.user, int(id))
+        return {"ok": True}

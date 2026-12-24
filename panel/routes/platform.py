@@ -1,0 +1,99 @@
+"""Configurações da plataforma, marca, atualização, IA, diagnóstico e clientes."""
+import re
+
+from ..errors import PanelError
+
+
+def register(route, panel):
+    @route("GET", "/api/update", "admin")
+    def update_status(ctx): return panel.update_status(ctx.user)
+
+    @route("POST", "/api/update/check", "admin")
+    def update_check(ctx): return panel.update_check(ctx.user)
+
+    @route("POST", "/api/update/apply", "admin")
+    def update_apply(ctx): return panel.update_apply(ctx.user, ctx.body)
+
+    @route("POST", "/api/update/rollback", "admin")
+    def update_rollback(ctx): return panel.update_rollback(ctx.user, ctx.body)
+
+    @route("GET", "/api/doctor", "dev")
+    def doctor(ctx): return panel.doctor()
+
+    @route("GET", "/api/onboarding", "viewer")
+    def onboarding(ctx): return panel.onboarding()
+
+    @route("POST", "/api/onboarding/dismiss", "admin")
+    def onboarding_dismiss(ctx): return panel.onboarding_dismiss(ctx.user)
+
+    @route("GET", "/api/readiness", "viewer")
+    def readiness(ctx): return panel.readiness()
+
+    @route("GET", "/api/clients", "dev")
+    def cl_list(ctx): return panel.clients(ctx.user)
+
+    @route("POST", "/api/clients", "admin")
+    def cl_new(ctx): return panel.client_create(ctx.user, ctx.body or {})
+
+    @route("PUT", "/api/clients/{id}", "admin")
+    def cl_put(ctx, id): return panel.client_update(ctx.user, int(id), ctx.body or {})
+
+    @route("DELETE", "/api/clients/{id}", "admin")
+    def cl_del(ctx, id): return panel.client_delete(ctx.user, int(id))
+
+    @route("POST", "/api/clients/{id}/rotate", "admin")
+    def cl_rot(ctx, id): return panel.client_rotate_token(ctx.user, int(id))
+
+    @route("GET", "/api/clients/{id}/usage", "dev")
+    def cl_usage(ctx, id):
+        q = ctx.query
+        return panel.usage_report(ctx.user, int(id), q.get("start"), q.get("end"))
+
+    @route("GET", "/api/clients/{id}/usage.csv", "dev")
+    def cl_usage_csv(ctx, id):
+        q = ctx.query
+        return (panel.usage_csv(ctx.user, int(id), q.get("start"), q.get("end")), "text/csv")
+
+    @route("GET", "/api/public/status/{key}")
+    def pub_status(ctx, key): return panel.public_status(key)
+
+    @route("GET", "/api/ai", "admin")
+    def ai_get(ctx): return panel.ai_settings(ctx.user)
+
+    @route("PUT", "/api/ai", "admin")
+    def ai_put(ctx): return panel.ai_configure(ctx.user, ctx.body or {})
+
+    @route("POST", "/api/ai/test", "admin")
+    def ai_test(ctx): return panel.ai_test(ctx.user)
+
+    @route("GET", "/api/settings", "viewer")
+    def settings_get(ctx):
+        d = {k: panel.db.setting(k) for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org")}
+        d["engine"] = dict(zip(("ok", "version"), panel.engine.available()))
+        return d
+
+    @route("PUT", "/api/settings", "admin")
+    def settings_put(ctx):
+        for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org"):
+            if k in ctx.body:
+                v = str(ctx.body[k]).strip()
+                if v and not re.match(r"^https?://", v):
+                    raise PanelError(f"{k}: use http:// ou https://")
+                panel.db.set_setting(k, v)
+        panel.db.audit(ctx.user["username"], "config.alterada", "", ",".join(ctx.body))
+        return {"ok": True}
+
+    @route("GET", "/api/brand")
+    def brand_get(ctx): return panel.brand()
+
+    @route("PUT", "/api/brand", "admin")
+    def brand_put(ctx): return panel.brand_set(ctx.user, ctx.body)
+
+    @route("PUT", "/api/brand/logo", "admin")
+    def brand_logo_put(ctx): return panel.brand_logo_set(ctx.user, ctx.body.get("data", ""), str(ctx.body.get("filename", "")))
+
+    @route("DELETE", "/api/brand/logo", "admin")
+    def brand_logo_del(ctx): return panel.brand_logo_clear(ctx.user)
+
+    @route("POST", "/api/brand/reset", "admin")
+    def brand_reset(ctx): return panel.brand_reset(ctx.user)
