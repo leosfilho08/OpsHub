@@ -145,7 +145,7 @@ class MonitorMixin:
             s = self.db.q("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts", (a["id"], since))
             day = self.db.q("SELECT healthy FROM samples WHERE app_id=? AND ts>?", (a["id"], now - 86400))
             last = s[-1] if s else None
-            apps.append({"id": a["id"], "name": a["name"], "published": a["current_deployment_id"] is not None, "replicas": a["replicas"], "up": last["up"] if last else None,
+            apps.append({"id": a["id"], "name": a["name"], "kind": a["kind"], "published": a["current_deployment_id"] is not None, "replicas": a["replicas"], "up": last["up"] if last else None,
                          "total": last["total"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
                          "latency_ms": last["latency_ms"] if last else None, "uptime_24h": round(100 * sum(r["healthy"] for r in day) / len(day), 2) if day else None,
                          "series": downsample(s, 80), "domain": a["domain"]})

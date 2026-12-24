@@ -38,7 +38,7 @@ def seed(p: Panel, repo: Path):
 
     def run(trigger_msg=None):
         did = p.start_deploy("demo", aid)
-        p.wait_idle(60)
+        p.wait_idle(60, paused_ok=True)
         return did
     run()
     commit("Ajusta logs de entrada\n\nTroca console.log por um logger com nível configurável.", "Dora Alves", **{"src_logger.js": "module.exports = (n) => console.log(n)\n"})
@@ -47,7 +47,7 @@ def seed(p: Panel, repo: Path):
     commit("Quebra o health check sem querer", "Bruno Lima", BREAK="1"); run()      # falha no candidato: produção intacta
     commit("Corrige o health check", "Ana Souza"); (repo / "BREAK").unlink(); _git(repo, "add", "-A"); commit("Remove flag de erro"); run()
     commit("Nova versão do cálculo de frete", "Carla Dias"); run()
-    p.start_rollback(admin, aid); p.wait_idle(60)                                       # rollback manual para a versão anterior
+    p.start_rollback(admin, aid); p.wait_idle(60, paused_ok=True)                                       # rollback manual para a versão anterior
     p.create_database(admin, "cache", "redis")
     seed_phase2(p, admin, repo.parent / "repo-site")
     seed_phase3(p, admin, aid, db)
@@ -86,7 +86,7 @@ def seed_phase2(p: Panel, admin, repo: Path):
     did = p.start_deploy("demo", aid)
     wait_pending(did)
     p.approve_deployment(admin, did, True)
-    p.wait_idle(60)
+    p.wait_idle(60, paused_ok=True)
     commit("Atualiza banner de matrículas 2027", "Ana Souza")
     did = p.start_deploy("demo", aid)          # fica aguardando aprovação para mostrar a tela
     wait_pending(did)
@@ -127,13 +127,13 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     from pathlib import Path as _P
     from .infra import PROJECT_INFRA
     cron = p.starter_create(admin, "python-cron", {"name": "relatorio-noturno", "deploy": True})
-    p.wait_idle(60)
+    p.wait_idle(60, paused_ok=True)
     try:
         p.run_job(cron["app_id"], "manual", "demo", wait=True)
     except Exception:  # noqa: BLE001
         pass
     wk = p.starter_create(admin, "node-worker", {"name": "fila-emails", "deploy": True})
-    p.wait_idle(60)
+    p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
     c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4})

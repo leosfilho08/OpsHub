@@ -1,4 +1,5 @@
 """Regras de negócio do painel: apps, variáveis, deploys, rollback, bancos de dados, métricas e acesso."""
+import contextlib
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import gitops, pipeline, repoconfig, proxy as proxymod, security
+from .appstate import app_state
 from .notify import EVENTS, Notifier
 from .appconfig import AppConfigMixin
 from .backups import BackupsMixin
@@ -80,7 +82,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self._terminal_init()
         self._migration_init()
         self.started_at = time.time()
-        self._running, self._mu = set(), threading.Lock()
+        self._running, self._restarting, self._mu = set(), set(), threading.Lock()
         self.threads = []
         self.health_timeout = 45
         self.worker_grace = 5
@@ -446,7 +448,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         v["has_git_token"] = bool(a["git_token"])
         v["url"] = f"http://127.0.0.1:{a['host_port']}"
         if a["domain"]:
-            v["domain_url"] = f"http://{a['domain']}" if proxymod.is_internal(a["domain"]) and False else f"https://{a['domain']}"
+            v["domain_url"] = f"https://{a['domain']}"
         v["replica_list"] = [{"idx": r["idx"], "server": (self.db.one("SELECT name FROM servers WHERE id=?", (r["server_id"],)) or {"name": "local"})["name"] if r["server_id"] else "local",
                               "port": r["host_port"]} for r in self.db.q("SELECT * FROM replicas WHERE app_id=? ORDER BY idx", (a["id"],))]
         v["awaiting_approval"] = [r["id"] for r in self.db.q("SELECT id FROM deployments WHERE app_id=? AND approval='pending'", (a["id"],))]
@@ -457,6 +459,8 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         v["last_deployment"] = last
         s = self.db.one("SELECT cpu,mem_mb,healthy,latency_ms,ts,up,total FROM samples WHERE app_id=? ORDER BY ts DESC LIMIT 1", (a["id"],))
         v["sample"] = s
+        v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
+                               last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:
             v["webhook_secret"] = a["webhook_secret"]
         info = self.git_info(a)
@@ -590,6 +594,21 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         self._spawn(did, image_override=t["image"])
         return did
 
+    @contextlib.contextmanager
+    def _restart_slot(self, app_id):
+        """Um reinício ao mesmo tempo que um pipeline (ou outro reinício) disputaria os mesmos containers e portas.
+        Pipeline pausado à espera de aprovação não impede: ele não está mexendo em nada."""
+        busy = app_id in self.busy_apps()
+        with self._mu:
+            if busy or app_id in self._restarting:
+                raise PanelError("já existe um pipeline ou reinício em andamento para esta aplicação", 409)
+            self._restarting.add(app_id)
+        try:
+            yield
+        finally:
+            with self._mu:
+                self._restarting.discard(app_id)
+
     def restart_app(self, actor, app_id):
         """Aplica novas variáveis/bancos reiniciando todas as réplicas com a mesma imagem."""
         self.require(actor, "dev")
@@ -602,18 +621,19 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
         act, _ = self.placements(a, persist=False)
         fails = []
         pol = self.effective_policy(a)
-        for pl in act:
-            kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
-            eng = self.engine.for_server(pl["server"])
-            if not pl.get("k8s"):
-                self.gate_artifact(a, cur["image"], eng, pol, lambda m: None, "reinício")
-            ok, out = eng.start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id),
-                                runtime=self.runtime_for(a, eng, local=not pl["server"]), **kw)
-            if not ok:
-                fails.append(f"{pl['name']}: {out[:120]}")
+        with self._restart_slot(app_id):
+            for pl in act:
+                kw = {"k8s": {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"]}} if pl.get("k8s") else {}
+                eng = self.engine.for_server(pl["server"])
+                if not pl.get("k8s"):
+                    self.gate_artifact(a, cur["image"], eng, pol, lambda m: None, "reinício")
+                ok, out = eng.start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id),
+                                    runtime=self.runtime_for(a, eng, local=not pl["server"]), **kw)
+                if not ok:
+                    fails.append(f"{pl['name']}: {out[:120]}")
         self.db.audit(actor["username"], "app.reiniciada", a["name"], "ok" if not fails else "; ".join(fails))
         if fails:
-            raise PanelError("falha ao reiniciar: " + "; ".join(fails), 500)
+            raise PanelError("falha ao reiniciar: " + "; ".join(fails), 502)
 
     def start_scale(self, actor, app_id, replicas=None, server_ids=None):
         """Muda réplicas/servidores e reaplica a versão atual (sem rebuild), registrado como um deploy."""
@@ -1149,7 +1169,7 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
                 "dora": {"deploys_30d": len(deps), "success_rate": round(100 * len(ok) / len(deps)) if deps else None,
                          "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
                          "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None},
-                "databases": len(self.db.q("SELECT id FROM databases")), "running_pipelines": len(self._running)}
+                "databases": len(self.db.q("SELECT id FROM databases")), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
 
     def security_overview(self):
         rows = []
@@ -1157,7 +1177,6 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             s = self.db.one("""SELECT s.status, s.log, d.id AS dep, d.commit_sha FROM stages s JOIN deployments d ON d.id=s.deployment_id
                                WHERE d.app_id=? AND s.name='security' AND s.status!='skipped' ORDER BY d.id DESC LIMIT 1""", (a["id"],))
             rows.append({"app": a["name"], "app_id": a["id"], "trivy": bool(a["trivy"]), "scan": s})
-        admin_default = bool(self.db.one("SELECT 1 FROM audit WHERE action='login.ok' AND user='admin' LIMIT 1")) and False
         checks = [
             {"name": "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto"},
             {"name": "Políticas de senha ativas (10+ caracteres, maiúscula, minúscula, número)", "ok": True, "hint": ""},
@@ -1314,10 +1333,16 @@ class Panel(AppConfigMixin, BackupsMixin, MonitorMixin, GitHubMixin, AnsibleMixi
             pass
         return n
 
-    def wait_idle(self, timeout=60):
+    def busy_apps(self):
+        """Pipelines que estão mesmo trabalhando: os pausados à espera de aprovação podem ficar assim por horas e não contam."""
+        paused = {r["app_id"] for r in self.db.q("SELECT app_id FROM deployments WHERE approval='pending'")}
+        return self._running - paused
+
+    def wait_idle(self, timeout=60, paused_ok=False):
+        """Espera os pipelines terminarem; com `paused_ok`, os pausados à espera de aprovação não seguram a espera."""
         end = time.time() + timeout
         while time.time() < end:
-            if not self._running:
+            if not (self.busy_apps() if paused_ok else self._running):
                 return True
             time.sleep(0.05)
         return False

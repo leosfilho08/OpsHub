@@ -11,6 +11,7 @@ import time
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qsl
 
 from . import security, websocket
 from .logs import get_logger
@@ -96,8 +97,7 @@ def make_handler(panel: Panel):
 
     @route("GET", "/api/auth/google/callback")
     def google_callback(ctx):
-        from urllib.parse import unquote_plus
-        q = {k: unquote_plus(v) for k, v in ctx.query.items()}
+        q = ctx.query
         return Redirect(panel.google_callback(q.get("code", ""), q.get("state", ""), q.get("error", ""), ctx.ip))
 
     @route("POST", "/api/auth/google/finish")
@@ -500,8 +500,7 @@ def make_handler(panel: Panel):
 
     @route("GET", "/api/infra/{id}/file", "dev")
     def infra_f(ctx, id):
-        from urllib.parse import unquote
-        return panel.infra_file(ctx.user, int(id), unquote(ctx.query.get("name", "")))
+        return panel.infra_file(ctx.user, int(id), ctx.query.get("name", ""))
 
     @route("GET", "/api/infra/{id}/resources", "dev")
     def infra_res(ctx, id): return panel.infra_resources(ctx.user, int(id))
@@ -1209,7 +1208,7 @@ def make_handler(panel: Panel):
                     return self.wfile.write(body)
             ctx = Ctx()
             ctx.ip = self._ip
-            ctx.query = dict(p.split("=", 1) for p in qs.split("&") if "=" in p)
+            ctx.query = dict(parse_qsl(qs, keep_blank_values=True))      # decodifica %C3%A1 e "+": sem isto, buscar "cálculo" não achava nada
             ctx.headers = {k: v for k, v in self.headers.items()}
             n = int(self.headers.get("Content-Length") or 0)
             if n > MAX_BODY:
@@ -1244,7 +1243,7 @@ def make_handler(panel: Panel):
                     if role:
                         ctx.user = panel.auth(sess_tok)
                         if not ctx.user:
-                            return self._send(401, {"error": "não autenticado"})
+                            return self._send(401, {"error": "não autenticado", "session_expired": True})
                         self._uid = ctx.user["username"]
                         if ctx.user.get("must_2fa") and not path.startswith(("/api/me", "/api/brand")):
                             return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações → Minha conta", "must_2fa": True})
@@ -1317,7 +1316,7 @@ def make_handler(panel: Panel):
         def _static(self, path):
             rel = "index.html" if path in ("/", "") else path.lstrip("/")
             f = (STATIC / rel).resolve()
-            if not str(f).startswith(str(STATIC.resolve())) or not f.is_file():
+            if not f.is_relative_to(STATIC.resolve()) or not f.is_file():
                 f = STATIC / "index.html"
             ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
             body = f.read_bytes()
