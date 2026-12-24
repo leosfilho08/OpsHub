@@ -16,10 +16,10 @@ import urllib.parse
 import urllib.request
 
 from . import miniyaml
-from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, prefetch, slug, WEAK
+from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
 
 
-
+PRIVATE_URL = re.compile(r"^https?://(192\.168|10|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?/?$", re.I)
 LONG_KEY = re.compile(r"(SECRET|KEY|SALT)(_BASE)?$", re.I)      # chaves de assinatura costumam exigir 32 bytes ou mais
 
 
@@ -159,7 +159,7 @@ class CatalogMixin:
         rows = self.db.q("SELECT i.id,i.key,i.title,i.description,i.category,i.image,i.is_db,i.unsupported,i.spec LIKE '%\"stack\": {%' stack,s.name source "      # nosec B608
                          f"{frm} ORDER BY (i.unsupported<>''), (i.title LIKE ?) DESC, s.builtin DESC, i.title COLLATE NOCASE, i.id LIMIT ? OFFSET ?",
                          (*args, f"{q.strip()}%", max(1, min(int(limit), 200)), max(0, int(offset))))
-        return {"items": [dict(r, is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
+        return {"items": [dict(r, description=plain(r["description"]), is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
                 "sources": [r["name"] for r in self.db.q("SELECT name FROM catalog_sources WHERE enabled=1 AND item_count>0 ORDER BY builtin DESC, name")]}
 
     def catalog_search(self, q="", category="", only_db=False, limit=300):
@@ -186,6 +186,9 @@ class CatalogMixin:
         for e in spec.get("env", []):
             if e.get("secret") and e.get("default") and e["default"].lower() in WEAK:
                 e["default"] = ""                # nunca sugerimos senha fraca da loja
+            elif PRIVATE_URL.match(e.get("default") or ""):
+                e["example"], e["default"] = e["default"], ""      # endereço da casa de quem escreveu a loja: aqui não funciona
+        spec["description"] = plain(spec.get("description"))
         return dict(id=r["id"], key=r["key"], source=r["source"], **{k: spec.get(k) for k in ("title", "description", "category", "logo", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação
@@ -195,6 +198,8 @@ class CatalogMixin:
         for e in spec["env"]:
             n = e["name"]
             val = overrides.get(n)
+            if (val == "" or (val is None and e.get("example"))) and not e.get("required"):
+                continue                     # a pessoa apagou, ou a loja só trazia um exemplo: a variável nem é criada
             if val is None:
                 val = e.get("default", "")
             val = (str(val).replace("${AppID}", name).replace("$AppID", name).replace("${PUID}", "1000").replace("$PUID", "1000")
@@ -210,30 +215,51 @@ class CatalogMixin:
             if not re.fullmatch(r"[^\x00\r\n]{0,2000}", val):
                 raise self.Error(f"valor inválido em {n}")
             env[n] = val
+        known = {e["name"] for e in spec["env"]}
         for n in overrides:
-            if n not in env:
+            if n not in known:
                 raise self.Error(f"variável desconhecida: {n}")
         return env, generated
 
-    def catalog_install(self, actor, item_id, d):
-        self.require(actor, "admin")
-        item = self.catalog_item(item_id)
+    @staticmethod
+    def _overrides(item, d):
+        """Só o que a pessoa preencheu. Campo comum apagado conta como "não usar"; senha em branco quer dizer "gere uma"."""
+        secret = {e["name"] for e in item["env"] if e.get("secret")}
+        return {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and (str(v) != "" or k not in secret)}
+
+    def install_check(self, item, d):
+        """Tudo o que pode ser recusado antes de baixar qualquer coisa. Devolve o nome já normalizado."""
         if item["unsupported"]:
             raise self.Error(f"este item não pode ser instalado: {item['unsupported']}", 409)
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
             raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+        env, _ = self._resolve_env(item, name, self._overrides(item, d))
         if item["stack"]:
-            overrides = {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and str(v) != ""}
-            env, generated = self._resolve_env(item, name, overrides)
-            return self.stack_install(actor, item, name, env, generated, discard=d.get("discard") is True)
+            self.stack_check(item, name, env, d.get("discard") is True)
+            return name
         if self.db.one("SELECT 1 FROM services WHERE name=?", (name,)) or self.db.one("SELECT 1 FROM databases WHERE name=?", (name,)):
             raise self.Error("já existe um banco/serviço com esse nome", 409)
         self.image_policy_gate(item["image"])
-        storage_id = d.get("storage_id") or None
-        if item["volumes"] and not storage_id:
+        if d.get("storage_id"):
+            self.storage_check_for_install(int(d["storage_id"]))
+        elif item["volumes"]:
             raise self.Error("escolha o local de armazenamento (disco) onde os dados ficarão")
-        overrides = {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and str(v) != ""}
+        return name
+
+    def catalog_install(self, actor, item_id, d):
+        """Instala e só devolve no fim. A tela usa `install_start`, que faz o mesmo em segundo plano e mostra o andamento."""
+        self.require(actor, "admin")
+        return self.install_item(actor, self.catalog_item(item_id), d)
+
+    def install_item(self, actor, item, d):
+        self.require(actor, "admin")
+        name = self.install_check(item, d)
+        overrides = self._overrides(item, d)
+        if item["stack"]:
+            env, generated = self._resolve_env(item, name, overrides)
+            return self.stack_install(actor, item, name, env, generated, discard=d.get("discard") is True)
+        storage_id = d.get("storage_id") or None
         # bancos que o painel já domina (Postgres/MySQL/Redis oficiais): instala pelo caminho integrado (backup, URL, vínculo)
         if item["engine"]:
             vol = item["volumes"][0]["container"] if item["volumes"] and item["engine"] not in ("mariadb", "mongo") else None      # esses dois podem listar outras pastas antes da de dados
@@ -256,16 +282,17 @@ class CatalogMixin:
                 raise self.Error(f"não consegui criar as pastas de dados em {loc['path']}: {out}", 500)
         expose = bool(d.get("expose"))
         ports = []
-        for p in item["ports"]:
-            hp = self.free_port(16000)
-            ports.append((hp, p["container"], p["proto"]))
-            self.db.x("INSERT OR IGNORE INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (-1, hp, p["container"], p["proto"]))     # reserva a porta durante a instalação
-        self.db.x("DELETE FROM service_ports WHERE service_id=-1")
-        sid = self.db.x("INSERT INTO services(name,title,image,container,env,command,storage_id,data_base,mounts,status,source,item_key,expose,is_db,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        with self.db.lock:          # duas instalações ao mesmo tempo nunca recebem a mesma porta
+            for p in item["ports"]:
+                hp = self.free_port(16000)
+                ports.append((hp, p["container"], p["proto"]))
+                self.db.x("INSERT OR IGNORE INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (-1, hp, p["container"], p["proto"]))
+            self.db.x("DELETE FROM service_ports WHERE service_id=-1")
+            sid = self.db.x("INSERT INTO services(name,title,image,container,env,command,storage_id,data_base,mounts,status,source,item_key,expose,is_db,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, item["title"], item["image"], container, self.db.seal(json.dumps(env)), json.dumps(item["command"]) if item["command"] else None, loc["id"] if loc else None,
                          f"{loc['path']}/{base_rel}" if loc and rels else "", json.dumps(mounts), "starting", item["source"], item["key"], 1 if expose else 0, 1 if item["is_db"] else 0, time.time()))
-        for hp, cp, proto in ports:
-            self.db.x("INSERT INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (sid, hp, cp, proto))
+            for hp, cp, proto in ports:
+                self.db.x("INSERT INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (sid, hp, cp, proto))
         ok, out = self.engine.start_service(container, item["image"], env, ports, mounts, item["command"], "1g", "0.0.0.0" if expose else "127.0.0.1")
         self.db.x("UPDATE services SET status=? WHERE id=?", ("running" if ok else "error", sid))
         self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} {item['image']}" + (f" em {loc['name']}" if loc else "") + (" EXPOSTO na rede" if expose else ""))
@@ -276,65 +303,3 @@ class CatalogMixin:
             return {"kind": "database", "id": adopted, "generated": generated, "ports": [], "note": "Banco integrado: veja em Bancos de dados."}
         return {"kind": "service", "id": sid, "generated": generated, "missing_optional": missing, "ports": [{"host": hp, "container": cp, "proto": pr} for hp, cp, pr in ports],
                 "bind": "0.0.0.0" if expose else "127.0.0.1"}
-
-    # ------------------------------------------------------------------ serviços instalados
-    def _svc(self, sid):
-        r = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
-        if not r:
-            raise self.Error("serviço não encontrado", 404)
-        return r
-
-    def services_list(self):
-        out = []
-        for r in self.db.q("SELECT * FROM services ORDER BY name"):
-            ports = self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY container_port", (r["id"],))
-            st = self.engine.status(r["container"]) if r["status"] != "error" else "error"
-            out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "is_db": bool(r["is_db"]),
-                        "source": r["source"], "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "created_at": r["created_at"],
-                        "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
-        return out
-
-    def service_action(self, actor, sid, action):
-        self.require(actor, "admin")
-        r = self._svc(sid)
-        if action not in ("start", "stop", "restart"):
-            raise self.Error("ação inválida")
-        if action in ("start", "restart") and self.engine.status(r["container"]) == "absent":
-            ports = [(p["host_port"], p["container_port"], p["proto"]) for p in self.db.q("SELECT * FROM service_ports WHERE service_id=?", (sid,))]
-            ok, out = self.engine.start_service(r["container"], r["image"], json.loads(r["env"] or "{}"), ports, [tuple(m) for m in json.loads(r["mounts"] or "[]")],
-                                                json.loads(r["command"]) if r["command"] else None, "1g", "0.0.0.0" if r["expose"] else "127.0.0.1")
-        else:
-            ok, out = self.engine.container_action(r["container"], action)
-        self.db.audit(actor["username"], f"servico.{action}", r["name"], "" if ok else out)
-        if not ok:
-            raise self.Error(f"falhou: {out}", 500)
-        self.db.x("UPDATE services SET status=? WHERE id=?", ("stopped" if action == "stop" else "running", sid))
-        return {"ok": True}
-
-    def service_logs(self, actor, sid):
-        self.require(actor, "admin")
-        return {"logs": self.engine.logs(self._svc(sid)["container"], 300)}
-
-    def service_reveal(self, actor, sid):
-        self.require(actor, "admin")
-        r = self._svc(sid)
-        self.db.audit(actor["username"], "servico.variaveis_reveladas", r["name"])
-        return {"env": json.loads(r["env"] or "{}")}
-
-    def service_remove(self, actor, sid, delete_data=False):
-        self.require(actor, "admin")
-        r = self._svc(sid)
-        if self.db.one("SELECT 1 FROM secret_vaults WHERE service_id=?", (sid,)):
-            raise self.Error("este serviço é o cofre de segredos do painel; remova-o na página Cofres de segredos", 409)
-        self.engine.stop(r["container"])
-        note = "dados preservados"
-        if delete_data and r["data_base"] and r["storage_id"]:
-            loc = self.db.one("SELECT * FROM storage_locations WHERE id=?", (r["storage_id"],))
-            if loc and r["data_base"] == f"{loc['path']}/terabits/svc-{r['name']}":
-                ok, out = self.engine.remove_dirs(loc["path"], f"terabits/svc-{r['name']}", r["image"])
-                if not ok:
-                    raise self.Error(f"o serviço foi parado, mas não consegui apagar os dados: {out}", 500)
-                note = "dados APAGADOS do disco"
-        self.db.x("DELETE FROM service_ports WHERE service_id=?", (sid,))
-        self.db.x("DELETE FROM services WHERE id=?", (sid,))
-        self.db.audit(actor["username"], "servico.removido", r["name"], note + (f" ({r['data_base']})" if r["data_base"] else ""))

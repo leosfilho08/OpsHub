@@ -104,6 +104,14 @@ def slug(s):
     return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")[:60] or "item"
 
 
+def plain(s):
+    """Texto da loja sem Markdown nem HTML: o painel mostra tudo como texto puro."""
+    s = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", str(s or ""))
+    s = re.sub(r"</?[a-zA-Z][^>]*>", "", s)
+    s = re.sub(r"(\*\*|__|`)(.+?)\1", r"\2", s)
+    return re.sub(r"\s+", " ", re.sub(r"^\s*(#+|[-*>])\s+", "", s, flags=re.M)).strip()
+
+
 def pick_lang(v):
     if isinstance(v, dict):
         for k in ("pt_BR", "pt_br", "en_US", "en_us"):

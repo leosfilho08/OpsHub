@@ -20,6 +20,7 @@ EXTRA.views.catalog = async parts => {
   ];
   const body = await ({ apps: tabCatalog, installed: tabInstalled, sources: tabSources, storage: tabStorage }[tab] || tabCatalog)();
   return {
+    poll: 'waiting' in body.dataset, // um serviço recém-ligado ainda não respondeu: a tela confere de novo sozinha
     node: h(
       'div',
       {},

@@ -455,7 +455,28 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 - Só **administradores** cadastram fontes, instalam, revelam variáveis e removem.
 
 ### 13.5 Instalando
-*Catálogo → Instalar*: nome, disco, variáveis (senhas em branco = geradas), portas. PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
+*Catálogo → Instalar*: a janela pede só o que exige decisão (nome, onde guardar os dados, quem pode abrir e senhas; em branco, o painel cria). O resto já vem preenchido em **Avançado**.
+
+**Andamento.** A instalação roda em segundo plano (`panel/cataloginstall.py`). A janela mostra as etapas, os MB baixados, a velocidade e o tempo que falta. Dá para sair da tela ou fechar o navegador: uma caixa no canto acompanha em qualquer página, e *Instalados* mostra o mesmo.
+- O download pode ser cancelado. Depois que ele acaba, espere terminar e remova o serviço.
+- *Tentar de novo* aproveita o que já foi baixado e mantém as senhas de um serviço que chegou a ser criado.
+- O painel só diz "instalado" depois de ver o container ligado por alguns segundos; se ele cair, a janela mostra as últimas linhas do registro.
+- Se o painel reiniciar no meio, a instalação aparece como interrompida, com *Tentar de novo*.
+- O limite do download é de silêncio (10 minutos sem andar), não de tempo total: internet lenta não derruba a instalação.
+
+**Abrir a página.** Em *Instalados*, o botão **Abrir** leva à tela do serviço: o painel descobre qual das portas responde como página. Se só o servidor tem acesso e você está em outro computador, o botão explica os dois caminhos (liberar para a rede ou usar um túnel SSH). *Liberar para a rede* e *Fechar acesso* recriam o container com os mesmos dados.
+
+**Dados em pasta temporária.** `/var/tmp` não é mais aceito como local novo, porque o sistema pode apagar arquivos antigos dali. Quem já instalou lá vê um aviso com *Mudar os dados de local*: o serviço para, os dados são copiados, ele volta no local novo e a **cópia antiga não é apagada**.
+
+| API (administrador) | O que faz |
+|---|---|
+| `POST /api/catalog/installs` com `{"item_id", "name", "storage_id", "env", "expose"}` | começa em segundo plano e devolve o `id` |
+| `GET /api/catalog/installs` e `/{id}` | andamento; com o `id`, também registro e resultado |
+| `POST /api/catalog/installs/{id}/cancel` ou `/retry`; `DELETE /{id}` | cancela, repete, descarta o aviso |
+| `POST /api/services/{id}/expose` com `{"on": true}`; `/move` com `{"storage_id"}` | acesso pela rede; mudança de local |
+| `POST /api/catalog/items/{id}/install` | o de antes: responde só no fim (para scripts) |
+
+PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
 
 **Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 

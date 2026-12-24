@@ -35,7 +35,7 @@ const menu = (label, ...items) =>
     h('div', { class: 'menu-list' }, items),
   );
 
-function modal(title, body, onOk, okLabel) {
+function modal(title, body, onOk, okLabel, cls) {
   const close = () => m.remove();
   const m = h(
     'div',
@@ -47,12 +47,12 @@ function modal(title, body, onOk, okLabel) {
     },
     h(
       'div',
-      { class: 'card' },
+      { class: 'card ' + (cls || '') },
       h('h2', {}, title),
       body,
       h(
         'div',
-        { class: 'row', style: 'margin-top:16px;justify-content:flex-end' },
+        { class: 'row modal-foot', style: 'margin-top:16px;justify-content:flex-end' },
         h('button', { class: 'btn', onclick: close }, onOk ? 'Cancelar' : 'Fechar'),
         onOk &&
           h(
@@ -62,10 +62,12 @@ function modal(title, body, onOk, okLabel) {
               onclick: async e => {
                 const b = e.currentTarget;
                 b.disabled = true; // evita criar duas vezes com clique duplo
+                b.setAttribute('aria-busy', 'true');
                 try {
                   if ((await onOk()) !== false) close();
                 } finally {
                   b.disabled = false;
+                  b.removeAttribute('aria-busy');
                 }
               },
             },

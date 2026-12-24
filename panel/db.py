@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS catalog_items(id INTEGER PRIMARY KEY, source_id INTEG
 CREATE TABLE IF NOT EXISTS services(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, title TEXT, image TEXT, container TEXT, env TEXT, command TEXT,
   storage_id INTEGER, data_base TEXT, mounts TEXT, status TEXT DEFAULT 'created', source TEXT, item_key TEXT, expose INTEGER DEFAULT 0, is_db INTEGER DEFAULT 0, created_at REAL);
 CREATE TABLE IF NOT EXISTS service_ports(service_id INTEGER NOT NULL, host_port INTEGER NOT NULL, container_port INTEGER NOT NULL, proto TEXT DEFAULT 'tcp', PRIMARY KEY(service_id, container_port, proto));
+CREATE TABLE IF NOT EXISTS catalog_installs(id INTEGER PRIMARY KEY, name TEXT NOT NULL, title TEXT, item_id INTEGER, kind TEXT NOT NULL, status TEXT DEFAULT 'queued', step TEXT DEFAULT 'image',
+  error TEXT DEFAULT '', log TEXT DEFAULT '', payload TEXT DEFAULT '', result TEXT DEFAULT '', ref_kind TEXT, ref_id INTEGER, created_by TEXT, created_at REAL, finished_at REAL);
 CREATE TABLE IF NOT EXISTS secret_vaults(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, kind TEXT NOT NULL, config TEXT DEFAULT '{}', secrets TEXT DEFAULT '', dev_use INTEGER DEFAULT 1,
   keep_copy INTEGER DEFAULT 1, app_ids TEXT DEFAULT '', service_id INTEGER, last_check REAL, last_ok INTEGER DEFAULT 1, last_message TEXT DEFAULT '', created_at REAL, updated_at REAL);
 CREATE TABLE IF NOT EXISTS vault_copies(vault_id INTEGER NOT NULL, item TEXT NOT NULL, field TEXT NOT NULL, value TEXT NOT NULL, saved_at REAL, PRIMARY KEY(vault_id,item,field));
@@ -194,7 +196,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 

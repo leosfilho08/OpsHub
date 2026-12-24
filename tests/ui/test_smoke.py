@@ -159,3 +159,24 @@ def test_audit_filters_exports_and_changes_retention(page, panel_url):
     page.get_by_role("button", name="Salvar", exact=True).click()
     page.wait_for_selector("text=tempo de guarda: 1 ano")
     assert page.errors == []
+
+
+def test_running_install_follows_the_person_to_other_pages(page, panel_url):
+    """A instalação continua à vista fora do catálogo e a janela mostra as etapas."""
+    job = {"id": 7, "name": "jellyfin", "title": "Jellyfin", "item_id": 1, "kind": "service", "status": "running", "step": "image", "error": "", "created_by": "admin", "created_at": 0, "finished_at": None,
+           "ref_kind": None, "ref_id": None, "percent": 43, "stopping": False, "steps": [{"key": "image", "label": "Baixar a imagem", "state": "running"}, {"key": "container", "label": "Criar o container", "state": "pending"}],
+           "progress": {"phase": "download", "bytes": 100 << 20, "total": 200 << 20, "total_known": True, "speed": 10 << 20, "layers": 5, "fraction": 0.5}}
+    page.route("**/api/catalog/installs", lambda r: r.fulfill(json=[job]))
+    page.route("**/api/catalog/installs/7", lambda r: r.fulfill(json={**job, "log": "Baixando", "result": {}}))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps")
+    dock = page.get_by_role("region", name="Instalações em andamento")
+    dock.wait_for(timeout=5000)
+    assert "43%" in dock.inner_text() and "100.0 MB de 200.0 MB" in dock.inner_text() and "10.0 MB/s" in dock.inner_text()
+    dock.get_by_role("button", name="Jellyfin").click()
+    box = page.get_by_role("dialog")
+    box.get_by_text("Criar o container").wait_for(timeout=5000)
+    assert box.get_by_role("progressbar").get_attribute("aria-valuenow") == "43"
+    page.keyboard.press("Escape")
+    page.wait_for_selector("[role=dialog]", state="detached", timeout=5000)
+    assert dock.is_visible() and page.errors == []

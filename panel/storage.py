@@ -14,6 +14,7 @@ import time
 PROC_MOUNTS = "/proc/mounts"      # trocado nos testes
 PATH_OK = re.compile(r"^/[A-Za-z0-9._@+/-]{1,200}$")
 FORBIDDEN = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/lib/docker", "/var/run", "/snap", "/tmp")
+TEMPORARY = ("/var/tmp", "/tmp")       # o sistema apaga sozinho arquivos antigos destas pastas
 BLOCK_FS = {"ntfs": "NTFS", "ntfs3": "NTFS", "fuseblk": "NTFS/exFAT (fuseblk)", "exfat": "exFAT", "vfat": "FAT", "msdos": "FAT", "cifs": "CIFS/SMB", "smb3": "CIFS/SMB", "9p": "9p", "vboxsf": "pasta compartilhada do VirtualBox"}
 WARN_FS = {"nfs": "NFS", "nfs4": "NFS", "fuse.sshfs": "SSHFS", "fuse.mergerfs": "mergerfs"}
 PSEUDO = {"proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2", "overlay", "squashfs", "securityfs", "debugfs", "tracefs", "configfs", "fusectl", "mqueue",
@@ -46,12 +47,18 @@ def covering_mount(path):
     return best
 
 
+def is_temporary(path):
+    return any(str(path) == t or str(path).startswith(t + "/") for t in TEMPORARY)
+
+
 def validate_path(path):
     if not isinstance(path, str) or not PATH_OK.match(path) or "//" in path or "/./" in path or path.endswith("/.") or "/../" in path or path.endswith("/.."):
         raise ValueError("caminho inválido: use um caminho absoluto, só com letras, números e . _ @ + - (sem espaços nem vírgulas)")
     path = path.rstrip("/") or "/"
     if path == "/":
         raise ValueError("a raiz do sistema não pode ser um local de armazenamento")
+    if path == "/var/tmp" or path.startswith("/var/tmp/"):
+        raise ValueError("/var/tmp é uma pasta temporária: o sistema pode apagar arquivos antigos dela sozinho. Use outra pasta, como /srv/terabits")
     for f in FORBIDDEN:
         if path == f or path.startswith(f + "/"):
             raise ValueError(f"{f} é pasta do sistema e não pode ser usada")
@@ -79,6 +86,8 @@ def probe(path):
         info["blocked"] = f"sistema de arquivos {BLOCK_FS[fs]} não guarda permissões Linux; PostgreSQL, MySQL e outros bancos falham ou corrompem. Formate o disco em ext4 ou xfs."
     elif fs in WARN_FS:
         info["warning"] = f"{WARN_FS[fs]} é disco de rede: bancos de dados ficam lentos e podem corromper se a rede cair. Prefira um disco local."
+    elif is_temporary(path):
+        info["warning"] = "pasta temporária: o sistema pode apagar arquivos antigos daqui sozinho."
     elif info["system_disk"]:
         info["warning"] = "este caminho está no disco do sistema (/), não em um disco separado."
     return info
@@ -88,7 +97,7 @@ def discover():
     """Discos/partições montados que servem de candidatos (somente leitura; nada é alterado)."""
     seen, out = set(), []
     for dev, mp, fs in read_mounts():
-        if fs in PSEUDO or mp in seen or mp.startswith(("/boot", "/snap", "/var/lib/docker", "/run", "/sys", "/proc", "/dev")):
+        if fs in PSEUDO or mp in seen or mp.startswith(("/boot", "/snap", "/var/lib/docker", "/run", "/sys", "/proc", "/dev")) or is_temporary(mp):
             continue
         if not (dev.startswith("/dev/") or fs in BLOCK_FS or fs in WARN_FS or fs.startswith("fuse")):
             continue
@@ -120,7 +129,7 @@ class StorageMixin:
                     + self.db.one("SELECT COUNT(*) n FROM services WHERE storage_id=?", (r["id"],))["n"])
             problem = self.storage_problem(r, pr)
             out.append({"id": r["id"], "name": r["name"], "path": r["path"], "note": r["note"], "mountpoint": pr["mountpoint"], "device": pr["device"], "fstype": pr["fstype"],
-                        "total": pr["total"], "free": pr["free"], "in_use": used, "ok": not problem, "problem": problem, "warning": pr["warning"], "system_disk": pr["system_disk"]})
+                        "total": pr["total"], "free": pr["free"], "in_use": used, "ok": not problem, "problem": problem, "warning": pr["warning"], "system_disk": pr["system_disk"], "temporary": is_temporary(r["path"])})
         return out
 
     def storage_problem(self, loc, pr=None):

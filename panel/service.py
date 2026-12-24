@@ -43,6 +43,8 @@ from .terminal import TerminalMixin
 from .storage import StorageMixin
 from .catalog import CatalogMixin
 from .catalogstack import CatalogStackMixin
+from .cataloginstall import CatalogInstallMixin
+from .services import ServicesMixin
 from .migration import MigrationMixin
 from .migration_estimate import MigrationEstimateMixin
 from .baseimages import BaseImagesMixin
@@ -66,7 +68,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 
@@ -93,6 +95,8 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin
         self._extvaults_init()
         self._health = {}
         self.stop_flag = threading.Event()
+        self._svc_web = {}
+        self._installs_init()
         self.bootstrap_admin()
         for env, key in (("PANEL_GRAFANA_URL", "grafana_url"), ("PANEL_PROMETHEUS_URL", "prometheus_url"), ("PANEL_ALERTMANAGER_URL", "alertmanager_url"), ("PANEL_PUBLIC_URL", "public_url")):
             if os.environ.get(env) and not self.db.setting(key):

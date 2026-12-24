@@ -305,10 +305,9 @@ def convert(doc, spec, **hints):
 
 # ------------------------------------------------------------------ instalação
 class CatalogStackMixin:
-    def stack_install(self, actor, item, name, env, generated, discard=False):
-        """Cria uma aplicação Docker Compose com o compose convertido e já publica."""
-        stack = item["stack"]
-        for svc in stack["services"]:
+    def stack_check(self, item, name, env, discard):
+        """O que impede a instalação e dá para saber antes de baixar as imagens. Devolve os volumes de uma instalação anterior."""
+        for svc in item["stack"]["services"]:
             self.image_policy_gate(svc["image"])
         lacking = [e["name"] for e in item["env"] if e.get("required") and not env.get(e["name"])]
         if lacking:
@@ -318,6 +317,11 @@ class CatalogStackMixin:
         old = self.engine.volumes_with(f"tb-vol-{name}-")
         if old and not discard:
             raise self.Error("já existem dados guardados de uma instalação anterior com esse nome, e as senhas novas não abririam o banco antigo; use outro nome ou marque a opção de apagar os dados antigos", 409)
+        return old
+
+    def stack_install(self, actor, item, name, env, generated, discard=False):
+        """Cria uma aplicação Docker Compose com o compose convertido e já publica."""
+        stack, old = item["stack"], self.stack_check(item, name, env, discard)
         for v in old:
             self.engine.remove_volume(v)
         repo = self.cfg.data_dir / "managed-repos" / name

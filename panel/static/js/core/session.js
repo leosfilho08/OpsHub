@@ -95,6 +95,7 @@ async function boot() {
   if (S.user.must_2fa) return EXTRA.force2fa();
   shell();
   render();
+  EXTRA.ready.forEach(fn => fn());
 }
 
 export { boot, logout };

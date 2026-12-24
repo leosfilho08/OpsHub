@@ -4,6 +4,7 @@ import os
 import hashlib
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .simulated_compose import SimulatedComposeMixin
@@ -205,6 +206,24 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("net-connect", net, container))
         return True, ""
 
+    def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3):
+        """Baixa de mentira em fatias; `pull_delay` (segundos por fatia) deixa a demonstração e os testes verem o andamento."""
+        delay, total = self.shared.get("pull_delay", 0), 420_000_000
+        for i in range(21):
+            if stop():
+                return False, "cancelado"
+            on_update({"fraction": i / 20, "phase": "extract" if i > 17 else "download", "bytes": total * min(i, 17) // 17, "total": total, "total_known": True, "layers": 9, "layers_done": i * 9 // 20})
+            time.sleep(delay)
+        return self.pull(ref)
+
+    def copy_dir(self, base, dest, rel, image=None):
+        import shutil
+        if self.shared.get("fail_copy"):
+            return False, "No space left on device"
+        shutil.copytree(os.path.join(base, rel), os.path.join(dest, rel))
+        self.history.append(("copy_dir", base, dest, rel))
+        return True, ""
+
     def image_exists(self, image):
         return image in self.images
 
@@ -267,6 +286,7 @@ class SimulatedEngine(SimulatedComposeMixin):
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
         self._create_volumes(mounts)
+        self.cstate.pop(name, None)           # container novo nasce ligado, mesmo que o anterior estivesse parado
         p0 = ports[0] if ports else (0, 0, "tcp")
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
         self.history.append(("service", name, image))

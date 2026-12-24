@@ -168,6 +168,7 @@ def seed_catalog(p: Panel, admin, tmp: Path):
     mounts.write_text(f"/dev/nvme0n1p2 / ext4 rw 0 0\n/dev/sdb1 {disk} ext4 rw 0 0\n")
     storage.PROC_MOUNTS = str(mounts)
     storage.FORBIDDEN = tuple(f for f in storage.FORBIDDEN if f != "/tmp")
+    storage.TEMPORARY = ("/var/tmp",)         # o disco de mentira mora em /tmp
     lid = p.storage_add(admin, {"name": "ssd-demo", "path": str(disk), "note": "disco de demonstração"})
     fx = Path(__file__).resolve().parent.parent / "tests" / "panel" / "fixtures"
     if (fx / "portainer-templates.json").is_file():
@@ -186,6 +187,7 @@ def seed_catalog(p: Panel, admin, tmp: Path):
     it = next(i for i in p.catalog_search("Valkey") if i["source"] == "embutido")
     p.catalog_install(admin, it["id"], {"name": "valkey-loja", "storage_id": lid})
     p.create_database(admin, "pg-analytics", "postgres", storage_id=lid)
+    p.engine.shared["pull_delay"] = 0.6         # daqui em diante, instalar mostra o andamento como na vida real
 
 
 def seed_access(p: Panel):

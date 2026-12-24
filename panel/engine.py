@@ -10,6 +10,7 @@ import subprocess
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .engine_env import env_file
+from .imagepull import ImagePullMixin
 
 
 def port_free(port: int) -> bool:
@@ -22,7 +23,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em DevSecOps, Registries"))
 
 
-class DockerEngine(ComposeCliMixin, ImageScanMixin):
+class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -461,6 +462,20 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin):
         if not re.match(r"^terabits/[a-z0-9-]+$", rel):
             return False, "caminho recusado"
         return self._helper(base, image, ["rm", "-rf", f"/b/{rel}"])
+
+    def copy_dir(self, base, dest, rel, image=None):
+        """Copia <base>/<rel> para <dest>/<rel> com donos e permissões. Só aparece com o nome final quando a cópia terminou inteira."""
+        if not re.match(r"^terabits/svc-[a-z0-9-]+$", rel):
+            return False, "caminho recusado"
+        script = ('set -e; [ ! -e "/b/$1" ] || { echo "já existe uma pasta $1 no local novo" >&2; exit 9; }; mkdir -p /b/terabits; rm -rf "/b/$1.copiando"; '
+                  'cp -a "/a/$1" "/b/$1.copiando" || { rm -rf "/b/$1.copiando"; exit 1; }; mv "/b/$1.copiando" "/b/$1"')
+        out = ""
+        for img in (image, "alpine:3"):
+            rc, out = self._run(["run", "--rm", "--user", "0", "--entrypoint", "sh", "--mount", f"type=bind,source={base},target=/a,readonly", "--mount", f"type=bind,source={dest},target=/b", img, "-c", script, "sh", rel],
+                                timeout=6 * 3600)
+            if rc not in (126, 127):         # estes dois querem dizer que a imagem não tem um shell: tenta com a outra
+                break
+        return rc == 0, out.strip()[-400:]
 
     def exec(self, name, args, timeout=600, input_=None):
         rc, out = self._run(["exec", *(["-i"] if input_ is not None else []), name, *args], timeout=timeout, input_=input_)

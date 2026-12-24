@@ -37,11 +37,44 @@ def register(route, panel):
     @route("POST", "/api/catalog/items/{id}/install", "admin")
     def cat_install(ctx, id): return panel.catalog_install(ctx.user, int(id), ctx.body)
 
+    # instalações em segundo plano (é o que a tela usa)
+    @route("GET", "/api/catalog/installs", "admin")
+    def inst_list(ctx): return panel.installs_list(ctx.user)
+
+    @route("POST", "/api/catalog/installs", "admin")
+    def inst_start(ctx): return {"id": panel.install_start(ctx.user, int(ctx.body.get("item_id") or 0), ctx.body)}
+
+    @route("GET", "/api/catalog/installs/{id}", "admin")
+    def inst_get(ctx, id): return panel.install_get(ctx.user, int(id))
+
+    @route("POST", "/api/catalog/installs/{id}/cancel", "admin")
+    def inst_cancel(ctx, id):
+        panel.install_cancel(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/catalog/installs/{id}/retry", "admin")
+    def inst_retry(ctx, id):
+        panel.install_retry(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("DELETE", "/api/catalog/installs/{id}", "admin")
+    def inst_dismiss(ctx, id):
+        panel.install_dismiss(ctx.user, int(id))
+        return {"ok": True}
+
     @route("GET", "/api/services", "viewer")
     def svc_list(ctx): return panel.services_list()
 
     @route("POST", "/api/services/{id}/action", "admin")
     def svc_action(ctx, id): return panel.service_action(ctx.user, int(id), str(ctx.body.get("action", "")))
+
+    @route("POST", "/api/services/{id}/expose", "admin")
+    def svc_expose(ctx, id):
+        panel.service_expose(ctx.user, int(id), ctx.body.get("on") is True)
+        return {"ok": True}
+
+    @route("POST", "/api/services/{id}/move", "admin")
+    def svc_move(ctx, id): return {"id": panel.service_move_start(ctx.user, int(id), ctx.body.get("storage_id"))}
 
     @route("GET", "/api/services/{id}/logs", "admin")
     def svc_logs(ctx, id): return panel.service_logs(ctx.user, int(id))

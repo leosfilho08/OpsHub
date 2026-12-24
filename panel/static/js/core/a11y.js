@@ -138,7 +138,9 @@
       return;
     }
     if (e.key === 'Escape') {
-      const cancel = [...m.querySelectorAll('button')].find(b => /^(Cancelar|Fechar|OK)$/i.test(b.textContent.trim()));
+      const cancel =
+        m.querySelector('button[data-esc]') ||
+        [...m.querySelectorAll('button')].find(b => /^(Cancelar|Fechar|OK)$/i.test(b.textContent.trim()));
       if (cancel) {
         e.preventDefault();
         cancel.click();

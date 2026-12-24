@@ -15,6 +15,7 @@ const EXTRA = {
   logTools: () => null,
   netCheck: () => null,
   views: {},
+  ready: [], // funções chamadas quando a pessoa entra no painel
   handlers: {},
   tabs: () => [],
   pipelineExtras: () => null,

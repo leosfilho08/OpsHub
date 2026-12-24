@@ -2,10 +2,10 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
-import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
-import { badge, btn, copy, empty, field, modal, toast } from '../../core/ui.js';
+import { badge, empty, field, modal, toast } from '../../core/ui.js';
+import { activeFor, bar, follow, openInstall, watch } from './live.js';
 
 export const slug = s =>
   String(s)
@@ -16,30 +16,56 @@ export const slug = s =>
 
 const avatar = t => h('div', { class: 'cat-av', 'aria-hidden': 'true' }, (t || '?').trim().charAt(0).toUpperCase());
 
-const copyBtn = text => btn('Copiar', () => copy(text), 'sm');
+// Variáveis que quase todo aplicativo pede e ninguém é obrigado a conhecer. Ficam em "Avançado", com o valor que costuma funcionar.
+const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const COMMON = {
+  PUID: ['Usuário do Linux dono dos arquivos (PUID)', 'Deixe 1000 se você não sabe: é o primeiro usuário criado no Ubuntu.'],
+  PGID: ['Grupo do Linux dono dos arquivos (PGID)', 'Deixe 1000 se você não sabe.'],
+  UMASK: ['Permissão dos arquivos novos (UMASK)', 'Deixe como está se você não sabe.'],
+  UMASK_SET: ['Permissão dos arquivos novos (UMASK_SET)', 'Deixe como está se você não sabe.'],
+  TZ: ['Fuso horário (TZ)', 'Preenchido com o fuso deste computador.'],
+};
 
-async function storagePicker(required) {
-  const locs = await api('GET', '/api/storage');
+let hintId = 0;
+// Rótulo, campo e explicação, com a explicação ligada ao campo para o leitor de tela.
+function row(label, input, hint) {
+  const id = 'ih' + ++hintId;
+  if (hint) (input.matches('input,select') ? input : input.querySelector('input') || input).setAttribute('aria-describedby', id);
+  return h('div', { class: 'frow' }, field(label, input), hint && h('div', { class: 'hint', id }, hint));
+}
+
+// Melhor lugar primeiro: disponível, que não seja pasta temporária, com mais espaço.
+async function storagePicker() {
+  const locs = (await api('GET', '/api/storage')).sort((a, b) => b.ok - a.ok || a.temporary - b.temporary || b.free - a.free);
   const sel = h(
     'select',
     {},
-    required ? null : h('option', { value: '' }, 'Volume do Docker (disco do sistema)'),
     locs.map(l =>
-      h('option', { value: l.id, disabled: !l.ok }, `${l.name} — ${l.path} (${bytes(l.free)} livres${l.ok ? '' : ' · indisponível'})`),
+      h('option', { value: l.id, disabled: !l.ok }, `${l.name}: ${l.path} (${l.ok ? bytes(l.free) + ' livres' : 'indisponível'})`),
     ),
   );
-  const info = h('div', { class: 'hint' });
+  const info = h('div', { 'aria-live': 'polite' });
   const upd = () => {
     const l = locs.find(x => String(x.id) === sel.value);
+    if (!l) return fill(info);
+    if (l.temporary)
+      return fill(
+        info,
+        h(
+          'div',
+          { class: 'note warn' },
+          h('b', {}, 'Esta é uma pasta temporária'),
+          h('p', {}, 'O sistema pode apagar arquivos antigos dali sozinho. Prefira outro local, como uma pasta em /srv ou outro disco.'),
+          h('a', { href: '#/catalog/storage', onclick: () => document.querySelector('.modal')?.remove() }, 'Cadastrar outro local'),
+        ),
+      );
     fill(
       info,
-      l
-        ? [
-            l.ok ? `Disco ${l.device || '?'} · ${l.fstype} · montado em ${l.mountpoint}.` : `⚠ ${l.problem}`,
-            l.warning ? ' ⚠ ' + l.warning : '',
-            l.system_disk ? ' Este local está no disco do sistema.' : '',
-          ]
-        : 'Sem local escolhido, os dados ficam num volume do Docker (normalmente em /var/lib/docker, no disco do sistema).',
+      h(
+        'div',
+        { class: 'hint' },
+        l.ok ? l.warning.charAt(0).toUpperCase() + l.warning.slice(1) || `Disco ${l.device || '?'} (${l.fstype}).` : l.problem,
+      ),
     );
   };
   sel.onchange = upd;
@@ -47,12 +73,40 @@ async function storagePicker(required) {
   return { locs, sel, info };
 }
 
+const choice = (name, value, on, title, text) =>
+  h(
+    'label',
+    { class: 'pick' },
+    h('input', { type: 'radio', name, value, checked: on }),
+    h('span', {}, h('b', {}, title), h('span', { class: 'hint' }, text)),
+  );
+
+function envFields(d) {
+  const inputs = {},
+    main = [],
+    more = [];
+  for (const e of d.env.filter(x => !x.preset)) {
+    const known = COMMON[e.name];
+    const input = e.secret
+      ? secret({ placeholder: 'em branco: o painel cria uma senha forte', label: e.label || e.name })
+      : h('input', { autocomplete: 'off', placeholder: e.example ? 'exemplo da loja: ' + e.example : '' });
+    input.value = e.name === 'TZ' && /^$|utc|^\$/i.test(e.default || '') ? zone() : e.default || '';
+    inputs[e.name] = [input, e.secret];
+    const named = e.label && e.label !== e.name ? `${e.label} (${e.name})` : e.name;
+    const label = (known ? known[0] : named) + (e.required && !e.secret ? ' (obrigatório)' : '');
+    const hint = known ? known[1] : e.example ? 'Opcional. O valor da loja era só um exemplo da rede de quem a escreveu.' : '';
+    // à vista fica só o que pede uma decisão: senhas e o que está vazio e é obrigatório
+    (e.secret || (e.required && !input.value) ? main : more).push(row(label, input, hint));
+  }
+  return { inputs, main, more };
+}
+
 async function installDialog(it) {
   const d = await act(() => api('GET', '/api/catalog/items/' + it.id));
   if (!d) return;
   if (d.unsupported) return toast('Não instalável: ' + d.unsupported, true);
   const needDisk = d.volumes.length > 0;
-  const sp = await storagePicker(needDisk);
+  const sp = needDisk ? await storagePicker() : null;
   if (needDisk && !sp.locs.some(l => l.ok)) {
     return modal(
       'Escolha onde guardar os dados',
@@ -68,87 +122,93 @@ async function installDialog(it) {
       ),
     );
   }
-  const name = h('input', { value: slug(d.key) || slug(d.title), placeholder: 'meu-servico' });
-  const expose = h('input', { type: 'checkbox' });
-  const envIn = {};
-  const envRows = d.env
-    .filter(e => !e.preset)
-    .map(e => {
-      const i = e.secret
-        ? secret({ placeholder: 'em branco: gera uma senha forte', label: e.label || e.name })
-        : h('input', { autocomplete: 'off' });
-      i.value = e.default || '';
-      envIn[e.name] = i;
-      return field(`${e.label && e.label !== e.name ? e.label + ' · ' : ''}${e.name}${e.required && !e.secret ? ' (obrigatório)' : ''}`, i);
-    });
+  const clean = slug(d.title.replace(/\(.*?\)/g, ''));
+  const name = h('input', { value: clean.length > 2 ? clean : slug(d.key), autocomplete: 'off', spellcheck: false });
+  const env = envFields(d);
   const discard = h('input', { type: 'checkbox' });
-  const what = d.stack
+  const access = !d.stack && !d.engine && !d.is_db && d.ports.length > 0;
+  const about = h('p', { class: 'about' }, d.description || '');
+  const long = (d.description || '').length > 170;
+  const technical = d.stack
     ? [
-        h('div', {}, 'Serviços'),
-        h(
-          'div',
-          { class: 'mono' },
-          d.stack.services.map(s =>
-            h('span', { style: 'display:block' }, `${s.name}: ${s.image}${s.name === d.stack.main ? ' (tela)' : ''}`),
-          ),
-        ),
-        h('div', {}, 'Porta da tela'),
-        h('div', { class: 'mono' }, d.stack.port),
-        h('div', {}, 'Dados'),
-        h('div', {}, d.stack.volumes.length ? `${d.stack.volumes.length} volume(s) do Docker, só deste aplicativo` : 'não guarda dados'),
+        [
+          'Serviços',
+          d.stack.services.map(s => h('span', { class: 'ln' }, `${s.name}: ${s.image}${s.name === d.stack.main ? ' (tela)' : ''}`)),
+        ],
+        ['Porta da tela', d.stack.port],
+        ['Dados', d.stack.volumes.length ? `${d.stack.volumes.length} volume(s) do Docker, só deste aplicativo` : 'não guarda dados'],
       ]
     : [
-        h('div', {}, 'Imagem'),
-        h('div', { class: 'mono' }, d.image),
-        h('div', {}, 'Portas'),
-        h('div', { class: 'mono' }, d.ports.length ? d.ports.map(p => p.container + '/' + p.proto).join(', ') : '—'),
-        h('div', {}, 'Pastas de dados'),
-        h('div', { class: 'mono' }, d.volumes.length ? d.volumes.map(v => v.container).join(', ') : 'nenhuma'),
+        ['Imagem', d.image],
+        ['Portas', d.ports.length ? d.ports.map(p => p.container + '/' + p.proto).join(', ') : 'nenhuma'],
+        ['Pastas de dados', needDisk ? d.volumes.map(v => v.container).join(', ') : 'nenhuma'],
       ];
   const body = h(
     'div',
-    {},
-    h('p', { class: 'muted' }, d.description || ''),
-    d.engine &&
+    { class: 'form' },
+    d.description &&
       h(
         'div',
-        { class: 'card', style: 'margin:8px 0' },
-        '✔ Banco integrado: terá backup agendado, URL de conexão e vínculo com aplicações, como os bancos criados na página Bancos de dados.',
+        {},
+        about,
+        long &&
+          h(
+            'button',
+            {
+              class: 'linkish',
+              'aria-expanded': 'false',
+              onclick: e => {
+                const open = about.classList.toggle('open');
+                e.currentTarget.textContent = open ? 'Mostrar menos' : 'Ler tudo';
+                e.currentTarget.setAttribute('aria-expanded', String(open));
+              },
+            },
+            'Ler tudo',
+          ),
       ),
+    d.engine && h('div', { class: 'note' }, 'Banco integrado: terá backup agendado, URL de conexão e vínculo com aplicações.'),
+    row(
+      d.stack ? 'Nome da aplicação' : 'Nome',
+      name,
+      d.stack ? 'Vira uma aplicação do painel, com registro, versões e variáveis próprias.' : 'Só letras minúsculas, números e hífen.',
+    ),
+    needDisk && h('div', { class: 'frow' }, field('Onde guardar os dados', sp.sel), sp.info),
+    access &&
+      h(
+        'fieldset',
+        { class: 'frow' },
+        h('legend', {}, 'Quem pode abrir'),
+        choice('acesso', 'local', true, 'Só este servidor', 'Mais seguro. Dá para liberar depois, em Instalados.'),
+        choice('acesso', 'rede', false, 'Toda a rede', 'Outros computadores e celulares abrem pelo endereço do servidor.'),
+      ),
+    env.main,
+    d.stack && h('label', { class: 'opt' }, discard, h('span', {}, 'Apagar os dados de uma instalação anterior com este nome, se houver.')),
+    env.more.length > 0 &&
+      h(
+        'details',
+        { class: 'more' },
+        h('summary', {}, `Avançado (${env.more.length} ${env.more.length === 1 ? 'opção já preenchida' : 'opções já preenchidas'})`),
+        env.more,
+      ),
+    h(
+      'details',
+      { class: 'more' },
+      h('summary', {}, 'O que será instalado'),
+      h(
+        'div',
+        { class: 'kv' },
+        technical.flatMap(([k, v]) => [h('div', {}, k), h('div', { class: 'mono' }, v)]),
+      ),
+    ),
     d.warnings.length > 0 &&
       h(
         'div',
-        { class: 'card', style: 'margin:8px 0;border-color:#b86e00' },
-        h('b', {}, 'Atenção'),
+        { class: 'note warn' },
+        h('b', {}, 'Bom saber'),
         h(
           'ul',
-          { style: 'margin:6px 0 0;padding-left:18px' },
-          d.warnings.map(w => h('li', {}, w)),
-        ),
-      ),
-    h('div', { class: 'kv', style: 'margin:8px 0' }, what),
-    field(d.stack ? 'Nome da aplicação' : 'Nome do serviço', name),
-    d.stack &&
-      h(
-        'p',
-        { class: 'hint' },
-        'Vira uma aplicação Docker Compose: você acompanha a instalação e tem logs, versões e variáveis na página dela.',
-      ),
-    !d.stack && (needDisk || can('admin')) ? field(needDisk ? 'Onde guardar os dados' : 'Local de armazenamento (opcional)', sp.sel) : null,
-    !d.stack && sp.info,
-    envRows.length > 0 && h('div', {}, h('h3', {}, 'Configuração'), envRows),
-    d.stack && h('label', { class: 'opt' }, discard, h('span', {}, 'Apagar os dados de uma instalação anterior com este nome, se houver.')),
-    !d.stack &&
-      !d.engine &&
-      d.ports.length > 0 &&
-      h(
-        'label',
-        { class: 'opt' },
-        expose,
-        h(
-          'span',
           {},
-          'Abrir as portas para a rede (0.0.0.0). Sem marcar, só este computador acessa (127.0.0.1) — use um proxy/túnel para publicar.',
+          d.warnings.map(w => h('li', {}, w.charAt(0).toUpperCase() + w.slice(1))),
         ),
       ),
   );
@@ -156,98 +216,63 @@ async function installDialog(it) {
     'Instalar ' + d.title,
     body,
     async () => {
-      const env = {};
-      Object.entries(envIn).forEach(([k, i]) => {
-        if (i.value !== '') env[k] = i.value;
+      const values = {};
+      Object.entries(env.inputs).forEach(([k, [i, isSecret]]) => {
+        if (i.value !== '' || !isSecret) values[k] = i.value; // campo comum apagado vai vazio: o painel não cria a variável
       });
-      const r = await act(
-        () =>
-          api('POST', `/api/catalog/items/${it.id}/install`, {
-            name: name.value,
-            storage_id: sp.sel.value ? +sp.sel.value : null,
-            env,
-            expose: expose.checked,
-            discard: discard.checked,
-          }),
-        d.stack ? 'Instalação iniciada' : 'Instalado',
+      const r = await act(() =>
+        api('POST', '/api/catalog/installs', {
+          item_id: it.id,
+          name: name.value,
+          storage_id: sp ? +sp.sel.value : null,
+          env: values,
+          expose: !!body.querySelector('input[value=rede]:checked'),
+          discard: discard.checked,
+        }),
       );
       if (!r) return false;
-      if (r.kind === 'database') {
-        toast('Banco criado — veja em Bancos de dados');
-        go('#/databases');
-        return;
-      }
-      const gen = Object.entries(r.generated || {});
-      modal(
-        r.kind === 'app' ? 'Instalação iniciada' : 'Serviço instalado',
-        h(
-          'div',
-          {},
-          h('p', {}, r.kind === 'app' ? `${name.value} está sendo instalado. ${r.note}` : `${name.value} está iniciando em ${r.bind}.`),
-          r.ports.length > 0 &&
-            h(
-              'div',
-              { class: 'kv' },
-              r.ports
-                .map(p => [
-                  h('div', {}, `Porta ${p.container}/${p.proto}`),
-                  h('div', { class: 'mono' }, `${r.bind === '0.0.0.0' ? 'ip-do-servidor' : '127.0.0.1'}:${p.host}`),
-                ])
-                .flat(),
-            ),
-          gen.length > 0 &&
-            h(
-              'div',
-              { class: 'card', style: 'margin-top:10px' },
-              h('b', {}, 'Senhas geradas'),
-              h('p', { class: 'muted' }, 'Aparecem agora; depois só um administrador consegue revelar (fica na auditoria).'),
-              h(
-                'div',
-                { class: 'kv' },
-                gen
-                  .map(([k, v]) => [
-                    h('div', {}, k),
-                    h('div', { class: 'mono', style: 'display:flex;gap:8px;align-items:center' }, v, copyBtn(v)),
-                  ])
-                  .flat(),
-              ),
-            ),
-        ),
-        () => true,
-        'Entendi',
-      );
-      go(r.kind === 'app' ? '#/apps/' + r.id : '#/catalog/installed');
+      follow(r.id);
     },
     'Instalar',
+    'install',
   );
 }
 
 const PAGE = 60;
 
-const card = i =>
-  h(
-    'div',
+const card = i => {
+  const foot = h('div', { class: 'cat-f' });
+  let shown;
+  if (!i.unsupported && can('admin'))
+    watch(foot, () => {
+      const job = activeFor(i.id);
+      const key = job ? job.percent + job.status : '';
+      if (key === shown) return;
+      const held = foot.contains(document.activeElement);
+      shown = key;
+      fill(
+        foot,
+        job
+          ? [bar(job), h('button', { class: 'btn', onclick: () => openInstall(job.id) }, `Instalando, ${job.percent}%`)]
+          : h('button', { class: 'btn pri', 'aria-label': 'Instalar ' + i.title, onclick: () => installDialog(i) }, 'Instalar'),
+      );
+      if (held) foot.querySelector('button').focus();
+    });
+  else fill(foot, h('p', { class: 'hint' }, i.unsupported ? 'Não dá para instalar: ' + i.unsupported : 'Só administradores instalam.'));
+  return h(
+    'article',
     { class: 'card cat-card' + (i.unsupported ? ' dim' : '') },
     h(
       'div',
-      { class: 'row' },
+      { class: 'cat-h' },
       avatar(i.title),
-      h('div', { class: 'grow' }, h('b', {}, i.title), h('div', { class: 'muted', style: 'font-size:12px' }, i.source)),
-      i.is_db && badge('info', 'banco'),
-      i.stack && badge('info', 'vários serviços'),
+      h('div', { class: 'grow' }, h('h2', {}, i.title), h('div', { class: 'muted' }, i.source)),
     ),
-    h('p', { class: 'muted cat-desc' }, i.description || '—'),
-    h('div', { class: 'mono', style: 'font-size:12px;overflow:hidden;text-overflow:ellipsis' }, i.image),
-    i.unsupported
-      ? h('div', { class: 'hint', style: 'margin-top:8px' }, '⛔ ' + i.unsupported)
-      : h(
-          'div',
-          { class: 'row', style: 'margin-top:10px' },
-          can('admin')
-            ? h('button', { class: 'btn sm pri', 'aria-label': 'Instalar ' + i.title, onclick: () => installDialog(i) }, 'Instalar')
-            : h('span', { class: 'muted' }, 'só administradores instalam'),
-        ),
+    h('p', { class: 'cat-desc' }, i.description || 'A loja não descreve este aplicativo.'),
+    (i.is_db || i.stack) && h('div', { class: 'cat-t' }, i.is_db && badge('info', 'banco'), i.stack && badge('info', 'vários serviços')),
+    foot,
   );
+};
 
 export async function tabCatalog() {
   const q = h('input', {
@@ -259,7 +284,7 @@ export async function tabCatalog() {
   const onlyDb = h('input', { type: 'checkbox' }),
     showBlocked = h('input', { type: 'checkbox' }),
     source = h('select', { 'aria-label': 'Loja', style: 'width:auto' }, h('option', { value: '' }, 'Todas as lojas'));
-  const grid = h('div', { class: 'grid g3' }),
+  const grid = h('div', { class: 'grid g3 cat-grid' }),
     count = h('div', { class: 'muted', style: 'margin:6px 0', 'aria-live': 'polite' }),
     more = h('div', { style: 'text-align:center;margin:14px 0' });
   let t, asked;
@@ -303,9 +328,14 @@ export async function tabCatalog() {
     grid,
     more,
     h(
-      'p',
-      { class: 'hint' },
-      'O painel não executa o arquivo da loja: lê só imagem, portas, variáveis e pastas, recusa o que pede poder de root (privileged, devices, docker.sock, rede do host…) e grava os dados no disco que você escolher. Aplicativos com vários serviços viram uma aplicação Docker Compose e guardam os dados em volumes do Docker.',
+      'details',
+      { class: 'more' },
+      h('summary', {}, 'Como o painel trata os aplicativos das lojas'),
+      h(
+        'p',
+        {},
+        'O painel não executa o arquivo da loja: lê só imagem, portas, variáveis e pastas, recusa o que pede poder de root (privileged, devices, docker.sock, rede do host…) e grava os dados no disco que você escolher. Aplicativos com vários serviços viram uma aplicação Docker Compose e guardam os dados em volumes do Docker.',
+      ),
     ),
   );
 }
