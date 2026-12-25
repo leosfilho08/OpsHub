@@ -147,7 +147,7 @@ def test_custom_stages_from_ui(panel, admin, repo, engine):
     d = deploy(panel, aid)
     names = [s["name"] for s in d["stages"]]
     assert d["status"] == "success" and names.index("test") < names.index("lint") < names.index("build")
-    for bad in ([{"name": "build", "image": "x", "command": "y"}], [{"name": "ok", "image": "!!", "command": "y"}], "nao-json", [{"name": f"s{i}", "image": "alpine", "command": "true"} for i in range(6)]):
+    for bad in ([{"name": "build", "image": "x", "command": "y"}], [{"name": "ok", "image": "!!", "command": "y"}], "nao-json", [{"name": f"s{i}", "image": "alpine", "command": "true"} for i in range(11)]):
         with pytest.raises(PanelError):
             panel.update_app(admin, aid, {"custom_stages": bad})
     panel.update_app(admin, aid, {"custom_stages": []})

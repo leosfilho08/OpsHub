@@ -2,7 +2,7 @@
 import json
 import time
 
-from . import gitops, pipeline, repoconfig
+from . import gitops, pipecode, pipeline, repoconfig
 
 
 class VersionsMixin:
@@ -100,15 +100,17 @@ class VersionsMixin:
     # ------------------------------------------------------------------ código da pipeline
     def pipeline_code_get(self, app_id):
         a = self.get_app(app_id)
-        return {"code": a["pipeline_toml"] or "", "repo_overrides": (self.cfg.repos_dir / a["slug"] / repoconfig.FILENAME).exists()}
+        code = a["pipeline_toml"] or ""
+        return {"code": code, "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": (self.cfg.repos_dir / a["slug"] / repoconfig.FILENAME).exists()}
 
     def pipeline_code_check(self, text):
         try:
             cfg = repoconfig.parse_text(str(text))
         except repoconfig.ConfigError as e:
-            return {"ok": False, "errors": [x.strip() for x in str(e).split(";") if x.strip()], "stages": []}
+            return {"ok": False, "errors": [x.strip() for x in str(e).split(";") if x.strip()], "problems": pipecode.problems(str(text), e), "stages": []}
         eff = [s for s in pipeline.stage_names(bool(cfg.get("require_approval")), [e["name"] for e in cfg.get("stages", [])], bool(cfg.get("backup_before_deploy")), bool(cfg.get("release_command")), bool(cfg.get("require_ci")))]
-        return {"ok": True, "errors": [], "stages": eff, "applies": sorted(k for k in cfg if k != "stages")}
+        return {"ok": True, "errors": [], "problems": [], "stages": eff, "applies": sorted(k for k in cfg if k != "stages"),
+                "values": {k: v for k, v in cfg.items() if not k.startswith("_") and k != "repo_env"}}
 
     def pipeline_code_set(self, actor, app_id, text):
         self.require(actor, "dev")

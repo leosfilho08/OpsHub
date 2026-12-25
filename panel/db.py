@@ -216,6 +216,11 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE services ADD COLUMN domain_port INTEGER DEFAULT 0",     # porta do container que atende o domínio (0: o cofre de segredos)
     "ALTER TABLE catalog_items ADD COLUMN summary TEXT DEFAULT ''",      # frase em português (ou a da loja) mostrada no catálogo
     "ALTER TABLE catalog_items ADD COLUMN find TEXT DEFAULT ''",         # texto da busca, sem acento
+    # quem já seguia o padrão em tudo passa a seguir também os dois ajustes novos (testes e comando de release)
+    """UPDATE apps SET pipeline_follow='["auto_deploy", "tests", "custom_stages", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy", "release", "strategy", "memory", "cpus"]'
+       WHERE pipeline_follow='["auto_deploy", "custom_stages", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy", "strategy", "memory", "cpus"]'
+       AND NOT EXISTS (SELECT 1 FROM settings WHERE key='pipeline_steps')""",
+    "INSERT OR IGNORE INTO settings(key,value) VALUES('pipeline_steps','1')",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

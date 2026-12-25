@@ -4,6 +4,8 @@ import re
 import tomllib
 from pathlib import Path
 
+from .rollout import DEFAULT as ROLLOUT_DEFAULT, normalize as _rollout
+
 IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,30}$")
 KNOWN = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
@@ -29,14 +31,28 @@ def load(repo: Path) -> dict:
     return parse_text(f.read_text())
 
 
-def parse_text(text: str) -> dict:
-    """Valida e converte o texto TOML da pipeline (do repositório ou editado na tela)."""
+MAX_STAGES = 10
+
+
+def rollout_value(key, value):
+    return _rollout({key: value})[key]
+
+
+def read(text: str) -> dict:
     if len(text) > 20000:
         raise ConfigError("código da pipeline muito grande (máximo 20 mil caracteres)")
     try:
-        data = tomllib.loads(text)
+        return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{FILENAME} inválido: {e}")
+        raise ConfigError(f"{FILENAME} inválido: {e}") from None
+
+
+def parse_text(text: str) -> dict:
+    """Valida e converte o texto TOML da pipeline (do repositório ou editado na tela)."""
+    return parse_data(read(text))
+
+
+def parse_data(data: dict) -> dict:
     errs, out = [], {}
     for sec in data:
         if sec not in KNOWN and sec != "stage":
@@ -140,10 +156,10 @@ def parse_text(text: str) -> dict:
 def normalize_stages(stages):
     """Valida a lista de estágios extras (de terabits.toml ou da tela). Devolve (lista normalizada, erros)."""
     errs = []
-    if len(stages) > 5:
-        errs.append("no máximo 5 estágios extras")
+    if len(stages) > MAX_STAGES:
+        errs.append(f"no máximo {MAX_STAGES} estágios extras")
     seen, norm = set(), []
-    for i, st in enumerate(stages[:5], 1):
+    for i, st in enumerate(stages[:MAX_STAGES], 1):
         if not isinstance(st, dict):
             errs.append(f"[[stage]] #{i} inválido")
             continue

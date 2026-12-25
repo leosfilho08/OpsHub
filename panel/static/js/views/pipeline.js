@@ -5,9 +5,26 @@ import { count } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { alertBox, badge, btn, empty, field, head, item, mark, menu, modal, section, tabsNav, toast, toggle } from '../core/ui.js';
+import {
+  alertBox,
+  badge,
+  btn,
+  empty,
+  field,
+  head,
+  item,
+  mark,
+  menu,
+  modal,
+  section,
+  segments,
+  tabsNav,
+  toast,
+  toggle,
+} from '../core/ui.js';
+import { codeEditor } from './app/code-editor.js';
 import { settingName, settingValue } from './app/inherit.js';
-import { planPreview, stageEditor } from './app/stage-editor.js';
+import { MAX_STAGES, planPreview, stageEditor } from './app/stage-editor.js';
 import { strategyFields } from './app/strategy-fields.js';
 
 const SWITCHES = {
@@ -52,51 +69,168 @@ const impactList = apps =>
     ),
   );
 
-function configTab(d) {
-  const off = !can('admin'),
-    v = d.values,
-    I = {};
-  const preview = h('div', {});
-  const draw = () =>
-    preview.replaceChildren(
-      planPreview({
-        custom: stages.read(),
-        ci: I.require_ci.checked,
-        approval: I.require_approval.checked,
-        backup: I.backup_before_deploy.checked,
-        strategy: strategy.read().strategy,
-      }),
-    );
+/** Os ajustes do padrão em campos. Devolve { node, read() }; onChange(ajustes) roda a cada mudança. */
+function settingsForm(v, off, onChange) {
+  const I = {},
+    changed = () => onChange(read());
   const sw = key => {
-    const [row, input] = toggle(...SWITCHES[key], v[key], { disabled: off, onchange: draw });
+    const [row, input] = toggle(...SWITCHES[key], v[key], { disabled: off, onchange: changed });
     I[key] = input;
     return row;
   };
   const rows = Object.fromEntries(Object.keys(SWITCHES).map(k => [k, sw(k)]));
-  const stages = stageEditor(v.custom_stages, { disabled: off, onChange: draw }),
-    strategy = strategyFields(v, { disabled: off, onChange: draw }),
-    memory = h('input', { value: v.memory, disabled: off }),
-    cpus = h('input', { value: v.cpus, disabled: off });
-  const read = () => ({
-    ...Object.fromEntries(Object.entries(I).map(([k, i]) => [k, i.checked])),
-    ...strategy.read(),
-    custom_stages: stages.read(),
-    memory: memory.value.trim(),
-    cpus: cpus.value.trim(),
+  const stages = stageEditor(v.custom_stages, { disabled: off, onChange: changed }),
+    strategy = strategyFields(v, { disabled: off, onChange: changed });
+  const T = Object.fromEntries(
+    ['test_image', 'test_command', 'release_command', 'memory', 'cpus'].map(k => [
+      k,
+      h('input', { value: v[k], disabled: off, class: k.includes('command') ? 'mono' : '', oninput: changed }),
+    ]),
+  );
+  function read() {
+    return {
+      ...Object.fromEntries(Object.entries(I).map(([k, i]) => [k, i.checked])),
+      ...Object.fromEntries(Object.entries(T).map(([k, i]) => [k, i.value.trim()])),
+      ...strategy.read(),
+      custom_stages: stages.read(),
+    };
+  }
+  const node = h(
+    'div',
+    { class: 'sections' },
+    section('Código', 'Quando o pipeline começa.', rows.auto_deploy),
+    section(
+      'Testes',
+      'Rodam antes do build, nas aplicações que não têm teste próprio.',
+      h(
+        'div',
+        { class: 'form' },
+        field('Imagem', T.test_image, '', 'Por exemplo node:22-alpine.'),
+        field('Comando', T.test_command, '', 'Vazio: quem não tem teste próprio segue sem testes.'),
+      ),
+    ),
+    section(
+      'Etapas extras',
+      `Até ${MAX_STAGES}, depois dos testes, dentro da pasta do código. A imagem e o comando precisam servir para todas as aplicações que seguem o padrão.`,
+      stages.node,
+    ),
+    section('Segurança', 'Segredos no código sempre bloqueiam.', rows.trivy, rows.trivy_block),
+    section(
+      'Liberação',
+      'O que precisa acontecer antes de tocar na produção.',
+      rows.require_ci,
+      rows.require_approval,
+      rows.backup_before_deploy,
+      field('Comando de release', T.release_command, 'mt4', 'Roda antes de publicar, nas aplicações que não têm comando próprio.'),
+    ),
+    section('Estratégia de deploy', 'Como a versão nova assume o lugar da antiga. Só vale para aplicações web.', strategy.node),
+    section(
+      'Limites',
+      'Quanto cada réplica pode usar.',
+      h('div', { class: 'form' }, field('Memória', T.memory, '', 'Por exemplo 512m.'), field('CPUs', T.cpus, '', 'Por exemplo 1 ou 0.5.')),
+    ),
+    section(
+      'Fica em cada aplicação',
+      'O que depende do código não tem padrão.',
+      h(
+        'p',
+        { class: 'muted' },
+        'Branch, pasta, Dockerfile, porta e health check. Um terabits.toml no repositório vale mais do que o padrão e do que os ajustes da tela.',
+      ),
+    ),
+  );
+  return { node, read };
+}
+
+function configTab(d, startInCode) {
+  const off = !can('admin'),
+    preview = h('div', {}),
+    body = h('div', { class: 'mt5' });
+  let inCode = false,
+    form;
+  const draw = v =>
+    preview.replaceChildren(
+      planPreview({
+        custom: v.custom_stages,
+        ci: v.require_ci,
+        approval: v.require_approval,
+        backup: v.backup_before_deploy,
+        release: v.release_command,
+        strategy: v.strategy,
+      }),
+    );
+  const editor = codeEditor(d.code, {
+    url: '/api/pipeline-defaults/code',
+    label: 'Código da pipeline padrão',
+    readOnly: off,
+    describe: () => 'O desenho das etapas já mostra este código.',
+    onValid: r => draw(r.values),
   });
-  const store = async body => {
-    const r = await act(() => api('PUT', '/api/pipeline-defaults', body));
+  const codeView = h(
+    'div',
+    {},
+    h(
+      'p',
+      { class: 'muted' },
+      'A mesma configuração do formulário, em TOML. O que não estiver escrito volta ao valor de fábrica. Os comandos rodam em containers neste servidor.',
+    ),
+    editor.node,
+  );
+  const showForm = v => {
+    form = settingsForm(v, off, draw);
+    body.replaceChildren(form.node);
+    draw(v);
+  };
+  const mode = h('div', {});
+  const paintMode = () =>
+    mode.replaceChildren(
+      segments(
+        'Como editar',
+        [
+          ['form', 'Formulário'],
+          ['code', 'Código'],
+        ],
+        inCode ? 'code' : 'form',
+        v => swap(v === 'code'),
+      ),
+    );
+  // os dois modos editam a mesma coisa: ao trocar, o que foi mudado em um vai para o outro
+  async function swap(toCode) {
+    if (toCode === inCode) return;
+    if (toCode) {
+      const r = await act(() => api('POST', '/api/pipeline-defaults/code', { values: form.read(), code: editor.read() }));
+      if (r) {
+        inCode = true;
+        body.replaceChildren(codeView);
+        await editor.write(r.code);
+      }
+    } else {
+      const r = await editor.check();
+      if (r && r.ok) {
+        inCode = false;
+        showForm(r.values);
+      } else toast('Corrija os erros do código para voltar ao formulário', true);
+    }
+    history.replaceState(null, '', inCode ? '#/pipeline/codigo' : '#/pipeline');
+    paintMode();
+  }
+  const store = async data => {
+    const r = await act(() => api('PUT', '/api/pipeline-defaults', data));
     if (!r) return false;
     toast(r.apps ? `Padrão salvo. Muda em ${count(r.apps, ...PLURAL)} no próximo deploy` : 'Padrão salvo. Nenhuma aplicação mudou');
     render();
     return true;
   };
   const save = async () => {
-    const body = read(),
-      plan = await act(() => api('POST', '/api/pipeline-defaults/preview', body));
+    if (inCode) {
+      const r = await editor.check();
+      if (!r || !r.ok) return toast('Corrija os erros antes de salvar', true);
+    }
+    const data = inCode ? { code: editor.read() } : form.read(),
+      plan = await act(() => api('POST', '/api/pipeline-defaults/preview', data));
     if (!plan) return;
-    if (!plan.changed.length) return toast('Nada mudou');
-    if (!plan.apps.length) return store(body);
+    if (!plan.changed.length && !plan.text_changed) return toast('Nada mudou');
+    if (!plan.apps.length) return store(data);
     modal(
       `Mudar o padrão em ${count(plan.apps.length, ...PLURAL)}?`,
       h(
@@ -105,11 +239,17 @@ function configTab(d) {
         h('p', { class: 'muted' }, 'Vale a partir do próximo deploy de cada uma. As outras continuam como estão.'),
         impactList(plan.apps),
       ),
-      () => store(body),
+      () => store(data),
       'Salvar padrão',
     );
   };
-  draw();
+  showForm(d.values);
+  if (startInCode) {
+    inCode = true;
+    body.replaceChildren(codeView);
+    editor.check();
+  }
+  paintMode();
   const following = d.apps.filter(a => a.follow.length).length;
   return h(
     'div',
@@ -126,48 +266,21 @@ function configTab(d) {
           h('a', { class: 'btn sm', href: '#/pipeline/aplicacoes' }, 'Escolher aplicações'),
         ),
       ),
-    h('div', { class: 'card' }, h('h2', {}, 'Etapas do pipeline padrão'), preview),
     h(
       'div',
-      { class: 'sections mt5' },
-      section('Código', 'Quando o pipeline começa.', rows.auto_deploy),
-      section(
-        'Etapas extras',
-        'Até 5, depois dos testes, dentro da pasta do código. A imagem e o comando precisam servir para todas as aplicações que seguem o padrão.',
-        stages.node,
-      ),
-      section('Segurança', 'Segredos no código sempre bloqueiam.', rows.trivy, rows.trivy_block),
-      section(
-        'Liberação',
-        'O que precisa acontecer antes de tocar na produção.',
-        rows.require_ci,
-        rows.require_approval,
-        rows.backup_before_deploy,
-      ),
-      section('Estratégia de deploy', 'Como a versão nova assume o lugar da antiga. Só vale para aplicações web.', strategy.node),
-      section(
-        'Limites',
-        'Quanto cada réplica pode usar.',
-        h('div', { class: 'form' }, field('Memória', memory, '', 'Por exemplo 512m.'), field('CPUs', cpus, '', 'Por exemplo 1 ou 0.5.')),
-      ),
-      section(
-        'Fica em cada aplicação',
-        'O que depende do código não tem padrão.',
-        h(
-          'p',
-          { class: 'muted' },
-          'Branch, pasta, Dockerfile, testes, comando de release, porta e health check. Um terabits.toml no repositório vale mais do que o padrão e do que os ajustes da tela.',
-        ),
-      ),
-      off
-        ? h('p', { class: 'hint' }, 'Só um administrador muda o padrão.')
-        : h(
-            'div',
-            { class: 'savebar' },
-            h('span', { class: 'hint grow' }, 'Antes de salvar, você vê o que muda em cada aplicação.'),
-            btn('Salvar padrão', save, 'pri'),
-          ),
+      { class: 'card' },
+      h('div', { class: 'row between mb4' }, h('h2', { class: 'm0' }, 'Etapas do pipeline padrão'), mode),
+      preview,
     ),
+    body,
+    off
+      ? h('p', { class: 'hint' }, 'Só um administrador muda o padrão.')
+      : h(
+          'div',
+          { class: 'savebar' },
+          h('span', { class: 'hint grow' }, 'Antes de salvar, você vê o que muda em cada aplicação.'),
+          btn('Salvar padrão', save, 'pri'),
+        ),
   );
 }
 
@@ -263,7 +376,7 @@ EXTRA.views.pipeline = async parts => {
       ],
       onApps ? '#/pipeline/aplicacoes' : '#/pipeline',
     ),
-    onApps ? appsTab(d) : configTab(d),
+    onApps ? appsTab(d) : configTab(d, parts[1] === 'codigo'),
   );
   return { node };
 };

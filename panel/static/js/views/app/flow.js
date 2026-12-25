@@ -1,28 +1,37 @@
 /* Aba Configurar pipeline (formulário e código). */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { alertBox, badge, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
+import { alertBox, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
+import { codeEditor, quote, stageCode } from './code-editor.js';
 import { inheritance } from './inherit.js';
-import { planPreview, stageEditor } from './stage-editor.js';
+import { MAX_STAGES, planPreview, stageEditor } from './stage-editor.js';
 
 async function tabFlow(a) {
-  const gh = await api('GET', '/api/github').catch(() => null),
-    ghApp = gh && gh.apps.find(x => x.app_id === a.id),
+  const [gh, pc] = await Promise.all([
+    api('GET', '/api/github').catch(() => null),
+    api('GET', `/api/apps/${a.id}/pipeline-code`).catch(() => ({ code: '', values: {}, repo_overrides: false })),
+  ]);
+  // o que o código salvo define aparece nos campos, mas só muda no código
+  const coded = pc.repo_overrides ? {} : pc.values,
+    fixed = new Set(Object.keys(coded).filter(k => k !== 'stages'));
+  if ((coded.stages || []).length) fixed.add('custom_stages');
+  a = { ...a, ...coded, ...(fixed.has('custom_stages') && { custom_stages: coded.stages }) };
+  const ghApp = gh && gh.apps.find(x => x.app_id === a.id),
     ghOn = !!(ghApp && ghApp.has_token),
     isGh = !!(ghApp && ghApp.is_git);
   const compose = a.kind === 'compose',
     dis = !can('dev'),
-    std = inheritance(a, !dis),
+    std = inheritance(a, !dis, fixed),
     f = {};
-  const txt = (k, ph, mono) => (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis, class: mono ? 'mono' : '' }));
+  const txt = (k, ph, mono) =>
+    (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis || fixed.has(k), class: mono ? 'mono' : '' }));
   const chk = k =>
     (f[k] = h('input', {
       type: 'checkbox',
       checked: !!a[k],
-      disabled: dis,
+      disabled: dis || fixed.has(k),
       onchange: () => {
         std.own(k);
         draw();
@@ -41,6 +50,8 @@ async function tabFlow(a) {
       draw();
     }),
   ];
+  // campo que só existe na aplicação, com o aviso de quando o código manda nele
+  const own = (label, k, cls, hint) => field(label, f[k], cls, fixed.has(k) ? 'Definido no código da pipeline desta aplicação.' : hint);
   const limit = (k, label, hint) => {
     f[k].oninput = () => std.own(k);
     return h(
@@ -51,7 +62,7 @@ async function tabFlow(a) {
     );
   };
   const stages = stageEditor(a.custom_stages, {
-    disabled: dis,
+    disabled: dis || fixed.has('custom_stages'),
     onChange: () => {
       std.own('custom_stages');
       draw();
@@ -65,7 +76,7 @@ async function tabFlow(a) {
         ci: f.require_ci.checked,
         approval: f.require_approval.checked,
         backup: f.backup_before_deploy.checked,
-        release: f.release_command.value,
+        release: f.release_command.value || std.lent('release'),
         strategy: a.kind === 'web' && a.strategy,
       }),
     );
@@ -74,10 +85,15 @@ async function tabFlow(a) {
     txt(k, '', k.includes('command')),
   );
   f.release_command = txt('release_command', 'ex.: npm run migrate', true);
-  f.release_command.oninput = draw;
+  f.release_command.oninput = () => {
+    std.repaint('release');
+    draw();
+  };
+  f.test_command.oninput = () => std.repaint('tests');
   ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
   const save = async () => {
-    const b = { custom_stages: stages.read(), ...std.asked() };
+    const b = std.asked();
+    if (!fixed.has('custom_stages')) b.custom_stages = stages.read();
     for (const k of [
       'branch',
       'context_dir',
@@ -89,42 +105,35 @@ async function tabFlow(a) {
       'cpus',
       'release_command',
     ])
-      b[k] = f[k].value;
-    b.container_port = Number(f.container_port.value);
-    for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci']) b[k] = f[k].checked;
+      if (!fixed.has(k)) b[k] = f[k].value;
+    if (!fixed.has('container_port')) b.container_port = Number(f.container_port.value);
+    for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'])
+      if (!fixed.has(k)) b[k] = f[k].checked;
     if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salvo. Vale a partir do próximo deploy')) {
       render();
       return true;
     }
     return false;
   };
+  // o que segue o padrão sai como comentário: escrito no código, deixaria de acompanhar
   const toml = () => {
-    const L = ['[app]', `port = ${f.container_port.value}`, `health_path = "${f.health_path.value}"`, ''];
-    if (f.release_command.value) L.push('[release]', `command = "${f.release_command.value}"`, '');
-    if (f.test_command.value) L.push('[test]', `image = "${f.test_image.value}"`, `command = "${f.test_command.value}"`, '');
+    const row = (key, name, value) => (std.follows(key) ? `# ${name} = ${value}   # segue a Pipeline padrão` : `${name} = ${value}`),
+      on = key => String(f[key].checked);
+    const L = ['[app]', `port = ${f.container_port.value}`, `health_path = ${quote(f.health_path.value)}`, ''];
+    if (!compose)
+      L.push('[build]', `context = ${quote(f.context_dir.value || '.')}`, `dockerfile = ${quote(f.dockerfile.value || 'Dockerfile')}`, '');
+    if (f.release_command.value) L.push('[release]', `command = ${quote(f.release_command.value)}`, '');
+    if (f.test_command.value) L.push('[test]', `image = ${quote(f.test_image.value)}`, `command = ${quote(f.test_command.value)}`, '');
+    L.push('[security]', row('trivy', 'trivy', on('trivy')), row('trivy_block', 'trivy_block', on('trivy_block')), '');
     L.push(
-      '[security]',
-      `trivy = ${f.trivy.checked}`,
-      `trivy_block = ${f.trivy_block.checked}`,
-      '',
       '[deploy]',
-      `approval = ${f.require_approval.checked}`,
-      `backup = ${f.backup_before_deploy.checked}`,
-      `require_ci = ${f.require_ci.checked}`,
+      row('require_approval', 'approval', on('require_approval')),
+      row('backup_before_deploy', 'backup', on('backup_before_deploy')),
+      row('require_ci', 'require_ci', on('require_ci')),
       '',
     );
-    stages
-      .read()
-      .forEach(c =>
-        L.push(
-          '[[stage]]',
-          `name = "${c.name}"`,
-          `image = "${c.image}"`,
-          `command = "${c.command}"`,
-          ...(c.allow_failure ? ['allow_failure = true'] : []),
-          '',
-        ),
-      );
+    L.push('[resources]', row('memory', 'memory', quote(f.memory.value)), row('cpus', 'cpus', quote(f.cpus.value)), '');
+    if (!std.follows('custom_stages') || fixed.has('custom_stages')) L.push(...stages.read().map(stageCode));
     return L.join('\n');
   };
   const workflow = () =>
@@ -139,79 +148,40 @@ async function tabFlow(a) {
         h('div', { class: 'row mt3' }, h('button', { class: 'btn sm', onclick: () => copy(text) }, 'Copiar')),
       ),
     );
-  const pc = await api('GET', `/api/apps/${a.id}/pipeline-code`).catch(() => ({ code: '', repo_overrides: false }));
-  const ed = h(
-    'textarea',
-    {
-      class: 'mono code',
-      'aria-label': 'Código do pipeline',
-      rows: 16,
-      spellcheck: 'false',
-      disabled: dis,
-      placeholder: '# Escreva o código do pipeline (TOML) ou clique em "Gerar a partir do formulário".',
-    },
-    pc.code,
-  );
-  const res = h('div', { class: 'hint mt2' });
-  let tmr;
-  const lint = async () => {
-    const code = ed.value;
-    if (!code.trim()) {
-      res.replaceChildren('Vazio: vale a configuração do formulário.');
-      return null;
-    }
-    try {
-      const r = await api('POST', '/api/pipeline-code/check', { code });
-      res.replaceChildren(
-        r.ok
-          ? h(
-              'div',
-              {},
-              badge('success', 'válido'),
-              ' etapas: ',
-              r.stages.join(', '),
-              r.applies.length ? h('div', { class: 'muted' }, 'sobrescreve: ' + r.applies.join(', ')) : '',
-            )
-          : h(
-              'div',
-              {},
-              badge('failed', count(r.errors.length, 'erro', 'erros')),
-              r.errors.map(e => h('div', { class: 'mono t-bad' }, e)),
-            ),
-      );
-      return r.ok;
-    } catch (e) {
-      res.replaceChildren(e.message);
-      return null;
-    }
-  };
-  ed.oninput = () => {
-    clearTimeout(tmr);
-    tmr = setTimeout(lint, 350);
-  };
-  ed.onkeydown = e => {
-    if (e.key === 'Tab') {
-      e.preventDefault();
-      const p = ed.selectionStart;
-      ed.setRangeText('  ', p, ed.selectionEnd, 'end');
-    }
-  };
+  const editor = codeEditor(pc.code, {
+    url: '/api/pipeline-code/check',
+    label: 'Código do pipeline',
+    readOnly: dis,
+    emptyText: 'Vazio: vale o que está nos campos desta página.',
+    describe: r =>
+      r.applies.length || r.values.stages
+        ? 'O que está escrito aqui vale mais do que os campos desta página.'
+        : 'O código ainda não define nada.',
+  });
   const generate = () => {
-    ed.value = toml();
-    lint();
+    const run = () => {
+      editor.write(toml());
+    };
+    if (!editor.read().trim()) return run();
+    modal(
+      'Trocar o código pelo dos campos?',
+      h('p', { class: 'muted' }, 'O que está escrito no editor sai. Nada é salvo ainda.'),
+      run,
+      'Trocar',
+    );
   };
   const saveCode = async () => {
-    if (ed.value.trim() && !(await lint())) return toast('Corrija os erros antes de salvar', true);
-    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: ed.value }), 'Código salvo. Vale no próximo deploy'))
+    const r = await editor.check();
+    if (!r || !r.ok) return toast('Corrija os erros antes de salvar', true);
+    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: editor.read() }), 'Código salvo. Vale no próximo deploy'))
       render();
   };
   const codeSection = section(
     'Como código',
-    'O mesmo pipeline em TOML, conferido enquanto você digita. Vale quando o repositório não tem um terabits.toml.',
+    'A pipeline desta aplicação escrita em TOML. Os comandos rodam em containers neste servidor. Para voltar aos campos, apague o código e salve.',
     pc.repo_overrides &&
       h('div', { class: 'mb4' }, alertBox('warn', 'O repositório tem um terabits.toml', 'Ele vale mais do que este código a cada deploy.')),
-    ed,
-    res,
+    editor.node,
     !dis && h('div', { class: 'row mt3' }, btn('Salvar código', saveCode), btn('Gerar a partir do formulário', generate, 'ghost')),
   );
   const start = async (path, msg) => {
@@ -255,15 +225,16 @@ async function tabFlow(a) {
       section(
         'Código',
         'De onde vem e quando o pipeline começa.',
-        h('div', { class: 'form' }, field('Branch', f.branch), field('Pasta do código', f.context_dir)),
+        h('div', { class: 'form' }, field('Branch', f.branch), own('Pasta do código', 'context_dir')),
         sw('auto_deploy', 'Deploy automático a cada commit', 'O painel consulta o repositório a cada minuto, ou na hora com o webhook.'),
       ),
       section(
         'Testes',
         'Rodam antes do build. Se falharem, nada é publicado.',
-        h('div', { class: 'form' }, field('Imagem', f.test_image), field('Comando', f.test_command)),
+        h('div', { class: 'form' }, own('Imagem', 'test_image'), own('Comando', 'test_command')),
+        !fixed.has('test_command') && std.step('tests', () => f.test_command.value.trim()),
         h('h3', { class: 'mt5' }, 'Etapas extras'),
-        h('p', { class: 'hint' }, 'Até 5, depois dos testes. Rodam dentro da pasta do código.'),
+        h('p', { class: 'hint' }, `Até ${MAX_STAGES}, depois dos testes. Rodam dentro da pasta do código.`),
         stages.node,
         std.line('custom_stages', v => {
           stages.write(v);
@@ -273,7 +244,7 @@ async function tabFlow(a) {
       section(
         'Build e segurança',
         'Segredos no código sempre bloqueiam.',
-        !compose && field('Dockerfile', f.dockerfile),
+        !compose && own('Dockerfile', 'dockerfile'),
         sw('trivy', 'Procurar vulnerabilidades na imagem (Trivy)', 'Mostra as críticas que já têm correção.'),
         sw('trivy_block', 'Vulnerabilidade crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'),
       ),
@@ -292,7 +263,8 @@ async function tabFlow(a) {
         !ghOn && isGh && h('p', {}, h('a', { href: '#/github' }, 'Configurar GitHub e GitLab')),
         sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'),
         sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
-        !compose && field('Comando de release', f.release_command, 'mt4', 'Roda antes de publicar, por exemplo a migração do banco.'),
+        !compose && own('Comando de release', 'release_command', 'mt4', 'Roda antes de publicar, por exemplo a migração do banco.'),
+        !compose && !fixed.has('release_command') && std.step('release', () => f.release_command.value.trim(), draw),
       ),
       section(
         'Publicação',
@@ -300,8 +272,8 @@ async function tabFlow(a) {
         h(
           'div',
           { class: 'form' },
-          field('Porta do container', f.container_port),
-          field('Health check', f.health_path),
+          own('Porta do container', 'container_port'),
+          own('Health check', 'health_path'),
           limit('memory', 'Memória', 'Por exemplo 512m.'),
           limit('cpus', 'CPUs', 'Por exemplo 1 ou 0.5.'),
         ),
@@ -319,7 +291,7 @@ async function tabFlow(a) {
     ),
   );
   draw();
-  if (pc.code) lint();
+  editor.check();
   return { node };
 }
 

@@ -1,6 +1,6 @@
-/* Etapas extras do pipeline (até 5): o mesmo editor na aplicação e na Pipeline padrão. */
+/* Etapas extras do pipeline (até 10): o mesmo editor na aplicação e na Pipeline padrão. */
 import { h } from '../../core/dom.js';
-import { btn, field, iconBtn, toast } from '../../core/ui.js';
+import { field, iconBtn, item, menuBtn, toast } from '../../core/ui.js';
 import { flow } from './pipelines.js';
 
 const LABELS = {
@@ -18,6 +18,16 @@ const LABELS = {
   deploy: 'Deploy',
   smoke: 'Smoke test',
 };
+
+const MAX_STAGES = 10;
+
+// pontos de partida para uma etapa extra: a pessoa troca o que precisar
+const PRESETS = [
+  ['Conferir código JavaScript', { name: 'lint', image: 'node:22-alpine', command: 'npm ci && npm run lint' }],
+  ['Conferir código Python', { name: 'ruff', image: 'python:3.13-slim', command: 'pip install -q ruff && ruff check .' }],
+  ['Conferir o Dockerfile', { name: 'dockerfile', image: 'hadolint/hadolint:latest-alpine', command: 'hadolint Dockerfile' }],
+  ['Etapa com outro comando', { name: 'minha etapa', image: 'alpine:3', command: 'echo "troque por seu comando"' }],
+];
 
 /** Desenho das etapas que o próximo pipeline terá com estas opções. */
 const planPreview = ({ custom, ci, approval, backup, release, strategy }) => {
@@ -98,15 +108,21 @@ function stageEditor(initial, { disabled, onChange }) {
     list = (stages || []).map(x => ({ ...x }));
     draw();
   };
-  const append = () => {
-    if (list.length >= 5) return toast('No máximo 5 etapas', true);
-    list.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false });
+  const append = stage => {
+    if (list.length >= MAX_STAGES) return toast(`No máximo ${MAX_STAGES} etapas`, true);
+    list.push({ ...stage, allow_failure: false });
     draw();
     onChange();
   };
   write(initial);
-  const node = h('div', {}, box, !disabled && h('div', { class: 'mt3' }, btn('Adicionar etapa', append, 'sm', { icon: 'plus' })));
+  const node = h(
+    'div',
+    {},
+    box,
+    !disabled &&
+      h('div', { class: 'mt3' }, menuBtn('Adicionar etapa', ...PRESETS.map(([name, stage]) => item('plus', name, () => append(stage))))),
+  );
   return { node, read: () => list.map(x => ({ ...x })), write };
 }
 
-export { planPreview, stageEditor };
+export { MAX_STAGES, PRESETS, planPreview, stageEditor };

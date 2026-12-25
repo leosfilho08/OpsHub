@@ -140,6 +140,10 @@ class Run(ChecksStages, ReleaseStages):
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
             log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
         self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
+        steps = self.p.default_steps(self.app)
+        if steps:                        # só neste deploy: não vira configuração da aplicação
+            self.app.update(steps)
+            log("da pipeline padrão, porque a aplicação não tem os próprios: " + ", ".join(f"{k}={v}" for k, v in steps.items()))
         self.policy = self.p.effective_policy(self.app)
         for n in self.policy.get("_notes", []):
             log("⚠ " + n)
@@ -148,7 +152,7 @@ class Run(ChecksStages, ReleaseStages):
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
         self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref"))))
         if self.extra:
-            log(f"{repoconfig.FILENAME}: {len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
+            log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app
         snap = {"container_port": a["container_port"], "health_path": a["health_path"], "dockerfile": a["dockerfile"], "release_command": a["release_command"] or "", "memory": a["memory"], "cpus": a["cpus"],
                 "test_command": a["test_command"] or "", "env_keys": sorted(self.p.effective_env(a["id"]).keys()), "stages": [e["name"] for e in self.extra]}

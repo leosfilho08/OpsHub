@@ -69,6 +69,7 @@ const SPOTS = [
   ['#/pipeline', 'Exigir aprovação em todas', 'Pipeline padrão', 'liberacao ci backup global geral aplicacoes', team, 'Liberação'],
   ['#/pipeline', 'Etapas extras em todas', 'Pipeline padrão', 'lint global geral aplicacoes', team, 'Etapas extras'],
   ['#/pipeline', 'Estratégia de deploy padrão', 'Pipeline padrão', 'canario blue-green global geral', team, 'Estratégia de deploy'],
+  ['#/pipeline/codigo', 'Código da pipeline padrão', 'Pipeline padrão', 'toml yaml escrever editor global geral', team],
   ['#/pipeline/aplicacoes', 'Quem segue a Pipeline padrão', 'Pipeline padrão', 'aplicacoes global herdar', team],
   ['#/catalog/installed', 'Instalados', 'Catálogo', 'servicos programas abrir', admin],
   ['#/catalog/sources', 'Fontes', 'Catálogo', 'lojas casaos portainer', admin],

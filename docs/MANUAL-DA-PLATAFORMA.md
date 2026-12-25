@@ -132,6 +132,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
 | `pipedefaults.py` | Pipeline padrão: os ajustes que valem para todas as aplicações que seguem o padrão. |
+| `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
 | `monitor.py`, `observability.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
@@ -1101,11 +1102,13 @@ No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mes
 ### 26.11 Pipeline padrão: configurar uma vez para todas as aplicações
 Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem para todas as aplicações que seguem o padrão. Só administradores mudam; os outros papéis da equipe podem ver.
 
-- **O que tem padrão:** deploy automático, etapas extras, Trivy (procurar e bloquear), exigir CI, aprovação, backup antes do deploy, estratégia de deploy (com a troca gradual), memória e CPUs.
-- **O que fica em cada aplicação:** branch, pasta, Dockerfile, testes, comando de release, porta, health check e o caminho testado no canário.
+- **Formulário ou código:** o seletor no topo troca entre os campos e o editor (`#/pipeline/codigo`). Os dois mostram a mesma configuração, e o que foi mudado em um vai para o outro. O código é TOML, conferido enquanto você digita: cada erro diz a linha, e clicar leva até ela. *Inserir exemplo* traz etapas prontas. O que não estiver escrito volta ao valor de fábrica. Os comentários ficam guardados até alguém mudar um ajuste pelo formulário.
+- **Testes e comando de release** do padrão são uma reserva: só rodam nas aplicações que seguem e não têm o próprio comando, e nunca são gravados nelas.
+- **O que tem padrão:** testes, comando de release, deploy automático, etapas extras (até 10), Trivy (procurar e bloquear), exigir CI, aprovação, backup antes do deploy, estratégia de deploy (com a troca gradual), memória e CPUs.
+- **O que fica em cada aplicação:** branch, pasta, Dockerfile, porta, health check e o caminho testado no canário.
 - **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale no próximo deploy (o deploy automático vale na hora).
 - **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
-- **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. Mexer nele faz valer só ali; *Seguir o padrão* desfaz.
+- **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. O que o código da aplicação define aparece travado no campo, com o aviso. Mexer em um ajuste faz valer só ali; *Seguir o padrão* desfaz.
 - **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `terabits.toml` do repositório. Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
 - **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
 - **Limite:** um desenvolvedor da equipe ainda pode trocar um ajuste na própria aplicação, inclusive a aprovação. O padrão é um ponto de partida, não uma trava. As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
@@ -1113,12 +1116,44 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 | API | O que faz |
 |---|---|
 | `GET /api/pipeline-defaults` | o padrão e a situação de cada aplicação |
+| `POST /api/pipeline-defaults/code` com `{"code": "..."}` ou `{"values": {...}}` | confere o código, com a linha de cada erro, ou escreve o código dos ajustes |
 | `POST /api/pipeline-defaults/preview` | o que mudaria, sem gravar (administrador) |
-| `PUT /api/pipeline-defaults` | grava os ajustes enviados (administrador) |
+| `PUT /api/pipeline-defaults` | grava os ajustes enviados, ou `{"code": "..."}` (administrador) |
 | `POST /api/pipeline-defaults/follow` com `{"app_ids": [1], "dry_run": true}` | faz as aplicações seguirem tudo; com `dry_run`, só mostra (administrador) |
 | `PATCH /api/apps/{id}` com `{"pipeline_follow": {"memory": true}}` | liga ou desliga um ajuste em uma aplicação |
 
-**Código:** `panel/pipedefaults.py`, `static/js/views/pipeline.js` e `static/js/views/app/inherit.js`. **Testes:** `tests/panel/test_pipedefaults.py` e `tests/ui/test_smoke.py`.
+Seções aceitas no código do padrão (as mesmas do `terabits.toml`, mais `auto`, `strategy` e `[rollout]`; `[app]`, `[build]`, `[env]`, `[runtime]` e `policy` são recusados, com a explicação de onde configurar):
+
+```toml
+[deploy]
+auto = true
+require_ci = false
+approval = true
+backup = false
+strategy = "canary"        # rolling, canary ou bluegreen
+
+[rollout]
+steps = [10, 50]
+
+[security]
+trivy = true
+trivy_block = false
+
+[resources]
+memory = "512m"
+cpus = "1"
+
+[test]
+image = "node:22-alpine"
+command = "npm ci && npm test"
+
+[[stage]]
+name = "lint"
+image = "node:22-alpine"
+command = "npm ci && npm run lint"
+```
+
+**Código:** `panel/pipedefaults.py`, `panel/pipecode.py`, `static/js/views/app/code-editor.js`, `static/js/views/pipeline.js` e `static/js/views/app/inherit.js`. **Testes:** `tests/panel/test_pipedefaults.py` e `tests/ui/test_smoke.py`.
 
 ---
 

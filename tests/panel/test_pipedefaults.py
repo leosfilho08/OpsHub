@@ -70,7 +70,7 @@ def test_preview_says_what_changes_without_saving(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     legacy(panel, new_app(panel, admin, repo, name="antiga"))
     r = panel.pipeline_defaults_preview(admin, {"require_approval": True})
-    assert r == {"changed": ["require_approval"], "apps": [{"id": aid, "name": "demo-app", "changes": [{"key": "require_approval", "from": False, "to": True}], "needs_token": False}]}
+    assert r == {"changed": ["require_approval"], "text_changed": False, "apps": [{"id": aid, "name": "demo-app", "changes": [{"key": "require_approval", "from": False, "to": True}], "needs_token": False}]}
     assert panel.pipeline_defaults()["require_approval"] is False and not panel.get_app(aid)["require_approval"]
 
 
@@ -153,3 +153,99 @@ def test_only_admin_changes_the_default(panel, admin, repo):
             call()
     panel.update_app(dev, aid, {"trivy": False})             # na própria aplicação continua podendo
     assert "trivy" not in link(panel, aid)["follow"]
+
+
+# ================================================================== o padrão escrito como código
+CODE = '''# o nosso padrão
+[deploy]
+approval = true
+strategy = "canary"
+
+[rollout]
+steps = [25]
+
+[test]
+image = "node:22"
+command = "npm test"
+
+[[stage]]
+name = "lint"
+image = "node:22"
+command = "echo \\"oi\\" && npm run lint"
+'''
+
+
+def test_code_and_form_are_the_same_settings(panel, admin, repo):
+    aid = new_app(panel, admin, repo)
+    panel.pipeline_defaults_set(admin, {"memory": "2g"})
+    panel.pipeline_defaults_set(admin, {"code": CODE})
+    v = panel.pipeline_defaults()
+    assert v["require_approval"] and v["strategy"] == "canary" and v["rollout"]["steps"] == [25] and v["memory"] == "512m"       # o que não está no código volta ao de fábrica
+    assert v["custom_stages"][0]["command"] == 'echo "oi" && npm run lint' and panel.get_app(aid)["require_approval"] == 1
+    assert panel.pipeline_defaults_view()["code"] == CODE                       # os comentários continuam
+    panel.pipeline_defaults_set(admin, {"trivy_block": True})                   # mudou pelo formulário: o código acompanha
+    code = panel.pipeline_defaults_view()["code"]
+    assert code != CODE and panel.pipeline_defaults_code({"code": code})["values"] == panel.pipeline_defaults()
+
+
+def test_generated_code_round_trips_everything(panel, admin):
+    full = {"auto_deploy": False, "custom_stages": [{"name": "a b", "image": "x:1", "command": "echo 'á' \"b\" \\ $X\nls", "allow_failure": True}], "trivy": False, "trivy_block": True, "require_ci": True,
+            "require_approval": True, "backup_before_deploy": True, "test_image": "node:22", "test_command": 'npm test -- --grep "x"', "release_command": "npm run migrate", "strategy": "bluegreen",
+            "rollout": {"steps": [5, 50], "step_seconds": 9, "probes": 7, "max_error_pct": 2.5, "max_latency_ms": 900, "hold_seconds": 3}, "memory": "1g", "cpus": "0.5"}
+    for values in (full, panel.pipeline_defaults()):
+        r = panel.pipeline_defaults_code({"values": values})
+        assert panel.pipeline_defaults_code({"code": r["code"]}) == {"ok": True, "problems": [], "values": values}
+
+
+@pytest.mark.parametrize("code, line, words", [
+    ("[deploy]\napproval = sim\n", 2, "true ou false"),
+    ("[deploy]\n\napproval = 1\n", 3, "true ou false"),
+    ("[deploy]\nauto = true\nauto = false\n", 3, "já apareceu"),
+    ("[deploy]\nstrategy = \"sorte\"\n", 2, "canary"),
+    ("[deploy]\nfoguete = true\n", 2, "foguete"),
+    ("# oi\n[nada]\n", 2, "nada"),
+    ("[[stage]]\nname = \"a\"\nimage = \"x\"\ncommand = \"y\"\n\n[[stage]]\nname = \"B!\"\nimage = \"x\"\ncommand = \"y\"\n", 7, "name"),
+    ("[[stage]]\nname = \"a\"\nimage = \"x\"\n", 1, "command"),
+    ("[rollout]\nsteps = [90, 10]\n", 2, "crescentes"),
+    ("[resources]\nmemory = \"muita\"\n", 2, "512m"),
+    ("[test]\ncommand = \"npm test\"\n", 1, "image"),
+    ("[env]\nA = \"1\"\n", 1, "Variáveis comuns"),
+    ("[security]\npolicy = \"strict\"\n", 2, "Regras de segurança"),
+])
+def test_each_error_points_to_its_line(panel, admin, code, line, words):
+    r = panel.pipeline_defaults_code({"code": code})
+    assert not r["ok"] and [p["line"] for p in r["problems"]] == [line] and words in r["problems"][0]["text"], r
+    with pytest.raises(PanelError, match=f"linha {line}"):
+        panel.pipeline_defaults_set(admin, {"code": code})
+
+
+def test_app_code_also_points_to_the_line(panel, admin, repo):
+    r = panel.pipeline_code_check('[test]\nimage = "a"\n\n[deploy]\nbackup = "sim"\n')
+    assert r["problems"] == [{"line": 5, "text": "[deploy] backup deve ser true ou false"}]
+    assert panel.pipeline_code_check("[deploy]\napproval = true\n")["values"] == {"require_approval": 1}
+
+
+def test_default_tests_and_release_fill_only_who_has_none(panel, admin, repo):
+    bare, own = new_app(panel, admin, repo), new_app(panel, admin, repo, name="com-teste", test_image="python:3", test_command="pytest", release_command="migra")
+    default = {"test_image": "node:22", "test_command": "npm test", "release_command": "npm run migrate"}
+    plan = panel.pipeline_defaults_preview(admin, default)["apps"]
+    assert [(a["name"], [c["key"] for c in a["changes"]]) for a in plan] == [("demo-app", ["tests", "release"])]
+    panel.pipeline_defaults_set(admin, default)
+    d = deploy(panel, bare)
+    done = {s["name"]: s["status"] for s in d["stages"]}
+    assert d["status"] == "success" and done["test"] == "success" and done["release"] == "success"
+    assert not panel.get_app(bare)["test_command"] and not panel.get_app(bare)["release_command"]          # emprestado, não gravado
+    assert panel.default_steps(panel.get_app(own)) == {}
+    panel.update_app(admin, bare, {"pipeline_follow": {"tests": False}})
+    assert panel.default_steps(panel.get_app(bare)) == {"release_command": "npm run migrate"}
+
+
+def test_whoever_followed_everything_gets_the_new_steps_once(panel, admin, repo):
+    from panel.db import DB
+    aid = new_app(panel, admin, repo)
+    before = json.dumps([k for k in GROUPS if k not in ("tests", "release")])
+    panel.db.x("UPDATE apps SET pipeline_follow=?", (before,))
+    panel.db.x("DELETE FROM settings WHERE key='pipeline_steps'")
+    assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == json.dumps(list(GROUPS))
+    panel.update_app(admin, aid, {"pipeline_follow": {"tests": False, "release": False}})
+    assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == before       # a escolha da pessoa fica

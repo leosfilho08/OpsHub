@@ -108,6 +108,9 @@ def register(route, panel):
     @route("PUT", "/api/pipeline-defaults", "admin")
     def pd_put(ctx): return panel.pipeline_defaults_set(ctx.user, ctx.body)
 
+    @route("POST", "/api/pipeline-defaults/code", "viewer")
+    def pd_code(ctx): return panel.pipeline_defaults_code(ctx.body)
+
     @route("POST", "/api/pipeline-defaults/preview", "admin")
     def pd_preview(ctx): return panel.pipeline_defaults_preview(ctx.user, ctx.body)
 

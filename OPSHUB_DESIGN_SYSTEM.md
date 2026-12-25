@@ -74,6 +74,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
 | Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.js`: o mesmo para OpsHub, GitHub e GitLab |
+| Código que a pessoa edita (TOML da pipeline) | `codeEditor(texto, opções)`, em `views/app/code-editor.js`: linhas numeradas, conferência e erro com a linha acima do editor |
 | Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.js`: letra enquanto não há imagem e fundo que contrasta com o logo |
@@ -149,7 +150,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |
 | Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, prévias, terminal, CI e configurar | `#/apps/<id>/…` | feita |
-| Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/aplicacoes` | feita |
+| Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/codigo`, `#/pipeline/aplicacoes` | feita |
 | Containers | `#/docker` | feita |
 | Rede: portas, redes (e a página de cada uma), domínios e ajustes | `#/network/…` | feita |
 | Bancos de dados | `#/databases` | feita |

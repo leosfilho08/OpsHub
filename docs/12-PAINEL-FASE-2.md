@@ -29,7 +29,7 @@ trivy = true
 [deploy]
 approval = true            # exige aprovação de um administrador
 
-[[stage]]                  # até 5 estágios extras, rodam depois dos testes e antes do build
+[[stage]]                  # até 10 estágios extras, rodam depois dos testes e antes do build
 name = "lint"
 image = "node:22-alpine"
 command = "npm ci && npm run lint"
@@ -38,7 +38,7 @@ allow_failure = true       # falhou? vira alerta e o pipeline continua
 
 Ordem final: Código → Testes → *estágios extras* → Build → Segurança → *Aprovação* → Candidato → Deploy → Smoke.
 
-Validações (qualquer erro falha o estágio *Código* com a lista de problemas): seções e chaves desconhecidas, porta 1–65535, `health_path` começando com `/`, caminhos relativos sem `..`, nome de estágio simples e não reservado, imagem sem espaços nem `;`, no máximo 5 estágios.
+Validações (qualquer erro falha o estágio *Código* com a lista de problemas): seções e chaves desconhecidas, porta 1–65535, `health_path` começando com `/`, caminhos relativos sem `..`, nome de estágio simples e não reservado, imagem sem espaços nem `;`, no máximo 10 estágios.
 
 **Aprovação manual.** Com `approval = true` (ou a caixa na tela *Configuração*), o pipeline para depois de testes e segurança, com a produção intacta, e avisa por notificação. Só um **administrador** aprova ou rejeita (tela do pipeline). Rejeitar ou deixar passar 24 h faz o deploy falhar sem tocar na produção. Rollbacks e mudanças de escala não pedem aprovação (a versão já foi aprovada antes).
 

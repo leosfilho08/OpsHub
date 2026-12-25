@@ -8,7 +8,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes", "#/storage"]
+          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/storage"]
 
 
 def as_json(data):
@@ -507,7 +507,7 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     back = page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy")
     back.wait_for(timeout=5000)
     page.get_by_role("button", name="Salvar pipeline").click()
-    page.wait_for_selector("text=8 de 9 ajustes seguem o padrão", timeout=5000)
+    page.wait_for_selector("text=10 de 11 ajustes seguem o padrão", timeout=5000)
     page.goto(panel_url + "/#/pipeline/aplicacoes")
     page.wait_for_selector(".badge:has-text('segue em parte')", timeout=5000)
     page.goto(f"{panel_url}/#/apps/{aid}/flow")
@@ -515,6 +515,58 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     page.get_by_role("button", name="Salvar pipeline").click()
     page.wait_for_selector("text=Pipeline salvo", timeout=5000)
     assert page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
+    assert page.errors == []
+
+
+def test_default_pipeline_can_be_written_as_code(page, panel_url):
+    """Formulário e código mostram a mesma coisa; o erro aponta a linha; a aplicação mostra o que o código dela definiu."""
+    login(page, panel_url)
+    api = """async ([method, path, body]) => {
+        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+        return api(method, path, body || undefined);
+    }"""
+    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "com-codigo", "repo_url": "https://github.com/acme/api.git"}])["id"]
+    try:
+        page.goto(panel_url + "/#/pipeline")
+        page.get_by_text("Aprovação de um administrador").click()
+        page.get_by_role("button", name="Código", exact=True).click()
+        area = page.get_by_label("Código da pipeline padrão")
+        area.wait_for(timeout=5000)
+        assert "approval = true" in area.input_value() and page.url.endswith("#/pipeline/codigo")       # o que foi mudado no formulário veio junto
+        area.fill("# do time\n[deploy]\napproval = sim\n")
+        page.get_by_role("button", name="Linha 3").click()
+        assert page.locator(".code-n .bad").inner_text() == "3"
+        assert area.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)") == "approval = sim"
+        page.get_by_role("button", name="Formulário").click()
+        page.wait_for_selector("text=Corrija os erros do código", timeout=5000)
+        assert area.is_visible() and page.locator("#main .seg .on").inner_text() == "Código"
+        area.fill("# do time\n[deploy]\nbackup = true\n")
+        page.wait_for_selector(".code-r .badge:has-text('válido')", timeout=5000)
+        page.locator("summary", has_text="Inserir exemplo").click()
+        page.get_by_role("button", name="Conferir código JavaScript").click()
+        page.wait_for_selector("#main .card:has-text('lint'):has-text('Backup')", timeout=5000)          # o desenho acompanha o código
+        page.get_by_role("button", name="Salvar padrão").click()
+        page.locator("[role=dialog]").get_by_role("button", name="Salvar padrão").click()
+        page.wait_for_selector("text=Padrão salvo", timeout=5000)
+        assert page.evaluate(api, ["GET", "/api/pipeline-defaults", None])["code"].startswith("# do time")
+        page.get_by_role("button", name="Formulário").click()
+        page.get_by_label("Backup antes do deploy").wait_for(state="attached", timeout=5000)
+        assert page.get_by_label("Backup antes do deploy").is_checked()
+        # na aplicação: o que o código define aparece travado no campo, e salvar os campos não mexe nele
+        page.evaluate(api, ["PUT", f"/api/apps/{aid}/pipeline-code", {"code": '[resources]\nmemory = "300m"\n'}])
+        page.goto(f"{panel_url}/#/apps/{aid}/flow")
+        page.wait_for_selector("text=Definido no código da pipeline desta aplicação", timeout=5000)
+        assert page.locator("input[disabled]").first.input_value() == "300m"
+        page.get_by_role("button", name="Salvar pipeline").click()
+        page.wait_for_selector("text=Pipeline salvo", timeout=5000)
+        assert "memory" in page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["pipeline"]["follow"]
+        page.get_by_role("button", name="Gerar a partir do formulário").click()
+        page.locator("[role=dialog]").get_by_role("button", name="Trocar").click()
+        page.wait_for_selector(".code-r .badge:has-text('válido')", timeout=5000)
+        assert "segue a Pipeline padrão" in page.get_by_label("Código do pipeline").input_value()
+    finally:
+        page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"backup_before_deploy": False, "require_approval": False, "custom_stages": []}])
+        page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []
 
 
