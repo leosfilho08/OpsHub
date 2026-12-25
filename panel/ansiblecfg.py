@@ -17,6 +17,7 @@ import time
 from pathlib import Path
 
 from .ansiblejobs import AnsibleJobsMixin
+from .ansiblefiles import AnsibleFilesMixin
 from .ansiblerepos import AnsibleReposMixin
 from .ansiblespec import clean_host, clean_secret, clean_value, FIELDS, GROUPS, PANEL_ONLY, PRESETS, SECRET_KEYS, SECRETS, SECTIONS, TAGS, to_yaml
 from .ansibletasks import AnsibleTasksMixin
@@ -24,7 +25,7 @@ from .ansibletasks import AnsibleTasksMixin
 VERSIONS_KEEP = 60
 
 
-class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleReposMixin, AnsibleJobsMixin):
+class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, AnsibleJobsMixin):
     # ------------------------------------------------------------------ leitura/gravação da configuração
     def _ans_values(self):
         try:

@@ -1,5 +1,5 @@
 /* Roteador por hash e atualização automática das telas. */
-import { h } from './dom.js';
+import { h, isTyping } from './dom.js';
 import { CLIENT_NAV, siblings } from './layout.js';
 import { markPlace } from './mobile-menu.js';
 import { EXTRA, S, isClient } from './state.js';
@@ -127,7 +127,7 @@ async function render() {
   }
   clearTimeout(slow);
   if (my !== S.seq) return;
-  const focused = main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  const focused = main.contains(document.activeElement) && isTyping(document.activeElement);
   const again = main.dataset.keep === location.hash;
   decorateTables(view.node);
   // Atualização automática que não mudou nada: mantém a tela como está (trocar por uma cópia idêntica fazia a página piscar e perder a rolagem).

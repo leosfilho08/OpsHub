@@ -31,15 +31,27 @@ const add = (el, ...kids) => {
   return el;
 };
 
-const loadScript = src =>
-  new Promise((res, rej) => {
-    if (document.querySelector(`script[src="${src}"]`)) return res();
-    const s = document.createElement('script');
-    s.src = src;
-    s.async = true;
-    s.onload = res;
-    s.onerror = () => rej(new Error('não consegui carregar o captcha'));
-    document.head.append(s);
-  });
+const scripts = new Map();
+/** Carrega um script uma vez só; quem pedir de novo espera o mesmo carregamento. Se falhar, a próxima chamada tenta outra vez. */
+const loadScript = src => {
+  if (!scripts.has(src))
+    scripts.set(
+      src,
+      new Promise((res, rej) => {
+        const s = h('script', { src, async: true });
+        s.onload = res;
+        s.onerror = () => {
+          scripts.delete(src);
+          s.remove();
+          rej(new Error('não consegui carregar uma parte da tela. Confira a conexão e tente de novo'));
+        };
+        document.head.append(s);
+      }),
+    );
+  return scripts.get(src);
+};
 
-export { add, fill, h, loadScript, svg };
+/** O elemento recebe texto digitado (campo ou editor de código)? */
+const isTyping = el => !!el && (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) || el.isContentEditable);
+
+export { add, fill, h, isTyping, loadScript, svg };

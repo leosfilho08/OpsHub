@@ -168,6 +168,7 @@ class _P:
         if len(self.lines) > MAX_LINES:
             raise YamlError("arquivo grande demais")
         self.i, self.anchors, self.copies = 0, {}, 0
+        self.at = 1                      # linha do que está sendo lido, para o aviso de erro
 
     def alias(self, rest):
         """Cópia do valor marcado com &nome; o teto impede um arquivo pequeno de virar gigabytes."""
@@ -195,7 +196,7 @@ class _P:
 
     def peek(self):
         while self.i < len(self.lines):
-            raw = self.lines[self.i]
+            raw, self.at = self.lines[self.i], self.i + 1
             if raw.startswith("\t") or re.match(r"^ *\t", raw):
                 if raw.strip() and not raw.strip().startswith("#"):
                     raise YamlError("tabulação na indentação")
@@ -334,6 +335,8 @@ class _P:
             t = self.peek()
             if not t or t[0] <= parent_indent:
                 break
+            if _split_key(t[1]) is not None:
+                raise YamlError(f"indentação inesperada na linha {self.i + 1}")      # "chave: valor" não continua um texto
             parts.append(t[1])
             self.i += 1
         return _plain(" ".join(parts)) if len(parts) == 1 else " ".join(parts)
@@ -390,8 +393,24 @@ class _P:
 
 
 def load(text):
-    p = _P(text)
+    return _load(_P(text))
+
+
+def _load(p):
     v = p.node(0)
     if p.peek() is not None:
         raise YamlError(f"conteúdo inesperado na linha {p.i + 1}")
     return v
+
+
+def check(text):
+    """(conteúdo, None), (None, {line, text}) com o erro, ou (None, None) quando o arquivo usa algo que este leitor não cobre."""
+    try:
+        p = _P(text)
+        return _load(p), None
+    except YamlError as e:
+        msg = str(e)
+        if "não suportad" in msg or "não são suportadas" in msg or "não é suportada" in msg:
+            return None, None
+        said = re.search(r"\b(?:na )?linha (\d+):? ?", msg)
+        return None, {"line": int(said[1]) if said else p.at, "text": (msg.replace(said[0], "").strip() if said else msg)}

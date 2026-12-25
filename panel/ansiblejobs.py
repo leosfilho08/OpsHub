@@ -210,7 +210,7 @@ class AnsibleJobsMixin:
             else:
                 cwd = PROJECT_ANSIBLE
                 if repo:
-                    on_line(f"Código: {repo['name']}, commit {repo['sha'][:7]} ({repo['commit_msg'][:80]})")
+                    on_line(f"Código: {repo['name']}, {'commit' if repo['url'] else 'versão'} {repo['sha'][:7]} ({repo['commit_msg'][:80]})")
                     cwd = self._ans_repo_tree(repo)
                     if repo["deps_error"]:
                         on_line(f"Aviso: {repo['deps_error']}")

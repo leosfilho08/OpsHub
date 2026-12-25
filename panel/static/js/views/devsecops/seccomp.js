@@ -1,6 +1,7 @@
 /* DevSecOps: aba Perfis seccomp. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { codeField } from '../../core/editor.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -10,15 +11,20 @@ const SAMPLE = '{"defaultAction":"SCMP_ACT_ERRNO","syscalls":[{"names":["read","
 
 function add() {
   const name = h('input', { placeholder: 'web-estrito' }),
-    content = h('textarea', { rows: 14, class: 'mono code', placeholder: SAMPLE, spellcheck: 'false' });
+    content = codeField({ label: 'Conteúdo do perfil', lang: 'json', hint: SAMPLE, height: 320 });
   drawer(
     'Novo perfil seccomp',
     'JSON no formato do Docker. Vale só para containers no servidor local.',
-    h('div', {}, field('Nome', name), field('Conteúdo', content, '', 'Perfis que liberam tudo (equivalentes a unconfined) são recusados.')),
+    h(
+      'div',
+      {},
+      field('Nome', name),
+      field('Conteúdo', content.node, '', 'Perfis que liberam tudo (equivalentes a unconfined) são recusados.'),
+    ),
     {
       onOk: async () => {
         const path = '/api/secops/seccomp/' + encodeURIComponent(name.value);
-        if (!(await act(() => api('PUT', path, { content: content.value }), 'Perfil salvo'))) return false;
+        if (!(await act(() => api('PUT', path, { content: content.read() }), 'Perfil salvo'))) return false;
         render();
       },
     },

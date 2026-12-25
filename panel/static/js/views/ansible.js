@@ -5,6 +5,7 @@ import { EXTRA } from '../core/state.js';
 import { head, tabsNav } from '../core/ui.js';
 import { AS, TABS, dirty } from './ansible/common.js';
 import { tabConfig } from './ansible/config.js';
+import { pageFiles } from './ansible/files.js';
 import { tabServidores } from './ansible/hosts.js';
 import { tabExecutar } from './ansible/run.js';
 import { tabRepositorios } from './ansible/repos.js';
@@ -16,6 +17,7 @@ import { tabVersoes } from './ansible/versions.js';
 EXTRA.views.ansible = async parts => {
   const want = parts && parts[1] && TABS.some(t => t[0] === parts[1]) ? parts[1] : AS.tab;
   AS.tab = want;
+  if (want === 'repositorios' && parts[2]) return pageFiles(parts[2], decodeURIComponent(parts[3] || ''));
   const cfg = await api('GET', '/api/ansible/config');
   const body = await {
     resumo: () => tabResumo(cfg),

@@ -27,6 +27,7 @@ import { codeEditor } from './app/code-editor.js';
 import { settingName, settingValue } from './app/inherit.js';
 import { MAX_STAGES, planPreview, stageEditor } from './app/stage-editor.js';
 import { strategyFields } from './app/strategy-fields.js';
+import { DEFAULT_WORDS } from './app/toml-words.js';
 
 const SWITCHES = {
   auto_deploy: ['Deploy automático a cada commit', 'O painel consulta os repositórios a cada minuto, ou na hora com o webhook.'],
@@ -214,6 +215,8 @@ function configTab(d, startInCode) {
     url: '/api/pipeline-defaults/code',
     label: 'Código da pipeline padrão',
     readOnly: off,
+    words: DEFAULT_WORDS,
+    onSave: () => off || save(),
     describe: () => 'O desenho das etapas já mostra este código.',
     onValid: r => draw(r.values),
   });

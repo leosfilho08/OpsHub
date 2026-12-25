@@ -1,4 +1,6 @@
 /* Acessibilidade comum a todas as telas (WCAG 2.1 AA), sem mexer no código de cada tela. */
+import { isTyping } from './dom.js';
+
 // Observa a página e completa o que falta: link "pular para o conteúdo", foco no título ao trocar de tela,
 // título da aba, item do menu marcado para leitor de tela, avisos lidos em voz alta, modais acessíveis
 // (Esc fecha, Tab não escapa, foco volta para onde estava) e elementos clicáveis que também funcionam pelo teclado.
@@ -200,7 +202,7 @@
     lastHash = location.hash;
     if (first) return; // na primeira carga o foco fica no começo da página
     const a = document.activeElement;
-    if (a && main.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
+    if (a && main.contains(a) && isTyping(a)) return;
     window.scrollTo(0, 0); // tela nova começa do topo
     h1.setAttribute('tabindex', '-1');
     h1.focus({ preventScroll: true });

@@ -87,6 +87,9 @@ def parse_defaults(text, builtin):
         keys = {name: key for key, name in RULES.items()}
         errs += [f"[rules] locked: {x} não existe (use " + ", ".join(keys) + ")" for x in rules.get("locked", []) if x not in keys]
         extra["locked"] = [k for k in RULES if RULES[k] in rules.get("locked", [])]
+    valid = [s for s in repoconfig.KNOWN if s not in ELSEWHERE] + ["rollout", "rules", "stage"]
+    errs += [f"seção desconhecida [{s}] (válidas: {', '.join(valid)})" for s in data if s not in valid]
+    data = {s: v for s, v in data.items() if s in valid}
     if isinstance(security, dict) and "policy" in security:
         errs.append("[security] policy não entra na Pipeline padrão: para valer em todas, use Regras de segurança")
         security.pop("policy")

@@ -6,6 +6,7 @@ import { can } from '../../core/state.js';
 import { alertBox, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
 import { codeEditor, quote, stageCode } from './code-editor.js';
 import { inheritance, settingName } from './inherit.js';
+import { APP_WORDS } from './toml-words.js';
 import { MAX_STAGES, planPreview, stageEditor } from './stage-editor.js';
 
 async function tabFlow(a) {
@@ -160,6 +161,8 @@ async function tabFlow(a) {
     url: '/api/pipeline-code/check',
     label: 'Código do pipeline',
     readOnly: dis,
+    words: APP_WORDS,
+    onSave: () => dis || saveCode(),
     emptyText: 'Vazio: vale o que está nos campos desta página.',
     describe: r =>
       [...r.applies, ...(r.values.stages ? ['custom_stages'] : [])].some(k => must.includes(k))

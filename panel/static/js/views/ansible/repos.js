@@ -1,4 +1,4 @@
-/* Ansible: aba Repositórios (playbooks da própria pessoa, vindos do Git). */
+/* Ansible: aba Playbooks (os da própria pessoa, escritos aqui ou vindos do Git). */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago, sha7 } from '../../core/format.js';
@@ -6,8 +6,8 @@ import { go, render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
-import { alertBox, ask, btn, divider, drawer, empty, field, item, mark, menu, toast } from '../../core/ui.js';
-import { AS } from './common.js';
+import { alertBox, ask, btn, divider, drawer, empty, field, item, mark, menu, modal, toast } from '../../core/ui.js';
+import { fileHref, runPlaybook, writePlaybook } from './files.js';
 
 function form(r) {
   const name = h('input', { value: r ? r.name : '', placeholder: 'Playbooks da empresa', maxlength: 60 }),
@@ -56,6 +56,14 @@ function form(r) {
   );
 }
 
+function rename(r) {
+  const name = h('input', { value: r.name, maxlength: 60 });
+  modal('Mudar o nome', field('Nome', name), async () => {
+    if (!(await act(() => api('PUT', '/api/ansible/repos/' + r.id, { name: name.value }), 'Nome salvo'))) return false;
+    render();
+  });
+}
+
 async function news(r) {
   const n = await act(() => api('GET', `/api/ansible/repos/${r.id}/news`));
   if (!n) return;
@@ -95,19 +103,17 @@ async function news(r) {
 }
 
 async function remove(r) {
-  if (!(await ask(`Remover o repositório "${r.name}"? O código continua no Git; só a cópia do painel é apagada.`))) return;
-  if (await act(() => api('DELETE', '/api/ansible/repos/' + r.id), 'Repositório removido')) render();
-}
-
-function runPlaybook(r, p) {
-  Object.assign(AS.apply, { repo: r.id, playbook: p.path, mode: 'check', tags: [], limit: [], groups: {}, confirm: false });
-  go('#/ansible/executar');
+  const text = r.local
+    ? `Apagar "${r.name}" e os playbooks escritos nele? O texto não fica guardado em outro lugar.`
+    : `Remover o repositório "${r.name}"? O código continua no Git; só a cópia do painel é apagada.`;
+  if (!(await ask(text))) return;
+  if (await act(() => api('DELETE', '/api/ansible/repos/' + r.id), 'Removido')) render();
 }
 
 function books(r) {
   const close = drawer(
     'Playbooks de ' + r.name,
-    `Commit ${sha7(r.sha)}`,
+    r.local ? 'Escritos no OpsHub' : `Commit ${sha7(r.sha)}`,
     h(
       'div',
       { class: 'rows' },
@@ -121,7 +127,13 @@ function books(r) {
             h('span', { class: 'mono block wrap' }, p.path),
             h('span', { class: 'hint' }, [p.title, p.hosts.length && 'servidores: ' + p.hosts.join(', ')].filter(Boolean).join(' · ')),
           ),
-          can('admin') && btn('Usar', () => (close(), runPlaybook(r, p)), 'sm', { 'aria-label': 'Usar ' + p.path }),
+          h(
+            'span',
+            { class: 'row nw' },
+            can('dev') &&
+              btn('Ver código', () => (close(), go(fileHref(r.id, p.path))), 'sm ghost', { 'aria-label': 'Ver código de ' + p.path }),
+            can('admin') && btn('Usar', () => (close(), runPlaybook(r.id, p.path)), 'sm', { 'aria-label': 'Usar ' + p.path }),
+          ),
         ),
       ),
     ),
@@ -131,26 +143,31 @@ function books(r) {
 export async function tabRepositorios() {
   const repos = await api('GET', '/api/ansible/repos');
   const admin = can('admin');
-  const add = () => form(null);
+  const add = () => form(null),
+    write = () => writePlaybook(repos);
   const node = dataTable({
     key: 'ansible-repos',
     rows: repos,
     search: r => [r.name, r.url, r.branch, ...r.playbooks.map(p => p.path)].join(' '),
     placeholder: 'Buscar repositório ou playbook',
     order: [0, 'asc'],
-    actions: admin && repos.length > 0 && btn('Adicionar repositório', add, 'pri', { icon: 'plus' }),
+    actions: admin &&
+      repos.length > 0 && [
+        btn('Adicionar repositório', add, '', { icon: 'plus' }),
+        btn('Escrever playbook', write, 'pri', { icon: 'edit' }),
+      ],
     none: empty(
-      'Nenhum repositório ainda',
-      'Traga os seus playbooks de qualquer repositório Git e rode por aqui, com os servidores já cadastrados.',
-      admin && btn('Adicionar repositório', add, 'pri', { icon: 'plus' }),
+      'Nenhum playbook seu ainda',
+      'Escreva um aqui mesmo, com exemplos prontos, ou traga os que você já tem em um repositório Git. Eles rodam com os servidores já cadastrados.',
+      admin && [btn('Escrever playbook', write, 'pri', { icon: 'edit' }), btn('Adicionar repositório', add, '', { icon: 'plus' })],
     ),
     columns: [
       {
-        name: 'Repositório',
+        name: 'De onde vêm',
         sort: r => r.name,
         cell: r => [
           h('b', { class: 'block' }, r.name),
-          h('span', { class: 'hint mono block wrap' }, r.url),
+          r.local ? h('span', { class: 'hint block' }, 'Escritos no OpsHub') : h('span', { class: 'hint mono block wrap' }, r.url),
           r.deps_error && h('span', { class: 'hint block wrap' }, mark('warn', r.deps_error)),
         ],
       },
@@ -164,11 +181,16 @@ export async function tabRepositorios() {
                 { type: 'button', class: 'linkish a', 'aria-label': 'Ver playbooks de ' + r.name, onclick: () => books(r) },
                 `${r.playbooks.length} encontrado(s)`,
               )
-            : mark('warn', 'nenhum encontrado'),
+            : r.local
+              ? h('span', { class: 'muted' }, 'nenhum ainda')
+              : mark('warn', 'nenhum encontrado'),
       },
       {
-        name: 'Commit em uso',
-        cell: r => [h('span', { class: 'mono block' }, `${r.branch} · ${sha7(r.sha)}`), h('span', { class: 'hint' }, r.commit_msg)],
+        name: 'Versão em uso',
+        cell: r => [
+          h('span', { class: 'mono block' }, r.local ? sha7(r.sha) || 'vazio' : `${r.branch} · ${sha7(r.sha)}`),
+          h('span', { class: 'hint' }, r.commit_msg),
+        ],
       },
       { name: 'Atualizado', sort: r => r.synced_at || 0, cell: r => h('span', { class: 'muted' }, ago(r.synced_at)) },
       {
@@ -176,10 +198,12 @@ export async function tabRepositorios() {
         cls: 'act',
         cell: r =>
           admin && [
-            btn('Ver novidades', () => news(r), 'sm', { 'aria-label': 'Ver novidades de ' + r.name }),
+            r.local
+              ? btn('Abrir editor', () => go('#/ansible/repositorios/' + r.id), 'sm', { 'aria-label': 'Abrir editor de ' + r.name })
+              : btn('Ver novidades', () => news(r), 'sm', { 'aria-label': 'Ver novidades de ' + r.name }),
             menu(
               'Mais ações de ' + r.name,
-              item('edit', 'Editar', () => form(r)),
+              item('edit', r.local ? 'Mudar o nome' : 'Editar', () => (r.local ? rename(r) : form(r))),
               divider(),
               item('trash', 'Remover', () => remove(r), {
                 danger: true,

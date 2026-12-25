@@ -104,6 +104,18 @@ def register(route, panel):
     @route("POST", "/api/ansible/repos/{id}/sync", "admin")
     def anr_sync(ctx, id): return panel.ansible_repo_sync(ctx.user, int(id), ctx.body or {})
 
+    @route("GET", "/api/ansible/repos/{id}/file", "dev")
+    def anr_file(ctx, id): return panel.ansible_file(ctx.user, int(id), ctx.query.get("path", ""))
+
+    @route("PUT", "/api/ansible/repos/{id}/file", "admin")
+    def anr_file_put(ctx, id): return panel.ansible_file_save(ctx.user, int(id), ctx.body or {})
+
+    @route("DELETE", "/api/ansible/repos/{id}/file", "admin")
+    def anr_file_del(ctx, id): return panel.ansible_file_delete(ctx.user, int(id), ctx.query.get("path", ""))
+
+    @route("POST", "/api/ansible/check", "dev")
+    def anr_check(ctx): return panel.ansible_file_check(ctx.user, ctx.body or {})
+
     @route("GET", "/api/ansible/tasks", "viewer")
     def ant_list(ctx): return panel.ansible_tasks(ctx.user)
 

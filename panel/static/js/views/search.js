@@ -1,6 +1,7 @@
 /* Busca rápida (Ctrl+K ou /): tudo o que dá para encontrar, conforme o perfil de quem está no painel.
    Os nomes vêm de uma vez do servidor (panel/search.py) e o filtro roda no navegador. Ação que muda algo sempre pergunta antes. */
 import { act, api } from '../core/api.js';
+import { isTyping } from '../core/dom.js';
 import { APP_STATE, LABEL, engineName, hasUrl, sha7 } from '../core/format.js';
 import { screens } from '../core/layout.js';
 import { openPalette, prepare } from '../core/palette.js';
@@ -97,7 +98,7 @@ const SPOTS = [
   ['#/ansible/modelos', 'Modelos', 'Ansible', 'tarefas agenda sequencia playbook', team],
   ['#/ansible/executar', 'Executar', 'Ansible', 'rodar playbook', team],
   ['#/ansible/servidores', 'Servidores do Ansible', 'Ansible', 'inventario hosts', team],
-  ['#/ansible/repositorios', 'Repositórios', 'Ansible', 'git playbooks', team],
+  ['#/ansible/repositorios', 'Playbooks', 'Ansible', 'git repositorios escrever editor codigo yaml', team],
   ['#/ansible/config', 'Configuração do Ansible', 'Ansible', 'perfil variaveis', team],
   ['#/ansible/segredos', 'Segredos do Ansible', 'Ansible', 'vault senha', team],
   ['#/ansible/versoes', 'Versões da configuração', 'Ansible', 'historico mudancas', team],
@@ -518,7 +519,7 @@ document.addEventListener('keydown', e => {
   if (!S.user || e.altKey || e.isComposing) return;
   const el = document.activeElement,
     combo = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k',
-    slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);
+    slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !isTyping(el);
   if ((!combo && !slash) || el.closest('.xterm')) return; // no terminal, Ctrl+K é do próprio terminal
   if (combo) e.preventDefault(); // senão o navegador leva para a busca dele
   if (opened) return combo ? void opened.close() : undefined;

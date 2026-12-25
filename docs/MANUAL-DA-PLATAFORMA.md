@@ -45,6 +45,7 @@
 39. Busca nos logs de todas as aplicações
 40. Página da aplicação: o que fica em cada aba
 41. Regras obrigatórias: o que nenhuma aplicação muda sozinha
+42. Editor de código e playbooks escritos no painel
 
 ---
 
@@ -922,7 +923,7 @@ Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers
 Segredos (`vault_*`): `ansible/playbooks/group_vars/all/vault.yml.example` mostra os nomes; o `vault.yml` real é ignorado pelo Git. Todos os segredos usam `no_log`.
 
 ### 22.2 Configurar sem editar arquivo: *Ansible* no menu
-A página tem oito abas. As seis primeiras descritas abaixo cuidam dos servidores do OpsHub; **Modelos** e **Repositórios** estão em 22.4.
+A página tem oito abas. As seis primeiras descritas abaixo cuidam dos servidores do OpsHub; **Modelos** e **Playbooks** estão em 22.4.
 1. **Resumo** — o painel anterior (execuções, desvio, servidores sem Ansible) mais as pendências da configuração.
 2. **Configuração** — formulários gerados do catálogo (`ansiblecfg.SECTIONS`): chaves liga/desliga, números, listas, escolhas. Cada campo mostra ajuda, marca **alterado** / **personalizado** e tem “voltar ao padrão”. Os **avisos ao vivo** (erro, atenção, dica) aparecem no topo conforme você digita, por exemplo: IP do administrador vazio, SSH aberto, segredo faltando, `AllowUsers` que te trancaria fora, versão `main` em produção, backup desligado. Há três **perfis** prontos: *Laboratório*, *Produção segura* e *Máxima economia* (só preenchem o formulário; nada é gravado até **Salvar**).
 3. **Servidores** — tabela do inventário (nome, endereço, função, usuário SSH, porta), importação da aba *Servidores* e teste de conexão (ping). Exige exatamente 1 servidor de *controle*.
@@ -942,7 +943,7 @@ O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporár
 ### 22.4 Seus playbooks, modelos, agenda e sequências
 > **O que rodou de verdade (25/12/2026):** dois servidores Ubuntu 24.04 (containers com SSH), um repositório Git local com dois playbooks, um modelo com variável secreta, uma sequência de dois modelos e a agenda disparando sozinha. **Não rodaram:** repositório privado no GitHub com token, `ansible-galaxy` baixando coleções da internet e arquivos do `ansible-vault` reais.
 
-**Repositórios.** Cadastre um endereço Git (com token, se for privado) e o painel lista os playbooks que encontrar. Ele roda sempre o commit que um administrador trouxe: *Ver novidades* mostra os commits novos e só *Usar este código* passa a usá-los. Se houver `requirements.yml`, os papéis e coleções são instalados numa pasta só daquele repositório. Quando o playbook pede um grupo que o OpsHub não tem (`hosts: web`), a tela pergunta quais servidores fazem esse papel.
+**Playbooks.** A aba junta os que você escreve no próprio painel (capítulo 42) e os que vêm de um repositório. Para trazer um repositório, cadastre um endereço Git (com token, se for privado) e o painel lista os playbooks que encontrar. Ele roda sempre o commit que um administrador trouxe: *Ver novidades* mostra os commits novos e só *Usar este código* passa a usá-los. Se houver `requirements.yml`, os papéis e coleções são instalados numa pasta só daquele repositório. Quando o playbook pede um grupo que o OpsHub não tem (`hosts: web`), a tela pergunta quais servidores fazem esse papel.
 
 **Modelos.** Uma execução pronta: playbook, modo (validar, simular ou aplicar), servidores, tags e variáveis. *Rodar* usa um clique; se algum passo aplica mudanças, pede confirmação. Em *Executar*, *Salvar como modelo* aproveita o que está preenchido.
 
@@ -1623,3 +1624,30 @@ locked = ["deploy.approval", "security.trivy", "test"]
 Nomes aceitos: `deploy.auto`, `test`, `stage`, `security.trivy`, `security.trivy_block`, `deploy.require_ci`, `deploy.approval`, `deploy.backup`, `deploy.strategy`, `resources.memory` e `resources.cpus`.
 
 **Código:** `locks_for` e `split_locked` em `panel/pipedefaults.py`. **Testes:** `tests/panel/test_pipelocks.py`.
+
+---
+
+## 42. Editor de código e playbooks escritos no painel
+
+Os campos de código ganharam um editor no estilo do VS Code: cores, linhas numeradas, partes que recolhem, busca e troca, várias posições de cursor, desfazer, sugestões em português e o erro marcado na linha.
+
+| Onde | O que o editor sabe |
+|---|---|
+| *Pipeline padrão → Código* e *Configurar → Pipeline* da aplicação | Sugere seções, chaves e valores aceitos, com o que cada um faz |
+| *Automação → Ansible → Playbooks* | Sugere os módulos mais usados e confere a escrita enquanto você digita |
+| *Segurança → Regras → Perfis seccomp* | Cores e busca em JSON |
+
+Atalhos: Ctrl+F busca, Ctrl+espaço sugere, Ctrl+S salva, Ctrl+Z desfaz, Tab recua, Esc e depois Tab sai do campo (para quem usa só o teclado). *Tela cheia* aumenta o editor.
+
+**Escrever um playbook.** *Escrever playbook* abre um arquivo com um exemplo que já funciona, e *Inserir exemplo* traz outros. Dá para ter vários arquivos, com pastas (`roles/web/tasks/main.yml`, `templates/site.j2`). *Salvar e escolher servidores* leva para *Executar* no modo que só mostra o que mudaria. O texto fica no banco do painel, dentro do backup dele. Só administradores escrevem; desenvolvedores leem, e as regras de segurança são as mesmas dos repositórios: os segredos do OpsHub não são entregues.
+
+- O que é digitado e não é salvo continua lá se você trocar de tela, com o aviso *Não salvo*, até recarregar a página.
+- Arquivo com erro de escrita não é salvo. A conferência da tela pega os erros mais comuns (recuo, tabulação, `{{ }}` sem aspas, falta de `hosts`); a completa é o modo *Sintaxe*, em *Executar*, feita pelo próprio Ansible.
+- Os playbooks de um repositório Git abrem só para leitura, no commit que está em uso.
+- **Limites:** 200 arquivos de até 200 KB. Não há histórico de versões do que é escrito aqui; para isso, use um repositório Git.
+
+**Peso.** O editor (CodeMirror 6, licença MIT) baixa 0,14 MB, uma vez, só quando um campo de código aparece. Nada roda no servidor. O VS Code completo pesa 554 MB de memória por pessoa; quem quiser pode instalar pelo Catálogo, com o nome code-server. Se o editor não carregar, o campo vira uma caixa de texto comum com as mesmas funções.
+
+Para mudar o editor ou atualizar a versão: edite `scripts/editor/` e rode `scripts/build-editor.sh` (precisa do Node só nessa hora; o arquivo pronto fica no repositório).
+
+**Código:** `static/js/core/editor.js`, `scripts/editor/editor.js`, `static/js/views/app/toml-words.js`, `static/js/views/ansible/files.js` e `panel/ansiblefiles.py`. **Testes:** `tests/panel/test_ansiblefiles.py` e `tests/ui/test_smoke.py`.

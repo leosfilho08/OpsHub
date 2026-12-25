@@ -1,8 +1,11 @@
 """Pipeline padrão: quem segue muda junto, quem não segue fica como está."""
 import json
+import re
+from pathlib import Path
 
 import pytest
 
+from panel import pipecode, repoconfig
 from panel.errors import PanelError
 from panel.pipedefaults import GROUPS
 
@@ -249,3 +252,11 @@ def test_whoever_followed_everything_gets_the_new_steps_once(panel, admin, repo)
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == json.dumps(list(GROUPS))
     panel.update_app(admin, aid, {"pipeline_follow": {"tests": False, "release": False}})
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == before       # a escolha da pessoa fica
+
+
+def test_editor_suggests_only_what_the_panel_accepts():
+    """As palavras do editor (toml-words.js) são as mesmas que o leitor aceita."""
+    js = (Path(__file__).resolve().parents[2] / "panel/static/js/views/app/toml-words.js").read_text()
+    suggested = set(re.findall(r"\b(\w+): \[\s*'", js))
+    accepted = {k for keys in repoconfig.KNOWN.values() for k in keys or ()} | {k for _, k in pipecode.KEYS} | set(pipecode.ROLLOUT) | {"locked", "name", "image", "command", "allow_failure"}
+    assert suggested == accepted

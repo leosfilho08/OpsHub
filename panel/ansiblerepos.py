@@ -100,7 +100,7 @@ class AnsibleReposMixin:
         for row in self.db.q("SELECT id FROM ansible_repos ORDER BY name"):
             r = self._ans_repo(row["id"])
             out.append({k: r[k] for k in ("id", "name", "branch", "sha", "commit_msg", "commit_author", "deps_error", "synced_at", "created_by")} | {
-                "url": gitops.redact_url(r["url"]), "token_set": bool(r["token"]), "vault_set": bool(r["vault_password"]), "runs_local": bool(r["runs_local"]),
+                "url": gitops.redact_url(r["url"]), "token_set": bool(r["token"]), "vault_set": bool(r["vault_password"]), "runs_local": bool(r["runs_local"]), "local": not r["url"],
                 "playbooks": [{**p, "needs": groups_needed(p)} for p in r["playbooks"]],
                 "tasks": self.db.one("SELECT COUNT(*) n FROM ansible_tasks WHERE repo_id=?", (r["id"],))["n"]})
         return out
@@ -113,6 +113,10 @@ class AnsibleReposMixin:
         branch = str(d.get("branch", old.get("branch", "")) or "main").strip()
         if not 2 <= len(name) <= 60 or re.search(r"[\x00-\x1f]", name):
             raise self.Error("dê um nome de 2 a 60 caracteres ao repositório")
+        if self.db.one("SELECT 1 FROM ansible_repos WHERE name=? AND id<>?", (name, old.get("id", 0))):
+            raise self.Error("já existe um conjunto de playbooks com esse nome", 409)
+        if d.get("local") is True if not old else not old["url"]:
+            return {"name": name, "url": "", "branch": "", "token": "", "vault_password": ""}       # escrito no painel: não tem endereço
         err = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
         if err:
             raise self.Error(err)
@@ -120,8 +124,6 @@ class AnsibleReposMixin:
             raise self.Error("não coloque senha no endereço; use o campo Token de acesso")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,99}", branch) or ".." in branch:
             raise self.Error("branch inválida")
-        if self.db.one("SELECT 1 FROM ansible_repos WHERE name=? AND id<>?", (name, old.get("id", 0))):
-            raise self.Error("já existe um repositório com esse nome", 409)
         same_place = url == old.get("url")       # token de um endereço nunca vai para outro
         creds = {}
         for k in ("token", "vault_password"):
@@ -134,6 +136,8 @@ class AnsibleReposMixin:
     def ansible_repo_add(self, actor, d):
         self.require(actor, "admin")
         c = self._ans_repo_clean(d)
+        if not c["url"]:
+            return self.ansible_local_add(actor, c["name"])
         rid = self.db.x("INSERT INTO ansible_repos(name,url,branch,token,vault_password,created_by,created_at) VALUES(?,?,?,?,?,?,?)",
                         (c["name"], c["url"], c["branch"], self.db.seal(c["token"]), self.db.seal(c["vault_password"]), actor["username"], time.time()))
         try:
@@ -171,15 +175,22 @@ class AnsibleReposMixin:
             raise self.Error(f"em uso por {len(used)} modelo(s): {', '.join(used[:5])}. Remova ou troque o playbook deles antes.", 409)
         with self._ans_busy():
             self.db.x("DELETE FROM ansible_repos WHERE id=?", (rid,))
+            self.db.x("DELETE FROM ansible_files WHERE repo_id=?", (rid,))
             shutil.rmtree(self._ans_repo_dir(rid), ignore_errors=True)
         self.db.audit(actor["username"], "ansible.repositorio.removido", r["name"])
         return {"ok": True}
 
     # ------------------------------------------------------------------ novidades e atualização
+    def _ans_git(self, rid):
+        r = self._ans_repo(rid)
+        if not r["url"]:
+            raise self.Error("estes playbooks são escritos no painel: já estão sempre na última versão", 409)
+        return r
+
     def ansible_repo_news(self, actor, rid):
         """O que mudou no Git desde o commit em uso. Só mostra: nada passa a valer sem a atualização."""
         self.require(actor, "admin")
-        r = self._ans_repo(rid)
+        r = self._ans_git(rid)
         try:
             head = gitops.remote_head(r["url"], r["token"], r["branch"])
         except gitops.GitError as e:
@@ -202,7 +213,7 @@ class AnsibleReposMixin:
 
     def ansible_repo_sync(self, actor, rid, d):
         self.require(actor, "admin")
-        r = self._ans_repo(rid)
+        r = self._ans_git(rid)
         sha = str(d.get("sha") or "")
         if sha and not re.fullmatch(r"[0-9a-f]{40}", sha):
             raise self.Error("commit inválido")
@@ -269,6 +280,8 @@ class AnsibleReposMixin:
 
     def _ans_repo_tree(self, repo):
         """Garante que a pasta tem exatamente o commit aprovado (depois de restaurar um backup a cópia nem existe)."""
+        if not repo["url"]:
+            return self._ans_local_tree(repo["id"])
         src = self._ans_repo_dir(repo["id"]) / "src"
         if not (src / ".git").exists():
             gitops.sync(repo["url"], repo["token"], repo["branch"], src, ref=repo["sha"])

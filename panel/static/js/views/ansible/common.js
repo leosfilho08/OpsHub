@@ -21,7 +21,7 @@ export const TABS = [
   ['modelos', 'Modelos'],
   ['executar', 'Executar'],
   ['servidores', 'Servidores'],
-  ['repositorios', 'Repositórios'],
+  ['repositorios', 'Playbooks'],
   ['config', 'Configuração'],
   ['segredos', 'Segredos'],
   ['versoes', 'Versões'],

@@ -93,6 +93,7 @@ CREATE TABLE IF NOT EXISTS ansible_jobs(id INTEGER PRIMARY KEY, status TEXT, mod
   rc INTEGER, summary TEXT DEFAULT '{}', log TEXT DEFAULT '');
 CREATE TABLE IF NOT EXISTS ansible_repos(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, url TEXT NOT NULL, branch TEXT DEFAULT 'main', token TEXT DEFAULT '', vault_password TEXT DEFAULT '', sha TEXT DEFAULT '', commit_msg TEXT DEFAULT '',
   commit_author TEXT DEFAULT '', playbooks TEXT DEFAULT '[]', runs_local INTEGER DEFAULT 0, deps_error TEXT DEFAULT '', synced_at REAL, created_by TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS ansible_files(repo_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL, updated_by TEXT, updated_at REAL, PRIMARY KEY(repo_id, path));
 CREATE TABLE IF NOT EXISTS ansible_tasks(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT DEFAULT '', repo_id INTEGER, playbook TEXT NOT NULL, mode TEXT NOT NULL, tags TEXT DEFAULT '[]', limit_hosts TEXT DEFAULT '[]',
   groups_map TEXT DEFAULT '{}', vars TEXT DEFAULT '[]', options TEXT DEFAULT '{}', schedule TEXT DEFAULT '', schedule_on INTEGER DEFAULT 0, last_fire TEXT DEFAULT '', next_id INTEGER, created_by TEXT, created_at REAL, updated_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_queue(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, actor TEXT, trigger TEXT, created_at REAL);

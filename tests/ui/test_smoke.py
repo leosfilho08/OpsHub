@@ -579,6 +579,40 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     assert page.errors == []
 
 
+def test_playbook_is_written_in_the_code_editor(page, panel_url):
+    """Escrever um playbook: erro na linha, sugestão, salvar com Ctrl+S; e sem o editor o campo comum faz o mesmo."""
+    login(page, panel_url)
+    page.goto(panel_url + "/#/ansible/repositorios")
+    page.get_by_role("button", name="Escrever playbook").click()
+    code = page.locator(".cm-content")
+    code.wait_for(timeout=5000)
+    assert "hosts: all" in code.inner_text()
+    code.fill("- hosts: all\n  vars:\n    pasta: {{ base }}\n")
+    page.get_by_role("button", name="Linha 3").wait_for(timeout=5000)
+    assert page.locator(".cm-lint-marker-error").count() == 1
+    code.fill("- name: Ver se responde\n  hosts: all\n  tasks:\n    - ")
+    page.keyboard.press("Control+End")
+    page.keyboard.type("deb")
+    page.locator(".cm-tooltip-autocomplete li", has_text="ansible.builtin.debug").click()
+    page.get_by_placeholder("preparar-servidores.yml").fill("responde.yml")
+    code.click()
+    page.keyboard.press("Control+s")
+    page.wait_for_selector("text=Playbook salvo", timeout=5000)
+    page.wait_for_url("**/responde.yml", timeout=5000)
+    assert page.locator(".code-files a.on").inner_text().startswith("responde.yml") and page.locator(".cm-content").inner_text().rstrip().endswith("ansible.builtin.debug:")
+    page.route("**/vendor/editor.js", lambda r: r.abort())
+    page.reload()
+    plain = page.locator("textarea.code")
+    plain.wait_for(timeout=5000)
+    plain.fill("- hosts: all\n\ttasks: []\n")
+    page.get_by_role("button", name="Linha 2").click()
+    assert plain.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)") == "\ttasks: []"
+    plain.fill("- hosts: all\n  tasks: []\n")
+    page.get_by_role("button", name="Salvar", exact=True).click()
+    page.wait_for_selector("text=Playbook salvo", timeout=5000)
+    assert [e for e in page.errors if "ERR_FAILED" not in e] == []
+
+
 def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
     """O cadeado da Pipeline padrão trava o campo em cada aplicação, e destravar devolve a escolha."""
     login(page, panel_url)
@@ -602,9 +636,9 @@ def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
         dialog.get_by_role("button", name="Salvar padrão").click()
         page.wait_for_selector("text=Padrão salvo", timeout=5000)
         page.goto(f"{panel_url}/#/apps/{aid}/flow")
+        page.get_by_text("Regra obrigatória: igual em todas as aplicações.").wait_for(timeout=5000)       # a Pipeline padrão tem um campo com o mesmo nome
         field = page.get_by_role("checkbox", name="Vulnerabilidade crítica bloqueia")
-        field.wait_for(state="attached", timeout=5000)
-        assert field.is_checked() and field.is_disabled() and page.get_by_text("Regra obrigatória: igual em todas as aplicações.").count() == 1
+        assert field.is_checked() and field.is_disabled()
     finally:
         page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"trivy_block": False, "locked": []}])
         page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
@@ -623,13 +657,13 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.goto(panel_url + "/#/pipeline")
         page.get_by_text("Aprovação de um administrador").click()
         page.get_by_role("button", name="Código", exact=True).click()
-        area = page.get_by_label("Código da pipeline padrão")
+        area = page.locator(".cm-content[aria-label='Código da pipeline padrão']")
         area.wait_for(timeout=5000)
-        assert "approval = true" in area.input_value() and page.url.endswith("#/pipeline/codigo")       # o que foi mudado no formulário veio junto
+        assert "approval = true" in area.inner_text() and page.url.endswith("#/pipeline/codigo")       # o que foi mudado no formulário veio junto
         area.fill("# do time\n[deploy]\napproval = sim\n")
         page.get_by_role("button", name="Linha 3").click()
-        assert page.locator(".code-n .bad").inner_text() == "3"
-        assert area.evaluate("e => e.value.slice(e.selectionStart, e.selectionEnd)") == "approval = sim"
+        assert page.locator(".cm-lint-marker-error").count() == 1 and page.locator(".cm-activeLineGutter", has_text="3").count() == 1
+        assert page.evaluate("() => getSelection().toString()") == "approval = sim" and area.get_attribute("aria-invalid") == "true"
         page.get_by_role("button", name="Formulário").click()
         page.wait_for_selector("text=Corrija os erros do código", timeout=5000)
         assert area.is_visible() and page.locator("#main .seg .on").inner_text() == "Código"
@@ -656,7 +690,7 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.get_by_role("button", name="Gerar a partir do formulário").click()
         page.locator("[role=dialog]").get_by_role("button", name="Trocar").click()
         page.wait_for_selector(".code-r .badge:has-text('válido')", timeout=5000)
-        assert "segue a Pipeline padrão" in page.get_by_label("Código do pipeline").input_value()
+        assert "segue a Pipeline padrão" in page.locator(".cm-content[aria-label='Código do pipeline']").inner_text()
     finally:
         page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"backup_before_deploy": False, "require_approval": False, "custom_stages": []}])
         page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
