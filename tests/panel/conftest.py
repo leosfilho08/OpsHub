@@ -17,12 +17,12 @@ from helpers import ADMIN_PW, Repo  # noqa: E402
 @pytest.fixture(autouse=True)
 def _offline_devsecops(monkeypatch):
     """Nenhum teste fala com a internet (OSV) nem usa Trivy/Gitleaks/Semgrep do computador de quem roda."""
-    from panel import devsecops
+    from panel import devsecops, secops
 
     def boom(*a, **k):
         raise OSError("offline nos testes")
     monkeypatch.setattr(devsecops, "http_transport", boom)
-    monkeypatch.setattr(Panel, "external_scan_fn", staticmethod(lambda repo: ([], [])), raising=False)
+    monkeypatch.setattr(secops.SecOpsMixin, "external_scan_fn", staticmethod(lambda repo: ([], [])))
 
 
 def worker_port_base(offset=0):
