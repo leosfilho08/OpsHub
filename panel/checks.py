@@ -79,10 +79,10 @@ class ChecksMixin:
                 F(f"port.conflict:{sid}:{port}", "ports", "critical", f"Porta {port} usada por mais de um serviço", ", ".join(who), "mude a porta de um deles; dois serviços na mesma porta impedem o segundo de iniciar")
         # réplicas esperadas respondendo
         state = {}
-        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL"):
+        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind NOT IN ('worker','cron')"):       # esses dois não abrem porta
             act, _ = self.placements(a, persist=False)
             for pl in act:
-                if pl["server"] and pl["server"]["status"] == "offline":
+                if pl.get("k8s") or pl["server"] and pl["server"]["status"] == "offline":        # no cluster a porta é do Service, não de uma máquina
                     continue
                 up = bool(self.port_probe(pl["host"], pl["port"]))
                 state[(a["name"], pl["idx"], pl["port"])] = up

@@ -455,6 +455,16 @@ def test_port_down_finding_alert_and_resolution(panel, admin, repo, engine, hook
     assert any(r["key"] == f"port.down:{aid}:0" for r in panel.checks_overview()["recent"])
 
 
+def test_apps_without_a_port_are_not_reported_as_down(panel, admin, repo, engine):
+    for kind, extra in (("worker", {"run_command": "sh -c 'echo oi'"}), ("cron", {"run_command": "sh -c 'echo oi'", "schedule": "0 3 * * *"})):
+        aid = new_app(panel, admin, repo, name=f"sem-porta-{kind}", kind=kind, **extra)
+        panel.db.x("UPDATE apps SET current_deployment_id=1 WHERE id=?", (aid,))
+    panel.listen_reader = lambda: []
+    panel.port_probe = lambda host, port: False
+    panel.run_checks()
+    assert not [k for k in keys(panel, "high") if k.startswith("port.down")] and panel.checks_overview()["ports"] == []
+
+
 def test_port_conflict_detected(panel, admin, repo, engine):
     a1 = new_app(panel, admin, repo)
     a2 = new_app(panel, admin, repo, name="outra")

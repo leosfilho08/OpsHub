@@ -205,7 +205,9 @@ function repoStep(page) {
     ];
   };
 
-  url.onkeydown = e => e.key === 'Enter' && read();
+  url.onkeydown = e => {
+    if (e.key === 'Enter') read();
+  };
   return page(
     1,
     'Usar o meu repositório',

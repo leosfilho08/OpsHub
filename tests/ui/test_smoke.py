@@ -238,7 +238,8 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
     login(page, panel_url)
     page.goto(panel_url + "/#/start")
     page.get_by_role("link", name="Usar o meu repositório").click()
-    page.get_by_label("Endereço do repositório").fill("github.com/ana/loja")
+    page.get_by_label("Endereço do repositório").click()
+    page.keyboard.type("github.com/ana/loja")          # tecla por tecla: fill() não passa pelo teclado
     page.keyboard.press("Enter")
     page.wait_for_selector("text=Projeto reconhecido: Node.js", timeout=5000)
     assert not page.get_by_label("DATABASE_URL", exact=True).is_visible()                  # o painel cria o banco e preenche
@@ -850,7 +851,8 @@ def test_app_can_be_deleted_from_the_list(page, panel_url):
     box.get_by_role("button", name="Cancelar").click()
     assert not deleted
     box = ask()
-    box.get_by_role("textbox").fill("loja")
+    box.get_by_role("textbox").click()
+    page.keyboard.type("loja")          # tecla por tecla: fill() não passa pelo teclado
     box.get_by_role("button", name="Excluir").click()
     page.wait_for_selector("text=Nenhuma aplicação cadastrada")
     assert len(deleted) == 1 and page.errors == []

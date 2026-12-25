@@ -337,7 +337,9 @@ function ask(message, { ok, type } = {}) {
     );
     if (input) {
       input.oninput = () => (confirmBtn.disabled = input.value.trim() !== type);
-      input.onkeydown = e => e.key === 'Enter' && !confirmBtn.disabled && confirmBtn.click();
+      input.onkeydown = e => {
+        if (e.key === 'Enter' && !confirmBtn.disabled) confirmBtn.click();
+      };
     }
     const cancel = h('button', { class: 'btn', 'data-esc': '', onclick: () => done(false) }, 'Cancelar');
     const m = h(
