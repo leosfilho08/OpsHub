@@ -4,6 +4,8 @@ Só leitura das amostras que o painel já coleta; nada novo é medido. As recome
 import re
 import time
 
+from .words import count
+
 
 MEM_RX = re.compile(r"^(\d+(?:\.\d+)?)\s*([kmg]?)b?$", re.I)
 CACHE_RX = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?(:\d{2,5})?(/[a-z0-9][a-z0-9._-]{0,40}){0,3}$")
@@ -60,7 +62,7 @@ class UsageMixin:
                     tips.append({"level": "info", "text": f"A memória usa só {per_mem_peak:.0f} MB no pico, bem abaixo de {a['memory']}. Dá para reduzir o limite e sobrar mais para outras aplicações."})
             if limit_cpu:
                 if per_cpu_avg >= 0.8 * limit_cpu * 100:
-                    tips.append({"level": "warn", "text": f"A CPU média ({per_cpu_avg:.0f}% de um núcleo) está perto do limite de {a['cpus']} núcleo(s). Aumente o limite ou o número de réplicas."})
+                    tips.append({"level": "warn", "text": f"A CPU média ({per_cpu_avg:.0f}% de um núcleo) está perto do limite de {count(a['cpus'], 'núcleo', 'núcleos')}. Aumente o limite ou o número de réplicas."})
                 elif per_cpu_avg < 5 and days >= 3 and replicas > 1:
                     tips.append({"level": "info", "text": f"A CPU média é baixa ({per_cpu_avg:.1f}%) com {replicas} réplicas; talvez uma réplica já baste (economiza memória)."})
             if not tips:

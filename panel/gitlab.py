@@ -9,6 +9,7 @@ import re
 import urllib.parse
 
 from .github import CONTEXT, urllib_transport
+from .words import count
 
 DEFAULT_HOST = "gitlab.com"
 HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:\d{1,5})?$")
@@ -106,7 +107,7 @@ class GitLab:
         pending = [s["name"] for s in items if s.get("status") in _PENDING]
         if pending:
             return "pending", "aguardando: " + ", ".join(sorted(set(pending))[:5])
-        return "success", f"{len(items)} verificação(ões) do CI aprovada(s)"
+        return "success", count(len(items), "verificação do CI aprovada", "verificações do CI aprovadas")
 
     def runs(self, owner, repo, branch, n=20):
         st, d, _ = self.request("GET", f"/projects/{self.pid(owner, repo)}/pipelines?ref={urllib.parse.quote(branch, safe='')}&per_page={n}")

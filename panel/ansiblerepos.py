@@ -15,6 +15,7 @@ from pathlib import Path
 
 from . import gitops
 from .ansiblespec import GROUPS
+from .words import count
 
 SKIP_DIRS = {"roles", "tasks", "handlers", "vars", "defaults", "meta", "templates", "files", "group_vars", "host_vars", "molecule", "collections", "inventory", "inventories", "node_modules"}
 MAX_PLAYBOOKS, MAX_YAML = 200, 512 * 1024
@@ -172,7 +173,7 @@ class AnsibleReposMixin:
         r = self._ans_repo(rid)
         used = [t["name"] for t in self.db.q("SELECT name FROM ansible_tasks WHERE repo_id=? ORDER BY name", (rid,))]
         if used:
-            raise self.Error(f"em uso por {len(used)} modelo(s): {', '.join(used[:5])}. Remova ou troque o playbook deles antes.", 409)
+            raise self.Error(f"em uso por {count(len(used), 'modelo', 'modelos')}: {', '.join(used[:5])}. Remova ou troque o playbook deles antes.", 409)
         with self._ans_busy():
             self.db.x("DELETE FROM ansible_repos WHERE id=?", (rid,))
             self.db.x("DELETE FROM ansible_files WHERE repo_id=?", (rid,))

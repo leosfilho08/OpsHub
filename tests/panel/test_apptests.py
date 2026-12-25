@@ -224,6 +224,8 @@ def test_failed_test_after_publishing_brings_the_old_version_back(panel, admin, 
 def test_rollback_and_validation_do_not_run_the_after_tests(panel, admin, app, repo):
     first = panel.get_app(app)["current_deployment_id"]
     add(panel, admin, app, moment="after")
+    v = panel.app_view(panel.get_app(app), admin)
+    assert v["tests_after"] and not v["tests_before"]                         # é o que o desenho em Configurar mostra
     repo.commit("dois")
     deploy(panel, app)
     did = panel.start_rollback(admin, app, first)

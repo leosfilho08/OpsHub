@@ -18,6 +18,7 @@ from .aws import Aws, AwsError, Unsupported
 from .cutover import CutoverMixin
 from .secretvault import is_ref
 from .simulated_aws import SimulatedAws
+from .words import count
 
 BUILTIN = "embutido"          # o simulador que vem dentro do painel
 PREFIX_RX = re.compile(r"^[a-z][a-z0-9-]{1,20}$")
@@ -258,7 +259,7 @@ class MigrationMixin(CutoverMixin):
                     S.append({"area": "computacao", "service": "manual", "title": f"Cron {a['name']} → EventBridge Scheduler", "ref": f"manual:cron:{a['slug']}", "status": "manual",
                               "detail": f"Agenda '{a['schedule']}': crie uma regra do EventBridge Scheduler que dispare ecs:RunTask com a mesma task definition.", "params": {"kind": "manual"}})
                 else:
-                    add("computacao", "ecs", f"Serviço {a['name']} ({a['replicas']} réplica(s), {a['kind']})", f"ecs:app:{a['slug']}", kind="ecs_app", app_id=a["id"], cluster=prefix, family=f"{prefix}-{a['slug']}")
+                    add("computacao", "ecs", f"Serviço {a['name']} ({count(a['replicas'], 'réplica', 'réplicas')}, {a['kind']})", f"ecs:app:{a['slug']}", kind="ecs_app", app_id=a["id"], cluster=prefix, family=f"{prefix}-{a['slug']}")
                     side = [s["name"] for s in json.loads(a["compose_services"] or "[]") if not s["main"]]
                     if side:
                         S.append({"area": "computacao", "service": "manual", "title": f"Outros serviços do Compose de {a['name']}: {', '.join(side)}", "ref": f"manual:compose:{a['slug']}", "status": "manual",
@@ -455,7 +456,7 @@ class MigrationMixin(CutoverMixin):
             a.ecs("CreateService", {"cluster": p["cluster"], "serviceName": ap["slug"], "taskDefinition": tdarn, "desiredCount": ap["replicas"], "launchType": "FARGATE",
                                     "networkConfiguration": {"awsvpcConfiguration": {"subnets": ["subnet-0a0a0a0a0a0a0a0a0"], "assignPublicIp": "DISABLED"}}})      # a sub-rede de verdade vem do infra/tofu
             note = "" if (cpu, mem) == (int(float(ap["cpus"] or 1) * 1024), int(re.sub(r"\D", "", ap["memory"] or "512") or 512)) else f" (ajustado ao Fargate: {cpu / 1024:g} vCPU / {mem} MB)"
-            return f"{ap['replicas']} tarefa(s), imagem {uri.split('/', 1)[1]}:{tag}{note}", {"cluster": p["cluster"], "service": ap["slug"], "taskdef": tdarn}, "ok"
+            return f"{count(ap['replicas'], 'tarefa', 'tarefas')}, imagem {uri.split('/', 1)[1]}:{tag}{note}", {"cluster": p["cluster"], "service": ap["slug"], "taskdef": tdarn}, "ok"
         if k == "zone":
             z = a.r53_zone(p["apex"], f"tb-{rid_safe(run['id'])}-{p['apex']}")
             return f"zona {z}", {"zone": z}, "ok"
@@ -484,7 +485,7 @@ class MigrationMixin(CutoverMixin):
                 st, det = ("ausente" if e.code or e.status in (400, 404) else "divergente"), f"não encontrado no destino: {e}"[:200]
             res[st] += 1
             self._set_step(s["id"], verify=st, verify_detail=det)
-        summary = f"verificação: {res['ok']} ok, {res['divergente']} divergente(s), {res['ausente']} ausente(s)"
+        summary = f"verificação: {res['ok']} ok, {count(res['divergente'], 'divergente', 'divergentes')}, {count(res['ausente'], 'ausente', 'ausentes')}"
         self.db.x("UPDATE migration_runs SET summary=? WHERE id=?", (((run["summary"] or "").split(" | ")[0]) + " | " + summary, rid))
         self.db.audit(actor["username"], "migracao.verificou", run["name"], summary)
         return self.migration_view(rid)
@@ -529,7 +530,7 @@ class MigrationMixin(CutoverMixin):
             sv = a.ecs("DescribeServices", {"cluster": p["cluster"], "services": [undo["service"]]}).get("services", [])
             if not sv:
                 return "ausente", "serviço não encontrado"
-            return ("ok", f"{sv[0]['desiredCount']} tarefa(s) desejada(s)") if sv[0]["desiredCount"] == ap["replicas"] else ("divergente", f"desejado {sv[0]['desiredCount']}, painel tem {ap['replicas']}")
+            return ("ok", count(sv[0]["desiredCount"], "tarefa desejada", "tarefas desejadas")) if sv[0]["desiredCount"] == ap["replicas"] else ("divergente", f"desejado {sv[0]['desiredCount']}, painel tem {ap['replicas']}")
         if k == "zone":
             a.r53_records(undo["zone"])
             return "ok", "zona existe"

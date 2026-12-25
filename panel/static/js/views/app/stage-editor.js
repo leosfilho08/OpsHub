@@ -5,9 +5,12 @@ import { flow } from './pipelines.js';
 
 const LABELS = {
   source: 'Código',
+  preflight: 'Pré-verificação',
+  scan: 'Análise do código',
   test: 'Testes',
   build: 'Build',
   security: 'Segurança',
+  publish: 'Registry',
   ci: 'CI (GitHub/GitLab)',
   approval: 'Aprovação',
   backup: 'Backup',
@@ -30,24 +33,26 @@ const PRESETS = [
   ['Etapa com outro comando', { name: 'minha etapa', image: 'alpine:3', command: 'echo "troque por seu comando"' }],
 ];
 
-/** Desenho das etapas que o próximo pipeline terá com estas opções. */
-const planPreview = ({ custom, ci, approval, backup, release, strategy }) => {
-  const names = [
-    'source',
-    'test',
-    ...custom.map(c => c.name || 'etapa'),
-    'build',
-    'security',
-    ci && 'ci',
-    approval && 'approval',
-    backup && 'backup',
-    release && 'release',
-    'candidate',
-    ['canary', 'bluegreen'].includes(strategy) && strategy,
-    'deploy',
-    'smoke',
-  ].filter(Boolean);
-  return flow(names.map(n => ({ name: n, label: LABELS[n] || n, status: 'pending' })));
+/** Desenho das etapas da próxima publicação com estas opções. As que a pessoa pode ligar aparecem mesmo desligadas. */
+const planPreview = ({ test, custom, ci, approval, backup, release, strategy, registry, verify }) => {
+  const always = names => names.map(n => [n, 'always']),
+    onOff = (name, on) => [name, on ? 'on' : 'off'];
+  const plan = [
+    ...always(['source', 'preflight', 'scan']),
+    ['test', test ? 'on' : 'maybe'],
+    ...custom.map(c => onOff(c.name || 'etapa', true)),
+    ...always(['build', 'security']),
+    ...always(registry ? ['publish'] : []),
+    onOff('ci', ci),
+    onOff('approval', approval),
+    onOff('backup', backup),
+    onOff('release', release),
+    ...always(['candidate']),
+    ...(['canary', 'bluegreen'].includes(strategy) ? [onOff(strategy, true)] : []),
+    ...always(['deploy', 'smoke']),
+    ...(verify === undefined ? [] : [onOff('verify', verify)]),
+  ];
+  return flow(plan.map(([name, status]) => ({ name, label: LABELS[name] || name, status })));
 };
 
 /** Devolve { node, read(), write(lista) }. onChange roda a cada mudança feita pela pessoa. */

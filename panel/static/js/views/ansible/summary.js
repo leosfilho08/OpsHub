@@ -1,5 +1,6 @@
 /* Ansible: aba Resumo. */
 import { h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { alertBox, btn } from '../../core/ui.js';
 import { runsOverview } from '../ansible-runs.js';
@@ -22,7 +23,7 @@ export async function tabResumo(cfg) {
       errors.length
         ? alertBox(
             'warn',
-            `${errors.length} pendência(s) antes de aplicar`,
+            `${count(errors.length, 'pendência', 'pendências')} antes de aplicar`,
             'Resolva os itens abaixo em Configuração, Servidores e Segredos.',
             ...actions,
           )

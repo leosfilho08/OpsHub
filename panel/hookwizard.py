@@ -12,6 +12,7 @@ import urllib.request
 
 from . import diagnose, security
 from . import proxy as proxymod
+from .words import count
 
 HOOK_EVENTS_GH = ["push", "pull_request", "workflow_run"]
 
@@ -209,7 +210,7 @@ class HookWizardMixin:
             tls = self.tls_fn(d, ips[0])
             if tls.get("ok"):
                 days = tls["days"]
-                step("tls", days > 14, "Certificado HTTPS", f"válido por mais {days} dia(s) · emissor {tls.get('issuer') or '—'}",
+                step("tls", days > 14, "Certificado HTTPS", f"válido por mais {count(days, 'dia', 'dias')} · emissor {tls.get('issuer') or '—'}",
                      "" if days > 14 else "O certificado está perto de vencer; confira se o Caddy consegue renovar (portas 80/443 abertas).")
             else:
                 step("tls", False, "Certificado HTTPS", tls.get("error", "indisponível"),

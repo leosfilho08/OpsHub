@@ -83,12 +83,15 @@ async function tabFlow(a) {
   function draw() {
     preview.replaceChildren(
       planPreview({
+        test: f.test_command.value || std.lent('tests') || a.tests_before,
         custom: stages.read(),
         ci: f.require_ci.checked,
         approval: f.require_approval.checked,
         backup: f.backup_before_deploy.checked,
         release: f.release_command.value || std.lent('release'),
         strategy: a.kind === 'web' && a.strategy,
+        registry: a.uses_registry,
+        verify: a.tests_after,
       }),
     );
   }
@@ -100,7 +103,10 @@ async function tabFlow(a) {
     std.repaint('release');
     draw();
   };
-  f.test_command.oninput = () => std.repaint('tests');
+  f.test_command.oninput = () => {
+    std.repaint('tests');
+    draw();
+  };
   ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
   const hours = windowField(a.deploy_window, { disabled: dis || std.locked('deploy_window'), onChange: () => std.own('deploy_window') });
   const save = async () => {

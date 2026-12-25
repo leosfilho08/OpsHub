@@ -3,6 +3,8 @@ sobre falhas, servidores inalcançáveis, divergência de configuração (drift,
 import json
 import time
 
+from .words import count
+
 STATUS = ("ok", "changed", "failed")
 
 
@@ -51,11 +53,11 @@ class AnsibleMixin:
         detail = ""
         if bad:
             fl = json.loads(last_real["failures"])
-            detail = f"{last_real['playbook']}: {last_real['failed']} falha(s), {last_real['unreachable']} host(s) inalcançável(is)" + (f". Primeira: {fl[0]['host']} · {fl[0]['task']} — {fl[0]['msg']}" if fl else "")
+            detail = f"{last_real['playbook']}: {count(last_real['failed'], 'falha', 'falhas')}, {count(last_real['unreachable'], 'servidor sem resposta', 'servidores sem resposta')}" + (f". Primeira: {fl[0]['host']} · {fl[0]['task']} — {fl[0]['msg']}" if fl else "")
         self.set_alert("ansible.failed", bad, "critical", "Última execução do Ansible falhou", detail)
         drift = bool(last_check) and last_check["changed"] > 0 and (not last_real or last_check["id"] > last_real["id"])
         self.set_alert("ansible.drift", drift, "warning", "Servidores fora do estado desejado (drift)",
-                       f"o modo --check de {last_check['playbook'] if last_check else ''} indicou {last_check['changed'] if last_check else 0} mudança(s) pendente(s); rode o playbook para corrigir")
+                       f"o modo --check de {last_check['playbook'] if last_check else ''} indicou {count(last_check['changed'] if last_check else 0, 'mudança pendente', 'mudanças pendentes')}; rode o playbook para corrigir")
         stale_days = int(self.db.setting("ansible_stale_days") or 14)
         stale = bool(last_real) and (time.time() - last_real["started_at"]) > stale_days * 86400
         self.set_alert("ansible.stale", stale, "warning", "Ansible sem execução recente", f"a última execução foi há mais de {stale_days} dias; reaplique para manter patches e firewall em dia")

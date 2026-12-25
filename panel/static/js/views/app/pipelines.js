@@ -93,7 +93,7 @@ const GROUPS = [
   ['Segurança', ['security']],
   ['Registry', ['publish']],
   ['Liberação', ['ci', 'approval', 'backup', 'release']],
-  ['Publicação', ['candidate', 'deploy', 'smoke', 'verify']],
+  ['Publicação', ['candidate', 'canary', 'bluegreen', 'deploy', 'smoke', 'verify']],
 ];
 
 const groupOf = n => {
@@ -105,7 +105,7 @@ const columnsOf = stages => GROUPS.map(([name]) => [name, stages.filter(x => gro
 
 /** Desenho parado, para a prévia em Configurar */
 function flow(stages) {
-  const f = stageFlow(() => {});
+  const f = stageFlow(null);
   f.update(columnsOf(stages), '');
   return f.el;
 }

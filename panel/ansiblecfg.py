@@ -21,6 +21,7 @@ from .ansiblefiles import AnsibleFilesMixin
 from .ansiblerepos import AnsibleReposMixin
 from .ansiblespec import clean_host, clean_secret, clean_value, FIELDS, GROUPS, PANEL_ONLY, PRESETS, SECRET_KEYS, SECRETS, SECTIONS, TAGS, to_yaml
 from .ansibletasks import AnsibleTasksMixin
+from .words import count
 
 VERSIONS_KEEP = 60
 
@@ -277,7 +278,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
             pv, pi = (json.loads(prev["values_json"]), json.loads(prev["inventory"])) if prev else ({}, [])
             keys = sorted(k for k in set(vals) | set(pv) if vals.get(k, FIELDS[k]["default"]) != pv.get(k, FIELDS[k]["default"])) if all(k in FIELDS for k in set(vals) | set(pv)) else []
             out.append({"id": r["id"], "ts": r["ts"], "user": r["user"], "note": r["note"], "servers": len(inv),
-                        "changes": [{"key": k, "label": FIELDS[k]["label"], "from": pv.get(k, FIELDS[k]["default"]), "to": vals.get(k, FIELDS[k]["default"])} for k in keys] + ([{"key": "inventory", "label": "Servidores", "from": f"{len(pi)} servidor(es)", "to": f"{len(inv)} servidor(es)"}] if pi != inv else [])})
+                        "changes": [{"key": k, "label": FIELDS[k]["label"], "from": pv.get(k, FIELDS[k]["default"]), "to": vals.get(k, FIELDS[k]["default"])} for k in keys] + ([{"key": "inventory", "label": "Servidores", "from": count(len(pi), "servidor", "servidores"), "to": count(len(inv), "servidor", "servidores")}] if pi != inv else [])})
         return out
 
     def ansible_restore_version(self, actor, vid):

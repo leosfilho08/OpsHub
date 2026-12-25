@@ -331,6 +331,7 @@ class AppsMixin:
         v["publish_window"] = self.window_view(a, user) if user else None
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)
+            v.update(uses_registry=bool(self.db.setting("image_publish_ref")), tests_before=bool(self.tests_for(a, "before")), tests_after=self.tests_after(a))
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:
             v["webhook_secret"] = a["webhook_secret"]
         info = self.git_info(a)

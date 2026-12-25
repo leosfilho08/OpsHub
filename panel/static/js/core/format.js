@@ -14,6 +14,10 @@ const LABEL = {
   waiting: 'aguardando aprovação',
   checked: 'validado',
   check_failed: 'validação falhou',
+  always: 'sempre roda',
+  on: 'ligada',
+  off: 'desligada',
+  maybe: 'se houver teste',
 };
 
 const ago = ts => {

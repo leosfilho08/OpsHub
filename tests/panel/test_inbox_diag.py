@@ -216,7 +216,7 @@ def test_leitura_por_usuario_filtros_e_contagem(panel, admin, dev):
     for i in range(3):
         inbox.record(panel.db, "deploy.failed", f"falha {i}", "x", "#/apps/1", app_id=None)
     inbox.record(panel.db, "deploy.success", "ok", "", "")
-    assert panel.inbox_count(admin) == {"unread": 4, "critical": 3, "warning": 0}
+    assert panel.inbox_count(admin) == {"unread": 4, "critical": 3, "warning": 0, "attention": 3}
     ids = [i["id"] for i in items(panel, admin, filt="critical")]
     assert len(ids) == 3 and len(items(panel, admin, filt="success")) == 1
     panel.inbox_mark(admin, {"ids": ids[:1]})

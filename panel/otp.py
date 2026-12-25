@@ -15,6 +15,7 @@ import secrets
 import time
 
 from .authbase import EMAIL_RE
+from .words import count
 
 OTP_TTL = 300
 OTP_LIFE = 900          # um ticket (com reenvios) nunca passa de 15 minutos
@@ -91,7 +92,7 @@ class OtpMixin:
             self.db.audit(u["username"], "login.otp_falhou", "", f"restam {max(left, 0)}", ip)
             if left <= 0:
                 raise self.Error("muitas tentativas erradas; entre de novo para receber outro código", 401, {"restart": True})
-            raise self.Error(f"código incorreto ({left} tentativa(s) restante(s))", 401, {"need_email_otp": True, "left": left})
+            raise self.Error(f"código incorreto ({count(left, 'tentativa restante', 'tentativas restantes')})", 401, {"need_email_otp": True, "left": left})
         if not self._ticket_use(t):
             raise self.Error("o código expirou; entre de novo", 401, {"restart": True})
         self.limiter.ok((u["username"].lower(), ip))

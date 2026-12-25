@@ -1,6 +1,7 @@
 /* Ansible: aba Segredos. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { dataTable } from '../../core/table.js';
@@ -74,7 +75,11 @@ export async function tabSegredos(cfg) {
         h(
           'div',
           { class: 'mb5' },
-          alertBox('warn', `Faltam ${missing.length} segredo(s) obrigatório(s)`, missing.map(s => s.label).join(', ')),
+          alertBox(
+            'warn',
+            `${missing.length === 1 ? 'Falta' : 'Faltam'} ${count(missing.length, 'segredo obrigatório', 'segredos obrigatórios')}`,
+            missing.map(s => s.label).join(', '),
+          ),
         ),
       dataTable({
         key: 'ansible-secrets',

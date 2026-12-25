@@ -974,7 +974,7 @@ Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*)
 
 ### 23.2 Notificações (menu *Início → Notificações*)
 Toda notificação do sistema é gravada numa **caixa de entrada** do painel (mesmo sem Slack/e-mail configurados): pipeline que **passou**, que **falhou** (e em qual etapa), que **passou com avisos** (etapa com `allow_failure` que falhou: “precisa de atenção”), aprovação pendente, alertas disparados/resolvidos, backup, infraestrutura, execuções do Ansible e desvios.
-- Contador de **não lidas** no menu (vermelho se houver falha), atualizado a cada 45 s, **pausado com a aba escondida**.
+- O número no menu conta só o que **pede atenção** e ainda não foi lido: falha, alerta e aprovação (vermelho se houver falha). O que deu certo fica na lista, sem somar no número. Ele é atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
 - Webhooks, e-mail e WhatsApp ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
@@ -1114,6 +1114,7 @@ No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mes
 Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem para todas as aplicações que seguem o padrão. Só administradores mudam; os outros papéis da equipe podem ver.
 
 - **Formulário ou código:** o seletor no topo troca entre os campos e o editor (`#/pipeline/codigo`). Os dois mostram a mesma configuração, e o que foi mudado em um vai para o outro. O código é TOML, conferido enquanto você digita: cada erro diz a linha, e clicar leva até ela. *Inserir exemplo* traz etapas prontas. O que não estiver escrito volta ao valor de fábrica. Os comentários ficam guardados até alguém mudar um ajuste pelo formulário.
+- **O desenho das etapas** diz o que cada uma faz na próxima publicação: *sempre roda*, *ligada*, *desligada* ou, no caso dos testes, *se houver teste*. Muda na hora conforme você mexe nas opções, e é o mesmo em *Configurar, Pipeline* de cada aplicação.
 - **Testes e comando de release** do padrão são uma reserva: só rodam nas aplicações que seguem e não têm o próprio comando, e nunca são gravados nelas.
 - **O que tem padrão:** testes, comando de release, deploy automático, etapas extras (até 10), Trivy (procurar e bloquear), exigir CI, aprovação, backup antes do deploy, estratégia de deploy (com a troca gradual), memória e CPUs.
 - **O que fica em cada aplicação:** branch, pasta, Dockerfile, porta, health check e o caminho testado no canário.

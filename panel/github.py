@@ -13,6 +13,7 @@ import urllib.request
 
 from .credentials import failure_kind
 from . import security
+from .words import count
 
 API = "https://api.github.com"
 CONTEXT = "terabits/deploy"
@@ -102,7 +103,7 @@ class GitHub:
         pending = [c["name"] for c in checks if c.get("status") != "completed"] + [s["context"] for s in statuses if s.get("state") == "pending"]
         if pending:
             return "pending", "aguardando: " + ", ".join(sorted(set(pending))[:5])
-        return "success", f"{len(checks) + len(statuses)} verificação(ões) do CI aprovada(s)"
+        return "success", count(len(checks) + len(statuses), "verificação do CI aprovada", "verificações do CI aprovadas")
 
     def runs(self, owner, repo, branch, n=20):
         st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/actions/runs?branch={branch}&per_page={n}")

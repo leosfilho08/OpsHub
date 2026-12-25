@@ -21,6 +21,7 @@ from .api import serve, serve_metrics
 from .config import Config
 from .rebuild import restore_panel_file
 from .service import Panel
+from .words import count
 
 
 def rebuild(p):
@@ -66,7 +67,7 @@ def main():
         r = Panel(cfg).doctor()
         for i in r["items"]:
             print(f"[{'ok' if i['ok'] else ('FALTA' if i['required'] else 'opcional')}] {i['name']}" + (f" — {i['detail']}" if i["detail"] else "") + (f"\n        corrigir: {i['fix']}" if i["fix"] else ""))
-        print("\nPronto para uso." if r["ok"] else f"\nFaltam {r['required_missing']} item(ns) obrigatório(s).")
+        print("\nPronto para uso." if r["ok"] else f"\nAinda falta: {count(r['required_missing'], 'item obrigatório', 'itens obrigatórios')}.")
         return 0 if r["ok"] else 1
     if len(sys.argv) > 2 and sys.argv[1] == "email-otp":
         if sys.argv[2] != "off":

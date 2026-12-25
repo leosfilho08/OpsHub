@@ -9,6 +9,7 @@ import time
 
 from . import pipeline
 from .clientaccess import OWNER
+from .words import count
 
 PREFIXES = ("tb-org-", "tb-app-")
 
@@ -272,7 +273,7 @@ class OrgNetMixin:
         if not on:
             self.drop_org_network(cid)
         self.db.audit(actor["username"], "organizacao.rede_separada" if on else "organizacao.rede_comum", org["name"],
-                      f"{len(plan['apps'])} aplicação(ões)" + (f"; serviços: {', '.join(plan['services'])}" if on and plan["services"] else "") + ("; com avisos ignorados" if on and plan["problems"] else ""))
+                      count(len(plan["apps"]), "aplicação", "aplicações") + (f"; serviços: {', '.join(plan['services'])}" if on and plan["services"] else "") + ("; com avisos ignorados" if on and plan["problems"] else ""))
         return self.org_network_plan(cid)
 
     def _service_owners(self):

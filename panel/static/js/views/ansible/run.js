@@ -1,7 +1,7 @@
 /* Ansible: aba Executar (validar, simular, aplicar e acompanhar). */
 import { act, api, saveText } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, dur } from '../../core/format.js';
+import { ago, count, dur } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -155,7 +155,9 @@ export async function tabExecutar(cfg) {
               job.repo && `${job.repo} (${job.sha.slice(0, 7)})`,
               'por ' + jobBy(job),
               dur(job.started_at, job.finished_at),
-              sum && sum.changed != null && `${sum.ok || 0} ok, ${sum.changed} alterado(s), ${sum.failed || 0} falha(s)`,
+              sum &&
+                sum.changed != null &&
+                `${sum.ok || 0} ok, ${count(sum.changed, 'alterado', 'alterados')}, ${count(sum.failed || 0, 'falha', 'falhas')}`,
             ]
               .filter(Boolean)
               .join(' · '),

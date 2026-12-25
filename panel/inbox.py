@@ -66,7 +66,8 @@ class InboxMixin:
         scope, args = self._inbox_scope(user)
         rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
         by = {r["severity"]: r["n"] for r in rows}
-        return {"unread": sum(by.values()), "critical": by.get("critical", 0), "warning": by.get("warning", 0)}
+        critical, warning = by.get("critical", 0), by.get("warning", 0)
+        return {"unread": sum(by.values()), "critical": critical, "warning": warning, "attention": critical + warning}
 
     def inbox_list(self, user, filt="all", app_id=None, q="", before=None, limit=40):
         scope, args = self._inbox_scope(user)

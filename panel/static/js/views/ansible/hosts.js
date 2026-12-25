@@ -1,6 +1,7 @@
 /* Ansible: aba Servidores. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { btn, empty, iconBtn, toast } from '../../core/ui.js';
@@ -143,7 +144,7 @@ export async function tabServidores(cfg) {
               inv.push(...r.servers);
               changed();
               draw();
-              toast(r.servers.length + ' servidor(es) importado(s). Revise e salve');
+              toast(count(r.servers.length, 'servidor importado', 'servidores importados') + '. Revise e salve');
             }
           }),
           can('dev') && btn('Testar conexão', test),

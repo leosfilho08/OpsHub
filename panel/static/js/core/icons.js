@@ -116,6 +116,10 @@ const STATE_ICON = {
   pending: 'clock',
   skipped: 'minus',
   cancelled: 'minus',
+  always: 'check',
+  on: 'check',
+  off: 'minus',
+  maybe: 'clock',
 };
 
 const icon = (name, size) => {

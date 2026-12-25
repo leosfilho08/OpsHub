@@ -10,6 +10,7 @@ from . import gitops
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .pipedefaults import STEPS
 from .previews import BOT, DB_URL
+from .words import count
 
 TEST = "test"
 # o que o teste copia da produção antes de cada deploy
@@ -221,7 +222,7 @@ class EnvironmentsMixin:
         self._plan_settings(add, a, t)
         off = [s["name"] for s in self.db.q("SELECT s.name FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND s.status='offline'", (app_id,))]
         if off:
-            add("fail", "Servidor(es) da produção fora do ar: " + ", ".join(off), "Promova quando estiverem online.")
+            add("fail", "Fora do ar na produção: " + ", ".join(off), "Promova quando estiverem online.")
         return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep["id"], "done": done,
                 "changes": [] if done else self._promote_changes(a, t, dep["commit_sha"])}
 

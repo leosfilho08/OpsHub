@@ -18,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urldefrag, urljoin, urlsplit
 
 from .testreport import FAILED, PASSED, SKIPPED, case
+from .words import count
 
 BROWSER_VERSION = "1.66.0"
 BROWSER_IMAGE = f"mcr.microsoft.com/playwright/python:v{BROWSER_VERSION}-noble"
@@ -140,7 +141,7 @@ def https(c: Check):
     days, want = int((ends - time.time()) // 86400), c.config["days"]
     status, _, ms, err, final = fetch(f"http://{c.domain}/", c.domain)
     moved = final.startswith("https://")
-    return [case("Certificado válido", PASSED), case(f"Certificado vale por mais de {want} dias", FAILED if days < want else PASSED, 0, f"vence em {days} dia(s)" if days < want else ""),
+    return [case("Certificado válido", PASSED), case(f"Certificado vale por mais de {want} dias", FAILED if days < want else PASSED, 0, f"vence em {count(days, 'dia', 'dias')}" if days < want else ""),
             case("O endereço http leva para o https", PASSED if moved else FAILED, ms, "" if moved else err or f"http://{c.domain} respondeu {status} sem mandar para o https")]
 
 
@@ -172,8 +173,8 @@ def links(c: Check):
                 origin[to] = url[len(c.url):] or "/"
                 queue.append((to, origin[to]))
     seen = min(len(queue), c.config["max"])
-    c.log(f"{seen} endereço(s) conferido(s) a partir de {c.config['path']}")
-    return bad or [case(f"{seen} link(s) a partir de {c.config['path']} abrem", PASSED)]
+    c.log(f"{count(seen, 'endereço conferido', 'endereços conferidos')} a partir de {c.config['path']}")
+    return bad or [case(f"{count(seen, 'link abre', 'links abrem')} a partir de {c.config['path']}", PASSED)]
 
 
 def browser_job(c):

@@ -5,6 +5,7 @@ explícitas (listadas na resposta). Não consulta a AWS. Para orçamento, confir
 import re
 
 from .migration import _fargate
+from .words import count
 
 HOURS = 730
 PRICES = {   # USD, us-east-1, sob demanda
@@ -80,7 +81,7 @@ class MigrationEstimateMixin:
         add("backups", "Backups no S3", f"{gb:.2f} GB", gb * P["s3_gb"])
         zones = {".".join(a["domain"].split(".")[-2:]) for a in apps if a["domain"]}
         if zones:
-            add("dns", "Route 53", f"{len(zones)} zona(s)", len(zones) * P["r53_zone"])
+            add("dns", "Route 53", count(len(zones), "zona", "zonas"), len(zones) * P["r53_zone"])
         total = round(sum(i["usd"] for i in items), 2)
         nat = round(P["nat_h"] * HOURS * factor, 2)
         by_area = {}

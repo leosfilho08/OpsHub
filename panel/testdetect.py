@@ -7,6 +7,7 @@ import re
 from pathlib import Path
 
 from .stackdetect import Project
+from .words import count
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "venv", "coverage", "__pycache__", "bin", "obj"}
 MAX_DIRS = 60
@@ -68,7 +69,7 @@ def python(p: Project):
         return [_suggest("Testes do Django", "python:3.12-slim", f"{_pip(p)}python manage.py test", "manage.py")]
     if not marker and "[tool.pytest" not in p.read("pyproject.toml"):
         return []
-    return [_suggest("pytest", "python:3.12-slim", f"{_pip(p, 'pytest')}python -m pytest --junitxml={JUNIT}", f"{len(tests)} arquivo(s) test_*.py" if tests else marker or "pyproject.toml")]
+    return [_suggest("pytest", "python:3.12-slim", f"{_pip(p, 'pytest')}python -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
 
 
 def _pip(p, *extra):

@@ -1,6 +1,7 @@
 /* Peças comuns às abas do Ansible: rascunho da tela, campos e barra de salvar. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { alertBox, btn, mark } from '../../core/ui.js';
 
@@ -168,7 +169,7 @@ export function saveBar(cfg) {
     h(
       'span',
       {},
-      [Object.keys(AS.draft).length > 0 && `${Object.keys(AS.draft).length} campo(s)`, AS.inv && 'a lista de servidores']
+      [Object.keys(AS.draft).length > 0 && count(Object.keys(AS.draft).length, 'campo', 'campos'), AS.inv && 'a lista de servidores']
         .filter(Boolean)
         .join(' e ') + ' com mudança ainda não salva',
     ),

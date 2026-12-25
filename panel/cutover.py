@@ -4,6 +4,7 @@ import json
 import time
 
 from .aws import AwsError
+from .words import count
 
 RESTORE_MBPS = 20           # velocidade prudente para restaurar um dump comprimido num RDS pequeno
 DNS_TTL = 300               # o mesmo TTL dos registros criados na migração
@@ -38,9 +39,9 @@ class CutoverMixin:
             add("Virada interrompida", "voltou", "Algo acima não está pronto. O DNS não foi trocado e os usuários continuam no ambiente atual.", 60)
         elif fail:
             add("Teste final", "falhou", "Falha provocada para treinar: as páginas responderam com erro no ambiente novo.", 120)
-            add("Voltar atrás", "voltou", f"O DNS volta para o ambiente atual ({doms} endereço(s)) e as gravações são liberadas. Nenhum dado foi perdido, porque estavam congeladas.", DNS_TTL + 60)
+            add("Voltar atrás", "voltou", f"O DNS volta para o ambiente atual ({count(doms, 'endereço', 'endereços')}) e as gravações são liberadas. Nenhum dado foi perdido, porque estavam congeladas.", DNS_TTL + 60)
         else:
-            add("Teste final", "ok", f"Conferir login, páginas e gravação de dados em {len(apps)} serviço(s) do ambiente novo.", 300)
+            add("Teste final", "ok", f"Conferir login, páginas e gravação de dados em {count(len(apps), 'serviço', 'serviços')} do ambiente novo.", 300)
             add("Liberar as gravações", "ok", "As aplicações voltam ao normal, agora na AWS. O ambiente antigo fica ligado por 7 dias, caso precise voltar.", 60)
         st = "interrompida" if blocked else "voltou" if fail else "ok"
         warn = any(s["status"] == "atencao" for s in out)
@@ -92,7 +93,7 @@ class CutoverMixin:
         if bad:
             add("Ligar as aplicações na AWS", "falhou", "Não encontrados no simulador: " + ", ".join(bad), 0)
         elif apps:
-            add("Ligar as aplicações na AWS", "ok", f"{len(apps)} serviço(s) no ECS Fargate. As imagens precisam ser enviadas ao ECR antes deste dia.", 180)
+            add("Ligar as aplicações na AWS", "ok", f"{count(len(apps), 'serviço', 'serviços')} no ECS Fargate. As imagens precisam ser enviadas ao ECR antes deste dia.", 180)
         else:
             add("Ligar as aplicações na AWS", "atencao", "Esta migração não levou nenhuma aplicação.", 0)
 

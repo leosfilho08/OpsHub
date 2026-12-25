@@ -1,7 +1,7 @@
 /* Ansible: aba Playbooks (os da própria pessoa, escritos aqui ou vindos do Git). */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, sha7 } from '../../core/format.js';
+import { ago, count, sha7 } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can } from '../../core/state.js';
@@ -179,7 +179,7 @@ export async function tabRepositorios() {
             ? h(
                 'button',
                 { type: 'button', class: 'linkish a', 'aria-label': 'Ver playbooks de ' + r.name, onclick: () => books(r) },
-                `${r.playbooks.length} encontrado(s)`,
+                count(r.playbooks.length, 'encontrado', 'encontrados'),
               )
             : r.local
               ? h('span', { class: 'muted' }, 'nenhum ainda')
@@ -208,7 +208,7 @@ export async function tabRepositorios() {
               item('trash', 'Remover', () => remove(r), {
                 danger: true,
                 disabled: r.tasks > 0,
-                title: r.tasks ? `Em uso por ${r.tasks} modelo(s)` : null,
+                title: r.tasks ? `Em uso por ${count(r.tasks, 'modelo', 'modelos')}` : null,
               }),
             ),
           ],

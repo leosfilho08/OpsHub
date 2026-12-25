@@ -9,6 +9,7 @@ import time
 from datetime import datetime, timedelta, timezone
 
 from .clients import csv_safe
+from .words import count
 
 DAY = 86400
 FOREVER = 0
@@ -69,7 +70,7 @@ class AuditLogMixin:
         rows = self.audit_log({k: v for k, v in filters.items() if k != "before"}, EXPORT_MAX + 1)
         if len(rows) > EXPORT_MAX:
             raise self.Error(f"são mais de {EXPORT_MAX} registros; escolha um período menor e exporte em partes")
-        self.db.audit(actor["username"], "auditoria.exportada", fmt, f"{len(rows)} registro(s)")
+        self.db.audit(actor["username"], "auditoria.exportada", fmt, count(len(rows), "registro", "registros"))
         when = [datetime.fromtimestamp(r["ts"], zone) for r in rows]
         if fmt == "json":
             return json.dumps([{**r, "when": w.isoformat(timespec="seconds")} for r, w in zip(rows, when)], ensure_ascii=False, indent=1), "application/json"
@@ -105,7 +106,7 @@ class AuditLogMixin:
         self.require(actor, "admin")
         plan, old = self.audit_retention_preview(days), self.audit_retention()
         if plan["would_delete"] and confirm is not True:
-            raise self.Error(f"esse prazo apaga {plan['would_delete']} registro(s) agora, sem volta; confirme para continuar", 409, {"would_delete": plan["would_delete"]})
+            raise self.Error(f"esse prazo apaga {count(plan['would_delete'], 'registro', 'registros')} agora, sem volta; confirme para continuar", 409, {"would_delete": plan["would_delete"]})
         self.db.set_setting("audit_retention_days", str(plan["days"]))
         label = lambda d: f"{d} dias" if d else "guardar tudo"
         self.db.audit(actor["username"], "auditoria.prazo", "painel", f"{label(old)} → {label(plan['days'])}")
@@ -119,5 +120,5 @@ class AuditLogMixin:
         with self.db.lock:
             n = self.db.conn.execute("DELETE FROM audit WHERE ts<?", self._audit_older_than(days, now)).rowcount
         if n:
-            self.db.audit("sistema", "auditoria.limpeza", "painel", f"{n} registro(s) com mais de {days} dias apagado(s)")
+            self.db.audit("sistema", "auditoria.limpeza", "painel", f"{count(n, 'registro apagado', 'registros apagados')} com mais de {days} dias")
         return n

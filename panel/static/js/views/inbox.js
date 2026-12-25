@@ -1,7 +1,7 @@
 /* Central de notificações e o contador do menu. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
-import { ago, safeLink } from '../core/format.js';
+import { ago, count, safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { EXTRA, S, can } from '../core/state.js';
 import { ask, btn, empty, head, iconBtn, segments, toast } from '../core/ui.js';
@@ -15,7 +15,9 @@ const SEV = {
   info: ['info', 'informação', 'info'],
 };
 
-const IS = { filter: 'all', q: '', items: [], more: false, counts: { unread: 0, critical: 0, warning: 0 } };
+const NONE = { unread: 0, critical: 0, warning: 0, attention: 0 };
+
+const IS = { filter: 'all', q: '', items: [], more: false, counts: NONE };
 
 const dayLabel = ts => {
   const d = new Date(ts * 1000),
@@ -25,20 +27,24 @@ const dayLabel = ts => {
   return same(d, t) ? 'Hoje' : same(d, y) ? 'Ontem' : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' });
 };
 
+/** O número do menu conta só o que pede alguém: falha, alerta e aprovação. O que deu certo fica na lista, sem número. */
 const setBadge = c => {
-  S.inbox = c || S.inbox || { unread: 0, critical: 0, warning: 0 };
+  S.inbox = c || S.inbox || NONE;
+  const n = S.inbox.attention,
+    text = `${count(n, 'aviso pede', 'avisos pedem')} atenção`;
   document.querySelectorAll('a[data-h="#/inbox"]').forEach(a => {
     let b = a.querySelector('.nbadge');
     if (!b) {
       b = h('em', { class: 'nbadge' });
       a.append(b);
     }
-    b.textContent = S.inbox.unread > 99 ? '99+' : String(S.inbox.unread);
-    b.hidden = !S.inbox.unread;
+    b.textContent = n > 99 ? '99+' : String(n);
+    b.hidden = !n;
     b.classList.toggle('crit', S.inbox.critical > 0);
-    b.setAttribute('aria-label', `${S.inbox.unread} não lidas`);
+    b.setAttribute('aria-label', text);
+    b.title = text;
   });
-  document.title = (S.inbox.unread ? `(${S.inbox.unread}) ` : '') + document.title.replace(/^\(\d+\)\s*/, '');
+  document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\)\s*/, '');
 };
 
 let pollT = null;

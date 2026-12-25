@@ -17,6 +17,7 @@ from pathlib import Path
 from . import devsecops as ds, security
 from .imagetrust import ImageTrustMixin
 from .runtimesec import RuntimeSecMixin
+from .words import count
 
 WAIVER_FP = re.compile(r"^[A-Za-z0-9_.:@/*?+\-~\[\] ]{5,200}$")
 
@@ -159,7 +160,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         a = self.get_app(app_id) if app_id else None
         mx = self.effective_policy(a)["waiver_max_days"]
         if not 0 < days <= mx:
-            raise self.Error(f"validade entre 1 e {mx} dia(s) (limite da política)")
+            raise self.Error(f"validade entre 1 e {count(mx, 'dia', 'dias')} (limite da política)")
         if fp.split(":", 2)[2].strip("*?") == "" and not app_id:
             raise self.Error("exceção global com alvo genérico (*) não é permitida: escolha uma aplicação ou o alvo específico")
         now = time.time()
@@ -244,7 +245,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
     def _check_devsecops(self, F):
         now = time.time()
         for w in self.db.q("SELECT * FROM waivers WHERE revoked_at IS NULL AND expires_at>? AND expires_at<?", (now, now + 7 * 86400)):
-            F(f"sec.waiver-expiring:{w['id']}", "supply", "low", f"Exceção de segurança expira em {max(0, int((w['expires_at'] - now) / 86400))} dia(s)", f"{w['fingerprint']} — {w['reason'][:120]}", "renove com justificativa ou corrija o problema que ela cobre", str(w["id"]))
+            F(f"sec.waiver-expiring:{w['id']}", "supply", "low", f"Exceção de segurança expira em {count(max(0, int((w['expires_at'] - now) / 86400)), 'dia', 'dias')}", f"{w['fingerprint']} — {w['reason'][:120]}", "renove com justificativa ou corrija o problema que ela cobre", str(w["id"]))
         for w in self.db.q("SELECT * FROM waivers WHERE revoked_at IS NULL AND expires_at<=? AND expires_at>?", (now, now - 14 * 86400)):
             F(f"sec.waiver-expired:{w['id']}", "supply", "medium", "Exceção de segurança expirou: o bloqueio voltou a valer", f"{w['fingerprint']}", "corrija o achado ou crie uma nova exceção com justificativa", str(w["id"]))
         for r in self.db.q("SELECT id,name,last_error FROM registries WHERE last_error<>''"):

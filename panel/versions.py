@@ -3,6 +3,7 @@ import json
 import time
 
 from . import gitops, pipecode, pipeline, repoconfig
+from .words import count
 
 
 class VersionsMixin:
@@ -67,13 +68,13 @@ class VersionsMixin:
             add("warn", "Sem registro da configuração daquela época", "Versão publicada antes do registro de configuração; a validação será feita pelo health check e smoke test.")
         later = self.migrations_after(app_id, dep_id)
         if later:
-            add("warn", f"{len(later)} migração(ões) de banco rodaram depois desta versão", "O banco pode estar mais novo que o código antigo. Marque \"fazer backup antes\" e confira a compatibilidade.")
+            add("warn", count(len(later), "migração de banco rodou", "migrações de banco rodaram") + " depois desta versão", "O banco pode estar mais novo que o código antigo. Marque \"fazer backup antes\" e confira a compatibilidade.")
         dbs = self.db.q("SELECT d.id,d.name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,))
         for d in dbs:
             b = self.db.one("SELECT created_at FROM backups WHERE kind='database' AND ref_id=? AND status='ok' ORDER BY id DESC LIMIT 1", (d["id"],))
             add("ok" if b and time.time() - b["created_at"] < 86400 else "warn", f"Banco {d['name']}: " + (("último backup há menos de 1 h" if time.time() - b["created_at"] < 3600 else f"último backup há {int((time.time() - b['created_at']) / 3600)} h") if b else "sem backup"), "" if b and time.time() - b["created_at"] < 86400 else "Faça um backup antes de voltar.")
         off = [s["name"] for s in self.db.q("SELECT s.name FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND s.status='offline'", (app_id,))]
-        add("fail" if off else "ok", "Servidor(es) offline: " + ", ".join(off) if off else "Servidores das réplicas online", "Volte quando estiverem online." if off else "")
+        add("fail" if off else "ok", "Fora do ar: " + ", ".join(off) if off else "Servidores das réplicas online", "Volte quando estiverem online." if off else "")
         add("ok", "Validação durante o rollback", "Container candidato → health check → troca uma réplica por vez → smoke test; se falhar, volta sozinho.")
         return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep_id}
 

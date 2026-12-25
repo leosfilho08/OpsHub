@@ -557,8 +557,10 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     login(page, panel_url)
     aid = page.evaluate(API, ["POST", "/api/apps", {"name": "segue-padrao", "repo_url": "https://github.com/acme/loja.git"}])["id"]
     page.goto(panel_url + "/#/pipeline")
+    step = page.locator(".flow [data-stage=backup]")
+    assert "desligada" in step.inner_text() and "pendente" not in page.locator(".flow").inner_text()      # nada está rodando aqui
     page.get_by_text("Backup antes do deploy").click()
-    assert "Backup" in page.locator("#main .card").first.inner_text()
+    assert "ligada" in step.inner_text() and "desligada" not in step.inner_text()
     page.get_by_role("button", name="Salvar padrão").click()
     dialog = page.locator("[role=dialog]")
     dialog.wait_for(timeout=5000)

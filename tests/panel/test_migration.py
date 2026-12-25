@@ -108,7 +108,7 @@ def test_execute_verify_report_and_state_in_emulator(panel, admin, world, em):
     rid = panel.migration_plan(admin, {})["id"]
     v = run_all(panel, admin, rid)
     assert v["status"] == "concluido", v["summary"]
-    assert by_ref(v, "ecs:app:loja")["status"] == "ok" and "2 tarefa(s)" in by_ref(v, "ecs:app:loja")["detail"]
+    assert by_ref(v, "ecs:app:loja")["status"] == "ok" and "2 tarefas" in by_ref(v, "ecs:app:loja")["detail"]
     # estado real no emulador
     assert "tb-backups" in em.s3 and len(em.s3["tb-backups"]) >= 1
     assert json.loads(em.secrets["tb/apps/loja/env"]) == {"STRIPE_KEY": "sk_live_SEGREDO_123"}
@@ -257,7 +257,7 @@ def test_builtin_simulator_runs_whole_migration_without_any_setup(builtin, admin
     v = run_all(builtin, admin, builtin.migration_plan(admin)["id"])
     assert v["status"] == "concluido" and v["endpoint"] == "embutido"
     v = builtin.migration_verify(admin, v["id"])
-    assert "0 divergente(s), 0 ausente(s)" in v["summary"]
+    assert "0 divergentes, 0 ausentes" in v["summary"]
     store = builtin.cfg.data_dir / "aws-sim"
     assert any(store.iterdir()) and store.stat().st_mode & 0o077 == 0
     with pytest.raises(aws.AwsError):                                                     # a chave é sorteada: outro programa da máquina não entra

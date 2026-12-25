@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import dbengines
+from .words import count
 
 
 def file_sha(path):
@@ -136,7 +137,7 @@ class BackupsMixin:
         bad = [r for r in rows if r["status"] != "ok"]
         if bad:
             raise self.Error(f"backup falhou: {bad[0]['note']}", 500)
-        self.db.audit(actor["username"], "backup.volumes", a["name"], f"{len(rows)} volume(s)")
+        self.db.audit(actor["username"], "backup.volumes", a["name"], count(len(rows), "volume", "volumes"))
         return rows
 
     def backup_app_data(self, a, trigger, user, log=lambda m: None, why=""):

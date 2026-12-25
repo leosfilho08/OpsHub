@@ -211,6 +211,7 @@ function configTab(d, startInCode) {
   const draw = v =>
     preview.replaceChildren(
       planPreview({
+        test: v.test_command,
         custom: v.custom_stages,
         ci: v.require_ci,
         approval: v.require_approval,

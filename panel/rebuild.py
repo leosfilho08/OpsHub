@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import dbengines
 from .backups import file_sha
+from .words import count
 
 
 class _Skip(Exception):
@@ -240,7 +241,7 @@ class RebuildMixin:
             return
         n = len(missing)
         self.set_alert("backup.rebuild", bool(n), "warning", "Faltam itens nesta máquina",
-                       f"{n} item(ns) cadastrados no painel não existem neste computador. Em Backups, use Reconstruir nesta máquina." if n else "")
+                       f"{count(n, 'item cadastrado no painel não existe', 'itens cadastrados no painel não existem')} neste computador. Em Backups, use Reconstruir nesta máquina." if n else "")
 
     def _checked_file(self, b):
         path = self.cfg.backups_dir / b["file"]
