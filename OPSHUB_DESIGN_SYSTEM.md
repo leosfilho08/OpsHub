@@ -44,6 +44,7 @@ O escuro é o padrão. Claro e automático são escolha da pessoa e usam os mesm
 | `--acc-c` | `#3f6ae0` (ou a cor da marca) | Fundo do botão principal |
 | `--acc-i` | `#5e8bff` (calculado da marca) | Links, foco, seleção, ícone ativo |
 | `--acc-soft` | mistura a 17% | Fundo do item ativo |
+| `--src-ci` | `#5cc2d6` | Tom da pipeline do GitHub ou do GitLab (`.src-ci`). A do OpsHub usa a marca (`.src-own`). Sempre com ícone e nome |
 | `--green`, `--amber`, `--red`, `--blue` | tons suaves | Só estado |
 
 Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):

@@ -1,7 +1,10 @@
 /* Desenho de uma pipeline: etapas em colunas ligadas. O OpsHub, o GitHub e o GitLab usam o mesmo. */
-import { stateIcon } from '../../core/icons.js';
+import { icon, stateIcon } from '../../core/icons.js';
 import { h } from '../../core/dom.js';
 import { LABEL, dur } from '../../core/format.js';
+
+/** De quem é a pipeline: `github`, `gitlab` ou `opshub`. O tom de fundo (.src-ci e .src-own) nunca vem sem este ícone e o nome. */
+const sourceIcon = who => h('span', { class: 'src-ic' }, icon(who, 16));
 
 const timeOf = s => (s.started_at ? dur(s.started_at, s.finished_at) : LABEL[s.status]);
 
@@ -67,4 +70,4 @@ function stageFlow(onPick) {
   return { el, update };
 }
 
-export { stageFlow };
+export { sourceIcon, stageFlow };

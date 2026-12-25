@@ -44,6 +44,7 @@
   --blue:light-dark(#2453c4,#86a8fb);--purple:light-dark(#6539c0,#b7a0ee);
   --ok-bg:color-mix(in srgb,var(--green) 11%,transparent);--bad-bg:color-mix(in srgb,var(--red) 11%,transparent);
   --warn-bg:color-mix(in srgb,var(--amber) 11%,transparent);--info-bg:color-mix(in srgb,var(--blue) 11%,transparent);
+  --src-ci:light-dark(#0b6b80,#5cc2d6);  /* pipeline do GitHub ou do GitLab; a do OpsHub usa a cor da marca */
   --danger:light-dark(#b3322a,#c13c34);           /* botão que confirma uma ação sem volta, com texto branco */
 
   /* forma e movimento */

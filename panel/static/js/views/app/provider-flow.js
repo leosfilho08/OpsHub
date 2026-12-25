@@ -5,7 +5,7 @@ import { dur } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { staff } from '../../core/state.js';
 import { badge, ext, toggle } from '../../core/ui.js';
-import { stageFlow } from './stage-flow.js';
+import { sourceIcon, stageFlow } from './stage-flow.js';
 
 const EVERY = 4000,
   MAX_RUNS = 6;
@@ -133,7 +133,7 @@ function gateToggle(a) {
  * `phrase` e `gate` ficam separados do desenho para a tela decidir onde pôr cada um.
  */
 function providerFlow(a, d, { onPick, onData }) {
-  const box = h('section', { class: 'pl', 'aria-label': 'Pipeline do repositório' }),
+  const box = h('section', { class: 'card pl src-ci', 'aria-label': 'Pipeline do repositório' }),
     phrase = h('p', { class: 'pl-rel', role: 'status', hidden: true }),
     gate = h('div', { class: 'pl-gate', hidden: true }),
     flows = new Map();
@@ -147,7 +147,8 @@ function providerFlow(a, d, { onPick, onData }) {
   const stagesOf = run => (data.runs[run.id] ? data.runs[run.id].jobs.map(asStage(run, data.ci.provider)) : []);
   const stages = () => shown().flatMap(stagesOf);
 
-  const header = (name, ...rest) => h('div', { class: 'row pl-h' }, h('h2', {}, name), ...rest);
+  const header = (name, ...rest) =>
+    h('div', { class: 'row pl-h' }, sourceIcon(data.ci && data.ci.provider ? data.ci.provider : '#/github'), h('h2', {}, name), ...rest);
 
   function flowOf(run) {
     if (!flows.has(run.id)) flows.set(run.id, stageFlow(onPick));

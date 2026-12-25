@@ -6,6 +6,7 @@ import { LABEL, dur } from '../../core/format.js';
 import { EXTRA } from '../../core/state.js';
 import { badge, ext } from '../../core/ui.js';
 import { isBusy, providerName, siteName } from './provider-flow.js';
+import { sourceIcon } from './stage-flow.js';
 
 const TRIES = 4,
   RETRY = 5000;
@@ -83,9 +84,11 @@ function stagePanel(a, d) {
     const now = JSON.stringify([s.name, s.status, s.job]);
     if (now === drawn) return; // nada mudou: não recria o link nem os passos
     drawn = now;
+    el.className = 'card mb4 ' + (s.job ? 'src-ci' : 'src-own'); // o mesmo tom da pipeline de onde a etapa veio
     const where = s.job ? providerName(s.provider) : 'OpsHub';
     fill(
       title,
+      sourceIcon(s.job ? s.provider : 'opshub'),
       h('h2', { class: 'm0' }, s.label),
       badge(s.status),
       h('span', { class: 'muted' }, where),
@@ -108,7 +111,8 @@ function stagePanel(a, d) {
     if (s.job && s.job.id && !noLog(s)) fetchLog(s);
   }
 
-  return { el: h('div', { class: 'card mb4' }, title, about, logEl, tools.el), show };
+  const el = h('div', {}, title, about, logEl, tools.el);
+  return { el, show };
 }
 
 export { stagePanel };

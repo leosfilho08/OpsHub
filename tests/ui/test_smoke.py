@@ -378,6 +378,8 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
     log.filter(has_text="lint sem erros").wait_for(timeout=5000)
     assert page.locator(".node.sel").count() == 1
     git.get_by_role("button", name="Testes").click()
+    tone = "e => getComputedStyle(e).backgroundColor"
+    assert git.evaluate(tone) != ops.evaluate(tone) and page.locator(".card", has=log).evaluate(tone) == git.evaluate(tone)       # cada pipeline com a sua cor; o log repete a da etapa
     assert "termina" in log.inner_text() and page.get_by_role("list", name="Passos").inner_text().startswith("Instalar")
     git.get_by_role("button", name="Imagem").click()
     assert log.inner_text() == "Ainda não começou. Espera: Testes."

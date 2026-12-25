@@ -108,9 +108,15 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .logtools{margin-top:12px}.logtools .hint{flex-basis:220px}
 .pls+.card{scroll-margin:16px 0 90px}
 /* as duas pipelines do commit, uma sobre a outra */
-.pls>*+*{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
-.pl-rel{display:flex;gap:10px;align-items:baseline;margin:0}.pl-rel[hidden]+.pl,.pls>[hidden]+*{margin-top:0;padding-top:0;border-top:0}
+.pls{margin-bottom:16px}.pls>.card{margin:0}.pls>.card+.card{margin-top:12px}
+.pl-rel{display:flex;gap:10px;align-items:baseline;margin:0 0 16px}
 .pl-h{margin-bottom:12px}.pl .flow{padding-bottom:4px}
+.pl-gate{margin-top:16px;padding-top:4px;border-top:1px solid var(--src-line)}
+/* de quem é a pipeline: tom no fundo, sempre com o ícone e o nome */
+.src-ci{--src:var(--src-ci)}.src-own{--src:var(--acc-i)}
+.src-ci,.src-own{--src-line:color-mix(in srgb,var(--src) 30%,var(--line));background:light-dark(color-mix(in srgb,var(--src) 7%,var(--surface)),color-mix(in srgb,var(--src) 10%,var(--surface)));border-color:var(--src-line)}
+.pl .col::after{background:color-mix(in srgb,var(--src) 45%,var(--line2))}
+.src-ic{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--rs);background:color-mix(in srgb,var(--src) 16%,var(--surface));color:var(--src)}
 .pl-run+.pl-run{margin-top:20px}.pl-run>.row{margin-bottom:8px}
 .pl-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:4px 20px;margin:12px 0 16px;padding:0;list-style:none;font-size:var(--t-sm)}
 .pl-steps li{display:flex;gap:8px;align-items:center;min-width:0}.pl-steps .grow{min-width:0;overflow-wrap:anywhere}

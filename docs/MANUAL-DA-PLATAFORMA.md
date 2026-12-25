@@ -1072,11 +1072,12 @@ Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hash
 ### 26.10 As duas pipelines do mesmo commit (página da pipeline)
 No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mesmo desenho de etapas ligadas: primeiro a do repositório (**GitHub Actions** ou **GitLab CI**), depois a do **OpsHub**. As duas atualizam sozinhas a cada 4 s enquanto algo estiver rodando.
 
+- **Uma cor e um ícone para cada uma:** o bloco do GitHub ou do GitLab tem fundo azul-petróleo, e o do OpsHub usa a cor da marca. O quadro do log repete a cor da pipeline da etapa clicada.
 - **A frase no alto** diz como uma depende da outra naquele momento, por exemplo "O deploy está esperando o GitHub Actions terminar: Testes" ou "O GitHub Actions falhou, mas esta versão foi publicada, porque o deploy não espera por ele".
 - **Todos os jobs aparecem.** No GitHub, a ordem vem do `needs` do arquivo do workflow naquele commit, e os jobs que ainda não começaram entram como pendentes. No GitLab, as colunas são os estágios. Se o arquivo do workflow não puder ser lido (falta a permissão de leitura de *Contents* no token, ou é uma análise automática do GitHub), os jobs aparecem numa coluna só, com aviso.
 - **Clique em qualquer etapa**, das duas, para ver embaixo os passos, o log e de quais jobs ela depende. O GitHub só entrega o log quando o job termina; o GitLab entrega também durante a execução. Os commits do deploy vêm logo depois.
 - Se o commit tem mais de um workflow, cada um tem o seu desenho (até 6). De um workflow refeito, vale a execução mais nova.
-- **Esperar o CI antes de publicar:** chave no fim do cartão (papel *dev* ou superior). Ligada, os próximos deploys ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
+- **Esperar o CI antes de publicar:** chave no fim do bloco do OpsHub (papel *dev* ou superior). Ligada, os próximos deploys ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
 - **Repositório local:** no lugar da pipeline do provedor aparecem os passos para ligar a aplicação a um repositório no GitHub. O painel não faz esse vínculo sozinho.
 - Segurança: só leitura, com os mesmos cuidados da seção 20.5. O log passa pelo removedor de segredos e mostra só o final (200 mil caracteres). O GitHub entrega o log por outro servidor, e o token não vai junto.
 - Validação: `tests/panel/test_ciview.py`, `test_sidebyside.py` e `tests/ui`. O desenho foi conferido com as APIs reais do GitHub (este repositório, com log) e do GitLab (projeto público, sem log, que exige token).

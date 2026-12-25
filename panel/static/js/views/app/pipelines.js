@@ -9,7 +9,7 @@ import { dataTable } from '../../core/table.js';
 import { alertBox, badge, btn, chain, empty, item, menu } from '../../core/ui.js';
 import { doRollback } from './detail.js';
 import { providerFlow } from './provider-flow.js';
-import { stageFlow } from './stage-flow.js';
+import { sourceIcon, stageFlow } from './stage-flow.js';
 import { stagePanel } from './stage-panel.js';
 
 const origin = d =>
@@ -182,16 +182,23 @@ async function pipelineDetail(a, did) {
     d.note && h('div', { class: 'note bad mb4' }, d.note),
     h(
       'div',
-      { class: 'card pls' },
+      { class: 'pls' },
       ci && ci.phrase,
       ci && ci.box,
       h(
         'section',
-        { class: 'pl', 'aria-label': 'Pipeline do OpsHub' },
-        h('div', { class: 'row pl-h' }, h('h2', {}, 'OpsHub'), badge(d.status), h('span', { class: 'muted' }, 'Pipeline #' + d.id)),
+        { class: 'card pl src-own', 'aria-label': 'Pipeline do OpsHub' },
+        h(
+          'div',
+          { class: 'row pl-h' },
+          sourceIcon('opshub'),
+          h('h2', {}, 'OpsHub'),
+          badge(d.status),
+          h('span', { class: 'muted' }, 'Pipeline #' + d.id),
+        ),
         own.el,
+        ci && ci.gate,
       ),
-      ci && ci.gate,
     ),
     panel.el,
     EXTRA.pipelineExtras(d, a),
