@@ -14,7 +14,7 @@ Configurações → **Marca** (somente administrador).
 - "Restaurar padrão" volta tudo ao visual original.
 
 ## 2. Visual de produto
-Tema novo (`panel/static/theme.css`): superfícies sólidas, bordas finas, cantos discretos, uma única cor de destaque, abas com sublinhado, barra lateral fixa, sem gradientes, brilhos, vidro nem emojis. Claro, escuro e automático. Textos de cabeçalho encurtados.
+O visual atual está descrito em [OPSHUB_DESIGN_SYSTEM.md](../OPSHUB_DESIGN_SYSTEM.md): escuro por padrão, com temas claro e automático, linhas finas, uma cor de destaque (a da marca) e sem gradientes, brilhos, vidro ou emojis.
 
 ## 3. Segurança e robustez entregues nesta etapa
 | Item | Como funciona |

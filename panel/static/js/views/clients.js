@@ -144,7 +144,7 @@ function usage(c) {
       h('p', { class: 'hint mt3' }, r.note),
     );
   };
-  return h('div', {}, h('h3', { class: 'mb3' }, 'Relatório de uso'), h('div', { class: 'row' }, period, btn('Gerar relatório', load)), out);
+  return h('div', {}, h('h2', { class: 'mb3' }, 'Relatório de uso'), h('div', { class: 'row' }, period, btn('Gerar relatório', load)), out);
 }
 
 function clientItem(c, apps) {
@@ -175,7 +175,7 @@ function clientItem(c, apps) {
           'span',
           {},
           c.users.length ? c.users.join(', ') + ', vendo só estas aplicações. ' : 'ninguém deste cliente ainda. ',
-          admin && h('a', { href: '#/users' }, 'Abrir usuários'),
+          admin && h('a', { class: 'ul', href: '#/users' }, 'Abrir usuários'),
         ),
       }),
       h(

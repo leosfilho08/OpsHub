@@ -72,7 +72,7 @@ async function viewSecurity() {
         ),
         section(
           'Antes de publicar',
-          ['O que o pipeline verifica. Para mudar o que bloqueia, veja ', h('a', { href: '#/devsecops' }, 'DevSecOps'), '.'],
+          ['O que o pipeline verifica. Para mudar o que bloqueia, veja ', h('a', { class: 'ul', href: '#/devsecops' }, 'DevSecOps'), '.'],
           PIPELINE.map(([name, text]) => h('div', { class: 'check' }, h('div', {}, h('b', {}, name), h('div', { class: 'hint' }, text)))),
         ),
       ),

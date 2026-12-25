@@ -91,7 +91,6 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .diff{max-height:56vh;margin-top:8px;overflow:auto;border:1px solid var(--line);border-radius:var(--rs);background:var(--surface-2);font:12px/1.55 var(--mono)}
 .diff div{padding:0 10px;white-space:pre;min-width:max-content}
 .diff .a{background:var(--ok-bg)}.diff .d{background:var(--bad-bg)}.diff .h{color:var(--blue);background:var(--info-bg)}.diff .f{font-weight:600;margin-top:6px;border-top:1px solid var(--line)}
-.modal>.card.cmodal{width:min(880px,100%)}.cmodal pre.body{margin:8px 0 12px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .dgroup{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 
 .hex{width:110px!important}

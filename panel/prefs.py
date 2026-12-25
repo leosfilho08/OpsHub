@@ -5,7 +5,7 @@ import json
 HOVER = ("none", "soft", "strong", "outline")
 OPTIONS = {
     "theme": ("auto", "light", "dark"), "text": ("100", "110", "125", "150"), "font": ("normal", "readable"), "contrast": ("normal", "high"),
-    "spacing": ("normal", "wide"), "links": ("auto", "underline"), "focus": ("normal", "strong"), "motion": ("auto", "reduce"), "effects": ("full", "lite"),
+    "spacing": ("normal", "wide"), "links": ("auto", "underline"), "focus": ("normal", "strong"), "motion": ("auto", "reduce"),
     "targets": ("normal", "large"), "hv_btn": HOVER, "hv_link": HOVER, "hv_row": HOVER, "hv_nav": HOVER, "hv_color": ("brand", "blue", "green", "amber", "purple"),
     "tips": ("on", "off"), "tip_size": ("normal", "large"), "tip_delay": ("now", "short", "long"),
 }

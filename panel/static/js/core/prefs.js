@@ -12,7 +12,6 @@ const DEFAULTS = {
   links: 'auto',
   focus: 'normal',
   motion: 'auto',
-  effects: 'full',
   targets: 'normal',
   hv_btn: 'soft',
   hv_link: 'soft',
@@ -49,7 +48,7 @@ function stored() {
     /* conteúdo estragado: volta ao padrão */
   }
   // versões antigas guardavam só o tema e o modo leve
-  return clean({ theme: read('tb_theme') || DEFAULTS.theme, effects: read('tb_lite') === '1' ? 'lite' : 'full' });
+  return clean({ theme: read('tb_theme') || DEFAULTS.theme });
 }
 
 let current = stored(),

@@ -16,6 +16,8 @@ A arquitetura é boa e será mantida. O problema está na camada visual e em alg
 
 ## 2. Diagnóstico
 
+Retrato de antes da reestruturação. O que mudou está na seção 7.
+
 ### Inconsistências visuais
 1. **Cinco temas empilhados.** `style.css` (vidro), `theme.css`, `opshub.css`, `dio.css` e `ui.css` se sobrescrevem, com 81 `!important` nesses arquivos. Botões, abas e cartões são redefinidos em até cinco lugares, e restos dos temas antigos vazam (exemplo: cartões cinza-claro em Nova aplicação e em Verificações).
 2. **Três visuais para abas** (sublinhado, cápsula e caixa) e **dois para indicadores** (cartões soltos e faixa única).
@@ -61,28 +63,21 @@ A arquitetura é boa e será mantida. O problema está na camada visual e em alg
 
 ## 4. Design System
 
-- **Princípio:** clareza, consistência e uso acima de efeito. Sem degradês, sem brilho, sem sombra em cartão.
-- **Cor:** neutros quase pretos (ou brancos) e um destaque, o da marca. Verde, âmbar, vermelho e azul só comunicam estado.
-- **Tipografia:** Inter, entregue com o painel. Escala 12, 13, 14, 16, 20, 24.
-- **Espaço:** múltiplos de 4. **Raio:** 6 (selo), 8 (controle), 12 (superfície).
-- **Botões:** um primário por contexto; os demais são secundários ou discretos. Destrutivo só dentro de menu ou de confirmação.
-- **Linha de tabela:** no máximo uma ação visível e um menu "Mais ações".
-- **Estado:** sempre cor **e** texto.
-- **Ícones:** um único conjunto de traço em `core/icons.js`. Símbolos de texto não substituem ícones.
+Referência visual: a linguagem do Linear no tema escuro, com a identidade do OpsHub. Valores, componentes, regras e o checklist de todas as páginas estão em [OPSHUB_DESIGN_SYSTEM.md](OPSHUB_DESIGN_SYSTEM.md).
 
 ## 5. Plano por módulo
 
 | Ordem | Módulo | Prioridade | Situação |
 |---|---|---|---|
-| 1 | Design System global | Crítica | em andamento |
-| 2 | Layout, menu e navegação | Crítica | pendente |
-| 3 | Configurações e Assistente de IA | Crítica | pendente |
-| 4 | Usuários e permissões | Alta | pendente |
-| 5 | Aplicações e containers | Alta | pendente |
-| 6 | Infraestrutura e servidores | Alta | pendente |
-| 7 | Monitoramento e segurança | Média | pendente |
-| 8 | Integrações e administração | Média | pendente |
-| 9 | Revisão geral e testes | Final | pendente |
+| 1 | Design System global | Crítica | concluído |
+| 2 | Layout, menu e navegação | Crítica | concluído |
+| 3 | Configurações e Assistente de IA | Crítica | concluído |
+| 4 | Usuários e permissões | Alta | concluído |
+| 5 | Aplicações e containers | Alta | concluído |
+| 6 | Infraestrutura e servidores | Alta | concluído |
+| 7 | Monitoramento e segurança | Média | concluído |
+| 8 | Integrações e administração | Média | concluído |
+| 9 | Revisão geral e testes | Final | concluído |
 
 ## 6. Inventário de telas
 
@@ -96,3 +91,35 @@ Fora do menu: login, recuperação de senha, confirmação de ação por link.
 ## 7. Registro do que foi feito
 
 - 25/12/2026: auditoria concluída (33 endereços abertos no navegador, código das telas e fluxos de credenciais lidos).
+- Design System: cinco folhas antigas removidas, seis em camadas no lugar; Inter servida pelo painel; um só conjunto de ícones.
+- Navegação: menu lateral que recolhe, com busca (`/`) e menu da conta; caminho de volta nas telas internas; barra inferior no celular.
+- Configurações e Assistente de IA: credencial por provedor, mascarada, com teste, troca, remoção, modelo e histórico; 503 não invalida a chave. Mesma peça (`core/credential.js`) nas outras integrações.
+- Usuários: tabela com busca e filtros, edição em painel lateral, confirmação ao desativar ou trocar perfil.
+- Aplicações, containers, bancos, backups e catálogo: tabelas com menu por linha, limites, vínculos e instalação em painel lateral.
+- Infraestrutura: servidores, código, variáveis comuns, Ansible (um título só) e migração refeitos.
+- Segurança: DevSecOps, verificações, cofres e monitoramento refeitos.
+- Administração: clientes, auditoria, telas de entrada e página pública de status.
+
+### Problemas de funcionamento corrigidos no caminho
+
+- Trocar o provedor de IA apagava a chave do anterior.
+- Verificações escondia os achados de containers, servidor e código; agora todos aparecem.
+- Na política de segurança, trocar o nível mantinha as opções do nível antigo como exceções, sem avisar.
+- A tela Acesso e login podia travar ao se redesenhar.
+- Pessoas que não administram recebiam detalhes do token do GitHub que não precisavam ver.
+- A opção "Efeitos de vidro e brilho" saiu: não há mais efeito para desligar.
+
+## 8. Validação final
+
+| O que | Resultado |
+|---|---|
+| `tests/panel` | 1.037 passaram, 2 pulados |
+| `tests/ui` (navegador real, com Docker) | 12 passaram |
+| Acessibilidade automática (axe, WCAG 2.1 AA) em 47 endereços internos | sem problemas em claro, escuro e alto contraste |
+| Rolagem lateral e erros no console | nenhum nos 47 endereços em 390, 768 e 1440 px, nem na amostra de telas em 820 e 1840 px |
+
+### O que ainda pode melhorar
+
+- Testar com serviços reais: chave de IA, GitHub com webhook, e-mail, WhatsApp e domínio com HTTPS.
+- Teste com leitor de tela feito por uma pessoa; a conferência automática não cobre tudo.
+- As descrições dos aplicativos da comunidade no catálogo continuam em inglês.

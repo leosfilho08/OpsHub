@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { EXTRA, S } from '../../core/state.js';
-import { ask, badge, btn, copy, field, modal, section, skeleton, toggle } from '../../core/ui.js';
+import { ask, badge, btn, copy, decorateTables, field, modal, section, skeleton, toggle } from '../../core/ui.js';
 
 const CODES_TXT = codes => 'Códigos de recuperação (' + S.brand.name + ')\n' + 'Cada código vale uma vez.\n\n' + codes.join('\n') + '\n';
 
@@ -294,6 +294,7 @@ EXTRA.accountCard = () => {
           }),
         ),
     );
+    decorateTables(sessions);
   };
   paint().catch(e => {
     fill(tfa, h('p', { class: 'muted' }, e.message));

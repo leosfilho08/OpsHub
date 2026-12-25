@@ -5,17 +5,13 @@
 
 /* cabeçalho da página */
 .bar{display:flex;align-items:flex-start;gap:12px 24px;flex-wrap:wrap;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
-.bar:has(+.tabs),.bar.bare{border-bottom:0;padding-bottom:0;margin-bottom:14px}
+.bar:has(+.tabs){border-bottom:0;padding-bottom:0;margin-bottom:14px}
 .bar .grow{flex:1 1 320px}
 .bar .muted{margin-top:2px;overflow-wrap:anywhere}
 .bar .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;font-size:var(--t-sm);color:var(--muted)}
 .crumbs a{color:var(--muted)}.crumbs a:hover{color:var(--text)}
 .crumbs svg{width:14px;height:14px;opacity:.6}
-.sech{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:32px 0 12px}
-.sech h2{margin:0}
-.sech .n{color:var(--muted);font-size:var(--t-sm)}
-.sech .r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--t-sm)}
 
 /* menu lateral */
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:16px 12px 12px;min-width:0}
@@ -62,7 +58,7 @@
 .user>summary>svg{width:16px;height:16px;color:var(--muted)}
 .user .menu-list{max-width:none;left:0;right:0;top:auto;bottom:calc(100% + 6px)}
 .user .menu-list .seg{display:flex;margin:2px 4px 6px}.user .menu-list .seg button{flex:1;padding-inline:4px}
-.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:600;background:var(--acc-soft);color:var(--link)}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:600;background:var(--acc-soft);color:color-mix(in srgb,var(--link) 80%,var(--text))}
 .av[style*=background]{color:#fff}
 
 /* menu recolhido: só ícones, com o nome na dica */

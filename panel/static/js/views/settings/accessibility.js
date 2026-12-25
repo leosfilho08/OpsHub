@@ -28,8 +28,8 @@ const PRESETS = [
   ],
   [
     'Menos distração',
-    'Sem animação, sem brilho e sem efeito ao passar o mouse',
-    { motion: 'reduce', effects: 'lite', hv_btn: 'none', hv_link: 'none', hv_row: 'none', hv_nav: 'none', tip_delay: 'long' },
+    'Sem animação e sem efeito ao passar o mouse',
+    { motion: 'reduce', hv_btn: 'none', hv_link: 'none', hv_row: 'none', hv_nav: 'none', tip_delay: 'long' },
   ],
 ];
 const HOVER = [
@@ -138,14 +138,6 @@ export function accessibilityCards() {
           seg('contrast', 'Contraste', [
             ['normal', 'Normal'],
             ['high', 'Alto'],
-          ]),
-        ),
-        row(
-          'Efeitos de vidro e brilho',
-          'Desligar também economiza bateria e placa de vídeo',
-          seg('effects', 'Efeitos de vidro e brilho', [
-            ['full', 'Ligados'],
-            ['lite', 'Desligados'],
           ]),
         ),
       ),
@@ -294,7 +286,6 @@ const tryOut = paint =>
         paint();
         toast('Tudo voltou ao padrão');
       },
-      '',
-      { class: 'mt2' },
+      'mt2',
     ),
   );

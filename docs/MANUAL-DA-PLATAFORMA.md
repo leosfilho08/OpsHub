@@ -1192,19 +1192,19 @@ Em *Usuários*, um usuário pode ser ligado a um **cliente**. A partir daí ele 
 Cada aba de *Configurações* tem endereço próprio e só busca o que mostra: Minha conta, Acessibilidade, Plataforma, Avisos, Assistente de IA, Segurança e acesso, Marca.
 
 ### 32.1 Acessibilidade (todas as pessoas, inclusive clientes)
-O ícone de pessoa ao lado de *Sair* abre a tela. Tudo muda na hora, e a área **Experimente aqui** mostra o resultado.
+O menu da sua conta, no rodapé da barra lateral, abre a tela. Tudo muda na hora, e a área **Experimente aqui** mostra o resultado.
 
 | Grupo | O que dá para mudar |
 |---|---|
 | Ajustes prontos | Padrão, Enxergar melhor, Leitura confortável, Menos distração |
 | Texto | tamanho (100% a 150%; no celular o máximo é 130%), letra mais legível, espaço maior, links sempre sublinhados |
-| Cores | tema, alto contraste, efeitos de vidro e brilho |
+| Cores | tema e alto contraste |
 | Efeito ao passar o mouse | Nenhum, Suave, Forte ou Contorno, separado para botões, nomes e links, linhas e cartões, e menu; cor do efeito |
 | Dicas | ligar ou desligar, tamanho e tempo para aparecer. Também aparecem com a tecla Tab, e Esc fecha |
 | Teclado e movimento | marca de foco mais forte, botões maiores, sem animações |
 
 - As escolhas ficam na **conta** (coluna `users.prefs`, `panel/prefs.py`) e valem em qualquer computador. O navegador guarda uma cópia para aplicar antes de a tela aparecer (`static/boot.js`).
-- Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `static/js/core/prefs.js` e o visual em `static/a11y.css`. Um teste confere se as duas listas são iguais.
+- Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `static/js/core/prefs.js` e o visual em `static/css/a11y.css`. Um teste confere se as duas listas são iguais.
 
 ### 32.2 Avisos
 Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp** e **E-mail**. Cada um tem a sua situação (desligado, falta testar, funcionando, com erro), o seu botão de salvar e o seu **Enviar teste**, que espera a resposta do serviço e mostra o motivo quando não chega.
@@ -1214,6 +1214,13 @@ Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp** e **E-mail**. Cada
 - **Endereço do painel:** com `127.0.0.1` ou `localhost`, os botões das mensagens só abrem no próprio computador do painel.
 
 ### 32.3 Assistente de IA e a chave do Gemini
+Cada provedor (Google Gemini, Anthropic Claude e OpenAI ou compatível) guarda a **sua** chave e o **seu** modelo. Trocar de provedor não apaga nada.
+
+- Depois de salva, a chave não volta para a tela: aparecem só os últimos caracteres, a data da última troca e o resultado do último teste.
+- **Testar**, **Substituir**, **Alterar modelo** e **Remover** são ações separadas. Trocar a chave não pede os outros dados de novo.
+- Erro 503 ou de limite de uso é tratado como problema temporário do provedor: a chave continua salva. Só você remove.
+- A mesma regra vale para GitHub, GitLab, Docker Hub, registries, e-mail, WhatsApp, captcha e login com Google.
+
 1. Abra o [Google AI Studio](https://aistudio.google.com/app/apikey), clique em criar chave e copie com o botão.
 2. Cole em *Configurações → Assistente de IA* e clique em **Salvar e testar**.
 

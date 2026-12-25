@@ -162,7 +162,7 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
         h(
           'tr',
           {},
-          ['Nome', 'Valor', 'Secreto', ''].map(x => h('th', {}, x)),
+          ['Nome', 'Valor', 'Secreto', ''].map(x => h('th', {}, x || h('span', { class: 'sr-only' }, 'Ações'))),
         ),
       ),
       body,

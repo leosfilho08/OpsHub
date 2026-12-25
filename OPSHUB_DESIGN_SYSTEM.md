@@ -59,6 +59,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 
 | Precisa de | Use |
 |---|---|
+| Chave liga e desliga | `toggle(título, explicação, ligado)` |
 | Título da tela, explicação e ações | `head(título, texto, ...ações)` |
 | Caminho de volta | `crumbs([endereço, nome], [null, nome])` |
 | Abas com endereço próprio | `tabsNav(rótulo, itens, atual)` |
@@ -68,6 +69,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Lista de itens | `dataTable({ key, rows, columns, search, filters, order, none })` |
 | Mais ações | `menu(rótulo, item(ícone, texto, ação), divider(), …)` |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
+| Uso ou andamento | `meter(percentual, rótulo)` |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
 | Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |
@@ -127,3 +129,28 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Notificações | `#/inbox` | feita |
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |
+| Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, prévias, terminal, CI e configurar | `#/apps/<id>/…` | feita |
+| Containers | `#/docker` | feita |
+| Bancos de dados | `#/databases` | feita |
+| Backups e reconstrução | `#/backups` | feita |
+| Catálogo: catálogo, instalados, fontes, armazenamento | `#/catalog/…` | feita |
+| Servidores | `#/servers` | feita |
+| Diagrama | `#/diagram` | feita |
+| Infraestrutura como código: lista e workspace | `#/infra`, `#/infra/<id>` | feita |
+| Variáveis comuns | `#/groups` | feita |
+| Ansible: 6 abas | `#/ansible/…` | feita |
+| Migração AWS: início e execução | `#/migration`, `#/migration/<id>` | feita |
+| Monitoramento e Grafana | `#/monitoring` | feita |
+| Verificações | `#/checks` | feita |
+| Segurança | `#/security` | feita |
+| Cofres de segredos | `#/vaults` | feita |
+| DevSecOps: 6 abas | `#/devsecops/…` | feita |
+| GitHub e GitLab | `#/github` | feita |
+| Clientes | `#/clients` | feita |
+| Auditoria | `#/audit` | feita |
+| Usuários | `#/users` | feita |
+| Acesso e login | `#/access` | feita |
+| Configurações: 7 abas | `#/settings/…` | feita |
+| Ação por link (Slack, Teams, WhatsApp) | `#/action/<código>` | feita |
+| Entrar, código por e-mail, duas etapas, recuperar senha | sem sessão | feita |
+| Página pública de status do cliente | `/status/<código>` | feita |
