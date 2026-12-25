@@ -5,12 +5,12 @@ import { icon } from './icons.js';
 import { tabBar } from './mobile-menu.js';
 import { adoptPrefs } from './prefs.js';
 import { logout } from './session.js';
-import { S, can, isClient } from './state.js';
+import { EXTRA, S, can, isClient } from './state.js';
 import { ROLE } from './format.js';
 import { themeSeg } from './theme.js';
 import { divider, item } from './ui.js';
 
-// [endereço, nome, para que serve, quem vê]. A explicação aparece na dica e também é encontrada pela busca do menu
+// [endereço, nome, para que serve, quem vê]. A explicação aparece na dica e também é encontrada pela busca rápida
 const NAV = [
   ['#/', 'Visão geral', 'Como estão as aplicações e o que precisa de você'],
   ['#/inbox', 'Notificações', 'Avisos de publicações, falhas, alertas e backups'],
@@ -57,6 +57,8 @@ const NAV_GROUPS = [
 ];
 
 const groupOfNav = href => (NAV_GROUPS.find(g => g[1].includes(href)) || ['Outros'])[0];
+
+const SEARCH_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
 const railOn = () => {
   try {
@@ -135,7 +137,6 @@ function groupedNav(items) {
             {
               href: n[0],
               'data-h': n[0],
-              'data-t': `${n[1]} ${n[2]}`.toLowerCase(),
               'data-tip': n[2],
             },
             icon(n[0]),
@@ -159,54 +160,7 @@ function shell() {
   const app = document.getElementById('app');
   app.replaceChildren();
   const items = navItems();
-  const q = h('input', {
-    class: 'nav-q',
-    type: 'search',
-    placeholder: 'Buscar no menu',
-    'aria-label': 'Buscar no menu',
-    autocomplete: 'off',
-  });
-  const nav = h(
-    'nav',
-    { class: 'nav', id: 'nav' },
-    groupedNav(items),
-    h('div', { class: 'nav-none', style: 'display:none' }, 'Nada encontrado'),
-  );
-  q.oninput = () => {
-    const t = q.value.trim().toLowerCase();
-    let any = false;
-    nav.querySelectorAll('.ng').forEach(g => {
-      let n = 0;
-      g.querySelectorAll('a').forEach(a => {
-        const ok = !t || a.dataset.t.includes(t);
-        a.style.display = ok ? '' : 'none';
-        if (ok) n++;
-      });
-      g.style.display = n ? '' : 'none';
-      if (t && n) g.classList.add('open');
-      any = any || !!n;
-    });
-    nav.querySelector('.nav-none').style.display = any ? 'none' : '';
-  };
-  q.onkeydown = e => {
-    if (e.key === 'Enter') {
-      const found = [...nav.querySelectorAll('.ng a')].filter(x => x.style.display !== 'none'),
-        t = q.value.trim().toLowerCase();
-      // o nome vale mais do que a explicação
-      const a = found.find(x => x.querySelector('.lb').textContent.toLowerCase().includes(t)) || found[0];
-      if (a) {
-        location.hash = a.getAttribute('href');
-        q.value = '';
-        q.oninput();
-        q.blur();
-      }
-    }
-    if (e.key === 'Escape') {
-      q.value = '';
-      q.oninput();
-      q.blur();
-    }
-  };
+  const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav(items));
   const box = h('div', { class: 'shell' + (railOn() ? ' rail' : '') });
   const setRail = on => {
     box.classList.toggle('rail', on);
@@ -229,16 +183,24 @@ function shell() {
       .querySelectorAll('.ng a')
       .forEach(a => a.setAttribute('title', on ? `${a.querySelector('.lb').textContent}: ${a.dataset.tip}` : a.dataset.tip));
   };
-  focusSearch = () => {
-    if (box.classList.contains('rail')) setRail(false);
-    q.focus();
-  };
   box.append(
     h(
       'aside',
       { class: 'side' },
       h('div', { class: 'side-top' }, brandEl(), toggle),
-      h('div', { class: 'nav-s' }, icon('search'), q, h('kbd', { 'aria-hidden': 'true' }, '/')),
+      h(
+        'button',
+        {
+          type: 'button',
+          class: 'nav-q',
+          'aria-haspopup': 'dialog',
+          'aria-keyshortcuts': 'Control+K Meta+K',
+          onclick: () => EXTRA.search(),
+        },
+        icon('search'),
+        h('span', { class: 'lb' }, 'Buscar'),
+        h('kbd', { 'aria-hidden': 'true' }, SEARCH_KEY),
+      ),
       nav,
       userMenu(),
     ),
@@ -296,14 +258,6 @@ const userMenu = () =>
     ),
   );
 
-let focusSearch = () => {};
-document.addEventListener('keydown', e => {
-  if (e.key !== '/' || !S.user || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if (document.querySelector('.modal')) return;
-  e.preventDefault();
-  focusSearch();
-});
-
 S.brand = {
   name: 'OpsHub',
   tagline: '',
@@ -342,4 +296,4 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, brandEl, loadBrand, shell };
+export { CLIENT_NAV, brandEl, loadBrand, menuSections, shell };

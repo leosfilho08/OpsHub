@@ -24,6 +24,7 @@ Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela
 | `js/core/ui.js` | Componentes simples e janelas |
 | `js/core/table.js` | Tabela com busca, filtros, ordem e páginas |
 | `js/core/credential.js`, `secret.js` | Credencial cadastrada e campo de chave |
+| `js/core/palette.js`, `views/search.js` | Busca rápida: a janela e o que ela encontra |
 | `js/core/icons.js`, `charts.js`, `layout.js` | Ícones, gráficos e a moldura do painel |
 
 Sem framework, sem etapa de build e sem dependência nova. A única adição é a fonte Inter, servida pelo próprio painel (licença OFL em `fonts/`).
@@ -109,16 +110,17 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
-- No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca.
+- No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca rápida.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
+- Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.js`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
 - Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
 
 ## 5. Celular e acessibilidade
 
-- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Alertas e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com busca, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Alertas e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com o botão da busca rápida, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
 - Barra de rolagem fina e sem setas em toda a interface (`--scroll`), já aplicada em `base.css`. No menu lateral ela só aparece com o mouse em cima ou enquanto ele rola; parado, a borda esmaecida mostra que há mais itens. No alto contraste fica sempre à vista.
 - Alvos de toque de 44 px ou mais em tela de toque.
-- Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `/` vai para a busca do menu.
+- Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `Ctrl+K` (`⌘K` no Mac) ou `/` abre a busca rápida.
 - Toda imagem de estado tem texto para leitor de tela. Contraste mínimo 4,5:1 para texto nos dois temas.
 
 ## 6. O que não fazer
@@ -136,6 +138,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Página | Endereço | Situação |
 |---|---|---|
 | Moldura (menu, cabeçalho, celular) | todas | feita |
+| Busca rápida (`Ctrl+K`) | todas | feita |
 | Visão geral e primeiros passos | `#/` | feita |
 | Primeiro acesso guiado: 4 etapas | `#/start/…` | feita |
 | Notificações | `#/inbox` | feita |

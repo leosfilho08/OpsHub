@@ -164,8 +164,9 @@
     recs.forEach(r =>
       r.removedNodes.forEach(n => {
         if (n.nodeType === 1 && n.classList && n.classList.contains('modal')) {
-          const o = opener.get(n);
-          if (o && document.contains(o)) o.focus();
+          const o = opener.get(n),
+            top = [...document.querySelectorAll('.modal')].pop();
+          if (o && document.contains(o) && (!top || top.contains(o))) o.focus(); // uma janela pode ter dado lugar a outra
         }
       }),
     );

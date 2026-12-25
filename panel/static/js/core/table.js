@@ -15,6 +15,15 @@ const plain = v =>
 const compare = (a, b) =>
   typeof a === 'number' && typeof b === 'number' ? a - b : plain(a).localeCompare(plain(b), 'pt-BR', { numeric: true });
 
+// Busca já preenchida por quem trouxe a pessoa até aqui (a busca rápida). Sai sozinha quando ela muda de tela.
+function showOnly(key, q, hash) {
+  const old = STATE.get(key);
+  STATE.set(key, { size: 0, sort: null, ...old, q, page: 0, f: {}, only: hash });
+}
+addEventListener('hashchange', () => {
+  for (const st of STATE.values()) if (st.only && st.only !== location.hash) Object.assign(st, { q: '', only: '' });
+});
+
 /**
  * key: nome único da tabela (guarda busca, filtros, ordem e página)
  * columns: [{ name, cell(linha), sort(linha)?, cls? }]
@@ -31,6 +40,7 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
     );
   if (!STATE.has(key)) STATE.set(key, { q: '', page: 0, size, sort: order || null, f: {} });
   const st = STATE.get(key);
+  if (!st.size) Object.assign(st, { size, sort: order || null });
   const wrap = h('div', { class: 'dt-w' }),
     foot = h('div', { class: 'dt-f' });
 
@@ -138,7 +148,7 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
   }
 
   const q = h('input', { type: 'search', placeholder, 'aria-label': placeholder, value: st.q, autocomplete: 'off' });
-  q.oninput = () => (Object.assign(st, { q: q.value, page: 0 }), draw());
+  q.oninput = () => (Object.assign(st, { q: q.value, page: 0, only: '' }), draw());
   const picks = filters.map(f => {
     const s = sel([['', f.label], ...f.options], st.f[f.id] || '', false, f.label);
     s.onchange = () => ((st.f[f.id] = s.value), (st.page = 0), draw());
@@ -159,4 +169,4 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
   return h('div', { class: 'dt' }, bar, wrap, foot);
 }
 
-export { dataTable };
+export { dataTable, showOnly };

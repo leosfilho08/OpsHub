@@ -247,4 +247,4 @@ async function viewDatabases() {
   return { node, poll: true, every: 15000 };
 }
 
-export { viewDatabases };
+export { createDb, showLogs, viewDatabases };

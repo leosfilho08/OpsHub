@@ -53,6 +53,7 @@ from .services import ServicesMixin
 from .migration import MigrationMixin
 from .migration_estimate import MigrationEstimateMixin
 from .baseimages import BaseImagesMixin
+from .search import SearchMixin
 from .secops import SecOpsMixin
 from .authx import AuthxMixin
 from .infra import InfraMixin
@@ -73,7 +74,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, DiagnoseMixin, AssistantMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 

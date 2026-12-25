@@ -140,4 +140,4 @@ async function viewServers() {
   };
 }
 
-export { viewServers };
+export { addServer, viewServers };

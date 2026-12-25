@@ -1343,3 +1343,20 @@ A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando 
 | `PUT /api/audit/retention` com `{"days": 365, "confirm": true}` | muda o prazo; `0` guarda tudo |
 
 **Código:** `panel/auditlog.py` e `static/js/views/audit.js`. **Testes:** `tests/panel/test_auditlog.py` e `tests/ui/test_smoke.py`.
+
+---
+
+## 35. Busca rápida (Ctrl+K)
+**Ctrl+K** (**⌘K** no Mac) ou **/** abre a busca no centro de qualquer tela. O botão **Buscar**, no topo do menu lateral, e o campo do **Menu** no celular abrem a mesma janela.
+
+- **O que encontra:** telas, abas e ajustes, aplicações e cada aba delas, containers, bancos, servidores, organizações, pessoas, nomes de variáveis, os 200 pipelines mais novos (número, commit, autor), modelos do Ansible, cofres, programas instalados e os do catálogo.
+- **Como digitar:** sem acento, só um pedaço do nome ou várias palavras em qualquer ordem: `logs da loja`, `smtp`, `tema claro`. Se nada combinar, a busca aceita uma letra errada por palavra.
+- **Teclado:** setas escolhem, **Enter** abre, **Tab** completa o nome, **Ctrl+Enter** abre em outra aba (quando o resultado é uma página) e **Esc** fecha.
+- **Campo vazio:** mostra os últimos lugares escolhidos na busca e, dentro de uma aplicação, os atalhos dela.
+- **Ações:** *Publicar* e *Reiniciar* sempre pedem confirmação.
+
+**Segurança:** cada pessoa só encontra o que o papel e a organização dela já permitem abrir. De variáveis aparece só o nome, nunca o valor. Os recentes ficam no navegador, só com o código do item.
+
+**Limites:** com um formulário aberto o atalho não faz nada, para não perder o que foi digitado; dentro do terminal web, Ctrl+K é do próprio terminal. O texto dos logs e da auditoria não entra na busca.
+
+**Código:** `panel/search.py`, `static/js/core/palette.js` e `static/js/views/search.js`. **Testes:** `tests/panel/test_search.py` e `tests/ui/test_smoke.py`.

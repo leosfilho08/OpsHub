@@ -189,6 +189,34 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .drawer .dw-b{flex:1;overflow:auto;padding:20px 24px}
 .drawer .modal-foot{margin:0;padding:14px 24px;border-top:1px solid var(--line)}
 
+/* ── busca rápida (js/core/palette.js): a altura muda com os resultados, o campo não sai do lugar ── */
+.modal.pal{align-items:flex-start;padding:min(18vh,180px) 16px 16px}
+.modal.pal>.card{display:flex;flex-direction:column;width:min(680px,100%);max-height:min(560px,calc(100vh - min(18vh,180px) - 24px));padding:0;border-radius:12px;overflow:hidden}
+.pal-h{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line)}
+.pal-h>svg{flex:none;color:var(--muted)}
+.pal-f{position:relative;flex:1;min-width:0}
+.pal-f>.pal-q,.pal-ghost{box-sizing:border-box;width:100%;height:40px;min-height:0;margin:0;padding:0;border:0;border-radius:0;font:400 18px/40px var(--sans);letter-spacing:0}
+.pal-f>.pal-q,.pal-f>.pal-q:is(:hover,:focus,:focus-visible){position:relative;background:none;color:var(--text);outline:0;box-shadow:none} /* o campo é a janela inteira: o cursor já mostra o foco */
+.pal-ghost{position:absolute;inset:0;overflow:hidden;white-space:pre;color:var(--faint);pointer-events:none}
+.pal-ghost span{visibility:hidden}
+.pal-list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:6px 8px 8px}
+.pal-g{display:flex;justify-content:space-between;padding:10px 10px 4px;font-size:var(--t-xs);font-weight:600;color:var(--muted)}
+.pal-g span{font-weight:400}
+.pal-i{display:flex;align-items:center;gap:12px;min-height:42px;padding:4px 10px;border-radius:var(--rs);color:var(--text);cursor:pointer;scroll-margin:8px}
+.pal-i:hover{text-decoration:none}
+.pal-i svg{flex:none;width:17px;height:17px;color:var(--muted)}
+.pal-i svg:last-child{width:14px;height:14px;visibility:hidden}
+.pal-i.on{background:var(--acc-soft)}
+.pal-i.on svg{color:var(--acc-i);visibility:visible}
+.pal-t{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.pal-t b{flex:0 1 auto;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-t small{flex:1 1 0;min-width:0;font-size:var(--t-sm);color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pal-t mark{background:none;color:inherit;font-weight:700}
+.pal-none{margin:0;padding:28px 16px;text-align:center;color:var(--muted);overflow-wrap:anywhere}
+.pal-k{display:flex;flex-wrap:wrap;gap:4px 18px;padding:9px 18px;border-top:1px solid var(--line);font-size:var(--t-xs);color:var(--muted)}
+.pal-k kbd{margin-right:6px}
+.spot{outline:2px solid var(--focus);outline-offset:4px;border-radius:var(--r-s)}
+
 /* ── avisos ── */
 #toasts{position:fixed;right:20px;bottom:calc(20px + var(--sab));z-index:120;display:flex;flex-direction:column;gap:8px;max-width:min(400px,calc(100vw - 24px))}
 .toast{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border:1px solid var(--line2);border-radius:var(--r);background:var(--raised);box-shadow:var(--shadow-pop);animation:rise .18s;overflow-wrap:anywhere}
@@ -321,6 +349,13 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .modal{align-items:flex-end;padding:0}
   .modal>.card{width:100%!important;max-height:92vh;border-radius:12px 12px 0 0;padding:20px 16px calc(16px + var(--sab))}
   .modal-foot .btn{flex:1}
+  /* a busca ocupa a tela inteira, com o campo em cima e longe do teclado */
+  .modal.pal{padding:0;background:var(--bg)}
+  .modal.pal>.card{height:100%;max-height:none;padding:var(--sat) 0 var(--sab);border:0;border-radius:0;background:var(--bg);box-shadow:none}
+  .pal-h{padding:8px 8px 8px 16px}.pal-h .btn{min-height:44px}
+  .pal-i{min-height:54px}
+  .pal-t{flex-direction:column;align-items:stretch;gap:0}.pal-t small{flex:none}
+  .pal-k{display:none}
   .modal.drawer>.card{height:auto;max-height:94vh;border-width:1px 0 0;border-radius:12px 12px 0 0;padding:0}
   .drawer .dw-h,.drawer .dw-b,.drawer .modal-foot{padding-inline:16px}
   /* tabelas viram listas: primeira coluna é o título, as demais vão com o nome ao lado, a última é a ação */

@@ -127,4 +127,4 @@ async function viewGroups() {
   };
 }
 
-export { viewGroups };
+export { create, viewGroups };

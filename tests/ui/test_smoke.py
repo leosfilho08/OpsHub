@@ -299,7 +299,8 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     assert page.locator("#main a[href='#/apps/1/pipelines/9']:visible", has_text="Ver").count() == 1
     assert "0 de 1" in page.get_by_role("region", name="Resumo da plataforma").inner_text()
     assert page.locator("#nav .ng-h").all_inner_texts()[:2] == ["Início", "Projetos"]
-    page.fill(".nav-q", "devsecops")
+    page.get_by_role("button", name="Buscar").click()
+    page.get_by_role("combobox", name="Buscar no painel inteiro").fill("devsecops")
     page.keyboard.press("Enter")
     page.wait_for_selector("h1:has-text('Regras de segurança')")
     assert page.errors == []
@@ -330,8 +331,9 @@ def test_phone_bar_and_full_screen_menu(page, panel_url):
     assert page.url.endswith("#/apps")
 
     page.get_by_role("button", name="Menu", exact=True).click()
-    menu.get_by_label("Buscar no menu").fill("senhas")
-    menu.locator("a:visible", has_text="Cofres de segredos").click()
+    menu.get_by_role("button", name="Buscar no painel inteiro").click()
+    page.get_by_role("combobox").fill("cofres")
+    page.get_by_role("option", name="Cofres de segredos").first.click()
     page.wait_for_selector("h1:has-text('Cofres')")
     assert opened.count() == 0
     page.go_back()                                   # volta para a tela anterior, e não para o menu
@@ -339,6 +341,46 @@ def test_phone_bar_and_full_screen_menu(page, panel_url):
     page.get_by_role("button", name="Menu", exact=True).click()
     page.keyboard.press("Escape")
     opened.wait_for(state="detached", timeout=5000)
+    assert page.errors == []
+
+
+def test_quick_search_finds_completes_and_opens(page, panel_url):
+    """Ctrl+K abre a busca, que completa o nome, segue as setas, respeita formulário aberto e pergunta antes de publicar."""
+    app = {"id": 7, "name": "loja-virtual", "kind": "web", "state": "live", "repo_url": "https://github.com/x/loja", "branch": "main", "domain": "", "preview_of": None,
+           "running_pipeline": False, "url": "http://127.0.0.1:4000", "published": True, "env": ["SMTP_HOST"]}
+    page.route("**/api/search", lambda r: r.fulfill(json={"apps": [app], "deployments": [], "databases": [], "servers": [], "groups": [], "tasks": []}))
+    page.route("**/api/search/containers", lambda r: r.fulfill(json=[]))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/audit")
+    page.wait_for_selector("h1:has-text('Auditoria')")
+    box, on = page.get_by_role("combobox", name="Buscar no painel inteiro"), page.locator(".pal-i.on b")
+    page.keyboard.press("Control+k")
+    box.wait_for(timeout=5000)
+    page.locator(".pal-i", has_text="loja-virtual").first.wait_for()
+    page.keyboard.type("loj")
+    assert on.inner_text() == "loja-virtual"
+    page.keyboard.press("Tab")
+    assert box.input_value() == "loja-virtual "
+    box.fill("smtp")
+    assert on.inner_text() == "SMTP_HOST"
+    box.fill("monitoramneto")                       # letra fora de ordem
+    assert on.inner_text() == "Monitoramento"
+    box.fill("publicar loja")
+    assert on.inner_text() == "Publicar loja-virtual"
+    page.keyboard.press("Enter")
+    page.get_by_role("dialog", name="Publicar loja-virtual agora?").wait_for(timeout=5000)
+    page.keyboard.press("Control+k")                # há uma janela aberta: a busca não passa por cima
+    assert box.count() == 0
+    page.keyboard.press("Escape")
+    page.keyboard.press("/")
+    box.fill("politica de senhas")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("h2.spot:has-text('Política de senhas')")
+    page.keyboard.press("Control+k")
+    page.keyboard.press("ArrowDown")
+    assert page.locator(".pal-i").nth(1).get_attribute("aria-selected") == "true"
+    page.keyboard.press("Control+k")
+    box.wait_for(state="detached")
     assert page.errors == []
 
 

@@ -55,7 +55,7 @@ const appsWord = n => (n === 0 ? 'nenhuma aplicação' : n === 1 ? '1 aplicaçã
 const LIMIT_HINT =
   'Quantas aplicações o Responsável pode ter na organização, cadastrando por conta própria. Com 0, só a equipe da plataforma cadastra.';
 
-function create() {
+export function create() {
   const name = h('input', { placeholder: 'Padaria Sol', autocomplete: 'off' }),
     limit = h('input', { type: 'number', min: 0, max: 100, value: 3 });
   const [netRow, separated] = toggle(

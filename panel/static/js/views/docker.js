@@ -200,4 +200,4 @@ async function viewDocker() {
   };
 }
 
-export { viewDocker };
+export { showLogs, viewDocker };

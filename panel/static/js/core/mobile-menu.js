@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { icon } from './icons.js';
 import { logout } from './session.js';
-import { S, isClient } from './state.js';
+import { EXTRA, S, isClient } from './state.js';
 import { ROLE } from './format.js';
 
 const PHONE = matchMedia('(max-width: 900px)');
@@ -17,11 +17,6 @@ const tabs = () => [
 ];
 
 const rootOf = hash => '#/' + (hash.replace(/^#\/?/, '').split('/')[0] || '');
-const plain = t =>
-  t
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
 
 function recent() {
   try {
@@ -87,7 +82,6 @@ function openMenu(sections) {
         href: n[0],
         class: n[0] === here ? 'on' : '',
         'aria-current': n[0] === here ? 'page' : null,
-        'data-t': plain(`${n[1]} ${n[2]}`),
         onclick: pick,
       },
       icon(n[0]),
@@ -109,7 +103,7 @@ function openMenu(sections) {
       head.setAttribute('aria-expanded', String(on));
     };
     head.onclick = () => set(!box.classList.contains('open'));
-    return { box, set, open };
+    return box;
   });
   const last = recent()
     .filter(x => x !== here)
@@ -128,23 +122,10 @@ function openMenu(sections) {
         last.map(n => h('a', { href: n[0], onclick: pick }, icon(n[0]), n[1])),
       ),
     );
-  const none = h('p', { class: 'mm-none', role: 'status', hidden: true }, 'Nada encontrado. Tente outra palavra.');
-  const search = h('input', { type: 'search', placeholder: 'Buscar no menu', 'aria-label': 'Buscar no menu', autocomplete: 'off' });
-  search.oninput = () => {
-    const t = plain(search.value.trim());
-    let any = false;
-    groups.forEach(g => {
-      let n = 0;
-      g.box.querySelectorAll('a').forEach(a => {
-        a.hidden = !!t && !a.dataset.t.includes(t);
-        if (!a.hidden) n++;
-      });
-      g.box.hidden = !n;
-      g.set(t ? n > 0 : g.open);
-      any = any || n > 0;
-    });
-    if (recents) recents.hidden = !!t;
-    none.hidden = any;
+  // a busca é a mesma do computador; ela ocupa o lugar do menu e fecha com o mesmo "voltar"
+  const search = () => {
+    remove();
+    EXTRA.search({ inHistory: true });
   };
   const menu = h(
     'div',
@@ -158,10 +139,9 @@ function openMenu(sections) {
         h('h2', {}, 'Menu'),
         h('button', { type: 'button', class: 'btn icon ghost', 'aria-label': 'Fechar o menu', 'data-esc': '', onclick: leave }, icon('x')),
       ),
-      h('div', { class: 'mm-s' }, icon('search'), search),
+      h('button', { type: 'button', class: 'mm-s', onclick: search }, icon('search'), 'Buscar no painel inteiro'),
       recents,
-      groups.map(g => g.box),
-      none,
+      groups,
       h(
         'footer',
         {},

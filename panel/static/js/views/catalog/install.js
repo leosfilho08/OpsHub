@@ -102,7 +102,7 @@ function envFields(d) {
   return { inputs, main, more };
 }
 
-async function installDialog(it) {
+export async function installDialog(it) {
   const d = await act(() => api('GET', '/api/catalog/items/' + it.id));
   if (!d) return;
   if (d.unsupported) return toast('Não instalável: ' + d.unsupported, true);

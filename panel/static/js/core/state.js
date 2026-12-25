@@ -23,6 +23,7 @@ const EXTRA = {
   pipelineExtras: () => null,
   starters: () => null,
   aiCard: () => null,
+  search: () => {}, // abre a busca rápida (views/search.js)
 };
 
 export { EXTRA, S, can, isClient, isManager, orgCanCreate, staff };

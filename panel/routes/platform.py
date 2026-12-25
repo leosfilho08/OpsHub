@@ -17,6 +17,15 @@ def register(route, panel):
     @route("POST", "/api/update/rollback", "admin")
     def update_rollback(ctx): return panel.update_rollback(ctx.user, ctx.body)
 
+    @route("GET", "/api/search", "viewer", client="list")
+    def search_all(ctx): return panel.search_index(ctx.user)
+
+    @route("GET", "/api/search/containers", "viewer")
+    def search_containers(ctx): return panel.search_containers()
+
+    @route("GET", "/api/search/catalog", "admin")
+    def search_catalog(ctx): return panel.search_catalog()
+
     @route("GET", "/api/doctor", "dev")
     def doctor(ctx): return panel.doctor()
 
