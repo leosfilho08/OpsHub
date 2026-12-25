@@ -140,7 +140,7 @@ class EnvironmentsMixin:
 
     def test_env_update(self, actor, app_id, d):
         self.require(actor, "dev")
-        a, t = self._pair(app_id)
+        a, t = self._env_pair(app_id)
         own = {k: d[k] for k in OWN if k in d}
         if own:
             self.update_app(actor, t["id"], own)
@@ -154,7 +154,7 @@ class EnvironmentsMixin:
     def test_env_remove(self, actor, app_id):
         """Remove a cópia, o banco que foi criado para ela e devolve os pushes à produção, sem publicar nada agora."""
         self.require(actor, "admin")
-        a, t = self._pair(app_id)
+        a, t = self._env_pair(app_id)
         if t["id"] in self._running:
             raise self.Error("há um deploy em andamento no ambiente de teste", 409)
         self._drop_copy(t)
@@ -167,7 +167,7 @@ class EnvironmentsMixin:
         if copy["preview_db"] and not self.db.one("SELECT 1 FROM app_databases WHERE database_id=?", (copy["preview_db"],)):
             self.delete_database(BOT, copy["preview_db"])
 
-    def _pair(self, app_id):
+    def _env_pair(self, app_id):
         a, t = self.get_app(app_id), self.test_env(app_id)
         if not t:
             raise self.Error("esta aplicação não tem ambiente de teste", 404)
@@ -202,7 +202,7 @@ class EnvironmentsMixin:
     # ------------------------------------------------------------------ promover
     def promote_plan(self, app_id):
         """Checagens antes de levar a versão do teste para a produção. level: ok | warn | fail. safe = nenhuma falha."""
-        a, t = self._pair(app_id)
+        a, t = self._env_pair(app_id)
         checks = []
         add = lambda level, title, detail="": checks.append({"level": level, "title": title, "detail": detail})  # noqa: E731
         dep = self.db.one("SELECT * FROM deployments WHERE id=?", (t["current_deployment_id"],)) if t["current_deployment_id"] else None
@@ -270,7 +270,7 @@ class EnvironmentsMixin:
     def start_promotion(self, actor, app_id, backup_first=False):
         """Leva para a produção a imagem que está no ar no teste, passando por aprovação, backup, release, candidata e troca gradual."""
         self.require(actor, "dev")
-        a, _ = self._pair(app_id)
+        a, _ = self._env_pair(app_id)
         plan = self.promote_plan(app_id)
         if not plan["safe"]:
             raise self.Error("não dá para promover: " + "; ".join(c["title"] for c in plan["checks"] if c["level"] == "fail"), 409)

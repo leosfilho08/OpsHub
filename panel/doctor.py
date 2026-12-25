@@ -50,7 +50,7 @@ def default_dns(host):
 class DoctorMixin:
     which_fn = staticmethod(shutil.which)
     run_fn = staticmethod(default_run)
-    dns_fn = staticmethod(default_dns)
+    resolves_fn = staticmethod(default_dns)
 
     def doctor(self):
         items = []
@@ -70,7 +70,7 @@ class DoctorMixin:
         ok, info = self.engine.available()
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
             "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)
-        add("Rede", "Resolve nomes na internet (github.com)", self.dns_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
+        add("Rede", "Resolve nomes na internet (github.com)", self.resolves_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
         du = shutil.disk_usage(self.cfg.data_dir)
         add("Disco", "Pasta de dados com escrita e 2 GB livres", os.access(self.cfg.data_dir, os.W_OK) and du.free > 2 * 1024 ** 3, f"{du.free / 1024 ** 3:.1f} GB livres em {self.cfg.data_dir}",
             "libere espaço (docker system prune) ou aponte PANEL_DATA_DIR para um disco maior", True)

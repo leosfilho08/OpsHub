@@ -12,7 +12,7 @@ def fake_tools(panel):
         calls.append(cmd)
         return 0, f"{cmd[0].split('/')[-1]} versão 1.2.3\nsegunda linha\n"
     panel.run_fn = run
-    panel.dns_fn = lambda h: True
+    panel.resolves_fn = lambda h: True
     return present, calls
 
 
@@ -41,7 +41,7 @@ def test_doctor_only_runs_version_commands_without_shell(panel, fake_tools):
 
 def test_doctor_failing_version_and_dns(panel, fake_tools):
     panel.run_fn = lambda cmd: (1, "")
-    panel.dns_fn = lambda h: False
+    panel.resolves_fn = lambda h: False
     by = {i["name"]: i for i in panel.doctor()["items"]}
     assert not by["git"]["ok"] and "reinstale" in by["git"]["fix"]
     assert not by["Resolve nomes na internet (github.com)"]["ok"]
