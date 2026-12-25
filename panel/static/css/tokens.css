@@ -25,6 +25,7 @@
   --hover-solid:light-dark(#f0f1f4,#20242d);
   --inp:light-dark(#fff,#111318);
   --neutral-bg:light-dark(#eef0f3,#20242d);
+  --tile-light:#eceef2;--tile-dark:#20242d;       /* atrás de logo escuro no tema escuro e de logo claro no tema claro */
   --bit-empty:light-dark(#dadde2,#2a2e38);
 
   /* linhas */

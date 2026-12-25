@@ -15,7 +15,7 @@ from . import routes as routes_pkg, security, websocket
 from .assets import Assets, compressible
 from .errors import PanelError
 from .logs import get_logger
-from .routes import Redirect
+from .routes import Picture, Redirect
 from .service import Panel
 
 MAX_BODY = 1_000_000
@@ -236,6 +236,8 @@ def make_handler(panel: Panel):
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)
                     if isinstance(res, Redirect):
                         return self._redirect(str(res))
+                    if isinstance(res, Picture):
+                        return self._picture(res, "private, max-age=604800")
                     return self._send(200, self._session_reply(res) if path in SESSION_PATHS else res)
                 return self._send(404, {"error": "rota não encontrada"})
             except PanelError as e:
@@ -289,11 +291,16 @@ def make_handler(panel: Panel):
             r = panel.brand_logo_file()
             if not r:
                 return self._send(404, {"error": "sem logo"})
-            data, ct = r
-            self.send_response(200)
-            self.send_header("Content-Type", ct)
+            self._picture(r, "public, max-age=86400")
+
+        def _picture(self, picture, cache):
+            """Imagem enviada por alguém ou vinda de uma loja: aberta sozinha em uma aba, não executa nada."""
+            data, ct = picture or (b"", "")
+            self.send_response(200 if data else 204)
+            if data:
+                self.send_header("Content-Type", ct)
             self.send_header("Content-Length", str(len(data)))
-            self.send_header("Cache-Control", "public, max-age=86400")
+            self.send_header("Cache-Control", cache if data else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
             self.end_headers()

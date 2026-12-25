@@ -459,7 +459,14 @@ Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. S
 | CasaOS / ZimaOS | zip com `Apps/<Nome>/docker-compose.yml` e `x-casaos` | lojas oficiais e quatro da comunidade; um ou vários serviços |
 
 Contando a embutida, são oito fontes. Em 24/12/2026 elas somavam cerca de **1.200 aplicativos instaláveis** (antes eram 144). O número muda conforme as lojas mudam.
-Nada é baixado sem o administrador clicar em **Atualizar**. É possível cadastrar a sua própria loja (URL de um JSON ou zip).
+A lista de uma loja só é baixada quando o administrador clica em **Atualizar**. É possível cadastrar a sua própria loja (URL de um JSON ou zip).
+
+**Logos e descrições** (`panel/catalogart.py`).
+- O endereço do logo vem da loja, mas quem baixa é o **painel**, na primeira vez que o item aparece na tela. Ele guarda a cópia em `data/catalog-logos/` e a entrega ao navegador, que nunca fala com o site de terceiros. A pasta pode ser apagada: ela se refaz.
+- Se a loja não tem logo ou o endereço não existe mais, o painel tenta o do mesmo aplicativo em outra loja e depois a coleção aberta [dashboard-icons](https://github.com/homarr-labs/dashboard-icons). Sem nenhum, fica a letra. Uma falha só é tentada de novo depois de 1 hora.
+- Limites: 1 MB por logo, tipo conferido pelo conteúdo (PNG, JPEG, WebP, GIF, ICO e SVG), a mesma proteção contra SSRF das lojas e resposta que não executa nada se for aberta sozinha.
+- `panel/catalog_pt.txt` traz cerca de 900 frases em português, uma por aplicativo, no formato `chave|texto`. Para corrigir ou acrescentar uma, edite o arquivo e reinicie o painel. O que não está lá aparece com o texto da loja. O texto original fica na janela de instalação, em *O que será instalado*.
+- A busca ignora acentos e procura também no texto original da loja.
 
 ### 13.4 Como o painel trata conteúdo de terceiros
 O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. Âncoras e aliases são aceitos com limite de cópias; tags são recusadas. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
@@ -503,7 +510,7 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 5. Tente instalar Home Assistant (privilegiado): deve mostrar o motivo do bloqueio.
 6. Remova com e sem “apagar dados” e confira o disco.
 
-**Limites:** oito aplicativos de vários serviços foram instalados de verdade (cap. 16.1); os outros foram convertidos e conferidos, mas não executados um a um. Sem logotipos externos (a política de segurança do painel não carrega imagens de terceiros).
+**Limites:** oito aplicativos de vários serviços foram instalados de verdade (cap. 16.1); os outros foram convertidos e conferidos, mas não executados um a um.
 
 ---
 

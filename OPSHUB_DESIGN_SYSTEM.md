@@ -76,6 +76,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.js`: o mesmo para OpsHub, GitHub e GitLab |
 | Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar |
 | Uso ou andamento | `meter(percentual, rótulo)` |
+| Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.js`: letra enquanto não há imagem e fundo que contrasta com o logo |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
 | Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |

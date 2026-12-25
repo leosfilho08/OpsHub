@@ -1,5 +1,6 @@
 /* Catálogo: lista de aplicativos e a janela de instalação. */
 import { act, api } from '../../core/api.js';
+import { appLogo } from '../../core/app-logo.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes, count } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
@@ -15,8 +16,6 @@ export const slug = s =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 30);
-
-const avatar = t => h('div', { class: 'cat-av', 'aria-hidden': 'true' }, (t || '?').trim().charAt(0).toUpperCase());
 
 // Variáveis que quase todo aplicativo pede e ninguém é obrigado a conhecer. Ficam em "Avançado", com o valor que costuma funcionar.
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
@@ -126,8 +125,10 @@ export async function installDialog(it) {
   const env = envFields(d);
   const discard = h('input', { type: 'checkbox' });
   const access = !d.stack && !d.engine && !d.is_db && d.ports.length > 0;
-  const about = h('p', { class: 'about' }, d.description || '');
-  const long = (d.description || '').length > 170;
+  const text = d.summary || d.description || 'A loja não descreve este aplicativo.';
+  const about = h('p', { class: 'about' }, text);
+  const long = text.length > 170;
+  const original = d.description && d.description !== d.summary; // o texto da loja, quase sempre em inglês
   const technical = d.stack
     ? [
         [
@@ -150,10 +151,13 @@ export async function installDialog(it) {
   const body = h(
     'div',
     { class: 'inst-form' },
-    d.description &&
+    h(
+      'div',
+      { class: 'inst-top' },
+      appLogo(d.title, d.logo),
       h(
         'div',
-        {},
+        { class: 'grow' },
         about,
         long &&
           h(
@@ -170,6 +174,7 @@ export async function installDialog(it) {
             'Ler tudo',
           ),
       ),
+    ),
     d.engine && h('div', { class: 'note' }, 'Banco integrado: terá backup agendado, URL de conexão e vínculo com aplicações.'),
     row(
       d.stack ? 'Nome da aplicação' : 'Nome',
@@ -202,6 +207,7 @@ export async function installDialog(it) {
         'div',
         { class: 'kv' },
         technical.flatMap(([k, v]) => [h('div', {}, k), h('div', { class: 'mono' }, v)]),
+        original && [h('div', {}, 'Texto da loja'), h('div', {}, d.description)],
       ),
     ),
     d.warnings.length > 0 &&
@@ -273,7 +279,7 @@ const card = i => {
     h(
       'div',
       { class: 'cat-h' },
-      avatar(i.title),
+      appLogo(i.title, i.logo),
       h('div', { class: 'grow' }, h('h2', {}, i.title), h('div', { class: 'muted' }, kind)),
       foot,
     ),

@@ -16,6 +16,9 @@
 .modal>.card.install,.modal.inst>.card{padding-bottom:0}
 .modal>.card.install .modal-foot,.modal.inst .modal-foot{position:sticky;bottom:0;z-index:1;background:var(--raised);border-top:1px solid var(--line);margin:20px -24px 0;padding:14px 24px}
 form.inst,.inst-form{display:flex;flex-direction:column;gap:16px}
+.inst-top{display:flex;gap:14px;align-items:flex-start}
+.inst-top .grow{flex:1;min-width:0}
+.inst-top .cat-av,.cat-card .cat-av{width:44px;height:44px}
 .inst-form .about{margin:0;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .inst-form .about.open{display:block}
 .frow{border:0;padding:0;margin:0;min-width:0}

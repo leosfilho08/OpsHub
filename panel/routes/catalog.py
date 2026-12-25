@@ -1,4 +1,5 @@
 """Catálogo de aplicações prontas e serviços instalados."""
+from . import Picture
 
 
 def register(route, panel):
@@ -33,6 +34,9 @@ def register(route, panel):
 
     @route("GET", "/api/catalog/items/{id}", "viewer")
     def cat_item(ctx, id): return panel.catalog_item(int(id))
+
+    @route("GET", "/api/catalog/logo/{id}", "viewer")
+    def cat_logo(ctx, id): return Picture(panel.catalog_logo(int(id)) or ())
 
     @route("POST", "/api/catalog/items/{id}/install", "admin")
     def cat_install(ctx, id): return panel.catalog_install(ctx.user, int(id), ctx.body)

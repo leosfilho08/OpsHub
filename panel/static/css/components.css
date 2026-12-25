@@ -308,6 +308,11 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .cred>:empty,.it-b>:empty{display:none}
 @media(max-width:1280px){.it-b{padding-left:20px}}
 .logo-box,.cat-av{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--text)}
+.cat-av{position:relative;overflow:hidden}
+.cat-av img{position:absolute;inset:0;width:100%;height:100%;padding:5px;object-fit:contain;opacity:0}
+.cat-av.on img{opacity:1}
+.cat-av.ink-dark{background:light-dark(var(--surface-2),var(--tile-light))}
+.cat-av.ink-light{background:light-dark(var(--tile-dark),var(--surface-2))}
 .logo-box svg{width:20px;height:20px}
 .logo-box img{width:24px;height:24px;object-fit:contain}
 .trail{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

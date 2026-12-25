@@ -23,19 +23,19 @@ IGNORED_SRC = {"/etc/localtime", "/etc/timezone", "/etc/hosts", "/etc/resolv.con
 DOCKER_CAPS = {"NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID", "FOWNER", "FSETID", "DAC_OVERRIDE", "KILL", "SETPCAP", "SETFCAP", "AUDIT_WRITE", "SYS_CHROOT", "MKNOD"}     # as que o Docker já dá por padrão
 WEAK = {"", "casaos", "password", "senha", "changeme", "change-me", "admin", "root", "postgres", "mysql", "mariadb", "secret", "123456", "12345678", "test", "user", "dbpass"}
 BUILTIN = [
-    dict(key="postgres", title="PostgreSQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="postgres:16-alpine", engine="postgres",
+    dict(key="postgres", logo="/img/catalog/postgresql.svg", title="PostgreSQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="postgres:16-alpine", engine="postgres",
          ports=[5432], volumes=["/var/lib/postgresql/data"], env=[]),
-    dict(key="mysql", title="MySQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mysql:8.4", engine="mysql",
+    dict(key="mysql", logo="/img/catalog/mysql.svg", title="MySQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mysql:8.4", engine="mysql",
          ports=[3306], volumes=["/var/lib/mysql"], env=[]),
-    dict(key="redis", title="Redis", description="Cache e filas em memória (com senha). Integrado ao painel.", image="redis:7-alpine", engine="redis", ports=[6379], volumes=["/data"], env=[]),
-    dict(key="mariadb", title="MariaDB", description="Compatível com MySQL. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mariadb:11", engine="mariadb",
+    dict(key="redis", logo="/img/catalog/redis.svg", title="Redis", description="Cache e filas em memória (com senha). Integrado ao painel.", image="redis:7-alpine", engine="redis", ports=[6379], volumes=["/data"], env=[]),
+    dict(key="mariadb", logo="/img/catalog/mariadb.svg", title="MariaDB", description="Compatível com MySQL. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mariadb:11", engine="mariadb",
          ports=[3306], volumes=["/var/lib/mysql"], env=[]),
-    dict(key="mongo", title="MongoDB", description="Banco de documentos. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações. Precisa de um processador com AVX.", image="mongo:7", engine="mongo",
+    dict(key="mongo", logo="/img/catalog/mongodb.svg", title="MongoDB", description="Banco de documentos. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações. Precisa de um processador com AVX.", image="mongo:7", engine="mongo",
          ports=[27017], volumes=["/data/db"], env=[]),
-    dict(key="valkey", title="Valkey", description="Cache/filas compatível com Redis, com senha. Serviço genérico.", image="valkey/valkey:8-alpine", ports=[6379], volumes=["/data"],
+    dict(key="valkey", logo="/img/catalog/valkey.svg", title="Valkey", description="Cache/filas compatível com Redis, com senha. Serviço genérico.", image="valkey/valkey:8-alpine", ports=[6379], volumes=["/data"],
          env=[dict(name="VALKEY_PASSWORD", label="Senha", secret=True)], command=["sh", "-c", 'exec valkey-server --requirepass "$VALKEY_PASSWORD" --save 300 1 --appendonly no']),
-    dict(key="memcached", title="Memcached", description="Cache em memória (sem persistência e sem senha: use só pela rede interna).", image="memcached:1.6-alpine", ports=[11211], volumes=[], env=[]),
-    dict(key="semaphore", title="Semaphore UI", category="automation", is_db=False, image="semaphoreui/semaphore:v2.18.27",
+    dict(key="memcached", logo="/img/catalog/memcached.svg", title="Memcached", description="Cache em memória (sem persistência e sem senha: use só pela rede interna).", image="memcached:1.6-alpine", ports=[11211], volumes=[], env=[]),
+    dict(key="semaphore", logo="/img/catalog/semaphore.svg", title="Semaphore UI", category="automation", is_db=False, image="semaphoreui/semaphore:v2.18.27",
          description="Interface web para Ansible, Terraform e scripts, com usuários e segredos próprios. Opcional: o Ansible do OpsHub já tem repositórios, modelos, agenda e sequências.",
          ports=[3000], volumes=["/var/lib/semaphore", "/etc/semaphore"],
          env=[dict(name="SEMAPHORE_ADMIN", label="Usuário administrador", default="admin"), dict(name="SEMAPHORE_ADMIN_PASSWORD", label="Senha do administrador", secret=True),
@@ -120,7 +120,7 @@ def plain(s):
 
 def pick_lang(v):
     if isinstance(v, dict):
-        for k in ("pt_BR", "pt_br", "en_US", "en_us"):
+        for k in ("pt_BR", "pt_br", "pt_PT", "pt_pt", "en_US", "en_us", "en_GB", "en_gb"):
             if v.get(k):
                 return str(v[k])
         return str(next(iter(v.values()), ""))
@@ -449,7 +449,7 @@ def parse_casaos_zip(fileobj, limit=MAX_ITEMS):
 def builtin_specs():
     out = []
     for b in BUILTIN:
-        spec = dict(title=b["title"], description=b["description"], category=b.get("category", "database"), logo="", image=b["image"], warnings=[], unsupported="",
+        spec = dict(title=b["title"], description=b["description"], category=b.get("category", "database"), logo=b["logo"], image=b["image"], warnings=[], unsupported="",
                     env=[dict(e, label=e.get("label", e["name"]), default=e.get("default", ""), preset=False, secret=bool(e.get("secret"))) for e in b["env"]],
                     ports=[dict(container=p, proto="tcp") for p in b["ports"]], volumes=[dict(container=v, readonly=False, shared=False) for v in b["volumes"]], command=b.get("command"), is_db=b.get("is_db", True))
         out.append((b["key"], finish(spec)))

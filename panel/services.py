@@ -58,12 +58,12 @@ class ServicesMixin:
 
     def services_list(self):
         """Na ordem em que a loja declarou as portas: a primeira costuma ser a da tela."""
-        out = []
+        out, logos = [], self._service_logos()
         for r in self.db.q("SELECT * FROM services ORDER BY name"):
             ports = self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))
             st = self.engine.status(r["container"]) if r["status"] != "error" else "error"
             out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "wanted": r["status"] == "running", "is_db": bool(r["is_db"]),
-                        "source": r["source"], "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
+                        "source": r["source"], "logo": logos.get((r["source"], r["item_key"]), ""), "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
                         "web": self._service_web(r, ports, st), "domain": r["domain"] or "", "created_at": r["created_at"],
                         "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
         return out

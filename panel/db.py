@@ -214,6 +214,8 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE services ADD COLUMN client_id INTEGER",
     "ALTER TABLE apps ADD COLUMN pipeline_follow TEXT DEFAULT ''",      # quem já existia não segue o padrão até alguém ligar: nenhum deploy muda ao atualizar
     "ALTER TABLE services ADD COLUMN domain_port INTEGER DEFAULT 0",     # porta do container que atende o domínio (0: o cofre de segredos)
+    "ALTER TABLE catalog_items ADD COLUMN summary TEXT DEFAULT ''",      # frase em português (ou a da loja) mostrada no catálogo
+    "ALTER TABLE catalog_items ADD COLUMN find TEXT DEFAULT ''",         # texto da busca, sem acento
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

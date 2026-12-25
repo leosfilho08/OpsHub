@@ -113,7 +113,7 @@ export async function tabSources() {
         },
       ],
     }),
-    h('p', { class: 'hint mt3 mb5' }, 'Nada é baixado sem você pedir. Limites: JSON até 8 MB, zip até 400 MB e 2 MB por compose.'),
+    h('p', { class: 'hint mt3 mb5' }, 'A lista de uma loja só é baixada quando você pede. Os logos são baixados pelo painel conforme aparecem na tela e ficam guardados nele. Limites: JSON até 8 MB, zip até 400 MB e 2 MB por compose.'),
     privRow,
   );
 }

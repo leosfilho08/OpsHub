@@ -10,7 +10,11 @@ class Redirect(str):
     """Resposta 302 para um caminho do próprio painel (usada no retorno do login com Google)."""
 
 
-from . import account, apps, automation, catalog, databases, devsecops, git, infrastructure, monitoring, platform, vaults  # noqa: E402  (os módulos usam o Redirect acima)
+class Picture(tuple):
+    """(conteúdo, tipo) de uma imagem que o navegador pode guardar; vazia quando não há o que mostrar (204)."""
+
+
+from . import account, apps, automation, catalog, databases, devsecops, git, infrastructure, monitoring, platform, vaults  # noqa: E402  (os módulos usam as classes acima)
 
 MODULES = (account, apps, databases, catalog, infrastructure, automation, devsecops, git, monitoring, platform, vaults)
 

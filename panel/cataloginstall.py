@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import inbox
+from .catalogart import logo_url
 from .imagepull import friendly
 
 STEPS = {"image": "Baixar a imagem", "container": "Criar o container", "check": "Conferir se ficou no ar", "deploy": "Publicar a aplicação", "copy": "Copiar os dados"}
@@ -69,6 +70,11 @@ class CatalogInstallMixin:
             raise self.Error("instalação não encontrada", 404)
         return r
 
+    def _install_logo(self, r):
+        """Atualizar a loja refaz os números dos itens: o título confirma que ainda é o mesmo aplicativo."""
+        i = self.db.one("SELECT id,logo FROM catalog_items WHERE id=? AND title=?", (r["item_id"], r["title"])) if r["item_id"] else None
+        return logo_url(i["id"], i["logo"]) if i else ""
+
     def _install_view(self, r):
         live = self._inst_live.get(r["id"], {}) if r["status"] in ACTIVE else {}
         steps, pct, reached = [], 0.0, False
@@ -81,7 +87,7 @@ class CatalogInstallMixin:
                 state, part = ("pending", 0.0) if reached else ("done", 1.0)
             pct += weight * part
             steps.append({"key": key, "label": STEPS[key], "state": state})
-        return {**{k: r[k] for k in ("id", "name", "title", "item_id", "kind", "status", "step", "error", "created_by", "created_at", "finished_at", "ref_kind", "ref_id")},
+        return {"logo": self._install_logo(r), **{k: r[k] for k in ("id", "name", "title", "item_id", "kind", "status", "step", "error", "created_by", "created_at", "finished_at", "ref_kind", "ref_id")},
                 "steps": steps, "percent": 100 if r["status"] == "done" else min(99, int(pct)), "progress": live, "stopping": r["id"] in self._inst_stop}
 
     def installs_list(self, actor):

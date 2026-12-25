@@ -1,5 +1,6 @@
 /* Catálogo: serviços instalados, com o que está sendo instalado agora no topo. */
 import { act, api } from '../../core/api.js';
+import { appLogo } from '../../core/app-logo.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
 import { render } from '../../core/router.js';
@@ -109,7 +110,7 @@ function service(s) {
     h(
       'div',
       { class: 'it-h' },
-      h('div', { class: 'cat-av', 'aria-hidden': 'true' }, title.charAt(0).toUpperCase()),
+      appLogo(title, s.logo),
       h('div', { class: 'grow' }, h('h2', { class: 'm0' }, title), about),
       h(
         'div',
@@ -176,6 +177,10 @@ function service(s) {
   );
 }
 
+// O andamento é redesenhado a cada segundo; o logo fica o mesmo para não piscar.
+const logos = new Map();
+const logoOf = i => logos.get(i.id) || logos.set(i.id, appLogo(i.title, i.logo)).get(i.id);
+
 const running = i =>
   h(
     'article',
@@ -183,7 +188,7 @@ const running = i =>
     h(
       'div',
       { class: 'it-h' },
-      h('div', { class: 'cat-av', 'aria-hidden': 'true' }, i.title.charAt(0).toUpperCase()),
+      logoOf(i),
       h('div', { class: 'grow' }, h('h2', { class: 'm0' }, i.title), h('div', { class: 'hint mb2' }, describe(i)), bar(i)),
       h(
         'div',

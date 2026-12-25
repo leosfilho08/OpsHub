@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 
 from . import miniyaml
+from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
 from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
 
 
@@ -30,7 +31,7 @@ def strong_value(name):
 
 
 # ------------------------------------------------------------------ painel
-class CatalogMixin:
+class CatalogMixin(CatalogArtMixin):
     DEFAULT_SOURCES = [
         ("portainer-oficial", "portainer", "https://raw.githubusercontent.com/portainer/templates/v3/templates.json"),
         ("casaos-oficial", "casaos", "https://github.com/IceWhaleTech/CasaOS-AppStore/archive/refs/heads/main.zip"),
@@ -56,6 +57,7 @@ class CatalogMixin:
             known = {r["url"] for r in self.db.q("SELECT url FROM catalog_sources")}
             self._catalog_add_sources([s for s in self.COMMUNITY_SOURCES if s[2] not in known])
             self.db.set_setting("catalog_community", "1")
+        self._catalog_texts_init()
 
     @staticmethod
     def _builtin_version():
@@ -68,8 +70,9 @@ class CatalogMixin:
     def _catalog_store(self, sid, items):
         self.db.x("DELETE FROM catalog_items WHERE source_id=?", (sid,))
         for key, s in items:
-            self.db.x("INSERT INTO catalog_items(source_id,key,title,description,category,logo,image,is_db,unsupported,spec) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                      (sid, key, s["title"][:120], s["description"], s.get("category", ""), s.get("logo", ""), s.get("image", ""), 1 if s.get("is_db") else 0, s.get("unsupported", ""), json.dumps(s)))
+            summary = summary_of(s)
+            self.db.x("INSERT INTO catalog_items(source_id,key,title,summary,find,description,category,logo,image,is_db,unsupported,spec) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                      (sid, key, s["title"][:120], summary, find_text(s, summary), s["description"], s.get("category", ""), s.get("logo", ""), s.get("image", ""), 1 if s.get("is_db") else 0, s.get("unsupported", ""), json.dumps(s)))
         self.db.x("UPDATE catalog_sources SET item_count=? WHERE id=?", (len(items), sid))
 
     def catalog_sources(self, actor):
@@ -136,6 +139,7 @@ class CatalogMixin:
             self.db.x("UPDATE catalog_sources SET last_error=?, last_fetch=? WHERE id=?", (str(e)[:300], time.time(), sid))
             raise self.Error(f"não consegui atualizar a fonte: {e}", 502) from None
         self._catalog_store(sid, items)
+        self._logos_prune()
         self.db.x("UPDATE catalog_sources SET last_error='', last_fetch=? WHERE id=?", (time.time(), sid))
         self.db.audit(actor["username"], "catalogo.fonte_atualizada", r["name"], f"{len(items)} itens")
         ok = sum(1 for _, s in items if not s["unsupported"])
@@ -145,8 +149,8 @@ class CatalogMixin:
         """Uma página da vitrine: as lojas somam mais de mil itens, então quem filtra é o banco."""
         where, args = ["s.enabled=1"], []
         for word in q.split()[:6]:
-            where.append("(i.title LIKE ? OR i.description LIKE ? OR i.image LIKE ? OR i.category LIKE ?)")
-            args += [f"%{word}%"] * 4
+            where.append("i.find LIKE ?")
+            args.append(f"%{fold(word)}%")
         if source:
             where.append("s.name=?")
             args.append(source)
@@ -156,19 +160,19 @@ class CatalogMixin:
         n = self.db.one(f"SELECT COUNT(*) total, COALESCE(SUM(i.unsupported<>''),0) hidden {frm}", tuple(args))      # nosec B608 (frm só tem texto fixo)
         if not blocked:
             frm += " AND i.unsupported=''"
-        rows = self.db.q("SELECT i.id,i.key,i.title,i.description,i.category,i.image,i.is_db,i.unsupported,i.spec LIKE '%\"stack\": {%' stack,s.name source "      # nosec B608
+        rows = self.db.q("SELECT i.id,i.key,i.title,i.summary description,i.category,i.logo,i.image,i.is_db,i.unsupported,i.spec LIKE '%\"stack\": {%' stack,s.name source "      # nosec B608
                          f"{frm} ORDER BY (i.unsupported<>''), (i.title LIKE ?) DESC, s.builtin DESC, i.title COLLATE NOCASE, i.id LIMIT ? OFFSET ?",
                          (*args, f"{q.strip()}%", max(1, min(int(limit), 200)), max(0, int(offset))))
-        return {"items": [dict(r, description=plain(r["description"]), is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
+        return {"items": [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
                 "sources": [r["name"] for r in self.db.q("SELECT name FROM catalog_sources WHERE enabled=1 AND item_count>0 ORDER BY builtin DESC, name")]}
 
     def catalog_search(self, q="", category="", only_db=False, limit=300):
-        sql = ("SELECT i.id,i.key,i.title,i.description,i.category,i.logo,i.image,i.is_db,i.unsupported,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
+        sql = ("SELECT i.id,i.key,i.title,i.summary description,i.category,i.logo,i.image,i.is_db,i.unsupported,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
                "WHERE s.enabled=1")
         args = []
         if q:
-            sql += " AND (i.title LIKE ? OR i.description LIKE ? OR i.image LIKE ?)"
-            args += [f"%{q}%"] * 3
+            sql += " AND i.find LIKE ?"
+            args.append(f"%{fold(q)}%")
         if category:
             sql += " AND i.category LIKE ?"
             args.append(f"%{category}%")
@@ -176,7 +180,7 @@ class CatalogMixin:
             sql += " AND i.is_db=1"
         sql += " ORDER BY (i.unsupported<>''), s.builtin DESC, i.title LIMIT ?"
         args.append(min(int(limit), 1000))
-        return [dict(r, is_db=bool(r["is_db"])) for r in self.db.q(sql, tuple(args))]
+        return [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"])) for r in self.db.q(sql, tuple(args))]
 
     def catalog_item(self, item_id):
         r = self.db.one("SELECT i.*, s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id WHERE i.id=?", (item_id,))
@@ -189,7 +193,7 @@ class CatalogMixin:
             elif PRIVATE_URL.match(e.get("default") or ""):
                 e["example"], e["default"] = e["default"], ""      # endereço da casa de quem escreveu a loja: aqui não funciona
         spec["description"] = plain(spec.get("description"))
-        return dict(id=r["id"], key=r["key"], source=r["source"], **{k: spec.get(k) for k in ("title", "description", "category", "logo", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
+        return dict(id=r["id"], key=r["key"], source=r["source"], summary=r["summary"], logo=logo_url(r["id"], r["logo"]), **{k: spec.get(k) for k in ("title", "description", "category", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação
     def _resolve_env(self, spec, name, overrides):
