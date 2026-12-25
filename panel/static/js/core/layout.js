@@ -2,12 +2,13 @@
 import { api } from './api.js';
 import { h } from './dom.js';
 import { icon } from './icons.js';
+import { tabBar } from './mobile-menu.js';
 import { adoptPrefs } from './prefs.js';
 import { logout } from './session.js';
 import { S, can, isClient } from './state.js';
 import { ROLE } from './format.js';
 import { themeSeg } from './theme.js';
-import { badge, divider, item } from './ui.js';
+import { divider, item } from './ui.js';
 
 // [endereço, nome, para que serve, quem vê]. A explicação aparece na dica e também é encontrada pela busca do menu
 const NAV = [
@@ -44,8 +45,6 @@ const A11Y = '#/settings/acessibilidade';
 const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/org', '#/start', '#/settings'];
 
 const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[3] || can(n[3])));
-
-const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 
 // Menu em grupos recolhíveis (o estado de cada grupo fica salvo neste navegador)
 const NAV_GROUPS = [
@@ -94,7 +93,7 @@ const initials = n =>
     .join('')
     .toUpperCase() || '?';
 
-function groupedNav(items, onPick) {
+function groupedNav(items) {
   const open = navOpen(),
     here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
   const names = [...NAV_GROUPS.map(g => g[0]), 'Outros'];
@@ -138,8 +137,6 @@ function groupedNav(items, onPick) {
               'data-h': n[0],
               'data-t': `${n[1]} ${n[2]}`.toLowerCase(),
               'data-tip': n[2],
-              class: PRIMARY.includes(n[0]) ? '' : 'hide-m',
-              onclick: onPick,
             },
             icon(n[0]),
             h('span', { class: 'lb' }, n[1]),
@@ -151,52 +148,11 @@ function groupedNav(items, onPick) {
   });
 }
 
-function openMore() {
-  const close = () => {
-    scrim.remove();
-    sheet.remove();
-  };
-  const here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
+/** As seções com os itens que a pessoa pode ver, na ordem do menu */
+const menuSections = () => {
   const items = navItems();
-  const scrim = h('div', { class: 'scrim', onclick: close });
-  const sections = [...NAV_GROUPS.map(g => g[0]), 'Outros'].map(name => {
-    const l = items.filter(n => groupOfNav(n[0]) === name);
-    return l.length
-      ? [
-          h('div', { class: 'sh-t' }, name),
-          h(
-            'div',
-            { class: 'tiles' },
-            l.map(n => h('a', { class: 'tile' + (n[0] === here ? ' on' : ''), href: n[0], onclick: close }, icon(n[0]), n[1])),
-          ),
-        ]
-      : null;
-  });
-  const sheet = h(
-    'div',
-    { class: 'sheet', role: 'dialog', 'aria-label': 'Menu' },
-    h('div', { class: 'grab' }),
-    sections,
-    h(
-      'div',
-      { class: 'foot' },
-      h('div', {}, h('b', {}, S.user.username), ' ', badge(S.user.role, S.user.role)),
-      h('a', { class: 'btn sm right', href: A11Y, onclick: close }, 'Acessibilidade'),
-      h(
-        'button',
-        {
-          class: 'btn sm',
-          onclick: () => {
-            close();
-            logout();
-          },
-        },
-        'Sair',
-      ),
-    ),
-  );
-  document.body.append(scrim, sheet);
-}
+  return NAV_GROUPS.map(([name, hrefs]) => [name, hrefs.map(x => items.find(n => n[0] === x)).filter(Boolean)]).filter(g => g[1].length);
+};
 
 function shell() {
   adoptPrefs();
@@ -214,7 +170,6 @@ function shell() {
     'nav',
     { class: 'nav', id: 'nav' },
     groupedNav(items),
-    h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, icon('more'), h('span', { class: 'lb' }, 'Mais')),
     h('div', { class: 'nav-none', style: 'display:none' }, 'Nada encontrado'),
   );
   q.oninput = () => {
@@ -288,6 +243,7 @@ function shell() {
       userMenu(),
     ),
     h('main', { class: 'main', id: 'main' }),
+    tabBar(menuSections),
   );
   paintRail();
   app.append(box);
@@ -386,4 +342,4 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, PRIMARY, brandEl, loadBrand, shell };
+export { CLIENT_NAV, brandEl, loadBrand, shell };

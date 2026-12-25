@@ -113,7 +113,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 
 ## 5. Celular e acessibilidade
 
-- Até 900 px o menu vira barra inferior, com "Mais" abrindo o resto. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Alertas e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com busca, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
 - Barra de rolagem fina e sem setas em toda a interface (`--scroll`), já aplicada em `base.css`. No menu lateral ela só aparece com o mouse em cima ou enquanto ele rola; parado, a borda esmaecida mostra que há mais itens. No alto contraste fica sempre à vista.
 - Alvos de toque de 44 px ou mais em tela de toque.
 - Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `/` vai para a busca do menu.

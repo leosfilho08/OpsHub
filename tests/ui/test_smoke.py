@@ -301,3 +301,40 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     page.keyboard.press("Enter")
     page.wait_for_selector("h1:has-text('Regras de segurança')")
     assert page.errors == []
+
+
+def test_phone_bar_and_full_screen_menu(page, panel_url):
+    """No celular: nomes da barra com respiro e largura fixa; menu com busca e recentes, que o "voltar" fecha."""
+    login(page, panel_url)
+    page.set_viewport_size({"width": 320, "height": 700})
+    page.goto(panel_url + "/#/backups")
+    page.wait_for_selector("h1:has-text('Backups')")
+    sizes = """() => { const r = [...document.querySelectorAll('.tabbar .lb')].map(e => e.getBoundingClientRect());
+                       return {gaps: r.slice(1).map((x, i) => x.left - r[i].right), widths: r.map(x => Math.round(x.width))}; }"""
+    before = page.evaluate(sizes)
+    page.locator(".tabbar a", has_text="Aplicações").click()
+    page.wait_for_selector("h1:has-text('Aplicações')")
+    after = page.evaluate(sizes)
+    assert min(after["gaps"]) >= 8 and before["widths"] == after["widths"]
+
+    opened = page.locator(".mm")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    menu = page.get_by_role("dialog", name="Menu")
+    menu.wait_for(timeout=5000)
+    assert menu.get_by_role("region", name="Recentes").inner_text().split() == ["Recentes", "Backups"]
+    assert menu.locator("button[aria-expanded=true]").all_inner_texts() == ["Projetos"]
+    page.go_back()                                   # fecha o menu e continua na mesma tela
+    opened.wait_for(state="detached", timeout=5000)
+    assert page.url.endswith("#/apps")
+
+    page.get_by_role("button", name="Menu", exact=True).click()
+    menu.get_by_label("Buscar no menu").fill("senhas")
+    menu.locator("a:visible", has_text="Cofres de segredos").click()
+    page.wait_for_selector("h1:has-text('Cofres')")
+    assert opened.count() == 0
+    page.go_back()                                   # volta para a tela anterior, e não para o menu
+    page.wait_for_selector("h1:has-text('Aplicações')")
+    page.get_by_role("button", name="Menu", exact=True).click()
+    page.keyboard.press("Escape")
+    opened.wait_for(state="detached", timeout=5000)
+    assert page.errors == []

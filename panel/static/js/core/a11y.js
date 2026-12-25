@@ -123,13 +123,6 @@
         if (!f) card.setAttribute('tabindex', '-1');
       }
     });
-    document.querySelectorAll('.sheet').forEach(s => {
-      if (!s.hasAttribute('aria-modal')) {
-        s.setAttribute('aria-modal', 'true');
-        const f = focusables(s)[0];
-        if (f) f.focus();
-      }
-    });
   }
   const focusables = root =>
     [
@@ -139,13 +132,7 @@
     ].filter(x => x.offsetParent !== null);
   document.addEventListener('keydown', e => {
     const m = [...document.querySelectorAll('.modal')].pop();
-    if (!m) {
-      if (e.key === 'Escape') {
-        const sc = document.querySelector('.scrim');
-        if (sc) sc.click();
-      }
-      return;
-    }
+    if (!m) return;
     if (e.key === 'Escape') {
       const cancel =
         m.querySelector('button[data-esc]') ||

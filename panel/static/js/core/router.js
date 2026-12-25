@@ -1,6 +1,7 @@
 /* Roteador por hash e atualização automática das telas. */
 import { h } from './dom.js';
-import { CLIENT_NAV, PRIMARY } from './layout.js';
+import { CLIENT_NAV } from './layout.js';
+import { markPlace } from './mobile-menu.js';
 import { EXTRA, S, isClient } from './state.js';
 import { alertBox, btn, decorateTables, head, skeleton } from './ui.js';
 import { viewApp } from '../views/app/detail.js';
@@ -75,8 +76,7 @@ async function render() {
     a.classList.toggle('on', on);
     if (on) a.scrollIntoView({ block: 'nearest' });
   });
-  const mb = document.querySelector('.nav-more');
-  if (mb) mb.classList.toggle('on', !PRIMARY.includes(hash));
+  markPlace(hash);
   const main = document.getElementById('main');
   if (!main) return;
   // tela nova que demora: mostra o esqueleto em vez de deixar a anterior parada
