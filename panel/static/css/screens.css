@@ -18,6 +18,20 @@
 .onb-bar{flex:1;min-width:120px;max-width:260px;height:6px;border-radius:3px;background:var(--bit-empty);overflow:hidden}
 .onb-bar i{display:block;height:100%;background:var(--acc-c)}
 
+/* ── Primeiro acesso guiado ── */
+.main>.guide{max-width:760px}
+.guide .bar{border-bottom:0;padding-bottom:0;margin-bottom:16px}
+.guide-trail{display:flex;gap:8px;list-style:none;margin:0 0 28px;padding:0;font-size:var(--t-sm);color:var(--muted)}
+.guide-trail li{flex:1;display:flex;align-items:center;gap:8px;margin:0;padding-top:10px;border-top:2px solid var(--line2)}
+.guide-trail i{display:grid;place-items:center;flex:none;width:20px;height:20px;border-radius:50%;background:var(--neutral-bg);font-size:var(--t-xs);font-style:normal;font-weight:600}
+.guide-trail svg{width:12px;height:12px}
+.guide-trail .done{border-color:var(--acc-c)}.guide-trail .done i{background:var(--ok-bg);color:var(--green)}
+.guide-trail .now{border-color:var(--acc-c);color:var(--text);font-weight:600}.guide-trail .now i{background:var(--acc-c);color:var(--acc-t)}
+.guide a.it-h:hover{text-decoration:none}
+.guide .it-h>svg{flex:none;width:16px;height:16px;color:var(--muted)}
+.guide label.it-h{margin:0}.guide .it-h b{font-weight:500}
+@media(max-width:700px){.guide-trail li:not(.now){flex:none;font-size:0;gap:0}}
+
 /* ── Notificações ── */
 .ixlist{display:flex;flex-direction:column}
 .ixday{padding-left:12px;margin:24px 0 8px;font-size:var(--t-sm);font-weight:500;color:var(--muted)}.ixday:first-child{margin-top:0}

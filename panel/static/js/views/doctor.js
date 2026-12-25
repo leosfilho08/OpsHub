@@ -1,10 +1,9 @@
-/* Diagnóstico do ambiente, atualização do painel e primeiros passos. */
+/* Diagnóstico do ambiente e atualização do painel. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
-import { safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { linked } from '../core/places.js';
-import { go, render } from '../core/router.js';
+import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { alertBox, badge, btn, copy, field, head, iconBtn, modal, section, toast } from '../core/ui.js';
 import { when } from './inbox.js';
@@ -178,67 +177,4 @@ EXTRA.updateCard = async () => {
   };
   await paint();
   return box;
-};
-
-EXTRA.onboardingCard = async () => {
-  const o = await api('GET', '/api/onboarding');
-  if (o.dismissed || o.complete) return null;
-  // compacto: mostra só o que falta; os passos já feitos ficam recolhidos
-  const todo = o.steps.filter(s => !s.done),
-    done = o.steps.filter(s => s.done),
-    pct = Math.round((100 * o.done) / o.total);
-  const step = s =>
-    h(
-      'li',
-      { class: 'check' },
-      h('span', { class: s.done ? 't-ok' : 'faint' }, icon(s.done ? 'ok' : 'circle')),
-      h(
-        'div',
-        { class: 'grow' },
-        s.done ? h('span', {}, s.title) : h('a', { href: safeLink(s.link) || '#/' }, h('b', {}, s.title)),
-        !s.done && s.hint && h('div', { class: 'hint' }, linked(s.hint)),
-      ),
-    );
-  return h(
-    'section',
-    { class: 'card onb mb4', 'aria-labelledby': 'onb-t' },
-    h(
-      'div',
-      { class: 'row' },
-      h('h2', { id: 'onb-t', class: 'm0' }, 'Primeiros passos'),
-      h(
-        'div',
-        {
-          class: 'onb-bar',
-          role: 'progressbar',
-          'aria-valuemin': '0',
-          'aria-valuemax': String(o.total),
-          'aria-valuenow': String(o.done),
-          'aria-label': `${o.done} de ${o.total} passos concluídos`,
-        },
-        h('i', { style: `width:${pct}%` }),
-      ),
-      h('span', { class: 'muted' }, `${o.done} de ${o.total}`),
-      can('admin') &&
-        h(
-          'button',
-          {
-            class: 'btn sm ghost right',
-            onclick: async () => {
-              if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/');
-            },
-          },
-          'Ocultar guia',
-        ),
-    ),
-    h('ul', { class: 'onb-list' }, todo.map(step)),
-    done.length
-      ? h(
-          'details',
-          { class: 'onb-done' },
-          h('summary', {}, `Ver ${done.length === 1 ? 'o passo concluído' : 'os ' + done.length + ' passos concluídos'}`),
-          h('ul', { class: 'onb-list' }, done.map(step)),
-        )
-      : null,
-  );
 };

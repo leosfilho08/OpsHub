@@ -194,8 +194,8 @@ async function viewOverview() {
         ? empty('Nenhuma aplicação ligada ao seu cadastro', 'Fale com a equipe que administra a plataforma.')
         : empty(
             'Nenhuma aplicação ainda',
-            'Publique a primeira a partir de um repositório Git. O pipeline testa, monta e coloca no ar.',
-            staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+            'O guia leva do repositório até a aplicação no ar em quatro etapas.',
+            staff('dev') && h('a', { class: 'btn', href: '#/start' }, 'Abrir o guia'),
           ),
     }),
   );

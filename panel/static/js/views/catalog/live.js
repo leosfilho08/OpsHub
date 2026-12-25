@@ -2,10 +2,9 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
-import { icon } from '../../core/icons.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, S, can, isClient } from '../../core/state.js';
-import { btn, copy, iconBtn, toast } from '../../core/ui.js';
+import { btn, copy, iconBtn, stepList, toast } from '../../core/ui.js';
 import { openLink } from './access.js';
 
 const live = i => i.status === 'queued' || i.status === 'running';
@@ -150,8 +149,6 @@ function drawDock() {
 }
 
 /* ---------- janela com os detalhes ---------- */
-const MARK = { done: 'check', failed: 'x' };
-
 const passwords = gen =>
   h(
     'div',
@@ -196,7 +193,7 @@ export function openInstall(id) {
   document.querySelectorAll('.modal.inst').forEach(m => m.remove());
   const title = h('h2', {}, 'Instalação'),
     top = h('div', {}),
-    steps = h('ol', { class: 'steps' }),
+    steps = h('div', {}),
     say = h('p', { class: 'now' }),
     extra = h('div', {}),
     logBox = h('pre', { class: 'log' }),
@@ -232,22 +229,7 @@ export function openInstall(id) {
     );
     fill(say, describe(d));
     say.className = 'now' + (d.status === 'failed' ? ' bad' : '');
-    fill(
-      steps,
-      d.steps.map(s =>
-        h(
-          'li',
-          { class: s.state },
-          h('i', { 'aria-hidden': 'true' }, MARK[s.state] && icon(MARK[s.state])),
-          s.label,
-          h(
-            'span',
-            { class: 'sr-only' },
-            { done: ': feito', running: ': em andamento', failed: ': parou aqui', pending: ': falta' }[s.state],
-          ),
-        ),
-      ),
-    );
+    fill(steps, stepList(d.steps));
     fill(logBox, d.log || '(vazio)');
     const key = d.status + d.step + d.stopping;
     if (key === shown) return; // botões só são refeitos quando mudam, para o foco não pular

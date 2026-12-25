@@ -6,7 +6,7 @@ from . import Redirect
 def register(route, panel):
     @route("GET", "/api/me", "viewer", client="self")
     def me(ctx):
-        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user)}
+        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user), "guide": panel.guide_first(ctx.user)}
         if ctx.user.get("client_id") is not None:
             out["client"] = (panel.db.one("SELECT name FROM clients WHERE id=?", (ctx.user["client_id"],)) or {"name": ""})["name"] or "cliente"
         ck = security.cookie_value(ctx.headers.get("Cookie", ""))

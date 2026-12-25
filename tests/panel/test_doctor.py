@@ -1,7 +1,5 @@
-"""Diagnóstico do ambiente e guia de primeiros passos."""
+"""Diagnóstico do ambiente."""
 import pytest
-
-from panel.service import PanelError
 
 
 @pytest.fixture
@@ -47,27 +45,3 @@ def test_doctor_failing_version_and_dns(panel, fake_tools):
     by = {i["name"]: i for i in panel.doctor()["items"]}
     assert not by["git"]["ok"] and "reinstale" in by["git"]["fix"]
     assert not by["Resolve nomes na internet (github.com)"]["ok"]
-
-
-def test_onboarding_is_computed_from_real_state(panel, admin, repo):
-    o = panel.onboarding()
-    steps = {s["key"]: s["done"] for s in o["steps"]}
-    assert steps["app"] is False and steps["deploy"] is False and not o["complete"]
-    panel.db.set_setting("public_url", "https://painel.exemplo.com.br")
-    panel.db.set_setting("smtp_host", "smtp.exemplo.com.br")
-    panel.db.set_setting("panel_last_backup", "123456")
-    steps = {s["key"]: s["done"] for s in panel.onboarding()["steps"]}
-    assert steps["url"] and steps["notify"] and steps["backup"] and not steps["app"]
-    panel.db.x("UPDATE users SET totp_enabled=1 WHERE role='admin'")
-    assert {s["key"]: s["done"] for s in panel.onboarding()["steps"]}["2fa"]
-
-
-def test_onboarding_dismiss_is_admin_only_and_audited(panel, admin):
-    panel.create_user(admin, "vera", "Viewer-Senha-123", "viewer", "")
-    viewer = panel.db.one("SELECT * FROM users WHERE username='vera'")
-    with pytest.raises(PanelError):
-        panel.onboarding_dismiss(viewer)
-    assert not panel.onboarding()["dismissed"]
-    panel.onboarding_dismiss(admin)
-    assert panel.onboarding()["dismissed"]
-    assert panel.db.one("SELECT 1 FROM audit WHERE action='onboarding.ocultado'")

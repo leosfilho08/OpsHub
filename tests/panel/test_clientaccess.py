@@ -95,7 +95,7 @@ def test_every_route_without_mark_is_closed(panel, admin, two):
         if mark in ("app", "deployment", "job"):
             assert "{id}" in pattern and role != "admin", (m, pattern)
         if mark == "self":
-            assert re.match(r"/api/(me|tokens|security/password-policy)", pattern), pattern
+            assert re.match(r"/api/(me|tokens|onboarding|security/password-policy)", pattern), pattern
     assert all(panel.client_guard(admin, r[3], {}) is None for r in seen)
 
 

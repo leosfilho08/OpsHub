@@ -77,6 +77,25 @@ def remote_head(url: str, token: str, branch: str) -> str:
     return out.split()[0] if out else ""
 
 
+def remote_branches(url: str, token: str):
+    """(branch padrão, todas as branches) sem baixar o código."""
+    default, names = "", []
+    for line in _run(["ls-remote", "--symref", auth_url(url, token), "HEAD", "refs/heads/*"], timeout=30).splitlines():
+        left, _, ref = line.partition("\t")
+        if ref == "HEAD" and left.startswith("ref: refs/heads/"):
+            default = left[len("ref: refs/heads/"):]
+        elif ref.startswith("refs/heads/"):
+            names.append(ref[len("refs/heads/"):])
+    if default not in names:
+        default = next((b for b in ("main", "master") if b in names), names[0] if names else "")
+    return default, [default, *sorted(n for n in names if n != default)] if names else []
+
+
+def clone_shallow(url: str, token: str, branch: str, dest: Path):
+    """Só o último commit de uma branch, para olhar os arquivos."""
+    _run(["clone", "--quiet", "--no-tags", "--depth", "1", "--single-branch", f"--branch={branch}", auth_url(url, token), str(dest)], timeout=90)
+
+
 def refresh(url: str, token: str, dest: Path) -> bool:
     """Atualiza o clone local (fetch) sem mexer na árvore de trabalho. False se não der (offline, sem clone)."""
     if not (dest / ".git").exists():

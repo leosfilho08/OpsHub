@@ -1,8 +1,5 @@
-"""Diagnóstico do ambiente ("doctor") e guia de primeiros passos.
-
-doctor: confere se as ferramentas que o painel chama (git, docker, ssh, ansible…) estão instaladas e respondendo, se a internet
-e o disco estão ok, e diz o comando exato para corrigir cada falta. Nunca executa nada além de `<ferramenta> --version`.
-onboarding: lista o que falta para a primeira publicação, calculado a partir do estado real do painel (nada é marcado à mão)."""
+"""Diagnóstico do ambiente ("doctor"): confere se as ferramentas que o painel chama (git, docker, ssh, ansible…) estão instaladas e respondendo, se a internet
+e o disco estão ok, e diz o comando exato para corrigir cada falta. Nunca executa nada além de `<ferramenta> --version`."""
 import os
 import re
 import shutil
@@ -79,26 +76,3 @@ class DoctorMixin:
             "libere espaço (docker system prune) ou aponte PANEL_DATA_DIR para um disco maior", True)
         bad = [i for i in items if not i["ok"]]
         return {"items": items, "required_missing": sum(1 for i in bad if i["required"]), "optional_missing": sum(1 for i in bad if not i["required"]), "ok": not any(i["required"] for i in bad)}
-
-    def onboarding(self):
-        g = self.db.setting
-        q1 = lambda sql: self.db.conn.execute(sql).fetchone()[0]  # noqa: E731
-        docker_ok = self.engine.available()[0]
-        steps = [
-            ("docker", "Docker funcionando", docker_ok, "#/doctor", "O painel precisa falar com o Docker para construir e rodar as aplicações."),
-            ("app", "Criar a primeira aplicação", q1("SELECT COUNT(*) FROM apps WHERE preview_of IS NULL") > 0, "#/apps/new", "Cole o endereço do repositório (GitHub ou GitLab) e o painel cuida do resto."),
-            ("deploy", "Fazer o primeiro deploy com sucesso", q1("SELECT COUNT(*) FROM deployments WHERE status='success'") > 0, "#/apps", "Abra a aplicação e clique em Deploy agora. Se falhar, o painel explica o motivo e sugere a correção."),
-            ("notify", "Receber avisos (e-mail ou webhook)", bool(g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id")), "#/settings/avisos", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
-            ("url", "Definir a URL pública do painel", bool(g("public_url")), "#/settings/avisos", "Usada nos links de e-mails, no login com Google e nos webhooks."),
-            ("backup", "Fazer o primeiro backup do painel", bool(float(g("panel_last_backup") or 0)), "#/backups", "Sem backup, perder o disco significa perder usuários, segredos e configurações."),
-            ("2fa", "Ativar a verificação em duas etapas do administrador", q1("SELECT COUNT(*) FROM users WHERE role='admin' AND disabled=0 AND totp_enabled=1") > 0, "#/settings/conta", "É a proteção mais importante da conta que pode publicar contêineres."),
-        ]
-        out = [{"key": k, "title": t, "done": bool(d), "link": ln, "hint": h} for k, t, d, ln, h in steps]
-        done = sum(1 for s in out if s["done"])
-        return {"steps": out, "done": done, "total": len(out), "dismissed": g("onboarding_dismissed") == "1", "complete": done == len(out)}
-
-    def onboarding_dismiss(self, actor):
-        self.require(actor, "admin")
-        self.db.set_setting("onboarding_dismissed", "1")
-        self.db.audit(actor["username"], "onboarding.ocultado", "", "")
-        return {"ok": True}

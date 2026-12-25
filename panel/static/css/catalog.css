@@ -34,7 +34,6 @@ details.more>.kv{padding-bottom:8px}
 .ln{display:block}
 .pw{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .pw code{overflow-wrap:anywhere;flex:1;min-width:0}
-.steps .running i::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .8s linear infinite}
 
 /* andamento */
 .pbar i{transition:width .6s linear}
@@ -49,13 +48,7 @@ details.more>.kv{padding-bottom:8px}
 .modal.inst .now.bad{color:var(--red)}
 .modal.inst .card>.log,.modal.inst details .log{max-height:220px;white-space:pre-wrap;overflow-wrap:anywhere}
 .modal-foot .hint{flex:1 1 100%;margin:0}
-.modal.inst .steps{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:8px}
-.steps li{display:flex;align-items:center;gap:10px;color:var(--muted)}
-.steps li i{width:20px;height:20px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:600;border-radius:50%;border:1px solid var(--line2)}
-.steps li i svg{width:13px;height:13px}
-.steps .running{color:var(--text);font-weight:600}.steps .running i{border:0;color:var(--acc-c)}
-.steps .done{color:var(--text)}.steps .done i{background:var(--ok-bg);color:var(--green);border-color:transparent}
-.steps .failed{color:var(--red);font-weight:600}.steps .failed i{background:var(--bad-bg);border-color:transparent}
+.modal.inst .steps{margin:0 0 14px}
 .modal.inst .note{margin-bottom:12px}
 
 /* caixinha no canto, em qualquer tela */
@@ -81,4 +74,4 @@ details.more>.kv{padding-bottom:8px}
   .dock{right:12px;left:12px;width:auto;bottom:calc(84px + var(--sab))}
   .has-dock #toasts{bottom:calc(220px + var(--sab))}
 }
-@media(prefers-reduced-motion:reduce){.pbar i{transition:none}.pbar.go i{animation:none;background-image:none}.pbar.loose i{animation:none;width:100%!important;opacity:.5}.steps .running i::before{animation-duration:3s}}
+@media(prefers-reduced-motion:reduce){.pbar i{transition:none}.pbar.go i{animation:none;background-image:none}.pbar.loose i{animation:none;width:100%!important;opacity:.5}}

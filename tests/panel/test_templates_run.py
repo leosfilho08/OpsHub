@@ -37,3 +37,11 @@ def test_diagnosis_explains_directory_argument_not_missing_dependency():
     r = diagnose.analyze("test", "Error: Cannot find module '/src/test'\n  code: 'MODULE_NOT_FOUND'")
     assert r["matched"] == "test_cmd_path" and "node --test" in " ".join(r["fix"])
     assert diagnose.analyze("test", "Error: Cannot find module 'express'")["matched"] == "npm_install"
+
+
+def test_version_route_answers_with_the_published_commit():
+    """O smoke test compara /version com o commit: um valor fixo no modelo derruba todo deploy dele."""
+    for tid, t in T.TEMPLATES.items():
+        files = T.files_of(tid)
+        if any("/version" in text or name.startswith("app/version") for name, text in files.items() if name != "README.md"):
+            assert "APP_VERSION" in "".join(files.values()), tid

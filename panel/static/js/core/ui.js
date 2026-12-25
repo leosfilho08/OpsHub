@@ -82,6 +82,24 @@ const skeleton = (lines = 3) =>
   );
 
 const ALERT_ICON = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'info' };
+const STEP_ICON = { done: 'check', failed: 'x' };
+const STEP_SAY = { done: ': feito', running: ': em andamento', failed: ': parou aqui', pending: ': falta' };
+/** Etapas de uma tarefa, uma por linha. state: done, running, failed ou pending; note é opcional. */
+const stepList = list =>
+  h(
+    'ol',
+    { class: 'steps' },
+    list.map(s =>
+      h(
+        'li',
+        { class: s.state },
+        h('i', { 'aria-hidden': 'true' }, STEP_ICON[s.state] && icon(STEP_ICON[s.state])),
+        h('span', {}, s.label, h('span', { class: 'sr-only' }, STEP_SAY[s.state])),
+        s.note && h('span', { class: 'hint' }, s.note),
+      ),
+    ),
+  );
+
 /** Aviso dentro da página. kind: ok, warn, bad ou info. */
 const alertBox = (kind, title, text, ...actions) =>
   h(
@@ -455,6 +473,7 @@ export {
   segments,
   sel,
   skeleton,
+  stepList,
   tabsNav,
   toast,
   toggle,

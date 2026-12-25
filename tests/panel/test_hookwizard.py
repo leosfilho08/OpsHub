@@ -50,7 +50,7 @@ def test_status_requires_public_url_and_token(panel, admin, repo):
     assert "token" in panel.webhook_status(app)["reason"]
     panel.github_transport = Hub()
     panel.github_configure(admin, {"token": GH_TOKEN})
-    assert "URL pública" in panel.webhook_status(app)["reason"]
+    assert "endereço do painel" in panel.webhook_status(app)["reason"]
 
 
 def test_install_creates_hook_with_secret_and_never_returns_it(panel, admin, ctx):

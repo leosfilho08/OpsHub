@@ -1,0 +1,266 @@
+"""Primeiro acesso guiado: o que falta para o primeiro deploy e a leitura do repositório antes de cadastrar.
+
+onboarding: o andamento sai do estado real do painel (nada é marcado à mão), sempre só com as aplicações que a pessoa pode ver.
+repo_inspect: baixa o repositório numa pasta temporária e sugere branch, pasta, porta, health check e variáveis. Só lê arquivos:
+nada do repositório é executado, e a pasta é apagada no fim."""
+import json
+import os
+import re
+import tempfile
+import time
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from . import compose, gitops, miniyaml, repoconfig, stackdetect
+from .apps import ENVKEY, SLUG
+
+SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "test", "tests", "__tests__", "spec", "docs", "coverage", "venv", "__pycache__"}
+SOURCE = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".go", ".java", ".kt", ".rb", ".php", ".cs"}
+MAX_FILES, MAX_READ, MAX_FOLDERS, MAX_ENV = 400, 128 * 1024, 12, 40
+ENV_FILES = (".env.example", ".env.sample", ".env.template", ".env.dist", "env.example")
+SECRET_NAME = re.compile(r"PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|SENHA|_URL$|_URI$|DSN", re.I)
+OWN_ENV = {"PORT", "APP_VERSION", "NODE_ENV", "HOSTNAME"}        # quem define é o painel ou a imagem
+DB_SCHEMES = (("postgres", "postgres"), ("mysql", "mysql"), ("mariadb", "mariadb"), ("mongodb", "mongo"), ("redis", "redis"))
+HEALTH_ROUTE = re.compile(r"""['"`](/(?:api/)?health(?:z|check)?)/?['"`]""")
+HEALTH_NEST = re.compile(r"""@Get\(\s*['"`]/?(health(?:z|check)?)['"`]""")
+LISTEN = (re.compile(r"\.listen\(\s*(\d{2,5})\b"), re.compile(r"""(?:process\.env\.PORT|getenv\(["']PORT["']\))[^\n;]{0,12}?(?:\|\||\?\?)\s*["']?(\d{2,5})"""),
+          re.compile(r"""\bport\s*=\s*(\d{2,5})\b"""), re.compile(r"""ListenAndServe\(\s*["'][^"':]*:(\d{2,5})"""))
+
+GIT_ERRORS = (
+    (r"does not appear to be a git repository|not valid: is this a git", "Este endereço não é de um repositório Git.", "address"),
+    (r"could not read Username|Authentication failed|not found|terminal prompts disabled|403|401|Permission denied|access rights",
+     "Não consegui abrir este repositório. Confira o endereço. Se ele for privado, informe um token de acesso.", "auth"),
+    (r"Could not resolve|Name or service|name resolution", "O servidor do painel não encontrou esse endereço na internet. Confira se ele foi digitado certo.", "network"),
+    (r"timed out|timeout|demorou|Failed to connect|unreachable|reset by peer|early EOF", "O servidor do repositório não respondeu a tempo. Tente de novo em alguns instantes.", "network"),
+    (r"git não está instalado", "O programa git não está instalado no servidor do painel. Abra o Diagnóstico para ver o comando de instalação.", "tool"),
+)
+
+
+def clean_repo_url(text):
+    """Aceita o que a pessoa copia do navegador: sem https://, com /tree/<branch>, com .git ou com barra no fim. Devolve (endereço, branch)."""
+    url, branch = str(text or "").strip().rstrip("/"), ""
+    if re.match(r"^(www\.)?(github\.com|gitlab\.com|bitbucket\.org)/", url):
+        url = "https://" + url
+    if not re.match(r"^https?://", url):
+        return url, branch
+    url = re.split(r"[?#]", url)[0].rstrip("/")
+    m = re.match(r"^(https?://(?:www\.)?github\.com/[^/]+/[^/]+)/(?:tree|blob)/([^/]+)", url) or re.match(r"^(https?://.+?)/-/(?:tree|blob)/([^/]+)", url)
+    if m:
+        url, branch = m.group(1), m.group(2)
+    else:
+        url = re.sub(r"^(https?://(?:www\.)?github\.com/[^/]+/[^/]+)/.*$", r"\1", url)
+    return url, branch
+
+
+def explain_git(err):
+    """(mensagem para a pessoa, tipo) de um erro do git."""
+    for rx, text, kind in GIT_ERRORS:
+        if re.search(rx, str(err), re.I):
+            return text, kind
+    return "Não consegui ler o repositório: " + str(err)[:200], "other"
+
+
+def suggest_name(url, taken):
+    base = re.sub(r"[^a-z0-9]+", "-", re.sub(r"\.git$", "", (urlsplit(url).path or url).rstrip("/").split("/")[-1].split(":")[-1].lower())).strip("-")[:36].strip("-")
+    base = base if SLUG.match(base) else "minha-app"
+    name, n = base, 2
+    while name in taken:
+        name, n = f"{base}-{n}", n + 1
+    return name
+
+
+def _text(root, path):
+    """Conteúdo de um arquivo do repositório; vazio se for link, grande demais ou estiver fora da pasta."""
+    try:
+        if path.is_symlink() or not path.is_file() or not compose.inside(root, path):
+            return ""
+        with open(path, "rb") as f:
+            return f.read(MAX_READ).decode("utf-8", "ignore")
+    except OSError:
+        return ""
+
+
+def _sources(folder):
+    seen = 0
+    for base, dirs, files in os.walk(folder):        # não segue links
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
+        for f in sorted(files):
+            if Path(f).suffix in SOURCE and not re.search(r"\.(test|spec)\.", f):
+                seen += 1
+                if seen > MAX_FILES:
+                    return
+                yield Path(base) / f
+
+
+def _port_ok(value):
+    return 1 <= int(value) <= 65535
+
+
+def guess_runtime(root, folder, dockerfile):
+    """(porta, caminho do health check, porta encontrada?). Na dúvida, 3000 e a página inicial."""
+    port = health = None
+    for ln in dockerfile.replace("\\\n", " ").splitlines():
+        m = re.match(r"\s*EXPOSE\s+(\d{2,5})", ln, re.I)
+        if m and _port_ok(m.group(1)):
+            port = int(m.group(1))
+        m = re.search(r"https?://(?:localhost|127\.0\.0\.1)(?::[^/\s\"']+)?(/[\w./-]*)", ln) if ln.lstrip().upper().startswith("HEALTHCHECK") else None
+        if m:
+            health = m.group(1)
+    for path in _sources(folder):
+        if port and health:
+            break
+        src = _text(root, path)
+        if not health:
+            hit, nest = HEALTH_ROUTE.search(src), HEALTH_NEST.search(src)
+            health = hit.group(1) if hit else "/" + nest.group(1) if nest else None
+            if not health and re.search(r"(?:^|/)(?:app|pages)/api/health(?:/route)?\.\w+$", path.as_posix()):
+                health = "/api/health"
+        if not port:
+            found = next((m.group(1) for rx in LISTEN if (m := rx.search(src)) and _port_ok(m.group(1))), None)
+            port = int(found) if found else None
+    if not health and any("actuator" in _text(root, folder / f) for f in ("pom.xml", "build.gradle", "build.gradle.kts")):
+        health = "/actuator/health"
+    return port or 3000, health or "/", bool(port)
+
+
+def env_example(root, folder):
+    """Variáveis que o projeto declara no .env.example. Valor de segredo não vem junto: o do exemplo nunca serve."""
+    text = next((t for f in ENV_FILES if (t := _text(root, folder / f))), "")
+    out = {}
+    for ln in text.splitlines():
+        m = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", ln)
+        if not m or m.group(1) in OWN_ENV or not ENVKEY.match(m.group(1)) or len(out) >= MAX_ENV:
+            continue
+        key, value = m.group(1), re.sub(r"\s+#.*$", "", m.group(2)).strip().strip("\"'")[:300]
+        secret = bool(SECRET_NAME.search(key))
+        db = next((engine for scheme, engine in DB_SCHEMES if value.startswith(scheme)), "") if key in ("DATABASE_URL", "MONGODB_URI", "REDIS_URL") else ""
+        out[key] = {"key": key, "value": "" if secret else value, "secret": secret, "database": db}
+    return list(out.values())
+
+
+def node_tests(root, folder):
+    try:
+        test = json.loads(_text(root, folder / "package.json") or "{}")["scripts"]["test"]
+    except (ValueError, KeyError, TypeError):
+        return None
+    if not isinstance(test, str) or "no test specified" in test:
+        return None
+    lock = (folder / "package-lock.json").is_file()
+    return {"image": "node:22-alpine", "command": f"{'npm ci' if lock else 'npm install'} && npm test"}
+
+
+def read_folder(root, folder):
+    """O que o painel sabe publicar nesta pasta; None quando não reconhece nada."""
+    dockerfile = _text(root, folder / "Dockerfile")
+    port, health, sure = guess_runtime(root, folder, dockerfile)
+    stack = None if dockerfile else stackdetect.detect(folder, port, health)
+    has_compose = False
+    try:
+        doc = miniyaml.load(_text(root, compose.find_file(folder)))
+        has_compose = isinstance(doc, dict) and isinstance(doc.get("services"), dict)
+    except (compose.ComposeError, ValueError):
+        pass
+    if not (dockerfile or stack or has_compose):
+        return None
+    kind = "web" if dockerfile or stack else "compose"
+    # na imagem gerada pelo painel a aplicação recebe PORT, e o site estático usa a porta que o painel escolher
+    return {"kind": kind, "compose": has_compose, "dockerfile": bool(dockerfile), "stack": {"name": stack.name, "reason": stack.reason} if stack else None,
+            "container_port": port, "port_found": sure or bool(stack), "health_path": health, "test": node_tests(root, folder), "env": env_example(root, folder)}
+
+
+def candidate_folders(root):
+    """Subpastas (até dois níveis) com algo que o painel sabe publicar: repositórios com frontend/ e backend/."""
+    out = []
+    for level in ("*", "*/*"):
+        for d in sorted(root.glob(level)):
+            rel = d.relative_to(root)
+            if len(out) < MAX_FOLDERS and d.is_dir() and not d.is_symlink() and not any(p in SKIP_DIRS or p.startswith(".") for p in rel.parts):
+                info = read_folder(root, d)
+                if info:
+                    out.append({"path": rel.as_posix(), "name": info["stack"]["name"] if info["stack"] else "Dockerfile" if info["dockerfile"] else "Docker Compose"})
+    return out
+
+
+class FirstStepsMixin:
+    # ------------------------------------------------------------------ andamento
+    def onboarding(self, user=None):
+        apps = [a for a in self.visible_apps(user) if not a["preview_of"]]
+        live = [a for a in apps if a["current_deployment_id"]]
+        steps = [
+            ("app", "Criar a primeira aplicação", bool(apps), "#/start", "Escolha um projeto pronto ou cole o endereço do seu repositório. O guia preenche o resto."),
+            ("deploy", "Publicar com sucesso", bool(live), f"#/start/app/{apps[-1]['id']}" if len(apps) == 1 else "#/start" if not apps else "#/apps",
+             "O guia acompanha cada etapa. Se algo falhar, ele mostra o motivo e o que corrigir."),
+        ]
+        if (user or {}).get("client_id") is None:
+            steps = [("docker", "Docker funcionando", self.engine.available()[0], "#/doctor", "O painel precisa falar com o Docker para montar e rodar as aplicações."), *steps, *self._platform_steps()]
+        out = [{"key": k, "title": t, "done": bool(d), "link": ln, "hint": h} for k, t, d, ln, h in steps]
+        done = sum(1 for s in out if s["done"])
+        pending = max((a for a in apps if not a["current_deployment_id"]), key=lambda a: a["id"], default=None)
+        return {"steps": out, "done": done, "total": len(out), "dismissed": self.db.setting("onboarding_dismissed") == "1", "complete": done == len(out),
+                "published": bool(live), "pending_app": {"id": pending["id"], "name": pending["name"]} if pending else None}
+
+    def _platform_steps(self):
+        g = self.db.setting
+        two_factor = self.db.one("SELECT 1 FROM users WHERE role='admin' AND disabled=0 AND totp_enabled=1")
+        return [
+            ("notify", "Receber avisos (e-mail ou webhook)", g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id"), "#/settings/avisos", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
+            ("url", "Definir o endereço do painel", g("public_url"), "#/settings/avisos", "Usada nos links de e-mails, no login com Google e nos webhooks."),
+            ("backup", "Fazer o primeiro backup do painel", float(g("panel_last_backup") or 0), "#/backups", "Sem backup, perder o disco significa perder usuários, segredos e configurações."),
+            ("2fa", "Ativar a verificação em duas etapas do administrador", two_factor, "#/settings/conta", "É a proteção mais importante da conta que pode publicar contêineres."),
+        ]
+
+    def onboarding_dismiss(self, actor):
+        self.require(actor, "admin")
+        self.db.set_setting("onboarding_dismissed", "1")
+        self.db.audit(actor["username"], "onboarding.ocultado", "", "")
+        return {"ok": True}
+
+    def onboarding_seen(self, actor):
+        """A pessoa abriu ou adiou o guia: ele não abre mais sozinho para ela."""
+        self.db.x("UPDATE users SET guide_at=? WHERE id=?", (time.time(), actor["id"]))
+        return {"ok": True}
+
+    def guide_first(self, actor):
+        """Abrir o guia sozinho? Só para quem nunca o viu, pode publicar e ainda não tem nenhuma aplicação."""
+        if actor["role"] not in ("dev", "admin"):
+            return False
+        row = self.db.one("SELECT guide_at FROM users WHERE id=?", (actor["id"],))
+        return bool(row and not row["guide_at"] and not self.visible_apps(actor))
+
+    # ------------------------------------------------------------------ leitura do repositório
+    def repo_inspect(self, actor, d):
+        self.require(actor, "dev")
+        url, url_branch = clean_repo_url(d.get("repo_url"))
+        err = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
+        if err:
+            raise self.Error("Cole o endereço completo do repositório, por exemplo https://github.com/sua-conta/seu-projeto")
+        token = str(d.get("git_token") or "").strip()[:500]
+        try:
+            default, branches = gitops.remote_branches(url, token)
+            branch = str(d.get("branch") or url_branch or default)
+            if not branches:
+                raise self.Error("Este repositório está vazio. Envie o código para ele e tente de novo.", 409)
+            if branch not in branches:
+                branch = default
+            with tempfile.TemporaryDirectory(prefix="tb-guia-", ignore_cleanup_errors=True) as tmp:
+                root = Path(tmp) / "repo"
+                gitops.clone_shallow(url, token, branch, root)
+                return {"repo_url": url, "branch": branch, "branches": branches[:100], "name": suggest_name(url, {r["slug"] for r in self.db.q("SELECT slug FROM apps")}),
+                        **self._inspect_tree(root, str(d.get("context_dir") or "."))}
+        except gitops.GitError as e:
+            text, kind = explain_git(e)
+            raise self.Error(text, 422, {"kind": kind}) from None
+
+    def _inspect_tree(self, root, wanted):
+        root = root.resolve()
+        folder = root / wanted
+        if not compose.inside(root, folder) or not folder.is_dir():
+            wanted, folder = ".", root
+        info = read_folder(root, folder.resolve())
+        folders = candidate_folders(root)
+        if not info and wanted == "." and len(folders) == 1:      # só há um projeto, dentro de uma pasta
+            wanted = folders[0]["path"]
+            info = read_folder(root, root / wanted)
+        toml = _text(root, root / repoconfig.FILENAME)
+        return {"context_dir": Path(wanted).as_posix(), "folders": folders, "found": bool(info), "has_config": bool(toml), **(info or {"kind": "web", "compose": False, "dockerfile": False, "stack": None,
+                "container_port": 3000, "port_found": False, "health_path": "/", "test": None, "env": []})}

@@ -11,7 +11,7 @@ No fim aparece o **diagnóstico** (o que falta instalar) e o endereço do painel
 Senhas de novo: `./scripts/terabits.sh password`. Acesso de outro aparelho: túnel SSH (`ssh -L 8090:127.0.0.1:8090 usuario@servidor`).
 
 ## 2. Primeiro uso (10 minutos)
-1. Entre como `admin` e siga o cartão **Primeiros passos** da Visão geral.
+1. Entre como `admin` e siga o guia que abre sozinho: ele vai da escolha do projeto até a aplicação no ar. Depois, o cartão **Primeiros passos** da Visão geral mostra o que falta.
 2. **Aplicações → Nova**: cole a URL do repositório (GitHub/GitLab, público ou com token em *Integrações*), escolha a branch e a porta do container.
 3. **Deploy**: o pipeline constrói a imagem, testa, sobe a **versão candidata**, confere a saúde e só então troca a produção. Se falhar, a versão atual continua no ar.
 4. **Configuração da aplicação → Webhook**: clique em *Criar webhook* para publicar a cada commit (precisa da URL pública do painel em *Configurações*).

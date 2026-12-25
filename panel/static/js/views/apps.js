@@ -148,8 +148,8 @@ async function viewApps() {
       ],
       none: empty(
         'Nenhuma aplicação cadastrada',
-        'Aponte para um repositório Git ou comece de um projeto pronto.',
-        staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+        'O guia lê o seu repositório, ou começa de um projeto pronto, e acompanha até entrar no ar.',
+        staff('dev') && h('a', { class: 'btn', href: '#/start' }, 'Abrir o guia'),
         staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
       ),
     }),
@@ -316,6 +316,7 @@ async function viewNewApp() {
     head(
       'Nova aplicação',
       'Cadastre o repositório; o pipeline testa, monta e publica',
+      h('a', { class: 'btn ghost', href: '#/start' }, 'Usar o guia'),
       menuBtn(
         'Usar um exemplo',
         h('div', { class: 'mt' }, 'Preencher para'),

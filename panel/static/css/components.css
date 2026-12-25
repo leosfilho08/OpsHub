@@ -278,6 +278,18 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .check>svg{width:18px;height:18px;margin-top:1px}
 .check>div{min-width:0;overflow-wrap:anywhere}
 
+/* ── etapas de uma tarefa (stepList) ── */
+.steps:is(ol){list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.steps li{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.steps li i{width:20px;height:20px;flex:none;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:600;border-radius:50%;border:1px solid var(--line2)}
+.steps li i svg{width:13px;height:13px}
+.steps .running{color:var(--text);font-weight:600}.steps .running i{border:0;color:var(--acc-c)}
+.steps .done{color:var(--text)}.steps .done i{background:var(--ok-bg);color:var(--green);border-color:transparent}
+.steps .failed{color:var(--red);font-weight:600}.steps .failed i{background:var(--bad-bg);border-color:transparent}
+.steps .running i::before{content:"";width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .8s linear infinite}
+.steps li .hint{margin:0 0 0 auto;font-weight:400}
+@media(prefers-reduced-motion:reduce){.steps .running i::before{animation-duration:3s}}
+
 /* ── toque e celular ── */
 @media(pointer:coarse),(max-width:900px){
   .btn,.btn.sm,input,select{min-height:44px}

@@ -20,8 +20,14 @@ def register(route, panel):
     @route("GET", "/api/doctor", "dev")
     def doctor(ctx): return panel.doctor()
 
-    @route("GET", "/api/onboarding", "viewer")
-    def onboarding(ctx): return panel.onboarding()
+    @route("GET", "/api/onboarding", "viewer", client="self")
+    def onboarding(ctx): return panel.onboarding(ctx.user)
+
+    @route("POST", "/api/onboarding/seen", "viewer", client="self")
+    def onboarding_seen(ctx): return panel.onboarding_seen(ctx.user)
+
+    @route("POST", "/api/repo/inspect", "dev")
+    def repo_inspect(ctx): return panel.repo_inspect(ctx.user, ctx.body or {})
 
     @route("POST", "/api/onboarding/dismiss", "admin")
     def onboarding_dismiss(ctx): return panel.onboarding_dismiss(ctx.user)

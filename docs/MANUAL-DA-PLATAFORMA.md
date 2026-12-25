@@ -119,7 +119,8 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
-| `doctor.py` | **Diagnóstico do ambiente** e guia de primeiros passos (cap. 25) |
+| `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
+| `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
 | `static/css/`, `static/js/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
 | `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
@@ -973,8 +974,17 @@ O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só par
 ### 25.2 Diagnóstico do ambiente (menu *Qualidade e segurança → Diagnóstico*)
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
-### 25.3 Primeiros passos
-Cartão na *Visão geral* com 7 passos calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, URL pública, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo.
+### 25.3 Primeiro acesso guiado e primeiros passos
+Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação → Usar o guia*. São quatro etapas:
+
+1. **Escolher:** um projeto pronto, o próprio repositório ou o catálogo. Se o Docker não responde, o aviso aparece aqui, antes de qualquer cadastro.
+2. **Conferir:** a pessoa cola o endereço do repositório (vale o da página do navegador, inclusive com `/tree/<branch>`) e o painel lê o projeto: branch, pasta, tecnologia, porta, health check, testes e as variáveis do `.env.example`. Se há `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL` com o endereço de um banco conhecido, ele se oferece para criar o banco e ligar a variável.
+3. **Publicar:** acompanha o pipeline em palavras simples. Se falhar, mostra a causa, o que fazer e os campos para corrigir e tentar de novo na mesma tela.
+4. **No ar:** o endereço da aplicação e os próximos passos (domínio, avisos, backup, duas etapas).
+
+A leitura (`POST /api/repo/inspect`, em `panel/firststeps.py`) baixa só o último commit numa pasta temporária, apagada no fim. Nada do repositório é executado, atalhos para fora dele são ignorados e valores de segredos do `.env.example` não são copiados. Limites: a porta e o health check são deduzidos do código; quando não aparecem, valem 3000 e `/`, e a tela pede para conferir.
+
+O cartão *Primeiros passos* da *Visão geral* tem 7 itens calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, endereço do painel, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo. Quem é de um cliente vê só os itens das próprias aplicações.
 
 ### 25.4 O que ainda falta para ser usado em produção (lista honesta)
 1. **Validar tudo em ambiente real.** Os testes usam Docker, Git, GitHub, GitLab, Ansible nos servidores, Caddy, k3s, OpenTofu e SMTP *simulados*. O próximo passo mais valioso é um dia de testes ponta a ponta com a aplicação de laboratório (OpsHub Lab) numa VM de verdade, seguindo o roteiro `ROTEIRO-DE-TESTES.md`, e corrigir o que aparecer.

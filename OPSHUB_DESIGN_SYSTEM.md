@@ -70,6 +70,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Mais ações de uma linha | `menu(rótulo, item(ícone, texto, ação), divider(), …)`: três pontos |
 | Mais ações no cabeçalho | `menuBtn(texto, item(…), …)`: botão com nome e seta, nunca só os três pontos |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
+| Etapas de uma tarefa | `stepList([{ state, label, note }])` |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
@@ -128,6 +129,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 |---|---|---|
 | Moldura (menu, cabeçalho, celular) | todas | feita |
 | Visão geral e primeiros passos | `#/` | feita |
+| Primeiro acesso guiado: 4 etapas | `#/start/…` | feita |
 | Notificações | `#/inbox` | feita |
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |

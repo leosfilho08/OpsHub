@@ -5,7 +5,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients",
-          "#/github", "#/checks", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
+          "#/github", "#/checks", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
 
 
 def login(page, url):
@@ -181,3 +181,49 @@ def test_running_install_follows_the_person_to_other_pages(page, panel_url):
     page.keyboard.press("Escape")
     page.wait_for_selector("[role=dialog]", state="detached", timeout=5000)
     assert dock.is_visible() and page.errors == []
+
+
+def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url):
+    """O guia lê o repositório, cadastra com o que a pessoa conferiu, mostra a falha com a correção e termina no ar."""
+    sent = []
+    read = {"repo_url": "https://github.com/ana/loja", "branch": "main", "branches": ["main", "dev"], "name": "loja", "context_dir": ".", "folders": [], "found": True, "has_config": False, "kind": "web",
+            "compose": False, "dockerfile": False, "stack": {"name": "Node.js", "reason": "package.json"}, "container_port": 4000, "port_found": True, "health_path": "/", "test": None,
+            "env": [{"key": "LOG_LEVEL", "value": "info", "secret": False, "database": ""}, {"key": "DATABASE_URL", "value": "", "secret": True, "database": "postgres"}]}
+    app = {"id": 9, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "context_dir": ".", "container_port": 4000, "health_path": "/", "has_git_token": False, "auto_deploy": 1,
+           "repo_url": read["repo_url"], "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "failed"}}
+    stages = [{"name": "source", "label": "Código", "status": "success", "started_at": 1, "finished_at": 3}, {"name": "candidate", "label": "Candidato", "status": "failed", "started_at": 3, "finished_at": 9}]
+    dep = {"id": 5, "status": "failed", "approval": "", "note": "", "started_at": 1, "finished_at": 9, "stages": stages,
+           "diagnosis": {"matched": "health_404", "cause": "O caminho não existe.", "fix": ["Troque o caminho."], "first_error": "404"}}
+
+    def reply(body):
+        def go(route):
+            r = route.request
+            if r.method != "GET":
+                sent.append((r.method, r.url.split("/api/")[1], r.post_data_json))
+            if r.method == "PATCH":
+                dep["status"], app["current"], app["last_deployment"] = "success", {"id": 5}, {"id": 5, "status": "success"}
+            route.fulfill(json=body() if callable(body) else body)
+        return go
+    page.route("**/api/repo/inspect", reply(read))
+    page.route("**/api/apps", lambda r: reply({"id": 9})(r) if r.request.method == "POST" else r.fallback())
+    page.route("**/api/apps/9", reply(lambda: app))
+    page.route("**/api/apps/9/*", reply({"deployment": 5}))
+    page.route("**/api/databases", lambda r: reply({"id": 3})(r) if r.request.method == "POST" else r.fallback())
+    page.route("**/api/deployments/5", reply(lambda: dep))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/start")
+    page.get_by_role("link", name="Usar o meu repositório").click()
+    page.get_by_label("Endereço do repositório").fill("github.com/ana/loja")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("text=Projeto reconhecido: Node.js", timeout=5000)
+    assert not page.get_by_label("DATABASE_URL", exact=True).is_visible()                  # o painel cria o banco e preenche
+    page.get_by_role("button", name="Publicar", exact=True).click()
+    page.wait_for_selector("text=loja não foi publicada", timeout=5000)
+    assert [(m, u) for m, u, _ in sent[1:]] == [("POST", "apps"), ("POST", "databases"), ("POST", "apps/9/databases"), ("PUT", "apps/9/env"), ("POST", "apps/9/deploy")]
+    assert sent[1][2]["container_port"] == 4000 and sent[4][2] == {"set": [{"key": "LOG_LEVEL", "value": "info", "secret": False}]}
+    page.get_by_label("Caminho de verificação (health check)").fill("/ok")
+    page.get_by_role("button", name="Tentar de novo").click()
+    page.wait_for_selector("text=loja está no ar", timeout=5000)
+    assert next(b for m, u, b in sent if m == "PATCH")["health_path"] == "/ok"
+    assert page.get_by_role("link", name="Abrir (nova aba)").get_attribute("href") == app["url"]
+    assert page.errors == []
