@@ -20,7 +20,7 @@ def port_free(port: int) -> bool:
 
 RUNS_AS = ("Entrypoint", "Cmd", "Env", "User", "WorkingDir", "ExposedPorts", "Volumes", "Healthcheck", "Shell")     # o que muda o comportamento da imagem
 COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no matching signatures", "a imagem foi assinada com outra chave, diferente da que está em data/cosign.pub"),
-                 ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em DevSecOps, Registries"))
+                 ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Regras de segurança, Registries"))
 
 
 class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):

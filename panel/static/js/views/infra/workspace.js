@@ -329,7 +329,7 @@ export async function viewInfraWs(id) {
   const node = h(
     'div',
     {},
-    crumbs(['#/infra', 'Infraestrutura'], [null, w.name]),
+    crumbs(['#/infra', 'Infraestrutura como código'], [null, w.name]),
     head(
       w.name,
       h('span', { class: 'mono' }, shortPath(w.path)),

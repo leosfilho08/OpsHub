@@ -21,7 +21,8 @@ const ago = ts => {
   if (s < 60) return 'agora há pouco';
   if (s < 3600) return Math.floor(s / 60) + ' min atrás';
   if (s < 86400) return Math.floor(s / 3600) + ' h atrás';
-  return Math.floor(s / 86400) + ' d atrás';
+  const days = Math.floor(s / 86400);
+  return days + (days === 1 ? ' dia atrás' : ' dias atrás');
 };
 
 const dur = (a, b) => {
@@ -90,9 +91,9 @@ const safeLink = l => (/^#\/(?!.*\.\.)[A-Za-z0-9/_.-]{0,120}$/.test(l || '') ? l
 // Estado da aplicação calculado pelo servidor (panel/appstate.py): [classe do selo, texto, prioridade na visão geral]
 const APP_STATE = {
   down: ['failed', 'fora do ar', 0],
-  failed: ['failed', 'pipeline falhou', 0],
+  failed: ['failed', 'publicação falhou', 0],
   waiting: ['warning', 'aguardando aprovação', 1],
-  running: ['running', 'pipeline rodando', 2],
+  running: ['running', 'publicando', 2],
   checking: ['info', 'verificando', 3],
   live: ['success', 'no ar', 4],
   scheduled: ['success', 'agendada', 5],

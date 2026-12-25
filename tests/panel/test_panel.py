@@ -344,3 +344,16 @@ def test_env_file_is_private_and_removed():
         assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
         assert open(path).read() == "A=1\nSENHA=segredo\n"
     assert not os.path.exists(path)
+
+
+def test_overview_says_why_a_deploy_failed_and_what_happened_lately(panel, admin, repo):
+    aid = new_app(panel, admin, repo)
+    good = deploy(panel, aid)
+    bad = panel.db.x("INSERT INTO deployments(app_id,commit_sha,branch,trigger,status,started_at,finished_at,created_by) VALUES(?,?,?,?,?,?,?,?)",
+                     (aid, "abc", "main", "manual", "failed", time.time(), time.time(), "admin"))
+    panel.db.x("INSERT INTO stages(deployment_id,ord,name,status,log) VALUES(?,?,?,?,?)", (bad, 1, "source", "failed", "fatal: Remote branch master not found in upstream origin"))
+    ov = panel.overview(admin)
+    app = ov["apps"][0]
+    assert app["problem"]["stage"] == "Código" and "branch" in app["problem"]["cause"] and app["current"]["id"] == good["id"]
+    assert [(d["id"], d["status"]) for d in ov["activity"]] == [(bad, "failed"), (good["id"], "success")]
+    assert ov["dora"]["deploys_30d"] == 2 and ov["dora"]["success_30d"] == 1 and ov["last_backup"] is None

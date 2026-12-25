@@ -278,3 +278,26 @@ def test_side_menu_bar_only_shows_while_in_use(page, panel_url):
     assert page.evaluate(thumb) != hidden
     page.wait_for_selector("#nav:not(.moving)")
     assert page.evaluate(thumb) == hidden and page.errors == []
+
+
+def test_overview_lists_what_needs_the_person(page, panel_url):
+    """Cada falha aparece uma vez, com o motivo e o caminho, e o menu mostra as seções separadas."""
+    def broken(route):
+        data = route.fetch().json()
+        app = {"id": 1, "name": "loja", "state": "failed", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,
+               "recent": [{"id": 9, "status": "failed"}], "problem": {"stage": "Código", "cause": "a branch configurada não existe"},
+               "last_deployment": {"id": 9, "status": "failed", "started_at": 1, "finished_at": 2}}
+        route.fulfill(json={**data, "apps": [app], "activity": [{"id": 9, "app_id": 1, "app": "loja", "status": "failed", "trigger": "manual", "finished_at": 2, "started_at": 1, "commit_msg": ""}]})
+    page.route("**/api/overview", broken)
+    login(page, panel_url)
+    todo = page.get_by_role("region", name="Precisa de você")
+    todo.wait_for(timeout=5000)
+    assert "loja não foi publicada" in todo.inner_text() and "A branch configurada não existe" in todo.inner_text()
+    assert todo.get_by_role("link", name="Ver como resolver").get_attribute("href") == "#/apps/1/pipelines/9"
+    assert page.locator("#main a[href='#/apps/1/pipelines/9']:visible", has_text="Ver").count() == 1
+    assert "0 de 1" in page.get_by_role("region", name="Resumo da plataforma").inner_text()
+    assert page.locator("#nav .ng-h").all_inner_texts()[:2] == ["Início", "Projetos"]
+    page.fill(".nav-q", "devsecops")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("h1:has-text('Regras de segurança')")
+    assert page.errors == []

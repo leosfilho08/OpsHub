@@ -29,9 +29,9 @@ EXTRA.views.devsecops = async parts => {
     node: h(
       'div',
       {},
-      head('DevSecOps', 'O que é verificado antes de publicar, o que bloqueia e como estão os containers no ar'),
+      head('Regras de segurança', 'DevSecOps: o que é verificado antes de publicar, o que bloqueia e como estão os containers no ar'),
       tabsNav(
-        'DevSecOps',
+        'Regras de segurança',
         tabs.map(([k, name]) => [address(k), name]),
         address(tab),
       ),

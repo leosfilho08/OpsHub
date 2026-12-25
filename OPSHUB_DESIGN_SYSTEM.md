@@ -107,6 +107,8 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
+- No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca.
+- Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
 - Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
 
 ## 5. Celular e acessibilidade
@@ -149,10 +151,10 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Ansible: 8 abas | `#/ansible/…` | feita |
 | Migração AWS: início e execução | `#/migration`, `#/migration/<id>` | feita |
 | Monitoramento: visão central, Grafana e Prometheus | `#/monitoring/…` | feita |
-| Verificações | `#/checks` | feita |
-| Segurança | `#/security` | feita |
+| Verificações automáticas | `#/checks` | feita |
+| Situação da segurança | `#/security` | feita |
 | Cofres de segredos | `#/vaults` | feita |
-| DevSecOps: 6 abas | `#/devsecops/…` | feita |
+| Regras de segurança (DevSecOps): 6 abas | `#/devsecops/…` | feita |
 | GitHub e GitLab | `#/github` | feita |
 | Organizações: lista e 5 abas | `#/clients`, `#/clients/<id>/…` | feita |
 | Minha organização (quem é de uma empresa) | `#/org` | feita |

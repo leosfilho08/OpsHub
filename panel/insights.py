@@ -1,7 +1,7 @@
 """Visão geral, métricas e commits."""
 import time
 
-from . import gitops
+from . import diagnose, gitops
 
 
 class InsightsMixin:
@@ -26,6 +26,9 @@ class InsightsMixin:
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
             last = self.db.q("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 8", (a["id"],))
             a["recent"] = [{"id": d["id"], "status": d["status"]} for d in reversed(last)]
+            ld = a["last_deployment"]
+            a["problem"] = self._why_failed(ld["id"]) if ld and ld["status"] == "failed" else None
+            a["last_ok_ts"] = self.db.one("SELECT MAX(ts) ts FROM samples WHERE app_id=? AND healthy=1", (a["id"],))["ts"] if a["state"] == "down" else None
             a["cpu_hour"] = self.db.q("SELECT MIN(ts) ts, ROUND(AVG(cpu),2) cpu FROM samples WHERE app_id=? AND ts>? GROUP BY CAST(ts/90 AS INT) ORDER BY MAX(ts)", (a["id"], time.time() - 3600)) if a["current"] else []
         since = time.time() - 30 * 86400
         deps = self.db.q("SELECT app_id,status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
@@ -38,9 +41,30 @@ class InsightsMixin:
         dur = [d["finished_at"] - d["started_at"] for d in deps if d["finished_at"]]
         return {"apps": apps,
                 "dora": {"deploys_30d": len(deps), "success_rate": round(100 * len(ok) / len(deps)) if deps else None,
-                         "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
+                         "success_30d": len(ok), "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
                          "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None},
+                "activity": self._recent_activity([a["id"] for a in apps]),
+                "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if actor.get("client_id") is None else None,
                 "databases": len(self.db.q(dbs)), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
+
+    def _why_failed(self, dep_id):
+        """O motivo da falha em uma frase: a explicação do diagnóstico ou, sem ela, a linha do erro."""
+        d = self.diagnosis_for(dep_id)
+        if not d:
+            return None
+        stage = diagnose.STAGE_LABEL.get(d.get("stage"), "")
+        if d.get("matched"):
+            return {"stage": stage, "cause": d["cause"]}
+        where = f"parou na etapa {stage}" if stage else ""
+        return {"stage": stage, "cause": ": ".join(x for x in (where, d.get("first_error")) if x)}
+
+    def _recent_activity(self, app_ids, limit=8):
+        """As últimas publicações de todas as aplicações que a pessoa pode ver."""
+        if not app_ids:
+            return []
+        ids = ",".join(str(int(i)) for i in app_ids)
+        return self.db.q(f"""SELECT d.id,d.app_id,a.name app,d.status,d.trigger,d.started_at,d.finished_at,d.created_by,d.commit_msg FROM deployments d
+                             JOIN apps a ON a.id=d.app_id WHERE d.app_id IN ({ids}) ORDER BY d.id DESC LIMIT ?""", (limit,))  # nosec B608: só números
 
     def security_overview(self):
         rows = []

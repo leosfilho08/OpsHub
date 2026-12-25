@@ -38,7 +38,7 @@ export async function tabPosture() {
     ),
     section(
       'Servidor',
-      'Conferências só de leitura, baseadas no CIS. Os itens graves também viram alertas em Verificações.',
+      'Conferências só de leitura, baseadas no CIS. Os itens graves também viram alertas em Verificações automáticas.',
       [...host].sort((a, b) => order(a) - order(b)).map(x => row(hostState(x), x)),
     ),
   );

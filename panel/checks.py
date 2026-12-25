@@ -116,7 +116,7 @@ class ChecksMixin:
             if port in known or port >= 32768 and port not in {r["host_port"] for r in reps}:
                 continue
             F(f"port.unknown:{port}", "ports", "medium", f"Porta {port} aberta para a rede sem ser do painel", f"processo escutando em {ip}:{port}",
-              "se for esperada, adicione em Verificações, Portas permitidas; senão feche-a ou bloqueie no firewall (ufw)")
+              "se for esperada, adicione em Verificações automáticas, Portas permitidas; senão feche-a ou bloqueie no firewall (ufw)")
 
     # ------------------------------------------------------------------ aplicações
     def _check_apps(self, F):

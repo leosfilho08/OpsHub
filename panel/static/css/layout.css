@@ -37,12 +37,10 @@
   .nav{--up:0px;--down:0px;mask-image:linear-gradient(transparent,#000 var(--up),#000 calc(100% - var(--down)),transparent)}
   .nav.more-up{--up:28px}.nav.more-down{--down:28px}
 }
-.ng{padding-bottom:8px}
-.ng+.ng{padding-top:6px}
-.ng-h{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:28px;padding:4px 10px;font-size:var(--t-xs);font-weight:500;color:var(--faint);transition:color var(--fast);cursor:pointer;border-radius:var(--rs)}
-.ng-h:hover{color:var(--text)}
+.ng-h{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:28px;padding:4px 10px;font-size:var(--t-xs);font-weight:600;color:var(--text);transition:background var(--fast);cursor:pointer;border-radius:var(--rs)}
+.ng-h:hover{background:var(--hover)}
 .ng-h:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
-.ng-h svg{width:14px;height:14px;transition:transform .15s;transform:rotate(-90deg)}
+.ng-h svg{color:var(--faint);width:14px;height:14px;transition:transform .15s;transform:rotate(-90deg)}
 .ng.open .ng-h svg{transform:none}
 .ng-b{display:none}
 .ng.open .ng-b{display:grid;gap:1px}
@@ -72,6 +70,13 @@
 .av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:600;background:var(--acc-soft);color:color-mix(in srgb,var(--link) 80%,var(--text))}
 .av[style*=background]{color:#fff}
 
+/* cada seção do menu é um bloco: título destacado em cima e os itens dentro da mesma moldura */
+@media(min-width:901px){
+  .ng{padding:4px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+  .ng+.ng{margin-top:10px}
+  .ng.open .ng-h{margin-bottom:2px}
+}
+
 /* menu recolhido: só ícones, com o nome na dica */
 @media(min-width:901px){
   .shell.rail{grid-template-columns:68px minmax(0,1fr)}
@@ -79,6 +84,7 @@
   .rail .brand{flex:none}.rail .brand img.logo{max-width:40px}
   .rail :is(.brand .bn,.nav-s,.ng-h,.nav a .lb,.user .wm,.user>summary>svg){display:none}
   .rail .ng-b{display:grid;gap:1px}
+  .rail .ng{padding:3px 0;border-radius:10px}.rail .side{padding-inline:10px}
   .rail .side .nav a{justify-content:center;padding:8px;min-height:38px}
   .rail .nav a .nbadge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
   .rail .user>summary{justify-content:center;padding:6px}

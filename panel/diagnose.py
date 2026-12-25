@@ -39,9 +39,9 @@ RULES = [
     ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
     ("sast_sca", ("scan",), r"SCA |SAST |CVE-|GHSA-|bloquead[oa]s? pela política",
-     "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (DevSecOps, Exceções)."]),
+     "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (Regras de segurança, Exceções)."]),
     ("preflight_image", ("preflight",), r"imagem base .* indispon|manifest unknown|unauthorized|authentication required|login em .* falhou|registry",
-     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em DevSecOps, Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
+     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em Regras de segurança, Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
      "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
@@ -64,7 +64,7 @@ RULES = [
     ("oom", ("candidate", "deploy", "smoke", "build"), r"OOMKilled|Killed|exit(ed)? (with )?(code )?137|out of memory|JavaScript heap out of memory|Cannot allocate memory",
      "O processo foi encerrado por falta de memória.", ["Aumente a memória em Configurar, Pipeline, Publicação (ex.: de 512m para 1g).", "Procure vazamento de memória; em Node, ajuste --max-old-space-size.", "No build, libere memória do host ou reduza paralelismo."]),
     ("port_in_use", ("candidate", "deploy"), r"address already in use|EADDRINUSE|porta indisponível|port is already allocated|bind: address already in use",
-     "A porta já está sendo usada por outro processo/container.", ["Veja a página Verificações (conflito de portas) e Containers para achar quem usa a porta.", "Pare o container que sobrou ou escolha outra porta."]),
+     "A porta já está sendo usada por outro processo/container.", ["Veja a página Verificações automáticas (conflito de portas) e Containers para achar quem usa a porta.", "Pare o container que sobrou ou escolha outra porta."]),
     ("app_not_web", ("candidate", "deploy", "smoke"), r"EOFError|EOF when reading a line|Escolha uma op[cç][aã]o|Press (Enter|any key)|Digite |Enter your ",
      "Este programa parece ser de terminal (ele ficou esperando alguém digitar), não um site: por isso nunca respondeu ao health check.",
      ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para worker (fica rodando, sem porta) ou cron (roda numa agenda).", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo worker."]),
@@ -205,7 +205,7 @@ def refine(r, preflight_log="", scan_log=""):
             r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia o deploy para a senha não ir parar em produção."
             fixes = [f"Abra {where.split(':')[0]}" + (f" na linha {where.split(':')[1]}" if ":" in where else "") + " e troque o valor fixo por uma variável de ambiente."]
             if where.split(":")[0].startswith(("test", "tests", "spec")) or "/test" in where:
-                fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em DevSecOps, Exceções.")
+                fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em Regras de segurança, Exceções.")
             if hist:
                 fixes.append(f"Esse valor também está no histórico do Git (commit {hist.group(3)[:7]}): se era uma senha de verdade, troque-a; se era de teste, nada vazou.")
             r["fix"] = fixes + [f for f in r["fix"] if "Cadastre o valor" in f]

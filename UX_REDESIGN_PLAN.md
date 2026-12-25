@@ -121,6 +121,11 @@ Tela por tela, nos dois temas, com o menu recolhido, no celular e também com o 
 - Listas sublinhadas por engano, menus e bolinhas fora de alinhamento e cartões do catálogo com alturas diferentes.
 - No celular, a aba atual aparece à vista e a barra de salvar do pipeline não fica mais espremida.
 
+### Visão geral e menu, 25/12/2026
+
+- Menu em seis blocos: Início, Projetos, Acompanhamento, Segurança, Infraestrutura e Administração. Nomes trocados: Verificações virou Verificações automáticas, Segurança virou Situação da segurança, DevSecOps virou Regras de segurança e Infraestrutura virou Infraestrutura como código. Os endereços não mudaram.
+- Visão geral em quatro partes: resumo, "Precisa de você" (com o motivo de cada falha), aplicações e atividade recente.
+
 ## 8. Validação final
 
 | O que | Resultado |

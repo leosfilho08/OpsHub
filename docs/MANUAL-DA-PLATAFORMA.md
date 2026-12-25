@@ -541,7 +541,7 @@ Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE
 | Resposta em runtime | alerta | alerta | **quarentena** |
 | Exceção: validade máxima | 90 d | 90 d | **30 d** |
 
-- **Global** (tela *DevSecOps → Política*) e **por aplicação** (aba *Aplicações*; “herdar” é o padrão). Só administrador altera; **afrouxar o preset global exige motivo** e fica na auditoria.
+- **Global** (tela *Regras de segurança → Política*) e **por aplicação** (aba *Aplicações*; “herdar” é o padrão). Só administrador altera; **afrouxar o preset global exige motivo** e fica na auditoria.
 - **No repositório**, `terabits.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
 - Cada verificação pode ser ajustada individualmente (desligado / avisa / bloqueia) por cima do preset.
 
@@ -549,7 +549,7 @@ Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE
 Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **validade obrigatória** (limitada pela política), escopo (uma aplicação ou todas) e auditoria. O log do pipeline mostra o que foi isento, por quem e até quando. **Expirou ou foi revogada → o bloqueio volta no próximo pipeline** e aparece uma verificação “exceção expirou”. Vencimento em até 7 dias gera aviso. O alvo genérico (`*`) global é recusado.
 
 ### 14.5 Cadeia de suprimentos
-- **Registries privados** (*DevSecOps → Registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
+- **Registries privados** (*Regras de segurança → Registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
 - **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; sem lockfile, os da própria imagem, lidos pelo Trivy). Download na tela e em `GET /api/deployments/{id}/sbom`.
 - **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
   - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
@@ -563,7 +563,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - **Segredos:** idade das variáveis secretas (aviso quando passa do limite da política — a contagem começa quando o recurso é ligado); **rotação da chave mestra** na tela (*Política*) ou pela API: gera chave nova, recifra tudo **numa transação** (tudo ou nada), grava a nova com 0600 e guarda a antiga em `master.key.<data>.bak` (guarde fora do servidor e apague depois). Com `PANEL_MASTER_KEY` na variável de ambiente a rotação automática é recusada (o painel não consegue trocar a variável por você).
 
 ### 14.7 Como usar (roteiro de 10 minutos)
-1. *DevSecOps → Política*: deixe **Padrão** (ou **Estrito** nos projetos críticos).
+1. *Regras de segurança → Política*: deixe **Padrão** (ou **Estrito** nos projetos críticos).
 2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
 3. Corrigiu? Faça novo deploy. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
 4. Imagens privadas: *Registries → Novo registry → Testar*.
@@ -597,7 +597,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 1. Crie as chaves: `cosign generate-key-pair`. Guarde a `cosign.key` fora do servidor.
 2. Assine a imagem já enviada ao registry: `cosign sign --key cosign.key registry.exemplo.com/base@sha256:…`.
 3. Copie a `cosign.pub` para a pasta de dados do painel (`data/cosign.pub`).
-4. Em *DevSecOps → Política*, mude **Assinatura das imagens base** para *avisa* ou *bloqueia*.
+4. Em *Regras de segurança → Política*, mude **Assinatura das imagens base** para *avisa* ou *bloqueia*.
 
 - Em *bloqueia*, só passa a imagem conferida. Imagem sem assinatura, assinada com outra chave, falta da `cosign.pub` ou do programa `cosign`: tudo isso para o deploy antes do build, e a versão no ar não muda.
 - Todas as imagens do `FROM` precisam da assinatura, inclusive as oficiais. O caminho comum é ter cópias assinadas no seu registry.
@@ -846,7 +846,7 @@ Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista a
 O painel agora se chama **OpsHub** e usa a logo da nuvem com o laço infinito (arquivos em `panel/static/img/`, versões de 320, 96 e 64 px para pesar pouco). A logo é o centro da tela de entrada (grande, com brilho) e o ícone do menu e da aba do navegador. Continua possível trocar **nome, logo, cores e textos** em *Configurações → Marca* (ou voltar ao padrão): a logo enviada por você substitui a padrão, e "restaurar" volta ao OpsHub.
 
 ### 21.2 Interface
-- **Menu lateral em grupos recolhíveis** (Operação, Infraestrutura, Qualidade e segurança, Integrações, Administração), com **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular, os grupos aparecem na folha "Mais".
+- **Menu lateral em grupos recolhíveis** (Início, Projetos, Acompanhamento, Segurança, Infraestrutura, Administração), cada um numa moldura e com a explicação de cada item na dica, com **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular, os grupos aparecem na folha "Mais".
 - **Desfoque (blur)** só onde faz sentido: menu lateral, cabeçalho fixo de cada página, modais, avisos, folha do celular e cartão de login, sobre um fundo com brilho estático (sem animação). Os cartões comuns ficam sem desfoque de propósito (muitos desfoques ao mesmo tempo pesam na placa de vídeo).
 - **Modo leve** (*Configurações → Aparência*): tira desfoque e brilho. Também é aplicado sozinho quando o sistema pede "reduzir transparência"/"reduzir movimento".
 - Tema escuro em azul-marinho combinando com a logo; tema claro e automático continuam.
@@ -944,7 +944,7 @@ Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*)
 4. Para erros de rede aparece **Testar conexão do repositório**: resolve o DNS do host do repositório, tenta conectar, testa a internet por IP e lista os **proxies** configurados (variáveis de ambiente e `git config`, com a senha oculta), dizendo se o nome do proxy resolve. É o caso típico de `Could not resolve host: Rede10`: o nome *Rede10* não é o GitHub, e sim um **proxy** configurado na máquina; o teste aponta isso e o diagnóstico traz os comandos (`git config --global --unset http.proxy`, revisar `HTTP(S)_PROXY`, `NO_PROXY`, `systemctl edit`).
 5. Regras novas: DNS/proxy, certificado/TLS, tempo esgotado/rede, branch inexistente, limite de requisições, Docker parado e Dockerfile não encontrado — além das que já existiam.
 
-### 23.2 Notificações (menu *Operação → Notificações*)
+### 23.2 Notificações (menu *Início → Notificações*)
 Toda notificação do sistema é gravada numa **caixa de entrada** do painel (mesmo sem Slack/e-mail configurados): pipeline que **passou**, que **falhou** (e em qual etapa), que **passou com avisos** (etapa com `allow_failure` que falhou: “precisa de atenção”), aprovação pendente, alertas disparados/resolvidos, backup, infraestrutura, execuções do Ansible e desvios.
 - Contador de **não lidas** no menu (vermelho se houver falha), atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
@@ -994,7 +994,7 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 ### 25.1 Visual
 O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
-### 25.2 Diagnóstico do ambiente (menu *Qualidade e segurança → Diagnóstico*)
+### 25.2 Diagnóstico do ambiente (menu *Administração → Diagnóstico*)
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 ### 25.3 Primeiro acesso guiado e primeiros passos
@@ -1047,7 +1047,7 @@ Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditori
 
 ### 26.5 Registry próprio, cache de build e consumo
 - **Papel Ansible `registry`** (tela do Ansible → *Registry de imagens*): Docker Distribution com senha (bcrypt), escutando só em `127.0.0.1` por padrão, container sem privilégios e sistema de arquivos somente leitura.
-- **Cache de build** (DevSecOps → Registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
+- **Cache de build** (Regras de segurança → Registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
 - **Consumo e limites** (aba *Métricas* da aplicação): média e pico de CPU/memória × limites configurados, em 1, 7 ou 30 dias, com dicas ("o pico chegou perto do limite", "limite folgado demais") e custo estimado quando a aplicação pertence a um cliente com preços. Os limites mudam na aba *Configuração*.
 
 ### 26.6 Sessão em cookie HttpOnly e proteção CSRF
@@ -1150,7 +1150,7 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 Sem registry, as imagens das versões ficam só no disco do servidor do painel. Com ele, cada versão aprovada também é enviada para fora, e o rollback funciona mesmo que a imagem daqui tenha sido apagada.
 
 ### 29.1 Como ligar
-1. *DevSecOps → Registries → Novo registry*: informe o endereço (`ghcr.io`, Docker Hub ou o seu) e o login, e clique em **Testar**.
+1. *Regras de segurança → Registries → Novo registry*: informe o endereço (`ghcr.io`, Docker Hub ou o seu) e o login, e clique em **Testar**.
 2. No cartão **Guardar as versões num registry**, informe o endereço base (ex.: `ghcr.io/minha-empresa/apps`) e salve.
 
 No GHCR o login é o usuário do GitHub com um token que tenha a permissão `write:packages`.

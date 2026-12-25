@@ -151,7 +151,7 @@ class ChecksStages:
         def publish(log):
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
             if not self.p.image_publish(self.p._images_of(self.app, dep), self.engine, log):
-                log("o deploy segue com a imagem que está no computador; confira o login em DevSecOps, Registries")
+                log("o deploy segue com a imagem que está no computador; confira o login em Regras de segurança, Registries")
                 return "warning"
             self.db.x("UPDATE deployments SET published=1 WHERE id=?", (self.id,))
         self._stage("publish", publish)

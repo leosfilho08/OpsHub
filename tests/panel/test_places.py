@@ -29,6 +29,6 @@ def test_texts_only_mention_places_that_exist():
     known = [name for name, _ in PLACES]
     for path in sources():
         text = path.read_text(encoding="utf-8")
-        assert not re.search(r"(Configurações|DevSecOps|Integrações) →", text), f"{path.name}: escreva 'Configurações, Nome da aba'"
-        for m in re.finditer(r"\b(Configurações|DevSecOps|Catálogo), (?=[A-ZÇ])", text):
+        assert not re.search(r"(Configurações|DevSecOps|Regras de segurança|Integrações) →", text), f"{path.name}: escreva 'Configurações, Nome da aba'"
+        for m in re.finditer(r"\b(Configurações|DevSecOps|Regras de segurança|Catálogo), (?=[A-ZÇ])", text):
             assert any(text.startswith(name, m.start()) for name in known), f"{path.name}: {text[m.start():m.start() + 60]!r}"

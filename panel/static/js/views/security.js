@@ -52,7 +52,7 @@ async function viewSecurity() {
     node: h(
       'div',
       {},
-      head('Segurança', 'O que falta para produção, a postura da plataforma e o que o pipeline verifica'),
+      head('Situação da segurança', 'O que falta para produção, a postura da plataforma e o que o pipeline verifica'),
       h(
         'div',
         { class: 'sections' },
@@ -73,7 +73,11 @@ async function viewSecurity() {
         ),
         section(
           'Antes de publicar',
-          ['O que o pipeline verifica. Para mudar o que bloqueia, veja ', h('a', { class: 'ul', href: '#/devsecops' }, 'DevSecOps'), '.'],
+          [
+            'O que o pipeline verifica. Para mudar o que bloqueia, veja ',
+            h('a', { class: 'ul', href: '#/devsecops' }, 'Regras de segurança'),
+            '.',
+          ],
           PIPELINE.map(([name, text]) => h('div', { class: 'check' }, h('div', {}, h('b', {}, name), h('div', { class: 'hint' }, text)))),
         ),
       ),
@@ -159,7 +163,7 @@ async function viewChecks() {
       'div',
       {},
       head(
-        'Verificações',
+        'Verificações automáticas',
         (c.last_run ? 'Última execução ' + ago(c.last_run) : 'Ainda não executou') + ', automática a cada 5 minutos',
         can('dev') && [btn('Varrer imagens de novo', rescan), btn('Verificar agora', run, 'pri', { icon: 'refresh' })],
       ),

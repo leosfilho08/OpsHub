@@ -46,7 +46,7 @@ export const actionsOf = n => {
     }
   } else if (n.kind === 'monitoring') {
     L('Monitoramento', '#/monitoring');
-    L('Verificações', '#/checks');
+    L('Verificações automáticas', '#/checks');
   } else if (n.kind === 'proxy') L('Domínios e HTTPS', '#/settings/plataforma');
   return A;
 };

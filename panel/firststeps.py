@@ -206,7 +206,7 @@ class FirstStepsMixin:
             ("notify", "Receber avisos (e-mail ou webhook)", g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id"), "#/settings/avisos", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
             ("url", "Definir o endereço do painel", g("public_url"), "#/settings/avisos", "Usada nos links de e-mails, no login com Google e nos webhooks."),
             ("backup", "Fazer o primeiro backup do painel", float(g("panel_last_backup") or 0), "#/backups", "Sem backup, perder o disco significa perder usuários, segredos e configurações."),
-            ("2fa", "Ativar a verificação em duas etapas do administrador", two_factor, "#/settings/conta", "É a proteção mais importante da conta que pode publicar contêineres."),
+            ("2fa", "Ativar a verificação em duas etapas do administrador", two_factor, "#/settings/conta", "É a proteção mais importante da conta que pode publicar containers."),
         ]
 
     def onboarding_dismiss(self, actor):
