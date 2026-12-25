@@ -88,7 +88,7 @@ class CiViewMixin:
             info = self.git_info(app)
             if not info:
                 return None, "O repositório desta aplicação não é do GitHub nem do GitLab."
-            return None, f"Cadastre o token do {self.git_label(app)} (menu GitHub e GitLab) para ver o CI da aplicação aqui."
+            return None, f"Cadastre o token do {self.git_label(app)} (Integrações, GitHub e GitLab) para ver o CI da aplicação aqui."
         return gh, ""
 
     def _ci_hosts(self, app, client):

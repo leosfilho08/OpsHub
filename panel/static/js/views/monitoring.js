@@ -39,8 +39,8 @@ async function grafana() {
   if (!url)
     return empty(
       'Conecte o Grafana',
-      'Informe o endereço em Configurações, Plataforma. Para subir Prometheus e Grafana já ligados ao painel, rode `make monitoring-up` na pasta do projeto.',
-      can('admin') && h('a', { class: 'btn pri', href: '#/settings/plataforma' }, 'Abrir configurações'),
+      'Informe o endereço em Integrações, Grafana e Prometheus. Para subir Prometheus e Grafana já ligados ao painel, rode `make monitoring-up` na pasta do projeto.',
+      can('admin') && h('a', { class: 'btn pri', href: '#/integrations/monitoramento' }, 'Informar o endereço'),
     );
   const { programs, scrapes } = await api('GET', '/api/monitoring/stack');
   const off = programs.find(p => p.name === 'Grafana' && p.state === 'down'),

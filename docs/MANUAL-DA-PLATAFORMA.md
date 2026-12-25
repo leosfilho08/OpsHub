@@ -40,6 +40,7 @@
 30. Restaurar tudo em uma máquina nova
 31. Organizações: pessoas, papéis e rede separada
 36. Rede: portas, redes entre containers, domínios e ajustes
+37. Integrações: as contas de fora em um lugar só
 
 ---
 
@@ -566,7 +567,7 @@ Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE
 Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **validade obrigatória** (limitada pela política), escopo (uma aplicação ou todas) e auditoria. O log do pipeline mostra o que foi isento, por quem e até quando. **Expirou ou foi revogada → o bloqueio volta no próximo pipeline** e aparece uma verificação “exceção expirou”. Vencimento em até 7 dias gera aviso. O alvo genérico (`*`) global é recusado.
 
 ### 14.5 Cadeia de suprimentos
-- **Registries privados** (*Regras de segurança → Registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
+- **Registries privados** (*Integrações, Docker Hub e registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
 - **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; sem lockfile, os da própria imagem, lidos pelo Trivy). Download na tela e em `GET /api/deployments/{id}/sbom`.
 - **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
   - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
@@ -583,7 +584,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 1. *Regras de segurança → Política*: deixe **Padrão** (ou **Estrito** nos projetos críticos).
 2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
 3. Corrigiu? Faça novo deploy. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
-4. Imagens privadas: *Registries → Novo registry → Testar*.
+4. Imagens privadas: *Integrações, Docker Hub e registries → Novo registry → Testar*.
 5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `terabits.toml`.
 6. *Postura e runtime*: confira o host e os desvios.
 
@@ -618,7 +619,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 
 - Em *bloqueia*, só passa a imagem conferida. Imagem sem assinatura, assinada com outra chave, falta da `cosign.pub` ou do programa `cosign`: tudo isso para o deploy antes do build, e a versão no ar não muda.
 - Todas as imagens do `FROM` precisam da assinatura, inclusive as oficiais. O caminho comum é ter cópias assinadas no seu registry.
-- O painel confere o conteúdo que vai ser usado (`@sha256`), não só o nome da imagem, e usa o login cadastrado em *Registries*.
+- O painel confere o conteúdo que vai ser usado (`@sha256`), não só o nome da imagem, e usa o login cadastrado em *Integrações, Docker Hub e registries*.
 - Assinaturas feitas com `--tlog-upload=false`, sem o registro público Rekor, são aceitas; o log informa qual foi o caso.
 - Testado com Gitleaks 8.30.1, Semgrep 1.190.0, Trivy 0.77.0 e cosign 2.4.1.
 
@@ -779,7 +780,7 @@ Quem entra:
 - Os contadores do captcha adaptativo e os desafios ficam em memória: reiniciar o painel os zera.
 
 ### 19.6 Roteiro de validação no ambiente real
-1. Em *Configurações → Notificações* defina o SMTP e a **URL pública** (https). Em *Usuários* cadastre seu e-mail.
+1. Em *Integrações, Canais de aviso* defina o e-mail (SMTP) e, em *Rede, Domínios*, o **endereço do painel** (https). Em *Usuários* cadastre seu e-mail.
 2. Tela de login → "Esqueci minha senha" → confira o e-mail e redefina; veja a auditoria (`senha.recuperacao_solicitada`, `senha.redefinida`).
 3. Em *Acesso e login* ative o captcha **Sempre**; confirme que o login pede a imagem.
 4. Crie as credenciais no Google, ative, saia e entre com o Google; confira `google.vinculado` na auditoria.
@@ -814,7 +815,7 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 | Eventos | push, pull_request, workflow_run | Push Hook, Merge Request Hook, Pipeline Hook |
 | Criar repositório a partir de um modelo | sim | sim (projeto privado e um único commit com todos os arquivos) |
 
-**Configurar:** menu *GitHub e GitLab* → cole o token de cada provedor (guardado cifrado, nunca volta para a tela). Para GitLab self-managed, liste o domínio em "hosts de GitLab". Token do GitLab: pessoal ou de projeto com escopo `api`; o painel aceita o formato antigo (`glpat-…`) e o novo, mais longo e com dois pontos no fim.
+**Configurar:** *Integrações, GitHub e GitLab* → cole o token de cada provedor (guardado cifrado, nunca volta para a tela). Para GitLab self-managed, liste o domínio em "hosts de GitLab". Token do GitLab: pessoal ou de projeto com escopo `api`; o painel aceita o formato antigo (`glpat-…`) e o novo, mais longo e com dois pontos no fim.
 
 **Regra de segurança do token:** o token **global** do GitLab só é enviado para `gitlab.com` e para os hosts cadastrados pelo administrador. Um repositório apontando para outro host só recebe o token **da própria aplicação** (assim ninguém captura o token global cadastrando um repositório num servidor qualquer).
 
@@ -839,7 +840,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 - Commits anteriores ao primeiro deploy além do limite de 1000 não são importados (use *Atualizar histórico*).
 
 ### 20.4 Roteiro de validação no GitLab real
-1. *GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
+1. *Integrações, GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
 2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e faça um deploy; confira o status `terabits/deploy` no commit, no GitLab.
 3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
 4. Cadastre o webhook e dê um `git push`: o deploy deve começar na hora (`created_by = gitlab`).
@@ -966,7 +967,7 @@ Toda notificação do sistema é gravada numa **caixa de entrada** do painel (me
 - Contador de **não lidas** no menu (vermelho se houver falha), atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
-- Webhooks, e-mail e WhatsApp ficam em *Configurações → Avisos* (cap. 32.2); a caixa de entrada é independente deles.
+- Webhooks, e-mail e WhatsApp ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
 
 ### 23.3 Segurança
 - Todo texto passa pelo mesmo removedor de segredos do diagnóstico (tokens, senhas, chaves) **antes de gravar**; o título e o corpo têm tamanho máximo.
@@ -1064,7 +1065,7 @@ Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditori
 
 ### 26.5 Registry próprio, cache de build e consumo
 - **Papel Ansible `registry`** (tela do Ansible → *Registry de imagens*): Docker Distribution com senha (bcrypt), escutando só em `127.0.0.1` por padrão, container sem privilégios e sistema de arquivos somente leitura.
-- **Cache de build** (Regras de segurança → Registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
+- **Cache de build** (Integrações, Docker Hub e registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
 - **Consumo e limites** (aba *Métricas* da aplicação): média e pico de CPU/memória × limites configurados, em 1, 7 ou 30 dias, com dicas ("o pico chegou perto do limite", "limite folgado demais") e custo estimado quando a aplicação pertence a um cliente com preços. Os limites mudam na aba *Configuração*.
 
 ### 26.6 Sessão em cookie HttpOnly e proteção CSRF
@@ -1228,7 +1229,7 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 Sem registry, as imagens das versões ficam só no disco do servidor do painel. Com ele, cada versão aprovada também é enviada para fora, e o rollback funciona mesmo que a imagem daqui tenha sido apagada.
 
 ### 29.1 Como ligar
-1. *Regras de segurança → Registries → Novo registry*: informe o endereço (`ghcr.io`, Docker Hub ou o seu) e o login, e clique em **Testar**.
+1. *Integrações, Docker Hub e registries → Novo registry*: informe o endereço (`ghcr.io`, Docker Hub ou o seu) e o login, e clique em **Testar**.
 2. No cartão **Guardar as versões num registry**, informe o endereço base (ex.: `ghcr.io/minha-empresa/apps`) e salve.
 
 No GHCR o login é o usuário do GitHub com um token que tenha a permissão `write:packages`.
@@ -1361,7 +1362,7 @@ Cada provedor (Google Gemini, Anthropic Claude e OpenAI ou compatível) guarda a
 - A mesma regra vale para GitHub, GitLab, Docker Hub, registries, e-mail, WhatsApp, captcha e login com Google.
 
 1. Abra o [Google AI Studio](https://aistudio.google.com/app/apikey), clique em criar chave e copie com o botão.
-2. Cole em *Configurações → Assistente de IA* e clique em **Salvar e testar**.
+2. Cole em *Integrações, Assistente de IA* e clique em **Salvar e testar**.
 
 A chave tem perto de 40 caracteres ou mais e começa com `AIza` ou `AQ.` (formato novo).
 
@@ -1437,6 +1438,7 @@ A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando 
 ---
 
 ## 36. Rede: portas, redes entre containers, domínios e ajustes
+37. Integrações: as contas de fora em um lugar só
 Fica em *Infraestrutura, Rede*. Todos da equipe veem; só administradores mudam. Atualizar o painel não altera nenhuma rede, porta ou container.
 
 | Aba | O que mostra | O que dá para fazer |
@@ -1446,7 +1448,7 @@ Fica em *Infraestrutura, Rede*. Todos da equipe veem; só administradores mudam.
 | Domínios | cada endereço, o que ele abre e se está funcionando | ligar o proxy, dar, trocar, verificar ou remover o domínio de uma aplicação ou de um serviço do catálogo |
 | Ajustes | as faixas de onde saem as portas novas | mudar as faixas e reservar portas que o painel não deve usar |
 
-O bloco *Domínios e HTTPS* saiu de *Configurações, Plataforma* e agora é a aba *Domínios*.
+A aba *Domínios* também guarda o **endereço do painel**, usado nos links de e-mails e avisos, nos webhooks e no login com o Google. Antes ele aparecia em duas telas.
 
 **O que o painel cuida sozinho:** não dá para remover nem mexer na rede comum, nas de organização e nas de aplicação. Também não dá para remover uma rede com alguém dentro, mesmo desligado.
 
@@ -1467,3 +1469,28 @@ O bloco *Domínios e HTTPS* saiu de *Configurações, Plataforma* e agora é a a
 **Testado com Docker real** (29.10): atualização a partir de dados da versão anterior sem recriar containers, ligar e desligar com pedidos em andamento, comunicação pelo nome, deploy novo mantendo a rede, porta em disputa, troca de porta de um serviço e do proxy, e domínios `.localhost` com HTTPS. Falta testar com um domínio público.
 
 **Código:** `panel/networks.py`, `panel/ports.py`, `panel/enginenet.py` e `static/js/views/network/`. **Testes:** `tests/panel/test_networks.py`.
+
+---
+
+## 37. Integrações: as contas de fora em um lugar só
+
+Fica em *Administração, Integrações*. A primeira aba lista todas as contas com a situação de cada uma; as outras são onde se conecta.
+
+| Aba | O que guarda | Antes ficava em |
+|---|---|---|
+| GitHub e GitLab | tokens, GitLab próprio e o CI de cada aplicação | menu Projetos |
+| Docker Hub e registries | login do Docker Hub, espelhos, registries privados, onde guardar as versões e o cache de build | Configurações e Regras de segurança |
+| Canais de aviso | Slack, Teams, Discord, WhatsApp e e-mail | Configurações |
+| Login com o Google | credenciais e domínios permitidos | Acesso e login, que mantém um atalho |
+| Assistente de IA | chave e modelo de cada provedor | Configurações |
+| Grafana e Prometheus | os endereços que o painel consulta | Configurações |
+
+Outros ajustes também foram para perto do que mudam:
+
+- **Cópia do backup fora do servidor:** em *Backups*.
+- **Limites de CPU, memória e disco:** em *Configurações, Avisos*, junto do que avisar.
+- **Endereço do painel:** em *Rede, Domínios*.
+
+Os endereços antigos (`#/github`, `#/settings/ia`, `#/settings/plataforma` e `#/devsecops/registries`) levam à aba nova. Quem não administra vê só *GitHub e GitLab* e *Grafana e Prometheus*, sem as credenciais.
+
+**Código:** `static/js/views/integrations.js` e a pasta `static/js/views/integrations/`; os endereços que mudaram estão em `MOVED`, em `core/router.js`. **Testes:** `tests/panel/test_places.py` e `tests/ui/test_smoke.py`.

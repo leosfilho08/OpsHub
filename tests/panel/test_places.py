@@ -18,12 +18,23 @@ def test_every_place_has_a_real_address():
     devsecops = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/devsecops.js").read_text(encoding="utf-8"), re.M))
     catalog = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/catalog.js").read_text(encoding="utf-8"), re.M))
     network = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/network.js").read_text(encoding="utf-8"), re.M))
+    integrations = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/integrations.js").read_text(encoding="utf-8"), re.M))
     assert len(PLACES) > 10
     for name, address in PLACES:
         root, _, tab = address[2:].partition("/")
         assert "#/" + root in menu, name
         if tab:
-            assert name.split(", ", 1)[1] == {"settings": settings, "devsecops": devsecops, "catalog": catalog, "network": network}[root][tab]
+            assert name.split(", ", 1)[1] == {"settings": settings, "devsecops": devsecops, "catalog": catalog, "network": network, "integrations": integrations}[root][tab]
+
+
+def test_moved_screens_still_open():
+    """Endereço que mudou de lugar leva a um que existe, para nenhum link antigo quebrar."""
+    router = (JS / "core/router.js").read_text(encoding="utf-8")
+    moved = dict(re.findall(r"^  '(#/[^']+)': '(#/[^']+)',", router, re.M))
+    known = {address for _, address in PLACES} | {"#/integrations"}
+    assert len(moved) >= 4 and set(moved.values()) <= known
+    screens = "".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.js"))
+    assert not [old for old in moved if f"href: '{old}'" in screens or f"['{old}'," in screens]
 
 
 def test_texts_only_mention_places_that_exist():
@@ -31,5 +42,5 @@ def test_texts_only_mention_places_that_exist():
     for path in sources():
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"(Configurações|DevSecOps|Regras de segurança|Integrações) →", text), f"{path.name}: escreva 'Configurações, Nome da aba'"
-        for m in re.finditer(r"\b(Configurações|DevSecOps|Regras de segurança|Catálogo|Rede), (?=[A-ZÇ])", text):
+        for m in re.finditer(r"\b(Configurações|DevSecOps|Regras de segurança|Catálogo|Rede|Integrações), (?=[A-ZÇ])", text):
             assert any(text.startswith(name, m.start()) for name in known), f"{path.name}: {text[m.start():m.start() + 60]!r}"

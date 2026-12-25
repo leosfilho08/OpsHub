@@ -20,7 +20,7 @@ const NAV = [
   ['#/backups', 'Backups', 'Cópias de segurança e restauração'],
   ['#/catalog', 'Catálogo', 'Instalar programas prontos, como WordPress e Jellyfin', 'admin'],
   ['#/groups', 'Variáveis comuns', 'Configurações usadas por várias aplicações'],
-  ['#/github', 'GitHub e GitLab', 'Conectar os repositórios de código'],
+  ['#/integrations', 'Integrações', 'GitHub, GitLab, Docker Hub, Slack, e-mail, Google e IA'],
   ['#/monitoring', 'Monitoramento', 'Processador, memória, alertas e gráficos'],
   ['#/checks', 'Verificações automáticas', 'Problemas que o painel encontrou sozinho'],
   ['#/diagram', 'Diagrama', 'Desenho de como tudo se liga'],
@@ -95,7 +95,7 @@ const MENU = [
     [
       '#/org',
       hub('Pessoas e acesso', 'Quem entra no painel, em qual organização e como faz login', '#/users', '#/clients', '#/access'),
-      '#/github',
+      '#/integrations',
       FOOT,
     ],
   ],

@@ -95,7 +95,7 @@ const setupHelp = a =>
     h(
       'ol',
       { class: 'hint' },
-      h('li', {}, linked('Crie um repositório vazio no GitHub e cadastre o token em GitHub e GitLab.')),
+      h('li', {}, linked('Crie um repositório vazio no GitHub e cadastre o token em Integrações, GitHub e GitLab.')),
       h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
       h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),
       h('li', {}, h('code', {}, `git push -u origin ${a.branch || 'main'}`)),

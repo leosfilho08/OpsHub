@@ -95,7 +95,7 @@ class HookWizardMixin:
             return out
         base = self.db.setting("public_url") or ""
         if not base:
-            out["reason"] = "Defina o endereço do painel em Configurações, Avisos: é o endereço que o provedor vai chamar."
+            out["reason"] = "Defina o endereço do painel em Rede, Domínios: é o endereço que o provedor vai chamar."
             return out
         host = re.sub(r"^https?://", "", base).split("/")[0].split(":")[0]
         if host in ("localhost", "127.0.0.1", "::1") or (re.match(r"^[\d.]+$", host) and _bad_ip(host)):

@@ -257,10 +257,10 @@ async function tabFlow(a) {
           !isGh
             ? 'Só para repositórios do GitHub e do GitLab.'
             : !ghOn
-              ? 'Falta o token em GitHub e GitLab.'
+              ? 'Falta o token em Integrações, GitHub e GitLab.'
               : 'Espera os testes do commit. Se falharem, a produção não muda.',
         ),
-        !ghOn && isGh && h('p', {}, h('a', { href: '#/github' }, 'Configurar GitHub e GitLab')),
+        !ghOn && isGh && h('p', {}, h('a', { href: '#/integrations/codigo' }, 'Configurar GitHub e GitLab')),
         sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'),
         sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
         !compose && own('Comando de release', 'release_command', 'mt4', 'Roda antes de publicar, por exemplo a migração do banco.'),

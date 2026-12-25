@@ -33,7 +33,7 @@ EXTRA.starters = async () => {
         h(
           'p',
           { class: 'muted' },
-          linked('Com GitHub ou GitLab, o painel precisa do token com permissão de escrita (menu GitHub e GitLab).'),
+          linked('Com GitHub ou GitLab, o painel precisa do token com permissão de escrita (Integrações, GitHub e GitLab).'),
         ),
       ),
       async () => {

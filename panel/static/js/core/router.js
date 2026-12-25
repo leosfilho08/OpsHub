@@ -11,7 +11,6 @@ import { viewBackups } from '../views/backups.js';
 import { viewDatabases } from '../views/databases.js';
 import { viewDocker } from '../views/docker.js';
 import { viewGroups } from '../views/env-groups.js';
-import { viewGithub } from '../views/git.js';
 import { viewMonitoring } from '../views/monitoring.js';
 import { viewOverview } from '../views/overview.js';
 import { viewChecks, viewSecurity } from '../views/security.js';
@@ -65,8 +64,17 @@ const showCurrentTab = root =>
 /** A tela com as abas do item do menu em cima. Página de um item só (com caminho de volta) dispensa as abas. */
 const page = (hash, node) => [!node.querySelector('.crumbs') && siblings(hash), node].filter(Boolean);
 
+// Telas que mudaram de lugar: links antigos e favoritos continuam funcionando
+const MOVED = {
+  '#/github': '#/integrations/codigo',
+  '#/settings/plataforma': '#/integrations',
+  '#/settings/ia': '#/integrations/ia',
+  '#/devsecops/registries': '#/integrations/registries',
+};
+
 async function render() {
   clearTimeout(S.timer);
+  if (MOVED[location.hash]) return location.replace(MOVED[location.hash]);
   const my = ++S.seq;
   if (location.hash !== KEEP_HASH) {
     KEEP.clear();
@@ -100,7 +108,6 @@ async function render() {
       monitoring: viewMonitoring,
       security: viewSecurity,
       checks: viewChecks,
-      github: viewGithub,
       audit: viewAudit,
       users: viewUsers,
       settings: viewSettings,

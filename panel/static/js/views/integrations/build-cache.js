@@ -1,10 +1,10 @@
 /* Cache de build guardado em um registry. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { EXTRA, can } from '../../core/state.js';
+import { can } from '../../core/state.js';
 import { btn, field, section } from '../../core/ui.js';
 
-EXTRA.buildCacheCard = async () => {
+export async function buildCacheSection() {
   const c = await api('GET', '/api/build-cache').catch(() => null);
   if (!c) return null;
   const ref = h('input', { value: c.ref || '', placeholder: '127.0.0.1:5000/cache', disabled: !can('admin') });
@@ -23,4 +23,4 @@ EXTRA.buildCacheCard = async () => {
     ),
     can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
   );
-};
+}

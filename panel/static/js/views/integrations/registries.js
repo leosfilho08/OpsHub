@@ -1,12 +1,14 @@
-/* DevSecOps: aba Registries. */
+/* Integrações, Docker Hub e registries: os logins para baixar e guardar imagens. */
 import { act, api } from '../../core/api.js';
 import { credential, credentialState } from '../../core/credential.js';
 import { h } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { can, EXTRA } from '../../core/state.js';
+import { can } from '../../core/state.js';
 import { badge, btn, drawer, field, section, toast } from '../../core/ui.js';
+import { buildCacheSection } from './build-cache.js';
+import { dockerHubSections } from './dockerhub.js';
 
 const path = r => '/api/secops/registries/' + r.id;
 const opened = new Set(); // continua aberto quando a tela é redesenhada depois de testar
@@ -100,24 +102,20 @@ function registryItem(r) {
   );
 }
 
-export async function tabRegistries() {
+export async function registriesTab() {
   const list = await api('GET', '/api/secops/registries');
   return h(
     'div',
     { class: 'sections' },
+    dockerHubSections(),
     section(
       'Registries privados',
       'Só para imagens que pedem login. As públicas não precisam de cadastro.',
       list.length > 0 && h('div', { class: 'items mb4' }, list.map(registryItem)),
       !list.length && h('p', { class: 'muted' }, 'Nenhum cadastrado.'),
-      h(
-        'div',
-        { class: 'row' },
-        btn('Novo registry', addRegistry, list.length ? '' : 'pri'),
-        h('a', { class: 'hint', href: '#/settings/plataforma' }, 'O login do Docker Hub fica em Configurações, Plataforma'),
-      ),
+      btn('Novo registry', addRegistry, list.length ? '' : 'pri'),
     ),
     await publishSection(),
-    EXTRA.buildCacheCard && (await EXTRA.buildCacheCard()),
+    await buildCacheSection(),
   );
 }

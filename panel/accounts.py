@@ -166,12 +166,12 @@ class AccountMixin:
         add("Acesso", "Pelo menos dois administradores (continuidade)", len(admins) >= 2, "crie um segundo administrador para não depender de uma pessoa")
         cap = self.captcha_config()
         add("Acesso", "Captcha no login (embutido ou externo)", cap["mode"] != "off", "ative em Acesso e login")
-        add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o SMTP e a URL pública em Configurações, Avisos e cadastre e-mails verificados")
+        add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o e-mail em Integrações, Canais de aviso, o endereço do painel em Rede, Domínios e cadastre e-mails verificados")
         add("Acesso", "Sessões expiram por inatividade", self.cfg.idle_minutes > 0, "defina PANEL_SESSION_IDLE_MINUTES")
         # rede
         loop = self.cfg.bind in ("127.0.0.1", "localhost", "::1")
         https = (g("public_url") or "").startswith("https://") or bool(self.cfg.tls_cert)
-        add("Rede", "Acesso ao painel por HTTPS", https, "defina a URL pública com https:// (proxy Caddy) ou PANEL_TLS_CERT/PANEL_TLS_KEY", "crit")
+        add("Rede", "Acesso ao painel por HTTPS", https, "defina o endereço do painel com https:// em Rede, Domínios, ou use PANEL_TLS_CERT/PANEL_TLS_KEY", "crit")
         add("Rede", "Painel não exposto sem HTTPS", loop or bool(self.cfg.tls_cert), "o painel escuta em " + self.cfg.bind + " sem TLS: use PANEL_BIND=127.0.0.1 atrás de um proxy HTTPS", "crit")
         behind = (g("public_url") or "").startswith("https://") and loop
         add("Rede", "IP real dos clientes configurado atrás do proxy", (not behind) or bool(self.cfg.trusted_proxies), "defina PANEL_TRUSTED_PROXIES=127.0.0.1; senão o bloqueio de login e a auditoria enxergam todos como 127.0.0.1")
@@ -179,7 +179,7 @@ class AccountMixin:
         interval = int(g("panel_backup_every_h") or 24)
         last = float(g("panel_last_backup") or 0)
         add("Continuidade", "Backup recente do banco do painel", last and now - last < interval * 3600 * 2, "faça um backup agora (Backups) e confira a agenda", "crit")
-        add("Continuidade", "Cópia do backup do painel fora desta máquina", bool(g("panel_backup_copy_to")), "informe uma pasta de disco externo/rede em Configurações, Segurança e acesso", "crit")
+        add("Continuidade", "Cópia do backup do painel fora desta máquina", bool(g("panel_backup_copy_to")), "informe uma pasta de disco externo ou de rede em Backups", "crit")
         dbs = self.db.q("SELECT name, backup_every_h, last_backup_at FROM databases")
         stale = [d["name"] for d in dbs if not d["last_backup_at"] or now - d["last_backup_at"] > (d["backup_every_h"] or 24) * 3600 * 2]
         add("Continuidade", "Backups dos bancos de dados em dia", not stale, "sem backup recente: " + ", ".join(stale[:4]))
@@ -188,7 +188,7 @@ class AccountMixin:
         # operação
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit")
-        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp ou e-mail)", bool(g("notify_webhook") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Configurações, Avisos")
+        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp ou e-mail)", bool(g("notify_webhook") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso")
         add("Operação", "Monitoramento externo do painel (/readyz)", now - float(g("readyz_seen") or 0) < 900, "aponte seu monitor (Uptime Kuma, etc.) para /readyz")
         apps = self.db.q("SELECT trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação")

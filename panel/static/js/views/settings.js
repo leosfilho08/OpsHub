@@ -6,7 +6,6 @@ import { themeSeg } from '../core/theme.js';
 import { btn, field, head, section, tabsNav } from '../core/ui.js';
 import { accessibilityCards } from './settings/accessibility.js';
 import { notifyCards } from './settings/notify.js';
-import { platformCards } from './settings/platform.js';
 
 // Senha, aparência, sessões e tokens: igual para a equipe e para quem é de um cliente
 function accountCards() {
@@ -61,9 +60,7 @@ const admin = () => team() && can('admin');
 const TABS = [
   ['conta', 'Minha conta', 'Senha, sessões e tokens de API', () => true, accountCards],
   ['acessibilidade', 'Acessibilidade', 'Tamanho do texto, contraste, efeito do mouse e dicas', () => true, accessibilityCards, true],
-  ['plataforma', 'Plataforma', 'Integrações, domínios e HTTPS, alertas e imagens base', team, platformCards],
-  ['avisos', 'Avisos', 'Por onde o painel avisa você e o que ele avisa', admin, notifyCards],
-  ['ia', 'Assistente de IA', 'Explica por que um pipeline falhou', admin, () => [EXTRA.aiCard()]],
+  ['avisos', 'Avisos', 'O que o painel avisa e os limites que disparam os alertas', team, notifyCards],
   ['seguranca', 'Segurança e acesso', 'Política de segurança e terminal web', admin, () => [EXTRA.policyCard(), EXTRA.terminalCard()]],
   ['marca', 'Marca', 'Nome, logo e cores', admin, () => EXTRA.brandCard()],
 ];

@@ -126,7 +126,7 @@ class OtpMixin:
             raise self.Error("modo inválido: use off, google ou all")
         if mode != "off":
             if not self.notifier.mail_ready():
-                raise self.Error("configure o SMTP (Configurações, Avisos) antes de exigir o código por e-mail")
+                raise self.Error("configure o e-mail (Integrações, Canais de aviso) antes de exigir o código por e-mail")
             me = self.db.one("SELECT email, email_verified FROM users WHERE id=?", (actor["id"],))
             if me and me["email"] and me["email_verified"]:
                 ok, err = self.notifier.mail(me["email"], "Teste do código por e-mail", "Se você recebeu esta mensagem, o envio de códigos de acesso está funcionando.")

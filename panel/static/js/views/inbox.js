@@ -242,7 +242,9 @@ EXTRA.views.inbox = async () => {
     h(
       'p',
       { class: 'hint mt5' },
-      'Senhas e tokens são retirados do texto. Para receber por e-mail, WhatsApp ou webhook, use ',
+      'Senhas e tokens são retirados do texto. Para receber por e-mail, WhatsApp ou webhook, ligue um canal em ',
+      h('a', { href: '#/integrations/canais' }, 'Integrações, Canais de aviso'),
+      ' e escolha o que receber em ',
       h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
       '.',
     ),

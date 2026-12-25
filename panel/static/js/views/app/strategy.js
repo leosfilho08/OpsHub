@@ -244,7 +244,7 @@ EXTRA.handlers.previews = async a => {
           'warn',
           'Falta conectar o GitHub',
           'As prévias precisam de um repositório do GitHub e do token.',
-          h('a', { class: 'btn sm', href: '#/github' }, 'Abrir GitHub e GitLab'),
+          h('a', { class: 'btn sm', href: '#/integrations/codigo' }, 'Abrir GitHub e GitLab'),
         ),
       ),
     list,

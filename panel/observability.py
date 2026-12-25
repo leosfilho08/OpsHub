@@ -169,11 +169,11 @@ class ObservabilityMixin:
                                        ("alertmanager_url", "alertmanager", "Alertmanager", "Entrega ao painel os alertas do Prometheus"),
                                        ("grafana_url", "grafana", "Grafana", "Desenha os gráficos")):
             if probe not in got:
-                programs.append({"name": name, "what": what, "state": "off", "why": "Nenhum endereço cadastrado.", "fix": "Informe em Configurações, Plataforma."})
+                programs.append({"name": name, "what": what, "state": "off", "why": "Nenhum endereço cadastrado.", "fix": "Informe em Integrações, Grafana e Prometheus."})
                 continue
             data, err = got[probe]
             programs.append({"name": name, "what": what, "url": self.db.setting(key), "state": "down" if data is None else "ok", "why": "" if data is not None else f"O painel não conseguiu falar com ele ({err[:120]}).",
-                             "fix": "" if data is not None else f"Rode {UP_COMMAND} na pasta do projeto. Se ele estiver em outra máquina, confira o endereço em Configurações, Plataforma."})
+                             "fix": "" if data is not None else f"Rode {UP_COMMAND} na pasta do projeto. Se ele estiver em outra máquina, confira o endereço em Integrações, Grafana e Prometheus."})
         targets = (got.get("targets") or (None,))[0]
         rules = (got.get("rules") or (None,))[0]
         return {"programs": programs, "scrapes": None if targets is None else self._scrapes(targets), "rules": None if rules is None else self._rules(rules),

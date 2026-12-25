@@ -2,13 +2,14 @@ import json
 import os
 import re
 import time
+import urllib.request
 
 import pytest
 from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/integrations/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/storage"]
 
 
 def as_json(data):
@@ -16,10 +17,19 @@ def as_json(data):
     return {"content_type": "application/json", "body": json.dumps(data)}
 
 
-def login(page, url):
+def add_user(url, name, password, role):
+    """Cria a pessoa pela API, como administrador."""
+    def post(path, body, token=""):
+        headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})}
+        return json.load(urllib.request.urlopen(urllib.request.Request(url + path, json.dumps(body).encode(), headers), timeout=10))
+    token = post("/api/login", {"username": "admin", "password": ADMIN_PW})["token"]
+    post("/api/users", {"username": name, "password": password, "role": role}, token)
+
+
+def login(page, url, name="admin", password=ADMIN_PW):
     page.goto(url)
-    page.fill("input[autocomplete=username]", "admin")
-    page.fill("input[type=password]", ADMIN_PW)
+    page.fill("input[autocomplete=username]", name)
+    page.fill("input[type=password]", password)
     page.keyboard.press("Enter")
     page.wait_for_selector("text=Visão geral", timeout=15000)
 
@@ -104,7 +114,7 @@ def test_accessibility_choices_apply_at_once_and_follow_the_account(page, panel_
 
 def test_api_key_field_is_not_a_password_field_and_refuses_a_password(page, panel_url):
     login(page, panel_url)
-    page.goto(panel_url + "/#/settings/ia")
+    page.goto(panel_url + "/#/integrations/ia")
     key = page.locator("#ai-card .secret-in")
     key.wait_for(timeout=10000)
     assert key.get_attribute("type") == "text" and page.locator("#ai-card input[type=password]").count() == 0
@@ -117,7 +127,7 @@ def test_api_key_field_is_not_a_password_field_and_refuses_a_password(page, pane
 
 def test_alert_channels_page_opens_each_channel(page, panel_url):
     login(page, panel_url)
-    page.goto(panel_url + "/#/settings/avisos")
+    page.goto(panel_url + "/#/integrations/canais")
     page.locator("#canal-webhook summary").click()
     page.get_by_placeholder("https://hooks.slack.com/services/…").fill("https://discord.com/api/webhooks/1/x")
     page.wait_for_selector("text=Reconhecido: Discord", timeout=5000)
@@ -327,6 +337,35 @@ def test_similar_screens_share_a_menu_item_as_tabs(page, panel_url):
     page.goto(panel_url + "/#/doctor")
     page.wait_for_selector("h1:has-text('Diagnóstico')")
     assert current.first.inner_text().strip() == "Configurações"
+    assert page.errors == []
+
+
+def test_integrations_gather_the_outside_accounts(page, panel_url):
+    """Uma lista com a situação de cada conta, os endereços antigos chegam ao lugar novo e quem não administra só vê o que pode abrir."""
+    login(page, panel_url)
+    page.goto(panel_url + "/#/integrations")
+    page.wait_for_selector("#main .items .it")
+    names = page.locator("#main .items .it b").all_inner_texts()
+    assert names == ["GitHub e GitLab", "Docker Hub e registries", "Canais de aviso", "Login com o Google", "Assistente de IA", "Grafana e Prometheus", "Cofres de segredos"]
+    for old, tab in (("#/github", "GitHub e GitLab"), ("#/settings/ia", "Assistente de IA"), ("#/devsecops/registries", "Docker Hub e registries"), ("#/settings/plataforma", "Todas")):
+        page.goto(panel_url + "/" + old)
+        page.wait_for_selector(f".tabs [aria-current=page]:has-text('{tab}'), .tabs .on:has-text('{tab}')", timeout=5000)
+    assert page.errors == []
+
+
+def test_team_member_sees_integrations_without_secrets(page, panel_url):
+    """Quem só lê abre as abas liberadas para a equipe; as de credencial de administrador não aparecem."""
+    add_user(panel_url, "leitora", "Leitora-Teste-123", "viewer")
+    login(page, panel_url, "leitora", "Leitora-Teste-123")
+    page.goto(panel_url + "/#/integrations")
+    page.wait_for_selector("#main .items .it")
+    assert page.locator("#main .items .it b").all_inner_texts() == ["GitHub e GitLab", "Grafana e Prometheus"]
+    page.goto(panel_url + "/#/settings/avisos")
+    page.wait_for_selector("h2:has-text('Limites dos alertas')")
+    assert page.locator("#main input:not([disabled])").count() == 0 and not page.locator("h2:has-text('O que avisar')").count()
+    page.goto(panel_url + "/#/network/dominios")
+    page.wait_for_selector("h2:has-text('Endereço do painel')")
+    assert not page.get_by_role("button", name="Salvar endereço").count()
     assert page.errors == []
 
 

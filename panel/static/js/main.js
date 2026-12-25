@@ -16,10 +16,7 @@ import './views/app/log-tools.js';
 import './views/app/terminal.js';
 
 import './views/settings/account.js';
-import './views/settings/ai.js';
 import './views/settings/brand.js';
-import './views/settings/build-cache.js';
-import './views/settings/dockerhub.js';
 import './views/settings/readiness.js';
 
 import './views/access.js';
@@ -32,6 +29,7 @@ import './views/diagram.js';
 import './views/doctor.js';
 import './views/inbox.js';
 import './views/infra.js';
+import './views/integrations.js';
 import './views/login.js';
 import './views/migration.js';
 import './views/network.js';

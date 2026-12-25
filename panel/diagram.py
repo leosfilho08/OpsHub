@@ -104,10 +104,10 @@ class DiagramMixin:
         px = bool(db.setting("proxy_enabled") == "1" or any(a["domain"] for a in apps))
         return [
             {"id": "docker", "label": "Docker", "ok": bool(ok_engine), "detail": "motor de containers respondendo" if ok_engine else "Docker indisponível", "link": "#/docker"},
-            {"id": "github", "label": "GitHub e GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: não mostra testes nem prévias de PR", "link": "#/github"},
+            {"id": "github", "label": "GitHub e GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: não mostra testes nem prévias de PR", "link": "#/integrations/codigo"},
             {"id": "proxy", "label": "Proxy HTTPS", "ok": px, "detail": "há domínios publicados" if px else "nenhum domínio configurado", "link": "#/network/dominios"},
             {"id": "monitoring", "label": "Monitoramento", "ok": bool(smp and now - smp < 120), "detail": "coletando métricas agora" if smp and now - smp < 120 else "sem coleta recente", "link": "#/monitoring"},
-            {"id": "notify", "label": "Avisos", "ok": notif, "detail": "canal configurado" if notif else "nenhum canal de aviso", "link": "#/settings/avisos"},
+            {"id": "notify", "label": "Avisos", "ok": notif, "detail": "canal configurado" if notif else "nenhum canal de aviso", "link": "#/integrations/canais"},
             {"id": "ansible", "label": "Ansible", "ok": bool(ansible and ansible["status"] != "failed"), "detail": f"última execução {'falhou' if ansible['status'] == 'failed' else 'terminou bem'}" if ansible else "nenhuma execução", "link": "#/ansible"},
             {"id": "infra", "label": "OpenTofu", "ok": ws > 0, "detail": f"{ws} workspace{'s' if ws > 1 else ''}" if ws else "nenhum workspace", "link": "#/infra"},
         ]

@@ -30,10 +30,10 @@ def rate_limited(text):
 def rate_limit_message(ref, logged_in):
     if logged_in:
         how = ("a conta do Docker Hub configurada também atingiu o limite (200 downloads a cada 6 horas no plano gratuito). "
-               "Aguarde algumas horas, ative o espelho em Configurações, Plataforma ou use um plano pago.")
+               "Aguarde algumas horas, ative o espelho em Integrações, Docker Hub e registries ou use um plano pago.")
     else:
         how = ("este IP atingiu o limite de downloads anônimos (100 a cada 6 horas). Como resolver: "
-               "entre com uma conta gratuita em Configurações, Plataforma (o limite passa a ser da conta), "
+               "entre com uma conta gratuita em Integrações, Docker Hub e registries (o limite passa a ser da conta), "
                "ative o espelho público na mesma tela ou aguarde algumas horas.")
     return f"o Docker Hub recusou o download de {ref} por limite de downloads (toomanyrequests): {how}"
 

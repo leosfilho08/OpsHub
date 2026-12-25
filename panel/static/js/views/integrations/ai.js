@@ -1,9 +1,8 @@
-/* Aba Assistente de IA: cada provedor guarda a própria chave, modelo e testes; um deles fica em uso. */
+/* Integrações, Assistente de IA: cada provedor guarda a própria chave, modelo e testes; um deles fica em uso. */
 import { act, api } from '../../core/api.js';
 import { credential, moment, stateBadge, testResult } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
-import { EXTRA } from '../../core/state.js';
 import { alertBox, badge, btn, ext, field, section, sel, toast } from '../../core/ui.js';
 
 const ABOUT = {
@@ -222,8 +221,8 @@ function providerItem(p, active, open, paint) {
   return el;
 }
 
-EXTRA.aiCard = () => {
-  const box = h('div', { id: 'ai-card' }, h('p', { class: 'muted' }, 'Carregando…'));
+export function aiTab() {
+  const box = h('div', { class: 'sections', id: 'ai-card' }, h('p', { class: 'muted' }, 'Carregando…'));
   const paint = async (openId, note) => {
     const s = await api('GET', '/api/ai'),
       list = s.providers.filter(p => ABOUT[p.id]),
@@ -294,4 +293,4 @@ EXTRA.aiCard = () => {
   };
   paint().catch(e => fill(box, alertBox('bad', 'Não foi possível carregar', e.message)));
   return box;
-};
+}

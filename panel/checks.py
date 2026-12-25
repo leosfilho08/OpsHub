@@ -182,7 +182,7 @@ class ChecksMixin:
             if SECRET_KEY.search(v["key"]):
                 F(f"sec.group-open:{v['name']}:{v['key']}", "security", "medium", f"Grupo {v['name']}: {v['key']} parece segredo, mas não está mascarada", "o valor aparece na tela para qualquer perfil", "edite o grupo e marque como secreto")
         if not self.db.setting("notify_webhook") and not self.db.setting("smtp_host"):
-            F("sec.no-notify", "security", "low", "Nenhuma notificação configurada", "alertas só aparecem dentro do painel", "configure webhook (Slack/Teams) ou e-mail em Configurações, Avisos")
+            F("sec.no-notify", "security", "low", "Nenhuma notificação configurada", "alertas só aparecem dentro do painel", "configure webhook (Slack/Teams) ou e-mail em Integrações, Canais de aviso")
 
     # ------------------------------------------------------------------ execução
     def run_checks(self):

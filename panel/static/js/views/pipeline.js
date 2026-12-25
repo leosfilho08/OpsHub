@@ -63,7 +63,10 @@ const impactList = apps =>
           h(
             'div',
             { class: 'hint' },
-            mark('warn', 'Sem token do GitHub ou GitLab, os próximos deploys vão falhar na etapa CI. Cadastre em GitHub e GitLab.'),
+            mark(
+              'warn',
+              'Sem token do GitHub ou GitLab, os próximos deploys vão falhar na etapa CI. Cadastre em Integrações, GitHub e GitLab.',
+            ),
           ),
       ),
     ),

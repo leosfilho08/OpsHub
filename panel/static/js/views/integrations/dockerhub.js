@@ -1,11 +1,11 @@
-/* Cartão Docker Hub: login, espelho e reaproveitamento das imagens base. */
+/* Docker Hub, em Integrações: login, espelho e reaproveitamento das imagens base. */
 import { act, api } from '../../core/api.js';
 import { credential, credentialState } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
 import { EXTRA, can } from '../../core/state.js';
 import { alertBox, badge, btn, field, section, sel, skeleton, toast, toggle } from '../../core/ui.js';
 
-EXTRA.dockerHubCard = () => {
+export function dockerHubSections() {
   const login = h('div', {}, skeleton(2)),
     images = h('div', {});
   const paint = async () => {
@@ -90,7 +90,7 @@ EXTRA.dockerHubCard = () => {
   );
   loginSection.id = 'dockerhub-card';
   return [loginSection, section('Imagens base', 'De onde vêm as imagens usadas no build.', images)];
-};
+}
 
 // Falha por limite do Docker Hub: atalho direto para a configuração, na tela do pipeline.
 const prev = EXTRA.pipelineExtras;
@@ -115,7 +115,7 @@ EXTRA.pipelineExtras = (d, a) => {
         'warn',
         'Limite de downloads do Docker Hub',
         'Configure o login ou o espelho e faça o deploy de novo.',
-        h('a', { class: 'btn sm', href: '#/settings/plataforma', onclick: focus }, 'Configurar Docker Hub'),
+        h('a', { class: 'btn sm', href: '#/integrations/registries', onclick: focus }, 'Configurar Docker Hub'),
       ),
     ),
     base,

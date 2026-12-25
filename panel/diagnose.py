@@ -18,7 +18,7 @@ RULES = [
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e deploys seguidos esgotam esse limite.",
-     ["Em Configurações, Plataforma, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
+     ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
     ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
      "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
      ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
@@ -32,16 +32,16 @@ RULES = [
      "A branch (ou commit) configurada não existe no repositório.",
      ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se o deploy é de um commit específico, confira se ele não foi apagado por um force-push."]),
     ("git_rate", ("source", "ci"), r"rate limit|API rate|429|secondary rate", "O GitHub/GitLab limitou as requisições (rate limit).",
-     ["Cadastre um token em GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
+     ["Cadastre um token em Integrações, GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
     ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
      "O OpsHub não consegue falar com o Docker desta máquina.",
-     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "Veja Configurações, Plataforma."]),
+     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "O Diagnóstico mostra o que falta e o comando para corrigir."]),
     ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
     ("sast_sca", ("scan",), r"SCA |SAST |CVE-|GHSA-|bloquead[oa]s? pela política",
      "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (Regras de segurança, Exceções)."]),
     ("preflight_image", ("preflight",), r"imagem base .* indispon|manifest unknown|unauthorized|authentication required|login em .* falhou|registry",
-     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em Regras de segurança, Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
+     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em Integrações, Docker Hub e registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
      "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
@@ -166,7 +166,7 @@ def analyze(stage, log, note=""):
     return {"matched": None, "stage": stage, "category": "outro", "transient": False, "first_error": first_error(log),
             "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou" + (f": {first_error(log)}" if first_error(log) else "; não encontrei a linha do erro no log."),
             "cause": "Não reconheci este erro automaticamente; a linha que parece ser a causa está em destaque abaixo.", "evidence": [redact(ln.strip())[:240] for ln in ev_src[-TAIL // 8:]],
-            "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Configurações, Assistente de IA, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
+            "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Integrações, Assistente de IA, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
 
 
 _SECRET_RX = [

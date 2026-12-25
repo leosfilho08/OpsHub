@@ -48,7 +48,7 @@ function showLink(username, r) {
           { class: 'hint mt3' },
           isClient()
             ? 'Falta o endereço do painel no link. Coloque na frente o endereço que você usa para entrar.'
-            : linked('Defina o endereço do painel em Configurações, Avisos, para o link sair completo.'),
+            : linked('Defina o endereço do painel em Rede, Domínios, para o link sair completo.'),
         ),
     ),
     null,

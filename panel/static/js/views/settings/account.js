@@ -311,15 +311,13 @@ EXTRA.policyCard = () => {
   api('GET', '/api/security/policy')
     .then(p => {
       const [reqRow, req] = toggle(
-          'Exigir duas etapas dos administradores',
-          'Quem ainda não ativou só vê a tela de configuração ao entrar.',
-          p.require_2fa,
-        ),
-        dir = h('input', { value: p.backup_copy_to || '', placeholder: '/mnt/backup-externo/terabits' });
+        'Exigir duas etapas dos administradores',
+        'Quem ainda não ativou só vê a tela de configuração ao entrar.',
+        p.require_2fa,
+      );
       fill(
         box,
         reqRow,
-        field('Cópia externa do backup do painel', dir, 'mt4', 'Pasta de um disco externo ou de rede já montada. Vazio desliga a cópia.'),
         h(
           'div',
           { class: 'kv mt4' },
@@ -333,11 +331,7 @@ EXTRA.policyCard = () => {
         h(
           'div',
           { class: 'mt4' },
-          btn(
-            'Salvar',
-            () => act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked, backup_copy_to: dir.value }), 'Política salva'),
-            'pri',
-          ),
+          btn('Salvar', () => act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked }), 'Política salva'), 'pri'),
         ),
       );
     })

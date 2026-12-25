@@ -42,8 +42,8 @@ async function tabSettings() {
         !off && h('div', { class: 'row mt4' }, btn('Salvar ajustes', save, 'pri'), btn('Preencher com o padrão', reset, 'ghost')),
       ),
       section(
-        'Endereço do painel',
-        'Definido ao ligar o OpsHub, pelas variáveis PANEL_BIND e PANEL_PORT.',
+        'Porta do painel',
+        'Definida ao ligar o OpsHub, pelas variáveis PANEL_BIND e PANEL_PORT.',
         kv({ Porta: String(s.panel_port), 'Quem alcança': s.panel_open ? 'outros aparelhos da rede' : 'só este computador' }),
       ),
     ),

@@ -241,10 +241,10 @@ class TemplatesMixin:
             raise self.Error("repositório GitLab no formato grupo/projeto (subgrupos: grupo/sub/projeto)")
         tok = self.db.setting("gitlab_token")
         if not tok:
-            raise self.Error("configure o token do GitLab (menu GitHub e GitLab) para o painel enviar o código", 409)
+            raise self.Error("configure o token do GitLab (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
         host = str(host or gitlab.DEFAULT_HOST).strip().lower()
         if host not in {gitlab.DEFAULT_HOST, *self.gitlab_hosts()}:
-            raise self.Error("host do GitLab não cadastrado (GitHub e GitLab)")
+            raise self.Error("host do GitLab não cadastrado (Integrações, GitHub e GitLab)")
         gl = gitlab.GitLab(tok, host, self.github_transport)
         owner, repo = "/".join(parts[:-1]), parts[-1]
         if create:
@@ -263,7 +263,7 @@ class TemplatesMixin:
             raise self.Error("repositório GitHub no formato dono/nome")
         tok = self.db.setting("github_token")
         if not tok:
-            raise self.Error("configure o token do GitHub (menu GitHub e GitLab) para o painel enviar o código", 409)
+            raise self.Error("configure o token do GitHub (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
         gh = GitHub(tok, self.github_transport)
         owner, repo = m.group(1), m.group(2)
         if create:

@@ -113,6 +113,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
+- Cada ajuste fica em um lugar só, perto do que ele muda. Conta ou serviço de fora do OpsHub entra em Integrações, com a situação na lista da aba Todas. Tela que muda de endereço ganha uma linha em `MOVED`, em `core/router.js`, para os links antigos continuarem abrindo.
 - No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca rápida.
 - O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.js`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
@@ -168,14 +169,14 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Verificações automáticas | `#/checks` | feita |
 | Situação da segurança | `#/security` | feita |
 | Cofres de segredos | `#/vaults` | feita |
-| Regras de segurança (DevSecOps): 6 abas | `#/devsecops/…` | feita |
-| GitHub e GitLab | `#/github` | feita |
+| Regras de segurança (DevSecOps): 5 abas | `#/devsecops/…` | feita |
+| Integrações: 7 abas | `#/integrations/…` | feita |
 | Organizações: lista e 5 abas | `#/clients`, `#/clients/<id>/…` | feita |
 | Minha organização (quem é de uma empresa) | `#/org` | feita |
 | Auditoria | `#/audit` | feita |
 | Usuários | `#/users` | feita |
 | Acesso e login | `#/access` | feita |
-| Configurações: 7 abas | `#/settings/…` | feita |
+| Configurações: 5 abas | `#/settings/…` | feita |
 | Ação por link (Slack, Teams, WhatsApp) | `#/action/<código>` | feita |
 | Entrar, código por e-mail, duas etapas, recuperar senha | sem sessão | feita |
 | Página pública de status do cliente | `/status/<código>` | feita |

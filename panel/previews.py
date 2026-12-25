@@ -102,7 +102,7 @@ class PreviewsMixin:
             return {"created": [], "updated": [], "removed": [], "skipped": []}
         gh = self.github_for(parent)
         if not gh:
-            raise self.Error("previews precisam de repositório do GitHub ou GitLab e token (menu GitHub e GitLab)", 409)
+            raise self.Error("previews precisam de repositório do GitHub ou GitLab e token (Integrações, GitHub e GitLab)", 409)
         client, owner, repo = gh
         pulls = client.list_pulls(owner, repo)
         if pulls is None:

@@ -5,6 +5,7 @@ import re
 
 from . import proxy as proxymod
 from .checks import _is_public
+from .notifyconfig import local_address
 
 # faixa de cada tipo de coisa que o painel cria: (nome para ler, tamanho mínimo)
 RANGES = {"apps": ("Aplicações", 20), "databases": ("Bancos de dados", 20), "services": ("Instalados pelo catálogo", 20), "test": ("Versões em teste durante um deploy", 100)}
@@ -259,4 +260,5 @@ class PortsMixin:
                 free.append(row)
         px = self.proxy_status()
         px.pop("domains")
-        return {"proxy": px, "domains": out, "free": free}
+        url = self.db.setting("public_url")
+        return {"proxy": px, "domains": out, "free": free, "panel": {"url": url, "local": local_address(url)}}

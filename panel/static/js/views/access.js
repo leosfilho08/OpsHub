@@ -12,11 +12,9 @@ import {
   badge,
   btn,
   chk,
-  copy,
   empty,
   field,
   head,
-  iconBtn,
   item,
   mark,
   menu,
@@ -197,88 +195,17 @@ function captchaSection(c) {
   );
 }
 
-function googleSection(g) {
-  const [onRow, on] = toggle('Permitir entrar com o Google', 'A senha do Google nunca passa pelo painel.', g.enabled),
-    [autoRow, auto] = toggle(
-      'Criar contas sozinho',
-      'Só para os domínios abaixo. Desligado, só entra quem já tem usuário com o mesmo e-mail confirmado ou um convite.',
-      g.auto_create,
-    );
-  const cid = h('input', { value: g.client_id, placeholder: '1234567890-abc.apps.googleusercontent.com', autocomplete: 'off' }),
-    domains = h('input', { value: g.domains, placeholder: 'suaempresa.com.br, outra.com.br' }),
-    role = sel(PROFILES, g.role);
-  const values = extra => ({
-    google: { enabled: on.checked, client_id: cid.value, domains: domains.value, auto_create: auto.checked, role: role.value, ...extra },
-  });
-  return section(
+const googleShortcut = g =>
+  section(
     'Entrar com o Google',
-    'Quem tem verificação em duas etapas no painel continua informando o código.',
-    h('p', {}, badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'inativo')),
-    onRow,
-    field('ID do cliente OAuth', cid),
+    'A pessoa usa a conta Google dela, sem decorar outra senha.',
     h(
       'div',
-      { class: 'mt4' },
-      credential({
-        name: 'Segredo do cliente',
-        owner: 'login com Google',
-        info: g.credential,
-        placeholder: 'GOCSPX-…',
-        saveLabel: 'Salvar segredo',
-        onSave: secret => putAccess(values({ secret }), 'Segredo salvo'),
-        onRemove: () => putAccess({ google: { clear_secret: true } }, 'Segredo removido e login com Google desligado'),
-        removeText: 'Remover o segredo do cliente? O login com o Google é desligado na hora.',
-      }),
-    ),
-    h(
-      'div',
-      { class: 'mt4' },
-      h('label', {}, 'Endereço de retorno (cole no Google)'),
-      g.redirect_uri
-        ? h(
-            'div',
-            { class: 'row nw' },
-            h('code', { class: 'grow' }, g.redirect_uri),
-            iconBtn('copy', 'Copiar endereço', () => copy(g.redirect_uri)),
-          )
-        : h(
-            'p',
-            { class: 'hint' },
-            'Defina antes o endereço do painel em ',
-            h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
-            '.',
-          ),
-    ),
-    h(
-      'details',
-      { class: 'adv' },
-      h('summary', {}, 'Como criar as credenciais no Google'),
-      h(
-        'ol',
-        { class: 'hint' },
-        [
-          'Abra console.cloud.google.com e escolha (ou crie) um projeto.',
-          'Em APIs e serviços, Tela de consentimento OAuth, use “Interno” para Google Workspace ou “Externo”.',
-          'Em Credenciais, crie um ID do cliente OAuth do tipo Aplicativo da Web.',
-          'Em “URIs de redirecionamento autorizados”, cole o endereço de retorno. O Google exige HTTPS, menos em localhost.',
-          'Copie o ID e o segredo para os campos desta seção.',
-        ].map(t => h('li', {}, t)),
-      ),
-    ),
-    h('div', { class: 'mt5' }, autoRow),
-    h(
-      'div',
-      { class: 'form' },
-      field('Domínios permitidos', domains, '', 'Separe por vírgula.'),
-      field('Perfil das contas criadas', role, '', 'Nunca administrador.'),
-    ),
-    h(
-      'div',
-      { class: 'mt4' },
-      btn('Salvar Google', () => putAccess(values(), 'Google salvo'), 'pri'),
+      { class: 'row' },
+      badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'inativo'),
+      h('a', { class: 'btn sm', href: '#/integrations/google' }, g.active ? 'Alterar' : 'Configurar'),
     ),
   );
-}
 
 function resetSection(r) {
   const [row, on] = toggle('Permitir “Esqueci minha senha” por e-mail', 'Link de uso único, válido por 30 minutos.', r.enabled);
@@ -293,8 +220,10 @@ function resetSection(r) {
       h(
         'p',
         { class: 'hint mt2' },
-        'Complete em ',
-        h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
+        'O e-mail fica em ',
+        h('a', { href: '#/integrations/canais' }, 'Integrações, Canais de aviso'),
+        ', e o endereço em ',
+        h('a', { href: '#/network/dominios' }, 'Rede, Domínios'),
         '. Enquanto isso, gere um link de senha em ',
         h('a', { href: '#/users' }, 'Usuários'),
         '.',
@@ -322,7 +251,12 @@ function otpSection(o) {
     'Código por e-mail',
     'Depois da senha, a pessoa digita um código de 6 dígitos enviado ao e-mail confirmado. Quem usa aplicativo autenticador não recebe.',
     h('p', {}, badge(o.mode === 'off' ? 'skipped' : 'success', o.mode === 'off' ? 'desligado' : 'ativo')),
-    !o.smtp_ready && h('p', {}, mark('bad', 'Falta configurar o servidor de e-mail em ', h('a', { href: '#/settings/avisos' }, 'Avisos'))),
+    !o.smtp_ready &&
+      h(
+        'p',
+        {},
+        mark('bad', 'Falta configurar o servidor de e-mail em ', h('a', { href: '#/integrations/canais' }, 'Integrações, Canais de aviso')),
+      ),
     field('Quando exigir', mode, '', 'Ao salvar, o painel envia um e-mail de teste. Se o e-mail falhar depois, o login é negado.'),
     h(
       'div',
@@ -424,7 +358,7 @@ EXTRA.views.access = async () => {
       'div',
       {},
       head('Acesso e login', 'Como as pessoas entram no painel'),
-      googleSection(st.google),
+      googleShortcut(st.google),
       invitesTable(inv.invites || [], clients, st.google.active),
       captchaSection(st.captcha),
       otpSection(st.email_otp || { mode: 'off', smtp_ready: false }),

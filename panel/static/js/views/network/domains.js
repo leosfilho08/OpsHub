@@ -6,6 +6,7 @@ import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, menu, modal, section, skeleton } from '../../core/ui.js';
 import { domainReport } from '../domain-check.js';
+import { addressSection } from './address.js';
 
 const input = (value, attrs) => h('input', { value: value ?? '', disabled: !can('admin'), ...attrs });
 const may = r => can(r.kind === 'app' ? 'dev' : 'admin');
@@ -136,7 +137,7 @@ function situation(r, px) {
 }
 
 async function tabDomains() {
-  const { proxy: px, domains, free } = await api('GET', '/api/network/domains');
+  const { proxy: px, domains, free, panel } = await api('GET', '/api/network/domains');
   const open = free.filter(may),
     add = open.length > 0 && btn('Dar um domínio', () => edit(open, px), px.enabled ? 'pri' : '', { icon: 'plus' });
   const site = r => `https://${r.domain}${px.https_port === 443 || r.cluster ? '' : ':' + px.https_port}`;
@@ -181,7 +182,7 @@ async function tabDomains() {
       add,
     ),
   });
-  const proxy = h('div', { class: 'sections' }, proxySection(px));
+  const proxy = h('div', { class: 'sections' }, proxySection(px), addressSection(panel));
   return {
     actions: [domains.length > 0 && add],
     body: h('div', { class: 'stack' }, px.enabled ? [list, proxy] : [proxy, list]),

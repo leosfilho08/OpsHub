@@ -1,12 +1,12 @@
-/* Integração com GitHub e GitLab. */
-import { act, api } from '../core/api.js';
-import { credential, credentialState } from '../core/credential.js';
-import { h } from '../core/dom.js';
-import { icon } from '../core/icons.js';
-import { render } from '../core/router.js';
-import { can } from '../core/state.js';
-import { dataTable } from '../core/table.js';
-import { badge, btn, empty, ext, field, head, item, menu, section, toast } from '../core/ui.js';
+/* Integrações, GitHub e GitLab: tokens, status no commit e CI antes do deploy. */
+import { act, api } from '../../core/api.js';
+import { credential, credentialState } from '../../core/credential.js';
+import { h } from '../../core/dom.js';
+import { icon } from '../../core/icons.js';
+import { render } from '../../core/router.js';
+import { can } from '../../core/state.js';
+import { dataTable } from '../../core/table.js';
+import { badge, btn, empty, ext, field, item, menu, section, toast } from '../../core/ui.js';
 
 const save = async (body, msg) => {
   if (await act(() => api('PUT', '/api/github', body), msg)) render();
@@ -54,21 +54,6 @@ function hostsField(hosts) {
         'div',
         { class: 'mt3' },
         btn('Salvar endereços', () => save({ gitlab_hosts: input.value }, 'Endereços salvos')),
-      ),
-  );
-}
-
-function urlSection(value) {
-  const input = h('input', { value: value || '', placeholder: 'https://painel.suaempresa.com', inputmode: 'url', disabled: !can('admin') });
-  return section(
-    'Endereço do painel',
-    'Aparece no link do status do commit e recebe os webhooks.',
-    field('Endereço público', input),
-    can('admin') &&
-      h(
-        'div',
-        { class: 'mt4' },
-        btn('Salvar endereço', () => save({ public_url: input.value }, 'Endereço salvo'), 'pri'),
       ),
   );
 }
@@ -140,61 +125,57 @@ const appsTable = apps =>
     none: empty('Nenhuma aplicação', 'Cadastre uma aplicação com repositório para ver o CI aqui.'),
   });
 
-async function viewGithub() {
+async function gitTab() {
   const g = await api('GET', '/api/github'),
     st = g.settings,
     gl = st.gitlab || {};
-  return {
-    node: h(
+  return h(
+    'div',
+    {},
+    h(
       'div',
-      {},
-      head('GitHub e GitLab', 'Status no commit, CI antes do deploy e prévias, nos dois provedores'),
-      h(
-        'div',
-        { class: 'sections' },
-        providerSection({
-          id: 'github',
-          name: 'GitHub',
-          text: 'Permissões do token: gravar “Commit statuses” e ler “Actions”, “Contents”, “Pull requests” e “Webhooks”.',
-          info: st.credential,
-          isSet: st.token_set,
-          key: 'token',
-          placeholder: 'ghp_… ou github_pat_…',
-          keyUrl: 'https://github.com/settings/personal-access-tokens',
-        }),
-        providerSection({
-          id: 'gitlab',
-          name: 'GitLab',
-          text: 'Token pessoal ou de projeto com o escopo “api”. Cada aplicação também pode ter o próprio token.',
-          info: gl.credential,
-          isSet: gl.token_set,
-          key: 'gitlab_token',
-          placeholder: 'glpat-…',
-          keyUrl: 'https://gitlab.com/-/user_settings/personal_access_tokens',
-          extra: hostsField(gl.hosts || []),
-        }),
-        urlSection(st.public_url),
-        section(
-          'Como funciona',
-          'O caminho de cada push até a produção.',
-          h(
-            'div',
-            { class: 'trail' },
-            STEPS.map((t, i) => [i > 0 && h('span', { class: 'arrow' }, icon('arrow')), h('span', { class: 'step' }, t)]),
-          ),
-          h(
-            'ul',
-            { class: 'mt3' },
-            h('li', {}, 'Cada pipeline publica o status “terabits/deploy” no commit.'),
-            h('li', {}, 'Com “exigir CI”, o deploy só segue se os testes do commit passarem.'),
-            h('li', {}, 'Voltar versão e mudar réplicas não esperam o CI.'),
-          ),
+      { class: 'sections' },
+      providerSection({
+        id: 'github',
+        name: 'GitHub',
+        text: 'Permissões do token: gravar “Commit statuses” e ler “Actions”, “Contents”, “Pull requests” e “Webhooks”.',
+        info: st.credential,
+        isSet: st.token_set,
+        key: 'token',
+        placeholder: 'ghp_… ou github_pat_…',
+        keyUrl: 'https://github.com/settings/personal-access-tokens',
+      }),
+      providerSection({
+        id: 'gitlab',
+        name: 'GitLab',
+        text: 'Token pessoal ou de projeto com o escopo “api”. Cada aplicação também pode ter o próprio token.',
+        info: gl.credential,
+        isSet: gl.token_set,
+        key: 'gitlab_token',
+        placeholder: 'glpat-…',
+        keyUrl: 'https://gitlab.com/-/user_settings/personal_access_tokens',
+        extra: hostsField(gl.hosts || []),
+      }),
+      section(
+        'Como funciona',
+        'O caminho de cada push até a produção.',
+        h(
+          'div',
+          { class: 'trail' },
+          STEPS.map((t, i) => [i > 0 && h('span', { class: 'arrow' }, icon('arrow')), h('span', { class: 'step' }, t)]),
+        ),
+        h(
+          'ul',
+          { class: 'mt3' },
+          h('li', {}, 'Cada pipeline publica o status “terabits/deploy” no commit.'),
+          h('li', {}, 'Com “exigir CI”, o deploy só segue se os testes do commit passarem.'),
+          h('li', {}, 'Voltar versão e mudar réplicas não esperam o CI.'),
         ),
       ),
-      h('h2', { class: 'mt6 mb3' }, 'Aplicações'),
-      appsTable(g.apps),
     ),
-  };
+    h('h2', { class: 'mt6 mb3' }, 'Aplicações'),
+    appsTable(g.apps),
+  );
 }
 
-export { viewGithub };
+export { gitTab };

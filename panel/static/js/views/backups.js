@@ -5,7 +5,7 @@ import { ago, bytes, engineName, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
+import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal, section } from '../core/ui.js';
 import { rebuildSection } from './backups-rebuild.js';
 
 const TRIGGER = {
@@ -206,9 +206,26 @@ const historyTable = items =>
     none: empty('Nenhum backup ainda', 'Use “Fazer backup agora” em um item da lista de cima.'),
   });
 
+/** Pasta em outro disco ou na rede que recebe uma cópia de cada backup do painel. */
+function outsideCopy(policy) {
+  const dir = h('input', { value: policy.backup_copy_to || '', placeholder: '/mnt/backup-externo/terabits', class: 'mono' });
+  return section(
+    'Cópia fora deste servidor',
+    'Cada backup do painel também vai para esta pasta. Ele tem segredos: escolha um lugar que só você acessa.',
+    h('p', {}, policy.backup_copy_to ? badge('success', 'ligada') : badge('warning', 'desligada')),
+    field('Pasta', dir, '', 'De um disco externo ou de rede já montada. Vazio desliga a cópia.'),
+    h(
+      'div',
+      { class: 'mt4' },
+      btn('Salvar pasta', () => run(() => api('PUT', '/api/security/policy', { backup_copy_to: dir.value }), 'Pasta salva'), 'pri'),
+    ),
+  );
+}
+
 async function viewBackups() {
-  const [r, rb] = await Promise.all([
+  const [r, policy, rb] = await Promise.all([
     api('GET', '/api/backups'),
+    can('admin') ? api('GET', '/api/security/policy') : null,
     can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
   ]);
   const o = r.overview,
@@ -232,11 +249,8 @@ async function viewBackups() {
       ['Falhas no histórico', failed, null, failed ? 'bad' : ''],
     ]),
     sourcesTable(o),
-    h(
-      'p',
-      { class: 'hint mt3 mb6' },
-      'O backup do painel tem segredos: guarde uma cópia fora deste servidor. Enquanto um volume é copiado, quem usa ele para por alguns instantes.',
-    ),
+    h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume é copiado, quem usa ele para por alguns instantes.'),
+    policy && h('div', { class: 'sections mb6' }, outsideCopy(policy)),
     historyTable(r.items),
   );
   return rb && rb.running ? { node, poll: true, every: 3000 } : { node };

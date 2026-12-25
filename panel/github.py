@@ -286,7 +286,7 @@ class GitHubMixin:
     def github_wait_ci(self, app, sha, log):
         gh = self.github_for(app)
         if not gh:
-            return "failure", f"CI obrigatório, mas o {self.git_label(app)} não está configurado (cadastre o token em menu GitHub e GitLab; o repositório precisa ser do GitHub ou GitLab)"
+            return "failure", f"CI obrigatório, mas o {self.git_label(app)} não está configurado (cadastre o token em Integrações, GitHub e GitLab; o repositório precisa ser do GitHub ou GitLab)"
         client, owner, repo = gh
         end = time.time() + self.ci_timeout
         last = ""

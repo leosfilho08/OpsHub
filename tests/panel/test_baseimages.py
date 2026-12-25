@@ -24,7 +24,7 @@ def test_rate_limit_without_mirror_fails_with_clear_message(panel, admin, repo, 
     d = deploy(panel, new_app(panel, admin, repo))
     assert stages(d)["preflight"] == "failed" and stages(d)["build"] == "skipped"
     log = log_of(d, "preflight")
-    assert "limite de downloads" in log and "Configurações, Plataforma" in log
+    assert "limite de downloads" in log and "Integrações, Docker Hub e registries" in log
     assert len(base_pulls(engine)) == 1                     # limite não se resolve tentando de novo no próprio Docker Hub
     assert d["diagnosis"]["matched"] == "dockerhub_rate" and not d["diagnosis"]["transient"]
 
