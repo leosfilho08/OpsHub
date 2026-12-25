@@ -16,10 +16,11 @@ def names(rows, key="name"):
 
 
 def test_admin_gets_names_but_no_values(panel, admin, repo):
-    aid = new_app(panel, admin, repo, git_token="ghp_segredo123")
-    panel.set_env(admin, aid, [{"key": "JWT_SECRET", "value": "valor-secreto", "secret": True}, {"key": "NIVEL", "value": "valor-aberto", "secret": False}])
+    value = "valor-" * 3
+    aid = new_app(panel, admin, repo, git_token="ghp_" + value)
+    panel.set_env(admin, aid, [{"key": "JWT_SECRET", "value": value, "secret": True}, {"key": "NIVEL", "value": value, "secret": False}])
     gid = panel.create_env_group(admin, "smtp", "e-mail")
-    panel.set_group_vars(admin, gid, [{"key": "SMTP_PASS", "value": "valor-grupo", "secret": True}], [])
+    panel.set_group_vars(admin, gid, [{"key": "SMTP_PASS", "value": value, "secret": True}], [])
     r = panel.search_index(admin)
     assert names(r["apps"]) == ["demo-app"] and r["apps"][0]["env"] == ["JWT_SECRET", "NIVEL"] and r["apps"][0]["published"] is False
     assert r["groups"][0]["env"] == ["SMTP_PASS"] and "admin" in names(r["users"], "username")
