@@ -7,6 +7,7 @@ import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, divider, empty, head, item, menu } from '../core/ui.js';
 import { publish } from './app/publish.js';
+import { duplicateApp, editTags } from './app/duplicate.js';
 import { removeApp } from './app/remove.js';
 import { servicesTable } from './catalog/on-air.js';
 import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts.js';
@@ -80,6 +81,8 @@ function appActions(a, menuOnly = false) {
       item('logs', 'Ver logs', null, { href: `#/apps/${a.id}/logs` }),
       item('history', 'Versões e rollback', null, { href: `#/apps/${a.id}/versions` }),
       item('activity', 'Métricas', null, { href: `#/apps/${a.id}/metrics` }),
+      staff('dev') && !a.preview_of && item('copy', 'Duplicar', () => duplicateApp(a)),
+      staff('dev') && !a.preview_of && item('tag', 'Etiquetas', () => editTags(a)),
       can('admin') && divider(),
       can('admin') && item('trash', 'Excluir aplicação', () => removeApp(a), { danger: true, disabled: a.running_pipeline }),
     ),

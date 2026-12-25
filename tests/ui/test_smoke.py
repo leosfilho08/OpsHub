@@ -460,7 +460,7 @@ def test_phone_bar_and_full_screen_menu(page, panel_url):
 
 def test_quick_search_finds_completes_and_opens(page, panel_url):
     """Ctrl+K abre a busca, que completa o nome, segue as setas, respeita formulário aberto e pergunta antes de publicar."""
-    app = {"id": 7, "name": "loja-virtual", "kind": "web", "state": "live", "repo_url": "https://github.com/x/loja", "branch": "main", "domain": "", "preview_of": None,
+    app = {"id": 7, "name": "loja-virtual", "kind": "web", "state": "live", "repo_url": "https://github.com/x/loja", "branch": "main", "domain": "", "tags": [], "preview_of": None,
            "running_pipeline": False, "url": "http://127.0.0.1:4000", "published": True, "env": ["SMTP_HOST"]}
     page.route("**/api/search", lambda r: r.fulfill(json={"apps": [app], "deployments": [], "databases": [], "servers": [], "groups": [], "tasks": []}))
     page.route("**/api/search/containers", lambda r: r.fulfill(**as_json([])))
@@ -509,7 +509,7 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
         return {"id": i, "name": name, "group": "", "col": col, "status": status, "needs": list(needs), "steps": list(steps), "started_at": now - 60 if i else None,
                 "finished_at": now if status == "success" else None, "duration_s": 60 if status == "success" else None, "url": "", "allow_failure": False}
     app = {"id": 1, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "repo_url": "https://github.com/acme/loja", "state": "running", "require_ci": True, "current_deployment_id": None,
-           "replicas_state": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+           "replicas_state": [], "tags": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
     dep = {"id": 9, "app_id": 1, "status": "running", "trigger": "manual", "commit_sha": "a" * 40, "commit_msg": "Muda o frete", "started_at": now - 30, "finished_at": None, "rollout": [],
            "stages": [stage("source", "Código", "success"), stage("build", "Build", "success"), stage("ci", "CI (GitHub/GitLab)", "running"), stage("deploy", "Deploy", "pending")]}
     run = {"id": "7", "name": "CI", "status": "running", "event": "push", "sha": "aaaaaaa", "url": "", "duration_s": None}
@@ -698,6 +698,38 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
 
 
+def test_duplicate_and_filter_by_tag(page, panel_url):
+    """Etiquetar pela lista, filtrar por etiqueta e duplicar com outra branch."""
+    login(page, panel_url)
+    ids = [page.evaluate(API, ["POST", "/api/apps", {"name": n, "repo_url": "https://github.com/acme/loja.git"}])["id"] for n in ("vitrine", "blog-turma")]
+    try:
+        page.goto(panel_url + "/#/apps")
+        page.get_by_label("Mais ações de vitrine", exact=True).click()
+        page.get_by_role("button", name="Etiquetas").click()
+        page.get_by_label("Nova etiqueta").click()
+        page.keyboard.type("Projeto 2027")
+        page.keyboard.press("Enter")
+        assert page.get_by_role("checkbox", name="Projeto 2027").is_checked()
+        page.get_by_role("button", name="Salvar", exact=True).click()
+        page.locator("#main .badge", has_text="Projeto 2027").wait_for(timeout=5000)
+        page.get_by_label("Todas as etiquetas").select_option("Projeto 2027")
+        page.get_by_role("link", name="blog-turma", exact=True).wait_for(state="detached", timeout=5000)
+        page.get_by_label("Mais ações de vitrine", exact=True).click()
+        page.get_by_role("button", name="Duplicar").click()
+        dialog = page.locator(".modal")
+        assert dialog.get_by_label("Nome da cópia").input_value() == "vitrine-copia"
+        dialog.get_by_text("Usar outro repositório, branch ou pasta").click()
+        dialog.get_by_label("Branch").fill("natal")
+        dialog.get_by_role("button", name="Duplicar").click()
+        page.get_by_role("heading", name="vitrine-copia").wait_for(timeout=5000)
+        ids.append(int(page.url.rsplit("/", 1)[1]))
+        copy = page.evaluate(API, ["GET", f"/api/apps/{ids[-1]}"])
+        assert (copy["branch"], copy["tags"]) == ("natal", ["Projeto 2027"]) and page.errors == []
+    finally:
+        for i in ids:
+            page.evaluate(API, ["DELETE", f"/api/apps/{i}"])
+
+
 def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
     """O cadeado da Pipeline padrão trava o campo em cada aplicação, e destravar devolve a escolha."""
     login(page, panel_url)
@@ -871,7 +903,7 @@ def test_one_search_looks_into_every_log(page, panel_url):
 def test_app_can_be_deleted_from_the_list(page, panel_url):
     """Excluir fica por último no menu da linha e só vale depois de digitar o nome; cancelar não apaga nada."""
     app = {"id": 7, "name": "loja", "state": "new", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,
-           "recent": [], "last_deployment": None, "repo_url": "https://github.com/exemplo/loja", "branch": "main", "domain": ""}
+           "recent": [], "tags": [], "last_deployment": None, "repo_url": "https://github.com/exemplo/loja", "branch": "main", "domain": ""}
     apps, deleted = [app], []
 
     def one(route):

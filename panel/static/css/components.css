@@ -111,6 +111,7 @@ a.badge:hover{text-decoration:none;filter:brightness(1.12)}
 .b-warning,.b-high,.b-medium,.b-waiting{background:var(--warn-bg);color:var(--amber)}
 .b-admin{background:color-mix(in srgb,var(--purple) 13%,transparent);color:var(--purple)}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:var(--r-s);background:var(--neutral-bg);color:var(--text);font-size:var(--t-xs);font-weight:500}
+.tags{display:inline-flex;flex-wrap:wrap;gap:4px}td .tags{display:flex;margin-top:4px}
 .chip .av{width:18px;height:18px;font-size:9px}
 .dot{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .dot.ok{background:var(--green)}.dot.bad{background:var(--red)}.dot.wait{background:var(--amber)}

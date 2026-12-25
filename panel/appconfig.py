@@ -185,7 +185,7 @@ class AppConfigMixin:
         a = self.get_app(app_id)
         envs = self.db.q("SELECT key,value,secret FROM envs WHERE app_id=? ORDER BY key", (app_id,))
         d = {"terabits_export": 1, "name": a["name"], "repo_url": gitops.redact_url(a["repo_url"]),
-             **{k: a[k] for k in self.EXPORT_KEYS},
+             **{k: a[k] for k in self.EXPORT_KEYS}, "tags": json.loads(a["tags"] or "[]"),
              "env": [{"key": e["key"], "value": None if e["secret"] else e["value"], "secret": bool(e["secret"])} for e in envs],
              "env_groups": [g["name"] for g in self.db.q("SELECT g.name FROM app_env_groups x JOIN env_groups g ON g.id=x.group_id WHERE x.app_id=? ORDER BY g.name", (app_id,))],
              "volumes": [{"name": v["name"], "path": v["path"]} for v in self.volumes(app_id)],
@@ -208,7 +208,7 @@ class AppConfigMixin:
         if not isinstance(d, dict) or d.get("terabits_export") != 1:
             raise self.Error("arquivo de exportação inválido")
         url = repo_url or d.get("repo_url", "")
-        body = {"name": name or d.get("name", ""), "repo_url": url, **{k: d[k] for k in self.EXPORT_KEYS if k in d and d[k] is not None}}
+        body = {"name": name or d.get("name", ""), "repo_url": url, **{k: d[k] for k in (*self.EXPORT_KEYS, "tags") if k in d and d[k] is not None}}
         notes = []
         if body.get("domain") and self.db.one("SELECT 1 FROM apps WHERE domain=?", (body["domain"].lower(),)):
             notes.append(f"o domínio {body['domain']} já pertence a outra aplicação e não foi copiado")

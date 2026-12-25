@@ -243,6 +243,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
        WHERE pipeline_follow='["auto_deploy", "tests", "custom_stages", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy", "release", "strategy", "memory", "cpus"]'
        AND NOT EXISTS (SELECT 1 FROM settings WHERE key='pipeline_window')""",
     "INSERT OR IGNORE INTO settings(key,value) VALUES('pipeline_window','1')",
+    "ALTER TABLE apps ADD COLUMN tags TEXT DEFAULT '[]'",
 ]
 
 

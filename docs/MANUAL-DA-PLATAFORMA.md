@@ -48,6 +48,7 @@
 42. Editor de código e playbooks escritos no painel
 43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
 44. Horário para publicar e a fila
+45. Duplicar uma aplicação e etiquetas
 
 ---
 
@@ -1726,3 +1727,24 @@ Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e s
 **Pela linha de comando:** `tb deploy <app> --fila` ou `--agora`. **Pela API:** `POST /api/apps/{id}/deploy` com `{"queue": true}` ou `{"now": true}`; sem nenhum dos dois, fora do horário a resposta é 409 com a próxima abertura.
 
 **Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `static/js/views/app/window-field.js`, `static/js/views/app/publish.js` e `static/js/core/clock.js`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.
+
+## 45. Duplicar uma aplicação e etiquetas
+
+**Duplicar** fica no menu de cada aplicação (na lista e em *Ações*, na página dela) e na busca do Ctrl+K. Serve para a aplicação parecida com outra: a do próximo cliente, a de outra branch ou a de outra pasta do mesmo repositório.
+
+| Vai junto | Não vai |
+|---|---|
+| Tipo, porta, health check, réplicas, servidores, memória e CPU | Domínio (cada endereço é de uma aplicação só) |
+| Pipeline inteira: ajustes, código, etapas extras, estratégia, horário para publicar e o que segue o padrão | Versões publicadas, logs, métricas e a chave do webhook |
+| Variáveis próprias, com os segredos, e os grupos vinculados | Variáveis que apontam para um banco da original |
+| Testes da aba *Testes* | Resultados dos testes |
+| Volumes, como pastas vazias | Os arquivos deles |
+| Etiquetas, organização e regras de segurança | Redes extras ligadas na tela Rede |
+
+Na janela dá para trocar o repositório, a branch e a pasta, desligar o que não interessa, criar bancos novos e vazios do mesmo tipo (ligados na mesma variável) e publicar em seguida. O token do Git só acompanha a cópia quando o repositório é do mesmo servidor (por exemplo, os dois no github.com). Depois de criada, a cópia muda sozinha.
+
+Aplicativos do Catálogo, ambientes de teste e prévias não são duplicados: instale outro pelo Catálogo, ou duplique a aplicação de origem. Quem é de uma organização cliente continua cadastrando pelo guia.
+
+**Etiquetas** agrupam a lista de aplicações. *Mais ações → Etiquetas* marca as que já existem ou cria outra, até 8 por aplicação e 30 letras cada. Com etiquetas em uso, a lista ganha o filtro *Todas as etiquetas*, e a busca (na lista e no Ctrl+K) também procura por elas. "Loja" e "loja" são a mesma etiqueta: vale a grafia da primeira. O ambiente de teste mostra as etiquetas da produção, e elas vão no arquivo de exportação.
+
+**Código:** `panel/duplicate.py` e `static/js/views/app/duplicate.js`. **Testes:** `tests/panel/test_duplicate.py` e `tests/ui/test_smoke.py`.

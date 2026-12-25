@@ -95,6 +95,8 @@ class AppsMixin:
             if errs:
                 raise PanelError("; ".join(errs))
             out["custom_stages"] = json.dumps(norm)
+        if need("tags"):
+            out["tags"] = json.dumps(self.clean_tags(d["tags"]), ensure_ascii=False)
         if need("deploy_window"):
             try:
                 out["deploy_window"] = publishwindow.normalize(d["deploy_window"])
@@ -325,6 +327,7 @@ class AppsMixin:
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a)
+        v["tags"] = self.app_tags(a)
         v["publish_window"] = self.window_view(a, user) if user else None
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)

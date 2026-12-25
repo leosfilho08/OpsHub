@@ -1,4 +1,5 @@
 """Modo demonstração: Docker simulado + repositório de exemplo + histórico de deploys, para conhecer a interface sem Docker."""
+import json
 import os
 import subprocess
 import tempfile
@@ -166,6 +167,8 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
+    for name, tags in (("api-pedidos", ["Loja", "Backend"]), ("site-institucional", ["Colégio Exemplo"]), ("fila-emails", ["Colégio Exemplo", "Backend"])):
+        p.db.x("UPDATE apps SET tags=? WHERE name=?", (json.dumps(p.clean_tags(tags), ensure_ascii=False), name))
     c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4, "max_apps": 5, "separated": False})
     p.client_update(admin, c["id"], {"apps": [api_id, site_id, cron["app_id"]]})
     p.create_user(admin, "cliente", PASSWORD, "dev", client_id=c["id"], org_admin=True)       # Responsável: entra com a mesma senha, só enxerga o Colégio Exemplo e cuida das pessoas dele

@@ -10,6 +10,15 @@ def register(route, panel):
         aid = panel.create_app(ctx.user, ctx.body)
         return {"id": aid}
 
+    @route("GET", "/api/tags", "viewer")
+    def tags(ctx): return panel.known_tags()
+
+    @route("GET", "/api/apps/{id}/duplicate-plan", "dev")
+    def duplicate_plan(ctx, id): return panel.duplicate_plan(int(id))
+
+    @route("POST", "/api/apps/{id}/duplicate", "dev")
+    def duplicate(ctx, id): return panel.duplicate_app(ctx.user, int(id), ctx.body or {})
+
     @route("POST", "/api/org/apps", "dev", client="manager")
     def org_app_create(ctx): return {"id": panel.org_app_create(ctx.user, ctx.body)}
 

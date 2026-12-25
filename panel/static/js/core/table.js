@@ -31,6 +31,7 @@ addEventListener('hashchange', () => {
  * order: [coluna, 'asc' | 'desc'] · none: nó mostrado quando não há nenhuma linha · title, actions: barra de cima
  */
 function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters = [], order, size = 25, none, title, actions, rowCls }) {
+  filters = filters.filter(Boolean);
   if (!rows.length)
     return h(
       'div',

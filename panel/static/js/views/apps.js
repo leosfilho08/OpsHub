@@ -11,6 +11,7 @@ import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, 
 import { composeFields } from './app/compose.js';
 import { servicesNote } from './catalog/on-air.js';
 import { newAppLink } from './org/new-app.js';
+import { tagList } from './app/duplicate.js';
 import { appActions } from './overview.js';
 
 function importApp() {
@@ -82,6 +83,7 @@ async function viewApps() {
     api('GET', '/api/apps'),
     isClient() ? null : api('GET', '/api/services/on-air').catch(() => null), // a lista de aplicações não depende disto
   ]);
+  const tags = [...new Set(apps.flatMap(a => a.tags))].sort((x, y) => x.localeCompare(y));
   const node = h(
     'div',
     {},
@@ -100,8 +102,8 @@ async function viewApps() {
     dataTable({
       key: 'apps',
       rows: apps,
-      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind]].join(' '),
-      placeholder: 'Buscar por nome, repositório ou domínio',
+      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind], ...a.tags].join(' '),
+      placeholder: 'Buscar por nome, repositório, domínio ou etiqueta',
       order: [0, 'asc'],
       filters: [
         {
@@ -116,6 +118,12 @@ async function viewApps() {
           options: Object.entries(KIND).filter(([k]) => apps.some(a => a.kind === k)),
           test: (a, v) => a.kind === v,
         },
+        tags.length > 0 && {
+          id: 'tag',
+          label: 'Todas as etiquetas',
+          options: tags.map(t => [t, t]),
+          test: (a, v) => a.tags.includes(v) || !tags.includes(v), // a etiqueta filtrada pode ter deixado de existir
+        },
       ],
       columns: [
         {
@@ -125,6 +133,7 @@ async function viewApps() {
             h('a', { href: '#/apps/' + a.id }, a.name),
             a.environment === 'test' && [' ', badge('info', 'teste')],
             h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
+            tagList(a.tags),
           ],
         },
         {

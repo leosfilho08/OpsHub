@@ -11,6 +11,7 @@ import { logout } from '../core/session.js';
 import { EXTRA, S, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { showOnly } from '../core/table.js';
 import { ask, toast } from '../core/ui.js';
+import { duplicateApp } from './app/duplicate.js';
 import { publish, testFirst } from './app/publish.js';
 import { hasEnvironments, hasTerminal, hasTests } from './app/sections.js';
 import { installDialog } from './catalog/install.js';
@@ -82,6 +83,7 @@ const SPOTS = [
     team,
     'Liberação',
   ],
+  ['#/apps', 'Etiquetas das aplicações', 'Aplicações', 'tag marcador agrupar filtrar projeto', () => staff('dev')],
   ['#/pipeline', 'Horário para publicar', 'Pipeline padrão', 'janela dias horas madrugada fila fuso agendar deploy', team, 'Código'],
   ['#/pipeline', 'Etapas extras em todas', 'Pipeline padrão', 'lint global geral aplicacoes', team, 'Etapas extras'],
   ['#/pipeline', 'Estratégia de deploy padrão', 'Pipeline padrão', 'canario blue-green global geral', team, 'Estratégia de deploy'],
@@ -241,7 +243,7 @@ function appItems(a, here) {
       title: a.name,
       sub: [state, a.domain || a.branch].filter(Boolean).join(' · '),
       icon: '#/apps',
-      keys: `${a.repo_url} ${a.environment === 'test' ? 'teste homologacao' : a.preview_of ? 'preview previa' : ''} aplicacao`,
+      keys: `${a.repo_url} ${a.tags.join(' ')} ${a.environment === 'test' ? 'teste homologacao' : a.preview_of ? 'preview previa' : ''} aplicacao`,
       href: base,
       boost: 2,
     },
@@ -257,6 +259,12 @@ function appItems(a, here) {
       inside('deploy', `Publicar ${a.name}`, 'play', 'deploy agora lancar nova versao', {
         run: () => deploy(a),
         sub: 'Pergunta antes de publicar',
+      }),
+    staff('dev') &&
+      !a.preview_of &&
+      inside('duplicate', `Duplicar ${a.name}`, 'copy', 'copiar clonar configuracao', {
+        run: () => duplicateApp(a),
+        sub: 'Mostra o que vai junto',
       }),
     can('dev') &&
       a.published &&

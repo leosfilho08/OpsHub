@@ -393,6 +393,9 @@ def test_approval_notification(panel, admin, repo, hook):
     aid = new_app(panel, admin, repo, require_approval=True)
     did = panel.start_deploy("teste", aid)
     wait_status(panel, did, "pending")
+    end = time.time() + 5
+    while not hook.got and time.time() < end:          # o aviso sai logo depois de o estado mudar
+        time.sleep(0.02)
     assert hook.got[-1]["event"] == "approval" and f"#{did}" in hook.got[-1]["title"]
     panel.approve_deployment(admin, did, True)
     assert panel.wait_idle(30)

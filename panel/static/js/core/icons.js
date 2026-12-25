@@ -71,6 +71,7 @@ const IC = {
   shrink: 'M9 4v5H4 M15 4v5h5 M9 20v-5H4 M15 20v-5h5',
   lock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   unlock: 'M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 6.8-1.2',
+  tag: 'M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z M8 8h.01',
   key: 'M8 19a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M12 10.5L20 3 M16 7l3 3',
   mail: 'M3 5h18v14H3z M3 7l9 6 9-6',
   chat: 'M4 4h16v12H9l-5 4z',

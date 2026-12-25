@@ -11,6 +11,7 @@ import { tabDbs, tabEnv } from './env.js';
 import { tabFlow } from './flow.js';
 import { tabPipelines } from './pipelines.js';
 import { tabLogs, tabMetrics } from './runtime.js';
+import { duplicateApp, editTags, tagList } from './duplicate.js';
 import { testBanner } from './environments.js';
 import { editOrigin } from './origin.js';
 import { inTest, promote, publish, publishLabel, queueNotice, testFirst } from './publish.js';
@@ -43,6 +44,7 @@ async function viewApp(parts) {
         ? h('a', { href: `#/apps/${parent.id}/environments` }, 'ambiente de teste de ' + parent.name)
         : a.preview_of && h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number),
       a.domain_url && ext(a.domain_url, a.domain),
+      tagList(a.tags),
     ),
     menuBtn(
       'Ações',
@@ -54,6 +56,8 @@ async function viewApp(parts) {
       can('dev') && a.current && item('undo', 'Voltar uma versão', null, { href: `#/apps/${id}/versions` }),
       /^https?:/.test(a.repo_url) && item('branch', 'Abrir o repositório', null, { href: a.repo_url.replace(/\.git$/, '') }),
       isManager() && !a.preview_of && item('edit', 'Repositório e porta', () => editOrigin(a)),
+      staff('dev') && !a.preview_of && item('copy', 'Duplicar', () => duplicateApp(a)),
+      staff('dev') && !a.preview_of && item('tag', 'Etiquetas', () => editTags(a)),
       staff('admin') &&
         testFirst(a) &&
         item('play', 'Publicar direto na produção', async () => {
