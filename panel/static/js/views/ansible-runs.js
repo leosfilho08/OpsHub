@@ -1,142 +1,99 @@
-/* Execuções do Ansible e desvio de configuração. */
+/* Execuções do Ansible relatadas ao painel, por qualquer máquina, e desvio de configuração. */
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ago } from '../core/format.js';
-import { badge, empty, head } from '../core/ui.js';
+import { dataTable } from '../core/table.js';
+import { alertBox, badge, copy, empty, iconBtn, kpis } from '../core/ui.js';
 
-async function viewAnsible() {
+const SETUP = `export PANEL_URL=http://127.0.0.1:8090
+export PANEL_TOKEN=<token de API criado em Configurações>
+make configure PANEL_PASSWORD=...   # relata cada execução ao painel
+make ansible-drift                  # simulação (--check): mostra desvios`;
+
+const failed = r => r.status === 'failed';
+const outcome = r =>
+  badge(failed(r) ? 'failed' : r.check_mode && r.changed ? 'warning' : 'success', r.check_mode ? 'simulação' : failed(r) ? 'falhou' : 'ok');
+const muted = text => h('span', { class: 'muted' }, text);
+
+const hosts = list =>
+  dataTable({
+    key: 'ansible-hosts',
+    title: 'Servidores',
+    rows: list,
+    search: x => x.name,
+    placeholder: 'Buscar servidor',
+    size: 10,
+    none: empty('Nenhum servidor reportou ainda', 'Os servidores aparecem depois da primeira execução.'),
+    columns: [
+      { name: 'Nome', sort: x => x.name, cell: x => h('b', {}, x.name) },
+      { name: 'Tarefas ok', sort: x => x.ok, cell: x => String(x.ok) },
+      { name: 'Alteradas', sort: x => x.changed, cell: x => String(x.changed) },
+      { name: 'Falhas', sort: x => x.failed, cell: x => (x.failed ? badge('failed', String(x.failed)) : '0') },
+      { name: 'Quando', sort: x => x.at, cell: x => muted(ago(x.at)) },
+    ],
+  });
+
+const runs = list =>
+  dataTable({
+    key: 'ansible-runs',
+    title: 'Execuções recentes',
+    rows: list,
+    search: r => r.playbook,
+    placeholder: 'Buscar playbook',
+    size: 10,
+    none: empty('Sem execuções ainda'),
+    columns: [
+      { name: 'Playbook', sort: r => r.playbook, cell: r => h('span', { class: 'mono' }, r.playbook) },
+      { name: 'Resultado', sort: r => r.status, cell: outcome },
+      {
+        name: 'Tarefas',
+        cell: r =>
+          muted(`${r.ok} ok, ${r.changed} alteradas` + (r.failed + r.unreachable ? `, ${r.failed + r.unreachable} com falha` : '')),
+      },
+      { name: 'Duração', sort: r => r.duration, cell: r => Math.round(r.duration) + ' s' },
+      { name: 'Quando', sort: r => r.started_at, cell: r => muted(ago(r.started_at)) },
+    ],
+  });
+
+/** Indicadores, servidores e execuções; é o corpo da aba Resumo. */
+export async function runsOverview() {
   const o = await api('GET', '/api/ansible');
-  const st = r => (r.status === 'failed' ? 'failed' : r.check_mode && r.changed ? 'warning' : 'success');
-  const node = h(
+  return h(
     'div',
     {},
-    head('Ansible', 'Execuções de playbooks, servidores e desvio de configuração'),
-    o.alerts.length
-      ? h(
-          'div',
-          { class: 'card mb4' },
-          o.alerts.map(a =>
-            h(
-              'div',
-              { class: 'check' },
-              badge(a.severity === 'critical' ? 'failed' : 'warning', a.severity === 'critical' ? 'crítico' : 'atenção'),
-              h('div', {}, h('b', {}, a.title), h('div', { class: 'muted' }, a.detail)),
-            ),
-          ),
-        )
-      : null,
+    o.alerts.length > 0 &&
+      h(
+        'div',
+        { class: 'stack mb5' },
+        o.alerts.map(a => alertBox(a.severity === 'critical' ? 'bad' : 'warn', a.title, a.detail)),
+      ),
     h(
       'div',
-      { class: 'grid g4 mb4' },
-      h(
-        'div',
-        { class: 'card kpi ' + (o.last && o.last.status !== 'failed' ? 'good' : o.last ? 'bad' : '') },
-        h('div', { class: 'muted' }, 'Última execução'),
-        h('div', { class: 'big' }, o.last ? (o.last.status === 'failed' ? 'falhou' : 'ok') : '—'),
-        h('div', { class: 'hint' }, o.last ? ago(o.last.started_at) : 'nenhuma ainda'),
-      ),
-      h('div', { class: 'card kpi' }, h('div', { class: 'muted' }, 'Servidores vistos'), h('div', { class: 'big' }, o.hosts.length)),
-      h(
-        'div',
-        { class: 'card kpi ' + (o.unmanaged_servers.length ? 'bad' : 'good') },
-        h('div', { class: 'muted' }, 'Sem Ansible'),
-        h('div', { class: 'big' }, o.unmanaged_servers.length),
-        h('div', { class: 'hint' }, o.unmanaged_servers.join(', ')),
-      ),
-      h('div', { class: 'card kpi' }, h('div', { class: 'muted' }, 'Alerta se parado há'), h('div', { class: 'big' }, o.stale_days + ' d')),
+      { class: 'mb5' },
+      kpis('Situação do Ansible', [
+        [
+          'Última execução',
+          o.last ? (failed(o.last) ? 'falhou' : 'ok') : '—',
+          o.last ? ago(o.last.started_at) : 'nenhuma ainda',
+          o.last && (failed(o.last) ? 'bad' : 'ok'),
+        ],
+        ['Servidores vistos', o.hosts.length],
+        ['Sem Ansible', o.unmanaged_servers.length, o.unmanaged_servers.join(', '), o.unmanaged_servers.length ? 'warn' : ''],
+        ['Avisa se ficar parado por', o.stale_days + ' dias'],
+      ]),
     ),
+    hosts(o.hosts),
+    runs(o.runs),
     h(
-      'div',
-      { class: 'grid g2' },
+      'details',
+      { class: 'adv mt4' },
+      h('summary', {}, 'Rodar pelo terminal e relatar ao painel'),
       h(
         'div',
-        { class: 'card' },
-        h('h2', {}, 'Servidores'),
-        o.hosts.length
-          ? h(
-              'table',
-              {},
-              h(
-                'thead',
-                {},
-                h(
-                  'tr',
-                  {},
-                  ['Host', 'Ok', 'Alterados', 'Falhas', 'Quando'].map(x => h('th', {}, x)),
-                ),
-              ),
-              h(
-                'tbody',
-                {},
-                o.hosts.map(x =>
-                  h(
-                    'tr',
-                    {},
-                    h('td', {}, h('b', {}, x.name)),
-                    h('td', {}, x.ok),
-                    h('td', {}, x.changed),
-                    h('td', {}, x.failed ? badge('failed', x.failed) : '0'),
-                    h('td', { class: 'muted' }, ago(x.at)),
-                  ),
-                ),
-              ),
-            )
-          : empty('Nenhum host reportou ainda.'),
-      ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Execuções recentes'),
-        o.runs.length
-          ? h(
-              'table',
-              {},
-              h(
-                'thead',
-                {},
-                h(
-                  'tr',
-                  {},
-                  ['', 'Playbook', 'Tarefas', 'Duração', 'Quando'].map(x => h('th', {}, x)),
-                ),
-              ),
-              h(
-                'tbody',
-                {},
-                o.runs
-                  .slice(0, 12)
-                  .map(r =>
-                    h(
-                      'tr',
-                      {},
-                      h('td', {}, badge(st(r), r.check_mode ? 'simulação' : r.status === 'failed' ? 'falhou' : 'ok')),
-                      h('td', {}, r.playbook),
-                      h(
-                        'td',
-                        { class: 'muted' },
-                        `${r.ok} ok · ${r.changed} alt.` + (r.failed + r.unreachable ? ` · ${r.failed + r.unreachable} falhas` : ''),
-                      ),
-                      h('td', {}, Math.round(r.duration) + ' s'),
-                      h('td', { class: 'muted' }, ago(r.started_at)),
-                    ),
-                  ),
-              ),
-            )
-          : empty('Sem execuções.'),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'card mt4' },
-      h('h2', {}, 'Como ligar'),
-      h(
-        'pre',
-        { class: 'log' },
-        'export PANEL_URL=http://127.0.0.1:8090\nexport PANEL_TOKEN=<token de API criado em Configurações>\nmake configure PANEL_PASSWORD=...   # relata cada execução ao painel\nmake ansible-drift                   # simulação (--check): mostra desvios',
+        { class: 'row nw' },
+        h('pre', { class: 'log grow' }, SETUP),
+        iconBtn('copy', 'Copiar comandos', () => copy(SETUP)),
       ),
     ),
   );
-  return { node, poll: true, every: 15000 };
 }
-
-export { viewAnsible };

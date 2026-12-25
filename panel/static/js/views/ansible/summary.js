@@ -1,33 +1,36 @@
 /* Ansible: aba Resumo. */
-import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { go } from '../../core/router.js';
-import { badge, btn } from '../../core/ui.js';
-import { viewAnsible } from '../ansible-runs.js';
-import { AS, LV } from './common.js';
+import { alertBox, btn } from '../../core/ui.js';
+import { runsOverview } from '../ansible-runs.js';
+import { AS, findingsBox } from './common.js';
 
-export async function tabResumo() {
-  const ov = await viewAnsible([]);
-  const cfg = await api('GET', '/api/ansible/config');
-  const errs = cfg.findings.filter(f => f.level === 'error').length;
-  const top = h(
-    'div',
-    { class: 'card ' + (errs ? 'warnbox' : 'okbox'), style: 'margin-bottom:12px' },
-    h('b', {}, errs ? `${errs} pendência(s) antes de aplicar` : 'Configuração pronta para simular ou aplicar'),
-    h(
+export async function tabResumo(cfg) {
+  const errors = cfg.findings.filter(f => f.level === 'error');
+  const simulate = () => {
+    AS.apply.mode = 'check';
+    go('#/ansible/executar');
+  };
+  const actions = [
+    btn('Abrir configuração', () => go('#/ansible/config'), 'sm'),
+    btn('Simular', simulate, errors.length ? 'sm' : 'sm pri', { icon: 'play' }),
+  ];
+  return {
+    node: h(
       'div',
-      { class: 'row mt2' },
-      btn('Abrir configuração', () => go('#/ansible/config')),
-      btn(
-        'Simular agora',
-        () => {
-          AS.apply.mode = 'check';
-          go('#/ansible/executar');
-        },
-        'pri',
-      ),
+      {},
+      errors.length
+        ? alertBox(
+            'warn',
+            `${errors.length} pendência(s) antes de aplicar`,
+            'Resolva os itens abaixo em Configuração, Servidores e Segredos.',
+            ...actions,
+          )
+        : alertBox('ok', 'Configuração pronta para simular ou aplicar', '', ...actions),
+      errors.length > 0 && findingsBox(errors),
+      h('div', { class: 'mt5' }, await runsOverview()),
     ),
-    cfg.findings.slice(0, 4).map(f => h('div', { class: 'check' }, badge(LV[f.level][0], LV[f.level][1]), h('div', {}, f.msg))),
-  );
-  return { node: h('div', {}, top, ov.node), poll: ov.poll, every: 20000 };
+    poll: true,
+    every: 20000,
+  };
 }

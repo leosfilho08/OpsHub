@@ -87,7 +87,7 @@ export const quickConfig = n => {
       async () => {
         const b = { auto_deploy: ai.checked };
         for (const [k, e] of Object.entries(f)) b[k] = k === 'container_port' ? Number(e.value) : e.value;
-        if (await act(() => api('PATCH', `/api/apps/${n.ref}`, b), 'Salvo — vale no próximo deploy')) render();
+        if (await act(() => api('PATCH', `/api/apps/${n.ref}`, b), 'Salvo. Vale no próximo deploy')) render();
       },
       'pri sm',
     ),

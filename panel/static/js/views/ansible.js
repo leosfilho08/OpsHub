@@ -2,8 +2,8 @@
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';
-import { head } from '../core/ui.js';
-import { AS, TABS, tabsBar } from './ansible/common.js';
+import { head, tabsNav } from '../core/ui.js';
+import { AS, TABS, dirty } from './ansible/common.js';
 import { tabConfig } from './ansible/config.js';
 import { tabServidores } from './ansible/hosts.js';
 import { tabExecutar } from './ansible/run.js';
@@ -16,7 +16,7 @@ EXTRA.views.ansible = async parts => {
   AS.tab = want;
   const cfg = await api('GET', '/api/ansible/config');
   const body = await {
-    resumo: () => tabResumo(),
+    resumo: () => tabResumo(cfg),
     config: () => tabConfig(cfg),
     servidores: () => tabServidores(cfg),
     segredos: () => tabSegredos(cfg),
@@ -27,8 +27,12 @@ EXTRA.views.ansible = async parts => {
     node: h(
       'div',
       {},
-      head('Ansible', 'Configure servidores, segurança, Docker, backup e HTTPS por formulários — sem editar arquivos'),
-      tabsBar(cfg),
+      head('Ansible', 'Configure servidores, segurança, Docker, backup e HTTPS por formulários, sem editar arquivos'),
+      tabsNav(
+        'Ansible',
+        TABS.map(([k, name]) => ['#/ansible/' + k, name, k === 'config' && dirty() ? 'não salvo' : null]),
+        '#/ansible/' + want,
+      ),
       body.node,
     ),
     poll: body.poll,

@@ -1,123 +1,125 @@
 /* Ansible: aba Segredos. */
 import { act, api } from '../../core/api.js';
-import { fill, h } from '../../core/dom.js';
+import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { ask, badge, btn, copy } from '../../core/ui.js';
-import {} from './common.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, ask, badge, btn, copy, divider, drawer, field, item, menu } from '../../core/ui.js';
+
+// vêm de outro serviço, então não dá para o painel inventar um valor
+const FROM_OUTSIDE = ['panel_repo_token', 'panel_api_token', 'backup_s3_access_key', 'backup_s3_secret_key', 'k3s_token'];
+const SHOW_FOR = 30000;
+
+function showValue(s, value, note, timed) {
+  const close = drawer(
+    s.label,
+    note,
+    h(
+      'div',
+      {},
+      h('div', { class: 'keybox mono' }, value),
+      h(
+        'div',
+        { class: 'mt3' },
+        btn('Copiar', () => copy(value), 'pri', { icon: 'copy' }),
+      ),
+    ),
+  );
+  if (timed) setTimeout(close, SHOW_FOR);
+}
+
+function edit(s) {
+  const input = secret({ saved: s.set, placeholder: 'cole ou digite o valor', label: s.label });
+  drawer(
+    s.set ? 'Substituir: ' + s.label : 'Definir: ' + s.label,
+    s.help,
+    field('Valor', input, '', 'Letras, números e símbolos seguros, sem espaço, aspas, $, crase ou barra invertida. É guardado cifrado.'),
+    {
+      okLabel: 'Guardar',
+      onOk: async () => {
+        if (!input.value) return false;
+        if (!(await act(() => api('PUT', '/api/ansible/secrets', { set: { [s.key]: input.value } }), 'Segredo guardado'))) return false;
+        render();
+      },
+    },
+  );
+}
+
+async function generate(s) {
+  if (s.set && !(await ask('Já existe um valor. Gerar um novo substitui o atual. Continuar?'))) return;
+  const r = await act(() => api('POST', '/api/ansible/secrets/generate', { key: s.key }));
+  if (!r) return;
+  render();
+  showValue(s, r.value, 'Anote agora: o valor já está guardado e não volta a aparecer sozinho.');
+}
+
+async function reveal(s) {
+  if (!(await ask('Mostrar o valor? Fica registrado na auditoria.'))) return;
+  const r = await act(() => api('GET', '/api/ansible/secrets/' + s.key));
+  if (r) showValue(s, r.value, 'Esta janela fecha sozinha em 30 segundos.', true);
+}
+
+async function clear(s) {
+  if (!(await ask(`Apagar o segredo "${s.label}"? O Ansible deixa de receber este valor.`))) return;
+  if (await act(() => api('PUT', '/api/ansible/secrets', { clear: [s.key] }), 'Apagado')) render();
+}
 
 export async function tabSegredos(cfg) {
-  const rows = cfg.secrets.map(s => {
-    const inp = secret({ saved: s.set, placeholder: 'não definido', label: s.label, disabled: !cfg.can_edit });
-    const shown = h('div', {});
-    return h(
-      'div',
-      { class: 'card sec' },
-      h(
-        'div',
-        { class: 'row' },
-        h('b', {}, s.label),
-        s.set ? badge('success', 'definido') : badge(s.required ? 'failed' : 'skipped', s.required ? 'obrigatório' : 'opcional'),
-      ),
-      h('div', { class: 'muted' }, s.help),
-      h(
-        'div',
-        { class: 'row mt2' },
-        inp,
-        cfg.can_edit &&
-          btn(
-            'Guardar',
-            async () => {
-              if (!inp.value) return;
-              const r = await act(() => api('PUT', '/api/ansible/secrets', { set: { [s.key]: inp.value } }), 'Segredo guardado (cifrado)');
-              inp.value = '';
-              if (r) render();
-            },
-            'sm pri',
-          ),
-        cfg.can_edit &&
-          !['panel_repo_token', 'panel_api_token', 'backup_s3_access_key', 'backup_s3_secret_key', 'k3s_token'].includes(s.key) &&
-          btn(
-            'Gerar forte',
-            async () => {
-              if (s.set && !(await ask('Já existe um valor. Gerar um novo substitui o atual. Continuar?'))) return;
-              const r = await act(() => api('POST', '/api/ansible/secrets/generate', { key: s.key }));
-              if (r)
-                fill(
-                  shown,
-                  h(
-                    'div',
-                    { class: 'card warnbox' },
-                    h('b', {}, 'Anote agora — não será mostrado de novo automaticamente: '),
-                    h('code', { class: 'mono' }, r.value),
-                    ' ',
-                    btn('Copiar', () => copy(r.value), 'sm'),
-                  ),
-                );
-            },
-            'sm',
-          ),
-        cfg.can_edit &&
-          s.set &&
-          btn(
-            'Revelar (auditado)',
-            async () => {
-              const r = await act(() => api('GET', '/api/ansible/secrets/' + s.key));
-              if (r) {
-                fill(
-                  shown,
-                  h(
-                    'div',
-                    { class: 'card' },
-                    h('code', { class: 'mono' }, r.value),
-                    ' ',
-                    btn('Copiar', () => copy(r.value), 'sm'),
-                    ' ',
-                    btn('Ocultar', () => fill(shown), 'sm'),
-                  ),
-                );
-                setTimeout(() => fill(shown), 30000);
-              }
-            },
-            'sm',
-          ),
-        cfg.can_edit &&
-          s.set &&
-          btn(
-            'Apagar',
-            async () => {
-              if (
-                (await ask('Apagar este segredo?')) &&
-                (await act(() => api('PUT', '/api/ansible/secrets', { clear: [s.key] }), 'Apagado'))
-              )
-                render();
-            },
-            'sm dan',
-          ),
-      ),
-      shown,
-    );
-  });
+  const missing = cfg.secrets.filter(s => s.required && !s.set);
   return {
     node: h(
       'div',
       {},
+      missing.length > 0 &&
+        h(
+          'div',
+          { class: 'mb5' },
+          alertBox('warn', `Faltam ${missing.length} segredo(s) obrigatório(s)`, missing.map(s => s.label).join(', ')),
+        ),
+      dataTable({
+        key: 'ansible-secrets',
+        rows: cfg.secrets,
+        size: 25,
+        search: s => s.label + ' ' + s.help,
+        placeholder: 'Buscar segredo',
+        columns: [
+          { name: 'Segredo', sort: s => s.label, cell: s => [h('b', { class: 'block' }, s.label), h('span', { class: 'hint' }, s.help)] },
+          {
+            name: 'Estado',
+            sort: s => (s.set ? 2 : s.required ? 0 : 1),
+            cell: s =>
+              s.set ? badge('success', 'definido') : badge(s.required ? 'failed' : 'skipped', s.required ? 'obrigatório' : 'opcional'),
+          },
+          {
+            name: '',
+            cls: 'act',
+            cell: s =>
+              cfg.can_edit && [
+                btn(s.set ? 'Substituir' : 'Definir', () => edit(s), 'sm'),
+                menu(
+                  'Mais ações de ' + s.label,
+                  !FROM_OUTSIDE.includes(s.key) && item('refresh', 'Gerar valor forte', () => generate(s)),
+                  s.set && item('eye', 'Mostrar o valor', () => reveal(s)),
+                  s.set && [divider(), item('trash', 'Apagar', () => clear(s), { danger: true })],
+                ),
+              ],
+          },
+        ],
+      }),
       h(
-        'div',
-        { class: 'card okbox' },
-        h('b', {}, 'Como os segredos são protegidos'),
+        'details',
+        { class: 'adv mt4' },
+        h('summary', {}, 'Como os segredos são protegidos'),
         h(
           'ul',
-          {},
+          { class: 'muted' },
           [
-            'Ficam cifrados no banco do painel (o mesmo cofre das variáveis) e nunca entram em histórico de versões, log, linha de comando ou variável de ambiente.',
-            'Na execução viram um arquivo temporário 0600, apagado ao terminar; o log tem os valores mascarados.',
-            'Revelar um valor exige administrador e fica na Auditoria (só o nome, nunca o valor).',
-            'Apenas letras, números e símbolos seguros são aceitos (sem espaço, aspas, $, crase ou barra invertida).',
+            'Ficam cifrados no banco do painel e nunca entram em histórico de versões, log, linha de comando ou variável de ambiente.',
+            'Na execução viram um arquivo temporário que só o painel lê, apagado ao terminar. O log tem os valores mascarados.',
+            'Mostrar um valor exige administrador e fica na auditoria (só o nome, nunca o valor).',
           ].map(x => h('li', {}, x)),
         ),
       ),
-      rows,
     ),
     poll: false,
   };

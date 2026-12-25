@@ -4,7 +4,8 @@ import { h } from '../../core/dom.js';
 import { ago, dur } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { badge, btn, copy, empty, field } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, badge, btn, chk, copy, empty, field, iconBtn, section, sel as pickOne } from '../../core/ui.js';
 import { AS, dirty } from './common.js';
 
 const TAGLAB = {
@@ -22,19 +23,46 @@ const TAGLAB = {
 const MODES = [
   ['syntax', 'Só validar sintaxe', 'Não toca em servidor nenhum.'],
   ['ping', 'Testar conexão', 'Confere SSH e Python em cada servidor.'],
-  ['check', 'Simular (--check)', 'Mostra o que MUDARIA, sem mudar nada.'],
+  ['check', 'Simular', 'Mostra o que mudaria, sem mudar nada.'],
   ['apply', 'Aplicar', 'Executa de verdade. Somente administrador.'],
 ];
 
+const BADGE = { running: 'running', success: 'success', failed: 'failed', cancelled: 'skipped', timeout: 'failed', drift: 'warning' };
+const LABEL = {
+  running: 'rodando',
+  success: 'ok',
+  failed: 'falhou',
+  cancelled: 'cancelada',
+  timeout: 'tempo esgotado',
+  drift: 'mudanças pendentes',
+};
+const jobBadge = j => badge(BADGE[j.status] || 'skipped', LABEL[j.status] || j.status);
+const modeName = k => (MODES.find(m => m[0] === k) || [k, k])[1];
+
 function logView(job) {
-  const pre = h('pre', { class: 'log', style: 'max-height:460px' });
-  pre.textContent = job.log || '(sem saída ainda)';
-  if (job.status === 'running')
-    requestAnimationFrame(() => {
-      pre.scrollTop = pre.scrollHeight;
-    });
+  const pre = h('pre', { class: 'log tall' }, job.log || '(sem saída ainda)');
+  if (job.status === 'running') requestAnimationFrame(() => (pre.scrollTop = pre.scrollHeight));
   return pre;
 }
+
+// caixas de seleção que ligam e desligam um valor numa lista do formulário
+const picks = (options, key) =>
+  h(
+    'div',
+    { class: 'row' },
+    options.map(([v, label]) =>
+      h(
+        'label',
+        { class: 'chipcheck' },
+        h('input', {
+          type: 'checkbox',
+          checked: AS.apply[key].includes(v),
+          onchange: e => (AS.apply[key] = e.target.checked ? [...AS.apply[key], v] : AS.apply[key].filter(x => x !== v)),
+        }),
+        label,
+      ),
+    ),
+  );
 
 export async function tabExecutar(cfg) {
   const A = AS.apply;
@@ -45,22 +73,13 @@ export async function tabExecutar(cfg) {
     job = await api('GET', `/api/ansible/jobs/${sel}`);
   }
   const running = list.running || (job && job.status === 'running');
-  const SB = { running: 'running', success: 'success', failed: 'failed', cancelled: 'skipped', timeout: 'failed', drift: 'warning' },
-    SL = {
-      running: 'rodando',
-      success: 'ok',
-      failed: 'falhou',
-      cancelled: 'cancelada',
-      timeout: 'tempo esgotado',
-      drift: 'mudanças pendentes',
-    };
   const modeBox = h(
     'div',
     { class: 'grid g2' },
     MODES.filter(m => m[0] !== 'apply' || can('admin')).map(([k, l, d]) =>
       h(
         'label',
-        { class: 'card opt' + (A.mode === k ? ' on' : '') },
+        { class: 'card opt m0' + (A.mode === k ? ' on' : '') },
         h('input', {
           type: 'radio',
           name: 'am',
@@ -76,238 +95,178 @@ export async function tabExecutar(cfg) {
     ),
   );
   const upd = A.playbook === 'update';
-  const form = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Executar o Ansible'),
-    h(
-      'div',
-      { class: 'row' },
-      h('label', { class: 'muted' }, 'Playbook'),
-      h(
-        'select',
-        {
-          onchange: e => {
-            A.playbook = e.target.value;
-            render();
-          },
-        },
-        [
-          ['site', 'site.yml — configurar tudo'],
-          ['update', 'update.yml — atualizar o OpsHub (com rollback)'],
-        ].map(([k, l]) => h('option', { value: k, selected: A.playbook === k }, l)),
-      ),
-    ),
-    modeBox,
-    upd &&
-      h(
-        'div',
-        { class: 'form mt2' },
-        field(
-          'Versão (tag, branch ou commit)',
-          h('input', {
-            value: A.version || cfg.values.panel_repo_version,
-            oninput: e => {
-              A.version = e.target.value.trim();
-            },
-            class: 'mono',
-          }),
-        ),
-        h(
-          'label',
-          { class: 'opt' },
-          h('input', {
-            type: 'checkbox',
-            checked: A.restore_db,
-            class: 'w-auto',
-            onchange: e => {
-              A.restore_db = e.target.checked;
-            },
-          }),
-          'Se falhar, restaurar também o banco do painel do backup feito antes (padrão: só o código)',
-        ),
-      ),
-    !upd &&
-      A.mode !== 'ping' &&
-      A.mode !== 'syntax' &&
-      h(
-        'details',
-        {},
-        h('summary', { class: 'muted' }, 'Limitar a partes (opcional)'),
-        h(
-          'div',
-          { class: 'row mt2 mb2' },
-          cfg.tags.map(t =>
-            h(
-              'label',
-              { class: 'chipcheck' },
-              h('input', {
-                type: 'checkbox',
-                checked: A.tags.includes(t),
-                onchange: e => {
-                  A.tags = e.target.checked ? [...A.tags, t] : A.tags.filter(x => x !== t);
-                },
-              }),
-              TAGLAB[t] || t,
-            ),
-          ),
-        ),
-        cfg.inventory.length
-          ? h(
-              'div',
-              { class: 'row' },
-              h('span', { class: 'muted' }, 'Só nos servidores:'),
-              cfg.inventory.map(s =>
-                h(
-                  'label',
-                  { class: 'chipcheck' },
-                  h('input', {
-                    type: 'checkbox',
-                    checked: A.limit.includes(s.name),
-                    onchange: e => {
-                      A.limit = e.target.checked ? [...A.limit, s.name] : A.limit.filter(x => x !== s.name);
-                    },
-                  }),
-                  s.name,
-                ),
-              ),
-            )
-          : null,
-      ),
-    dirty() && h('div', { class: 'card warnbox mt3' }, 'Há alterações NÃO salvas na configuração — a execução usa a última versão salva.'),
-    A.mode === 'apply' &&
-      h(
-        'label',
-        { class: 'row warnbox card mt3', style: 'color:inherit' },
-        h('input', {
-          type: 'checkbox',
-          checked: A.confirm,
-          class: 'w-auto',
-          onchange: e => {
-            A.confirm = e.target.checked;
-            render();
-          },
+  const start = async () => {
+    const r = await act(
+      () =>
+        api('POST', '/api/ansible/start', {
+          mode: A.mode,
+          playbook: A.playbook,
+          tags: upd ? [] : A.tags,
+          limit: upd ? [] : A.limit,
+          ...(upd && { version: A.version || cfg.values.panel_repo_version, restore_db: A.restore_db }),
         }),
-        h('span', {}, 'Entendo que isto muda os servidores de verdade. Já simulei antes e revisei o resultado.'),
-      ),
+      'Execução iniciada',
+    );
+    if (!r) return;
+    AS.job = r.id;
+    A.confirm = false;
+    render();
+  };
+  const cancel = async () => {
+    if (await act(() => api('POST', `/api/ansible/jobs/${job.id}/cancel`), 'Cancelando')) render();
+  };
+  const playbook = pickOne(
+    [
+      ['site', 'Configurar tudo (site.yml)'],
+      ['update', 'Atualizar o OpsHub, com volta automática (update.yml)'],
+    ],
+    A.playbook,
+  );
+  playbook.onchange = () => {
+    A.playbook = playbook.value;
+    render();
+  };
+  const [restoreRow, restoreDb] = chk(
+    'Se falhar, restaurar também o banco do painel do backup feito antes (o padrão é só o código)',
+    A.restore_db,
+  );
+  restoreDb.onchange = () => (A.restore_db = restoreDb.checked);
+  const [confirmRow, confirmBox] = chk(
+    'Entendo que isto muda os servidores de verdade. Já simulei antes e revisei o resultado.',
+    A.confirm,
+  );
+  confirmBox.onchange = () => {
+    A.confirm = confirmBox.checked;
+    render();
+  };
+  const form = section(
+    'Executar o Ansible',
+    'Simule antes de aplicar: a simulação mostra o que mudaria, sem mexer nos servidores.',
     !cfg.binary &&
       h(
         'div',
-        { class: 'card badbox mt3' },
-        'O Ansible não está instalado na máquina do painel. Instale com ',
-        h('code', {}, 'sudo apt install -y ansible'),
-        ' e recarregue.',
+        { class: 'mb4' },
+        alertBox('bad', 'O Ansible não está instalado na máquina do painel', 'Instale com sudo apt install -y ansible e recarregue.'),
       ),
-    h(
-      'div',
-      { class: 'row mt3' },
-      can('dev') &&
-        btn(
-          running ? 'Já há uma execução em andamento' : MODES.find(m => m[0] === A.mode)[1],
-          async e => {
-            const b = e.target;
-            b.disabled = true;
-            const r = await act(
-              () =>
-                api('POST', '/api/ansible/start', {
-                  mode: A.mode,
-                  playbook: A.playbook,
-                  tags: A.playbook === 'site' ? A.tags : [],
-                  limit: A.playbook === 'site' ? A.limit : [],
-                  ...(upd ? { version: A.version || cfg.values.panel_repo_version, restore_db: A.restore_db } : {}),
-                }),
-              'Execução iniciada',
-            );
-            b.disabled = false;
-            if (r) {
-              AS.job = r.id;
-              A.confirm = false;
-              render();
-            }
-          },
-          'pri',
-          { disabled: running || (A.mode === 'apply' && !A.confirm) || (A.mode === 'apply' && !can('admin')) },
+    dirty() &&
+      h('div', { class: 'mb4' }, alertBox('warn', 'Há mudanças não salvas na configuração', 'A execução usa a última versão salva.')),
+    field('O que rodar', playbook),
+    h('div', { class: 'fld' }, h('label', {}, 'Como rodar'), modeBox),
+    upd && [
+      field(
+        'Versão (tag, branch ou commit)',
+        h('input', { value: A.version || cfg.values.panel_repo_version, oninput: e => (A.version = e.target.value.trim()), class: 'mono' }),
+      ),
+      restoreRow,
+    ],
+    !upd &&
+      ['check', 'apply'].includes(A.mode) &&
+      h(
+        'details',
+        { class: 'adv', open: A.tags.length + A.limit.length > 0 },
+        h('summary', {}, 'Limitar a partes ou servidores', h('span', { class: 'hint' }, 'opcional')),
+        h(
+          'div',
+          { class: 'fld' },
+          h('label', {}, 'Só estas partes'),
+          picks(
+            cfg.tags.map(t => [t, TAGLAB[t] || t]),
+            'tags',
+          ),
         ),
-      running &&
-        can('dev') &&
-        job &&
-        btn(
-          'Cancelar execução',
-          async () => {
-            if (await act(() => api('POST', `/api/ansible/jobs/${job.id}/cancel`), 'Cancelando…')) render();
-          },
-          'dan',
-        ),
-    ),
+        cfg.inventory.length > 0 &&
+          h(
+            'div',
+            { class: 'fld' },
+            h('label', {}, 'Só estes servidores'),
+            picks(
+              cfg.inventory.map(s => [s.name, s.name]),
+              'limit',
+            ),
+          ),
+      ),
+    A.mode === 'apply' && confirmRow,
+    can('dev') &&
+      h(
+        'div',
+        { class: 'row mt4' },
+        btn(modeName(A.mode), start, 'pri', { icon: 'play', disabled: running || (A.mode === 'apply' && (!A.confirm || !can('admin'))) }),
+        running && job && btn('Cancelar execução', cancel, 'dan'),
+        running && h('span', { class: 'muted' }, 'Já há uma execução em andamento.'),
+      ),
   );
+  const sum = job && job.summary;
   const logCard =
     job &&
     h(
       'div',
-      { class: 'card' },
+      { class: 'mt4 mb5' },
       h(
         'div',
-        { class: 'row' },
-        h('b', {}, `Execução #${job.id}`),
-        badge(SB[job.status] || 'skipped', SL[job.status] || job.status),
-        h('span', { class: 'muted' }, `${job.playbook}.yml · ${job.mode} · por ${job.actor} · ${dur(job.started_at, job.finished_at)}`),
-        job.summary &&
-          job.summary.changed != null &&
+        { class: 'row between mb3' },
+        h(
+          'div',
+          { class: 'row' },
+          h('h2', {}, 'Execução #' + job.id),
+          jobBadge(job),
           h(
             'span',
             { class: 'muted' },
-            `· ${job.summary.ok || 0} ok, ${job.summary.changed} alterado(s), ${job.summary.failed || 0} falha(s)`,
+            [
+              modeName(job.mode),
+              'por ' + job.actor,
+              dur(job.started_at, job.finished_at),
+              sum && sum.changed != null && `${sum.ok || 0} ok, ${sum.changed} alterado(s), ${sum.failed || 0} falha(s)`,
+            ]
+              .filter(Boolean)
+              .join(' · '),
           ),
+        ),
+        h(
+          'div',
+          { class: 'row' },
+          iconBtn('copy', 'Copiar log', () => copy(job.log || '')),
+          iconBtn('download', 'Baixar log', () => saveText(`ansible-${job.id}.log`, job.log || '')),
+        ),
       ),
       logView(job),
-      h(
-        'div',
-        { class: 'row logtools mt2' },
-        btn('Copiar', () => copy(job.log || ''), 'sm'),
-        btn('Baixar', () => saveText(`ansible-${job.id}.log`, job.log || ''), 'sm'),
-      ),
     );
-  const hist = h(
-    'div',
-    { class: 'card' },
-    h('h3', {}, 'Histórico'),
-    list.jobs.length
-      ? h(
-          'table',
-          {},
-          h(
-            'thead',
-            {},
-            h(
-              'tr',
-              {},
-              ['#', 'Quando', 'O quê', 'Por', 'Resultado'].map(x => h('th', {}, x)),
-            ),
+  const hist = dataTable({
+    key: 'ansible-jobs',
+    title: 'Histórico',
+    rows: list.jobs,
+    search: j => ['#' + j.id, j.playbook, modeName(j.mode), j.actor, ...j.tags].join(' '),
+    placeholder: 'Buscar execução',
+    size: 10,
+    rowCls: j => (j.id === sel ? 'selrow' : ''),
+    none: empty('Nenhuma execução ainda', 'Comece por Testar conexão ou Simular.'),
+    columns: [
+      { name: 'Execução', sort: j => j.id, cell: j => '#' + j.id },
+      {
+        name: 'O quê',
+        sort: j => j.mode,
+        cell: j => [
+          h('b', { class: 'block' }, modeName(j.mode)),
+          h('span', { class: 'hint' }, [j.playbook + '.yml', ...j.tags].join(', ')),
+        ],
+      },
+      { name: 'Resultado', sort: j => j.status, cell: jobBadge },
+      { name: 'Por', sort: j => j.actor, cell: j => j.actor },
+      { name: 'Quando', sort: j => j.started_at, cell: j => h('span', { class: 'muted' }, ago(j.started_at)) },
+      {
+        name: '',
+        cls: 'act',
+        cell: j =>
+          btn(
+            'Ver log',
+            () => {
+              AS.job = j.id;
+              render();
+            },
+            'sm',
           ),
-          h(
-            'tbody',
-            {},
-            list.jobs.map(j =>
-              h(
-                'tr',
-                {
-                  class: j.id === sel ? 'selrow' : '',
-                  style: 'cursor:pointer',
-                  onclick: () => {
-                    AS.job = j.id;
-                    render();
-                  },
-                },
-                h('td', {}, '#' + j.id),
-                h('td', {}, ago(j.started_at)),
-                h('td', {}, `${j.playbook} · ${j.mode}` + (j.tags.length ? ' · ' + j.tags.join(',') : '')),
-                h('td', {}, j.actor),
-                h('td', {}, badge(SB[j.status] || 'skipped', SL[j.status] || j.status)),
-              ),
-            ),
-          ),
-        )
-      : empty('Nenhuma execução ainda.'),
-  );
-  return { node: h('div', {}, form, logCard, hist), poll: !!running, every: 2000 };
+      },
+    ],
+  });
+  return { node: h('div', { class: 'sections' }, form, logCard, hist), poll: !!running, every: 2000 };
 }

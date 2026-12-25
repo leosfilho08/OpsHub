@@ -334,3 +334,4 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .sect{grid-template-columns:minmax(0,1fr);padding:22px 0;gap:14px}
 }
 @media(forced-colors:active){.badge,.dot{border:1px solid CanvasText}.switch .sw{border:1px solid CanvasText}}
+@media(max-width:700px){.alert{flex-wrap:wrap}.alert>.grow{flex:1 1 calc(100% - 40px)}.alert>.row{padding-left:30px}}

@@ -225,10 +225,10 @@ export function outside(nodes, onPick, open) {
   if (!rest.length) return null;
   return h(
     'details',
-    { class: 'card mp-out', open },
+    { class: 'adv mp-out', open },
     h(
       'summary',
-      { class: 'ptr' },
+      {},
       h('b', {}, `Outros itens (${rest.length})`),
       h('span', { class: 'hint' }, ' infraestrutura, monitoramento e containers que não são do painel'),
     ),

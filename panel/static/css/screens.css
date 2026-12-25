@@ -191,3 +191,11 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 .ci-l{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .ci-sub{margin-left:16px}.ci-run{padding:10px 0;border-bottom:1px solid var(--line)}.ci-run:last-of-type{border-bottom:0}
 .ci-job{padding:6px 0}.ci-job>summary{list-style:none}.shrink{width:1%;white-space:nowrap}
+
+/* Migração */
+.mig-steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.mig-steps li{padding:14px 16px;margin:0 0 -1px -1px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.mig-steps p{margin:4px 0 6px;font-size:var(--t-sm);color:var(--muted)}
+.mig-steps li:not(.now,.done) b{color:var(--muted)}
+.mig-steps .now{box-shadow:inset 0 2px 0 var(--acc-c)}
+.bars{display:grid;grid-template-columns:minmax(90px,150px) minmax(60px,1fr) auto;gap:10px 14px;align-items:center;margin-top:16px;font-size:var(--t-sm)}

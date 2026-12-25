@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { btn, empty, toast } from '../../core/ui.js';
+import { btn, empty, iconBtn, toast } from '../../core/ui.js';
 import { AS, findingsBox, revalidate, same, saveBar } from './common.js';
 
 export async function tabServidores(cfg) {
@@ -53,16 +53,17 @@ export async function tabServidores(cfg) {
       h('td', { 'data-label': 'Porta' }, t('port', '70px', 'number')),
       h(
         'td',
-        {},
+        { class: 'act' },
         cfg.can_edit &&
-          btn(
-            'Remover',
+          iconBtn(
+            'trash',
+            'Remover ' + (s.name || 'servidor'),
             () => {
               inv.splice(i, 1);
               changed();
               draw();
             },
-            'sm dan',
+            'sm',
           ),
       ),
     );
@@ -72,14 +73,11 @@ export async function tabServidores(cfg) {
       tbody,
       inv.length
         ? inv.map(row)
-        : h('tr', {}, h('td', { colspan: 6 }, empty('Nenhum servidor. Adicione o servidor de controle (OpsHub) e os workers.'))),
+        : h('tr', {}, h('td', { colspan: 6 }, empty('Nenhum servidor', 'Adicione o servidor de controle (OpsHub) e os workers.'))),
     );
   draw();
-  const test = async e => {
-    const b = e.target;
-    b.disabled = true;
+  const test = async () => {
     const r = await act(() => api('POST', '/api/ansible/start', { mode: 'ping' }));
-    b.disabled = false;
     if (r) {
       AS.job = r.id;
       AS.jobOffset = 0;
@@ -93,33 +91,37 @@ export async function tabServidores(cfg) {
     fb,
     h(
       'div',
-      { class: 'card' },
+      { class: 'dt mt4' },
       h('h2', {}, 'Servidores gerenciados'),
       h(
         'p',
-        { class: 'muted' },
-        'O Ansible entra em cada servidor por SSH, com a CHAVE que já está na máquina do painel (o painel guarda só o caminho, nunca a chave). Exatamente 1 servidor de “Controle”.',
+        { class: 'muted mt2 mb4' },
+        'O Ansible entra por SSH com a chave que já está na máquina do painel. O painel guarda só o caminho, nunca a chave. Tenha exatamente um servidor de controle.',
       ),
       h(
-        'table',
-        {},
+        'div',
+        { class: 'dt-w' },
         h(
-          'thead',
+          'table',
           {},
           h(
-            'tr',
+            'thead',
             {},
-            ['Nome', 'Endereço (IP ou DNS)', 'Função', 'Usuário SSH', 'Porta', ''].map(x => h('th', {}, x)),
+            h(
+              'tr',
+              {},
+              ['Nome', 'Endereço (IP ou DNS)', 'Função', 'Usuário SSH', 'Porta', ''].map(x => h('th', {}, x)),
+            ),
           ),
+          tbody,
         ),
-        tbody,
       ),
       cfg.can_edit &&
         h(
           'div',
           { class: 'row mt3' },
           btn(
-            '+ Adicionar servidor',
+            'Adicionar servidor',
             () => {
               inv.push({
                 name: '',
@@ -131,19 +133,20 @@ export async function tabServidores(cfg) {
               changed();
               draw();
             },
-            'pri',
+            '',
+            { icon: 'plus' },
           ),
-          btn('Importar da aba Servidores', async () => {
+          btn('Importar da tela Servidores', async () => {
             const r = await act(() => api('POST', '/api/ansible/import-servers'));
             if (r) {
               if (!r.servers.length) return toast('Todos os servidores já estão aqui');
               inv.push(...r.servers);
               changed();
               draw();
-              toast(r.servers.length + ' servidor(es) importado(s) — revise e salve');
+              toast(r.servers.length + ' servidor(es) importado(s). Revise e salve');
             }
           }),
-          can('dev') && btn('Testar conexão (ping)', test),
+          can('dev') && btn('Testar conexão', test),
         ),
     ),
     bar,

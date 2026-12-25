@@ -1,7 +1,7 @@
 /* Ansible: aba Configuração. */
 import { fill, h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
-import { btn, toast } from '../../core/ui.js';
+import { alertBox, btn, section, toast } from '../../core/ui.js';
 import { AS, control, cur, findingsBox, revalidate, same, saveBar } from './common.js';
 
 export async function tabConfig(cfg) {
@@ -12,30 +12,28 @@ export async function tabConfig(cfg) {
     fill(bar, saveBar(cfg));
     revalidate(cfg, fb);
   };
+  const usePreset = p => {
+    for (const [key, val] of Object.entries(p.values)) {
+      if (same(val, cfg.values[key])) delete AS.draft[key];
+      else AS.draft[key] = val;
+    }
+    toast('Perfil aplicado. Revise e salve');
+    render();
+  };
   const presets =
     cfg.can_edit &&
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Começar por um perfil'),
-      h('p', { class: 'muted' }, 'Aplica um conjunto de valores prontos. Nada é gravado até você clicar em Salvar.'),
+    section(
+      'Começar por um perfil',
+      'Preenche um conjunto de valores prontos. Nada é gravado até você salvar.',
       h(
         'div',
-        { class: 'grid g3' },
+        { class: 'rows' },
         Object.values(cfg.presets).map(p =>
           h(
             'div',
-            { class: 'card preset' },
-            h('b', {}, p.label),
-            h('p', { class: 'muted' }, p.desc),
-            btn('Usar este perfil', () => {
-              for (const [key, val] of Object.entries(p.values)) {
-                if (same(val, cfg.values[key])) delete AS.draft[key];
-                else AS.draft[key] = val;
-              }
-              toast('Perfil aplicado — revise e salve');
-              render();
-            }),
+            { class: 'row nw check' },
+            h('div', { class: 'grow' }, h('b', {}, p.label), h('div', { class: 'hint' }, p.desc)),
+            btn('Usar', () => usePreset(p), 'sm', { 'aria-label': 'Usar o perfil ' + p.label }),
           ),
         ),
       ),
@@ -71,7 +69,7 @@ export async function tabConfig(cfg) {
         'summary',
         {},
         h('b', {}, sec.title),
-        h('span', { class: 'muted' }, ' — ' + sec.desc),
+        h('span', { class: 'muted' }, sec.desc),
         sec.tags && sec.tags.length
           ? h(
               'span',
@@ -88,7 +86,7 @@ export async function tabConfig(cfg) {
     node: h(
       'div',
       {},
-      !cfg.can_edit && h('div', { class: 'card warnbox' }, 'Somente administradores editam a configuração. Você pode ver tudo e simular.'),
+      !cfg.can_edit && alertBox('info', 'Somente administradores editam a configuração', 'Você pode ver tudo e simular.'),
       fb,
       presets,
       sections,

@@ -2,7 +2,8 @@
 import { api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';
-import { badge, head, kv } from '../core/ui.js';
+import { icon } from '../core/icons.js';
+import { badge, head, iconBtn, kv, segments } from '../core/ui.js';
 import { KIND, flowView, hasProblem, outside, serverView, stateOf } from './diagram/map.js';
 import { actionsOf, linksOf, quickConfig } from './diagram/node.js';
 
@@ -11,32 +12,6 @@ const ui = { mode: 'flow', query: '', problems: false, selected: null, others: f
 addEventListener('hashchange', () => {
   if (!location.hash.startsWith('#/diagram')) Object.assign(ui, { query: '', problems: false, selected: null });
 });
-
-const segment = (label, options, current, pick) => {
-  const box = h(
-    'div',
-    { class: 'seg', role: 'group', 'aria-label': label },
-    options.map(([v, text]) =>
-      h(
-        'button',
-        {
-          type: 'button',
-          class: v === current ? 'on' : '',
-          'aria-pressed': String(v === current),
-          onclick: e => {
-            box.querySelectorAll('button').forEach(b => {
-              b.classList.toggle('on', b === e.currentTarget);
-              b.setAttribute('aria-pressed', String(b === e.currentTarget));
-            });
-            pick(v);
-          },
-        },
-        text,
-      ),
-    ),
-  );
-  return box;
-};
 
 async function viewDiagram() {
   const g = await api('GET', '/api/diagram');
@@ -132,7 +107,7 @@ async function viewDiagram() {
         'div',
         { class: 'mp-ih' },
         h('div', {}, h('span', { class: 'hint' }, KIND[n.kind]), h('h2', {}, n.label)),
-        h('button', { type: 'button', class: 'btn sm', onclick: close }, 'Fechar'),
+        iconBtn('x', 'Fechar', close, 'sm'),
       ),
       h('div', { class: 'row mt2' }, badge(...stateOf(n)), h('span', { class: 'muted' }, n.sub)),
       h('div', { class: 'row mt3' }, actionsOf(n)),
@@ -179,7 +154,7 @@ async function viewDiagram() {
     h(
       'div',
       { class: 'mp-tools' },
-      segment(
+      segments(
         'Organizar por',
         [
           ['flow', 'Caminho do acesso'],
@@ -191,7 +166,7 @@ async function viewDiagram() {
           paintMap();
         },
       ),
-      segment(
+      segments(
         'Mostrar',
         [
           [false, 'Tudo'],
@@ -203,7 +178,7 @@ async function viewDiagram() {
           paintMap();
         },
       ),
-      search,
+      h('div', { class: 'search' }, icon('search'), search),
     ),
     h('div', { class: 'mp-lay' }, map, side),
   );

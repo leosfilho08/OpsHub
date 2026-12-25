@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
-import { alertBox, badge, btn } from '../../core/ui.js';
+import { alertBox, btn, mark } from '../../core/ui.js';
 
 export const AS = {
   tab: 'resumo',
@@ -25,28 +25,21 @@ export const TABS = [
   ['versoes', 'Versões'],
 ];
 
-export const LV = { error: ['failed', 'erro'], warn: ['warning', 'atenção'], info: ['info', 'dica'] };
-
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export const cur = (cfg, k) => (k in AS.draft ? AS.draft[k] : cfg.values[k]);
 
 export const dirty = () => Object.keys(AS.draft).length > 0 || AS.inv !== null;
 
+const FIND = { error: 'bad', warn: 'warn', info: 'info' };
+
 export function findingsBox(list) {
   if (!list) return null;
   if (!list.length) return alertBox('ok', 'Nenhum problema encontrado na configuração.');
   return h(
     'div',
-    { class: 'card finds' },
-    list.map(f =>
-      h(
-        'div',
-        { class: 'check' },
-        badge(LV[f.level] ? LV[f.level][0] : 'info', LV[f.level] ? LV[f.level][1] : f.level),
-        h('div', {}, f.msg),
-      ),
-    ),
+    { class: 'finds' },
+    list.map(f => h('div', { class: 'check' }, mark(FIND[f.level] || 'info', f.msg))),
   );
 }
 
@@ -54,13 +47,14 @@ let vt = null;
 
 export function revalidate(cfg, box) {
   clearTimeout(vt);
+  if (AS.inv && AS.inv.some(s => !s.name || !s.host)) return fill(box, alertBox('info', 'Preencha o nome e o endereço de cada servidor'));
   vt = setTimeout(async () => {
     try {
       const r = await api('POST', '/api/ansible/config/validate', { values: AS.draft, ...(AS.inv ? { inventory: AS.inv } : {}) });
       AS.find = r.findings;
       fill(box, findingsBox(r.findings));
     } catch (e) {
-      fill(box, h('div', { class: 'card warnbox' }, e.message));
+      fill(box, alertBox('warn', 'Não deu para conferir agora', e.message));
     }
   }, 450);
 }
@@ -138,22 +132,21 @@ export function wrap(cfg, f, el, isBool) {
         'label',
         { for: 'af-' + f.key },
         f.label,
-        f.required && h('b', { style: 'color:var(--bad,#d33)' }, ' *'),
+        f.required && h('b', { class: 't-bad', title: 'obrigatório' }, ' *'),
         mod && h('span', { class: 'chip' }, 'alterado'),
         !mod && savedCustom && h('span', { class: 'chip c2' }, 'personalizado'),
       ),
-    isBool && mod && h('span', { class: 'chip', style: 'float:right' }, 'alterado'),
     el,
+    isBool && mod && h('span', { class: 'chip' }, 'alterado'),
     f.help && h('div', { class: 'hint' }, f.help),
     (mod || savedCustom) &&
       cfg.can_edit &&
       h(
-        'a',
+        'button',
         {
-          href: '#',
-          class: 'reset',
-          onclick: e => {
-            e.preventDefault();
+          type: 'button',
+          class: 'linkish reset',
+          onclick: () => {
             AS.draft[f.key] = f.default;
             if (same(f.default, cfg.values[f.key])) delete AS.draft[f.key];
             render();
@@ -164,36 +157,19 @@ export function wrap(cfg, f, el, isBool) {
   );
 }
 
-export function tabsBar() {
-  return h(
-    'div',
-    { class: 'seg atabs', role: 'tablist' },
-    TABS.map(([k, l]) =>
-      h(
-        'button',
-        {
-          class: AS.tab === k ? 'on' : '',
-          role: 'tab',
-          'aria-selected': String(AS.tab === k),
-          onclick: () => {
-            AS.tab = k;
-            location.hash = '#/ansible/' + k;
-          },
-        },
-        l,
-        k === 'config' && dirty() && h('i', { class: 'dot' }),
-      ),
-    ),
-  );
-}
-
 export function saveBar(cfg) {
   if (!dirty() || !cfg.can_edit) return null;
   const note = h('input', { placeholder: 'Descreva a mudança (opcional)', maxlength: 120, 'aria-label': 'Descrição da mudança' });
   return h(
     'div',
     { class: 'savebar' },
-    h('span', {}, `${Object.keys(AS.draft).length} variável(is)` + (AS.inv ? ' + servidores' : '') + ' alterada(s) e ainda não salvas'),
+    h(
+      'span',
+      {},
+      [Object.keys(AS.draft).length > 0 && `${Object.keys(AS.draft).length} campo(s)`, AS.inv && 'a lista de servidores']
+        .filter(Boolean)
+        .join(' e ') + ' com mudança ainda não salva',
+    ),
     note,
     btn('Descartar', () => {
       AS.draft = {};
