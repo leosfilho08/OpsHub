@@ -5,7 +5,8 @@ function h(tag, attrs, ...kids) {
   for (const [k, v] of Object.entries(attrs || {})) {
     if (v === false || v == null) continue;
     if (k === 'class') el.className = v;
-    else if (k.startsWith('on')) el[k] = v;
+    // o retorno é descartado: num onclick, devolver `false` cancela o clique (`e => aberto && fechar()` travava caixas de marcar e links)
+    else if (k.startsWith('on')) el[k] = e => void v.call(el, e);
     else if (k in el && k !== 'list') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }

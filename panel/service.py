@@ -99,6 +99,7 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, ServersMixin, NotifyConfigMixin
         self.stop_flag = threading.Event()
         self._svc_web = {}
         self._installs_init()
+        self.ansible_recover()
         self.bootstrap_admin()
         for env, key in (("PANEL_GRAFANA_URL", "grafana_url"), ("PANEL_PROMETHEUS_URL", "prometheus_url"), ("PANEL_ALERTMANAGER_URL", "alertmanager_url"), ("PANEL_PUBLIC_URL", "public_url")):
             if os.environ.get(env) and not self.db.setting(key):

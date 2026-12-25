@@ -146,7 +146,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Diagrama | `#/diagram` | feita |
 | Infraestrutura como código: lista e workspace | `#/infra`, `#/infra/<id>` | feita |
 | Variáveis comuns | `#/groups` | feita |
-| Ansible: 6 abas | `#/ansible/…` | feita |
+| Ansible: 8 abas | `#/ansible/…` | feita |
 | Migração AWS: início e execução | `#/migration`, `#/migration/<id>` | feita |
 | Monitoramento e Grafana | `#/monitoring` | feita |
 | Verificações | `#/checks` | feita |

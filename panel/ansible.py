@@ -7,7 +7,8 @@ STATUS = ("ok", "changed", "failed")
 
 
 class AnsibleMixin:
-    def ansible_report(self, actor, d):
+    def ansible_report(self, actor, d, external=False):
+        """`external`: playbook de um repositório da pessoa. Entra no histórico, mas não diz se os servidores estão no estado que o OpsHub deseja."""
         self.require(actor, "dev")
         pb = str(d.get("playbook", "")).strip()[:200]
         if not pb:
@@ -29,10 +30,10 @@ class AnsibleMixin:
         fails = [{"host": str(f.get("host", ""))[:100], "task": str(f.get("task", ""))[:200], "msg": str(f.get("msg", ""))[:300]} for f in (d.get("failures") or [])[:30] if isinstance(f, dict)]
         check = 1 if d.get("check_mode") else 0
         status = "failed" if nums["failed"] or nums["unreachable"] else ("changed" if nums["changed"] else "ok")
-        rid = self.db.x("""INSERT INTO ansible_runs(playbook,started_at,duration,status,check_mode,ok,changed,failed,unreachable,skipped,hosts,failures,source,created_at)
-                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+        rid = self.db.x("""INSERT INTO ansible_runs(playbook,started_at,duration,status,check_mode,ok,changed,failed,unreachable,skipped,hosts,failures,source,created_at,external)
+                           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                         (pb, float(d.get("started_at") or time.time()), float(d.get("duration") or 0), status, check, nums["ok"], nums["changed"], nums["failed"], nums["unreachable"],
-                         nums["skipped"], json.dumps(clean_hosts), json.dumps(fails), actor["username"], time.time()))
+                         nums["skipped"], json.dumps(clean_hosts), json.dumps(fails), actor["username"], time.time(), 1 if external else 0))
         self.db.audit(actor["username"], "ansible.execucao", pb, f"{status}{' (check)' if check else ''} ok={nums['ok']} changed={nums['changed']} failed={nums['failed']} unreachable={nums['unreachable']}")
         self.ansible_evaluate()
         return {"id": rid, "status": status}
@@ -44,8 +45,8 @@ class AnsibleMixin:
         return rows
 
     def ansible_evaluate(self):
-        last_real = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 ORDER BY id DESC LIMIT 1")
-        last_check = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 ORDER BY id DESC LIMIT 1")
+        last_real = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 AND external=0 ORDER BY id DESC LIMIT 1")
+        last_check = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 AND external=0 ORDER BY id DESC LIMIT 1")
         bad = bool(last_real) and last_real["status"] == "failed"
         detail = ""
         if bad:
@@ -74,7 +75,7 @@ class AnsibleMixin:
                 "stale_days": int(self.db.setting("ansible_stale_days") or 14), "alerts": [a for a in self.alerts()["active"] if a["key"].startswith("ansible.")]}
 
     def ansible_prometheus(self):
-        lr = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 ORDER BY id DESC LIMIT 1")
-        lc = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 ORDER BY id DESC LIMIT 1")
+        lr = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 AND external=0 ORDER BY id DESC LIMIT 1")
+        lc = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 AND external=0 ORDER BY id DESC LIMIT 1")
         return {"last_ts": int(lr["started_at"]) if lr else 0, "last_ok": (0 if lr["status"] == "failed" else 1) if lr else None,
                 "changed": lr["changed"] if lr else 0, "drift": lc["changed"] if lc else 0, "runs": self.db.one("SELECT COUNT(*) n FROM ansible_runs")["n"]}

@@ -13,15 +13,17 @@ export const AS = {
   find: null,
   jobOffset: 0,
   jobLog: '',
-  apply: { tags: [], limit: [], playbook: 'site', mode: 'check', version: '', restore_db: false, confirm: false },
+  apply: { repo: null, tags: [], limit: [], groups: {}, playbook: 'site', mode: 'check', version: '', restore_db: false, confirm: false },
 };
 
 export const TABS = [
   ['resumo', 'Resumo'],
-  ['config', 'Configuração'],
-  ['servidores', 'Servidores'],
-  ['segredos', 'Segredos'],
+  ['modelos', 'Modelos'],
   ['executar', 'Executar'],
+  ['servidores', 'Servidores'],
+  ['repositorios', 'Repositórios'],
+  ['config', 'Configuração'],
+  ['segredos', 'Segredos'],
   ['versoes', 'Versões'],
 ];
 

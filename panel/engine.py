@@ -456,6 +456,14 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
         return False, out.strip()[-400:]
 
     def ensure_dirs(self, base, rels, image=None):
+        rc, user = self._run(["image", "inspect", "--format", "{{.Config.User}}", image], timeout=15) if image else (1, "")
+        user = user.strip()
+        if rc == 0 and re.fullmatch(r"[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)?", user) and user.split(":")[0] not in ("0", "root"):
+            # a imagem não roda como root: as pastas novas precisam ser do usuário dela, senão o serviço não consegue gravar
+            script = 'u=$1; shift; for d; do [ -d "$d" ] || { mkdir -p "$d" && chown "$u" "$d"; } || exit 1; done'
+            rc, _ = self._run(["run", "--rm", "--user", "0", "--entrypoint", "sh", "--mount", f"type=bind,source={base},target=/b", image, "-c", script, "sh", user, *[f"/b/{r}" for r in rels]], timeout=120)
+            if rc == 0:
+                return True, ""
         return self._helper(base, image, ["mkdir", "-p", *[f"/b/{r}" for r in rels]])
 
     def remove_dirs(self, base, rel, image=None):

@@ -1,0 +1,195 @@
+/* Ansible: aba Repositórios (playbooks da própria pessoa, vindos do Git). */
+import { act, api } from '../../core/api.js';
+import { h } from '../../core/dom.js';
+import { ago, sha7 } from '../../core/format.js';
+import { go, render } from '../../core/router.js';
+import { secret } from '../../core/secret.js';
+import { can } from '../../core/state.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, ask, btn, divider, drawer, empty, field, item, mark, menu, toast } from '../../core/ui.js';
+import { AS } from './common.js';
+
+function form(r) {
+  const name = h('input', { value: r ? r.name : '', placeholder: 'Playbooks da empresa', maxlength: 60 }),
+    url = h('input', {
+      value: r ? r.url : '',
+      class: 'mono',
+      placeholder: 'https://github.com/empresa/playbooks.git',
+      spellcheck: 'false',
+    }),
+    branch = h('input', { value: r ? r.branch : 'main', class: 'mono', spellcheck: 'false' }),
+    token = secret({ saved: r && r.token_set, placeholder: 'só se o repositório for privado', label: 'Token de acesso' }),
+    vault = secret({ saved: r && r.vault_set, placeholder: 'só se houver arquivos cifrados', label: 'Senha do ansible-vault' });
+  drawer(
+    r ? 'Editar repositório' : 'Adicionar repositório',
+    'O painel baixa o código e lista os playbooks que encontrar.',
+    h(
+      'div',
+      {},
+      h(
+        'div',
+        { class: 'mb4' },
+        alertBox(
+          'warn',
+          'Use só repositórios em que você confia',
+          'Um playbook muda os servidores e pode rodar comandos na máquina do painel. O OpsHub roda sempre o commit que você trouxe; novidades só valem depois de você atualizar.',
+        ),
+      ),
+      field('Nome', name),
+      field('Endereço Git', url),
+      field('Branch', branch),
+      field('Token de acesso', token, '', 'Token com permissão só de leitura. Fica cifrado.'),
+      field('Senha do ansible-vault', vault),
+    ),
+    {
+      okLabel: r ? 'Salvar alterações' : 'Adicionar',
+      onOk: async () => {
+        const body = { name: name.value, url: url.value, branch: branch.value, token: token.value, vault_password: vault.value };
+        const ok = await act(
+          () => api(r ? 'PUT' : 'POST', '/api/ansible/repos' + (r ? '/' + r.id : ''), body),
+          r ? 'Repositório salvo' : 'Repositório adicionado',
+        );
+        if (!ok) return false;
+        render();
+      },
+    },
+  );
+}
+
+async function news(r) {
+  const n = await act(() => api('GET', `/api/ansible/repos/${r.id}/news`));
+  if (!n) return;
+  const current = n.head === n.sha;
+  if (current && !r.deps_error) return toast('Já está no commit mais novo');
+  drawer(
+    current ? 'Tentar de novo: ' + r.name : 'Novidades em ' + r.name,
+    current
+      ? 'O código já é o mais novo. Isto baixa de novo as dependências.'
+      : `De ${sha7(n.sha)} para ${sha7(n.head)}. Confira antes de usar.`,
+    h(
+      'div',
+      { class: 'rows' },
+      n.commits.map(c =>
+        h(
+          'div',
+          { class: 'check' },
+          h(
+            'div',
+            {},
+            h('b', { class: 'block' }, c.subject),
+            h('span', { class: 'hint block' }, `${sha7(c.sha)} · ${c.author} · ${ago(c.at)}`),
+            c.files.length > 0 && h('span', { class: 'hint mono block wrap' }, c.files.join(', ')),
+          ),
+        ),
+      ),
+      !current && !n.commits.length && h('p', { class: 'muted' }, 'Não deu para listar os commits, mas a atualização funciona.'),
+    ),
+    {
+      okLabel: current ? 'Baixar de novo' : 'Usar este código',
+      onOk: async () => {
+        if (!(await act(() => api('POST', `/api/ansible/repos/${r.id}/sync`, { sha: n.head }), 'Repositório atualizado'))) return false;
+        render();
+      },
+    },
+  );
+}
+
+async function remove(r) {
+  if (!(await ask(`Remover o repositório "${r.name}"? O código continua no Git; só a cópia do painel é apagada.`))) return;
+  if (await act(() => api('DELETE', '/api/ansible/repos/' + r.id), 'Repositório removido')) render();
+}
+
+function runPlaybook(r, p) {
+  Object.assign(AS.apply, { repo: r.id, playbook: p.path, mode: 'check', tags: [], limit: [], groups: {}, confirm: false });
+  go('#/ansible/executar');
+}
+
+function books(r) {
+  const close = drawer(
+    'Playbooks de ' + r.name,
+    `Commit ${sha7(r.sha)}`,
+    h(
+      'div',
+      { class: 'rows' },
+      r.playbooks.map(p =>
+        h(
+          'div',
+          { class: 'row between nw mb4' },
+          h(
+            'div',
+            {},
+            h('span', { class: 'mono block wrap' }, p.path),
+            h('span', { class: 'hint' }, [p.title, p.hosts.length && 'servidores: ' + p.hosts.join(', ')].filter(Boolean).join(' · ')),
+          ),
+          can('admin') && btn('Usar', () => (close(), runPlaybook(r, p)), 'sm', { 'aria-label': 'Usar ' + p.path }),
+        ),
+      ),
+    ),
+  );
+}
+
+export async function tabRepositorios() {
+  const repos = await api('GET', '/api/ansible/repos');
+  const admin = can('admin');
+  const add = () => form(null);
+  const node = dataTable({
+    key: 'ansible-repos',
+    rows: repos,
+    search: r => [r.name, r.url, r.branch, ...r.playbooks.map(p => p.path)].join(' '),
+    placeholder: 'Buscar repositório ou playbook',
+    order: [0, 'asc'],
+    actions: admin && repos.length > 0 && btn('Adicionar repositório', add, 'pri', { icon: 'plus' }),
+    none: empty(
+      'Nenhum repositório ainda',
+      'Traga os seus playbooks de qualquer repositório Git e rode por aqui, com os servidores já cadastrados.',
+      admin && btn('Adicionar repositório', add, 'pri', { icon: 'plus' }),
+    ),
+    columns: [
+      {
+        name: 'Repositório',
+        sort: r => r.name,
+        cell: r => [
+          h('b', { class: 'block' }, r.name),
+          h('span', { class: 'hint mono block wrap' }, r.url),
+          r.deps_error && h('span', { class: 'hint block wrap' }, mark('warn', r.deps_error)),
+        ],
+      },
+      {
+        name: 'Playbooks',
+        sort: r => r.playbooks.length,
+        cell: r =>
+          r.playbooks.length
+            ? h(
+                'button',
+                { type: 'button', class: 'linkish a', 'aria-label': 'Ver playbooks de ' + r.name, onclick: () => books(r) },
+                `${r.playbooks.length} encontrado(s)`,
+              )
+            : mark('warn', 'nenhum encontrado'),
+      },
+      {
+        name: 'Commit em uso',
+        cell: r => [h('span', { class: 'mono block' }, `${r.branch} · ${sha7(r.sha)}`), h('span', { class: 'hint' }, r.commit_msg)],
+      },
+      { name: 'Atualizado', sort: r => r.synced_at || 0, cell: r => h('span', { class: 'muted' }, ago(r.synced_at)) },
+      {
+        name: '',
+        cls: 'act',
+        cell: r =>
+          admin && [
+            btn('Ver novidades', () => news(r), 'sm', { 'aria-label': 'Ver novidades de ' + r.name }),
+            menu(
+              'Mais ações de ' + r.name,
+              item('edit', 'Editar', () => form(r)),
+              divider(),
+              item('trash', 'Remover', () => remove(r), {
+                danger: true,
+                disabled: r.tasks > 0,
+                title: r.tasks ? `Em uso por ${r.tasks} modelo(s)` : null,
+              }),
+            ),
+          ],
+      },
+    ],
+  });
+  return { node, poll: false };
+}

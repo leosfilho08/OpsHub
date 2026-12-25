@@ -1,4 +1,7 @@
-"""Execução do Ansible pelo painel: inicia, acompanha, cancela, lê o relatório e confere desvios agendados."""
+"""Execução do Ansible pelo painel: inicia, acompanha, cancela, lê o relatório e confere desvios agendados.
+
+Serve tanto os playbooks do OpsHub (site e update) quanto os de repositórios da pessoa (ansiblerepos.py)."""
+import contextlib
 import json
 import os
 import re
@@ -9,11 +12,14 @@ import time
 from pathlib import Path
 
 from . import diagnose
-from .ansiblespec import TAGS
+from .ansiblerepos import groups_needed, NOT_GROUPS
+from .ansiblespec import GROUPS, TAGS
 
 
 PROJECT_ANSIBLE = Path(__file__).resolve().parent.parent / "ansible"
 LOG_CAP = 240_000
+RUN_FILES = ("secrets.json", "vars.json", "inventory.yml", "vault.txt")      # nunca ficam em disco depois da execução
+BUSY = "o Ansible está ocupado com outra execução ou atualização; aguarde terminar"
 
 
 def default_runner(argv, env, cwd, on_line, timeout, holder):
@@ -30,6 +36,20 @@ def default_runner(argv, env, cwd, on_line, timeout, holder):
         timer.cancel()
 
 
+def typed(v):
+    """Variável escrita na tela como o Ansible espera: true, 8080 e ["a"] não são texto. Versões (1.10) e zeros à esquerda continuam texto."""
+    if v in ("true", "false"):
+        return v == "true"
+    if re.fullmatch(r"0|-?[1-9]\d{0,15}", v):
+        return int(v)
+    if v[:1] in ("[", "{"):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return v
+    return v
+
+
 class AnsibleJobsMixin:
     _ans_lock = threading.Lock()
     _ans_current = None
@@ -44,58 +64,117 @@ class AnsibleJobsMixin:
             line = rx.sub(rep, line)
         return line
 
-    def ansible_start(self, actor, d):
+    @contextlib.contextmanager
+    def _ans_busy(self):
+        """Nada roda enquanto o código de um repositório muda, e nada muda enquanto roda."""
+        if not self._ans_lock.acquire(blocking=False):
+            raise self.Error(BUSY, 409)
+        try:
+            yield
+        finally:
+            self._ans_lock.release()
+
+    def ansible_recover(self):
+        """Ao ligar: o que estava rodando quando o painel parou não vai terminar, e os arquivos dessa execução têm segredos."""
+        if AnsibleJobsMixin._ans_current:
+            return
+        self.db.x("UPDATE ansible_jobs SET status='failed', finished_at=?, log=COALESCE(log,'')||? WHERE status='running'", (time.time(), "\nInterrompida: o painel reiniciou durante a execução."))
+        runs = Path(self.cfg.data_dir) / "ansible" / "runs"
+        for d in runs.iterdir() if runs.is_dir() else ():
+            for f in RUN_FILES:
+                (d / f).unlink(missing_ok=True)
+
+    def ansible_start(self, actor, d, task=None):
+        """`task`: modelo salvo por um administrador (ansibletasks.py). Só ele leva variáveis próprias, por isso não vem no pedido da tela."""
         mode = str(d.get("mode", "check"))
         if mode not in ("syntax", "ping", "check", "apply"):
             raise self.Error("modo inválido")
-        self.require(actor, "admin" if mode == "apply" else "dev")
-        playbook = str(d.get("playbook", "site"))
-        if playbook not in ("site", "update"):
-            raise self.Error("playbook inválido")
-        tags = [t for t in (d.get("tags") or []) if t in TAGS]
-        if len(tags) != len(d.get("tags") or []):
-            raise self.Error("tag inválida")
-        inv, values, secrets = self._ans_inventory(), self._ans_values(), self._ans_secrets()
-        limit = [x for x in (d.get("limit") or [])]
+        # num playbook de fora a simulação também pode executar tarefas (check_mode: false): sem um modelo aprovado, só administrador
+        self.require(actor, "admin" if mode == "apply" or (d.get("repo") and mode == "check" and not task) else "dev")
+        run = self._ans_plan(mode, d, task or {})
+        if not shutil.which("ansible-playbook"):
+            raise self.Error("O Ansible não está instalado no servidor do painel. Instale com: sudo apt install -y ansible (ou pipx install ansible)", 501)
+        if not self._ans_lock.acquire(blocking=False):
+            raise self.Error("já existe uma execução em andamento; aguarde terminar ou cancele", 409)
+        try:
+            repo, t = run["repo"], task or {}
+            jid = self.db.x("INSERT INTO ansible_jobs(status,mode,playbook,tags,limit_hosts,actor,started_at,log,task_id,task_name,repo_name,sha,trigger) VALUES('running',?,?,?,?,?,?,'',?,?,?,?,?)",
+                            (mode, run["playbook"], ",".join(run["tags"]), ",".join(run["limit"]), actor["username"], time.time(), t.get("id"), t.get("name", ""),
+                             repo["name"] if repo else "", repo["sha"] if repo else "", t.get("trigger", "manual")))
+            self.db.audit(actor["username"], "ansible.executar", f"{repo['name'] + '/' if repo else ''}{run['playbook']}:{mode}",
+                          (f"modelo={t['name']} " if t else "") + f"tags={','.join(run['tags']) or 'todas'} limite={','.join(run['limit']) or 'todos'}" + (f" commit={repo['sha'][:7]}" if repo else ""))
+            threading.Thread(target=self._ans_job, args=(jid, run, actor["username"]), daemon=True).start()
+        except Exception:
+            self._ans_lock.release()
+            raise
+        return {"id": jid}
+
+    def _ans_plan(self, mode, d, task):
+        """Confere o pedido e devolve o que vai rodar. Não muda nada: os modelos usam isto para validar antes de salvar."""
+        playbook, inv, values = str(d.get("playbook", "site")), self._ans_inventory(), self._ans_values()
+        limit = list(d.get("limit") or [])
         if any(x not in {h["name"] for h in inv} for x in limit):
             raise self.Error("servidor desconhecido em “limitar a”")
-        extra = {}
+        run = {"mode": mode, "playbook": playbook, "limit": limit, "tags": [str(t) for t in (d.get("tags") or [])], "repo": None, "groups": {}, "extra": {}, "secret_vars": {}, "task": task}
+        if d.get("repo"):
+            return self._ans_plan_external(run, d, inv)
+        if playbook not in ("site", "update"):
+            raise self.Error("playbook inválido")
+        if any(t not in TAGS for t in run["tags"]):
+            raise self.Error("tag inválida")
         if playbook == "update":
-            ver = str(d.get("version", values.get("panel_repo_version", ""))).strip()
+            ver = str(d.get("version") or values.get("panel_repo_version", "")).strip()
             if not re.fullmatch(r"[A-Za-z0-9._/-]{1,100}", ver):
                 raise self.Error("versão inválida (tag, branch ou commit)")
-            extra["panel_repo_version"] = ver
+            run["extra"]["panel_repo_version"] = ver
             if d.get("restore_db"):
-                extra["restore_db"] = True
-        errs = [f for f in self.ansible_findings(values, inv, secrets) if f["level"] == "error"]
+                run["extra"]["restore_db"] = True
+        errs = [f for f in self.ansible_findings(values, inv, self._ans_secrets()) if f["level"] == "error"]
         if mode == "syntax":
             errs = []
         elif mode == "ping" or playbook == "update":
             errs = [f for f in errs if f["key"] == "inventory"]
         if errs:
             raise self.Error("resolva antes de continuar: " + " ".join(f["msg"] for f in errs[:3]), 400)
-        if not shutil.which("ansible-playbook"):
-            raise self.Error("O Ansible não está instalado no servidor do painel. Instale com: sudo apt install -y ansible (ou pipx install ansible)", 501)
-        if not self._ans_lock.acquire(blocking=False):
-            raise self.Error("já existe uma execução em andamento; aguarde terminar ou cancele", 409)
-        try:
-            jid = self.db.x("INSERT INTO ansible_jobs(status,mode,playbook,tags,limit_hosts,actor,started_at,log) VALUES('running',?,?,?,?,?,?,'')",
-                            (mode, playbook, ",".join(tags), ",".join(limit), actor["username"], time.time()))
-            self.db.audit(actor["username"], "ansible.executar", f"{playbook}:{mode}", f"tags={','.join(tags) or 'todas'} limite={','.join(limit) or 'todos'}")
-            threading.Thread(target=self._ans_job, args=(jid, mode, playbook, tags, limit, extra, actor["username"]), daemon=True).start()
-        except Exception:
-            self._ans_lock.release()
-            raise
-        return {"id": jid}
+        return run
 
-    def _ans_job(self, jid, mode, playbook, tags, limit, extra, user):
-        values, inv, secrets = self._ans_values(), self._ans_inventory(), self._ans_secrets()
+    def _ans_plan_external(self, run, d, inv):
+        if run["mode"] == "ping":
+            raise self.Error("o teste de conexão não usa playbook")
+        repo = run["repo"] = self._ans_repo(int(d["repo"]))
+        play = next((p for p in repo["playbooks"] if p["path"] == run["playbook"]), None)
+        if not play:
+            raise self.Error(f"o playbook {run['playbook'][:80]} não existe no commit em uso de {repo['name']}", 404)
+        if len(run["tags"]) > 30 or any(not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,60}", t) for t in run["tags"]):
+            raise self.Error("tag inválida")
+        names, asked = {h["name"] for h in inv}, d.get("groups") or {}
+        if not isinstance(asked, dict):
+            raise self.Error("grupos inválidos")
+        needs = groups_needed(play)
+        for g, hosts in asked.items():
+            if g in needs and g not in names and hosts:
+                if not isinstance(hosts, list) or any(x not in names for x in hosts):
+                    raise self.Error(f"servidor desconhecido no grupo {g}")
+                run["groups"][g] = hosts
+        if run["mode"] != "syntax" and play["hosts"]:
+            have = names | set(run["groups"]) | {h["group"] for h in inv} | (NOT_GROUPS if inv else {"localhost", "127.0.0.1"})
+            known = {g for g, _ in GROUPS} | NOT_GROUPS | set(needs)
+            if all(h in known for h in play["hosts"]) and not have & set(play["hosts"]):
+                raise self.Error(f"o playbook pede servidores de {', '.join(play['hosts'][:5])}, e nenhum foi escolhido para esse papel", 400)
+        for v in run["task"].get("vars") or []:
+            run["secret_vars" if v["secret"] else "extra"][v["name"]] = v["value"] if v["secret"] else typed(v["value"])
+        return run
+
+    def _ans_job(self, jid, run, user):
+        mode, playbook, tags, limit, extra, repo = (run[k] for k in ("mode", "playbook", "tags", "limit", "extra", "repo"))
+        values, inv = self._ans_values(), self._ans_inventory()
+        secrets = run["secret_vars"] if repo else self._ans_secrets()      # um playbook de fora só recebe o que o modelo dele define
         run_dir = Path(self.cfg.data_dir) / "ansible" / "runs" / str(jid)
         run_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(run_dir, 0o700)
         holder, buf, last_flush, state = {}, [], [0.0], {"cancel": False, "size": 0}
         AnsibleJobsMixin._ans_current = (jid, holder, state)
-        secret_values = [v for v in secrets.values() if v] + [values.get("ssh_key_path") or ""]
+        secret_values = [v for v in secrets.values() if v] + [values.get("ssh_key_path") or ""] + ([repo["vault_password"], repo["token"]] if repo else [])
         secret_values = [s for s in secret_values if s and not s.startswith("/")]
 
         def flush(force=False):
@@ -113,8 +192,11 @@ class AnsibleJobsMixin:
         rc, status, started = 1, "failed", time.time()
         try:
             inv_path, vars_path, sec_path = run_dir / "inventory.yml", run_dir / "vars.json", run_dir / "secrets.json"
-            inv_path.write_text(json.dumps(self._ans_inventory_doc(inv, values)))
-            ev = {**self._ans_extra_vars(values), **extra}
+            doc = self._ans_inventory_doc(inv, values)
+            for g, names in run["groups"].items():
+                doc["all"]["children"][g] = {"hosts": {n: {} for n in names}}
+            inv_path.write_text(json.dumps(doc))
+            ev = extra if repo else {**self._ans_extra_vars(values), **extra}
             vars_path.write_text(json.dumps(ev))
             fd = os.open(sec_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
@@ -123,18 +205,36 @@ class AnsibleJobsMixin:
             if limit:
                 base += ["--limit", ",".join(limit)]
             if mode == "ping":
+                cwd = PROJECT_ANSIBLE
                 argv = ["ansible", "all", "-m", "ansible.builtin.ping", *base]
             else:
-                argv = ["ansible-playbook", str(PROJECT_ANSIBLE / "playbooks" / f"{playbook}.yml"), *base]
+                cwd = PROJECT_ANSIBLE
+                if repo:
+                    on_line(f"Código: {repo['name']}, commit {repo['sha'][:7]} ({repo['commit_msg'][:80]})")
+                    cwd = self._ans_repo_tree(repo)
+                    if repo["deps_error"]:
+                        on_line(f"Aviso: {repo['deps_error']}")
+                    target = (cwd / playbook).resolve()
+                    if not target.is_relative_to(cwd.resolve()) or not target.is_file():
+                        raise ValueError("o playbook não está dentro do repositório")
+                    if repo["vault_password"]:
+                        fd = os.open(run_dir / "vault.txt", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                        with os.fdopen(fd, "w") as f:
+                            f.write(repo["vault_password"])
+                        base += ["--vault-password-file", str(run_dir / "vault.txt")]
+                else:
+                    target = PROJECT_ANSIBLE / "playbooks" / f"{playbook}.yml"
+                argv = ["ansible-playbook", str(target), *base]
                 if mode == "syntax":
                     argv.append("--syntax-check")
                 elif mode == "check":
                     argv += ["--check", "--diff"]
-                if tags and playbook == "site":
+                if tags and (repo or playbook == "site"):
                     argv += ["--tags", ",".join(tags)]
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", str(run_dir)), "LANG": "C.UTF-8", "ANSIBLE_CONFIG": str(PROJECT_ANSIBLE / "ansible.cfg"),
                    "ANSIBLE_NOCOLOR": "1", "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_DEPRECATION_WARNINGS": "False", "ANSIBLE_CALLBACKS_ENABLED": "terabits_report",
-                   "TB_REPORT_FILE": str(run_dir / "report.json"), "ANSIBLE_LOCAL_TEMP": str(run_dir / "tmp"), "ANSIBLE_HOME": str(run_dir / "home")}
+                   "TB_REPORT_FILE": str(run_dir / "report.json"), "ANSIBLE_LOCAL_TEMP": str(run_dir / "tmp"), "ANSIBLE_HOME": str(run_dir / "home"),
+                   **(self._ans_repo_env(repo["id"]) if repo else {})}
             timeout = int(values.get("run_timeout_minutes", 45)) * 60
 
             def kill():
@@ -146,29 +246,32 @@ class AnsibleJobsMixin:
                     except OSError:
                         p.terminate()
             holder["kill"] = kill
-            on_line(f"$ {' '.join(a if not a.startswith('@') else '@<arquivo>' for a in argv[:2])} … ({mode})")
-            rc = self.ansible_runner(argv, env, str(PROJECT_ANSIBLE), on_line, timeout, holder)
+            on_line(f"$ {argv[0]} {playbook if repo else argv[1]} … ({mode})")
+            rc = self.ansible_runner(argv, env, str(cwd), on_line, timeout, holder)
             if state["cancel"]:
                 status = "cancelled" if state["cancel"] is True else "timeout"
             else:
                 status = "success" if rc == 0 else "failed"
             report = self._ans_read_report(run_dir / "report.json")
-            if report and mode in ("check", "apply") and playbook in ("site", "update"):
+            if report and mode in ("check", "apply"):
                 try:
-                    self.ansible_report({"username": f"painel:{user}", "role": "admin"}, {**report, "check_mode": mode == "check"})
+                    self.ansible_report({"username": f"painel:{user}", "role": "admin"}, {**report, **({"playbook": f"{repo['name']}: {playbook}"} if repo else {}), "check_mode": mode == "check"}, external=bool(repo))
                 except Exception as e:  # noqa: BLE001
                     on_line(f"(não foi possível registrar o resultado no histórico: {e})")
             summary = {k: report.get(k, 0) for k in ("ok", "changed", "failed", "unreachable", "skipped")} if report else {}
             if status == "success" and mode == "check" and summary.get("changed"):
                 status = "drift"
+            if repo and status == "success" and mode != "syntax" and not (report or {}).get("hosts"):
+                status = "nohosts"
+                on_line("Nenhum servidor foi atingido: confira os grupos que o playbook pede e a lista de servidores.")
             self.db.x("UPDATE ansible_jobs SET status=?, rc=?, finished_at=?, summary=? WHERE id=?", (status, rc, time.time(), json.dumps({**summary, "hosts": (report or {}).get("hosts", [])}), jid))
         except Exception as e:  # noqa: BLE001
             on_line(f"ERRO: {self._ans_scrub(str(e), secret_values)}")
             self.db.x("UPDATE ansible_jobs SET status='failed', rc=?, finished_at=? WHERE id=?", (rc, time.time(), jid))
         finally:
             flush(True)
-            for f in ("secrets.json", "vars.json", "inventory.yml"):
-                (run_dir / f).unlink(missing_ok=True)       # segredos nunca ficam em disco depois da execução
+            for f in RUN_FILES:
+                (run_dir / f).unlink(missing_ok=True)
             shutil.rmtree(run_dir / "tmp", ignore_errors=True)
             shutil.rmtree(run_dir / "home", ignore_errors=True)
             AnsibleJobsMixin._ans_current = None
@@ -177,8 +280,10 @@ class AnsibleJobsMixin:
             runs = sorted((p for p in run_dir.parent.iterdir() if p.is_dir()), key=lambda p: p.stat().st_mtime)
             for old in runs[:-30]:
                 shutil.rmtree(old, ignore_errors=True)
-            if status in ("failed",) and mode == "apply":
-                self.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{playbook} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible")
+            what = run["task"].get("name") or (f"{repo['name']}: {playbook}" if repo else playbook)
+            if status in ("failed", "timeout", "nohosts") and (mode == "apply" or run["task"].get("trigger", "manual") != "manual"):
+                self.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{what} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible/executar")
+            self.ansible_after(run["task"], status, user)
 
     @staticmethod
     def _ans_read_report(path):
@@ -213,7 +318,7 @@ class AnsibleJobsMixin:
     @staticmethod
     def _ans_job_row(r):
         return {"id": r["id"], "status": r["status"], "mode": r["mode"], "playbook": r["playbook"], "tags": [t for t in (r["tags"] or "").split(",") if t], "limit": [t for t in (r["limit_hosts"] or "").split(",") if t],
-                "actor": r["actor"], "started_at": r["started_at"], "finished_at": r["finished_at"], "rc": r["rc"], "summary": json.loads(r["summary"] or "{}")}
+                "actor": r["actor"], "started_at": r["started_at"], "finished_at": r["finished_at"], "rc": r["rc"], "task_id": r["task_id"], "task": r["task_name"] or "", "repo": r["repo_name"] or "", "sha": r["sha"] or "", "trigger": r["trigger"] or "manual", "summary": json.loads(r["summary"] or "{}")}
 
     # ------------------------------------------------------------------ desvio automático (--check agendado)
     def ansible_drift_tick(self):

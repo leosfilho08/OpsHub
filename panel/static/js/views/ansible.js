@@ -7,8 +7,10 @@ import { AS, TABS, dirty } from './ansible/common.js';
 import { tabConfig } from './ansible/config.js';
 import { tabServidores } from './ansible/hosts.js';
 import { tabExecutar } from './ansible/run.js';
+import { tabRepositorios } from './ansible/repos.js';
 import { tabSegredos } from './ansible/secrets.js';
 import { tabResumo } from './ansible/summary.js';
+import { tabModelos } from './ansible/tasks.js';
 import { tabVersoes } from './ansible/versions.js';
 
 EXTRA.views.ansible = async parts => {
@@ -20,6 +22,8 @@ EXTRA.views.ansible = async parts => {
     config: () => tabConfig(cfg),
     servidores: () => tabServidores(cfg),
     segredos: () => tabSegredos(cfg),
+    modelos: () => tabModelos(cfg),
+    repositorios: () => tabRepositorios(),
     executar: () => tabExecutar(cfg),
     versoes: () => tabVersoes(cfg),
   }[want]();
@@ -27,7 +31,7 @@ EXTRA.views.ansible = async parts => {
     node: h(
       'div',
       {},
-      head('Ansible', 'Configure servidores, segurança, Docker, backup e HTTPS por formulários, sem editar arquivos'),
+      head('Ansible', 'Configure os servidores por formulários e rode playbooks, do OpsHub ou seus, com um clique ou num horário'),
       tabsNav(
         'Ansible',
         TABS.map(([k, name]) => ['#/ansible/' + k, name, k === 'config' && dirty() ? 'não salvo' : null]),

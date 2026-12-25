@@ -86,6 +86,42 @@ def register(route, panel):
     @route("POST", "/api/ansible/jobs/{id}/cancel", "dev")
     def anc_cancel(ctx, id): return panel.ansible_cancel(ctx.user, int(id))
 
+    @route("GET", "/api/ansible/repos", "viewer")
+    def anr_list(ctx): return panel.ansible_repos(ctx.user)
+
+    @route("POST", "/api/ansible/repos", "admin")
+    def anr_add(ctx): return panel.ansible_repo_add(ctx.user, ctx.body or {})
+
+    @route("PUT", "/api/ansible/repos/{id}", "admin")
+    def anr_put(ctx, id): return panel.ansible_repo_update(ctx.user, int(id), ctx.body or {})
+
+    @route("DELETE", "/api/ansible/repos/{id}", "admin")
+    def anr_del(ctx, id): return panel.ansible_repo_delete(ctx.user, int(id))
+
+    @route("GET", "/api/ansible/repos/{id}/news", "admin")
+    def anr_news(ctx, id): return panel.ansible_repo_news(ctx.user, int(id))
+
+    @route("POST", "/api/ansible/repos/{id}/sync", "admin")
+    def anr_sync(ctx, id): return panel.ansible_repo_sync(ctx.user, int(id), ctx.body or {})
+
+    @route("GET", "/api/ansible/tasks", "viewer")
+    def ant_list(ctx): return panel.ansible_tasks(ctx.user)
+
+    @route("POST", "/api/ansible/tasks", "admin")
+    def ant_add(ctx): return panel.ansible_task_save(ctx.user, None, ctx.body or {})
+
+    @route("PUT", "/api/ansible/tasks/{id}", "admin")
+    def ant_put(ctx, id): return panel.ansible_task_save(ctx.user, int(id), ctx.body or {})
+
+    @route("DELETE", "/api/ansible/tasks/{id}", "admin")
+    def ant_del(ctx, id): return panel.ansible_task_delete(ctx.user, int(id))
+
+    @route("POST", "/api/ansible/tasks/{id}/run", "dev")
+    def ant_run(ctx, id): return panel.ansible_task_run(ctx.user, int(id))
+
+    @route("POST", "/api/ansible/tasks/{id}/schedule", "admin")
+    def ant_sched(ctx, id): return panel.ansible_task_schedule(ctx.user, int(id), (ctx.body or {}).get("on") is True)
+
     @route("GET", "/api/migration", "admin")
     def mig_overview(ctx): return {"settings": panel.migration_settings(), "runs": panel.migration_runs(ctx.user)}
 

@@ -1,4 +1,5 @@
 """Tipos de aplicação além do site: WORKER (processo contínuo, sem porta) e CRON (comando agendado). COMPOSE mora em composeapp.py."""
+import re
 import threading
 import time
 from datetime import datetime, timedelta
@@ -7,6 +8,8 @@ KINDS = ("web", "worker", "cron", "compose")
 ALIASES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *"}
 RANGES = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
 NAMES = {3: {m: i for i, m in enumerate("jan feb mar apr may jun jul aug sep oct nov dec".split(), 1)}, 4: {d: i for i, d in enumerate("sun mon tue wed thu fri sat".split())}}
+
+WEEKDAYS = ("domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado")
 
 
 class CronError(ValueError):
@@ -67,12 +70,15 @@ def matches(c, t):
 def next_runs(expr, after=None, n=3, tz=None):
     c = parse(expr)
     t = (after or datetime.now(tz)).replace(second=0, microsecond=0) + timedelta(minutes=1)
-    out, guard = [], 0
-    while len(out) < n and guard < 60 * 24 * 370:
+    out, limit = [], t + timedelta(days=370)
+    whole_day = {**c, "min": range(60), "hour": range(24)}
+    while len(out) < n and t < limit:
+        if not matches(whole_day, t):        # o dia não serve: pula direto para o próximo
+            t = t.replace(hour=0, minute=0) + timedelta(days=1)
+            continue
         if matches(c, t):
             out.append(t)
         t += timedelta(minutes=1)
-        guard += 1
     return out
 
 
@@ -88,6 +94,11 @@ def describe(expr):
             return f"toda hora, no minuto {m}"
         if m.isdigit() and h.isdigit() and (dom, mon, dow) == ("*", "*", "*"):
             return f"todo dia às {int(h):02d}:{int(m):02d}"
+        if m.isdigit() and h.isdigit() and dom == "*" and mon == "*" and re.fullmatch(r"[0-7](,[0-7])*", dow):
+            days = [WEEKDAYS[int(x) % 7] for x in dow.split(",")]
+            return ("todo " if days[0] in ("sábado", "domingo") else "toda ") + (", ".join(days[:-1]) + " e " if len(days) > 1 else "") + f"{days[-1]} às {int(h):02d}:{int(m):02d}"
+        if m.isdigit() and h.isdigit() and dom.isdigit() and mon == "*" and dow == "*":
+            return f"todo dia {int(dom)} do mês às {int(h):02d}:{int(m):02d}"
         if m.isdigit() and h.isdigit() and dom == "*" and mon == "*" and dow != "*":
             return f"às {int(h):02d}:{int(m):02d} nos dias da semana {dow}"
         return e

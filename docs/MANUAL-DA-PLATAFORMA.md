@@ -122,7 +122,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
 | `static/css/`, `static/js/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
-| `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
+| `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `ansiblerepos.py` (playbooks de repositórios Git), `ansibletasks.py` (modelos, agenda e sequências), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
 | `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
 | `devsecops/`, `secops.py`, `imagetrust.py`, `runtimesec.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
@@ -895,7 +895,7 @@ Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers
 Segredos (`vault_*`): `ansible/playbooks/group_vars/all/vault.yml.example` mostra os nomes; o `vault.yml` real é ignorado pelo Git. Todos os segredos usam `no_log`.
 
 ### 22.2 Configurar sem editar arquivo: *Ansible* no menu
-A página tem seis abas:
+A página tem oito abas. As seis primeiras descritas abaixo cuidam dos servidores do OpsHub; **Modelos** e **Repositórios** estão em 22.4.
 1. **Resumo** — o painel anterior (execuções, desvio, servidores sem Ansible) mais as pendências da configuração.
 2. **Configuração** — formulários gerados do catálogo (`ansiblecfg.SECTIONS`): chaves liga/desliga, números, listas, escolhas. Cada campo mostra ajuda, marca **alterado** / **personalizado** e tem “voltar ao padrão”. Os **avisos ao vivo** (erro, atenção, dica) aparecem no topo conforme você digita, por exemplo: IP do administrador vazio, SSH aberto, segredo faltando, `AllowUsers` que te trancaria fora, versão `main` em produção, backup desligado. Há três **perfis** prontos: *Laboratório*, *Produção segura* e *Máxima economia* (só preenchem o formulário; nada é gravado até **Salvar**).
 3. **Servidores** — tabela do inventário (nome, endereço, função, usuário SSH, porta), importação da aba *Servidores* e teste de conexão (ping). Exige exatamente 1 servidor de *controle*.
@@ -911,6 +911,25 @@ O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporár
 - Só administrador edita/aplica; desenvolvedor pode validar, testar e simular; uma execução por vez.
 - O painel guarda só o **caminho** da chave SSH, nunca a chave. Ao cadastrar um servidor de aplicação, o painel guarda a identidade dele no primeiro contato e registra a impressão digital na auditoria; se ela mudar depois, a conexão é recusada. Primeira conexão a um servidor novo aceita a chave (`accept-new`) por padrão; use `yes` se o `known_hosts` já estiver preenchido.
 - Há um teste que compara o catálogo com as variáveis reais dos papéis (impede a tela e o Ansible de divergirem).
+
+### 22.4 Seus playbooks, modelos, agenda e sequências
+> **O que rodou de verdade (25/12/2026):** dois servidores Ubuntu 24.04 (containers com SSH), um repositório Git local com dois playbooks, um modelo com variável secreta, uma sequência de dois modelos e a agenda disparando sozinha. **Não rodaram:** repositório privado no GitHub com token, `ansible-galaxy` baixando coleções da internet e arquivos do `ansible-vault` reais.
+
+**Repositórios.** Cadastre um endereço Git (com token, se for privado) e o painel lista os playbooks que encontrar. Ele roda sempre o commit que um administrador trouxe: *Ver novidades* mostra os commits novos e só *Usar este código* passa a usá-los. Se houver `requirements.yml`, os papéis e coleções são instalados numa pasta só daquele repositório. Quando o playbook pede um grupo que o OpsHub não tem (`hosts: web`), a tela pergunta quais servidores fazem esse papel.
+
+**Modelos.** Uma execução pronta: playbook, modo (validar, simular ou aplicar), servidores, tags e variáveis. *Rodar* usa um clique; se algum passo aplica mudanças, pede confirmação. Em *Executar*, *Salvar como modelo* aproveita o que está preenchido.
+
+**Agenda.** Todo dia, toda semana, todo mês ou uma expressão cron, no fuso horário do painel. Se o Ansible estiver ocupado, a tarefa espera a vez (até 6 horas), mesmo que o painel reinicie. Horários que passam com o painel desligado não são recuperados. Falha de tarefa agendada gera notificação.
+
+**Sequência.** *Quando terminar bem, rodar* liga um modelo a outro. Simulação que encontra mudanças conta como terminar bem; falha, cancelamento, tempo esgotado ou nenhum servidor atingido param a sequência.
+
+**Segurança**
+- Um playbook é código e pode rodar comandos na máquina do painel, com o usuário do OpsHub. Use só repositórios em que você confia. A tela avisa quando encontra tarefas locais no código, mas essa busca é por texto e pode deixar passar algo.
+- Só administrador cadastra repositórios, cria modelos, define agenda e aplica. Desenvolvedor roda modelos que não aplicam nada em nenhum passo da sequência.
+- Os segredos do OpsHub nunca vão para playbooks de fora: eles recebem os servidores (endereço, usuário e caminho da chave) e as variáveis do modelo. As secretas ficam cifradas, não voltam para a tela e são mascaradas no log.
+- O token do Git não fica na cópia local do repositório.
+
+Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*). Ele tem usuários e segredos próprios, separados do OpsHub.
 
 ## 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
 

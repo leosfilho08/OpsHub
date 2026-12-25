@@ -91,6 +91,11 @@ CREATE TABLE IF NOT EXISTS ansible_runs(id INTEGER PRIMARY KEY, playbook TEXT, s
 CREATE TABLE IF NOT EXISTS ansible_cfg_versions(id INTEGER PRIMARY KEY, ts REAL, user TEXT, note TEXT DEFAULT '', values_json TEXT, inventory TEXT);
 CREATE TABLE IF NOT EXISTS ansible_jobs(id INTEGER PRIMARY KEY, status TEXT, mode TEXT, playbook TEXT, tags TEXT DEFAULT '', limit_hosts TEXT DEFAULT '', actor TEXT, started_at REAL, finished_at REAL,
   rc INTEGER, summary TEXT DEFAULT '{}', log TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS ansible_repos(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, url TEXT NOT NULL, branch TEXT DEFAULT 'main', token TEXT DEFAULT '', vault_password TEXT DEFAULT '', sha TEXT DEFAULT '', commit_msg TEXT DEFAULT '',
+  commit_author TEXT DEFAULT '', playbooks TEXT DEFAULT '[]', runs_local INTEGER DEFAULT 0, deps_error TEXT DEFAULT '', synced_at REAL, created_by TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS ansible_tasks(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT DEFAULT '', repo_id INTEGER, playbook TEXT NOT NULL, mode TEXT NOT NULL, tags TEXT DEFAULT '[]', limit_hosts TEXT DEFAULT '[]',
+  groups_map TEXT DEFAULT '{}', vars TEXT DEFAULT '[]', options TEXT DEFAULT '{}', schedule TEXT DEFAULT '', schedule_on INTEGER DEFAULT 0, last_fire TEXT DEFAULT '', next_id INTEGER, created_by TEXT, created_at REAL, updated_at REAL);
+CREATE TABLE IF NOT EXISTS ansible_queue(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, actor TEXT, trigger TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS inbox(id INTEGER PRIMARY KEY, ts REAL, event TEXT, severity TEXT, title TEXT, body TEXT DEFAULT '', link TEXT DEFAULT '', app_id INTEGER, app_name TEXT DEFAULT '',
   min_role TEXT DEFAULT 'viewer', dedupe TEXT DEFAULT '', count INTEGER DEFAULT 1);
 CREATE TABLE IF NOT EXISTS inbox_read(user TEXT NOT NULL, inbox_id INTEGER NOT NULL, PRIMARY KEY(user, inbox_id));
@@ -195,13 +200,19 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE access_invites ADD COLUMN client_id INTEGER",
     "ALTER TABLE users ADD COLUMN prefs TEXT DEFAULT ''",
     "ALTER TABLE users ADD COLUMN guide_at REAL",
+    "ALTER TABLE ansible_runs ADD COLUMN external INTEGER DEFAULT 0",
+    "ALTER TABLE ansible_jobs ADD COLUMN task_id INTEGER",
+    "ALTER TABLE ansible_jobs ADD COLUMN task_name TEXT DEFAULT ''",
+    "ALTER TABLE ansible_jobs ADD COLUMN repo_name TEXT DEFAULT ''",
+    "ALTER TABLE ansible_jobs ADD COLUMN sha TEXT DEFAULT ''",
+    "ALTER TABLE ansible_jobs ADD COLUMN trigger TEXT DEFAULT 'manual'",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value"), ("ansible_repos", "token"), ("ansible_repos", "vault_password"), ("ansible_tasks", "vars")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 

@@ -5,7 +5,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients",
-          "#/github", "#/checks", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
+          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
 
 
 def login(page, url):
@@ -226,4 +226,14 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
     page.wait_for_selector("text=loja está no ar", timeout=5000)
     assert next(b for m, u, b in sent if m == "PATCH")["health_path"] == "/ok"
     assert page.get_by_role("link", name="Abrir (nova aba)").get_attribute("href") == app["url"]
+    assert page.errors == []
+
+
+def test_checkboxes_inside_a_side_panel_react_to_clicks(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/ansible/modelos")
+    page.get_by_role("button", name="Novo modelo").click()
+    page.locator(".drawer summary", has_text="Limitar a partes").click()
+    page.locator(".drawer").get_by_text("Docker", exact=True).click()
+    assert page.locator(".drawer").get_by_label("Docker", exact=True).is_checked()
     assert page.errors == []

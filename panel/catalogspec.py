@@ -35,6 +35,12 @@ BUILTIN = [
     dict(key="valkey", title="Valkey", description="Cache/filas compatível com Redis, com senha. Serviço genérico.", image="valkey/valkey:8-alpine", ports=[6379], volumes=["/data"],
          env=[dict(name="VALKEY_PASSWORD", label="Senha", secret=True)], command=["sh", "-c", 'exec valkey-server --requirepass "$VALKEY_PASSWORD" --save 300 1 --appendonly no']),
     dict(key="memcached", title="Memcached", description="Cache em memória (sem persistência e sem senha: use só pela rede interna).", image="memcached:1.6-alpine", ports=[11211], volumes=[], env=[]),
+    dict(key="semaphore", title="Semaphore UI", category="automation", is_db=False, image="semaphoreui/semaphore:v2.18.27",
+         description="Interface web para Ansible, Terraform e scripts, com usuários e segredos próprios. Opcional: o Ansible do OpsHub já tem repositórios, modelos, agenda e sequências.",
+         ports=[3000], volumes=["/var/lib/semaphore", "/etc/semaphore"],
+         env=[dict(name="SEMAPHORE_ADMIN", label="Usuário administrador", default="admin"), dict(name="SEMAPHORE_ADMIN_PASSWORD", label="Senha do administrador", secret=True),
+              dict(name="SEMAPHORE_ADMIN_NAME", label="Nome do administrador", default="Administrador"), dict(name="SEMAPHORE_ADMIN_EMAIL", label="E-mail do administrador", default="admin@localhost"),
+              dict(name="SEMAPHORE_DB_DIALECT", label="Banco de dados", default="sqlite")]),
 ]
 
 
@@ -443,8 +449,8 @@ def parse_casaos_zip(fileobj, limit=MAX_ITEMS):
 def builtin_specs():
     out = []
     for b in BUILTIN:
-        spec = dict(title=b["title"], description=b["description"], category="database", logo="", image=b["image"], warnings=[], unsupported="",
+        spec = dict(title=b["title"], description=b["description"], category=b.get("category", "database"), logo="", image=b["image"], warnings=[], unsupported="",
                     env=[dict(e, label=e.get("label", e["name"]), default=e.get("default", ""), preset=False, secret=bool(e.get("secret"))) for e in b["env"]],
-                    ports=[dict(container=p, proto="tcp") for p in b["ports"]], volumes=[dict(container=v, readonly=False, shared=False) for v in b["volumes"]], command=b.get("command"), is_db=True)
+                    ports=[dict(container=p, proto="tcp") for p in b["ports"]], volumes=[dict(container=v, readonly=False, shared=False) for v in b["volumes"]], command=b.get("command"), is_db=b.get("is_db", True))
         out.append((b["key"], finish(spec)))
     return out
