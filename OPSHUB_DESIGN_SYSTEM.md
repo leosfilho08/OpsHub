@@ -153,7 +153,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Notificações | `#/inbox` | feita |
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |
-| Aplicação: resumo, pipelines, versões e commits, logs, métricas, variáveis e bancos, ambientes, terminal, CI e configurar | `#/apps/<id>/…` | feita |
+| Aplicação: resumo, pipelines, versões e commits, testes (lista, cadastro e resultado), logs, métricas, variáveis e bancos, ambientes, terminal, CI e configurar | `#/apps/<id>/…` | feita |
 | Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/codigo`, `#/pipeline/aplicacoes` | feita |
 | Containers | `#/docker` | feita |
 | Rede: portas, redes (e a página de cada uma), domínios e ajustes | `#/network/…` | feita |

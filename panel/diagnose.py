@@ -42,6 +42,9 @@ RULES = [
      "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (Regras de segurança, Exceções)."]),
     ("preflight_image", ("preflight",), r"imagem base .* indispon|manifest unknown|unauthorized|authentication required|login em .* falhou|registry",
      "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em Integrações, Docker Hub e registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
+    ("app_test", ("test", "candidate", "verify"), r"teste que barra a publicação falhou",
+     "Um teste da aba Testes, marcado para barrar a publicação, não passou.", ["Abra a aba Testes da aplicação e veja o caso que falhou, com a mensagem e o log.", "Se o teste estiver errado, corrija e rode só ele pelo botão Rodar, sem publicar.",
+      "Se a falha não deve segurar uma publicação, mude o teste para «Só avisar»."]),
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
      "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
@@ -98,7 +101,7 @@ META = {"no_dockerfile": ("configuração", False), "dockerhub_rate": ("limite d
         "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
 STAGE_LABEL = {"source": "Código", "ci": "CI", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "approval": "Aprovação", "backup": "Backup",
-               "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "canary": "Canário", "bluegreen": "Blue/green"}
+               "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "canary": "Canário", "bluegreen": "Blue/green"}
 ERR_LINE = re.compile(r"✘|\b(error|erro|fatal|failed|falhou|exception|denied|refused|panic|traceback)\b", re.I)
 
 

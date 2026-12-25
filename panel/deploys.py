@@ -22,7 +22,7 @@ class DeploysMixin:
             self._running.add(app_id)
 
     def _stages_for(self, a, trigger=""):
-        names = pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
+        names = pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling", after=self.tests_after(a, trigger))
         return pipeline.promote_names(names) if trigger == "promote" else names
 
     def _new_deployment(self, a, trigger, user, stages, **extra):
@@ -111,7 +111,7 @@ class DeploysMixin:
             self.backup_app_data(a, "pre-rollback", actor["username"], why=f"antes de voltar para o deploy #{t['id']}")
         self._claim(app_id)
         try:
-            did = self._new_deployment(a, "rollback", actor["username"], self._stages_for(a), sha=t["commit_sha"], msg=t["commit_msg"],
+            did = self._new_deployment(a, "rollback", actor["username"], self._stages_for(a, "rollback"), sha=t["commit_sha"], msg=t["commit_msg"],
                                        author=t["commit_author"], image=t["image"], rollback_of=t["id"])
         except Exception:
             self.release(app_id)
@@ -191,7 +191,7 @@ class DeploysMixin:
             raise PanelError("a imagem atual foi removida; faça um novo deploy", 410)
         self._claim(app_id)
         try:
-            did = self._new_deployment(a, "scale", actor["username"], self._stages_for(a), sha=cur["commit_sha"], msg=cur["commit_msg"],
+            did = self._new_deployment(a, "scale", actor["username"], self._stages_for(a, "scale"), sha=cur["commit_sha"], msg=cur["commit_msg"],
                                        author=cur["commit_author"], image=cur["image"], rollback_of=cur["id"])
         except Exception:
             self.release(app_id)

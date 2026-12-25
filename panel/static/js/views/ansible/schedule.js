@@ -1,4 +1,4 @@
-/* Horário de um modelo de tarefa: escolhas simples na tela, expressão cron por baixo. */
+/* Horário de uma tarefa ou de um teste: escolhas simples na tela, expressão cron por baixo. */
 import { api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { field, sel } from '../../core/ui.js';
@@ -26,7 +26,7 @@ function read(expr) {
 }
 
 /** Devolve { node, value() }; value() é a expressão cron ou '' (sem horário). */
-export function scheduleField(expr) {
+export function scheduleField(expr, { label = 'Quando rodar', never = 'Só quando alguém clicar' } = {}) {
   const s = read(expr);
   const more = h('div', { class: 'fld' }),
     say = h('div', { class: 'hint', role: 'status' });
@@ -85,7 +85,7 @@ export function scheduleField(expr) {
   };
   const kind = sel(
     [
-      ['', 'Só quando alguém clicar'],
+      ['', never],
       ['day', 'Todo dia'],
       ['week', 'Toda semana'],
       ['month', 'Todo mês'],
@@ -99,5 +99,5 @@ export function scheduleField(expr) {
     draw();
   };
   draw();
-  return { node: h('div', { class: 'fld' }, field('Quando rodar', kind), more), value, missing: () => !!s.kind && !value() };
+  return { node: h('div', { class: 'fld' }, field(label, kind), more), value, missing: () => !!s.kind && !value() };
 }

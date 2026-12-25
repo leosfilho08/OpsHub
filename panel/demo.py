@@ -43,17 +43,31 @@ def seed(p: Panel, repo: Path):
         return did
     run()
     commit("Ajusta logs de entrada\n\nTroca console.log por um logger com nível configurável.", "Dora Alves", **{"src_logger.js": "module.exports = (n) => console.log(n)\n"})
-    commit("Documenta variáveis de ambiente", "Dora Alves", **{"README.md": "# api-pedidos\n\nVariáveis: LOG_LEVEL, JWT_SECRET\n"})
+    commit("Documenta variáveis de ambiente", "Dora Alves", **{"README.md": "# api-pedidos\n\nVariáveis: LOG_LEVEL, JWT_SECRET\n", "package.json": '{"name": "api-pedidos", "scripts": {"test": "vitest run"}}\n'})
     commit("Adiciona endpoint de relatórios", "Bruno Lima", **{"relatorios.js": "exports.get = () => []\n", "rotas.js": "require('./relatorios')\n"}); run()
     commit("Quebra o health check sem querer", "Bruno Lima", BREAK="1"); run()      # falha no candidato: produção intacta
     commit("Corrige o health check", "Ana Souza"); (repo / "BREAK").unlink(); _git(repo, "add", "-A"); commit("Remove flag de erro"); run()
     commit("Nova versão do cálculo de frete", "Carla Dias"); run()
     p.start_rollback(admin, aid); p.wait_idle(60, paused_ok=True)                                       # rollback manual para a versão anterior
     p.create_database(admin, "cache", "redis")
+    seed_tests(p, admin, aid)
     seed_phase2(p, admin, repo.parent / "repo-site")
     seed_phase3(p, admin, aid, db)
     for _ in range(4):
         p.sample_once()
+
+
+def seed_tests(p: Panel, admin, aid):
+    """Aba Testes: um do repositório, um pronto e um que só avisa, com alguns resultados."""
+    unit = p.test_save(admin, aid, {"name": "Testes da API", "source": "app", "image": "node:22-alpine", "command": "npm ci && npx vitest run --reporter=default --reporter=junit --outputFile.junit=$REPORT_DIR/junit.xml", "locked": True})
+    p.test_save(admin, aid, {"name": "Saúde responde", "source": "ready", "kind": "page", "config": {"pages": [{"path": "/health"}]}, "moment": "after", "schedule": "0 7 * * *"})
+    p.test_save(admin, aid, {"name": "Tempo de resposta", "source": "ready", "kind": "speed", "config": {"path": "/health", "max_ms": 500}, "blocking": False})
+    p.test_save(admin, aid, {"command": "npx vitest run --reporter=junit; exit 1"}, unit)
+    for _ in range(2):
+        p.start_tests(admin, aid)
+        while p.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
+            time.sleep(0.05)
+        p.test_save(admin, aid, {"command": "npm ci && npx vitest run --reporter=default --reporter=junit --outputFile.junit=$REPORT_DIR/junit.xml"}, unit)
 
 
 def seed_phase2(p: Panel, admin, repo: Path):

@@ -46,6 +46,7 @@
 40. Página da aplicação: o que fica em cada aba
 41. Regras obrigatórias: o que nenhuma aplicação muda sozinha
 42. Editor de código e playbooks escritos no painel
+43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
 
 ---
 
@@ -165,7 +166,7 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 Arquivo: `pipeline.py`. A tela mostra os estágios como no GitLab, cada um com status, tempo e log.
 
 ```
-Código → Pré-verificação → Análise do código → Testes → [seus estágios] → Build → Segurança → [CI] → [Aprovação] → [Backup] → [Release] → Candidato → [Canário/Blue-green] → Deploy → Smoke
+Código → Pré-verificação → Análise do código → Testes → [seus estágios] → Build → Segurança → [CI] → [Aprovação] → [Backup] → [Release] → Candidato → [Canário/Blue-green] → Deploy → Smoke → [Testes depois de publicar]
 ```
 (colchetes = só aparecem se configurados)
 
@@ -174,7 +175,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 | **Código** | Clona/atualiza o repositório no branch escolhido e anota o commit. | Reprodutibilidade: cada deploy sabe exatamente qual commit publicou. |
 | **Pré-verificação** | Falha cedo: Docker de cada destino, Dockerfile, **disponibilidade e login das imagens do `FROM`**, sintaxe do comando de release, variáveis do `.env.example`, espaço em disco (cap. 14.1). | Erros de ambiente aparecem antes do build, não no meio. |
 | **Análise do código** | **Segredos no código e no histórico do Git, SAST, SCA (OSV), tags mutáveis**, avaliados pela política (avisa/bloqueia) e pelas exceções com validade (cap. 14.2–14.4). | Segurança **antes** do build (shift-left). |
-| **Testes** | Roda o comando de teste dentro de uma imagem escolhida. | Não publicar o que não passa nos testes. |
+| **Testes** | Roda os testes cadastrados na aba *Testes* (cap. 43) e o comando de teste da pipeline, cada um num container isolado. | Não publicar o que não passa nos testes. |
 | **Build** | `docker build` e etiqueta a imagem com `<número>-<commit>`. | A imagem fica guardada: é ela que permite o rollback sem reconstruir. |
 | **Segurança** | Confere o Dockerfile (usuário não-root, HEALTHCHECK, versão da base), procura vulnerabilidades na imagem com o Trivy (cap. 14.9) e **gera o SBOM e o atestado assinado** da imagem. | Impedir que uma imagem vulnerável vá para produção e permitir provar que a imagem publicada é a construída. |
 | **CI** | Espera o resultado do GitHub Actions no commit. | Usar o CI existente como porta de qualidade. |
@@ -183,6 +184,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 | **Candidato** | **Confere a integridade do artefato** e sobe a nova versão **numa porta à parte, sem tirar a antiga do ar**, e espera o health check. Se falhar: **a produção nem foi tocada**. | O ponto-chave de segurança do deploy. |
 | **Deploy** | Troca as réplicas uma a uma (ou canário/blue-green). | Zero ou mínimo de indisponibilidade. |
 | **Smoke** | Confere `/health` e `/version` (que deve devolver o commit publicado) em cada réplica. Se falhar: **rollback automático**. | Garantir que a versão no ar é a que pensamos. |
+| **Testes depois de publicar** | Roda os testes marcados para esse momento (cap. 43). Se um que barra falhar: **rollback automático**. | Conferir o caminho que a pessoa usa, com a versão já no ar. |
 
 **Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Fazer deploy", `tb deploy`, rollback e escala.
 
@@ -1582,6 +1584,7 @@ A página abre no *Resumo*, que responde o que se quer saber primeiro sem procur
 | *Pipelines* | Todas as publicações, etapa por etapa |
 | *Versões* | *Publicadas*: voltar para uma versão. *Commits*: a linha do tempo do repositório, com autores e mudanças. A lista de commits que ficava embaixo das versões e o antigo *Histórico* viraram uma só: cada commit mostra se está no ar, se já foi publicado, se foi junto com outro ou se nunca foi, e o menu dele publica, valida ou volta |
 | *Serviços* / *Execuções* | Só em Docker Compose / tarefas agendadas |
+| *Testes* | Os testes da aplicação, com os resultados (capítulo 43) |
 | *Logs* e *Métricas* | Como antes |
 | *Variáveis e bancos* | As duas abas, lado a lado |
 | *Ambientes* | *Teste e produção* e *Prévias de Pull Request* |
@@ -1609,7 +1612,7 @@ A Pipeline padrão era um ponto de partida: qualquer pessoa da equipe podia troc
 
 - **Alcance:** vale também para quem não seguia o padrão. Antes de salvar, a tela mostra o que muda em cada aplicação. Prévias de Pull Request e aplicativos do catálogo ficam de fora; o ambiente de teste segue as regras da produção, porque é nele que a versão é construída.
 - **O código não escapa:** o que o `terabits.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado no deploy, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
-- **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios; sem eles, usa os do padrão. Se não houver nenhum dos dois, o deploy para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
+- **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios, no comando da pipeline ou na aba *Testes* (capítulo 43); sem eles, usa os do padrão. Se não houver nenhum dos dois, o deploy para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
 - **Etapas extras:** todas rodam as do padrão, e só elas.
 - **Destravar** não muda valor nenhum: cada aplicação volta a poder escolher.
 - **Não tem cadeado:** o comando de release, que depende de cada aplicação. E não há exceção para uma aplicação só: se uma precisa ser diferente, o ajuste fica opcional.
@@ -1651,3 +1654,45 @@ Atalhos: Ctrl+F busca, Ctrl+espaço sugere, Ctrl+S salva, Ctrl+Z desfaz, Tab rec
 Para mudar o editor ou atualizar a versão: edite `scripts/editor/` e rode `scripts/build-editor.sh` (precisa do Node só nessa hora; o arquivo pronto fica no repositório).
 
 **Código:** `static/js/core/editor.js`, `scripts/editor/editor.js`, `static/js/views/app/toml-words.js`, `static/js/views/ansible/files.js` e `panel/ansiblefiles.py`. **Testes:** `tests/panel/test_ansiblefiles.py` e `tests/ui/test_smoke.py`.
+
+## 43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
+
+Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (até 50). Cada um tem o próprio resultado, com os casos, o tempo, o log e os últimos resultados em quadrados verdes e vermelhos.
+
+| De onde vem | Como cadastrar |
+|---|---|
+| Do repositório da aplicação | *Novo teste* mostra o que o código já tem: npm, Vitest, `node --test`, pytest, Django, Maven, Gradle, Go, PHPUnit, RSpec, Rust, .NET, Playwright e Cypress. Clique e confira o comando |
+| De outro repositório | Informe o endereço (e um token, se for privado) e clique em *Procurar testes*. O código da aplicação vai junto, na pasta `/app` |
+| Prontos do OpsHub | *Páginas abrem*, *Tempo de resposta*, *Links quebrados*, *Várias pessoas ao mesmo tempo*, *HTTPS válido* e *Abrir no navegador* (Chromium). Só preencher |
+
+**Quando rodar**
+
+- **Antes de publicar:** os que só precisam do código rodam antes do build; os que abrem a aplicação rodam contra a candidata, que ninguém acessa ainda. Se falhar, a versão nova não vai ao ar.
+- **Depois de publicar:** rodam com a versão nova no ar, na etapa *Testes depois de publicar*. Se falhar, a versão anterior volta sozinha.
+- **Em um horário**, ou a qualquer hora pelo botão *Rodar*. Falha no horário marcado vira aviso e se resolve quando o teste passa de novo.
+- Cada teste **barra** ou **só avisa**.
+
+**O que cada teste recebe**
+
+- Um container só dele, descartado no fim, com uma cópia do código (sem o histórico do Git). Nenhuma pasta do computador entra no container.
+- Limites: 1 GB de memória e 15 minutos (dá para mudar), um núcleo, sem privilégios, numa rede em que um teste não alcança o outro nem as aplicações. Dois testes rodam ao mesmo tempo; os outros esperam.
+- Nenhuma variável da aplicação, a não ser as que você marcar. Os valores marcados aparecem como `***` no log.
+- As variáveis `CI`, `COMMIT_SHA`, `REPORT_DIR` e, se o teste abre a aplicação, `TEST_URL` (ex.: `http://aplicacao:3000`). Teste de outro repositório recebe também `APP_DIR`.
+
+**Resultado caso a caso.** Grave um relatório JUnit em `$REPORT_DIR`. Maven, Gradle e jest-junit já gravam sozinhos nas pastas de costume, e o painel lê direto do log o `go test -v`, o `cargo test`, o `unittest -v` e o TAP. Sem nada disso, vale o código de saída do comando.
+
+**Com ambiente de teste** (capítulo 38), os testes escritos pela equipe que abrem a aplicação rodam nele, nunca na produção, e um teste que barra e falhou segura a promoção. Os prontos só leem páginas, por isso também conferem a produção quando você clica ou no horário marcado. Uma versão promovida não repete os testes de *Depois de publicar*, porque já passou por eles.
+
+**Obrigatório.** O administrador pode marcar um teste como obrigatório: só ele muda, desliga ou remove. A regra *Testes* da Pipeline padrão (capítulo 41) aceita o comando da pipeline ou um teste desta aba que barre antes de publicar.
+
+**Limites**
+
+- O teste alcança a internet, para baixar dependências, e portanto também as portas que o computador do OpsHub deixa abertas para a rede. Não cadastre teste de quem você não confia.
+- Docker Compose só tem uma cópia no ar por vez: teste que abre a aplicação roda só depois de publicar. Worker e tarefa agendada só aceitam testes de código. Aplicativos do Catálogo não têm a aba.
+- Num cluster Kubernetes, o teste chega pelo domínio da aplicação. Sem domínio, ele fica como *não se aplica*.
+- *Abrir no navegador* baixa uma imagem de cerca de 1 GB na primeira vez.
+- Submódulos do Git não entram na cópia. O painel guarda os últimos 30 resultados de cada teste.
+
+As etapas extras da pipeline (`[[stage]]`) continuam trabalhando na pasta do deploy, porque podem criar arquivos que o build usa, e também passaram a rodar sem privilégios, com limite de memória e fora da rede das aplicações. O token do repositório não fica mais guardado na cópia do código.
+
+**Código:** `panel/apptests.py` (cadastro, execução e agenda), `panel/enginetests.py` (o container isolado), `panel/testkinds.py` (prontos), `panel/testdetect.py` (achar no repositório), `panel/testreport.py` (casos), `panel/pipelinetests.py` (pipeline) e `static/js/views/app/tests.js` e `test-form.js`. **Testes:** `tests/panel/test_apptests.py` e `tests/ui/test_smoke.py`.

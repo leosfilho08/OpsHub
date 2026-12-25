@@ -34,26 +34,12 @@ class ChecksStages:
         self._preflight()
         self._scan()
 
-        def test(log):
-            if not (a["test_command"] and a["test_image"]):
-                if "tests" in self.p.locks_for(a):
-                    raise StageFailed("os testes são obrigatórios na Pipeline padrão e esta aplicação não tem nenhum: cadastre a imagem e o comando em Configurar, Pipeline, Testes")
-                if a["test_command"] or a["test_image"]:
-                    log("⚠ os testes NÃO rodaram: falta " + ("a imagem de teste (ex.: node:22-alpine)" if a["test_command"] else "o comando de teste (ex.: npm test)"))
-                    return "warning"
-                log("nenhum teste configurado para esta aplicação")
-                return "skipped"
-            self._test_image(a["test_image"], log)
-            ok, out = self.engine.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"])
-            log(out)
-            if not ok:
-                raise StageFailed("testes falharam")
-        self._stage("test", test)
+        self._test_stage()
 
         for st in self.extra:
             def custom(log, st=st):
                 self._test_image(st["image"], log)
-                ok, out = self.engine.run_tests(st["image"], st["command"], self.repo, a["context_dir"])
+                ok, out = self.engine.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa")
                 log(out)
                 if not ok:
                     if st["allow_failure"]:
@@ -169,10 +155,8 @@ class ChecksStages:
         return {r["parsed"]["registry"] for r in refs}
 
     def _test_image(self, ref, log):
-        """Imagem de teste do Docker Hub: mesma proteção contra o limite de downloads que as imagens base."""
         try:
-            with self.p.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
-                log(f"imagem de teste {ref}: {self.p.ensure_base_image(ref, cfg, log, engine=self.engine)}")
+            self.p.ensure_test_image(ref, log)
         except self.p.Error as e:
             raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
 

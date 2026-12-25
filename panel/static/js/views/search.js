@@ -12,7 +12,7 @@ import { EXTRA, S, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { showOnly } from '../core/table.js';
 import { ask, toast } from '../core/ui.js';
 import { publish, testFirst } from './app/publish.js';
-import { hasEnvironments, hasTerminal } from './app/sections.js';
+import { hasEnvironments, hasTerminal, hasTests } from './app/sections.js';
 import { installDialog } from './catalog/install.js';
 import { create as createOrg } from './clients.js';
 import { createDb, showLogs as dbLogs } from './databases.js';
@@ -113,6 +113,7 @@ const APP_TABS = [
   ['env', 'Variáveis', 'ambiente env segredos configuracao'],
   ['versions', 'Versões', 'voltar rollback anterior'],
   ['commits', 'Commits', 'historico git mudancas autores'],
+  ['tests', 'Testes', 'automaticos qualidade e2e playwright cypress jest pytest unidade carga https', hasTests],
   ['services', 'Serviços', 'compose containers', a => a.kind === 'compose'],
   ['jobs', 'Execuções', 'cron agenda', a => a.kind === 'cron'],
   ['dbs', 'Bancos', 'banco de dados vincular', team],

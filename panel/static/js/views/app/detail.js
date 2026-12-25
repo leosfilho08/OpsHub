@@ -16,6 +16,7 @@ import { editOrigin } from './origin.js';
 import { inTest, promote, publish, publishLabel, testFirst } from './publish.js';
 import { hasTerminal, pickTab, sectionsNav } from './sections.js';
 import { tabSummary } from './summary.js';
+import { tabTests } from './tests.js';
 import { tabVersions } from './versions.js';
 
 async function viewApp(parts) {
@@ -89,6 +90,7 @@ async function viewApp(parts) {
     summary: tabSummary,
     pipelines: tabPipelines,
     versions: tabVersions,
+    tests: tabTests,
     flow: tabFlow,
     metrics: tabMetrics,
     env: tabEnv,

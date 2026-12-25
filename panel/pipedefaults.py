@@ -247,10 +247,9 @@ class PipelineDefaultsMixin:
         lacks = any(c["key"] == "require_ci" and c["to"] for c in changes) and not self.github_for(app)
         return {"id": app["id"], "name": app["name"], "changes": changes, "needs_token": bool(lacks), "needs_tests": self._lacks_tests(app, values)}
 
-    @staticmethod
-    def _lacks_tests(app, values):
-        """Testes obrigatórios, e nem a aplicação nem o padrão têm um: o próximo deploy dela para."""
-        return "tests" in values["locked"] and not (app["test_command"] or values["test_command"])
+    def _lacks_tests(self, app, values):
+        """Testes obrigatórios, e nem a aplicação nem o padrão têm um que barre: o próximo deploy dela para."""
+        return "tests" in values["locked"] and not (app["test_command"] or values["test_command"] or self.has_gate_test(app["id"]))
 
     def _defaults_plan(self, d):
         (new, text), old, plan = self._from_request(d), self.pipeline_defaults(), []

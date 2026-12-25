@@ -17,6 +17,7 @@ const LABELS = {
   bluegreen: 'Blue-green',
   deploy: 'Deploy',
   smoke: 'Smoke test',
+  verify: 'Testes depois de publicar',
 };
 
 const MAX_STAGES = 10;

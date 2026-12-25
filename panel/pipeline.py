@@ -9,13 +9,14 @@ from .pipelinebase import CHECK_STAGES, http_get, promote_names, STAGE_LABELS, s
 from .pipelinechecks import ChecksStages
 from .pipelinepromote import PromoteStages
 from .pipelinerelease import ReleaseStages
+from .pipelinetests import TestStages
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
 ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de um deploy (uma aprovação pode demorar horas)
 BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
 
 
-class Run(ChecksStages, PromoteStages, ReleaseStages):
+class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
     def __init__(self, panel, dep_id):
         self.p, self.id = panel, dep_id
         self.db = panel.db
@@ -162,7 +163,7 @@ class Run(ChecksStages, PromoteStages, ReleaseStages):
         if sec_repo:
             log(f"{repoconfig.FILENAME}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
-        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref"))))
+        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref")), self.p.tests_after(self.app, self.dep["trigger"])))
         if self.extra:
             log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app

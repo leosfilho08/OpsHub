@@ -12,6 +12,7 @@ from .composecli import ComposeCliMixin
 from .engine_env import env_file
 from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
+from .enginetests import TestRunsMixin
 from .imagepull import ImagePullMixin
 
 
@@ -25,7 +26,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Integrações, Docker Hub e registries"))
 
 
-class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin):
+class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -280,11 +281,6 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
         self._run(["network", "disconnect", name, "tb-proxy"], timeout=30)
         rc, out = self._run(["network", "rm", name], timeout=30)
         return rc == 0, out.strip()[-200:]
-
-    def run_tests(self, image, command, mount, workdir):
-        rc, out = self._run(["run", "--rm", "-v", f"{mount}:/src:z", "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"),
-                             image, "sh", "-c", command], timeout=1200)
-        return rc == 0, out[-6000:]
 
     def _run_raw(self, cmd, timeout=900, config=None):
         try:

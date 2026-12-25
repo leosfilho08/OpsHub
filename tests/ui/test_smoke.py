@@ -26,6 +26,13 @@ def add_user(url, name, password, role):
     post("/api/users", {"username": name, "password": password, "role": role}, token)
 
 
+# chama a API do painel já com a sessão da página aberta
+API = """async ([method, path, body]) => {
+    const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+    return api(method, path, body || undefined);
+}"""
+
+
 def login(page, url, name="admin", password=ADMIN_PW):
     page.goto(url)
     page.fill("input[autocomplete=username]", name)
@@ -547,11 +554,7 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
 
 def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     login(page, panel_url)
-    api = """async ([method, path, body]) => {
-        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-        return api(method, path, body || undefined);
-    }"""
-    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "segue-padrao", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "segue-padrao", "repo_url": "https://github.com/acme/loja.git"}])["id"]
     page.goto(panel_url + "/#/pipeline")
     page.get_by_text("Backup antes do deploy").click()
     assert "Backup" in page.locator("#main .card").first.inner_text()
@@ -575,7 +578,7 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy").click()
     page.get_by_role("button", name="Salvar pipeline").click()
     page.wait_for_selector("text=Pipeline salvo", timeout=5000)
-    assert page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
+    assert page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
     assert page.errors == []
 
 
@@ -613,14 +616,44 @@ def test_playbook_is_written_in_the_code_editor(page, panel_url):
     assert [e for e in page.errors if "ERR_FAILED" not in e] == []
 
 
+def test_ready_test_is_created_edited_and_removed(page, panel_url):
+    """Aba Testes: escolher um pronto, preencher, salvar, ver na lista, desligar e remover."""
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-testes", "repo_url": "https://github.com/acme/testes.git"}])["id"]
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}/tests")
+        page.get_by_text("Nenhum teste cadastrado ainda").wait_for(timeout=5000)
+        page.get_by_role("link", name="Novo teste").click()
+        page.get_by_role("button", name="Páginas abrem").click()
+        page.get_by_label("Nome", exact=True).fill("Início e login")
+        page.get_by_label("Endereço da página").fill("/")
+        page.get_by_role("button", name="Outra página").click()
+        page.get_by_label("Endereço da página").nth(1).fill("/login")
+        page.get_by_label("Texto esperado").nth(1).fill("Entrar")
+        page.get_by_label("Nas publicações").select_option("after")
+        page.get_by_text("Voltar a versão anterior se falhar").wait_for()
+        page.get_by_role("button", name="Salvar", exact=True).click()
+        page.get_by_text("Páginas abrem: /, /login").wait_for(timeout=5000)
+        assert "Depois de publicar" in page.locator("#main table").inner_text()
+        page.get_by_label("Mais ações de Início e login").click()
+        page.get_by_role("button", name="Desligar").click()
+        page.get_by_text("desligado", exact=True).wait_for(timeout=5000)
+        page.get_by_label("Mais ações de Início e login").click()
+        page.get_by_role("link", name="Editar").click()
+        page.get_by_text("Mudar o teste").wait_for(timeout=5000)
+        assert page.get_by_label("Texto esperado").nth(1).input_value() == "Entrar" and page.get_by_label("Nas publicações").input_value() == "after"
+        page.get_by_role("button", name="Remover", exact=True).click()
+        page.locator(".modal").get_by_role("button", name="Remover").click()
+        page.get_by_text("Nenhum teste cadastrado ainda").wait_for(timeout=5000)
+        assert [e for e in page.errors if "502" not in e] == []          # 502: o repositório inventado, na procura de testes
+    finally:
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
+
+
 def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
     """O cadeado da Pipeline padrão trava o campo em cada aplicação, e destravar devolve a escolha."""
     login(page, panel_url)
-    api = """async ([method, path, body]) => {
-        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-        return api(method, path, body || undefined);
-    }"""
-    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "com-regra", "repo_url": "https://github.com/acme/regra.git"}])["id"]
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-regra", "repo_url": "https://github.com/acme/regra.git"}])["id"]
     try:
         page.goto(panel_url + "/#/pipeline")
         page.get_by_text("Procurar vulnerabilidades na imagem").wait_for(timeout=5000)
@@ -640,19 +673,15 @@ def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
         field = page.get_by_role("checkbox", name="Vulnerabilidade crítica bloqueia")
         assert field.is_checked() and field.is_disabled()
     finally:
-        page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"trivy_block": False, "locked": []}])
-        page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
+        page.evaluate(API, ["PUT", "/api/pipeline-defaults", {"trivy_block": False, "locked": []}])
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []
 
 
 def test_default_pipeline_can_be_written_as_code(page, panel_url):
     """Formulário e código mostram a mesma coisa; o erro aponta a linha; a aplicação mostra o que o código dela definiu."""
     login(page, panel_url)
-    api = """async ([method, path, body]) => {
-        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-        return api(method, path, body || undefined);
-    }"""
-    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "com-codigo", "repo_url": "https://github.com/acme/api.git"}])["id"]
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-codigo", "repo_url": "https://github.com/acme/api.git"}])["id"]
     try:
         page.goto(panel_url + "/#/pipeline")
         page.get_by_text("Aprovação de um administrador").click()
@@ -675,25 +704,25 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.get_by_role("button", name="Salvar padrão").click()
         page.locator("[role=dialog]").get_by_role("button", name="Salvar padrão").click()
         page.wait_for_selector("text=Padrão salvo", timeout=5000)
-        assert page.evaluate(api, ["GET", "/api/pipeline-defaults", None])["code"].startswith("# do time")
+        assert page.evaluate(API, ["GET", "/api/pipeline-defaults", None])["code"].startswith("# do time")
         page.get_by_role("button", name="Formulário").click()
         page.get_by_role("checkbox", name="Backup antes do deploy").wait_for(state="attached", timeout=5000)
         assert page.get_by_role("checkbox", name="Backup antes do deploy").is_checked()
         # na aplicação: o que o código define aparece travado no campo, e salvar os campos não mexe nele
-        page.evaluate(api, ["PUT", f"/api/apps/{aid}/pipeline-code", {"code": '[resources]\nmemory = "300m"\n'}])
+        page.evaluate(API, ["PUT", f"/api/apps/{aid}/pipeline-code", {"code": '[resources]\nmemory = "300m"\n'}])
         page.goto(f"{panel_url}/#/apps/{aid}/flow")
         page.wait_for_selector("text=Definido no código da pipeline desta aplicação", timeout=5000)
         assert page.locator("input[disabled]").first.input_value() == "300m"
         page.get_by_role("button", name="Salvar pipeline").click()
         page.wait_for_selector("text=Pipeline salvo", timeout=5000)
-        assert "memory" in page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["pipeline"]["follow"]
+        assert "memory" in page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["pipeline"]["follow"]
         page.get_by_role("button", name="Gerar a partir do formulário").click()
         page.locator("[role=dialog]").get_by_role("button", name="Trocar").click()
         page.wait_for_selector(".code-r .badge:has-text('válido')", timeout=5000)
         assert "segue a Pipeline padrão" in page.locator(".cm-content[aria-label='Código do pipeline']").inner_text()
     finally:
-        page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"backup_before_deploy": False, "require_approval": False, "custom_stages": []}])
-        page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
+        page.evaluate(API, ["PUT", "/api/pipeline-defaults", {"backup_before_deploy": False, "require_approval": False, "custom_stages": []}])
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []
 
 
@@ -742,7 +771,7 @@ def test_application_opens_on_the_summary(page, panel_url):
     try:
         page.goto(f"{panel_url}/#/apps/{aid}")
         page.wait_for_selector("text=Ainda não foi publicada", timeout=5000)
-        assert tabs.get_by_role("link").all_inner_texts() == ["Resumo", "Pipelines", "Versões", "Logs", "Métricas", "Variáveis e bancos", "Ambientes", "Configurar"]
+        assert tabs.get_by_role("link").all_inner_texts() == ["Resumo", "Pipelines", "Versões", "Testes", "Logs", "Métricas", "Variáveis e bancos", "Ambientes", "Configurar"]
         one = {"id": 5, "status": "success", "current": True, "commit_msg": "Primeira versão", "commit_author": "Ana", "started_at": 1, "finished_at": 2}
         page.route(f"**/api/apps/{aid}/summary", lambda r: r.fulfill(**as_json(
             {"deployments": [one], "health": {"state": "bad", "why": ""}, "problem": {"cause": "faltou a variável DATABASE_URL"}, "last_ok_ts": None, "uptime_24h": 98.5,

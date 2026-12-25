@@ -20,6 +20,7 @@ const CLIENT = new Set([
 ]);
 
 const hasEnvironments = a => ['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item;
+const hasTests = a => !isClient() && !a.preview_of && !a.store_item; // as cópias usam os testes da original
 const hasTerminal = a => can('admin') && !isClient() && a.kind !== 'cron';
 
 /** [nome na barra, [[aba, nome dentro da seção], …]]. null é um separador. O endereço de cada aba nunca muda. */
@@ -35,6 +36,7 @@ function sections(a) {
           ['commits', 'Commits'],
         ],
       ],
+      hasTests(a) && ['Testes', [['tests', 'Testes']]],
       a.kind === 'compose' && ['Serviços', [['services', 'Serviços']]],
       a.kind === 'cron' && ['Execuções', [['jobs', 'Execuções']]],
       ['Logs', [['logs', 'Logs']]],
@@ -93,4 +95,4 @@ function sectionsNav(a, tab) {
   ];
 }
 
-export { hasEnvironments, hasTerminal, pickTab, sectionsNav };
+export { hasEnvironments, hasTerminal, hasTests, pickTab, sectionsNav };

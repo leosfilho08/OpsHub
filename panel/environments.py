@@ -236,10 +236,22 @@ class EnvironmentsMixin:
         else:
             add("fail", "A imagem testada não está mais neste computador", "Publique de novo no ambiente de teste.")
         st = self._stage_status(dep["id"])
-        ran = st.get("test") in ("success", "warning")
-        add("ok" if ran else "warn", "Testes passaram" if ran else "Esta versão não passou por testes automáticos", "" if ran else "Não há testes configurados em Configurar, Pipeline.")
+        self._plan_tests(add, dep, st.get("test") in ("success", "warning"))
         sec = st.get("security") == "success"
         add("ok" if sec else "warn", "Verificações de segurança passaram" if sec else "Verificação de segurança com avisos", "" if sec else "Veja o log do estágio Segurança no teste.")
+
+    def _plan_tests(self, add, dep, ran):
+        """Vale o último resultado de cada teste nesta versão: um que barra e falhou segura a promoção até passar de novo."""
+        rows = self.db.q("""SELECT t.name, t.blocking, r.status FROM test_runs r JOIN app_tests t ON t.id=r.test_id AND t.enabled=1
+            WHERE r.id IN (SELECT MAX(id) FROM test_runs WHERE deployment_id=? AND status NOT IN ('queued','running','canceled') GROUP BY test_id)""", (dep["id"],))
+        bad = [r for r in rows if r["status"] not in ("passed", "skipped")]
+        for level, hold in (("fail", True), ("warn", False)):
+            names = [r["name"] for r in bad if bool(r["blocking"]) == hold]
+            if names:
+                add(level, "Testes que falharam nesta versão: " + ", ".join(names), "Corrija e publique de novo no teste." if hold else "Eles só avisam; a promoção pode seguir.")
+        if not bad:
+            ran = ran or bool(rows)
+            add("ok" if ran else "warn", "Testes passaram" if ran else "Esta versão não passou por testes automáticos", "" if ran else "Cadastre os testes desta aplicação na aba Testes.")
 
     def _plan_settings(self, add, a, t):
         missing = sorted(set(self.effective_env(t["id"])) - set(self.effective_env(a["id"])) - {"PORT", "APP_VERSION"})

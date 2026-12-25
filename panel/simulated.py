@@ -9,9 +9,10 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .simulated_compose import SimulatedComposeMixin
+from .simulated_tests import SimulatedTestsMixin
 
 
-class SimulatedEngine(SimulatedComposeMixin):
+class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
     def __init__(self, name="local", shared=None):
         self.name = name
         self.images = {}          # imagem -> {"broken","wrong_version","sha"}
@@ -91,16 +92,6 @@ class SimulatedEngine(SimulatedComposeMixin):
         if cache_ref:
             self.history.append(("cache_from", cache_ref))
         return True, f"build ok {image}"
-
-    def run_tests(self, image, command, mount, workdir):
-        from pathlib import Path
-        base = Path(mount) / (workdir if workdir != "." else "")
-        self.history.append(("run", image, command))
-        if "exit 1" in command:
-            return False, f"$ {command}\nsaiu com código 1"
-        if (base / "TESTFAIL").exists():
-            return False, "1 teste falhou"
-        return True, "todos os testes passaram"
 
     def trust_host(self, host, user, port):
         return "SHA256:simulado"

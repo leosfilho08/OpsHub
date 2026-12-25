@@ -20,6 +20,7 @@ const SAY = {
   candidate: 'Testar a versão nova sem mexer no que está no ar',
   deploy: 'Colocar no ar',
   smoke: 'Conferir se ela responde',
+  verify: 'Rodar os testes com ela no ar',
 };
 const STATE = { success: 'done', warning: 'done', failed: 'failed', running: 'running', waiting: 'running' };
 const busy = d => ['running', 'queued', 'waiting'].includes(d.status);

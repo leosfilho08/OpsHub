@@ -80,6 +80,7 @@ class ReleaseStages:
                     log(self.engine.logs(name, 30))
                     raise StageFailed("candidato não ficou saudável; produção NÃO foi alterada")
                 log("✔ candidato saudável")
+                return self._test_candidate(name, port, log)
             finally:
                 self.engine.stop(name)
         self._stage("candidate", cand)
@@ -187,6 +188,7 @@ class ReleaseStages:
                         raise StageFailed(f"/version de {pl['name']} devolveu {v}, esperado {self.sha7}")
                 log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
         self._stage("smoke", smoke)
+        self._after_tests(plc[0])
         self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
         self._finish("success")
         self.p.prune_images(a["id"])

@@ -105,6 +105,10 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .chain{display:inline-flex;align-items:center;gap:3px;vertical-align:middle}
 .chain i{display:block;width:16px;height:6px;border-radius:2px;background:var(--bit-empty)}
 .chain i.success{background:var(--green)}.chain i.failed{background:var(--red)}.chain i.warning,.chain i.waiting{background:var(--amber)}
+.chain.runs a{display:block;width:10px;height:14px;border-radius:2px;background:var(--bit-empty)}
+.chain.runs a.success{background:var(--green)}.chain.runs a.failed{background:var(--red)}.chain.runs a.running{background:var(--blue)}
+.chain.runs a:is(:hover,:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
+.page-row{flex-wrap:nowrap}.page-row>input:first-child{flex:0 1 220px}.page-row>input+input{flex:1}@media(max-width:700px){.page-row{flex-wrap:wrap}.page-row>input:first-child{flex:1}.page-row>input+input{order:1;flex-basis:100%}.run-head>.grow{flex-basis:100%}}
 .chain i.running{background:var(--blue);animation:pulse 1.4s ease-in-out infinite}
 .logtools{margin-top:12px}.logtools .hint{flex-basis:220px}
 .pls+.card{scroll-margin:16px 0 90px}

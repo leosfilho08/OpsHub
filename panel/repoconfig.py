@@ -169,7 +169,7 @@ def normalize_stages(stages):
         name, img, cmd = str(st.get("name", "")), str(st.get("image", "")), str(st.get("command", ""))
         if not NAME.match(name):
             errs.append(f"[[stage]] #{i}: name inválido (minúsculas, números, espaço, _ e -)")
-        elif name in seen or name in {"source", "preflight", "scan", "test", "build", "security", "ci", "approval", "backup", "release", "candidate", "deploy", "smoke"}:
+        elif name in seen or name in {"source", "preflight", "scan", "test", "build", "security", "ci", "approval", "backup", "release", "candidate", "deploy", "smoke", "verify"}:
             errs.append(f"[[stage]] #{i}: nome repetido ou reservado: {name}")
         if not IMAGE.match(img):
             errs.append(f"[[stage]] #{i}: image inválida")

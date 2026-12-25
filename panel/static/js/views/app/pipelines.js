@@ -93,7 +93,7 @@ const GROUPS = [
   ['Segurança', ['security']],
   ['Registry', ['publish']],
   ['Liberação', ['ci', 'approval', 'backup', 'release']],
-  ['Publicação', ['candidate', 'deploy', 'smoke']],
+  ['Publicação', ['candidate', 'deploy', 'smoke', 'verify']],
 ];
 
 const groupOf = n => {

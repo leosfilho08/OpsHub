@@ -143,6 +143,37 @@ def register(route, panel):
     @route("POST", "/api/cron/preview", "viewer")
     def cron_prev(ctx): return panel.cron_preview(str((ctx.body or {}).get("expr", "")))
 
+    @route("GET", "/api/apps/{id}/tests", "viewer")
+    def tests_list(ctx, id): return panel.tests_overview(int(id))
+
+    @route("POST", "/api/apps/{id}/tests", "dev")
+    def tests_create(ctx, id): return {"id": panel.test_save(ctx.user, int(id), ctx.body or {})}
+
+    @route("PUT", "/api/apps/{id}/tests/{tid}", "dev")
+    def tests_update(ctx, id, tid): return {"id": panel.test_save(ctx.user, int(id), ctx.body or {}, int(tid))}
+
+    @route("DELETE", "/api/apps/{id}/tests/{tid}", "dev")
+    def tests_delete(ctx, id, tid):
+        panel.test_remove(ctx.user, int(id), int(tid))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/tests/found", "dev")
+    def tests_search(ctx, id): return panel.tests_found(ctx.user, int(id), ctx.body or {})
+
+    @route("POST", "/api/apps/{id}/tests/run", "dev")
+    def tests_run_all(ctx, id): return panel.start_tests(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/tests/{tid}/run", "dev")
+    def tests_run(ctx, id, tid): return {"run": panel.start_test(ctx.user["username"], int(id), int(tid))}
+
+    @route("GET", "/api/apps/{id}/test-runs/{rid}", "viewer")
+    def tests_result(ctx, id, rid): return panel.test_run_view(int(id), int(rid))
+
+    @route("POST", "/api/apps/{id}/test-runs/{rid}/cancel", "dev")
+    def tests_cancel(ctx, id, rid):
+        panel.test_cancel(ctx.user, int(id), int(rid))
+        return {"ok": True}
+
     @route("GET", "/api/apps/{id}/environments", "viewer", client="app")
     def env_view(ctx, id): return panel.environments_view(ctx.user, int(id))
 

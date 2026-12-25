@@ -73,6 +73,8 @@ class NetworksMixin:
         if m := re.fullmatch(r"tb-org-(\d+)", name):
             org = self.db.one("SELECT name FROM clients WHERE id=?", (int(m[1]),))
             return "org", f"Organização {org['name']}" if org else "Organização removida", "Rede separada: quem é de fora não alcança."
+        if name.startswith("tb-testes"):
+            return "app", "Testes das aplicações", "Onde os testes rodam: um não alcança o outro, nem as aplicações."
         if name.startswith("tb-app-"):
             return "app", f"Aplicação {name[7:]}", "Rede só desta aplicação, pedida nas regras de segurança dela."
         if name in BUILTIN:

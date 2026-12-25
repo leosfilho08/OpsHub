@@ -94,6 +94,14 @@ CREATE TABLE IF NOT EXISTS ansible_jobs(id INTEGER PRIMARY KEY, status TEXT, mod
 CREATE TABLE IF NOT EXISTS ansible_repos(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, url TEXT NOT NULL, branch TEXT DEFAULT 'main', token TEXT DEFAULT '', vault_password TEXT DEFAULT '', sha TEXT DEFAULT '', commit_msg TEXT DEFAULT '',
   commit_author TEXT DEFAULT '', playbooks TEXT DEFAULT '[]', runs_local INTEGER DEFAULT 0, deps_error TEXT DEFAULT '', synced_at REAL, created_by TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_files(repo_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL, updated_by TEXT, updated_at REAL, PRIMARY KEY(repo_id, path));
+CREATE TABLE IF NOT EXISTS app_tests(id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL, kind TEXT DEFAULT '', config TEXT DEFAULT '{}', image TEXT DEFAULT '', command TEXT DEFAULT '',
+  dir TEXT DEFAULT '.', repo_url TEXT DEFAULT '', branch TEXT DEFAULT 'main', token TEXT DEFAULT '', opens_app INTEGER DEFAULT 0, env_keys TEXT DEFAULT '[]', moment TEXT DEFAULT 'before', schedule TEXT DEFAULT '', last_fire TEXT DEFAULT '',
+  blocking INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, locked INTEGER DEFAULT 0, minutes INTEGER DEFAULT 15, memory TEXT DEFAULT '1g', created_by TEXT, created_at REAL, updated_at REAL);
+CREATE INDEX IF NOT EXISTS ix_app_tests ON app_tests(app_id);
+CREATE TABLE IF NOT EXISTS test_runs(id INTEGER PRIMARY KEY, test_id INTEGER NOT NULL, app_id INTEGER NOT NULL, place TEXT DEFAULT '', deployment_id INTEGER, sha TEXT DEFAULT '', trigger TEXT, status TEXT, actor TEXT, started_at REAL, finished_at REAL,
+  total INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, skipped INTEGER DEFAULT 0, note TEXT DEFAULT '', cases TEXT DEFAULT '[]', log TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_test_runs ON test_runs(test_id,id);
+CREATE INDEX IF NOT EXISTS ix_test_runs_app ON test_runs(app_id,deployment_id);
 CREATE TABLE IF NOT EXISTS ansible_tasks(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT DEFAULT '', repo_id INTEGER, playbook TEXT NOT NULL, mode TEXT NOT NULL, tags TEXT DEFAULT '[]', limit_hosts TEXT DEFAULT '[]',
   groups_map TEXT DEFAULT '{}', vars TEXT DEFAULT '[]', options TEXT DEFAULT '{}', schedule TEXT DEFAULT '', schedule_on INTEGER DEFAULT 0, last_fire TEXT DEFAULT '', next_id INTEGER, created_by TEXT, created_at REAL, updated_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_queue(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, actor TEXT, trigger TEXT, created_at REAL);
@@ -231,7 +239,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value"), ("ansible_repos", "token"), ("ansible_repos", "vault_password"), ("ansible_tasks", "vars")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value"), ("ansible_repos", "token"), ("ansible_repos", "vault_password"), ("ansible_tasks", "vars"), ("app_tests", "token")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 

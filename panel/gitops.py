@@ -1,6 +1,7 @@
 """Operações de git (CLI) para clonar, atualizar e extrair métricas de commits."""
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 
@@ -56,20 +57,63 @@ def create_repo(dest: Path, files: dict, message: str):
         _run(args, cwd=dest)
 
 
+def _fetch(url: str, token: str, dest: Path, timeout=180):
+    """O token só vale durante o download: guardado no .git/config, um teste ou uma etapa da pipeline poderia lê-lo."""
+    _run(["remote", "set-url", "origin", auth_url(url, token)], cwd=dest)
+    try:
+        _run(["fetch", "--quiet", "--prune", "origin"], cwd=dest, timeout=timeout)
+    finally:
+        _run(["remote", "set-url", "origin", url], cwd=dest)
+
+
 def sync(url: str, token: str, branch: str, dest: Path, ref: str | None = None) -> dict:
     """Clona/atualiza e faz checkout do branch (ou de um commit). Devolve sha, mensagem e autor."""
-    full = auth_url(url, token)
     if not (dest / ".git").exists():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        _run(["clone", "--quiet", "--no-tags", full, str(dest)])
+        _run(["clone", "--quiet", "--no-tags", auth_url(url, token), str(dest)])
+        _run(["remote", "set-url", "origin", url], cwd=dest)
     else:
-        _run(["remote", "set-url", "origin", full], cwd=dest)
-        _run(["fetch", "--quiet", "--prune", "origin"], cwd=dest)
+        _fetch(url, token, dest)
     target = ref or f"origin/{branch}"
     _run(["checkout", "--quiet", "--force", "--detach", target], cwd=dest)
     _run(["clean", "-fdq"], cwd=dest)
     out = _run(["log", "-1", "--pretty=%H%x1f%an%x1f%s"], cwd=dest).strip().split("\x1f")
     return {"sha": out[0], "author": out[1] if len(out) > 1 else "", "message": out[2] if len(out) > 2 else ""}
+
+
+def has_commit(dest: Path, sha: str) -> bool:
+    if not (dest / ".git").exists() or not SHA_RE.match(sha or ""):
+        return False
+    try:
+        _run(["cat-file", "-e", sha + "^{commit}"], cwd=dest, timeout=30)
+        return True
+    except GitError:
+        return False
+
+
+def ensure_commit(url: str, token: str, branch: str, dest: Path, sha: str) -> str:
+    """Garante o commit no clone local, baixando se faltar, sem mexer na pasta de trabalho de um clone que já existe. Sem `sha`, vale o último da branch."""
+    if sha and has_commit(dest, sha):
+        return sha
+    if (dest / ".git").exists():
+        _fetch(url, token, dest)
+    else:
+        sync(url, token, branch, dest)
+    return _run(["rev-parse", "--verify", (sha or f"origin/{branch}") + "^{commit}"], cwd=dest).strip()
+
+
+def pack(dest: Path, sha: str, prefix: str):
+    """Os arquivos de um commit num tar temporário, sem o histórico e sem o .git. Quem chama fecha o arquivo.
+    A regra em info/attributes vale mais que a do repositório: sem ela, uma pasta marcada com `export-ignore` (comum em testes) ficaria de fora."""
+    info = dest / ".git" / "info"
+    info.mkdir(exist_ok=True)
+    (info / "attributes").write_text("* -export-ignore -export-subst\n")
+    out = tempfile.TemporaryFile()
+    p = subprocess.run(["git", "archive", "--format=tar", f"--prefix={prefix.strip('/')}/", sha], cwd=dest, stdout=out, stderr=subprocess.PIPE, timeout=180)
+    if p.returncode != 0:
+        out.close()
+        raise GitError(p.stderr.decode(errors="replace").strip()[:300])
+    return out
 
 
 def remote_head(url: str, token: str, branch: str) -> str:
@@ -101,8 +145,7 @@ def refresh(url: str, token: str, dest: Path) -> bool:
     if not (dest / ".git").exists():
         return False
     try:
-        _run(["remote", "set-url", "origin", auth_url(url, token)], cwd=dest)
-        _run(["fetch", "--quiet", "--prune", "origin"], cwd=dest, timeout=60)
+        _fetch(url, token, dest, timeout=60)
         return True
     except Exception:  # noqa: BLE001
         return False
