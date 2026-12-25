@@ -114,6 +114,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca rápida.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
 - Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.js`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
+- Ação que apaga algo fica por último no menu, depois de uma linha e em vermelho. A confirmação diz o que some e o que continua guardado.
 - Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
 
 ## 5. Celular e acessibilidade

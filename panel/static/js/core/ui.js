@@ -321,9 +321,9 @@ function drawer(title, sub, body, { onOk, okLabel, foot } = {}) {
 function ask(message, { ok, type } = {}) {
   const [question, ...rest] = String(message).split(/(?<=[?.])\s+/);
   const verb = (question.match(
-    /^(Remover|Apagar|Revogar|Desativar|Encerrar|Desligar|Descartar|Reiniciar|Redefinir|Parar|Publicar|Aplicar|Rotacionar|Ligar|Mostrar|Voltar|Rejeitar)\b/,
+    /^(Remover|Excluir|Apagar|Revogar|Desativar|Encerrar|Desligar|Descartar|Reiniciar|Redefinir|Parar|Publicar|Aplicar|Rotacionar|Ligar|Mostrar|Voltar|Rejeitar)\b/,
   ) || [])[0];
-  const danger = /Remover|Apagar|Revogar|Rejeitar|Desativar|Encerrar|DESTRÓI/.test(message);
+  const danger = /Remover|Excluir|Apagar|Revogar|Rejeitar|Desativar|Encerrar|DESTRÓI/.test(message);
   return new Promise(resolve => {
     const input = type && h('input', { 'aria-label': 'Digite para confirmar', autocomplete: 'off', placeholder: type });
     const done = value => {

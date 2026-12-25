@@ -6,7 +6,8 @@ import { go } from '../core/router.js';
 import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
-import { badge, btn, empty, head, item, menu } from '../core/ui.js';
+import { badge, btn, divider, empty, head, item, menu } from '../core/ui.js';
+import { removeApp } from './app/remove.js';
 import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts.js';
 
 // Cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
@@ -81,6 +82,8 @@ function appActions(a, menuOnly = false) {
       item('logs', 'Ver logs', null, { href: `#/apps/${a.id}/logs` }),
       item('history', 'Versões e rollback', null, { href: `#/apps/${a.id}/versions` }),
       item('activity', 'Métricas', null, { href: `#/apps/${a.id}/metrics` }),
+      can('admin') && divider(),
+      can('admin') && item('trash', 'Excluir aplicação', () => removeApp(a), { danger: true, disabled: a.running_pipeline }),
     ),
   );
 }

@@ -167,8 +167,8 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .menu-list .btn{display:flex;width:100%;justify-content:flex-start;gap:10px;min-height:32px;padding:5px 10px;border-color:transparent;border-radius:var(--r-s);background:none;font-size:var(--t-sm);font-weight:400;white-space:normal;text-align:left;color:var(--text)}
 .menu-list .btn:hover,.menu-list .btn:focus-visible{background:var(--hover)}
 .menu-list .btn svg{color:var(--muted);margin:0}
-.menu-list .btn.dan:hover svg{color:var(--red)}
-.menu-list .btn.dan:hover{color:var(--red);background:var(--bad-bg)}
+.menu-list .btn.dan:not(:disabled),.menu-list .btn.dan:not(:disabled) svg{color:var(--red)}
+.menu-list .btn.dan:hover{background:var(--bad-bg)}
 .menu-list .mt{padding:6px 10px 4px;font-size:var(--t-xs);color:var(--muted)}
 .menu-list hr{margin:4px -4px}
 

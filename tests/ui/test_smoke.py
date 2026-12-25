@@ -471,3 +471,38 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     page.wait_for_selector("text=Pipeline salvo", timeout=5000)
     assert page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
     assert page.errors == []
+
+
+def test_app_can_be_deleted_from_the_list(page, panel_url):
+    """Excluir fica por último no menu da linha e só vale depois de digitar o nome; cancelar não apaga nada."""
+    app = {"id": 7, "name": "loja", "state": "new", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,
+           "recent": [], "last_deployment": None, "repo_url": "https://github.com/exemplo/loja", "branch": "main", "domain": ""}
+    apps, deleted = [app], []
+
+    def one(route):
+        if route.request.method != "DELETE":
+            return route.continue_()
+        deleted.append(route.request.url)
+        apps.clear()
+        route.fulfill(json={"ok": True})
+    page.route("**/api/apps", lambda r: r.fulfill(json=apps))
+    page.route("**/api/apps/7", one)
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps")
+    last = page.locator("#main td.act .menu-list > *").last
+
+    def ask():
+        page.locator("#main td.act summary").click()
+        assert last.inner_text().strip() == "Excluir aplicação"
+        last.click()
+        page.get_by_role("dialog").wait_for(timeout=5000)
+        return page.get_by_role("dialog")
+    box = ask()
+    assert "bancos de dados" in box.inner_text() and box.get_by_role("button", name="Excluir").is_disabled()
+    box.get_by_role("button", name="Cancelar").click()
+    assert not deleted
+    box = ask()
+    box.get_by_role("textbox").fill("loja")
+    box.get_by_role("button", name="Excluir").click()
+    page.wait_for_selector("text=Nenhuma aplicação cadastrada")
+    assert len(deleted) == 1 and page.errors == []

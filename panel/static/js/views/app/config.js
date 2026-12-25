@@ -4,7 +4,8 @@ import { credential } from '../../core/credential.js';
 import { h } from '../../core/dom.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { ask, badge, btn, field, iconBtn, section } from '../../core/ui.js';
+import { badge, btn, field, iconBtn, section } from '../../core/ui.js';
+import { removeApp } from './remove.js';
 
 const TOML = `[app]
 port = 3000
@@ -210,12 +211,6 @@ async function tabConfig(a) {
     const x = await act(() => api('GET', `/api/apps/${a.id}/export`));
     if (x) saveJson(x, `${a.name}.terabits.json`);
   };
-  const remove = async () => {
-    const sure = await ask(`Remover a aplicação ${a.name}? O container e o histórico saem do painel. Digite o nome para confirmar.`, {
-      type: a.name,
-    });
-    if (sure && (await act(() => api('DELETE', '/api/apps/' + a.id), 'Aplicação removida'))) go('#/apps');
-  };
   const node = h(
     'div',
     { class: 'sections' },
@@ -245,9 +240,9 @@ async function tabConfig(a) {
     ),
     can('admin') &&
       section(
-        'Remover aplicação',
-        'O container e o histórico saem do painel. Não dá para desfazer.',
-        btn('Remover aplicação', remove, 'dan'),
+        'Excluir aplicação',
+        'Ela sai do ar e o histórico é apagado. Os bancos de dados e os volumes ficam. Não dá para desfazer.',
+        btn('Excluir aplicação', () => removeApp(a), 'dan', { disabled: a.running_pipeline }),
       ),
   );
   return { node };
