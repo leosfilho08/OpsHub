@@ -665,6 +665,38 @@ def test_version_goes_from_test_to_production(page, panel_url):
     assert sent == [{"backup_first": False}]
 
 
+def test_application_opens_on_the_summary(page, panel_url):
+    login(page, panel_url)
+    call = """async args => {
+        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+        return api(...args);
+    }"""
+    aid = page.evaluate(call, ["POST", "/api/apps", {"name": "resumida", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    tabs = page.get_by_role("navigation", name="Seções da aplicação")
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}")
+        page.wait_for_selector("text=Ainda não foi publicada", timeout=5000)
+        assert tabs.get_by_role("link").all_inner_texts() == ["Resumo", "Pipelines", "Versões", "Logs", "Métricas", "Variáveis e bancos", "Ambientes", "Configurar"]
+        one = {"id": 5, "status": "success", "current": True, "commit_msg": "Primeira versão", "commit_author": "Ana", "started_at": 1, "finished_at": 2}
+        page.route(f"**/api/apps/{aid}/summary", lambda r: r.fulfill(**as_json(
+            {"deployments": [one], "health": {"state": "bad", "why": ""}, "problem": {"cause": "faltou a variável DATABASE_URL"}, "last_ok_ts": None, "uptime_24h": 98.5,
+             "series": [], "databases": [{"id": 3, "name": "loja-db", "engine": "postgres", "last_backup": None}], "volumes": 0})))
+        page.reload()
+        page.wait_for_selector(".deps >> text=Primeira versão", timeout=5000)
+        text = page.locator("#main").inner_text()
+        assert "98,5%" in text and "loja-db" in text and "sem backup" in text
+        # os endereços de antes continuam valendo, agora dentro da seção certa
+        for old, section, inside in (("commits", "Versões", "Commits"), ("dbs", "Variáveis e bancos", "Bancos"), ("previews", "Ambientes", "Prévias de Pull Request")):
+            page.goto(f"{panel_url}/#/apps/{aid}/{old}")
+            page.locator(f"nav[aria-label='{section}'] a[aria-current=page]", has_text=inside).wait_for(timeout=5000)
+            assert tabs.locator("a.on").inner_text() == section
+        page.goto(f"{panel_url}/#/apps/{aid}/nao-existe")
+        page.wait_for_selector(".deps", timeout=5000)
+        assert page.errors == []
+    finally:
+        page.evaluate(call, ["DELETE", f"/api/apps/{aid}", None])
+
+
 def test_one_search_looks_into_every_log(page, panel_url):
     login(page, panel_url)
     asked = []

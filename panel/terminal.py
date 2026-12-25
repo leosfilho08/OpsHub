@@ -165,7 +165,7 @@ class TerminalMixin:
         if not pol["enabled"]:
             raise self.Error("o terminal web está desligado (Configurações, Segurança e acesso)", 403)
         if not a["terminal_enabled"]:
-            raise self.Error("o terminal está desligado nesta aplicação; um administrador precisa ligá-lo na aba Terminal", 403)
+            raise self.Error("o terminal está desligado nesta aplicação; um administrador precisa ligá-lo em Ações, Terminal", 403)
         self._terminal_throttle(actor["username"])
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         mode = pol["tfa_mode"]

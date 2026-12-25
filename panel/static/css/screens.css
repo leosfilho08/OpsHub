@@ -137,7 +137,8 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .cm:hover{background:var(--hover)}
 .cm .t{font-weight:500;overflow-wrap:anywhere}
 .cm .m{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:2px;font-size:var(--t-sm);color:var(--muted)}
-.cm .r{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
+.cm .r{margin-left:auto;display:flex;align-items:center;gap:8px;flex:none}.cm .r:not(:has(.menu)){margin-right:40px}
+@media(max-width:700px){.cm{flex-wrap:wrap}.cm .r{flex:1 1 100%;margin-left:44px}}
 .stat-b{font-size:var(--t-xs);font-variant-numeric:tabular-nums}
 .add{color:var(--green)}.del{color:var(--red)}
 .hs-au{display:flex;align-items:center;gap:10px;margin:0 -8px;padding:8px;border-radius:var(--rs);cursor:pointer}
@@ -274,6 +275,10 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .log-rows>.here{background:color-mix(in srgb,var(--term-fg) 16%,transparent)}
 .log-at{margin-right:12px;opacity:.65}
 @media(max-width:700px){.log-find>select{flex:1 1 140px}}
+
+/* Resumo da aplicação: últimas publicações */
+.deps{list-style:none;margin:0;padding:0}.deps li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.deps li>.badge:first-child{flex:none;min-width:84px;justify-content:center}.deps li:last-child{padding-bottom:0}
 
 /* Auditoria, ação por link e telas de entrada */
 .form.filters{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}

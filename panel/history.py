@@ -90,7 +90,8 @@ class HistoryMixin:
         before = self.db.one("SELECT COUNT(*) n FROM commits WHERE app_id=?", (app_id,))["n"]
         self._history_store(app_id, rows)
         total = self.db.one("SELECT COUNT(*) n FROM commits WHERE app_id=?", (app_id,))["n"]
-        self.db.audit(actor["username"], "historico.sincronizado", a["name"], f"{total - before} novo(s), {total} no total")
+        if total > before:
+            self.db.audit(actor["username"], "historico.sincronizado", a["name"], f"{total - before} novo(s), {total} no total")
         return {"added": total - before, "total": total}
 
     # ------------------------------------------------------------------ leitura
@@ -148,8 +149,9 @@ class HistoryMixin:
             for r in self.db.q(f"SELECT dc.sha, dc.deployment_id FROM deployment_commits dc JOIN deployments d ON d.id=dc.deployment_id WHERE d.app_id=? AND dc.sha IN ({marks}) ORDER BY dc.deployment_id",
                                (app_id, *[i["sha"] for i in items])):
                 dmap.setdefault(r["sha"], []).append(r["deployment_id"])
+            states = self.commit_states(a, [i["sha"] for i in items])
             for i in items:
-                i["deployments"] = dmap.get(i["sha"], [])
+                i.update(states[i["sha"]], deployments=dmap.get(i["sha"], []))
         authors = self.db.q("""SELECT author_name AS name, COUNT(*) AS commits, SUM(additions) AS additions, SUM(deletions) AS deletions, MAX(authored_at) AS last_at
                                FROM commits WHERE app_id=? GROUP BY author_name ORDER BY commits DESC LIMIT 50""", (app_id,))
         head = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None

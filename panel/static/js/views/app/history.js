@@ -1,4 +1,4 @@
-/* Histórico de commits: linha do tempo, detalhe com diff e commits de cada deploy. */
+/* Versões, Commits: linha do tempo, detalhe com diff e commits de cada deploy. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, count, sha7 } from '../../core/format.js';
@@ -6,6 +6,7 @@ import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
 import { badge, btn, empty, ext, kpis, toast } from '../../core/ui.js';
 import { avatar, openCommit, safeUrl, stat } from './commit.js';
+import { commitMenu, commitState } from './versions.js';
 
 const HS = {}; // filtros por aplicação (ficam na memória da página)
 
@@ -27,7 +28,6 @@ const dayLabel = ts => {
 };
 
 function commitRow(a, c, onOpen) {
-  const dep = c.deployments || [];
   return h(
     'div',
     {
@@ -51,25 +51,16 @@ function commitRow(a, c, onOpen) {
         h('span', {}, ago(c.authored_at)),
         c.files_count ? h('span', {}, c.files_count + (c.files_count === 1 ? ' arquivo' : ' arquivos')) : null,
         stat(c),
+        h('span', { class: 'sha' }, c.short),
       ),
     ),
-    h(
-      'div',
-      { class: 'r' },
-      h('span', { class: 'sha' }, c.short),
-      dep.length
-        ? h(
-            'a',
-            {
-              href: `#/apps/${a.id}/pipelines/${dep[0]}`,
-              class: 'plain',
-              onclick: e => e.stopPropagation(),
-              title: 'deploy que levou este commit',
-            },
-            badge('success', '#' + dep[0] + (dep.length > 1 ? ' +' + (dep.length - 1) : '')),
-          )
-        : badge('skipped', 'sem deploy'),
-    ),
+    c.state &&
+      h(
+        'div',
+        { class: 'r', onclick: e => e.stopPropagation() }, // links e menu da linha não abrem o commit
+        commitState(a, c),
+        commitMenu(a, c),
+      ),
   );
 }
 
@@ -122,6 +113,13 @@ EXTRA.handlers.commits = async a => {
       '',
       { icon: 'refresh' },
     );
+  if (can('dev') && !none && Date.now() - (st.checkedAt || 0) > 60000) {
+    // busca o que há de novo no repositório sem segurar a tela
+    st.checkedAt = Date.now();
+    api('POST', `/api/apps/${a.id}/history-sync`, {})
+      .then(r => r.added && location.hash === `#/apps/${a.id}/commits` && render())
+      .catch(() => {}); // sem internet: a lista guardada continua valendo
+  }
   if (none)
     return {
       node: empty('Nenhum commit guardado ainda', 'No primeiro deploy, o painel lê o repositório e guarda quem fez o quê.', sync),
@@ -242,7 +240,7 @@ EXTRA.handlers.commits = async a => {
       authors,
     ),
   );
-  return { node };
+  return { node, poll: a.running_pipeline };
 };
 
 const prevExtras = EXTRA.pipelineExtras;
@@ -287,7 +285,7 @@ EXTRA.pipelineExtras = (d, a) => {
                 HS[a.id] = { q: '', author: '', deployment: String(d.id), limit: 50 };
               },
             },
-            'Ver todos no histórico',
+            'Ver todos os commits',
           ),
         ),
       );

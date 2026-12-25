@@ -30,7 +30,7 @@ Aba **Terminal** em cada aplicação (e política geral em Configurações → T
 
 **Está desligado por padrão em dois níveis.** Para usar:
 1. Administrador liga a política (Configurações → Terminal web). Ali também ficam: exigir 2FA (ligado), ociosidade máxima (15 min), duração máxima (60 min), sessões simultâneas (4) e retenção das gravações (90 dias).
-2. Administrador liga o terminal **na aplicação** (aba Terminal).
+2. Administrador liga o terminal **na aplicação** (menu Ações, Terminal).
 3. Quem for abrir precisa ser **administrador**, ter **2FA ativo** (se a política exigir) e **digitar a senha (e o código 2FA) de novo** a cada abertura.
 
 **O que acontece por trás:** a confirmação gera um *ticket* de uso único que vale 30 s e só funciona no mesmo IP; o navegador abre um WebSocket (`/ws/terminal?ticket=...`), o painel confere a origem (`Origin` = `Host`) e liga o navegador a um `docker exec -it` (ou `kubectl exec -it` em cluster).

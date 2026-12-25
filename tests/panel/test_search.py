@@ -69,6 +69,6 @@ def test_every_shortcut_points_to_a_real_place():
             assert f"['{tab}', '" in source or f"'{address}'" in source, name
         if title:
             assert f"'{title}'" in views, title
-    detail = (JS / "views/app/detail.js").read_text(encoding="utf-8") + (JS / "views/app/strategy.js").read_text(encoding="utf-8")
+    detail = (JS / "views/app/sections.js").read_text(encoding="utf-8")
     for tab in re.findall(r"^  \['([a-z]+)', '", text[text.index("const APP_TABS"):text.index("const CONTAINER")], re.M):
-        assert f"['{tab}', '" in detail, tab
+        assert f"['{tab}', '" in detail or f"'{tab}'" in detail, tab

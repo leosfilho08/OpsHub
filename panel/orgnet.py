@@ -159,7 +159,7 @@ class OrgNetMixin:
                 owners = {("app", x["app_id"]) for x in links if x["id"] == d["id"]}
                 reach = bool(owners & inside) if key in inside else not owners or bool(owners - inside)
                 if not mine and not reach and mentions(t, d["container"]):
-                    problems.append({"from": title[key], "to": d["name"], "text": f"{title[key]} usa o banco {d['name']} sem estar vinculado a ele: vincule na aba Bancos"})
+                    problems.append({"from": title[key], "to": d["name"], "text": f"{title[key]} usa o banco {d['name']} sem estar vinculado a ele: vincule na aba Variáveis e bancos"})
         shared = sorted({x["name"] for x in links if ("app", x["app_id"]) in inside and any(y["id"] == x["id"] and ("app", y["app_id"]) not in inside for y in links)})
         mine = [a for a in apps if a["owner"] == cid]
         cluster = [a["name"] for a in mine if self.placements(a, persist=False)[0][0].get("k8s")]

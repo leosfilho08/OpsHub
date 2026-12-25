@@ -11,11 +11,6 @@ import { inheritance } from './inherit.js';
 import { strategyFields } from './strategy-fields.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui.js';
 
-EXTRA.tabs = a => [
-  ...(['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item ? [['environments', 'Ambientes']] : []),
-  ...(can('admin') && a.kind !== 'cron' ? [['terminal', 'Terminal']] : []),
-];
-
 const KIND_INFO = {
   web: 'Site ou API: tem porta e health check.',
   worker: 'Processo contínuo sem porta, como um consumidor de fila. O painel acompanha o container.',

@@ -1,7 +1,7 @@
-/* Aba Versões: publicadas (com as verificações antes de voltar) e commits do repositório. */
+/* Versões, Publicadas: a lista com as verificações antes de voltar, e o que dá para fazer com um commit. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, count, sha7, when } from '../../core/format.js';
+import { ago, count, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -144,33 +144,20 @@ function commitMenu(a, c) {
   );
 }
 
-const commitsTable = (a, commits) =>
-  dataTable({
-    key: 'commits:' + a.id,
-    title: 'Commits do repositório',
-    rows: commits,
-    search: c => `${c.sha} ${c.message} ${c.author}`,
-    placeholder: 'Buscar commit',
-    columns: [
-      {
-        name: 'Commit',
-        cell: c => [
-          h('div', {}, c.message.slice(0, 80)),
-          h('div', { class: 'hint' }, h('span', { class: 'mono' }, sha7(c.sha)), ' · ' + c.author),
-        ],
-      },
-      { name: 'Quando', cell: c => when(new Date(c.date).getTime() / 1000) },
-      {
-        name: 'Situação',
-        cell: c => [
-          c.state === 'current' ? badge('success', onAir(a)) : badge(...COMMIT[c.state]),
-          c.last_check === 'check_failed' && h('div', { class: 'hint' }, 'a última validação falhou'),
-        ],
-      },
-      { name: '', cls: 'act', cell: c => commitMenu(a, c) },
-    ],
-    none: empty('Sem commits ainda', 'Rode um pipeline para o painel buscar o repositório.'),
-  });
+/** Situação do commit nesta aplicação, com o caminho para a publicação dele. */
+function commitState(a, c) {
+  const dep = c.deployment || (c.deployments || [])[0],
+    text =
+      c.state === 'current'
+        ? badge('success', onAir(a))
+        : c.state === 'never' && dep
+          ? badge('info', 'foi junto na #' + dep) // publicado dentro de uma versão que tinha um commit mais novo
+          : badge(...COMMIT[c.state]);
+  return [
+    dep ? h('a', { href: `#/apps/${a.id}/pipelines/${dep}`, class: 'plain', title: 'Abrir a pipeline #' + dep }, text) : text,
+    c.last_check === 'check_failed' && h('span', { class: 'hint' }, 'a última validação falhou'),
+  ];
+}
 
 async function tabVersions(a) {
   const o = await api('GET', `/api/apps/${a.id}/versions`);
@@ -181,18 +168,12 @@ async function tabVersions(a) {
       versionsTable(a, o.versions),
       h(
         'p',
-        { class: 'hint mt3 mb6' },
-        'Antes de voltar, o painel confere imagem, porta, health check, variáveis, migrações e backup. A troca é réplica a réplica e se desfaz sozinha se falhar.',
-      ),
-      commitsTable(a, o.commits),
-      h(
-        'p',
         { class: 'hint mt3' },
-        'Um commit que nunca foi publicado passa pelo pipeline inteiro. “Validar” faz tudo isso sem tocar na produção.',
+        'Antes de voltar, o painel confere imagem, porta, health check, variáveis, migrações e backup. A troca é réplica a réplica e se desfaz sozinha se falhar.',
       ),
     ),
     poll: a.running_pipeline,
   };
 }
 
-export { tabVersions };
+export { commitMenu, commitState, tabVersions };

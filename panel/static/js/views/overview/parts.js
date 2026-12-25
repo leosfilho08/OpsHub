@@ -217,4 +217,4 @@ const activity = list =>
       : h('p', { class: 'hint' }, 'As publicações aparecem aqui conforme acontecem.'),
   );
 
-export { activity, numbers, pendingItems, pendingList, RESULT };
+export { activity, numbers, pendingItems, pendingList, pendingRow, RESULT };

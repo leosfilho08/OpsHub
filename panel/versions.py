@@ -91,21 +91,23 @@ class VersionsMixin:
                              "current": d["id"] == a["current_deployment_id"], "tests": st.get("test", "skipped"), "security": st.get("security", "skipped"), "trigger": d["trigger"],
                              "image_present": bool(d["published"]) or self.engine.image_exists(d["image"]), "safe": plan["safe"] if plan else None, "warnings": plan["warnings"] if plan else 0,
                              "blocked": [c["title"] for c in plan["checks"] if c["level"] == "fail"] if plan else []})
-        deployed = {}
-        for r in self.db.q("SELECT commit_sha,status,id,image,trigger,published FROM deployments WHERE app_id=? ORDER BY id", (app_id,)):
-            deployed.setdefault(r["commit_sha"], []).append(r)
-        commits = []
-        dest = self.cfg.repos_dir / a["slug"]
-        gitops.refresh(a["repo_url"], a["git_token"], dest)
-        for c in gitops.commits(dest, days=90, limit=60, ref=f"origin/{a['branch']}"):
-            hist = deployed.get(c["sha"], [])
+        return {"current_id": a["current_deployment_id"], "versions": versions}
+
+    def commit_states(self, a, shas):
+        """{commit: o que já aconteceu com ele aqui}: no ar, já publicado, só validado, com falha ou nunca publicado."""
+        past = {}
+        for r in self.db.q(f"SELECT commit_sha,status,id,image,trigger,published FROM deployments WHERE app_id=? AND commit_sha IN ({','.join('?' * len(shas)) or 'NULL'}) ORDER BY id", (a["id"], *shas)):  # nosec B608: só interrogações
+            past.setdefault(r["commit_sha"], []).append(r)
+        out = {}
+        for sha in shas:
+            hist = past.get(sha, [])
             ok = [h for h in hist if h["status"] == "success" and h["image"] and h["trigger"] != "check"]
             chk = [h for h in hist if h["status"] in ("checked", "check_failed")]
-            cur = bool(ok) and ok[-1]["id"] == a["current_deployment_id"]
+            cur = any(h["id"] == a["current_deployment_id"] for h in ok)
             state = "current" if cur else "deployed" if ok else "failed" if any(h["status"] == "failed" for h in hist) else "validated" if any(h["status"] == "checked" for h in chk) else "never"
-            commits.append({**c, "state": state, "deployment": ok[-1]["id"] if ok else None, "image_present": bool(ok) and (bool(ok[-1]["published"]) or self.engine.image_exists(ok[-1]["image"])),
-                            "last_check": chk[-1]["status"] if chk else None, "last_check_id": chk[-1]["id"] if chk else None})
-        return {"current_id": a["current_deployment_id"], "versions": versions, "commits": commits}
+            out[sha] = {"state": state, "deployment": ok[-1]["id"] if ok else None, "image_present": bool(ok) and (bool(ok[-1]["published"]) or self.engine.image_exists(ok[-1]["image"])),
+                        "last_check": chk[-1]["status"] if chk else None}
+        return out
 
     # ------------------------------------------------------------------ código da pipeline
     def pipeline_code_get(self, app_id):

@@ -11,6 +11,7 @@ import { EXTRA, S, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { showOnly } from '../core/table.js';
 import { ask, toast } from '../core/ui.js';
 import { publish, testFirst } from './app/publish.js';
+import { hasEnvironments, hasTerminal } from './app/sections.js';
 import { installDialog } from './catalog/install.js';
 import { create as createOrg } from './clients.js';
 import { createDb, showLogs as dbLogs } from './databases.js';
@@ -96,23 +97,19 @@ const SPOTS = [
 
 // Abas da aplicação: [endereço, nome, palavras, quem vê]
 const APP_TABS = [
+  ['summary', 'Resumo', 'situacao endereco consumo inicio'],
   ['pipelines', 'Pipelines', 'publicacoes historico ci github gitlab'],
   ['logs', 'Logs', 'saida erro console', () => can('dev')],
   ['metrics', 'Métricas', 'cpu memoria consumo grafico'],
   ['env', 'Variáveis', 'ambiente env segredos configuracao'],
   ['versions', 'Versões', 'voltar rollback anterior'],
-  ['commits', 'Histórico', 'commits git mudancas'],
+  ['commits', 'Commits', 'historico git mudancas autores'],
   ['services', 'Serviços', 'compose containers', a => a.kind === 'compose'],
   ['jobs', 'Execuções', 'cron agenda', a => a.kind === 'cron'],
   ['dbs', 'Bancos', 'banco de dados vincular', team],
-  [
-    'environments',
-    'Ambientes',
-    'teste producao promover homologacao staging copia',
-    a => ['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item,
-  ],
-  ['previews', 'Prévias de Pull Request', 'preview pr copia temporaria', a => team() && a.kind === 'web' && !a.preview_of && !a.store_item],
-  ['terminal', 'Terminal', 'shell console', a => admin() && a.kind !== 'cron'],
+  ['environments', 'Ambientes', 'teste producao promover homologacao staging copia', hasEnvironments],
+  ['previews', 'Prévias de Pull Request', 'preview pr copia temporaria', a => a.kind === 'web' && hasEnvironments(a)],
+  ['terminal', 'Terminal', 'shell console', hasTerminal],
   ['config', 'Configurar', 'geral dominio replicas volumes repositorio ajustes', a => team() && a.environment !== 'test'],
   ['flow', 'Etapas do pipeline', 'configurar testes build aprovacao', a => team() && a.environment !== 'test'],
 ];

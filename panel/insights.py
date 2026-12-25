@@ -26,9 +26,7 @@ class InsightsMixin:
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
             last = self.db.q("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 8", (a["id"],))
             a["recent"] = [{"id": d["id"], "status": d["status"]} for d in reversed(last)]
-            ld = a["last_deployment"]
-            a["problem"] = self._why_failed(ld["id"]) if ld and ld["status"] == "failed" else None
-            a["last_ok_ts"] = self.db.one("SELECT MAX(ts) ts FROM samples WHERE app_id=? AND healthy=1", (a["id"],))["ts"] if a["state"] == "down" else None
+            a.update(self.app_trouble(a))
             a["cpu_hour"] = self.db.q("SELECT MIN(ts) ts, ROUND(AVG(cpu),2) cpu FROM samples WHERE app_id=? AND ts>? GROUP BY CAST(ts/90 AS INT) ORDER BY MAX(ts)", (a["id"], time.time() - 3600)) if a["current"] else []
         since = time.time() - 30 * 86400
         deps = self.db.q("SELECT app_id,status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
@@ -47,6 +45,27 @@ class InsightsMixin:
                 "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if actor.get("client_id") is None else None,
                 "services": self.services_on_air() if actor.get("client_id") is None else None,       # o catálogo é da plataforma, não das organizações
                 "databases": len(self.db.q(dbs)), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
+
+    def app_trouble(self, view):
+        """Por que a última publicação falhou e desde quando a aplicação não responde."""
+        ld = view["last_deployment"]
+        return {"problem": self._why_failed(ld["id"]) if ld and ld["status"] == "failed" else None,
+                "last_ok_ts": self.db.one("SELECT MAX(ts) ts FROM samples WHERE app_id=? AND healthy=1", (view["id"],))["ts"] if view["state"] == "down" else None}
+
+    def app_summary(self, actor, app_id, hours=6):
+        """Aba Resumo: situação, consumo e as últimas publicações, em uma chamada só."""
+        a, now = self.get_app(app_id), time.time()
+        view = self.app_view(a, actor, full=False)
+        last = view["sample"] if view["sample"] and view["sample"]["ts"] > now - hours * 3600 else None
+        state, why = self.app_situation(a, last)
+        return {**self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.deployments(app_id, 5),
+                "uptime_24h": self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (app_id, now - 86400))["v"],
+                "series": self._series("samples", "MIN(healthy) healthy", "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
+                "databases": self._summary_databases(app_id) if actor.get("client_id") is None else [], "volumes": len(view["volumes"])}
+
+    def _summary_databases(self, app_id):
+        return self.db.q("""SELECT d.id,d.name,d.engine,(SELECT MAX(created_at) FROM backups b WHERE b.kind='database' AND b.ref_id=d.id AND b.status='ok') last_backup
+                            FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=? ORDER BY d.name""", (app_id,))
 
     def _why_failed(self, dep_id):
         """O motivo da falha em uma frase: a explicação do diagnóstico ou, sem ela, a linha do erro."""

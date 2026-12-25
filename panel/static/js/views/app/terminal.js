@@ -182,7 +182,7 @@ EXTRA.handlers.terminal = async a => {
     !t.global_enabled &&
       empty(
         'O terminal web está desligado',
-        'Ligar no painel não libera nenhuma aplicação: cada uma é liberada na própria aba.',
+        'Ligar no painel não libera nenhuma aplicação: cada uma é liberada nesta mesma tela.',
         can('admin') && btn('Ligar no painel', enableGlobal, 'pri'),
       ),
     t.global_enabled &&
@@ -234,7 +234,7 @@ EXTRA.terminalCard = () => {
       p = d.policy;
     const [onRow, on] = toggle(
       'Permitir terminal web',
-      'Desligado por padrão. Cada aplicação também precisa ser liberada na aba Terminal dela.',
+      'Desligado por padrão. Cada aplicação também precisa ser liberada em Ações, Terminal.',
       p.enabled,
     );
     const num = (v, lo, hi) => h('input', { type: 'number', min: lo, max: hi, value: v });

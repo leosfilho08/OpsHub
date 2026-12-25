@@ -62,6 +62,9 @@ def register(route, panel):
         panel.approve_deployment(ctx.user, int(id), False)
         return {"ok": True}
 
+    @route("GET", "/api/apps/{id}/summary", "viewer", client="app")
+    def app_summary(ctx, id): return panel.app_summary(ctx.user, int(id))
+
     @route("GET", "/api/apps/{id}/deployments", "viewer", client="app")
     def deployments(ctx, id): return panel.deployments(int(id))
 

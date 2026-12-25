@@ -43,6 +43,7 @@
 37. Integrações: as contas de fora em um lugar só
 38. Ambientes: testar antes e promover a mesma versão para a produção
 39. Busca nos logs de todas as aplicações
+40. Página da aplicação: o que fica em cada aba
 
 ---
 
@@ -828,7 +829,7 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 A cada deploy, logo depois de clonar o repositório, o painel registra os commits **novos desde o deploy anterior** (na primeira vez, até 1000 commits da branch): autor, e-mail, data, mensagem completa, arquivos alterados e linhas adicionadas/removidas. Cada deploy fica ligado aos seus commits. Isso nunca derruba um deploy (se der erro, o log do estágio "source" avisa).
 
 Onde ver:
-- **Aplicação → aba Histórico**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por deploy, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
+- **Aplicação → Versões → Commits**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por deploy, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
 - **Pipelines**: cada deploy mostra "N commits" e, dentro dele, os commits e autores que entraram.
 - **Atualizar histórico** (papel dev): busca o remoto e importa commits sem fazer deploy; os que ainda não foram implantados aparecem como "sem deploy".
 
@@ -848,7 +849,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
 4. Cadastre o webhook e dê um `git push`: o deploy deve começar na hora (`created_by = gitlab`).
 5. Abra um merge request com previews ligados; confira o ambiente e o comentário no MR.
-6. Aba Histórico: confira autores, arquivos e o diff do último commit.
+6. Versões, Commits: confira autores, arquivos e o diff do último commit.
 
 ---
 
@@ -1543,6 +1544,7 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 ---
 
 ## 39. Busca nos logs de todas as aplicações
+40. Página da aplicação: o que fica em cada aba
 
 Fica em *Monitoramento*, aba *Logs*. Serve para quando algo deu errado e não se sabe em qual aplicação: a mesma busca olha todas de uma vez. Na aba *Logs* de uma aplicação, o botão *Buscar* abre a mesma tela já com ela escolhida.
 
@@ -1566,3 +1568,28 @@ A tela mostra as 500 linhas mais novas e quantas foram encontradas em cada lugar
 **Testado com Docker real:** busca em duas aplicações e em um PostgreSQL, versão anterior depois de um deploy e de um reinício, limite de tamanho e remoção. Servidores remotos e Kubernetes foram conferidos só com simulação; no Kubernetes, a versão anterior não é guardada.
 
 **Código:** `panel/logsearch.py`, `panel/enginelogs.py` e `static/js/views/monitoring/logs.js`. **Testes:** `tests/panel/test_logsearch.py`.
+
+---
+
+## 40. Página da aplicação: o que fica em cada aba
+
+A página abre no *Resumo*, que responde o que se quer saber primeiro sem procurar em outras abas: se está no ar, em que endereço, qual versão, quanto consome e o que falta resolver. As abas parecidas ficaram juntas, e nenhuma função saiu.
+
+| Aba | O que tem |
+|---|---|
+| *Resumo* | Situação, versão no ar, processador, memória, tempo no ar em 24 h, endereço com botão de copiar, bancos com a data do último backup, últimas publicações e curvas de 6 horas. O que precisa de atenção aparece em cima, com o motivo e o próximo passo. Em tarefa agendada, mostra a próxima execução e o resultado da última |
+| *Pipelines* | Todas as publicações, etapa por etapa |
+| *Versões* | *Publicadas*: voltar para uma versão. *Commits*: a linha do tempo do repositório, com autores e mudanças. A lista de commits que ficava embaixo das versões e o antigo *Histórico* viraram uma só: cada commit mostra se está no ar, se já foi publicado, se foi junto com outro ou se nunca foi, e o menu dele publica, valida ou volta |
+| *Serviços* / *Execuções* | Só em Docker Compose / tarefas agendadas |
+| *Logs* e *Métricas* | Como antes |
+| *Variáveis e bancos* | As duas abas, lado a lado |
+| *Ambientes* | *Teste e produção* e *Prévias de Pull Request* |
+| *Configurar* | *Pipeline*, *Tipo e estratégia* e *Geral* |
+
+O *Terminal* foi para o menu *Ações*, porque é usado de vez em quando e só por administradores. Os endereços de todas as abas continuam os mesmos: favoritos e links antigos funcionam.
+
+Pessoas de organizações clientes veem o mesmo Resumo, sem os bancos, e as abas que já viam.
+
+A aba *Versões* também ficou mais rápida: antes, cada abertura baixava as novidades do repositório antes de mostrar a lista. Agora só *Commits* procura novidades, sem segurar a tela.
+
+**Código:** `static/js/views/app/sections.js` (a lista das abas), `summary.js` e `app_summary` em `panel/insights.py`. **Testes:** `tests/panel/test_appsummary.py`.

@@ -21,7 +21,8 @@ def test_overview_lists_versions_and_commits(panel, admin, repo):
     ids = [v["id"] for v in o["versions"]]
     assert ids == [v2["id"], v1["id"]] and o["versions"][0]["current"] and not o["versions"][1]["current"]
     assert o["versions"][1]["safe"] is True and o["versions"][1]["image_present"]
-    st = {c["sha"]: c for c in o["commits"]}
+    panel.history_sync(admin, aid)
+    st = {c["sha"]: c for c in panel.history_list(aid, admin)["items"]}
     assert st[c2]["state"] == "current" and st[v1["commit_sha"]]["state"] == "deployed"
     assert st[c3]["state"] == "validated" and st[c3]["last_check"] == "checked"
 

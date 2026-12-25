@@ -64,7 +64,7 @@ def test_lists_show_only_the_client_apps(panel, admin, two, http):
 
 def test_every_app_route_refuses_another_client(panel, two, http):
     t, mine, other = token(panel, "dev-alfa"), two["alfa"], two["beta"]
-    for path in ("", "/deployments", "/env", "/logs", "/versions", "/metrics", "/history", "/usage", "/services", "/commits", "/ci"):
+    for path in ("", "/summary", "/deployments", "/env", "/logs", "/versions", "/metrics", "/history", "/usage", "/services", "/commits", "/ci"):
         assert req(http, "GET", f"/api/apps/{other['app']}{path}", tok=t)[0] == 404, path
         assert req(http, "GET", f"/api/apps/{two['casa']}{path}", tok=t)[0] == 404, path
     for path in ("/deploy", "/rollback", "/restart", "/commit-deploy", "/check", "/jobs/run", "/history-sync"):
