@@ -117,7 +117,8 @@ function repoStep(page) {
       const input = e.secret
         ? secret({ label: e.key, placeholder: 'valor' })
         : h('input', { value: e.value, class: 'mono', autocomplete: 'off' });
-      return { ...e, input, row: field(e.key, input) };
+      const hint = isClient() && e.database ? `Peça um banco ${DB[e.database]} para a equipe da plataforma e cole aqui o endereço.` : '';
+      return { ...e, input, row: field(e.key, input, '', hint) };
     });
     const paintDb = () => vars.forEach(v => (v.row.hidden = !!(db && v.key === db.key && dbOn.checked)));
     if (db) dbOn.onchange = paintDb;

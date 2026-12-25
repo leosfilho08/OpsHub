@@ -172,7 +172,9 @@ async function live(a, page) {
         alertBox(
           'info',
           'Este endereço só abre no próprio servidor',
-          'Para abrir em outros computadores, cadastre um domínio no primeiro item abaixo.',
+          staff('dev')
+            ? 'Para abrir em outros computadores, cadastre um domínio no primeiro item abaixo.'
+            : 'Para abrir em outros computadores, peça para a equipe da plataforma cadastrar um domínio.',
         ),
       ),
     h('h2', { class: 'mt6 mb3' }, 'E agora?'),

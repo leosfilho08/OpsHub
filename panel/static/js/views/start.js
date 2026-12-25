@@ -162,6 +162,8 @@ async function starterStep() {
 }
 
 EXTRA.views.start = async parts => {
+  // o limite da organização muda a cada aplicação criada: confere na hora, sem esperar recarregar a página
+  if (isManager()) S.user.org = (await api('GET', '/api/me')).org;
   const follow = parts[1] === 'app' && /^\d+$/.test(parts[2] || ''); // acompanhar o que já criou vale mesmo depois de chegar ao limite
   if (!canStart() && !(follow && isManager()))
     return {
