@@ -126,6 +126,7 @@ class ComposeAppMixin:
         if not ok:
             raise self.Error("o Docker Compose não conseguiu subir os serviços: " + (out.splitlines() or ["sem detalhes"])[-1][-300:], 502)
         self._apply_networks([(self.engine, main, {net})])        # um container que não mudou continuaria também na rede antiga
+        self.join_extra_networks("app", a["id"], main)
         self.db.x("UPDATE apps SET compose_services=? WHERE id=?", (json.dumps(plan["services"]), a["id"]))
         return {**plan, "output": out}
 

@@ -81,7 +81,7 @@ class DiagramMixin:
             up = sum(c["state"] == "running" for c in mon)
             nodes.append({"id": "monitoring", "kind": "monitoring", "ref": 0, "label": "Monitoramento", "sub": f"{up} de {len(mon)} containers ligados", "status": "ok" if up == len(mon) else "bad"})
         for name, c in live.items():
-            if name not in owners and c not in mon:
+            if owners.get(name, {}).get("kind") in (None, "service") and c not in mon:
                 nodes.append({"id": f"ext:{name}", "kind": "container", "ref": 0, "label": name, "sub": c["image"], "status": {"running": "ok", "paused": "paused"}.get(c["state"], "off")})
         return nodes
 
@@ -105,7 +105,7 @@ class DiagramMixin:
         return [
             {"id": "docker", "label": "Docker", "ok": bool(ok_engine), "detail": "motor de containers respondendo" if ok_engine else "Docker indisponível", "link": "#/docker"},
             {"id": "github", "label": "GitHub e GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: não mostra testes nem prévias de PR", "link": "#/github"},
-            {"id": "proxy", "label": "Proxy HTTPS", "ok": px, "detail": "há domínios publicados" if px else "nenhum domínio configurado", "link": "#/settings/plataforma"},
+            {"id": "proxy", "label": "Proxy HTTPS", "ok": px, "detail": "há domínios publicados" if px else "nenhum domínio configurado", "link": "#/network/dominios"},
             {"id": "monitoring", "label": "Monitoramento", "ok": bool(smp and now - smp < 120), "detail": "coletando métricas agora" if smp and now - smp < 120 else "sem coleta recente", "link": "#/monitoring"},
             {"id": "notify", "label": "Avisos", "ok": notif, "detail": "canal configurado" if notif else "nenhum canal de aviso", "link": "#/settings/avisos"},
             {"id": "ansible", "label": "Ansible", "ok": bool(ansible and ansible["status"] != "failed"), "detail": f"última execução {'falhou' if ansible['status'] == 'failed' else 'terminou bem'}" if ansible else "nenhuma execução", "link": "#/ansible"},

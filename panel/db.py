@@ -113,6 +113,8 @@ CREATE TABLE IF NOT EXISTS usage_hourly(hour INTEGER NOT NULL, app_id INTEGER NO
 CREATE TABLE IF NOT EXISTS used_actions(token_id TEXT PRIMARY KEY, used_at REAL, by TEXT);
 CREATE TABLE IF NOT EXISTS infra_workspaces(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, path TEXT NOT NULL, vars TEXT DEFAULT '{}', secret_vars TEXT DEFAULT '[]', var_file TEXT DEFAULT '', backend TEXT DEFAULT 'local', last_plan_id INTEGER, created_at REAL);
 CREATE TABLE IF NOT EXISTS infra_runs(id INTEGER PRIMARY KEY, workspace_id INTEGER NOT NULL, action TEXT, status TEXT, started_at REAL, finished_at REAL, created_by TEXT, summary TEXT DEFAULT '', log TEXT DEFAULT '', plan_hash TEXT DEFAULT '', applied_by TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS custom_networks(name TEXT PRIMARY KEY, note TEXT DEFAULT '', internal INTEGER DEFAULT 0, subnet TEXT DEFAULT '', created_by TEXT, created_at REAL);
+CREATE TABLE IF NOT EXISTS network_links(network TEXT NOT NULL, kind TEXT NOT NULL, ref_id INTEGER NOT NULL, PRIMARY KEY(network,kind,ref_id));
 CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, app_id INTEGER, deployment_id INTEGER, image TEXT, ts REAL, ok INTEGER, ran INTEGER, summary TEXT);
 CREATE INDEX IF NOT EXISTS ix_scans ON scans(app_id,id);
 CREATE TABLE IF NOT EXISTS migration_runs(id INTEGER PRIMARY KEY, name TEXT, status TEXT, created_by TEXT, created_at REAL, started_at REAL, finished_at REAL, endpoint TEXT, region TEXT, prefix TEXT, options TEXT DEFAULT '{}', summary TEXT DEFAULT '');
@@ -211,6 +213,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE clients ADD COLUMN max_apps INTEGER DEFAULT 0",         # quantas aplicações a própria organização pode cadastrar
     "ALTER TABLE services ADD COLUMN client_id INTEGER",
     "ALTER TABLE apps ADD COLUMN pipeline_follow TEXT DEFAULT ''",      # quem já existia não segue o padrão até alguém ligar: nenhum deploy muda ao atualizar
+    "ALTER TABLE services ADD COLUMN domain_port INTEGER DEFAULT 0",     # porta do container que atende o domínio (0: o cofre de segredos)
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

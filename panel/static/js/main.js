@@ -34,6 +34,7 @@ import './views/inbox.js';
 import './views/infra.js';
 import './views/login.js';
 import './views/migration.js';
+import './views/network.js';
 import './views/org.js';
 import './views/pipeline.js';
 import './views/search.js';

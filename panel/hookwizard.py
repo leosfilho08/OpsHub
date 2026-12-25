@@ -167,7 +167,10 @@ class HookWizardMixin:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:
             raise self.Error("aplicação não encontrada", 404)
-        d = (domain or a["domain"] or "").strip().lower()
+        return self.domain_steps(domain or a["domain"], a["domain"])
+
+    def domain_steps(self, domain, current=""):
+        d = str(domain or "").strip().lower()
         if not d:
             raise self.Error("informe o domínio (ex.: app.suaempresa.com.br)")
         if not proxymod.valid_domain(d) or d in ("localhost",) or d.endswith((".local", ".internal", ".localhost")):
@@ -200,7 +203,7 @@ class HookWizardMixin:
         p80, p443 = self.port_open_fn(80), self.port_open_fn(443)
         step("ports", p80 and p443, "Portas 80 e 443 neste servidor",
              f"80: {'aberta' if p80 else 'fechada'} · 443: {'aberta' if p443 else 'fechada'}",
-             "" if p80 and p443 else "O proxy (Caddy) precisa estar rodando e o firewall liberar 80 e 443 (na nuvem, também no painel do provedor: Security List/Security Group). Ansible: papel 'proxy'.")
+             "" if p80 and p443 else "O proxy precisa estar ligado (em Rede, Domínios) e o firewall liberar 80 e 443 (na nuvem, também no painel do provedor: Security List/Security Group). Ansible: papel 'proxy'.")
         tls = None
         if ips and p443 is not None:
             tls = self.tls_fn(d, ips[0])
@@ -213,4 +216,4 @@ class HookWizardMixin:
                      "O Caddy emite o certificado sozinho (Let's Encrypt) assim que o DNS aponta para cá e as portas estão abertas; tente de novo em alguns minutos.")
         else:
             step("tls", None, "Certificado HTTPS", "só dá para checar depois que o DNS apontar para este servidor")
-        return {"domain": d, "server_ip": server_ip, "ok": ok_all and bool(tls and tls.get("ok")), "steps": steps, "saved": (a["domain"] or "") == d}
+        return {"domain": d, "server_ip": server_ip, "ok": ok_all and bool(tls and tls.get("ok")), "steps": steps, "saved": (current or "") == d}

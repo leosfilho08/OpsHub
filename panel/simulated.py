@@ -201,10 +201,42 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("net", name))
         return True, ""
 
+    def _known_nets(self):
+        used = set().union(*(self._nets().get((self.name, n), set()) for n in [*self.containers, *self.dbs, *self.ext])) if self.name else set()
+        return {"terabits", "bridge", *used, *self.shared.setdefault("networks", {})}
+
+    def list_networks(self):
+        meta = self.shared.setdefault("net_meta", {})
+        return [{"name": n, "driver": "bridge", "internal": False, "subnets": [f"172.{17 + i}.0.0/16"], "project": "", "custom": False, **meta.get(n, {})} for i, n in enumerate(sorted(self._known_nets()))]
+
+    def create_network(self, name, internal=False, subnet=""):
+        if self.shared.get("no_pools") and not subnet:
+            return False, "Error response from daemon: all predefined address pools have been fully subnetted"
+        self.shared.setdefault("networks", {})[name] = set()
+        self.shared.setdefault("net_meta", {})[name] = {"internal": internal, "custom": True, **({"subnets": [subnet]} if subnet else {})}
+        self.history.append(("net-create", name))
+        return True, ""
+
+    def network_members(self):
+        res = []
+        for i, c in enumerate(self.list_containers()):
+            box = self.containers.get(c["name"]) or self.dbs.get(c["name"]) or self.ext.get(c["name"], {})
+            ports = [{"ip": box.get("bind", "127.0.0.1"), "host_port": h, "container_port": t, "proto": p} for h, t, p in box.get("ports") or [] if h] if isinstance(box.get("ports"), list) else []
+            if not ports and isinstance(box.get("port"), int) and box["port"]:
+                ports = [{"ip": box.get("bind", "127.0.0.1"), "host_port": box["port"], "container_port": box.get("cport", 0), "proto": "tcp"}]
+            for m in re.finditer(r"([0-9.]+):(\d+)->(\d+)/(\w+)", box["ports"]) if isinstance(box.get("ports"), str) else ():
+                ports.append({"ip": m[1], "host_port": int(m[2]), "container_port": int(m[3]), "proto": m[4]})
+            nets = {n: {"ip": f"172.20.0.{i + 2}", "aliases": []} for n in sorted(self.container_networks(c["name"]) or ())}
+            res.append({"name": c["name"], "state": c["state"], "running": c["state"] in ("running", "paused"), "image": c["image"], "env": [f"{k}={v}" for k, v in (box.get("env") or {}).items()],
+                        "project": box.get("project", ""), "service": box.get("service_name", ""), "mode": box.get("mode", "bridge"), "networks": nets, "ports": ports})
+        return res
+
     def _nets(self):
         return self.shared.setdefault("attached", {})
 
     def container_networks(self, container):
+        if container in self.ext:
+            return set(self._nets().setdefault((self.name, container), {"bridge"}))
         known = container in self.containers or container in self.dbs or (container == "tb-proxy" and self.shared["proxy"]["running"])
         return set(self._nets().setdefault((self.name, container), {"terabits"})) if known else None
 
@@ -220,13 +252,15 @@ class SimulatedEngine(SimulatedComposeMixin):
         self._nets().get((self.name, "tb-proxy"), set()).discard(name)
         return True, ""
 
-    def connect_net(self, net, container):
+    def connect_net(self, net, container, aliases=()):
         if (net, container) in self.shared.get("fail_connect", ()):
             return False, "falha simulada"
         self._nets().setdefault((self.name, container), {"terabits"}).add(net)
         self.shared.setdefault("networks", {}).setdefault(net, set()).add(container)
         self.history.append(("net-connect", net, container))
         return True, ""
+
+    join_net = connect_net
 
     def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3):
         """Baixa de mentira em fatias; `pull_delay` (segundos por fatia) deixa a demonstração e os testes verem o andamento."""
@@ -257,7 +291,7 @@ class SimulatedEngine(SimulatedComposeMixin):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
-        self._nets()[(self.name, name)] = {(runtime or {}).get("network") or "terabits"}
+        self._nets()[(self.name, name)] = {(runtime or {}).get("network") or "terabits", *((runtime or {}).get("extra_networks") or [])}
         self._create_volumes(volumes or [])
         meta = self.images.get(image)
         if meta is None:

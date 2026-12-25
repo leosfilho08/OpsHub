@@ -5,6 +5,7 @@ import { num, pct } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { EXTRA, can } from '../../core/state.js';
 import { alertBox, badge, btn, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
+import { domainReport } from '../domain-check.js';
 
 EXTRA.hookCard = (a, details) => {
   const box = h('div', {}, skeleton(2));
@@ -45,8 +46,6 @@ EXTRA.hookCard = (a, details) => {
   );
 };
 
-const STEP = s => (s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'muted');
-
 EXTRA.domainCard = a => {
   const out = h('div', { class: 'mt4', role: 'status' });
   const dom = h('input', {
@@ -64,27 +63,7 @@ EXTRA.domainCard = a => {
     }
     fill(out, skeleton(3));
     try {
-      const r = await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(dom.value.trim()));
-      fill(
-        out,
-        r.ok
-          ? alertBox('ok', `https://${r.domain} está pronto`)
-          : alertBox('warn', 'Ainda falta algo', 'Siga as dicas abaixo e verifique de novo.'),
-        r.steps.map(s =>
-          h(
-            'div',
-            { class: 'check' },
-            mark(STEP(s)),
-            h(
-              'div',
-              { class: 'grow' },
-              h('b', {}, s.title),
-              h('div', { class: 'hint wrap' }, s.detail),
-              s.fix && h('div', { class: 'wrap' }, mark('next', linked(s.fix))),
-            ),
-          ),
-        ),
-      );
+      fill(out, domainReport(await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(dom.value.trim()))));
     } catch (e) {
       fill(out, alertBox('bad', 'Não foi possível verificar', e.message));
     }

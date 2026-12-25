@@ -7,7 +7,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes", "#/storage"]
+          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes", "#/storage"]
 
 
 def login(page, url):

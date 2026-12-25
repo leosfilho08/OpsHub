@@ -88,6 +88,8 @@ class RuntimeSecMixin:
                 raise self.Error(f"não foi possível criar a rede separada da organização ({net}): {msg}", 502)
             else:
                 say(f"⚠ não foi possível criar a rede {net}: {msg}")
+        if eng is self.engine:
+            out["extra_networks"] = self.extra_networks("app", app["id"])
         return {k: v for k, v in out.items() if v not in ("", None, [], False) or k in ("pids_limit",)}
 
     def runtime_audit(self, apply_response=True):

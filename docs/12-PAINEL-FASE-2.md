@@ -54,7 +54,7 @@ Validações (qualquer erro falha o estágio *Código* com a lista de problemas)
 
 ## 3. Domínios e HTTPS automático
 
-Um proxy **Caddy** (`tb-proxy`, imagem `caddy:2-alpine`) é gerenciado pelo painel em *Configurações → Domínios e HTTPS*.
+Um proxy **Caddy** (`tb-proxy`, imagem `caddy:2-alpine`) é gerenciado pelo painel em *Infraestrutura → Rede → Domínios*.
 
 * Cada aplicação pode ter um domínio; o painel gera o Caddyfile e recarrega o proxy depois de cada deploy ou mudança de domínio.
 * Domínios públicos recebem certificado **Let's Encrypt** automático (precisam apontar para o servidor e ter as portas 80/443 abertas). Domínios `.localhost`, `.local`, `.test` etc. usam certificado local (`tls internal`) para teste.

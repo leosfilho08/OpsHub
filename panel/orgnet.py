@@ -102,9 +102,11 @@ class OrgNetMixin:
     def settle_database(self, d):
         """Depois de criar, recriar ou vincular: deixa o banco nas redes certas. Container novo sempre nasce na rede comum."""
         self._apply_networks([(self.engine, d["container"], self._database_networks(d["id"]))])
+        self.join_extra_networks("database", d["id"], d["container"])
 
     def settle_service(self, s):
         self._apply_networks([(self.engine, s["container"], self._service_networks(s))])
+        self.join_extra_networks("service", s["id"], s["container"])
 
     def settle_app_databases(self, app_id):
         for d in self.db.q("SELECT d.* FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=?", (app_id,)):

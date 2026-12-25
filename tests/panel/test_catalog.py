@@ -377,7 +377,7 @@ def test_ports_are_unique_and_exposure_is_opt_in(panel, admin, loaded, engine):
     assert a["ports"][0]["host"] != b["ports"][0]["host"] and b["bind"] == "0.0.0.0"
     assert engine.dbs["tb-svc-cofre-a"]["bind"] == "127.0.0.1" and engine.dbs["tb-svc-cofre-b"]["bind"] == "0.0.0.0"
     assert any("EXPOSTO" in a_["detail"] for a_ in panel.audit_log())
-    assert a["ports"][0]["host"] not in [panel.free_port(16000) for _ in range(1)]
+    assert a["ports"][0]["host"] not in [panel.free_port("services") for _ in range(1)]
 
 
 def test_service_lifecycle_and_remove_keeps_data_by_default(panel, admin, loaded, disk, engine):

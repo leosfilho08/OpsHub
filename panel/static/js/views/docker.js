@@ -9,7 +9,7 @@ import { editLimits } from './container-limits.js';
 
 const DCK = { data: null, busy: new Set(), timer: null };
 const STATE = { running: 'rodando', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
-const OWNER = { app: 'Aplicação', database: 'Banco', proxy: 'Proxy', monitoring: 'Monitoramento' };
+const OWNER = { app: 'Aplicação', database: 'Banco', service: 'Catálogo', proxy: 'Proxy', monitoring: 'Monitoramento' };
 // o estado muda na hora; o servidor confirma em seguida
 const NEXT = { pause: 'paused', unpause: 'running', stop: 'exited', start: 'running', restart: 'running' };
 const path = (c, more) => `/api/docker/${encodeURIComponent(c.name)}/${more}`;

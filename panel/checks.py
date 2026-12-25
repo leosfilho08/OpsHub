@@ -34,7 +34,9 @@ def read_listening():
                         continue
                     addr, port = cols[1].split(":")
                     port = int(port, 16)
-                    if v6:
+                    if v6 and addr.startswith("0000000000000000FFFF0000"):      # IPv4 dentro de um soquete IPv6 (Java, Node)
+                        ip = ".".join(str(b) for b in bytes.fromhex(addr[24:])[::-1])
+                    elif v6:
                         ip = "::" if set(addr) == {"0"} else ("::1" if addr == "0" * 31 + "1" else "other")
                     else:
                         raw = bytes.fromhex(addr)[::-1]
@@ -128,7 +130,7 @@ class ChecksMixin:
             if a["domain"] and a["replicas"] < 2:
                 F(f"app.single:{a['id']}", "apps", "low", f"{n}: publicada em {a['domain']} com uma única réplica", "um deploy ou falha deixa o site fora do ar", "use 2 ou mais réplicas (rolling update sem interrupção)")
             if a["domain"] and not self.proxy_status()["enabled"]:
-                F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Configurações, Plataforma")
+                F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Rede, Domínios")
             cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
             if cur and cur["finished_at"] and now - cur["finished_at"] > 90 * 86400:
                 F(f"app.old:{a['id']}", "apps", "low", f"{n}: imagem em produção sem atualização há {int((now - cur['finished_at']) / 86400)} dias", "pacotes da imagem base acumulam correções de segurança", "faça um novo deploy para reconstruir a imagem")

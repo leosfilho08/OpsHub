@@ -15,6 +15,7 @@ import { create as createOrg } from './clients.js';
 import { createDb, showLogs as dbLogs } from './databases.js';
 import { showLogs as containerLogs } from './docker.js';
 import { create as createGroup } from './env-groups.js';
+import { createNetwork } from './network/networks.js';
 import { addServer } from './servers.js';
 import { addPlace } from './storage.js';
 
@@ -38,14 +39,10 @@ const SPOTS = [
   ['#/settings/conta', 'Aparência', 'Minha conta', 'tema claro escuro automatico cor', () => true, 'Aparência'],
   ['#/settings/acessibilidade', 'Acessibilidade', 'Configurações', 'tamanho texto fonte contraste mouse animacao dicas zoom', () => true],
   ['#/settings/plataforma', 'Plataforma', 'Configurações', 'integracoes geral', team],
-  [
-    '#/settings/plataforma',
-    'Domínios e HTTPS',
-    'Configurações, Plataforma',
-    'certificado ssl tls caddy proxy dns',
-    team,
-    'Domínios e HTTPS',
-  ],
+  ['#/network', 'Portas', 'Rede', 'aberta exposta conflito firewall em uso localhost', team],
+  ['#/network/redes', 'Redes', 'Rede', 'docker bridge ligar conectar containers criar', team],
+  ['#/network/dominios', 'Domínios', 'Rede', 'certificado ssl tls https caddy proxy dns endereco site', team],
+  ['#/network/ajustes', 'Ajustes da rede', 'Rede', 'faixa de portas reservadas', team],
   ['#/settings/plataforma', 'Limites dos alertas', 'Configurações, Plataforma', 'cpu memoria disco limiar', team, 'Limites dos alertas'],
   [
     '#/settings/plataforma',
@@ -196,6 +193,7 @@ function actions() {
       act_('place', 'Novo local de armazenamento', 'plus', 'criar disco pasta local dados hd ssd', {
         run: form('#/storage', () => addPlace()),
       }),
+    admin() && act_('net', 'Criar rede', 'plus', 'nova docker ligar containers', { run: form('#/network/redes', createNetwork) }),
     admin() && act_('org', 'Nova organização', 'plus', 'criar cliente empresa', { run: form('#/clients', createOrg) }),
     theme('light', 'claro'),
     theme('dark', 'escuro'),

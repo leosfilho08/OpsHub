@@ -10,6 +10,7 @@ import subprocess
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .engine_env import env_file
+from .enginenet import NetworksCliMixin
 from .imagepull import ImagePullMixin
 
 
@@ -23,7 +24,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Regras de segurança, Registries"))
 
 
-class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
+class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -257,8 +258,8 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
             return rc == 0, out.strip()[-200:]
         return True, ""
 
-    def connect_net(self, net, container):
-        rc, out = self._run(["network", "connect", net, container], timeout=20)
+    def connect_net(self, net, container, aliases=()):
+        rc, out = self._run(["network", "connect", *[x for a in aliases for x in ("--alias", a)], net, container], timeout=20)
         return rc == 0 or "already exists" in out, out.strip()[-200:]
 
     def disconnect_net(self, net, container):
@@ -327,13 +328,21 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
             args += ["--label", f"{k}={v}"]
         with env_file(env) as ef:
             args += ["--env-file", ef, image, *(__import__("shlex").split(command) if command else [])]
+            extra = rt.get("extra_networks") or []
+            if not extra:
+                rc, out = self._run(args, timeout=120)
+                return rc == 0, out.strip()[-1500:]
+            args[:2] = ["create"]           # entra nas redes escolhidas em Rede antes de ligar: a aplicação já nasce alcançando tudo
             rc, out = self._run(args, timeout=120)
-        return rc == 0, out.strip()[-1500:]
+        lost = [net for net in extra if not self.join_net(net, name)[0]] if rc == 0 else []
+        if rc == 0:
+            rc, out = self._run(["start", name], timeout=120)
+        return rc == 0, (out.strip() + (f"\nnão consegui ligar à rede {', '.join(lost)}" if lost else ""))[-1500:]
 
     def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         """Comando único (ex.: migração de banco) na imagem nova, na mesma rede dos bancos, antes de trocar a produção."""
         rt = runtime or {}
-        args = ["run", "--rm", "--network", rt.get("network") or self.network, "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512)]
+        args = ["run", "--rm", *[x for net in [rt.get("network") or self.network, *(rt.get("extra_networks") or [])] for x in ("--network", net)], "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512)]
         for vol, path in (volumes or []):
             args += ["-v", f"{vol}:{path}"]
         with env_file(env) as ef:

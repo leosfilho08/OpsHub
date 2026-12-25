@@ -45,6 +45,8 @@ class DockerHostMixin:
                 m[f"tb-{a['slug']}-r{r['idx']}"] = {"kind": "app", "id": a["id"], "name": a["name"]}
         for d in self.db.q("SELECT id,name,container FROM databases"):
             m[d["container"]] = {"kind": "database", "id": d["id"], "name": d["name"]}
+        for s in self.db.q("SELECT id,name,title,container FROM services"):
+            m[s["container"]] = {"kind": "service", "id": s["id"], "name": s["title"] or s["name"]}
         m["tb-proxy"] = {"kind": "proxy", "id": 0, "name": "Proxy HTTPS (Caddy)"}
         return m
 

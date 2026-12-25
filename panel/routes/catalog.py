@@ -76,6 +76,17 @@ def register(route, panel):
         panel.service_expose(ctx.user, int(id), ctx.body.get("on") is True)
         return {"ok": True}
 
+    @route("POST", "/api/services/{id}/port", "admin")
+    def svc_port(ctx, id):
+        panel.service_port(ctx.user, int(id), ctx.body.get("from"), ctx.body.get("to"), str(ctx.body.get("proto") or "tcp"))
+        return {"ok": True}
+
+    @route("POST", "/api/services/{id}/domain", "admin")
+    def svc_domain(ctx, id): return panel.service_domain(ctx.user, int(id), ctx.body.get("domain"), ctx.body.get("port"))
+
+    @route("GET", "/api/services/{id}/domain-check", "admin")
+    def svc_domain_check(ctx, id): return panel.service_domain_check(int(id), str(ctx.query.get("domain", "")))
+
     @route("POST", "/api/services/{id}/move", "admin")
     def svc_move(ctx, id): return {"id": panel.service_move_start(ctx.user, int(id), ctx.body.get("storage_id"))}
 

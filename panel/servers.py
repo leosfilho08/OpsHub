@@ -39,7 +39,7 @@ class ServersMixin:
         for idx in range(a["replicas"]):
             srv = servers[idx % len(servers)]
             r = rows.get(idx)
-            port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.free_port(self.cfg.port_base))
+            port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.free_port("apps"))
             if r and r["server_id"] and r["server_id"] != (srv["id"] if srv else None):
                 old = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],))
                 if old and old.get("kind") == "kubernetes":      # a aplicação saiu do cluster: remove o Deployment antigo
@@ -180,6 +180,16 @@ class ServersMixin:
                 "running": self.engine.status("tb-proxy") == "running" if g("proxy_enabled") == "1" else False,
                 "domains": [{"app": a["name"], "domain": a["domain"], "internal": proxymod.is_internal(a["domain"])} for a in self.db.q("SELECT name,domain FROM apps WHERE domain!='' ORDER BY name")]}
 
+    def _proxy_ports_free(self, ports):
+        """O Docker só diz 'port is already allocated'; aqui a pessoa fica sabendo quem está com a porta."""
+        try:
+            rows = self.port_rows()
+        except Exception:  # noqa: BLE001
+            return
+        for r in rows:
+            if r["port"] in ports and r["proto"] == "tcp" and r["active"] and r["container"] != "tb-proxy":
+                raise PanelError(f"a porta {r['port']} já está em uso por {r['name']}; escolha outra ou libere esta antes", 409)
+
     def proxy_configure(self, actor, enabled, http_port=80, https_port=443, email=""):
         self.require(actor, "admin")
         try:
@@ -191,6 +201,11 @@ class ServersMixin:
         email = (email or "").strip()
         if email and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
             raise PanelError("e-mail inválido")
+        old = {k: self.db.setting(k) for k in ("proxy_enabled", "proxy_http_port", "proxy_https_port", "proxy_email")}
+        if enabled:
+            self._proxy_ports_free({http_port, https_port})
+            if (str(http_port), str(https_port)) != (old["proxy_http_port"], old["proxy_https_port"]):
+                self.engine.remove_proxy()          # a porta de um container só muda quando ele é criado de novo
         for k, v in (("proxy_enabled", "1" if enabled else "0"), ("proxy_http_port", str(http_port)), ("proxy_https_port", str(https_port)), ("proxy_email", email)):
             self.db.set_setting(k, v)
         self.db.audit(actor["username"], "proxy.configurado", "", f"ativo={enabled} http={http_port} https={https_port}")
@@ -199,6 +214,11 @@ class ServersMixin:
             return {"ok": True}
         ok, msg = self.sync_proxy(force=True)
         if not ok:
+            if old["proxy_enabled"] == "1":         # volta para o que funcionava
+                for k, v in old.items():
+                    self.db.set_setting(k, v)
+                self.engine.remove_proxy()
+                self.sync_proxy(force=True)
             raise PanelError(f"proxy não iniciou: {msg}", 500)
         return {"ok": True}
 
@@ -213,8 +233,9 @@ class ServersMixin:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
             ups, weights = self.traffic_entry(a["id"], ups)
             out.append({"domain": a["domain"], "upstreams": ups, "health_path": "" if a["store_item"] else a["health_path"], **({"weights": weights} if weights else {})})
-        for s in self.db.q("SELECT s.domain,s.container,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id WHERE s.domain!='' ORDER BY s.name"):
-            out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "/alive"})
+        for s in self.db.q("SELECT s.domain,s.container,s.domain_port,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id "
+                           "WHERE s.domain!='' AND s.domain_port IN (0,p.container_port) AND p.proto='tcp' ORDER BY s.name"):
+            out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "" if s["domain_port"] else "/alive"})
         return out
 
     def sync_proxy(self, force=False):

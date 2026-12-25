@@ -1,0 +1,36 @@
+/* Rede: portas deste computador, redes entre containers, domínios com HTTPS e ajustes. */
+import { h } from '../core/dom.js';
+import { EXTRA } from '../core/state.js';
+import { head, tabsNav } from '../core/ui.js';
+import { tabDomains } from './network/domains.js';
+import { networkPage, tabNetworks } from './network/networks.js';
+import { tabPorts } from './network/ports.js';
+import { tabSettings } from './network/settings.js';
+
+const TABS = [
+  ['portas', 'Portas'],
+  ['redes', 'Redes'],
+  ['dominios', 'Domínios'],
+  ['ajustes', 'Ajustes'],
+];
+const VIEW = { portas: tabPorts, redes: tabNetworks, dominios: tabDomains, ajustes: tabSettings };
+const address = tab => '#/network' + (tab === 'portas' ? '' : '/' + tab);
+
+EXTRA.views.network = async parts => {
+  const tab = VIEW[parts[1]] ? parts[1] : 'portas';
+  if (tab === 'redes' && parts[2]) return { node: await networkPage(decodeURIComponent(parts[2])) };
+  const { body, actions = [] } = await VIEW[tab]();
+  return {
+    node: h(
+      'div',
+      {},
+      head('Rede', 'Quem está aberto para fora, quem conversa com quem e em que endereço', actions),
+      tabsNav(
+        'Seções da rede',
+        TABS.map(([k, name]) => [address(k), name]),
+        address(tab),
+      ),
+      body,
+    ),
+  };
+};

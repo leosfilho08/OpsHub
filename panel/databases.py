@@ -44,7 +44,7 @@ class DatabasesMixin:
             if not ok:
                 raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
             data_base, volume = f"{loc['path']}/terabits/db-{name}", f"{loc['path']}/terabits/db-{name}/data"
-        port = self.free_port(15000)
+        port = self.free_port("databases")
         env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn})
         did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount))
@@ -205,4 +205,5 @@ class DatabasesMixin:
                     raise PanelError(f"o banco foi parado, mas não consegui apagar os dados: {out}", 500)
                 note = "dados APAGADOS do disco"
         self.db.x("DELETE FROM databases WHERE id=?", (db_id,))
+        self.db.x("DELETE FROM network_links WHERE kind='database' AND ref_id=?", (db_id,))
         self.db.audit(actor["username"], "banco.removido", d["name"], note + (f" ({d['data_base']})" if d["data_base"] else ""))

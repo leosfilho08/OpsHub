@@ -19,19 +19,21 @@ ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
 class AppsMixin:
     # ------------------------------------------------------------------ portas
-    def free_port(self, start):
+    def free_port(self, kind, offset=0):
+        """Porta livre na faixa de `kind` (Rede, Ajustes). `offset` afasta os containers de teste uns dos outros."""
+        first, last = self.port_range(kind)
         used = ({r["host_port"] for r in self.db.q("SELECT host_port FROM apps")} | {r["port"] for r in self.db.q("SELECT port FROM databases")}
-                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")} | self._temp_ports)
-        for p in range(start, start + 2000):
+                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")} | self._temp_ports | set(self.reserved_ports()))
+        for p in range(first + offset if first + offset <= last else first, last + 1):
             if p not in used and port_free(p):
                 return p
-        raise PanelError("sem portas livres", 500)
+        raise PanelError(f"sem portas livres entre {first} e {last}; aumente a faixa em Rede, Ajustes", 500)
 
     @contextlib.contextmanager
     def temp_port(self, offset=0):
         """Porta para um container temporário, reservada até ele iniciar: dois deploys ao mesmo tempo nunca recebem a mesma."""
         with self._mu:
-            port = self.free_port(self.cfg.temp_port_base + offset)
+            port = self.free_port("test", offset)
             self._temp_ports.add(port)
         try:
             yield port
@@ -190,7 +192,7 @@ class AppsMixin:
         self._check_kind(v)
         v.setdefault("branch", "main"); v.setdefault("context_dir", "."); v.setdefault("dockerfile", "Dockerfile")
         v.setdefault("container_port", 3000); v.setdefault("health_path", "/health")
-        port = self.free_port(self.cfg.port_base)
+        port = self.free_port("apps")
         if d.get("pipeline_follow") is not False:       # prévias e aplicativos do catálogo ficam fora do padrão
             self.follow_on_create(v)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
@@ -256,6 +258,7 @@ class AppsMixin:
             self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (d["id"],))
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
+        self.db.x("DELETE FROM network_links WHERE kind='app' AND ref_id=?", (app_id,))
         self.db.audit(actor["username"], "app.removida", a["name"])
         self.sync_proxy()
 

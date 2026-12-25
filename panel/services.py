@@ -185,4 +185,6 @@ class ServicesMixin:
                 note = "dados APAGADOS do disco"
         self.db.x("DELETE FROM service_ports WHERE service_id=?", (sid,))
         self.db.x("DELETE FROM services WHERE id=?", (sid,))
+        self.db.x("DELETE FROM network_links WHERE kind='service' AND ref_id=?", (sid,))
+        self.sync_proxy()
         self.db.audit(actor["username"], "servico.removido", r["name"], note + (f" ({r['data_base']})" if r["data_base"] else ""))

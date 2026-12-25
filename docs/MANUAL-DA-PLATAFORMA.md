@@ -39,6 +39,7 @@
 29. Guardar as versões num registry
 30. Restaurar tudo em uma máquina nova
 31. Organizações: pessoas, papéis e rede separada
+36. Rede: portas, redes entre containers, domínios e ajustes
 
 ---
 
@@ -1389,3 +1390,37 @@ A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando 
 **Limites:** com um formulário aberto o atalho não faz nada, para não perder o que foi digitado; dentro do terminal web, Ctrl+K é do próprio terminal. O texto dos logs e da auditoria não entra na busca.
 
 **Código:** `panel/search.py`, `static/js/core/palette.js` e `static/js/views/search.js`. **Testes:** `tests/panel/test_search.py` e `tests/ui/test_smoke.py`.
+
+---
+
+## 36. Rede: portas, redes entre containers, domínios e ajustes
+Fica em *Infraestrutura, Rede*. Todos da equipe veem; só administradores mudam. Atualizar o painel não altera nenhuma rede, porta ou container.
+
+| Aba | O que mostra | O que dá para fazer |
+|---|---|---|
+| Portas | cada porta em uso, quem usa e se outros aparelhos alcançam; portas em disputa aparecem no topo | liberar ou fechar um serviço do catálogo, trocar a porta dele, marcar uma porta como esperada |
+| Redes | as redes do Docker, com a explicação de cada uma | criar, remover, ligar e desligar containers |
+| Domínios | cada endereço, o que ele abre e se está funcionando | ligar o proxy, dar, trocar, verificar ou remover o domínio de uma aplicação ou de um serviço do catálogo |
+| Ajustes | as faixas de onde saem as portas novas | mudar as faixas e reservar portas que o painel não deve usar |
+
+O bloco *Domínios e HTTPS* saiu de *Configurações, Plataforma* e agora é a aba *Domínios*.
+
+**O que o painel cuida sozinho:** não dá para remover nem mexer na rede comum, nas de organização e nas de aplicação. Também não dá para remover uma rede com alguém dentro, mesmo desligado.
+
+**Avisos antes de mudar**
+- Desligar um container procura, nas variáveis de todos, quem usa quem só por aquela rede. Também avisa se ele ficaria sem rede ou sem internet.
+- Ligar pode furar a separação entre organizações: o painel pergunta antes, e a rede fica marcada.
+- Uma porta já ocupada é recusada com o nome de quem está usando.
+
+**Depois de um deploy:** a ligação feita em uma aplicação, banco ou serviço do painel fica guardada, e o container novo entra de novo na rede. Se a rede criada aqui for apagada pelo terminal, ela é recriada.
+
+**Limites**
+- Só este computador: redes e portas de servidores remotos e do Kubernetes não aparecem.
+- O aviso só enxerga endereços em variáveis, não os escritos no código ou em arquivos.
+- "Aberta para a rede" diz que a porta aceita outros aparelhos. Se a internet chega até ela depende do roteador e do firewall. O ufw não bloqueia portas publicadas pelo Docker.
+- O Linux só mostra ao painel o nome dos programas do mesmo usuário; dos outros, a tela dá um palpite pela porta.
+- Ligar a mais uma rede não interrompe as portas no Docker 28 ou mais novo. Nas versões anteriores, e ao desligar um container da rede principal dele, há uma oscilação de menos de um segundo.
+
+**Testado com Docker real** (29.10): atualização a partir de dados da versão anterior sem recriar containers, ligar e desligar com pedidos em andamento, comunicação pelo nome, deploy novo mantendo a rede, porta em disputa, troca de porta de um serviço e do proxy, e domínios `.localhost` com HTTPS. Falta testar com um domínio público.
+
+**Código:** `panel/networks.py`, `panel/ports.py`, `panel/enginenet.py` e `static/js/views/network/`. **Testes:** `tests/panel/test_networks.py`.

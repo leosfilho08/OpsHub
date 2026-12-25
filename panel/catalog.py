@@ -284,7 +284,7 @@ class CatalogMixin:
         ports = []
         with self.db.lock:          # duas instalações ao mesmo tempo nunca recebem a mesma porta
             for p in item["ports"]:
-                hp = self.free_port(16000)
+                hp = self.free_port("services")
                 ports.append((hp, p["container"], p["proto"]))
                 self.db.x("INSERT OR IGNORE INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (-1, hp, p["container"], p["proto"]))
             self.db.x("DELETE FROM service_ports WHERE service_id=-1")

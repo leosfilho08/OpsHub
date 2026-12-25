@@ -26,6 +26,41 @@ def register(route, panel):
         b = ctx.body or {}
         return panel.proxy_configure(ctx.user, bool(b.get("enabled")), b.get("http_port", 80), b.get("https_port", 443), str(b.get("email", "")))
 
+    @route("GET", "/api/network/ports", "viewer")
+    def net_ports(ctx): return panel.ports_overview()
+
+    @route("PUT", "/api/network/expected", "admin")
+    def net_expected(ctx):
+        panel.port_expected(ctx.user, ctx.body.get("port"), ctx.body.get("on") is True)
+        return {"ok": True}
+
+    @route("GET", "/api/network/settings", "viewer")
+    def net_settings(ctx): return panel.port_settings()
+
+    @route("PUT", "/api/network/settings", "admin")
+    def net_settings_put(ctx): return panel.port_settings_save(ctx.user, ctx.body or {})
+
+    @route("GET", "/api/network/domains", "viewer")
+    def net_domains(ctx): return panel.domains_overview()
+
+    @route("GET", "/api/network/networks", "viewer")
+    def net_list(ctx): return panel.networks_overview()
+
+    @route("POST", "/api/network/networks", "admin")
+    def net_create(ctx): return panel.network_create(ctx.user, ctx.body or {})
+
+    @route("GET", "/api/network/networks/{name}", "viewer")
+    def net_get(ctx, name): return panel.network_view(name)
+
+    @route("DELETE", "/api/network/networks/{name}", "admin")
+    def net_delete(ctx, name): return panel.network_remove(ctx.user, name)
+
+    @route("POST", "/api/network/networks/{name}/connect", "admin")
+    def net_connect(ctx, name): return panel.network_connect(ctx.user, name, str(ctx.body.get("container", "")), ctx.body.get("force") is True)
+
+    @route("POST", "/api/network/networks/{name}/disconnect", "admin")
+    def net_disconnect(ctx, name): return panel.network_disconnect(ctx.user, name, str(ctx.body.get("container", "")), ctx.body.get("force") is True)
+
     @route("GET", "/api/build-cache", "dev")
     def build_cache(ctx): return panel.build_cache_get()
 

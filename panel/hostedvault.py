@@ -68,7 +68,7 @@ class HostedVaultMixin:
         except SecretVaultError as e:
             raise self.Error(str(e), 409) from None
         self.image_policy_gate(IMAGE)
-        container, port = f"tb-svc-{name}", self.free_port(16000)
+        container, port = f"tb-svc-{name}", self.free_port("services")
         # o cadastro abre só enquanto o painel cria a própria conta; nesse momento o cofre escuta apenas neste computador
         env = {"SIGNUPS_ALLOWED": "true", "SHOW_PASSWORD_HINT": "false", "IP_HEADER": "X-Forwarded-For", **({"DOMAIN": f"https://{domain}"} if domain else {})}
         sid = self.db.x("INSERT INTO services(name,title,image,container,env,storage_id,data_base,mounts,status,source,item_key,expose,is_db,domain,created_at) VALUES(?,?,?,?,?,NULL,'',?,?,?,?,0,0,'',?)",
@@ -106,6 +106,7 @@ class HostedVaultMixin:
         port = self._hosted_port(s)
         ok, out = self.engine.start_service(s["container"], s["image"], json.loads(s["env"]), [(port, PORT, "tcp")], [tuple(m) for m in json.loads(s["mounts"])], None, MEMORY)
         if ok:
+            self.join_extra_networks("service", sid, s["container"])
             ok, out = self._hosted_wait(port), "o cofre não respondeu a tempo"
         self.db.x("UPDATE services SET status=? WHERE id=?", ("running" if ok else "error", sid))
         if not ok:

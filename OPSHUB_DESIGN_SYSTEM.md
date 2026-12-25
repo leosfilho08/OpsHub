@@ -150,6 +150,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, prévias, terminal, CI e configurar | `#/apps/<id>/…` | feita |
 | Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/aplicacoes` | feita |
 | Containers | `#/docker` | feita |
+| Rede: portas, redes (e a página de cada uma), domínios e ajustes | `#/network/…` | feita |
 | Bancos de dados | `#/databases` | feita |
 | Backups e reconstrução | `#/backups` | feita |
 | Catálogo: catálogo, instalados, fontes | `#/catalog/…` | feita |
