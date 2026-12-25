@@ -60,7 +60,13 @@ async function viewDiagram() {
       up = apps.filter(n => stateOf(n)[0] === 'success').length;
     return [
       h('h2', {}, 'Resumo'),
-      h('p', { class: 'muted' }, `${up} de ${apps.length} aplicações funcionando. Clique em um item para ver detalhes e ações.`),
+      h(
+        'p',
+        { class: 'muted' },
+        apps.length
+          ? `${up} de ${apps.length} aplicações funcionando. Clique em um item para ver detalhes e ações.`
+          : 'O desenho aparece quando a primeira aplicação for publicada.',
+      ),
       h(
         'div',
         { class: 'mp-sec' },

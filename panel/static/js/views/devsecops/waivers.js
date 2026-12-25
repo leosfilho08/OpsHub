@@ -1,6 +1,7 @@
 /* DevSecOps: aba Exceções. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -71,7 +72,7 @@ export async function tabWaivers() {
       },
       { name: 'Vale para', sort: w => w.app_name || '', cell: w => w.app_name || 'todas' },
       { name: 'Criada por', sort: w => w.created_by, cell: w => w.created_by },
-      { name: 'Vence em', sort: w => w.expires_at, cell: w => (active(w) ? `${days(w.expires_at)} dia(s)` : '—') },
+      { name: 'Vence em', sort: w => w.expires_at, cell: w => (active(w) ? count(days(w.expires_at), 'dia', 'dias') : '—') },
       { name: 'Estado', sort: w => w.state, cell: w => badge(active(w) ? 'success' : 'skipped', w.state) },
       {
         name: '',

@@ -1,7 +1,7 @@
 /* Aba Versões: publicadas (com as verificações antes de voltar) e commits do repositório. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, sha7, when } from '../../core/format.js';
+import { ago, count, sha7, when } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -108,7 +108,7 @@ const versionsTable = (a, versions) =>
           v.current
             ? badge('success', 'em produção')
             : v.safe
-              ? mark(v.warnings ? 'warn' : 'ok', v.warnings ? `sim, com ${v.warnings} aviso(s)` : 'sim')
+              ? mark(v.warnings ? 'warn' : 'ok', v.warnings ? 'sim, com ' + count(v.warnings, 'aviso', 'avisos') : 'sim')
               : [
                   mark('bad', v.image_present ? 'não' : 'imagem removida'),
                   v.blocked && v.blocked[0] && h('div', { class: 'hint wrap' }, v.blocked[0]),

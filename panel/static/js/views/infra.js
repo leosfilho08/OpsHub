@@ -1,7 +1,7 @@
 /* Infraestrutura como código (OpenTofu/Terraform). */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { ago } from '../core/format.js';
+import { ago, count } from '../core/format.js';
 import { go } from '../core/router.js';
 import { can, EXTRA } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -69,7 +69,9 @@ const workspaces = list =>
         name: 'Plano',
         cell: w =>
           !w.error &&
-          (w.plan_ready ? badge('warning', w.plan_ready.changes + ' mudança(s) aguardando') : h('span', { class: 'muted' }, 'nenhum')),
+          (w.plan_ready
+            ? badge('warning', count(w.plan_ready.changes, 'mudança aguardando', 'mudanças aguardando'))
+            : h('span', { class: 'muted' }, 'nenhum')),
       },
       { name: 'Variáveis', sort: w => w.variables?.length || 0, cell: w => (w.error ? '' : String(w.variables.length)) },
       {
@@ -117,7 +119,9 @@ async function viewInfra(parts) {
       {},
       head(
         'Infraestrutura como código',
-        st.ready ? ['OpenTofu ou Terraform: ', st.version || 'instalado'] : 'Workspaces OpenTofu e Terraform',
+        st.ready
+          ? ['Cria servidores e redes a partir de arquivos. Em uso: ', st.version || 'OpenTofu ou Terraform']
+          : 'Cria servidores e redes a partir de arquivos, com OpenTofu ou Terraform',
       ),
       !st.ready &&
         h(

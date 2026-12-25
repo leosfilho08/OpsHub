@@ -1,14 +1,13 @@
 /* Bancos de dados gerenciados. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { bytes } from '../core/format.js';
+import { bytes, ENGINES } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
 import { ask, badge, btn, copy, divider, drawer, empty, field, head, iconBtn, item, menu, modal, sel } from '../core/ui.js';
 import { editLimits } from './container-limits.js';
 
-const ENGINES = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongo: 'MongoDB', redis: 'Redis' };
 const STATE = { running: 'rodando', exited: 'parado', absent: 'sem container', error: 'sem container' };
 const path = (d, more = '') => `/api/databases/${d.id}${more}`;
 
@@ -184,7 +183,7 @@ async function viewDatabases() {
   const node = h(
     'div',
     {},
-    head('Bancos de dados', 'Bancos que o painel cria, vincula às aplicações e copia', create('pri')),
+    head('Bancos de dados', 'Bancos que o painel cria, vincula às aplicações e copia', dbs.length > 0 && create('pri')),
     dataTable({
       key: 'databases',
       rows: dbs,

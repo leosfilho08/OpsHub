@@ -71,7 +71,7 @@
   .rail .brand{flex:none}.rail .brand img.logo{max-width:40px}
   .rail :is(.brand .bn,.nav-s,.ng-h,.nav a .lb,.user .wm,.user>summary>svg){display:none}
   .rail .ng-b{display:grid;gap:1px}
-  .rail .nav a{justify-content:center;padding:8px;min-height:38px}
+  .rail .side .nav a{justify-content:center;padding:8px;min-height:38px}
   .rail .nav a .nbadge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
   .rail .user>summary{justify-content:center;padding:6px}
   .rail .user .menu-list{right:auto;width:232px}

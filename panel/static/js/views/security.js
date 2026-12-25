@@ -1,7 +1,7 @@
 /* Segurança da plataforma e verificações. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { ago } from '../core/format.js';
+import { ago, count, sentence } from '../core/format.js';
 import { linked } from '../core/places.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
@@ -60,14 +60,14 @@ async function viewSecurity() {
         section(
           'Postura da plataforma',
           s.failed_logins_24h
-            ? `${s.failed_logins_24h} login(s) com falha nas últimas 24 horas.`
+            ? count(s.failed_logins_24h, 'login', 'logins') + ' com falha nas últimas 24 horas.'
             : 'Nenhum login com falha nas últimas 24 horas.',
           s.checks.map(c =>
             h(
               'div',
               { class: 'check' },
               mark(c.ok ? 'ok' : 'warn'),
-              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, linked(c.hint))),
+              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, linked(sentence(c.hint)))),
             ),
           ),
         ),
@@ -93,7 +93,7 @@ const CAT = {
   supply: 'Código e dependências',
 };
 
-const findings = list =>
+const findings = (list, ran) =>
   dataTable({
     key: 'checks',
     title: 'Achados abertos',
@@ -101,7 +101,9 @@ const findings = list =>
     search: f => [f.title, f.detail, f.hint].join(' '),
     placeholder: 'Buscar achado',
     order: [1, 'asc'],
-    none: empty('Nenhum achado aberto', 'A última varredura não encontrou nada para corrigir.'),
+    none: ran
+      ? empty('Nenhum achado aberto', 'A última varredura não encontrou nada para corrigir.')
+      : empty('Ainda sem resultado', 'A primeira varredura roda sozinha em até 5 minutos. Para ver já, use Verificar agora.'),
     filters: [
       { id: 'cat', label: 'Todas as áreas', options: Object.entries(CAT), test: (f, v) => f.category === v },
       { id: 'sev', label: 'Todas as gravidades', options: Object.entries(SEV), test: (f, v) => f.severity === v },
@@ -112,8 +114,8 @@ const findings = list =>
         sort: f => f.title,
         cell: f => [
           h('b', { class: 'block' }, f.title),
-          f.detail && h('span', { class: 'hint block' }, f.detail),
-          f.hint && h('span', { class: 'hint block mt2' }, mark('next', linked(f.hint))),
+          f.detail && h('span', { class: 'hint block' }, sentence(f.detail)),
+          f.hint && h('span', { class: 'hint block mt2' }, mark('next', linked(sentence(f.hint)))),
         ],
       },
       { name: 'Gravidade', sort: f => RANK[f.severity] ?? 9, cell: f => badge(f.severity, SEV[f.severity]) },
@@ -151,7 +153,7 @@ async function viewChecks() {
   const savePorts = async () => {
     if (await act(() => api('PUT', '/api/checks/allowed-ports', { ports: ports.value }), 'Portas salvas')) render();
   };
-  const count = (sev, name, cls) => [name, c.counts[sev] || 0, null, c.counts[sev] ? cls : ''];
+  const tile = (sev, name, cls) => [name, c.counts[sev] || 0, null, c.counts[sev] ? cls : ''];
   return {
     node: h(
       'div',
@@ -165,13 +167,13 @@ async function viewChecks() {
         'div',
         { class: 'mb5' },
         kpis('Achados por gravidade', [
-          count('critical', 'Críticos', 'bad'),
-          count('high', 'Altos', 'bad'),
-          count('medium', 'Médios', 'warn'),
-          count('low', 'Baixos', ''),
+          tile('critical', 'Críticos', 'bad'),
+          tile('high', 'Altos', 'bad'),
+          tile('medium', 'Médios', 'warn'),
+          tile('low', 'Baixos', ''),
         ]),
       ),
-      findings(c.findings),
+      findings(c.findings, c.last_run),
       appPorts(c.ports),
       h(
         'div',

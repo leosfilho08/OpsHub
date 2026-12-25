@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { credential } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
-import { ago } from '../../core/format.js';
+import { ago, count } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
@@ -135,7 +135,7 @@ function whatsappChannel(nt) {
     'whatsapp',
     'phone',
     'WhatsApp',
-    wa.ready ? 'Para ' + wa.to.split(',').length + ' número(s)' : 'Pela API oficial da Meta',
+    wa.ready ? 'Para ' + count(wa.to.split(',').length, 'número', 'números') : 'Pela API oficial da Meta',
     {
       ready: wa.ready,
       last: nt.last.whatsapp,

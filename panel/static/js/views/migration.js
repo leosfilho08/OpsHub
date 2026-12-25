@@ -266,7 +266,7 @@ async function migHome() {
       head(
         'Migração para a AWS',
         'O que mudaria, quanto custaria e um ensaio completo, da cópia à virada, sem conta na AWS',
-        btn('Nova migração simulada', newPlan, 'pri', { icon: 'plus' }),
+        ov.runs.length > 0 && btn('Nova migração simulada', newPlan, 'pri', { icon: 'plus' }),
       ),
       alertBox(
         'info',

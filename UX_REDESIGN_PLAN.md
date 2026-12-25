@@ -109,6 +109,18 @@ Fora do menu: login, recuperação de senha, confirmação de ação por link.
 - Pessoas que não administram recebiam detalhes do token do GitHub que não precisavam ver.
 - A opção "Efeitos de vidro e brilho" saiu: não há mais efeito para desligar.
 
+### Pente fino de 25/12/2026
+
+Tela por tela, nos dois temas, com o menu recolhido, no celular e também com o painel vazio:
+
+- Barras de rolagem finas e sem setas. Com uma janela aberta, a página atrás não rola.
+- Menus de cabeçalho com nome ("Ações", "Exportar") no lugar dos três pontos.
+- Textos que citam outra tela viram link. Vários apontavam para abas que não existem mais, como "Configurações, Git".
+- Situação dos containers em português, números com vírgula, singular e plural certos.
+- Gráficos com poucos dados desenhavam uma queda até o fim do período que não existiu. Agora a área para na última medida.
+- Listas sublinhadas por engano, menus e bolinhas fora de alinhamento e cartões do catálogo com alturas diferentes.
+- No celular, a aba atual aparece à vista e a barra de salvar do pipeline não fica mais espremida.
+
 ## 8. Validação final
 
 | O que | Resultado |

@@ -12,18 +12,18 @@ const moment = ts => (ts ? h('time', { title: when(ts), datetime: new Date(ts * 
 const mask = hint => '••••••••••••' + (hint || '').replace(/^…/, '');
 
 const STATE = {
-  none: ['skipped', 'Não configurado'],
-  saved: ['info', 'Credencial cadastrada'],
-  testing: ['running', 'Validando conexão'],
-  ok: ['success', 'Conectado'],
-  connected: ['success', 'Conectado'],
-  auth: ['failed', 'Erro de autenticação'],
-  invalid_key: ['failed', 'Credencial inválida'],
-  rate_limited: ['warning', 'Limite de requisições excedido'],
-  provider_down: ['warning', 'Falha temporária do provedor'],
-  model_unavailable: ['warning', 'Modelo indisponível'],
-  network: ['warning', 'Sem conexão'],
-  other: ['failed', 'Falhou no último teste'],
+  none: ['skipped', 'não configurado'],
+  saved: ['info', 'credencial cadastrada'],
+  testing: ['running', 'validando conexão'],
+  ok: ['success', 'conectado'],
+  connected: ['success', 'conectado'],
+  auth: ['failed', 'erro de autenticação'],
+  invalid_key: ['failed', 'credencial inválida'],
+  rate_limited: ['warning', 'limite de requisições excedido'],
+  provider_down: ['warning', 'falha temporária do provedor'],
+  model_unavailable: ['warning', 'modelo indisponível'],
+  network: ['warning', 'sem conexão'],
+  other: ['failed', 'falhou no último teste'],
 };
 
 const stateBadge = state => badge(...(STATE[state] || STATE.other));
@@ -164,7 +164,7 @@ function credential({
             { class: 'row' },
             h('span', { class: 'mono', 'aria-label': `${name}, final ${info.hint || 'oculto'}` }, mask(info.hint)),
           ),
-          h('div', { class: 'hint' }, name, info.updated_at && [', atualizada ', moment(info.updated_at)]),
+          h('div', { class: 'hint' }, name, info.updated_at && [', salvo ', moment(info.updated_at)]),
         ),
         !readOnly &&
           h(

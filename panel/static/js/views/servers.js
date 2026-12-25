@@ -132,7 +132,7 @@ async function viewServers() {
         'Máquinas com Docker e clusters Kubernetes onde as aplicações podem rodar',
         admin && [
           btn('Cluster Kubernetes', addCluster, '', { icon: 'plus' }),
-          btn('Adicionar servidor', addServer, 'pri', { icon: 'plus' }),
+          list.length > 0 && btn('Adicionar servidor', addServer, 'pri', { icon: 'plus' }),
         ],
       ),
       table,

@@ -1,6 +1,7 @@
 /* Containers da máquina. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
+import { dockerStatus, pct } from '../core/format.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
 import { alertBox, ask, badge, btn, divider, empty, head, item, kpis, menu, modal, toast } from '../core/ui.js';
@@ -41,9 +42,11 @@ async function viewDocker() {
         alertBox(
           'bad',
           'Docker indisponível',
-          `${first.detail} O usuário que roda o painel precisa estar no grupo docker.`,
+          'O painel não conseguiu falar com o Docker. Confira se ele está ligado e se o usuário do painel está no grupo docker.',
           h('a', { class: 'btn sm', href: '#/doctor' }, 'Abrir diagnóstico'),
         ),
+        first.detail &&
+          h('details', { class: 'adv' }, h('summary', {}, 'Mensagem do Docker'), h('p', { class: 'mono wrap small' }, first.detail)),
       ),
     };
 
@@ -94,7 +97,11 @@ async function viewDocker() {
       sort: c => c.name,
       cell: c => [h('b', {}, c.name), h('div', { class: 'hint mono' }, c.image)],
     },
-    { name: 'Estado', sort: c => STATE[c.state] || c.state, cell: c => [stateBadge(c), h('div', { class: 'hint' }, c.status)] },
+    {
+      name: 'Estado',
+      sort: c => STATE[c.state] || c.state,
+      cell: c => [stateBadge(c), h('div', { class: 'hint' }, dockerStatus(c.status))],
+    },
     {
       name: 'Origem',
       sort: c => (c.managed ? c.managed.kind + c.managed.name : 'z'),
@@ -104,7 +111,7 @@ async function viewDocker() {
           : h('span', { class: 'muted' }, 'Fora do painel'),
     },
     { name: 'Portas', cls: 'mono', cell: c => (c.ports ? c.ports.split(', ').map(p => h('div', {}, p)) : '—') },
-    { name: 'CPU', sort: c => c.cpu ?? -1, cell: c => (c.cpu == null ? '—' : c.cpu.toFixed(1) + '%') },
+    { name: 'CPU', sort: c => c.cpu ?? -1, cell: c => (c.cpu == null ? '—' : pct(c.cpu)) },
     { name: 'Memória', sort: c => c.mem_mb ?? -1, cell: c => (c.mem_mb == null ? '—' : Math.round(c.mem_mb) + ' MB') },
     { name: '', cls: 'act', cell: actions },
   ];

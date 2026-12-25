@@ -1,11 +1,11 @@
 /* Backups de bancos, volumes e do painel. */
 import { act, api, download } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { ago, bytes, when } from '../core/format.js';
+import { ago, bytes, engineName, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
+import { ask, badge, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
 import { rebuildSection } from './backups-rebuild.js';
 
 const TRIGGER = {
@@ -74,7 +74,7 @@ function sources(o) {
   const dbs = o.databases.map(d => ({
     kind: 'database',
     name: d.name,
-    detail: d.engine,
+    detail: engineName(d.engine),
     href: '#/databases',
     schedule: schedule(d),
     on: !!d.every_h,
@@ -223,7 +223,12 @@ async function viewBackups() {
     kpis('Resumo dos backups', [
       ['Em disco', bytes(o.total_bytes)],
       ['Último backup', last ? ago(last.created_at) : 'nunca'],
-      ['Bancos sem agenda', unscheduled, unscheduled ? 'ligue a agenda deles' : 'todos agendados', unscheduled ? 'warn' : ''],
+      [
+        'Bancos sem agenda',
+        unscheduled,
+        !o.databases.length ? 'nenhum banco ainda' : unscheduled ? 'ligue a agenda deles' : 'todos agendados',
+        unscheduled ? 'warn' : '',
+      ],
       ['Falhas no histórico', failed, null, failed ? 'bad' : ''],
     ]),
     sourcesTable(o),

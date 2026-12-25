@@ -262,7 +262,7 @@ class MigrationMixin(CutoverMixin):
                     side = [s["name"] for s in json.loads(a["compose_services"] or "[]") if not s["main"]]
                     if side:
                         S.append({"area": "computacao", "service": "manual", "title": f"Outros serviços do Compose de {a['name']}: {', '.join(side)}", "ref": f"manual:compose:{a['slug']}", "status": "manual",
-                                  "detail": "Bancos viram RDS ou ElastiCache; os demais viram contêineres da mesma task definition ou serviços ECS próprios, com Service Connect para se acharem pelo nome.", "params": {"kind": "manual"}})
+                                  "detail": "Bancos viram RDS ou ElastiCache; os demais viram containers da mesma task definition ou serviços ECS próprios, com Service Connect para se acharem pelo nome.", "params": {"kind": "manual"}})
         if "dns" in areas:
             zones = {}
             for a in apps:

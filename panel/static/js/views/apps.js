@@ -7,7 +7,7 @@ import { go } from '../core/router.js';
 import { EXTRA, staff } from '../core/state.js';
 import { secret } from '../core/secret.js';
 import { dataTable } from '../core/table.js';
-import { badge, btn, crumbs, divider, empty, field, head, item, menu, menuBtn, modal, section, segments, toast } from '../core/ui.js';
+import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, section, segments, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
 import { appActions } from './overview.js';
 
@@ -83,13 +83,14 @@ async function viewApps() {
     head(
       'Aplicações',
       'O que é publicado a partir dos seus repositórios',
-      staff('dev') &&
-        menu(
+      apps.length > 0 &&
+        staff('dev') &&
+        menuBtn(
           'Importar e exportar',
           item('upload', 'Importar configuração', importApp),
           staff('admin') && item('download', 'Exportar tudo', exportAll),
         ),
-      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+      apps.length > 0 && staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
     ),
     dataTable({
       key: 'apps',

@@ -173,7 +173,7 @@ def test_running_install_follows_the_person_to_other_pages(page, panel_url):
     page.goto(panel_url + "/#/apps")
     dock = page.get_by_role("region", name="Instalações em andamento")
     dock.wait_for(timeout=5000)
-    assert "43%" in dock.inner_text() and "100.0 MB de 200.0 MB" in dock.inner_text() and "10.0 MB/s" in dock.inner_text()
+    assert "43%" in dock.inner_text() and "100 MB de 200 MB" in dock.inner_text() and "10 MB/s" in dock.inner_text()
     dock.get_by_role("button", name="Jellyfin").click()
     box = page.get_by_role("dialog")
     box.get_by_text("Criar o container").wait_for(timeout=5000)

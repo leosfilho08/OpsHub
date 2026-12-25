@@ -54,6 +54,13 @@ function rememberPlace(root) {
   };
 }
 
+/** No celular as abas rolam para o lado: a atual precisa começar à vista. */
+const showCurrentTab = root =>
+  root.querySelectorAll('.tabs .on,.seg .on').forEach(t => {
+    const bar = t.parentElement;
+    bar.scrollLeft = t.offsetLeft - bar.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2;
+  });
+
 async function render() {
   clearTimeout(S.timer);
   const my = ++S.seq;
@@ -120,6 +127,7 @@ async function render() {
   if (!same && !(view.poll && focused && again)) {
     const restore = again ? rememberPlace(main) : null;
     main.replaceChildren(view.node);
+    showCurrentTab(main);
     LAST_HTML = html;
     if (restore) restore();
   }

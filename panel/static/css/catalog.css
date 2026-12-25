@@ -1,6 +1,6 @@
 /* Catálogo: vitrine, janela de instalação, serviços instalados e andamento das instalações. */
-.cat-grid{align-items:stretch;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
-.cat-grid>.card{margin:0}
+.grid.cat-grid{align-items:stretch;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(320px,100%),1fr))}
+.cat-grid>.card{margin:0;align-self:stretch}
 .cat-h{display:flex;align-items:center;gap:12px}
 .cat-h h2{margin:0;font-size:var(--t);overflow-wrap:anywhere}
 .cat-h .muted{font-size:var(--t-sm)}

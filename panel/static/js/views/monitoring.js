@@ -2,7 +2,7 @@
 import { api } from '../core/api.js';
 import { bars, chart, spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
-import { ago, bytes } from '../core/format.js';
+import { ago, bytes, count, dur, engineName, num, pct } from '../core/format.js';
 import { render } from '../core/router.js';
 import { S, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -42,14 +42,14 @@ function hostCharts({ latest, series }, limits) {
     box(
       'CPU',
       'cpu',
-      latest.cpu.toFixed(0) + '%',
+      pct(latest.cpu, 0),
       limits.alert_cpu ? `avisa acima de ${limits.alert_cpu}%` : '',
       '%',
       latest.cpu > (limits.alert_cpu || 101),
     ),
-    box('Memória', 'mem', mem(latest).toFixed(0) + '%', `de ${(latest.mem_total_mb / 1024).toFixed(1).replace('.', ',')} GB`, '%'),
-    box('Disco', 'disk', disk(latest).toFixed(0) + '%', `de ${Math.round(latest.disk_total_gb)} GB`, '%'),
-    box('Carga', 'load1', String(latest.load1), 'último minuto', ''),
+    box('Memória', 'mem', pct(mem(latest), 0), `de ${num(latest.mem_total_mb / 1024)} GB`, '%'),
+    box('Disco', 'disk', pct(disk(latest), 0), `de ${Math.round(latest.disk_total_gb)} GB`, '%'),
+    box('Carga', 'load1', num(latest.load1, 2), 'último minuto', ''),
   );
 }
 
@@ -71,10 +71,10 @@ const apps = list =>
         name: 'Réplicas',
         cell: a => orDash(a.up, up => badge(up === a.total ? 'success' : up ? 'warning' : 'failed', `${up} de ${a.total}`)),
       },
-      { name: 'CPU', sort: a => a.cpu ?? -1, cell: a => orDash(a.cpu, v => v.toFixed(1) + '%') },
+      { name: 'CPU', sort: a => a.cpu ?? -1, cell: a => orDash(a.cpu, v => pct(v)) },
       { name: 'Memória', sort: a => a.mem_mb ?? -1, cell: a => orDash(a.mem_mb, v => Math.round(v) + ' MB') },
       { name: 'Latência', sort: a => a.latency_ms ?? -1, cell: a => orDash(a.latency_ms, v => Math.round(v) + ' ms') },
-      { name: 'No ar em 24 h', sort: a => a.uptime_24h ?? -1, cell: a => orDash(a.uptime_24h, v => v + '%') },
+      { name: 'No ar em 24 h', sort: a => a.uptime_24h ?? -1, cell: a => orDash(a.uptime_24h, v => pct(v)) },
       { name: 'CPU no período', cls: 'spk', cell: a => a.series.length > 0 && spark(a.series, 'cpu') },
     ],
   });
@@ -103,7 +103,11 @@ const databases = list =>
     placeholder: 'Buscar banco',
     none: empty('Nenhum banco ainda'),
     columns: [
-      { name: 'Nome', sort: b => b.name, cell: b => [h('b', { class: 'block' }, b.name), h('span', { class: 'hint' }, b.engine)] },
+      {
+        name: 'Nome',
+        sort: b => b.name,
+        cell: b => [h('b', { class: 'block' }, b.name), h('span', { class: 'hint' }, engineName(b.engine))],
+      },
       { name: 'Estado', cell: b => orDash(b.up, up => badge(up ? 'success' : 'failed', up ? 'no ar' : 'parado')) },
       { name: 'Memória', sort: b => b.mem_mb ?? -1, cell: b => orDash(b.mem_mb, v => Math.round(v) + ' MB') },
       { name: 'Último backup', cell: b => (b.last_backup ? muted(ago(b.last_backup.created_at)) : badge('warning', 'nunca')) },
@@ -116,12 +120,11 @@ const deploys = (d, backups) =>
     { class: 'mt5' },
     h('h2', { class: 'mb3' }, 'Deploys em 14 dias'),
     bars(d.per_day),
+    h('div', { class: 'row mt2 hint' }, mark('ok', 'sucesso'), mark('bad', 'falha')),
     h(
-      'div',
-      { class: 'row mt2 hint' },
-      mark('ok', 'sucesso'),
-      mark('bad', 'falha'),
-      `Backups ocupam ${bytes(backups.total_bytes)}` + (backups.failed_24h ? `, ${backups.failed_24h} com falha nas últimas 24 h` : ''),
+      'p',
+      { class: 'hint mt3' },
+      `Os backups ocupam ${bytes(backups.total_bytes)}` + (backups.failed_24h ? `, ${backups.failed_24h} com falha nas últimas 24 h` : ''),
     ),
   );
 
@@ -137,11 +140,11 @@ async function central(hours) {
     kpis('Resumo do monitoramento', [
       ['Alertas ativos', active.length, active.length ? 'veja abaixo' : 'tudo certo', active.length ? 'bad' : 'ok'],
       ['Aplicações no ar', `${up} de ${fixed.length}`, `${m.apps.length} cadastradas`, up < fixed.length ? 'warn' : ''],
-      ['Deploys por dia', d.frequency_per_day, `${d.total} em 14 dias, ${d.failure_rate ?? 0}% com falha`],
+      ['Deploys por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
       [
         'Pipeline médio',
-        d.avg_pipeline_s ? d.avg_pipeline_s + ' s' : '—',
-        d.mttr_s ? `recuperação média de ${Math.round(d.mttr_s / 60)} min` : `${d.rollbacks} rollbacks`,
+        d.avg_pipeline_s ? num(d.avg_pipeline_s) + ' s' : '—',
+        d.mttr_s ? `recuperação média de ${dur(1, 1 + d.mttr_s)}` : count(d.rollbacks, 'rollback', 'rollbacks'),
       ],
     ]),
     active.length > 0 &&

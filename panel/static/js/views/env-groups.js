@@ -120,7 +120,7 @@ async function viewGroups() {
       head(
         'Variáveis comuns',
         'Defina uma vez e use em várias aplicações. Em caso de repetição, vale a variável da própria aplicação',
-        dev && btn('Novo grupo', create, 'pri', { icon: 'plus' }),
+        groups.length > 0 && dev && btn('Novo grupo', create, 'pri', { icon: 'plus' }),
       ),
       table,
     ),

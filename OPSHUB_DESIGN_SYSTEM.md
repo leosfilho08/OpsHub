@@ -104,6 +104,10 @@ A mesma lógica vale para toda integração:
 ### Textos
 
 Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o que houve e o que fazer. Estado vazio diz o próximo passo.
+- Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
+- Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
+- Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
+- Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
 
 ## 5. Celular e acessibilidade
 

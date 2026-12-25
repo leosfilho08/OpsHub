@@ -1,11 +1,12 @@
 /* Diagnóstico do ambiente e atualização do painel. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
+import { count, sentence } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { linked } from '../core/places.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { alertBox, badge, btn, copy, field, head, iconBtn, modal, section, toast } from '../core/ui.js';
+import { alertBox, badge, btn, copy, ext, field, head, iconBtn, modal, section, toast } from '../core/ui.js';
 import { when } from './inbox.js';
 
 EXTRA.views.doctor = async () => {
@@ -21,13 +22,20 @@ EXTRA.views.doctor = async () => {
         { class: 'grow' },
         h('b', {}, i.name),
         !i.ok && [' ', badge(i.required ? 'failed' : 'skipped', i.required ? 'falta' : 'opcional')],
-        i.detail && h('div', { class: 'hint wrap' }, i.detail.replace(' (opcional)', '')),
+        i.detail &&
+          h(
+            'div',
+            { class: 'hint wrap' },
+            i.ok
+              ? i.detail
+              : sentence(i.detail.replace(' (opcional)', '').replace('não encontrado — serve para', 'não instalado. Serve para')),
+          ),
         i.fix &&
           h(
             'div',
             { class: 'row mt1 nw' },
-            h('code', { class: 'wrap' }, i.fix),
-            /^sudo |^curl /.test(i.fix) && iconBtn('copy', 'Copiar o comando', () => copy(i.fix), 'sm'),
+            /^https:\/\/\S+$/.test(i.fix) ? ext(i.fix, 'Como instalar') : h('code', { class: 'wrap' }, i.fix),
+            /^(sudo|curl|pipx) /.test(i.fix) && iconBtn('copy', 'Copiar o comando', () => copy(i.fix), 'sm'),
           ),
       ),
     );
@@ -45,9 +53,14 @@ EXTRA.views.doctor = async () => {
             'ok',
             'Tudo que é obrigatório está funcionando',
             r.optional_missing > 0 &&
-              `${r.optional_missing} ferramenta(s) opcional(is) ausente(s): só fazem falta no recurso correspondente.`,
+              count(r.optional_missing, 'ferramenta opcional não instalada', 'ferramentas opcionais não instaladas') +
+                '. Cada uma só faz falta no recurso dela.',
           )
-        : alertBox('bad', `${r.required_missing} item(ns) obrigatório(s) faltando`, 'Resolva antes de publicar aplicações.'),
+        : alertBox(
+            'bad',
+            'Falta ' + count(r.required_missing, 'item obrigatório', 'itens obrigatórios'),
+            'Resolva antes de publicar aplicações.',
+          ),
       groups.map(g => section(g, null, r.items.filter(i => i.group === g).map(row))),
       can('admin') && section('Atualização do painel', 'Baixa a versão nova do repositório, com backup antes.', await EXTRA.updateCard()),
       h('p', { class: 'hint mt4' }, 'No servidor também dá para rodar ', h('code', {}, 'python -m panel doctor'), '.'),
@@ -115,7 +128,7 @@ EXTRA.updateCard = async () => {
           async () => {
             const r = await act(() => api('POST', '/api/update/check'), null);
             if (r) {
-              toast(r.behind ? `${r.behind} atualização(ões) disponível(is)` : 'Você está na versão mais recente');
+              toast(r.behind ? count(r.behind, 'atualização disponível', 'atualizações disponíveis') : 'Você está na versão mais recente');
               paint();
             }
           },
@@ -134,7 +147,7 @@ EXTRA.updateCard = async () => {
         h(
           'div',
           {},
-          badge('running', `${u.behind} nova(s)`),
+          badge('running', count(u.behind, 'atualização nova', 'atualizações novas')),
           u.changes && u.changes.length
             ? h(
                 'div',
@@ -172,7 +185,8 @@ EXTRA.updateCard = async () => {
             'sm dan',
           ),
         ),
-      u.running > 0 && h('p', { class: 'hint' }, `${u.running} pipeline(s) rodando: a atualização só é permitida quando terminarem.`),
+      u.running > 0 &&
+        h('p', { class: 'hint' }, count(u.running, 'pipeline rodando', 'pipelines rodando') + '. Dá para atualizar quando terminar.'),
     );
   };
   await paint();

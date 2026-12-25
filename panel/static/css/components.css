@@ -12,6 +12,7 @@
 .sect>.sect-t h2{margin:0 0 4px}
 .sect>.sect-t p{font-size:var(--t-sm);color:var(--muted)}
 .sect>.sect-b{min-width:0;max-width:760px}
+.sect>.sect-b>:is(.check,.switch):first-child{margin-top:0;padding-top:0}
 .sect.wide{grid-template-columns:minmax(0,1fr)}.sect.wide>.sect-b{max-width:none}
 /* cartões dentro de .flat viram blocos sem caixa, separados por linha */
 .flat>.card{padding:24px 0;border-width:1px 0 0;border-radius:0;background:none}
@@ -64,7 +65,7 @@ input[type=file]::file-selector-button{font:inherit;color:var(--text);background
 fieldset{border:0;margin:0;padding:0;min-width:0}
 label.opt,.opt:is(label){display:flex;align-items:flex-start;gap:10px;margin:8px 0;font-size:var(--t);font-weight:400;cursor:pointer;min-width:0}
 .opt>input{margin:3px 0 0}
-.row>label.opt{margin:0}
+.row>label.opt{margin:0}.dt-bar>label.opt{margin:0 0 0 8px}
 label.opt:has(>input:disabled){cursor:not-allowed;color:var(--muted)}
 label.card.opt,.card.opt{padding:14px 16px}
 .opt.on{border-color:var(--acc-c);box-shadow:inset 0 0 0 1px var(--acc-c)}
@@ -95,7 +96,7 @@ kbd{padding:1px 6px;border:1px solid var(--line2);border-radius:5px;font:500 11p
 .tabs .cnt{font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums}
 .tabs .dot{width:6px;height:6px;background:var(--acc-c)}
 .seg{display:inline-flex;max-width:100%;padding:2px;border:1px solid var(--line);border-radius:var(--rs);background:var(--surface-2);overflow-x:auto;scrollbar-width:none}
-.seg :is(button,a){flex:none;min-height:26px;padding:2px 11px;border:0;border-radius:var(--r-s);background:none;color:var(--muted);font:500 var(--t-sm)/1.4 var(--sans);white-space:nowrap;cursor:pointer}
+.seg :is(button,a){flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:26px;padding:2px 11px;border:0;border-radius:var(--r-s);background:none;color:var(--muted);font:500 var(--t-sm)/1.4 var(--sans);white-space:nowrap;cursor:pointer}
 .seg :is(button,a):hover{color:var(--text);text-decoration:none}
 .seg .on{background:light-dark(#fff,#2a2f3a);color:var(--text);box-shadow:0 1px 2px rgb(0 0 0/.14)}
 
@@ -128,6 +129,7 @@ td .hint{margin-top:1px}
 td .badge+.badge{margin-left:4px}
 td.act,th.act{width:1%;white-space:nowrap;text-align:right}
 td.act>.row{justify-content:flex-end;flex-wrap:nowrap}
+td.act>div:has(>.menu){display:flex;gap:8px;align-items:center;justify-content:flex-end}
 tr.busy{opacity:.55;pointer-events:none}
 tr.selrow{background:var(--acc-soft)}
 .kv{display:grid;grid-template-columns:minmax(110px,max-content) minmax(0,1fr);gap:8px 20px}
@@ -140,8 +142,11 @@ tr.selrow{background:var(--acc-soft)}
 .dt-bar h2{margin:0 8px 0 0}
 .dt-bar select{width:auto;max-width:220px;min-height:32px;padding-block:4px;font-size:var(--t-sm)}
 .dt-bar .search input{min-height:32px;padding-block:4px;font-size:var(--t-sm)}
-.dt-w{overflow-x:auto}
+/* se a tabela não couber, ela rola dentro do quadro e a coluna de ações continua à vista */
+.dt-w{position:relative;overflow-x:auto}
+@media(min-width:701px){.dt-w td.act{position:sticky;right:0;background:var(--bg)}.dt-w tr:hover>td.act{background:linear-gradient(var(--hover),var(--hover)),var(--bg)}.dt-w td.act:has(details[open]){z-index:5}}
 .dt-w{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.dt-w:has(>.empty){border-bottom:0}.dt>.dt-w:first-child:has(>.empty){border-top:0}
 .dt th button{all:unset;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
 .dt th button:hover{color:var(--text)}
 .dt th button:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:3px}
@@ -237,6 +242,11 @@ details.adv>summary::-webkit-details-marker,details.sec>summary::-webkit-details
 details.adv>summary::before,details.sec>summary::before{content:"";width:6px;height:6px;flex:none;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
 details.adv[open]>summary::before,details.sec[open]>summary::before{transform:rotate(45deg)}
 details.adv>summary:hover,details.sec>summary:hover{background:var(--hover)}
+/* o mesmo sinal nos detalhes sem caixa */
+:is(details.more,details.plain,.onb-done)>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer}
+:is(details.more,details.plain,.onb-done)>summary::-webkit-details-marker{display:none}
+:is(details.more,details.plain,.onb-done)>summary::before{content:"";width:6px;height:6px;flex:none;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
+:is(details.more,details.plain,.onb-done)[open]>summary::before{transform:rotate(45deg)}
 details.adv[open]>:not(summary){margin-inline:16px}
 details.adv[open]>:last-child:not(summary){margin-bottom:16px}
 details.sec>.in{padding:4px 16px 16px}
@@ -320,7 +330,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   table.rt tr{position:relative;padding:12px 0;border-bottom:1px solid var(--line)}
   table.rt tr:last-child{border-bottom:0}
   table.rt td,.dt table.rt td{display:flex;gap:16px;justify-content:space-between;align-items:flex-start;width:100%;padding:3px 0;border:0;text-align:right;overflow-wrap:anywhere}
-  table.rt td::before{content:attr(data-label);flex:none;color:var(--muted);font-size:var(--t-sm);text-align:left}
+  table.rt td::before{content:attr(data-label);flex:none;color:var(--muted);font-family:var(--sans);font-size:var(--t-sm);text-align:left}
   table.rt td:first-child{display:block;text-align:left;padding-bottom:6px}
   table.rt td:first-child::before,table.rt td[data-label=""]::before{display:none}
   table.rt td:empty{display:none}

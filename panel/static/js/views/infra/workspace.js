@@ -2,12 +2,21 @@
 import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { add, fill, h } from '../../core/dom.js';
-import { ago } from '../../core/format.js';
+import { ago, count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, crumbs, empty, field, head, item, menuBtn, modal, section, sel, toast } from '../../core/ui.js';
+
+// tipos do HCL, em palavras
+const TYPE = {
+  string: 'texto',
+  number: 'número',
+  bool: 'sim ou não',
+  'list(string)': 'lista de textos',
+  'map(string)': 'pares nome = valor',
+};
 
 const ACT = {
   create: ['criar', 'success'],
@@ -85,7 +94,11 @@ export async function viewInfraWs(id) {
         v.secret && badge('skipped', 'sensível'),
       ),
       control(v),
-      h('div', { class: 'hint' }, [v.description, v.validation_msg && 'Regra: ' + v.validation_msg, v.type].filter(Boolean).join(' · ')),
+      h(
+        'div',
+        { class: 'hint' },
+        [v.description, v.validation_msg && 'Regra: ' + v.validation_msg, TYPE[v.type] || v.type].filter(Boolean).join(' · '),
+      ),
     );
   const vars = section(
     'Variáveis',
@@ -242,7 +255,11 @@ export async function viewInfraWs(id) {
           'Cadastrar workers como servidores do painel',
           async () => {
             const x = await act(() => api('POST', `/api/infra/${id}/action`, { action: 'register-servers' }));
-            if (x) toast(`${x.added.length} servidor(es) cadastrado(s), ${x.skipped.length} já existiam`);
+            if (x)
+              toast(
+                count(x.added.length, 'servidor cadastrado', 'servidores cadastrados') +
+                  (x.skipped.length ? `, ${x.skipped.length} já no painel` : ''),
+              );
           },
           'sm pri',
         ),
@@ -253,7 +270,7 @@ export async function viewInfraWs(id) {
     'As saídas do código, como IPs e o endereço do balanceador. Os workers criados podem virar servidores do painel com um clique.',
     w.has_state
       ? [
-          h('p', { class: 'muted mb3' }, `${outs.resources.length} recurso(s) gerenciado(s) no estado.`),
+          h('p', { class: 'muted mb3' }, count(outs.resources.length, 'recurso gerenciado', 'recursos gerenciados') + ' no estado.'),
           btn('Ver saídas', loadOuts, '', { icon: 'eye' }),
           outBox,
         ]

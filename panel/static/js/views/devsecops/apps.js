@@ -1,11 +1,11 @@
 /* DevSecOps: aba Aplicações. */
 import { act, api, saveText } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago } from '../../core/format.js';
+import { ago, count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
-import { alertBox, badge, btn, empty, item, menu, modal } from '../../core/ui.js';
+import { alertBox, btn, empty, item, menu, modal } from '../../core/ui.js';
 import { policyForm } from './policy.js';
 
 const PRESET = { inherit: 'herdada', basic: 'básica', standard: 'padrão', strict: 'estrita' };
@@ -76,7 +76,7 @@ export async function tabApps() {
         cell: ({ last }) =>
           last
             ? [
-                h('span', { class: 'block' }, `Deploy #${last.deployment_id}, ${last.components} componente(s)`),
+                h('span', { class: 'block' }, `Deploy #${last.deployment_id}, ${count(last.components, 'componente', 'componentes')}`),
                 h('span', { class: 'hint' }, `${last.signed ? 'assinado' : 'sem assinatura'}, ${ago(last.created_at)}`),
               ]
             : h('span', { class: 'muted' }, 'nenhum ainda'),

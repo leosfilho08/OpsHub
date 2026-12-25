@@ -1,6 +1,7 @@
 /* Aba Configurar pipeline (formulário e código). */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { alertBox, badge, btn, copy, field, iconBtn, item, menuBtn, modal, section, toast } from '../../core/ui.js';
@@ -241,7 +242,7 @@ async function tabFlow(a) {
           : h(
               'div',
               {},
-              badge('failed', r.errors.length + ' erro(s)'),
+              badge('failed', count(r.errors.length, 'erro', 'erros')),
               r.errors.map(e => h('div', { class: 'mono t-bad' }, e)),
             ),
       );

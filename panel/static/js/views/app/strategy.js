@@ -1,7 +1,7 @@
 /* Tipo da aplicação, estratégia de deploy, execuções de cron e previews de Pull Request. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { ago, dur, when } from '../../core/format.js';
+import { ago, count, dur, when } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
@@ -228,8 +228,11 @@ EXTRA.handlers.previews = async a => {
     const r = await act(() => api('POST', `/api/apps/${a.id}/previews/sync`));
     if (!r) return;
     toast(
-      `${r.created.length} criada(s), ${r.updated.length} atualizada(s), ${r.removed.length} removida(s)` +
-        (r.skipped.length ? `, ${r.skipped.length} ignorada(s)` : ''),
+      [
+        count(r.created.length, 'criada', 'criadas'),
+        count(r.updated.length, 'atualizada', 'atualizadas'),
+        count(r.removed.length, 'removida', 'removidas'),
+      ].join(', ') + (r.skipped.length ? ', ' + count(r.skipped.length, 'ignorada', 'ignoradas') : ''),
     );
     setTimeout(render, 500);
   };
@@ -397,7 +400,7 @@ EXTRA.pipelineExtras = (d, a) => {
         g.evidence && g.evidence.length
           ? h(
               'details',
-              {},
+              { class: 'plain' },
               h('summary', { class: 'muted' }, 'Trechos do log que levaram a esta conclusão'),
               h('pre', { class: 'log' }, g.evidence.join('\n')),
             )

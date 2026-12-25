@@ -1,6 +1,7 @@
 /* DevSecOps: aba Política e o formulário usado também por aplicação. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { ask, badge, btn, chk, field, kpis, mark, modal, section, sel as pick, toast } from '../../core/ui.js';
@@ -200,7 +201,7 @@ async function rotate() {
     'Rotacionar a chave mestra? Todos os segredos são cifrados de novo com uma chave nova. A antiga fica em backup na pasta de dados. Faça um backup do painel antes.';
   if (!(await ask(question))) return;
   const r = await act(() => api('POST', '/api/secops/rotate-master-key', {}), 'Chave rotacionada');
-  if (r) toast(`${r.reencrypted} segredo(s) cifrado(s) de novo`);
+  if (r) toast(count(r.reencrypted, 'segredo cifrado de novo', 'segredos cifrados de novo'));
 }
 
 const modeBadge = m => badge(m === 'block' ? 'success' : m === 'warn' ? 'warning' : 'skipped', MODE[m]);
@@ -219,7 +220,7 @@ export async function tabPolicy() {
       [
         'Exceções ativas',
         ov.waivers.active,
-        `${ov.waivers.expiring} vencem em até 7 dias`,
+        count(ov.waivers.expiring, 'vence em até 7 dias', 'vencem em até 7 dias'),
         ov.waivers.expiring ? 'warn' : '',
         '#/devsecops/waivers',
       ],

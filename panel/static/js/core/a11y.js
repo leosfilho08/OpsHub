@@ -95,7 +95,16 @@
 
   // modais: diálogo com nome, Esc fecha, Tab fica dentro, foco volta ao botão que abriu
   const opener = new WeakMap();
+  // com uma janela aberta, a página atrás não rola nem mostra a barra; o espaço dela fica reservado para nada sair do lugar
+  function lockPage() {
+    const root = document.documentElement,
+      open = !!document.querySelector('.modal');
+    if (open === root.classList.contains('locked')) return;
+    if (open) root.style.setProperty('--sbw', innerWidth - root.clientWidth + 'px');
+    root.classList.toggle('locked', open);
+  }
   function dialogs() {
+    lockPage();
     document.querySelectorAll('.modal').forEach(m => {
       if (m.dataset.a11y) return;
       m.dataset.a11y = '1';
@@ -163,7 +172,8 @@
       first.focus();
     }
   });
-  new MutationObserver(recs =>
+  new MutationObserver(recs => {
+    lockPage();
     recs.forEach(r =>
       r.removedNodes.forEach(n => {
         if (n.nodeType === 1 && n.classList && n.classList.contains('modal')) {
@@ -171,8 +181,8 @@
           if (o && document.contains(o)) o.focus();
         }
       }),
-    ),
-  ).observe(document.body, { childList: true });
+    );
+  }).observe(document.body, { childList: true });
 
   // menus "⋯" (details.menu): um clique fora ou Esc fecha
   document.addEventListener('click', e =>

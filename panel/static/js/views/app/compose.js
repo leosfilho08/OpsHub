@@ -61,7 +61,7 @@ EXTRA.handlers.services = async a => {
         null,
         h(
           'ul',
-          { class: 'ul m0' },
+          { class: 'm0' },
           [
             'As variáveis cadastradas aqui preenchem os ${NOMES} do compose e chegam ao serviço principal.',
             'Só o serviço principal fica acessível de fora. Os outros conversam entre si pelo nome.',

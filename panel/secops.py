@@ -21,6 +21,21 @@ from .runtimesec import RuntimeSecMixin
 WAIVER_FP = re.compile(r"^[A-Za-z0-9_.:@/*?+\-~\[\] ]{5,200}$")
 
 
+PRESET_NAME = {"inherit": "herdada", "basic": "básica", "standard": "padrão", "strict": "estrita"}
+
+
+def policy_note(pol, data, before=None):
+    """Linha da auditoria: nível escolhido, opções diferentes dele e o motivo, só com o que existir."""
+    name = lambda k: PRESET_NAME.get(k, k)  # noqa: E731
+    parts = [f"política {name(pol['preset'])}" + (f" (antes {name(before)})" if before and before != pol["preset"] else "")]
+    if pol["overrides"]:
+        parts.append("ajustes: " + ", ".join(sorted(pol["overrides"])))
+    reason = str((data or {}).get("reason", "")).strip()[:200]
+    if reason:
+        parts.append("motivo: " + reason)
+    return "; ".join(parts)
+
+
 class OsvCache:
     """Cache em SQLite das respostas da base OSV (7 dias): evita repetir consultas a cada deploy."""
     def __init__(self, db):
@@ -59,7 +74,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         if ds.PRESET_ORDER.index(pol["preset"]) < ds.PRESET_ORDER.index(old["preset"]) and not str((data or {}).get("reason", "")).strip():
             raise self.Error("para afrouxar o preset da política global, informe o motivo (campo reason)")
         self.db.set_setting("security_policy", json.dumps(pol))
-        self.db.audit(actor["username"], "seguranca.politica", "global", f"preset {old['preset']} → {pol['preset']}; ajustes: {sorted(pol['overrides'])}; motivo: {str((data or {}).get('reason', ''))[:200]}")
+        self.db.audit(actor["username"], "seguranca.politica", "global", policy_note(pol, data, old['preset']))
         return self.sec_policy_view()
 
     def sec_policy_app(self, app):
@@ -81,7 +96,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         except ds.PolicyError as e:
             raise self.Error(str(e)) from None
         self.db.x("UPDATE apps SET sec_policy=? WHERE id=?", (json.dumps(pol), app_id))
-        self.db.audit(actor["username"], "seguranca.politica", a["name"], f"preset {pol['preset']}; ajustes: {sorted(pol['overrides'])}; motivo: {str((data or {}).get('reason', ''))[:200]}")
+        self.db.audit(actor["username"], "seguranca.politica", a["name"], policy_note(pol, data))
         return self.sec_policy_view(app_id)
 
     def _repo_policy(self, app):

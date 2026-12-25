@@ -34,11 +34,51 @@ const when = ts => (ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—');
 
 const sha7 = s => (s || '').slice(0, 7) || '—';
 
+/** Número no formato daqui: 4.5 vira "4,5" */
+const num = (v, digits = 1) => (Number(v) || 0).toLocaleString('pt-BR', { maximumFractionDigits: digits });
+
+const pct = (v, digits = 1) => num(v, digits) + '%';
+
+/** Quantidade com a palavra certa: count(1, 'erro', 'erros') */
+const count = (n, one, many) => `${num(n, 0)} ${n === 1 ? one : many}`;
+
+/** Textos do servidor que chegam em minúscula, usados sozinhos numa linha */
+const sentence = t => (typeof t === 'string' ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+
+const ENGINES = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongo: 'MongoDB', redis: 'Redis' };
+const engineName = e => ENGINES[e] || e;
+
+const UNIT = {
+  second: ['segundo', 'segundos'],
+  minute: ['minuto', 'minutos'],
+  hour: ['hora', 'horas'],
+  day: ['dia', 'dias'],
+  week: ['semana', 'semanas'],
+  month: ['mês', 'meses'],
+  year: ['ano', 'anos'],
+};
+const HEALTH = { healthy: 'saudável', unhealthy: 'sem saúde', 'health: starting': 'iniciando' };
+
+/** Situação que o Docker escreve em inglês: "Up 5 minutes (healthy)" vira "há 5 minutos, saudável" */
+function dockerStatus(text) {
+  const time = String(text || '').match(/(\d+|About an?|Less than a) (second|minute|hour|day|week|month|year)s?/),
+    code = String(text || '').match(/^(?:Exited|Restarting) \((\d+)\)/),
+    health = String(text || '').match(/\((healthy|unhealthy|health: starting)\)/);
+  const n = time && (Number(time[1]) || 1);
+  return [
+    code && code[1] !== '0' && 'código de erro ' + code[1],
+    time && 'há ' + (time[1].startsWith('Less') ? 'menos de ' : '') + count(n, ...UNIT[time[2]]),
+    health && HEALTH[health[1]],
+  ]
+    .filter(Boolean)
+    .join(', ');
+}
+
 const bytes = n =>
   n >= 2 ** 30
-    ? (n / 2 ** 30).toFixed(1) + ' GB'
+    ? num(n / 2 ** 30) + ' GB'
     : n >= 2 ** 20
-      ? (n / 2 ** 20).toFixed(1) + ' MB'
+      ? num(n / 2 ** 20) + ' MB'
       : n >= 1024
         ? Math.round(n / 1024) + ' KB'
         : (n || 0) + ' B';
@@ -62,4 +102,23 @@ const APP_STATE = {
 /** Tem endereço para abrir no navegador? (worker e cron não têm) */
 const hasUrl = a => a.kind === 'web' || a.kind === 'compose';
 
-export { hasUrl, APP_STATE, LABEL, ROLE, ago, bytes, dur, money, safeLink, sha7, when };
+export {
+  hasUrl,
+  APP_STATE,
+  ENGINES,
+  LABEL,
+  ROLE,
+  ago,
+  bytes,
+  count,
+  dockerStatus,
+  dur,
+  engineName,
+  money,
+  num,
+  pct,
+  sentence,
+  safeLink,
+  sha7,
+  when,
+};

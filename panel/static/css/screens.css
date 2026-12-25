@@ -10,6 +10,7 @@
 .bits i.running{animation:pulse 1.4s ease-in-out infinite}
 .bits a{line-height:0;border-radius:3px}.bits a:hover i{outline:2px solid var(--text);outline-offset:1px}
 .appmsg{max-width:36ch}
+@media(min-width:701px) and (max-width:1440px){.appmsg{max-width:21ch}}
 .usage{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-variant-numeric:tabular-nums}.usage b{font-weight:500;color:var(--text)}
 .st-success{color:var(--green)}.st-failed,.st-check_failed{color:var(--red)}.st-warning,.st-waiting{color:var(--amber)}.st-running,.st-queued{color:var(--blue)}
 .onb-list{list-style:none;margin:14px 0 0;padding:0}
@@ -155,15 +156,15 @@ iframe.graf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line)
 .presets button b{display:block}
 .presets button[aria-pressed=true]{border-color:var(--acc-c);box-shadow:inset 0 0 0 1px var(--acc-c)}
 .presets .hint{font-size:13px}
-.try{position:sticky;top:12px;align-self:start}
-.try .nav{display:block;position:static;background:none;border:0;padding:0;margin:6px 0 0;box-shadow:none}
+.settings>.try{position:sticky;top:12px;align-self:start;margin-top:0}
+.try .nav{display:block;position:static;background:none;border:0;padding:0;margin:14px 0 0;overflow:visible;scrollbar-gutter:auto;box-shadow:none}
 .swatches{display:flex;flex-wrap:wrap;gap:8px}
 .swatches label{display:inline-flex;align-items:center;gap:7px;margin:0;padding:6px 11px;border:1px solid var(--line2);border-radius:var(--rs);cursor:pointer;color:var(--text);font-size:13.5px;font-weight:500}
 .swatches label:has(input:checked){border-color:var(--text);box-shadow:inset 0 0 0 1px var(--text)}
 .swatches i{width:14px;height:14px;border-radius:4px}
 .try .nav a{text-decoration:none!important}
 @media(min-width:1101px){.settings:has(>.try){grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}}
-@media(max-width:1100px){.settings:has(>.try){grid-template-columns:minmax(0,1fr)}.try{position:static;order:-1}}
+@media(max-width:1100px){.settings:has(>.try){grid-template-columns:minmax(0,1fr)}.settings>.try{position:static;order:-1}}
 .settings.one{grid-template-columns:minmax(0,1fr)}
 
 /* canal de aviso e provedor de IA: resumo sempre visível, detalhes só quando a pessoa abre */
@@ -193,7 +194,7 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 .modal>.card.tw{display:flex;flex-direction:column;width:min(1100px,100%);height:min(720px,92vh);max-height:none;padding:0;overflow:hidden;background:var(--term-bg)}
 .tw-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--raised)}
 .tw-host{flex:1;min-height:0;padding:8px 10px}
-@media(max-width:700px){.savebar{bottom:calc(60px + env(safe-area-inset-bottom,0px));padding:10px 0}}
+@media(max-width:700px){.savebar{bottom:calc(60px + env(safe-area-inset-bottom,0px));padding:10px 0}.savebar>.hint{display:none}.savebar>.btn{flex:1 1 auto}}
 
 /* ── CI ao lado do pipeline ── */
 .ci-l{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}

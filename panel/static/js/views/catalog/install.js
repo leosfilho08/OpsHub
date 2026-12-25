@@ -1,7 +1,7 @@
 /* Catálogo: lista de aplicativos e a janela de instalação. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { bytes } from '../../core/format.js';
+import { bytes, count } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
@@ -137,7 +137,12 @@ async function installDialog(it) {
           d.stack.services.map(s => h('span', { class: 'ln' }, `${s.name}: ${s.image}${s.name === d.stack.main ? ' (tela)' : ''}`)),
         ],
         ['Porta da tela', d.stack.port],
-        ['Dados', d.stack.volumes.length ? `${d.stack.volumes.length} volume(s) do Docker, só deste aplicativo` : 'não guarda dados'],
+        [
+          'Dados',
+          d.stack.volumes.length
+            ? count(d.stack.volumes.length, 'volume', 'volumes') + ' do Docker, só deste aplicativo'
+            : 'não guarda dados',
+        ],
       ]
     : [
         ['Imagem', d.image],
@@ -329,8 +334,8 @@ export async function tabCatalog() {
       { class: 'dt-bar' },
       h('div', { class: 'search' }, icon('search'), q),
       source,
-      h('label', { class: 'opt m0' }, onlyDb, 'Só bancos'),
-      h('label', { class: 'opt m0' }, showBlocked, 'Mostrar os não instaláveis'),
+      h('label', { class: 'opt' }, onlyDb, 'Só bancos'),
+      h('label', { class: 'opt' }, showBlocked, 'Mostrar os não instaláveis'),
     ),
     count,
     grid,

@@ -1,6 +1,7 @@
 /* Abas Variáveis e Bancos vinculados. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { engineName } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -57,7 +58,7 @@ async function tabDbs(a) {
   const [linked, all] = await Promise.all([api('GET', `/api/apps/${a.id}/databases`), api('GET', '/api/databases')]);
   const free = all.filter(d => !linked.some(l => l.id === d.id));
   const link = () => {
-    const pick = sel(free.map(d => [d.id, `${d.name} (${d.engine})`]));
+    const pick = sel(free.map(d => [d.id, `${d.name} (${engineName(d.engine)})`]));
     drawer(
       'Vincular banco',
       'A aplicação recebe o endereço de conexão em uma variável. A senha não aparece na tela.',
@@ -90,7 +91,7 @@ async function tabDbs(a) {
       rows: linked,
       actions: action('sm'),
       columns: [
-        { name: 'Banco', cell: l => [h('b', {}, l.name), h('div', { class: 'hint' }, l.engine)] },
+        { name: 'Banco', cell: l => [h('b', {}, l.name), h('div', { class: 'hint' }, engineName(l.engine))] },
         { name: 'Variável', cls: 'mono', cell: l => l.env_name },
         {
           name: '',

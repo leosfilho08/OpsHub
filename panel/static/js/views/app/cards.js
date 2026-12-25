@@ -1,6 +1,7 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { num, pct } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { EXTRA, can } from '../../core/state.js';
 import { alertBox, badge, btn, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
@@ -130,13 +131,13 @@ EXTRA.usageCard = a => {
             'Memória',
             mem,
             `limite de ${u.limits.memory} por container`,
-            `média de ${u.memory.avg_mb} MB, pico de ${u.memory.peak_mb ?? '—'} MB em ${rep} réplica${rep > 1 ? 's' : ''}`,
+            `média de ${num(u.memory.avg_mb)} MB, pico de ${u.memory.peak_mb == null ? '—' : num(u.memory.peak_mb)} MB em ${rep} réplica${rep > 1 ? 's' : ''}`,
           ),
           line(
             'CPU',
             cpu,
-            `limite de ${u.limits.cpus} núcleo(s) por container`,
-            `média de ${u.cpu.avg_pct}%, pico de ${u.cpu.peak_pct ?? '—'}% de um núcleo`,
+            `limite de ${cores === 1 ? '1 núcleo' : num(cores, 2) + ' núcleos'} por container`,
+            `média de ${pct(u.cpu.avg_pct)}, pico de ${u.cpu.peak_pct == null ? '—' : pct(u.cpu.peak_pct)} de um núcleo`,
           ),
         ),
       h(
@@ -147,7 +148,11 @@ EXTRA.usageCard = a => {
         ),
       ),
       u.cost &&
-        h('p', { class: 'hint mt3' }, `Custo estimado no período, com os preços do cliente: CPU ${u.cost.cpu}, memória ${u.cost.memory}.`),
+        h(
+          'p',
+          { class: 'hint mt3' },
+          `Custo estimado no período, com os preços do cliente: CPU ${num(u.cost.cpu, 2)}, memória ${num(u.cost.memory, 2)}.`,
+        ),
       h(
         'p',
         { class: 'hint' },

@@ -1,7 +1,7 @@
 /* Catálogo: locais de armazenamento. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { bytes } from '../../core/format.js';
+import { bytes, count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -94,7 +94,7 @@ export async function tabStorage() {
       {
         name: 'Em uso por',
         sort: l => l.in_use,
-        cell: l => (l.in_use ? `${l.in_use} banco(s) ou serviço(s)` : h('span', { class: 'muted' }, 'nada')),
+        cell: l => (l.in_use ? count(l.in_use, 'banco ou serviço', 'bancos ou serviços') : h('span', { class: 'muted' }, 'nada')),
       },
       {
         name: '',

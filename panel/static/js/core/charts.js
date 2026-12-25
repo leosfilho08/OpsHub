@@ -1,5 +1,6 @@
 /* Gráficos em SVG, sem bibliotecas. */
 import { svg } from './dom.js';
+import { num } from './format.js';
 
 const H = 120; // altura fixa; a largura acompanha o espaço disponível
 
@@ -55,12 +56,16 @@ function chartAt(points, key, o, W) {
   for (const f of [0, 0.5, 1]) {
     el.push(
       svg('line', { x1: pl, x2: W - 6, y1: Y(max * f), y2: Y(max * f) }),
-      svg('text', { x: 2, y: Y(max * f) + 3 }, (max * f).toFixed(max < 10 ? 1 : 0) + (o.unit || '')),
+      svg('text', { x: 2, y: Y(max * f) + 3 }, num(max * f, max < 10 ? 1 : 0) + (o.unit || '')),
     );
   }
   const d = points.map((p, i) => (i ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(p[key] || 0).toFixed(1)).join(' ');
   el.push(
-    svg('path', { d: d + ` L${X(t1)} ${H - pb} L${X(t0)} ${H - pb} Z`, fill: o.color || 'var(--acc-i)', 'fill-opacity': 0.1 }),
+    svg('path', {
+      d: d + ` L${X(points[points.length - 1].ts)} ${H - pb} L${X(t0)} ${H - pb} Z`,
+      fill: o.color || 'var(--acc-i)',
+      'fill-opacity': 0.1,
+    }),
     svg('path', { d, fill: 'none', stroke: o.color || 'var(--acc-i)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }),
   );
   return el;

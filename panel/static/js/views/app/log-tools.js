@@ -65,7 +65,7 @@ EXTRA.netCheck = async a => {
         r.advice.length > 0 &&
           h(
             'ol',
-            { class: 'ul m0' },
+            { class: 'm0' },
             r.advice.map(x => h('li', {}, x)),
           ),
       ),

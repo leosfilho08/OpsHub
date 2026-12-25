@@ -64,11 +64,11 @@ EXTRA.sideBySide = (a, did, sha) => {
         h('p', { class: 'muted mt0 mb2' }, linked(ci.reason || 'Sem CI para este repositório.')),
         h(
           'details',
-          {},
-          h('summary', { class: 'ptr' }, 'Como ligar esta aplicação ao GitHub'),
+          { class: 'plain' },
+          h('summary', {}, 'Como ligar esta aplicação ao GitHub'),
           h(
             'ol',
-            { class: 'hint ul' },
+            { class: 'hint' },
             h('li', {}, linked('Crie um repositório vazio no GitHub e cadastre o token em GitHub e GitLab.')),
             h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
             h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),

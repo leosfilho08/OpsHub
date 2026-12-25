@@ -1,7 +1,7 @@
 /* Visão geral: indicadores e um cartão por aplicação. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { APP_STATE, LABEL, ago, hasUrl, sha7 } from '../core/format.js';
+import { ago, APP_STATE, hasUrl, LABEL, pct, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
 import { EXTRA, can, isClient, staff } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -124,7 +124,7 @@ const COLUMNS = [
         ? h(
             'div',
             { class: 'usage' },
-            metric('CPU', a.sample.cpu.toFixed(1) + '%'),
+            metric('CPU', pct(a.sample.cpu)),
             metric('Mem', Math.round(a.sample.mem_mb) + ' MB'),
             hasUrl(a) && metric('Resposta', Math.round(a.sample.latency_ms) + ' ms'),
           )
@@ -147,7 +147,7 @@ async function viewOverview() {
     head(
       'Visão geral',
       'O que está no ar, o que falhou e o que fazer agora',
-      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+      apps.length > 0 && staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
     ),
     await onboarding,
     failing.length > 0 &&

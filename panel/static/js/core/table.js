@@ -53,7 +53,10 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
       const on = st.sort && st.sort[0] === i;
       return h(
         'th',
-        { class: c.cls, 'aria-sort': c.sort ? (on ? (st.sort[1] === 'asc' ? 'ascending' : 'descending') : 'none') : null },
+        {
+          class: c.cls === 'mono' ? null : c.cls,
+          'aria-sort': c.sort ? (on ? (st.sort[1] === 'asc' ? 'ascending' : 'descending') : 'none') : null,
+        },
         c.sort
           ? h(
               'button',
@@ -115,11 +118,12 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
       'Itens por página',
     );
     pick.onchange = () => (Object.assign(st, { size: Number(pick.value), page: 0 }), draw());
-    foot.hidden = rows.length <= SIZES[0] && list.length === rows.length;
+    const paged = rows.length > Math.min(st.size, size); // cabe tudo em uma página: não há o que paginar
+    foot.hidden = !paged && list.length === rows.length;
     fill(
       foot,
       h('span', { role: 'status' }, list.length ? `${from + 1} a ${from + shown.length} de ${list.length}` : '0 itens'),
-      rows.length > SIZES[0] &&
+      paged &&
         h(
           'div',
           { class: 'row' },

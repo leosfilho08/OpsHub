@@ -14,6 +14,11 @@ DB_ENGINES = {
 }
 ENGINE_NAMES = ", ".join(DB_ENGINES)
 
+
+def engine_label(engine):
+    return DB_ENGINES.get(engine, {}).get("label", engine)
+
+
 _MARIA = 'export MYSQL_PWD="${MARIADB_ROOT_PASSWORD:-$MYSQL_ROOT_PASSWORD}"; '
 # Guarda todos os bancos criados pelo usuário, e não só o inicial. O nome antigo do programa atende imagens antigas.
 _MARIA_DUMP = _MARIA + r'''C=$(command -v mariadb || command -v mysql); D=$(command -v mariadb-dump || command -v mysqldump)

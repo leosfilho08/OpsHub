@@ -3,6 +3,8 @@ import json
 import re
 import time
 
+from .dbengines import engine_label
+
 
 class DiagramMixin:
     def diagram(self):
@@ -55,7 +57,7 @@ class DiagramMixin:
         nodes = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             did, state = f"db:{d['id']}", self.engine.status(d["container"])
-            nodes.append({"id": did, "kind": "db", "ref": d["id"], "label": d["name"], "sub": f"{d['engine']} · porta {d['port']}", "status": "ok" if state == "running" else "bad", "detail": self._db_detail(d, state)})
+            nodes.append({"id": did, "kind": "db", "ref": d["id"], "label": d["name"], "sub": f"{engine_label(d['engine'])} · porta {d['port']}", "status": "ok" if state == "running" else "bad", "detail": self._db_detail(d, state)})
             for ln in self.db.q("SELECT app_id, env_name FROM app_databases WHERE database_id=?", (d["id"],)):
                 edges.append({"id": f"app:{ln['app_id']}>{did}", "from": f"app:{ln['app_id']}", "to": did, "kind": "data", "label": ln["env_name"], "removable": True})
         return nodes
@@ -102,12 +104,12 @@ class DiagramMixin:
         px = bool(db.setting("proxy_enabled") == "1" or any(a["domain"] for a in apps))
         return [
             {"id": "docker", "label": "Docker", "ok": bool(ok_engine), "detail": "motor de containers respondendo" if ok_engine else "Docker indisponível", "link": "#/docker"},
-            {"id": "github", "label": "GitHub / GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: não mostra testes nem prévias de PR", "link": "#/github"},
+            {"id": "github", "label": "GitHub e GitLab", "ok": gh, "detail": "token configurado" if gh else "sem token: não mostra testes nem prévias de PR", "link": "#/github"},
             {"id": "proxy", "label": "Proxy HTTPS", "ok": px, "detail": "há domínios publicados" if px else "nenhum domínio configurado", "link": "#/settings/plataforma"},
             {"id": "monitoring", "label": "Monitoramento", "ok": bool(smp and now - smp < 120), "detail": "coletando métricas agora" if smp and now - smp < 120 else "sem coleta recente", "link": "#/monitoring"},
             {"id": "notify", "label": "Avisos", "ok": notif, "detail": "canal configurado" if notif else "nenhum canal de aviso", "link": "#/settings/avisos"},
             {"id": "ansible", "label": "Ansible", "ok": bool(ansible and ansible["status"] != "failed"), "detail": f"última execução {'falhou' if ansible['status'] == 'failed' else 'terminou bem'}" if ansible else "nenhuma execução", "link": "#/ansible"},
-            {"id": "infra", "label": "OpenTofu", "ok": ws > 0, "detail": f"{ws} workspace(s)" if ws else "nenhum workspace", "link": "#/infra"},
+            {"id": "infra", "label": "OpenTofu", "ok": ws > 0, "detail": f"{ws} workspace{'s' if ws > 1 else ''}" if ws else "nenhum workspace", "link": "#/infra"},
         ]
 
     def _app_detail(self, a, last):
@@ -124,5 +126,5 @@ class DiagramMixin:
         return d
 
     def _db_detail(self, d, stt):
-        return {"Motor": d["engine"], "Estado": "rodando" if stt == "running" else stt, "Porta local": d["port"], "Backup automático": f"a cada {d['backup_every_h']} h (guarda {d['backup_keep']})",
+        return {"Motor": engine_label(d["engine"]), "Estado": "rodando" if stt == "running" else stt, "Porta local": d["port"], "Backup automático": f"a cada {d['backup_every_h']} h (guarda {d['backup_keep']})",
                 "Último backup": time.strftime("%d/%m %H:%M", time.localtime(d["last_backup_at"])) if d["last_backup_at"] else "nunca"}

@@ -203,7 +203,7 @@ async function viewClients() {
     node: h(
       'div',
       {},
-      head('Clientes', 'Página de status e relatório de uso de cada cliente', can('admin') && create()),
+      head('Clientes', 'Página de status e relatório de uso de cada cliente', clients.length > 0 && can('admin') && create()),
       clients.length
         ? h(
             'div',

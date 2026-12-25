@@ -1,7 +1,7 @@
 /* Histórico de commits: linha do tempo, detalhe com diff e commits de cada deploy. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { ago, sha7 } from '../../core/format.js';
+import { ago, count, sha7 } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
 import { badge, btn, empty, ext, kpis, toast } from '../../core/ui.js';
@@ -116,7 +116,7 @@ EXTRA.handlers.commits = async a => {
       async () => {
         const r = await act(() => api('POST', `/api/apps/${a.id}/history-sync`, {}));
         if (!r) return;
-        toast(r.added ? r.added + ' commit(s) novo(s)' : 'Já está em dia');
+        toast(r.added ? count(r.added, 'commit novo', 'commits novos') : 'Já está em dia');
         reload();
       },
       '',

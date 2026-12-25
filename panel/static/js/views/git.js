@@ -18,7 +18,7 @@ const test = provider => async () => {
 };
 
 /** Situação para quem não administra: só se há token, sem os detalhes da credencial */
-const plainState = set => badge(set ? 'info' : 'skipped', set ? 'Credencial cadastrada' : 'Não configurado');
+const plainState = set => badge(set ? 'info' : 'skipped', set ? 'credencial cadastrada' : 'não configurado');
 
 function providerSection({ id, name, text, info, isSet, key, placeholder, keyUrl, extra }) {
   return section(
@@ -184,7 +184,7 @@ async function viewGithub() {
           ),
           h(
             'ul',
-            { class: 'ul mt3' },
+            { class: 'mt3' },
             h('li', {}, 'Cada pipeline publica o status “terabits/deploy” no commit.'),
             h('li', {}, 'Com “exigir CI”, o deploy só segue se os testes do commit passarem.'),
             h('li', {}, 'Voltar versão e mudar réplicas não esperam o CI.'),
