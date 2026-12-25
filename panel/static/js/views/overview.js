@@ -8,6 +8,7 @@ import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, divider, empty, head, item, menu } from '../core/ui.js';
 import { removeApp } from './app/remove.js';
+import { servicesTable } from './catalog/on-air.js';
 import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts.js';
 
 // Cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
@@ -164,8 +165,9 @@ async function viewOverview() {
   const onboarding = EXTRA.onboardingCard && !isClient() ? EXTRA.onboardingCard().catch(() => null) : null;
   const ov = await api('GET', '/api/overview');
   const apps = [...ov.apps].sort((x, y) => byState(x) - byState(y) || x.name.localeCompare(y.name)),
-    todo = pendingItems(apps),
-    pending = new Set(todo.map(t => t.app.id));
+    todo = pendingItems(apps, ov.services),
+    pending = new Set(todo.map(t => t.app && t.app.id)),
+    services = servicesTable(ov.services, 'overview-services');
   const table = dataTable({
     key: 'overview',
     title: 'Aplicações',
@@ -180,8 +182,15 @@ async function viewOverview() {
     { class: 'ov' },
     head('Visão geral', 'Como estão as aplicações e o que precisa de você agora', apps.length > 0 && newAppLink()),
     await onboarding,
-    apps.length > 0 && [numbers(ov, apps, todo), pendingList(todo)],
-    apps.length > 0 ? h('div', { class: 'ov-main' }, h('div', {}, table, legend()), activity(ov.activity)) : table,
+    (apps.length > 0 || services) && [numbers(ov, apps, todo), pendingList(todo)],
+    apps.length > 0
+      ? h(
+          'div',
+          { class: 'ov-main' },
+          h('div', {}, table, legend(), services && h('div', { class: 'mt5' }, services)),
+          activity(ov.activity),
+        )
+      : [table, services],
   );
   return { node, poll: true, every: ov.running_pipelines > 0 || apps.some(a => a.state === 'checking') ? 3000 : 20000 };
 }

@@ -10,7 +10,7 @@ import { address, openLink, setExpose } from './access.js';
 import { bar, describe, follow, installs, openInstall, watch } from './live.js';
 
 const STATE = {
-  running: ['success', 'ligado'],
+  running: ['success', 'no ar'],
   error: ['failed', 'com erro'],
   absent: ['failed', 'sem container'],
   restarting: ['warning', 'reiniciando'],
@@ -94,7 +94,7 @@ async function move(s) {
 }
 
 function service(s) {
-  const [cls, label] = STATE[s.status] || ['skipped', 'desligado'];
+  const [cls, label] = STATE[s.status] || (s.wanted ? ['failed', 'fora do ar'] : ['skipped', 'desligado']);
   const on = s.status === 'running',
     url = on && address(s),
     title = s.title || s.name,

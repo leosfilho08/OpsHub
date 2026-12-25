@@ -65,6 +65,9 @@ def register(route, panel):
     @route("GET", "/api/services", "viewer")
     def svc_list(ctx): return panel.services_list()
 
+    @route("GET", "/api/services/on-air", "viewer")
+    def svc_on_air(ctx): return panel.services_on_air()
+
     @route("POST", "/api/services/{id}/action", "admin")
     def svc_action(ctx, id): return panel.service_action(ctx.user, int(id), str(ctx.body.get("action", "")))
 

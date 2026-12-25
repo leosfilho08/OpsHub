@@ -5,6 +5,7 @@ import { icon, stateIcon } from '../../core/icons.js';
 import { linked } from '../../core/places.js';
 import { can, isClient } from '../../core/state.js';
 import { kpis } from '../../core/ui.js';
+import { servicesKpi, STOPPED } from '../catalog/on-air.js';
 
 /** O resultado de uma publicação em palavras do dia a dia */
 const RESULT = {
@@ -18,8 +19,19 @@ const RESULT = {
 };
 
 /** O que está esperando a pessoa, do mais grave ao menos grave. Uma aplicação aparece uma vez só. */
-function pendingItems(apps) {
-  const out = [];
+function pendingItems(apps, services) {
+  const out = (services ? services.list : [])
+    .filter(s => s.up === 0)
+    .map(s => ({
+      name: s.title,
+      home: can('admin') && '#/catalog/installed',
+      level: 'failed',
+      order: 0,
+      title: 'está fora do ar',
+      text: STOPPED,
+      href: can('admin') && '#/catalog/installed',
+      action: 'Ligar de novo',
+    }));
   for (const app of apps) {
     const ld = app.last_deployment;
     if (app.state === 'down')
@@ -73,11 +85,23 @@ const pendingRow = t =>
     h(
       'div',
       { class: 'grow' },
-      h('div', { class: 'todo-t' }, h('a', { href: '#/apps/' + t.app.id }, t.app.name), ' ', t.title),
+      h(
+        'div',
+        { class: 'todo-t' },
+        t.home === false ? h('b', {}, t.name) : h('a', { href: t.home || '#/apps/' + t.app.id }, t.name || t.app.name),
+        ' ',
+        t.title,
+      ),
       h('p', { class: 'todo-x', title: t.text }, linked(t.text)),
       (t.note || t.ts) && h('p', { class: 'hint' }, [t.note, t.ts && sentence(ago(t.ts))].filter(Boolean).join(' ')),
     ),
-    h('a', { class: 'btn sm' + (t.main ? ' pri' : ''), href: t.href }, t.action, h('span', { class: 'sr-only' }, ': ' + t.app.name)),
+    t.href &&
+      h(
+        'a',
+        { class: 'btn sm' + (t.main ? ' pri' : ''), href: t.href },
+        t.action,
+        h('span', { class: 'sr-only' }, ': ' + (t.name || t.app.name)),
+      ),
   );
 
 /** "Precisa de você": cada linha diz o que houve, o motivo e o próximo passo. */
@@ -88,7 +112,7 @@ function pendingList(todo, max = 5) {
       'section',
       { class: 'ov-s', 'aria-labelledby': 'todo-t' },
       title,
-      h('div', { class: 'todo-ok' }, icon('ok'), 'Tudo certo. Nenhuma aplicação precisa de você agora.'),
+      h('div', { class: 'todo-ok' }, icon('ok'), 'Tudo certo. Nada precisa de você agora.'),
     );
   const show = todo.length > max + 1 ? max : todo.length,
     rest = todo.slice(show);
@@ -122,10 +146,11 @@ function numbers(ov, apps, todo) {
       'Aplicações no ar',
       `${live} de ${always.length}`,
       parts([silent > 0 && `${silent} sem resposta`, never > 0 && count(never, 'nunca publicada', 'nunca publicadas')]) ||
-        'todas respondendo',
+        (live ? 'todas respondendo' : 'nenhuma publicada'),
       silent > 0 ? 'warn' : live ? 'ok' : '',
       '#/apps',
     ],
+    servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
     ['Precisam de você', todo.length, todo.length ? 'na lista logo abaixo' : 'nada pendente', todo.length ? 'bad' : ''],
     [
       'Publicações em 30 dias',

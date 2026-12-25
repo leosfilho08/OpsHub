@@ -8,6 +8,7 @@ import { S, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
 import { linked } from '../core/places.js';
 import { alertBox, badge, empty, ext, head, kpis, mark, segments, sel, tabsNav } from '../core/ui.js';
+import { servicesKpi, servicesTable } from './catalog/on-air.js';
 import { prometheus } from './monitoring/prometheus.js';
 
 const muted = text => h('span', { class: 'muted' }, text);
@@ -133,29 +134,6 @@ const apps = list =>
     ],
   });
 
-const services = list =>
-  list.length > 0 &&
-  dataTable({
-    key: 'mon-services',
-    title: 'Serviços do catálogo',
-    rows: list,
-    search: s => s.name,
-    placeholder: 'Buscar serviço',
-    columns: [
-      { name: 'Nome', sort: s => s.name, cell: s => h('b', {}, s.name) },
-      {
-        name: 'Situação',
-        sort: s => s.up ?? 2,
-        cell: s => [
-          badge(...SITUATION[s.up == null ? 'wait' : s.up ? 'ok' : 'bad']),
-          s.up === 0 && h('span', { class: 'hint block mt1' }, linked('O container parou. Ligue de novo em Catálogo, Instalados.')),
-        ],
-      },
-      { name: 'CPU', sort: s => s.cpu ?? -1, cell: s => orDash(s.cpu, v => pct(v)) },
-      { name: 'Memória', sort: s => s.mem_mb ?? -1, cell: s => orDash(s.mem_mb, v => Math.round(v) + ' MB') },
-    ],
-  });
-
 const servers = list =>
   dataTable({
     key: 'mon-servers',
@@ -205,11 +183,12 @@ const deploys = (d, backups) =>
     ),
   );
 
+const onAirNote = (total, up) => (!total ? 'nenhuma publicada' : up < total ? `${total - up} sem resposta` : 'todas respondendo');
+
 async function central(hours) {
   const m = await api('GET', '/api/monitoring?hours=' + hours);
   const fixed = m.apps.filter(a => a.published && a.kind !== 'cron'), // cron não tem container permanente para estar "no ar"
-    up = fixed.filter(a => a.up > 0).length + m.services.filter(s => s.up).length,
-    total = fixed.length + m.services.length,
+    up = fixed.filter(a => a.up > 0).length,
     d = m.deploys,
     active = m.alerts.active;
   return h(
@@ -217,17 +196,8 @@ async function central(hours) {
     {},
     kpis('Resumo do monitoramento', [
       ['Alertas ativos', active.length, active.length ? 'veja abaixo' : 'tudo certo', active.length ? 'bad' : 'ok'],
-      [
-        'No ar',
-        `${up} de ${total}`,
-        [
-          count(fixed.length, 'aplicação', 'aplicações'),
-          m.services.length && count(m.services.length, 'serviço do catálogo', 'serviços do catálogo'),
-        ]
-          .filter(Boolean)
-          .join(' e '),
-        up < total ? 'warn' : '',
-      ],
+      ['Aplicações no ar', `${up} de ${fixed.length}`, onAirNote(fixed.length, up), up < fixed.length ? 'warn' : up ? 'ok' : ''],
+      servicesKpi(m.services),
       ['Deploys por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
       [
         'Pipeline médio',
@@ -245,7 +215,7 @@ async function central(hours) {
       ),
     h('section', { class: 'mt5 mb5' }, h('h2', { class: 'mb3' }, 'Máquina do painel'), hostCharts(m.host, m.thresholds)),
     apps(m.apps),
-    services(m.services),
+    servicesTable(m.services, 'mon-services'),
     servers(m.servers),
     databases(m.databases),
     deploys(d, m.backups),

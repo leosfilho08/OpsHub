@@ -2,7 +2,7 @@
  "uid": "terabits-overview",
  "title": "Visão geral da plataforma",
  "schemaVersion": 39,
- "version": 2,
+ "version": 3,
  "refresh": "15s",
  "time": {
   "from": "now-1h",
@@ -16,10 +16,70 @@
   {
    "id": 1,
    "type": "stat",
-   "title": "No ar agora",
-   "description": "Aplicações publicadas pelo painel e serviços do catálogo que estão respondendo. O painel testa cada um a cada 15 segundos.",
+   "title": "Aplicações no ar",
+   "description": "Aplicações publicadas pelos seus repositórios que estão respondendo. O painel testa cada uma a cada 15 segundos.",
    "gridPos": {
     "x": 0,
+    "y": 0,
+    "w": 5,
+    "h": 4
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(terabits_workload_up{type=\"aplicacao\"}) or sum(up{job=\"terabits-panel\"} == 1) * 0",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "type": "stat",
+   "title": "Serviços do catálogo no ar",
+   "description": "Programas instalados pelo Catálogo, como o Jellyfin, que estão em execução. São contados à parte das aplicações.",
+   "gridPos": {
+    "x": 5,
     "y": 0,
     "w": 6,
     "h": 4
@@ -66,7 +126,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(terabits_workload_up) or sum(up{job=\"terabits-panel\"} == 1) * 0",
+     "expr": "sum(terabits_workload_up{type=\"catalogo\"}) or sum(up{job=\"terabits-panel\"} == 1) * 0",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -77,11 +137,11 @@
    "id": 2,
    "type": "stat",
    "title": "Fora do ar",
-   "description": "Deveriam estar no ar e não respondem. O motivo aparece em Monitoramento, Visão central.",
+   "description": "Aplicações e serviços do catálogo que deveriam estar no ar e não respondem. O motivo aparece em Monitoramento, Visão central.",
    "gridPos": {
-    "x": 6,
+    "x": 11,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "datasource": {
@@ -140,12 +200,12 @@
   {
    "id": 3,
    "type": "stat",
-   "title": "Alertas abertos",
-   "description": "Problemas que o painel está avisando agora.",
+   "title": "Alertas",
+   "description": "Problemas abertos, que o painel está avisando agora.",
    "gridPos": {
-    "x": 12,
+    "x": 15,
     "y": 0,
-    "w": 6,
+    "w": 4,
     "h": 4
    },
    "datasource": {
@@ -207,9 +267,9 @@
    "title": "Coletas com falha",
    "description": "Lugares que o Prometheus tenta ler e não consegue. A aba Prometheus do Monitoramento explica cada um.",
    "gridPos": {
-    "x": 18,
+    "x": 19,
     "y": 0,
-    "w": 6,
+    "w": 5,
     "h": 4
    },
    "datasource": {
@@ -330,13 +390,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_workload_up",
+     "expr": "terabits_workload_up{type=\"aplicacao\"}",
      "legendFormat": "{{app}}"
     },
     {
      "refId": "B",
-     "expr": "vector(-1) unless on() last_over_time(terabits_workload_up[$__range] @ end())",
-     "legendFormat": "Nada publicado ainda"
+     "expr": "vector(-1) unless on() last_over_time(terabits_workload_up{type=\"aplicacao\"}[$__range] @ end())",
+     "legendFormat": "Nenhuma aplicação publicada ainda"
     }
    ]
   },
@@ -381,13 +441,89 @@
    ]
   },
   {
+   "id": 18,
+   "type": "state-timeline",
+   "title": "Situação de cada serviço do catálogo",
+   "description": "Verde: no ar. Vermelho: fora do ar. Espaço vazio: não havia leitura nesse momento.",
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 24,
+    "h": 6
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Fora do ar",
+         "color": "red",
+         "index": 0
+        },
+        "1": {
+         "text": "No ar",
+         "color": "green",
+         "index": 1
+        },
+        "-1": {
+         "text": "Sem dados",
+         "color": "#6e7079",
+         "index": 2
+        }
+       }
+      }
+     ],
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 80,
+      "lineWidth": 0
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "showValue": "never",
+    "mergeValues": true,
+    "rowHeight": 0.8,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "terabits_workload_up{type=\"catalogo\"}",
+     "legendFormat": "{{app}}"
+    },
+    {
+     "refId": "B",
+     "expr": "vector(-1) unless on() last_over_time(terabits_workload_up{type=\"catalogo\"}[$__range] @ end())",
+     "legendFormat": "Nenhum serviço do catálogo ligado"
+    }
+   ]
+  },
+  {
    "id": 7,
    "type": "timeseries",
    "title": "CPU por container",
    "description": "100% equivale a um núcleo inteiro do processador.",
    "gridPos": {
     "x": 0,
-    "y": 12,
+    "y": 18,
     "w": 12,
     "h": 9
    },
@@ -432,7 +568,7 @@
    "description": "Memória em uso, sem contar o cache que o sistema pode liberar.",
    "gridPos": {
     "x": 12,
-    "y": 12,
+    "y": 18,
     "w": 12,
     "h": 9
    },
@@ -477,7 +613,7 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 21,
+    "y": 27,
     "w": 24,
     "h": 1
    },
@@ -491,7 +627,7 @@
    "description": "Média de todos os núcleos.",
    "gridPos": {
     "x": 0,
-    "y": 22,
+    "y": 28,
     "w": 8,
     "h": 7
    },
@@ -553,7 +689,7 @@
    "description": "Quanto da memória da máquina está em uso.",
    "gridPos": {
     "x": 8,
-    "y": 22,
+    "y": 28,
     "w": 8,
     "h": 7
    },
@@ -615,7 +751,7 @@
    "description": "Acima de 85% o painel avisa: imagens e builds do Docker ocupam muito espaço.",
    "gridPos": {
     "x": 16,
-    "y": 22,
+    "y": 28,
     "w": 8,
     "h": 7
    },
@@ -677,7 +813,7 @@
    "collapsed": false,
    "gridPos": {
     "x": 0,
-    "y": 29,
+    "y": 35,
     "w": 24,
     "h": 1
    },
@@ -691,7 +827,7 @@
    "description": "Contagem feita pela própria aplicação. Para aparecer aqui, ela precisa publicar /metrics no formato do Prometheus.",
    "gridPos": {
     "x": 0,
-    "y": 30,
+    "y": 36,
     "w": 12,
     "h": 8
    },
@@ -731,7 +867,7 @@
    "description": "Respostas em que a aplicação falhou. Zero é o esperado.",
    "gridPos": {
     "x": 12,
-    "y": 30,
+    "y": 36,
     "w": 12,
     "h": 8
    },
@@ -771,7 +907,7 @@
    "description": "Versão informada pela própria aplicação na métrica app_info.",
    "gridPos": {
     "x": 0,
-    "y": 38,
+    "y": 44,
     "w": 24,
     "h": 6
    },

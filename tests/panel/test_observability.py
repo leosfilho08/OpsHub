@@ -62,6 +62,31 @@ def test_apps_and_catalog_services_count_without_metrics_endpoint(panel, admin, 
     assert 'app="midia"' not in panel.prometheus_text()               # parado de propósito não é falha
 
 
+def test_applications_and_catalog_services_are_counted_apart_with_the_same_numbers(panel, admin, repo, engine):
+    """A Visão geral, o Monitoramento e o Grafana leem a mesma amostra; um serviço nunca entra na conta das aplicações."""
+    deploy(panel, new_app(panel, admin, repo))
+    sid = service(panel)
+    panel.db.x("INSERT INTO services(name,title,image,container,env,mounts,status,created_at) VALUES('blog','Blog','img','tb-svc-blog','{}','[]','stopped',?)", (time.time(),))
+    for running in (True, False):
+        if not running:
+            engine.container_action("tb-svc-midia", "stop")
+            time.sleep(0.01)
+        panel.sample_once()
+        ov, mon, txt = panel.overview(admin), panel.monitoring_overview(), panel.prometheus_text()
+        assert [a["name"] for a in ov["apps"]] == ["demo-app"] == [a["name"] for a in mon["apps"]]
+        for sv in (ov["services"], mon["services"]):
+            assert [(s["id"], s["title"], s["up"]) for s in sv["list"]] == [(sid, "Jellyfin", int(running))] and sv["off"] == 1
+        assert f'terabits_workload_up{{app="midia",type="catalogo"}} {int(running)}' in txt
+
+
+def test_grafana_counts_each_kind_under_the_name_used_by_the_panel():
+    d = json.loads((MON / "grafana/dashboards/terabits-overview.json").read_text())
+    expr = {p["title"]: p["targets"][0]["expr"] for p in d["panels"] if p.get("targets")}
+    js = "".join((MON.parent / "panel/static/js/views" / f).read_text() for f in ("monitoring.js", "catalog/on-air.js"))
+    for title, kind in (("Aplicações no ar", "aplicacao"), ("Serviços do catálogo no ar", "catalogo")):
+        assert f'type="{kind}"' in expr[title] and f"'{title}'" in js
+
+
 def test_catalog_service_down_alerts_after_two_samples_and_resolves(panel, engine):
     sid = service(panel)
     key = f"service.down:{sid}"

@@ -225,7 +225,7 @@ class MonitorMixin:
         for sv in servers:
             reps = self.db.q("SELECT a.name FROM replicas r JOIN apps a ON a.id=r.app_id WHERE r.server_id IS ?", (sv["id"],))
             sv["replicas"] = len(reps) if sv["id"] else len(self.db.q("SELECT 1 FROM replicas WHERE server_id IS NULL"))
-        services = [{"id": s["id"], "name": s["title"] or s["name"], "up": last[0]["up"] if last else None, "cpu": last[0]["cpu"] if last else None, "mem_mb": last[0]["mem_mb"] if last else None} for s, last in self.services_now()]
+        services = self.services_on_air()
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             last = self.db.one("SELECT cpu,mem_mb,up FROM ctr_samples WHERE kind='db' AND ref_id=? AND ts>? ORDER BY ts DESC LIMIT 1", (d["id"], since))

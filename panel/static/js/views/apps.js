@@ -9,6 +9,7 @@ import { secret } from '../core/secret.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, section, segments, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
+import { servicesNote } from './catalog/on-air.js';
 import { newAppLink } from './org/new-app.js';
 import { appActions } from './overview.js';
 
@@ -77,7 +78,10 @@ const GROUPS = [
 ];
 
 async function viewApps() {
-  const apps = await api('GET', '/api/apps');
+  const [apps, services] = await Promise.all([
+    api('GET', '/api/apps'),
+    isClient() ? null : api('GET', '/api/services/on-air').catch(() => null), // a lista de aplicações não depende disto
+  ]);
   const node = h(
     'div',
     {},
@@ -157,6 +161,7 @@ async function viewApps() {
         staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
       ),
     }),
+    servicesNote(services),
   );
   return { node, poll: true, every: apps.some(a => a.running_pipeline) ? 3000 : 15000 };
 }

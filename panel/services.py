@@ -32,13 +32,14 @@ def http_scheme(port, timeout=1.0):
 
 
 class ServicesMixin:
-    def _service_web(self, r, ports, status):
-        """A porta que abre a tela do serviço. Pergunta a cada porta se ela responde como página; se nenhuma responde ainda, dá o melhor palpite."""
+    def _service_web(self, r, ports, status, stale=0):
+        """A porta que abre a tela do serviço. Pergunta a cada porta se ela responde como página; se nenhuma responde ainda, dá o melhor palpite.
+        `stale`: por quantos segundos uma resposta vencida ainda serve, para telas que se atualizam sozinhas não esperarem as portas."""
         tcp = [p for p in ports if p["proto"] == "tcp"]
         if status != "running" or not tcp:
             return None
         hit = self._svc_web.get(r["id"])
-        if hit and hit[0] > time.time() and hit[1] == [p["host_port"] for p in tcp]:
+        if hit and hit[0] + stale > time.time() and hit[1] == [p["host_port"] for p in tcp]:
             return hit[2]
         with ThreadPoolExecutor(min(8, len(tcp))) as ex:
             schemes = list(ex.map(lambda p: http_scheme(p["host_port"]), tcp))
@@ -61,11 +62,27 @@ class ServicesMixin:
         for r in self.db.q("SELECT * FROM services ORDER BY name"):
             ports = self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))
             st = self.engine.status(r["container"]) if r["status"] != "error" else "error"
-            out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "is_db": bool(r["is_db"]),
+            out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "wanted": r["status"] == "running", "is_db": bool(r["is_db"]),
                         "source": r["source"], "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
                         "web": self._service_web(r, ports, st), "domain": r["domain"] or "", "created_at": r["created_at"],
                         "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
         return out
+
+    def services_on_air(self):
+        """Os serviços que deveriam estar no ar, com a mesma leitura do Monitoramento e do Grafana (`services_now`), e quantos estão desligados."""
+        now = self.services_now()
+        rows = {r["id"]: r for r in self.db.q("SELECT * FROM services WHERE status='running'")}
+        ports = {sid: self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY host_port", (sid,)) for sid in rows}
+
+        def web(s, last):
+            up = s["id"] in rows and last and last[0]["up"]
+            return self._service_web(rows[s["id"]], ports[s["id"]], "running", stale=60) if up else None
+        with ThreadPoolExecutor(8) as ex:       # a primeira consulta às portas pode levar 1 s por serviço
+            webs = list(ex.map(lambda x: web(*x), now))
+        out = [{"id": s["id"], "name": s["name"], "title": s["title"] or s["name"], "up": last[0]["up"] if last else None, "cpu": last[0]["cpu"] if last else None,
+                "mem_mb": last[0]["mem_mb"] if last else None, "web": w, "domain": rows.get(s["id"], {}).get("domain") or "", "expose": bool(rows.get(s["id"], {}).get("expose"))}
+               for (s, last), w in zip(now, webs)]
+        return {"list": out, "off": self.db.one("SELECT COUNT(*) n FROM services WHERE status='stopped'")["n"]}
 
     def service_action(self, actor, sid, action):
         self.require(actor, "admin")

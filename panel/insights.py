@@ -45,6 +45,7 @@ class InsightsMixin:
                          "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None},
                 "activity": self._recent_activity([a["id"] for a in apps]),
                 "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if actor.get("client_id") is None else None,
+                "services": self.services_on_air() if actor.get("client_id") is None else None,       # o catálogo é da plataforma, não das organizações
                 "databases": len(self.db.q(dbs)), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
 
     def _why_failed(self, dep_id):

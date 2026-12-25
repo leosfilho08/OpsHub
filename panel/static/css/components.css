@@ -256,6 +256,8 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .kpis .k.bad b{color:var(--red)}.kpis .k.warn b{color:var(--amber)}.kpis .k.ok b{color:var(--green)}
 .kpis a.k:hover{background:var(--hover);text-decoration:none}
 .kpis+*{margin-top:16px}
+/* nome, número e frase na mesma altura em todos, mesmo quando um nome ocupa duas linhas */
+@supports(grid-template-rows:subgrid){.kpis .k{display:grid;grid-row:span 3;grid-template-rows:subgrid;row-gap:2px}}
 .pbar{height:6px;border-radius:99px;background:var(--bit-empty);overflow:hidden}
 .pbar i{display:block;height:100%;border-radius:99px;background:var(--acc-c)}
 .pbar.ok i{background:var(--green)}.pbar.warn i{background:var(--amber)}.pbar.bad i{background:var(--red)}

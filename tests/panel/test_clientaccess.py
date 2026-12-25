@@ -57,6 +57,7 @@ def test_lists_show_only_the_client_apps(panel, admin, two, http):
     ov = req(http, "GET", "/api/overview", tok=t)[1]
     assert [a["name"] for a in ov["apps"]] == ["site-alfa"] and ov["dora"]["deploys_30d"] == 1 and ov["databases"] == 0
     assert {d["app"] for d in ov["activity"]} == {"site-alfa"} and ov["last_backup"] is None
+    assert ov["services"] is None and req(http, "GET", "/api/services/on-air", tok=t)[0] == 403      # o catálogo é da plataforma
     assert len(panel.visible_apps(admin)) == 3
     assert req(http, "GET", "/api/me", tok=t)[1]["client"] == "Alfa"
 

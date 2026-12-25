@@ -41,7 +41,7 @@ export function describe(i) {
   const p = i.progress || {};
   if (i.stopping) return 'Cancelando…';
   if (i.status === 'queued') return 'Na fila: espera outra instalação terminar';
-  if (i.status === 'done') return i.kind === 'move' ? 'Dados no local novo' : 'Instalado e ligado';
+  if (i.status === 'done') return i.kind === 'move' ? 'Dados no local novo' : 'Instalado e no ar';
   if (i.status !== 'running') return i.error;
   if (i.step !== 'image' || !p.layers) return p.message ? p.message + '…' : 'Começando…';
   const many = p.count > 1 ? ` (imagem ${p.index} de ${p.count})` : '';

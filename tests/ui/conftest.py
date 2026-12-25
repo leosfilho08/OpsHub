@@ -24,8 +24,9 @@ def _free_port():
 @pytest.fixture(scope="session")
 def panel_url(tmp_path_factory):
     port = _free_port()
+    # cada teste entra de novo, do mesmo endereço: sem folga, o limite de requisições barra os últimos logins
     env = {**os.environ, "PANEL_PORT": str(port), "PANEL_DATA": str(tmp_path_factory.mktemp("ui-data")), "PANEL_ADMIN_PASSWORD": ADMIN_PW,
-           "PANEL_PORT_BASE": str(_free_port()), "PANEL_POLL_SECONDS": "3600", "PYTHONDONTWRITEBYTECODE": "1"}
+           "PANEL_PORT_BASE": str(_free_port()), "PANEL_POLL_SECONDS": "3600", "PANEL_RATE_PUBLIC": "1000", "PYTHONDONTWRITEBYTECODE": "1"}
     log = open(tmp_path_factory.mktemp("ui-log") / "panel.log", "w")
     proc = subprocess.Popen([sys.executable, "-m", "panel"], cwd=str(ROOT), env=env, stdout=log, stderr=subprocess.STDOUT)
     url = f"http://127.0.0.1:{port}"

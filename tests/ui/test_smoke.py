@@ -306,6 +306,23 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     assert page.errors == []
 
 
+def test_catalog_services_appear_apart_from_applications(page, panel_url):
+    """Com serviços e nenhuma aplicação: número próprio, lista com Abrir, e o que parou vai para "Precisa de você"."""
+    def svc(i, title, up):
+        return {"id": i, "name": title.lower(), "title": title, "up": up, "cpu": 1.0, "mem_mb": 50, "domain": "", "expose": False, "web": {"port": 18096, "scheme": "http", "ready": True} if up else None}
+    services = {"list": [svc(1, "Jellyfin", 1), svc(2, "Notas", 0)], "off": 1}
+    page.route("**/api/overview", lambda r: r.fulfill(json={**r.fetch().json(), "apps": [], "services": services}))
+    page.route("**/api/services/on-air", lambda r: r.fulfill(json=services))
+    login(page, panel_url)
+    page.get_by_role("region", name="Precisa de você").get_by_text("Notas está fora do ar").wait_for(timeout=5000)
+    text = page.get_by_role("region", name="Resumo da plataforma").inner_text()
+    assert "1 de 2\nServiços do catálogo no ar\n1 fora do ar, 1 desligado" in text
+    assert page.get_by_role("link", name="Abrir Jellyfin em outra aba").get_attribute("href") == "http://127.0.0.1:18096"
+    page.goto(panel_url + "/#/apps")
+    page.get_by_text("1 serviço do catálogo está no ar: Jellyfin").wait_for(timeout=5000)
+    assert page.errors == []
+
+
 def test_phone_bar_and_full_screen_menu(page, panel_url):
     """No celular: nomes da barra com respiro e largura fixa; menu com busca e recentes, que o "voltar" fecha."""
     login(page, panel_url)
