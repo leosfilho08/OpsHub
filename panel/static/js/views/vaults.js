@@ -3,9 +3,10 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { ago } from '../core/format.js';
 import { render } from '../core/router.js';
+import { icon } from '../core/icons.js';
 import { EXTRA } from '../core/state.js';
 import { secret } from '../core/secret.js';
-import { ask, badge, btn, chk, copy, field, head, kv, menu, modal, sel } from '../core/ui.js';
+import { alertBox, ask, badge, btn, chk, copy, divider, drawer, ext, field, head, item, kv, mark, menu, modal, sel } from '../core/ui.js';
 
 const REGIONS = [
   ['us', 'Nuvem do Bitwarden (bitwarden.com)'],
@@ -27,7 +28,7 @@ const KINDS = {
       ...BITWARDEN_PLACE,
       ['config', 'email', 'E-mail da conta', 'painel@exemplo.com.br'],
       ['secrets', 'password', 'Senha mestra'],
-      ['config', 'client_id', 'Chave de API: client_id (opcional)', 'user.…'],
+      ['config', 'client_id', 'Chave de API: client_id (opcional)', 'user.'],
       ['secrets', 'client_secret', 'Chave de API: client_secret (opcional)'],
     ],
     note: 'A chave de API é necessária quando a conta usa verificação em duas etapas e, em geral, na nuvem do Bitwarden. Ela fica em Configurações da conta, Segurança, Chaves.',
@@ -35,7 +36,7 @@ const KINDS = {
   bwsm: {
     label: 'Bitwarden Secrets Manager',
     about: 'Feito para programas, sem senha mestra. O plano grátis da nuvem do Bitwarden inclui este produto. O painel só lê.',
-    fields: [...BITWARDEN_PLACE, ['secrets', 'access_token', 'Token de acesso da conta de máquina', '0.…']],
+    fields: [...BITWARDEN_PLACE, ['secrets', 'access_token', 'Token de acesso da conta de máquina', '0.']],
     note: 'No Secrets Manager, crie uma conta de máquina, dê a ela acesso de leitura ao projeto e gere um token de acesso.',
   },
   openbao: {
@@ -94,13 +95,13 @@ async function vaultForm(old) {
     }
     fill(
       area,
-      h('p', { class: 'muted' }, k.about),
+      h('p', { class: 'muted mt4 mb4' }, k.about),
       h(
         'div',
         { class: 'form' },
         inputs.map(i => i.box),
       ),
-      h('p', { class: 'hint' }, k.note),
+      h('p', { class: 'hint mt3 mb4' }, k.note),
     );
   };
   kind.onchange = paint;
@@ -108,8 +109,9 @@ async function vaultForm(old) {
   paint();
   const values = part =>
     Object.fromEntries(inputs.filter(i => i.part === part).map(i => [i.key, i.key === 'url' && i.box.hidden ? '' : i.input.value.trim()]));
-  modal(
+  drawer(
     old ? `Cofre ${old.name}` : 'Conectar um cofre',
+    'O painel testa a conexão antes de salvar. As senhas ficam cifradas e não voltam a aparecer.',
     h(
       'div',
       {},
@@ -130,41 +132,44 @@ async function vaultForm(old) {
           ),
         ),
     ),
-    async () => {
-      const body = {
-        name: name.value.trim(),
-        kind: kind.value,
-        config: values('config'),
-        secrets: values('secrets'),
-        dev_use: dev.checked,
-        keep_copy: keep.checked,
-        app_ids: scope.filter(s => s[2].checked).map(s => s[0]),
-      };
-      const r = await act(
-        () => (old ? api('PUT', `/api/vaults/${old.id}`, body) : api('POST', '/api/vaults', body)),
-        'Cofre conectado e testado',
-      );
-      if (!r) return false;
-      render();
+    {
+      okLabel: old ? 'Testar e salvar' : 'Testar e conectar',
+      onOk: async () => {
+        const body = {
+          name: name.value.trim(),
+          kind: kind.value,
+          config: values('config'),
+          secrets: values('secrets'),
+          dev_use: dev.checked,
+          keep_copy: keep.checked,
+          app_ids: scope.filter(s => s[2].checked).map(s => s[0]),
+        };
+        const r = await act(
+          () => (old ? api('PUT', `/api/vaults/${old.id}`, body) : api('POST', '/api/vaults', body)),
+          'Cofre conectado e testado',
+        );
+        if (!r) return false;
+        render();
+      },
     },
-    old ? 'Testar e salvar' : 'Testar e conectar',
   );
 }
 
 const showAccount = (r, note) =>
-  modal(
+  drawer(
     'Conta do cofre',
+    'Para entrar no site do cofre e nos aplicativos do Bitwarden.',
     h(
       'div',
       {},
+      kv({ 'E-mail': h('span', { class: 'mono wrap' }, r.email), 'Senha mestra': h('span', { class: 'mono wrap' }, r.password) }),
       h(
-        'p',
-        { class: 'muted' },
-        'Use esta conta para entrar no site do cofre e nos aplicativos do Bitwarden. Guarde a senha também fora daqui: sem ela, ninguém abre os segredos.',
+        'div',
+        { class: 'mt4 mb4' },
+        btn('Copiar senha', () => copy(r.password, 'Senha copiada'), 'pri', { icon: 'copy' }),
       ),
-      kv({ 'E-mail': h('span', { class: 'mono' }, r.email), 'Senha mestra': h('span', { class: 'mono' }, r.password) }),
-      h('div', { class: 'row mt3' }, h('button', { class: 'btn', onclick: () => copy(r.password, 'Senha copiada') }, 'Copiar senha')),
-      note && h('p', { class: 'hint' }, note),
+      alertBox('warn', 'Guarde a senha também fora daqui', 'Sem ela, ninguém abre os segredos.'),
+      note && h('p', { class: 'hint mt3' }, note),
     ),
   );
 
@@ -199,41 +204,38 @@ function installForm() {
   );
 }
 
-function hostedActions(v) {
-  const run = (action, body, msg) => act(() => api('POST', `/api/vaults/${v.id}/hosted/${action}`, body || {}), msg);
+/** Itens de menu do cofre instalado pelo próprio painel. */
+function hostedItems(v) {
+  const run = async (action, body, msg) => {
+    const r = await act(() => api('POST', `/api/vaults/${v.id}/hosted/${action}`, body || {}), msg);
+    if (r) render();
+    return r;
+  };
   const setDomain = () => {
     const d = h('input', { value: v.hosted.domain, placeholder: 'cofre.exemplo.com.br' });
-    modal('Domínio do cofre', field('Domínio (vazio para tirar)', d), async () => {
-      if (!(await run('domain', { domain: d.value }, 'Domínio salvo'))) return false;
-      render();
-    });
+    modal(
+      'Domínio do cofre',
+      field('Domínio (vazio para tirar)', d),
+      async () => !!(await run('domain', { domain: d.value }, 'Domínio salvo')),
+    );
+  };
+  const reveal = async () => {
+    if (!(await ask('Mostrar a senha mestra do cofre? Isso fica registrado na auditoria.'))) return;
+    const r = await act(() => api('POST', `/api/vaults/${v.id}/hosted/reveal`, {}));
+    if (r) showAccount(r);
+  };
+  const signups = async () => {
+    const open = !v.hosted.signups;
+    const warning = 'Abrir os cadastros? Quem alcançar o endereço do cofre poderá criar uma conta. Feche depois que a equipe entrar.';
+    if (open && !(await ask(warning))) return;
+    await run('signups', { open }, open ? 'Cadastros abertos' : 'Cadastros fechados');
   };
   return [
-    v.hosted.update && btn('Atualizar versão', () => run('update', {}, 'Cofre atualizado').then(render), 'sm'),
-    btn(
-      'Ver conta e senha',
-      async () => {
-        if (!(await ask('Mostrar a senha mestra do cofre? Isso fica registrado na auditoria.'))) return;
-        const r = await run('reveal');
-        if (r) showAccount(r);
-      },
-      'sm',
-    ),
-    btn(
-      v.hosted.signups ? 'Fechar cadastros' : 'Abrir cadastros',
-      async () => {
-        if (
-          !v.hosted.signups &&
-          !(await ask('Abrir os cadastros? Quem alcançar o endereço do cofre poderá criar uma conta. Feche depois que a equipe entrar.'))
-        )
-          return;
-        await run('signups', { open: !v.hosted.signups }, v.hosted.signups ? 'Cadastros fechados' : 'Cadastros abertos');
-        render();
-      },
-      'sm',
-    ),
-    btn('Domínio', setDomain, 'sm'),
-    btn('Fazer backup agora', () => run('backup', {}, 'Backup do cofre feito').then(render), 'sm'),
+    v.hosted.update && item('upload', 'Atualizar versão', () => run('update', {}, 'Cofre atualizado')),
+    item('eye', 'Ver conta e senha', reveal),
+    item('user', v.hosted.signups ? 'Fechar cadastros' : 'Abrir cadastros', signups),
+    item('globe', 'Mudar domínio', setDomain),
+    item('#/backups', 'Fazer backup agora', () => run('backup', {}, 'Backup do cofre feito')),
   ];
 }
 
@@ -255,52 +257,73 @@ async function removeVault(v) {
   );
 }
 
-const usageLinks = usage =>
-  usage.length
-    ? [...new Map(usage.map(u => [u.where, u])).values()].map(u => {
-        const n = usage.filter(x => x.where === u.where).length;
-        return h('a', { href: u.link, class: 'mr2' }, `${u.where} (${n})`);
-      })
-    : 'nenhuma variável ainda';
-
-function vaultCard(v, apps) {
-  const names = v.app_ids.map(id => apps.find(a => a.id === id)?.name).filter(Boolean);
-  const check = btn('Testar conexão', () => act(() => api('POST', `/api/vaults/${v.id}/check`, {})).then(render), 'sm');
+const usageLinks = usage => {
+  if (!usage.length) return 'nenhuma variável ainda';
+  const places = [...new Map(usage.map(u => [u.where, u])).values()];
   return h(
     'div',
-    { class: 'card' },
+    { class: 'row' },
+    places.map(u => h('a', { href: u.link }, `${u.where} (${usage.filter(x => x.where === u.where).length})`)),
+  );
+};
+
+function whoCanUse(v, apps) {
+  const names = v.app_ids.map(id => apps.find(a => a.id === id)?.name).filter(Boolean);
+  return (
+    (v.dev_use ? 'administradores e desenvolvedores' : 'só administradores') +
+    (names.length ? `, em ${names.join(', ')}` : ', em qualquer aplicação')
+  );
+}
+
+function vaultRow(v, apps) {
+  const check = async () => {
+    await act(() => api('POST', `/api/vaults/${v.id}/check`, {}));
+    render();
+  };
+  return h(
+    'section',
+    { class: 'it', 'aria-label': 'Cofre ' + v.name },
     h(
       'div',
-      { class: 'row' },
-      h('h2', { class: 'm0' }, v.name),
-      badge(v.last_ok ? 'success' : 'failed', v.last_ok ? 'conectado' : 'sem resposta'),
+      { class: 'it-p row' },
+      h('span', { class: 'logo-box' }, icon('#/vaults')),
       h(
         'div',
-        { class: 'right' },
-        menu(
-          'Mais ações',
-          h('button', { class: 'btn sm', onclick: () => vaultForm(v) }, 'Alterar'),
-          h('button', { class: 'btn sm dan', onclick: () => removeVault(v) }, 'Remover'),
-        ),
+        { class: 'grow' },
+        h('b', { class: 'block' }, v.name),
+        h('span', { class: 'hint' }, v.hosted ? 'Vaultwarden instalado aqui' : v.kind_label),
+      ),
+      badge(v.last_ok ? 'success' : 'failed', v.last_ok ? 'conectado' : 'sem resposta'),
+      menu(
+        'Ações de ' + v.name,
+        item('refresh', 'Testar conexão', check),
+        item('edit', 'Alterar', () => vaultForm(v)),
+        v.hosted && [divider(), hostedItems(v)],
+        divider(),
+        item('trash', 'Remover', () => removeVault(v), { danger: true }),
       ),
     ),
-    h('p', { class: 'muted mt2 mb3' }, `Última verificação ${ago(v.last_check)}: ${v.last_message}`),
-    kv({
-      Tipo: v.hosted ? 'Vaultwarden hospedado aqui' : v.kind_label,
-      ...(v.hosted
-        ? {
-            Endereço: h('a', { href: v.hosted.url, target: '_blank', rel: 'noopener' }, v.hosted.url),
-            Cadastros: v.hosted.signups ? 'abertos: feche quando a equipe terminar de entrar' : 'fechados',
-            'Último backup': v.hosted.last_backup ? ago(v.hosted.last_backup) : 'ainda não houve',
-          }
-        : {}),
-      'Quem pode usar':
-        (v.dev_use ? 'administradores e desenvolvedores' : 'só administradores') +
-        (names.length ? `, em ${names.join(', ')}` : ', em qualquer aplicação'),
-      'Cópia local': v.keep_copy ? 'sim, cifrada' : 'não',
-      'Usado por': h('div', {}, usageLinks(v.usage)),
-    }),
-    h('div', { class: 'row mt4' }, check, v.hosted && hostedActions(v)),
+    h(
+      'div',
+      { class: 'it-b' },
+      !v.last_ok &&
+        h(
+          'div',
+          { class: 'mb4' },
+          alertBox('bad', 'O cofre não respondeu', `${v.last_message}. A configuração continua salva.`, btn('Tentar de novo', check, 'sm')),
+        ),
+      kv({
+        'Última verificação': ago(v.last_check) + (v.last_ok ? `: ${v.last_message}` : ''),
+        ...(v.hosted && {
+          Endereço: ext(v.hosted.url, v.hosted.url),
+          Cadastros: v.hosted.signups ? mark('warn', 'abertos: feche quando a equipe terminar de entrar') : 'fechados',
+          'Último backup': v.hosted.last_backup ? ago(v.hosted.last_backup) : 'ainda não houve',
+        }),
+        'Quem pode usar': whoCanUse(v, apps),
+        'Cópia no painel': v.keep_copy ? 'sim, cifrada' : 'não',
+        'Usado por': usageLinks(v.usage),
+      }),
+    ),
   );
 }
 
@@ -311,31 +334,32 @@ const choice = (title, text, items, action) =>
     h('h2', {}, title),
     h('p', { class: 'muted' }, text),
     h(
-      'ul',
-      { class: 'mt0 mb4', style: 'padding-left:20px' },
-      items.map(i => h('li', {}, i)),
+      'div',
+      { class: 'stack mt4 mb4' },
+      items.map(i => h('div', {}, mark('ok', i))),
     ),
     action,
   );
 
 EXTRA.views.vaults = async () => {
   const [list, apps] = await Promise.all([api('GET', '/api/vaults'), api('GET', '/api/apps')]);
-  const install = h('button', { class: 'btn' + (list.length ? '' : ' pri'), onclick: installForm }, 'Instalar um cofre aqui'),
-    connect = h('button', { class: 'btn' + (list.length ? ' pri' : ''), onclick: () => vaultForm() }, 'Conectar um cofre');
+  const some = list.length > 0;
+  const install = btn('Instalar um cofre aqui', installForm, some ? '' : 'pri'),
+    connect = btn('Conectar um cofre', () => vaultForm(), 'pri', some ? { icon: 'plus' } : {});
   return {
     node: h(
       'div',
       {},
       head(
         'Cofres de segredos',
-        'Guarde senhas e chaves fora do painel. A variável aponta para o segredo e o valor é lido na hora de publicar.',
-        list.length > 0 && [install, connect],
+        'Senhas e chaves fora do painel: a variável aponta para o segredo e o valor é lido na hora de publicar',
+        some && [install, connect],
       ),
-      list.length
+      some
         ? h(
             'div',
-            { class: 'grid g2' },
-            list.map(v => vaultCard(v, apps)),
+            { class: 'items' },
+            list.map(v => vaultRow(v, apps)),
           )
         : h(
             'div',

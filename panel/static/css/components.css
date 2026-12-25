@@ -335,3 +335,9 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 }
 @media(forced-colors:active){.badge,.dot{border:1px solid CanvasText}.switch .sw{border:1px solid CanvasText}}
 @media(max-width:700px){.alert{flex-wrap:wrap}.alert>.grow{flex:1 1 calc(100% - 40px)}.alert>.row{padding-left:30px}}
+@media(max-width:700px){
+  .dt-bar .search svg{top:8px}
+  .bar:has(.acts>.menu){position:relative}
+  .bar .acts>.menu{position:absolute;top:0;right:0}
+  .bar:has(.acts>.menu)>.grow{padding-right:44px}
+}

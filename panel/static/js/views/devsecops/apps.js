@@ -1,127 +1,98 @@
 /* DevSecOps: aba Aplicações. */
-import { act, api } from '../../core/api.js';
+import { act, api, saveText } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { badge, empty, modal } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, badge, btn, empty, item, menu, modal } from '../../core/ui.js';
 import { policyForm } from './policy.js';
+
+const PRESET = { inherit: 'herdada', basic: 'básica', standard: 'padrão', strict: 'estrita' };
+const VERDICT = {
+  ok: ['ok', 'A imagem confere com a do build'],
+  missing: ['warn', 'Esta versão não tem atestado'],
+  bad: ['bad', 'A imagem não é a mesma do build'],
+};
+
+function edit(a, v) {
+  const f = policyForm(v, { app: true });
+  modal(
+    'Segurança de ' + a.name,
+    f.body,
+    async () => {
+      if (!(await act(() => api('PUT', `/api/apps/${a.id}/security-policy`, f.collect()), 'Salvo'))) return false;
+      render();
+    },
+    'Salvar',
+    'wide',
+  );
+}
+
+async function verify(a) {
+  const r = await act(() => api('POST', `/api/apps/${a.id}/artifacts/verify`, {}));
+  if (!r) return;
+  const [kind, title] = VERDICT[r.state] || VERDICT.bad;
+  modal('Integridade de ' + a.name, h('div', {}, alertBox(kind, title, r.detail), h('p', { class: 'mono hint mt3 wrap' }, r.image)));
+}
+
+async function sbom(art) {
+  const r = await act(() => api('GET', `/api/deployments/${art.deployment_id}/sbom`));
+  if (r) saveText(`sbom-deploy-${art.deployment_id}.cdx.json`, JSON.stringify(r, null, 2));
+}
 
 export async function tabApps() {
   const apps = await api('GET', '/api/apps');
   const rows = await Promise.all(
-    apps.map(async a => ({
-      a,
-      v: await api('GET', `/api/apps/${a.id}/security-policy`),
-      art: await api('GET', `/api/apps/${a.id}/artifacts`),
-    })),
+    apps.map(async a => {
+      const [v, artifacts] = await Promise.all([
+        api('GET', `/api/apps/${a.id}/security-policy`),
+        api('GET', `/api/apps/${a.id}/artifacts`),
+      ]);
+      return { a, v, last: artifacts[0] };
+    }),
   );
-  const edit = async (a, v) => {
-    const f = policyForm(v, { app: true });
-    modal(
-      'Segurança de ' + a.name,
-      f.body,
-      async () => {
-        const r = await act(() => api('PUT', `/api/apps/${a.id}/security-policy`, f.collect()), 'Salvo');
-        if (!r) return false;
-        render();
+  return dataTable({
+    key: 'secops-apps',
+    rows,
+    search: r => r.a.name,
+    placeholder: 'Buscar aplicação',
+    order: [0, 'asc'],
+    none: empty('Nenhuma aplicação ainda'),
+    columns: [
+      { name: 'Aplicação', sort: r => r.a.name, cell: r => h('a', { href: '#/apps/' + r.a.id }, r.a.name) },
+      {
+        name: 'Política',
+        sort: r => r.v.effective.preset,
+        cell: ({ v }) => [
+          h('span', { class: 'block' }, PRESET[v.effective.preset] || v.effective.preset),
+          h('span', { class: 'hint' }, v.app ? 'própria da aplicação' : 'igual à global'),
+          v.repo?.preset && h('span', { class: 'hint block' }, 'o repositório pede: ' + (PRESET[v.repo.preset] || v.repo.preset)),
+        ],
       },
-      'Salvar',
-    );
-  };
-  const verify = async a => {
-    const r = await act(() => api('POST', `/api/apps/${a.id}/artifacts/verify`, {}));
-    if (r)
-      modal(
-        'Integridade de ' + a.name,
-        h(
-          'div',
-          {},
-          h(
-            'p',
-            {},
-            badge(
-              r.state === 'ok' ? 'success' : r.state === 'missing' ? 'warning' : 'failed',
-              r.state === 'ok' ? 'confere' : r.state === 'missing' ? 'sem atestado' : 'VIOLADA',
-            ),
+      {
+        name: 'Último atestado',
+        sort: r => r.last?.created_at || 0,
+        cell: ({ last }) =>
+          last
+            ? [
+                h('span', { class: 'block' }, `Deploy #${last.deployment_id}, ${last.components} componente(s)`),
+                h('span', { class: 'hint' }, `${last.signed ? 'assinado' : 'sem assinatura'}, ${ago(last.created_at)}`),
+              ]
+            : h('span', { class: 'muted' }, 'nenhum ainda'),
+      },
+      {
+        name: '',
+        cls: 'act',
+        cell: ({ a, v, last }) => [
+          can('admin') && btn('Política', () => edit(a, v), 'sm'),
+          menu(
+            'Mais ações de ' + a.name,
+            can('dev') && last && item('check', 'Verificar integridade', () => verify(a)),
+            last && item('download', 'Baixar lista de componentes (SBOM)', () => sbom(last)),
           ),
-          h('p', {}, r.detail),
-          h('p', { class: 'mono muted' }, r.image),
-        ),
-        () => true,
-        'Fechar',
-      );
-  };
-  const sbom = async art => {
-    const r = await act(() => api('GET', `/api/deployments/${art.deployment_id}/sbom`));
-    if (r) {
-      const blob = new Blob([JSON.stringify(r, null, 2)], { type: 'application/json' }),
-        u = URL.createObjectURL(blob);
-      const l = h('a', { href: u, download: `sbom-deploy-${art.deployment_id}.cdx.json` });
-      document.body.append(l);
-      l.click();
-      l.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 3000);
-    }
-  };
-  if (!rows.length) return empty('Nenhuma aplicação ainda.');
-  return h(
-    'div',
-    { class: 'card' },
-    h(
-      'table',
-      {},
-      h(
-        'thead',
-        {},
-        h(
-          'tr',
-          {},
-          ['Aplicação', 'Política', 'Último atestado', ''].map(x => h('th', {}, x)),
-        ),
-      ),
-      h(
-        'tbody',
-        {},
-        rows.map(({ a, v, art }) => {
-          const last = art[0];
-          return h(
-            'tr',
-            {},
-            h('td', {}, h('b', {}, a.name)),
-            h(
-              'td',
-              {},
-              badge('info', v.effective.preset),
-              v.app ? h('span', { class: 'muted' }, ' própria') : h('span', { class: 'muted' }, ' herdada'),
-              v.repo && v.repo.preset ? h('div', { class: 'muted small' }, 'repositório pede: ' + v.repo.preset) : null,
-            ),
-            h(
-              'td',
-              {},
-              last
-                ? h(
-                    'div',
-                    {},
-                    h('div', { class: 'mono small' }, `deploy #${last.deployment_id} · ${last.components} componente(s)`),
-                    h('div', { class: 'muted small' }, (last.signed ? 'assinado' : 'sem assinatura') + ' · ' + ago(last.created_at)),
-                  )
-                : h('span', { class: 'muted' }, 'nenhum ainda'),
-            ),
-            h(
-              'td',
-              {},
-              h(
-                'div',
-                { class: 'row' },
-                can('admin') && h('button', { class: 'btn sm', onclick: () => edit(a, v) }, 'Política'),
-                can('dev') && last && h('button', { class: 'btn sm', onclick: () => verify(a) }, 'Verificar integridade'),
-                last && h('button', { class: 'btn sm', onclick: () => sbom(last) }, 'Baixar SBOM'),
-              ),
-            ),
-          );
-        }),
-      ),
-    ),
-  );
+        ],
+      },
+    ],
+  });
 }

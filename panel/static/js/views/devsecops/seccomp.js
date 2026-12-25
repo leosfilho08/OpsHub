@@ -3,92 +3,62 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, empty, field, modal } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { ask, btn, drawer, empty, field, item, menu } from '../../core/ui.js';
+
+const SAMPLE = '{"defaultAction":"SCMP_ACT_ERRNO","syscalls":[{"names":["read","write","exit"],"action":"SCMP_ACT_ALLOW"}]}';
+
+function add() {
+  const name = h('input', { placeholder: 'web-estrito' }),
+    content = h('textarea', { rows: 14, class: 'mono code', placeholder: SAMPLE, spellcheck: 'false' });
+  drawer(
+    'Novo perfil seccomp',
+    'JSON no formato do Docker. Vale só para containers no servidor local.',
+    h('div', {}, field('Nome', name), field('Conteúdo', content, '', 'Perfis que liberam tudo (equivalentes a unconfined) são recusados.')),
+    {
+      onOk: async () => {
+        const path = '/api/secops/seccomp/' + encodeURIComponent(name.value);
+        if (!(await act(() => api('PUT', path, { content: content.value }), 'Perfil salvo'))) return false;
+        render();
+      },
+    },
+  );
+}
+
+async function remove(p) {
+  if (!(await ask(`Remover o perfil ${p.name}?`))) return;
+  if (await act(() => api('DELETE', '/api/secops/seccomp/' + p.name), 'Removido')) render();
+}
 
 export async function tabSeccomp() {
   const list = await api('GET', '/api/secops/seccomp');
-  const add = () => {
-    const n = h('input', { placeholder: 'web-estrito' }),
-      c = h('textarea', {
-        rows: 12,
-        class: 'w-full',
-        style: 'font-family:monospace',
-        placeholder: '{"defaultAction":"SCMP_ACT_ERRNO","syscalls":[{"names":["read","write","exit"],"action":"SCMP_ACT_ALLOW"}]}',
-      });
-    modal(
-      'Novo perfil seccomp',
-      h(
-        'div',
-        {},
-        h(
-          'p',
-          { class: 'muted' },
-          'JSON no formato do Docker. Perfis que liberam tudo (equivalentes a unconfined) são recusados. Vale só para containers no servidor local.',
-        ),
-        field('Nome', n),
-        field('Conteúdo', c),
-      ),
-      async () => {
-        const r = await act(() => api('PUT', '/api/secops/seccomp/' + encodeURIComponent(n.value), { content: c.value }), 'Perfil salvo');
-        if (!r) return false;
-        render();
-      },
-      'Salvar',
-    );
-  };
-  return h(
-    'div',
-    {},
-    can('admin') && h('div', { class: 'row mb3' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo perfil')),
-    list.length
-      ? h(
-          'div',
-          { class: 'card' },
-          h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Perfil', 'sha256', 'Criado por', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              list.map(p =>
-                h(
-                  'tr',
-                  {},
-                  h('td', { class: 'mono' }, p.name),
-                  h('td', { class: 'mono muted' }, (p.sha256 || '').slice(0, 12)),
-                  h('td', {}, p.created_by),
-                  h(
-                    'td',
-                    {},
-                    h(
-                      'button',
-                      {
-                        class: 'btn sm dan',
-                        onclick: async () => {
-                          if (
-                            (await ask('Remover o perfil?')) &&
-                            (await act(() => api('DELETE', '/api/secops/seccomp/' + p.name), 'Removido'))
-                          )
-                            render();
-                        },
-                      },
-                      'Remover',
-                    ),
-                  ),
-                ),
-              ),
-            ),
+  const admin = can('admin');
+  return dataTable({
+    key: 'seccomp',
+    title: 'Perfis seccomp',
+    rows: list,
+    search: p => p.name,
+    placeholder: 'Buscar perfil',
+    actions: admin && btn('Novo perfil', add, 'pri', { icon: 'plus' }),
+    none: empty(
+      'Nenhum perfil próprio',
+      'Sem um perfil, vale o padrão do Docker, que já é restritivo.',
+      admin && btn('Novo perfil', add, 'pri', { icon: 'plus' }),
+    ),
+    columns: [
+      { name: 'Perfil', sort: p => p.name, cell: p => h('span', { class: 'mono' }, p.name) },
+      { name: 'Identificação (sha256)', cell: p => h('span', { class: 'mono muted' }, (p.sha256 || '').slice(0, 12)) },
+      { name: 'Criado por', sort: p => p.created_by, cell: p => p.created_by },
+      {
+        name: '',
+        cls: 'act',
+        cell: p =>
+          admin &&
+          menu(
+            'Ações de ' + p.name,
+            item('trash', 'Remover', () => remove(p), { danger: true }),
           ),
-        )
-      : empty('Sem perfis. Sem um perfil próprio, vale o padrão do Docker (já restritivo).'),
-  );
+      },
+    ],
+  });
 }

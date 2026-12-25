@@ -116,11 +116,6 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .diffl{margin:6px 0 0 18px;padding:0}.diffl .del{text-decoration:line-through}
 
 /* ── Verificações, Segurança e Monitoramento ── */
-.sev{flex:none;align-self:stretch;width:3px;border-radius:3px;background:var(--muted)}
-.sev.critical{background:var(--red)}.sev.high,.sev.medium{background:var(--amber)}
-.portgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px}
-.port{padding:10px 12px;border:1px solid var(--line);border-radius:var(--rs);overflow-wrap:anywhere}
-.port.down{border-color:color-mix(in srgb,var(--red) 45%,var(--line));background:var(--bad-bg)}
 iframe.graf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line);border-radius:var(--r);background:#fff}
 
 /* ── Cofres: lista para escolher um segredo ── */
@@ -199,3 +194,20 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 .mig-steps li:not(.now,.done) b{color:var(--muted)}
 .mig-steps .now{box-shadow:inset 0 2px 0 var(--acc-c)}
 .bars{display:grid;grid-template-columns:minmax(90px,150px) minmax(60px,1fr) auto;gap:10px 14px;align-items:center;margin-top:16px;font-size:var(--t-sm)}
+
+/* Monitoramento: curvas lado a lado, separadas só por linhas */
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.metric{min-width:0;padding:14px 18px;margin:0 0 -1px -1px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
+.metric>b{display:block;margin-bottom:8px;font-size:var(--t-2xl);font-weight:600;font-variant-numeric:tabular-nums}
+td.spk{width:160px}td.spk .spark{min-width:100px}
+
+/* Auditoria, ação por link e telas de entrada */
+.form.filters{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
+.solo{max-width:620px;margin:40px auto}
+.otp{text-align:center;font-size:22px;letter-spacing:6px}
+.captcha-img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--r)}
+.or{display:flex;align-items:center;gap:12px;margin:16px 0;color:var(--muted);font-size:var(--t-sm)}
+.or::before,.or::after{content:"";flex:1;border-top:1px solid var(--line)}
+.login h1{font-size:var(--t-lg);margin:0 0 6px}
+.choice>select{width:230px;flex:none}
+@media(max-width:700px){.choice{flex-wrap:wrap}.choice>select{width:100%}}

@@ -2,7 +2,7 @@
 import { act, api, download } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { when } from '../core/format.js';
-import { ask, btn, decorateTables, empty, field, head, modal, sel, toast } from '../core/ui.js';
+import { ask, btn, decorateTables, empty, field, head, item, menu, modal, sel, toast } from '../core/ui.js';
 
 const PAGE = 200;
 
@@ -12,7 +12,7 @@ const PERIODS = [
   ['7', 'Últimos 7 dias'],
   ['30', 'Últimos 30 dias'],
   ['90', 'Últimos 90 dias'],
-  ['custom', 'Escolher as datas…'],
+  ['custom', 'Escolher as datas'],
 ];
 
 const KEEP = [
@@ -69,7 +69,7 @@ const row = r =>
   h(
     'tr',
     {},
-    h('td', { class: 'muted' }, when(r.ts)),
+    h('td', { class: 'muted nowrap' }, when(r.ts)),
     h('td', {}, r.user),
     h('td', {}, h('span', { class: 'mono' }, r.action)),
     h('td', {}, r.target),
@@ -133,8 +133,8 @@ async function viewAudit() {
     ),
     body,
   );
-  const none = empty('Nenhum registro com esses filtros.');
-  const list = h('div', { class: 'card' }, table, none, more);
+  const none = empty('Nenhum registro com esses filtros', 'Mude a busca ou o período.');
+  const list = h('div', { class: 'dt mt4' }, h('div', { class: 'dt-w' }, table, none), more);
 
   const params = extra => {
     const p = { q: q.value.trim(), user: user.value, area: area.value, ...extra };
@@ -196,17 +196,16 @@ async function viewAudit() {
       head(
         'Auditoria',
         sub,
-        h('button', { class: 'btn', onclick: () => editRetention(info, refresh) }, 'Tempo de guarda'),
-        btn('Exportar planilha (CSV)', () => save('csv')),
-        btn('Exportar JSON', () => save('json')),
+        btn('Tempo de guarda', () => editRetention(info, refresh), '', { icon: 'clock' }),
+        btn('Exportar planilha (CSV)', () => save('csv'), '', { icon: 'download' }),
+        menu(
+          'Outros formatos',
+          item('download', 'Exportar JSON', () => save('json')),
+        ),
       ),
-      h(
-        'div',
-        { class: 'card mb4' },
-        h('div', { class: 'grid g4' }, field('Buscar', q), field('Período', period), field('Usuário', user), field('Assunto', area)),
-        dates,
-        h('p', { class: 'muted' }, status, '. A exportação leva todos os registros do filtro, não só os que estão na tela.'),
-      ),
+      h('div', { class: 'form filters' }, field('Buscar', q), field('Período', period), field('Usuário', user), field('Assunto', area)),
+      dates,
+      h('p', { class: 'hint mt3' }, status, '. A exportação leva todos os registros do filtro, não só os que estão na tela.'),
       list,
     ),
   };

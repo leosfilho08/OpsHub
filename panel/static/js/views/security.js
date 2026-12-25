@@ -4,203 +4,194 @@ import { h } from '../core/dom.js';
 import { ago } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { mark, badge, empty, head } from '../core/ui.js';
+import { dataTable } from '../core/table.js';
+import { badge, btn, empty, field, head, kpis, mark, modal, section } from '../core/ui.js';
+
+const PIPELINE = [
+  ['Segredos no código', 'Chaves AWS, chaves privadas, tokens e senhas fixas. Bloqueia o deploy.'],
+  ['Dockerfile', 'Usuário sem privilégio, HEALTHCHECK e imagem base com versão fixa. Só avisa.'],
+  ['Vulnerabilidades críticas na imagem', 'Com o Trivy, opcional por aplicação. Bloqueia o deploy.'],
+  ['Versão nova saudável', 'Testada antes de tocar na produção, com volta automática se o teste final falhar.'],
+];
+
+const lastScans = apps =>
+  dataTable({
+    key: 'sec-scans',
+    title: 'Última verificação por aplicação',
+    rows: apps,
+    search: r => r.app,
+    placeholder: 'Buscar aplicação',
+    none: empty('Nenhuma aplicação ainda'),
+    columns: [
+      { name: 'Aplicação', sort: r => r.app, cell: r => h('a', { href: '#/apps/' + r.app_id }, r.app) },
+      {
+        name: 'Resultado',
+        sort: r => r.scan?.status || '',
+        cell: r => (r.scan ? badge(r.scan.status) : badge('skipped', 'sem verificação')),
+      },
+      { name: 'Trivy', sort: r => (r.trivy ? 1 : 0), cell: r => badge(r.trivy ? 'success' : 'skipped', r.trivy ? 'ligado' : 'desligado') },
+      { name: 'Pipeline', cell: r => r.scan && h('a', { href: `#/apps/${r.app_id}/pipelines/${r.scan.dep}` }, '#' + r.scan.dep) },
+      {
+        name: '',
+        cls: 'act',
+        cell: r =>
+          r.scan &&
+          btn(
+            'Ver resultado',
+            () => void modal('Verificação de ' + r.app, h('pre', { class: 'log tall' }, r.scan.log), null, null, 'wide'),
+            'sm',
+          ),
+      },
+    ],
+  });
 
 async function viewSecurity() {
   const s = await api('GET', '/api/security');
-  const node = h(
-    'div',
-    {},
-    head('Segurança e acesso', 'Verificações do pipeline e da plataforma'),
-    await EXTRA.readinessCard(),
-    h(
+  return {
+    node: h(
       'div',
-      { class: 'grid g2' },
+      {},
+      head('Segurança', 'O que falta para produção, a postura da plataforma e o que o pipeline verifica'),
       h(
         'div',
-        { class: 'card' },
-        h('h2', {}, 'Postura da plataforma'),
-        s.checks.map(c =>
-          h(
-            'div',
-            { class: 'check' },
-            mark(c.ok ? 'ok' : 'warn'),
-            h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'muted' }, c.hint)),
+        { class: 'sections' },
+        await EXTRA.readinessCard(),
+        section(
+          'Postura da plataforma',
+          s.failed_logins_24h
+            ? `${s.failed_logins_24h} login(s) com falha nas últimas 24 horas.`
+            : 'Nenhum login com falha nas últimas 24 horas.',
+          s.checks.map(c =>
+            h(
+              'div',
+              { class: 'check' },
+              mark(c.ok ? 'ok' : 'warn'),
+              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
+            ),
           ),
         ),
-        h('p', { class: 'muted mt3' }, 'Logins com falha nas últimas 24 h: ', h('b', {}, s.failed_logins_24h)),
+        section(
+          'Antes de publicar',
+          ['O que o pipeline verifica. Para mudar o que bloqueia, veja ', h('a', { href: '#/devsecops' }, 'DevSecOps'), '.'],
+          PIPELINE.map(([name, text]) => h('div', { class: 'check' }, h('div', {}, h('b', {}, name), h('div', { class: 'hint' }, text)))),
+        ),
       ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Última verificação por aplicação'),
-        s.apps.length
-          ? s.apps.map(r =>
-              h(
-                'div',
-                { class: 'check' },
-                h(
-                  'div',
-                  { class: 'grow' },
-                  h(
-                    'div',
-                    { class: 'row' },
-                    h('b', {}, h('a', { href: '#/apps/' + r.app_id }, r.app)),
-                    r.scan ? badge(r.scan.status) : badge('skipped', 'sem verificação'),
-                    badge(r.trivy ? 'success' : 'skipped', r.trivy ? 'Trivy ligado' : 'Trivy desligado'),
-                  ),
-                  r.scan && h('pre', { class: 'log mt2', style: 'max-height:170px' }, r.scan.log),
-                  r.scan && h('a', { href: `#/apps/${r.app_id}/pipelines/${r.scan.dep}` }, 'ver pipeline #' + r.scan.dep),
-                ),
-              ),
-            )
-          : empty('Sem aplicações.'),
-      ),
+      lastScans(s.apps),
     ),
-    h(
-      'div',
-      { class: 'card mt4' },
-      h('h2', {}, 'O que o pipeline verifica antes de publicar'),
-      h(
-        'ul',
-        { class: 'm0', style: 'padding-left:20px' },
-        h('li', {}, 'Segredos no código (chaves AWS, chaves privadas, tokens, senhas fixas): bloqueia o deploy.'),
-        h('li', {}, 'Dockerfile: usuário não-root, HEALTHCHECK e imagem base com versão fixa (avisos).'),
-        h('li', {}, 'Vulnerabilidades CRITICAL na imagem com Trivy (opcional por aplicação): bloqueia o deploy.'),
-        h('li', {}, 'Candidato saudável antes de tocar na produção, e rollback automático se o smoke test falhar.'),
-      ),
-    ),
-  );
-  return { node };
+  };
 }
 
 const SEV = { critical: 'crítico', high: 'alto', medium: 'médio', low: 'baixo', info: 'info' };
+const RANK = { critical: 0, high: 1, medium: 2, low: 3, info: 4 };
+const CAT = {
+  ports: 'Portas',
+  apps: 'Aplicações',
+  security: 'Segurança',
+  runtime: 'Containers',
+  host: 'Servidor',
+  supply: 'Código e dependências',
+};
 
-const CAT = { ports: 'Portas', apps: 'Aplicações', security: 'Segurança' };
+const findings = list =>
+  dataTable({
+    key: 'checks',
+    title: 'Achados abertos',
+    rows: list,
+    search: f => [f.title, f.detail, f.hint].join(' '),
+    placeholder: 'Buscar achado',
+    order: [1, 'asc'],
+    none: empty('Nenhum achado aberto', 'A última varredura não encontrou nada para corrigir.'),
+    filters: [
+      { id: 'cat', label: 'Todas as áreas', options: Object.entries(CAT), test: (f, v) => f.category === v },
+      { id: 'sev', label: 'Todas as gravidades', options: Object.entries(SEV), test: (f, v) => f.severity === v },
+    ],
+    columns: [
+      {
+        name: 'O que foi encontrado',
+        sort: f => f.title,
+        cell: f => [
+          h('b', { class: 'block' }, f.title),
+          f.detail && h('span', { class: 'hint block' }, f.detail),
+          f.hint && h('span', { class: 'hint block mt2' }, mark('next', f.hint)),
+        ],
+      },
+      { name: 'Gravidade', sort: f => RANK[f.severity] ?? 9, cell: f => badge(f.severity, SEV[f.severity]) },
+      { name: 'Área', sort: f => f.category, cell: f => CAT[f.category] || f.category },
+      { name: 'Aberto', sort: f => f.since, cell: f => h('span', { class: 'muted' }, ago(f.since)) },
+    ],
+  });
+
+const appPorts = list =>
+  dataTable({
+    key: 'checks-ports',
+    title: 'Portas das aplicações',
+    rows: list,
+    search: p => p.app + ' ' + p.port,
+    placeholder: 'Buscar aplicação ou porta',
+    size: 10,
+    none: empty('Nenhuma aplicação publicada'),
+    columns: [
+      { name: 'Aplicação', sort: p => p.app, cell: p => h('b', {}, p.app) },
+      { name: 'Réplica', sort: p => p.replica, cell: p => String(p.replica) },
+      { name: 'Porta', sort: p => p.port, cell: p => h('span', { class: 'mono' }, String(p.port)) },
+      { name: 'Estado', sort: p => (p.up ? 1 : 0), cell: p => badge(p.up ? 'success' : 'failed', p.up ? 'aberta' : 'sem resposta') },
+    ],
+  });
 
 async function viewChecks() {
   const c = await api('GET', '/api/checks?cached=1');
+  const ports = h('input', { value: c.allowed_ports || '', placeholder: '8081, 9000', class: 'mono', disabled: !can('admin') });
   const run = async () => {
     if (await act(() => api('POST', '/api/checks/run'), 'Verificação concluída')) render();
   };
   const rescan = async () => {
     if (await act(() => api('POST', '/api/checks/rescan'), 'Nova varredura de imagens iniciada')) setTimeout(render, 4000);
   };
-  const kp = (sev, cls) =>
-    h(
+  const savePorts = async () => {
+    if (await act(() => api('PUT', '/api/checks/allowed-ports', { ports: ports.value }), 'Portas salvas')) render();
+  };
+  const count = (sev, name, cls) => [name, c.counts[sev] || 0, null, c.counts[sev] ? cls : ''];
+  return {
+    node: h(
       'div',
-      { class: 'card kpi ' + (c.counts[sev] ? cls : 'good') },
-      h('div', { class: 'muted' }, SEV[sev]),
-      h('div', { class: 'big' }, c.counts[sev] || 0),
-    );
-  const groups = ['ports', 'apps', 'security'].map(cat => [cat, c.findings.filter(f => f.category === cat)]);
-  const ap = h('input', { value: c.allowed_ports || '', placeholder: 'ex.: 8081, 9000' });
-  const node = h(
-    'div',
-    {},
-    head(
-      'Verificações',
-      c.last_run ? 'Última execução ' + ago(c.last_run) + ' · automática a cada 5 min' : 'Ainda não executou',
-      can('dev') && h('button', { class: 'btn', onclick: rescan }, 'Reescanear imagens'),
-      can('dev') && h('button', { class: 'btn pri', onclick: run }, 'Verificar agora'),
-    ),
-    h('div', { class: 'grid g4 mb4' }, kp('critical', 'bad'), kp('high', 'bad'), kp('medium', ''), kp('low', '')),
-    h(
-      'div',
-      { class: 'grid g2' },
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Achados abertos'),
-        c.findings.length
-          ? groups
-              .filter(g => g[1].length)
-              .map(([cat, fs]) =>
-                h(
-                  'div',
-                  {},
-                  h('h3', { class: 'muted mt3' }, CAT[cat] || cat),
-                  fs.map(f =>
-                    h(
-                      'div',
-                      { class: 'check' },
-                      h('div', { class: 'sev ' + f.severity }),
-                      h(
-                        'div',
-                        { class: 'grow' },
-                        h('div', { class: 'row' }, h('b', {}, f.title), badge(f.severity, SEV[f.severity])),
-                        f.detail && h('div', { class: 'muted' }, f.detail),
-                        f.hint && h('div', { class: 'hint' }, mark('next', f.hint)),
-                        h('div', { class: 'hint' }, 'aberto ' + ago(f.since)),
-                      ),
-                    ),
-                  ),
-                ),
-              )
-          : empty('Nenhum achado aberto', 'A última varredura não encontrou nada para corrigir.'),
+      {},
+      head(
+        'Verificações',
+        (c.last_run ? 'Última execução ' + ago(c.last_run) : 'Ainda não executou') + ', automática a cada 5 minutos',
+        can('dev') && [btn('Varrer imagens de novo', rescan), btn('Verificar agora', run, 'pri', { icon: 'refresh' })],
       ),
       h(
         'div',
-        {},
-        h(
-          'div',
-          { class: 'card' },
-          h('h2', {}, 'Portas das aplicações'),
-          c.ports.length
-            ? h(
-                'div',
-                { class: 'portgrid' },
-                c.ports.map(p =>
-                  h(
-                    'div',
-                    { class: 'port' + (p.up ? '' : ' down') },
-                    h('div', { class: 'row' }, h('span', { class: 'dot ' + (p.up ? 'ok' : 'bad') }), h('b', {}, p.app)),
-                    h('div', { class: 'hint' }, 'réplica ' + p.replica + ' · porta ' + p.port + (p.up ? ' · aberta' : ' · sem resposta')),
-                  ),
-                ),
-              )
-            : empty('Nenhuma aplicação publicada.'),
+        { class: 'mb5' },
+        kpis('Achados por gravidade', [
+          count('critical', 'Críticos', 'bad'),
+          count('high', 'Altos', 'bad'),
+          count('medium', 'Médios', 'warn'),
+          count('low', 'Baixos', ''),
+        ]),
+      ),
+      findings(c.findings),
+      appPorts(c.ports),
+      h(
+        'div',
+        { class: 'sections mt5' },
+        section(
+          'Portas permitidas no servidor',
+          'Qualquer outra porta aberta para a rede vira um achado. A 22 (SSH) e a do painel já são aceitas.',
+          field('Portas, separadas por vírgula', ports),
+          can('admin') && h('div', { class: 'mt3' }, btn('Salvar portas', savePorts)),
         ),
-        h(
-          'div',
-          { class: 'card mt4' },
-          h('h2', {}, 'Portas permitidas no servidor'),
-          h(
-            'p',
-            { class: 'muted' },
-            'Qualquer outra porta ouvindo em todas as interfaces vira um achado. 22 (SSH) e a do painel já são aceitas.',
+        c.recent.length > 0 &&
+          section(
+            'Resolvidos há pouco',
+            null,
+            c.recent.map(r => h('div', { class: 'check' }, mark('ok', r.title), h('span', { class: 'hint' }, ago(r.resolved_at)))),
           ),
-          h(
-            'div',
-            { class: 'row' },
-            h('div', { class: 'grow', style: 'min-width:160px' }, ap),
-            can('admin') &&
-              h(
-                'button',
-                {
-                  class: 'btn pri',
-                  onclick: async () => {
-                    if (await act(() => api('PUT', '/api/checks/allowed-ports', { ports: ap.value }), 'Portas salvas')) render();
-                  },
-                },
-                'Salvar',
-              ),
-          ),
-        ),
-        c.recent.length
-          ? h(
-              'div',
-              { class: 'card mt4' },
-              h('h2', {}, 'Resolvidos recentemente'),
-              c.recent.map(r =>
-                h('div', { class: 'check' }, mark('ok'), h('div', {}, r.title, h('div', { class: 'hint' }, ago(r.resolved_at)))),
-              ),
-            )
-          : null,
       ),
     ),
-  );
-  return { node, poll: true, every: 15000 };
+    poll: true,
+    every: 15000,
+  };
 }
 
 export { viewChecks, viewSecurity };

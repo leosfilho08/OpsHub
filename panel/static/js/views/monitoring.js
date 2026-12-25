@@ -4,279 +4,202 @@ import { bars, chart, spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
 import { ago, bytes } from '../core/format.js';
 import { render } from '../core/router.js';
-import { S } from '../core/state.js';
-import { badge, empty, head } from '../core/ui.js';
+import { S, can } from '../core/state.js';
+import { dataTable } from '../core/table.js';
+import { alertBox, badge, empty, ext, head, kpis, mark, sel, tabsNav } from '../core/ui.js';
 
-async function viewMonitoring(parts) {
-  const g = S.settings.grafana_url,
-    p = S.settings.prometheus_url,
-    tab = parts[1] || 'central';
-  const tabs = h(
-    'div',
-    { class: 'tabs' },
-    [
-      ['central', 'Visão central'],
-      ['grafana', 'Grafana'],
-    ].map(([k, l]) => h('a', { href: '#/monitoring/' + (k === 'central' ? '' : k), class: k === tab ? 'on' : '' }, l)),
-  );
-  if (tab === 'grafana')
-    return {
-      node: h(
-        'div',
-        {},
-        head(
-          'Monitoramento',
-          'Dashboards do Grafana',
-          p && h('a', { class: 'btn', href: p, target: '_blank', rel: 'noopener' }, 'Abrir Prometheus'),
-        ),
-        tabs,
-        g
-          ? h('iframe', { class: 'graf', src: g, title: 'Grafana', referrerpolicy: 'no-referrer' })
-          : h(
-              'div',
-              { class: 'card' },
-              h('h2', {}, 'Conecte o Grafana'),
-              h(
-                'p',
-                {},
-                'Informe o endereço do Grafana em Configurações (por exemplo http://localhost:3001). Rode "make monitoring-up" para subir Prometheus + Grafana já ligados ao painel.',
-              ),
-            ),
-      ),
-    };
-  const hours = Number(sessionStorage.getItem('tb_range') || 6);
-  const m = await api('GET', '/api/monitoring?hours=' + hours);
-  const sel = h(
-    'select',
-    {
-      'aria-label': 'Período mostrado',
-      class: 'w-auto',
-      onchange: e => {
-        sessionStorage.setItem('tb_range', e.target.value);
-        render();
-      },
-    },
-    [1, 6, 24, 72].map(x => h('option', { value: x, selected: x === hours }, x < 24 ? x + ' h' : x / 24 + ' d')),
-  );
-  const hl = m.host.latest,
-    memp = r => (100 * r.mem_used_mb) / Math.max(1, r.mem_total_mb),
-    diskp = r => (100 * r.disk_used_gb) / Math.max(0.01, r.disk_total_gb);
-  const series = m.host.series.map(r => ({ ...r, memp: memp(r), diskp: diskp(r) }));
-  const kpi = (t, v, sub, cls) =>
+const muted = text => h('span', { class: 'muted' }, text);
+const orDash = (value, text) => (value != null ? text(value) : muted('—'));
+
+function grafana() {
+  const url = S.settings.grafana_url;
+  return url
+    ? h('iframe', { class: 'graf', src: url, title: 'Grafana', referrerpolicy: 'no-referrer' })
+    : empty(
+        'Conecte o Grafana',
+        'Informe o endereço em Configurações. Para subir Prometheus e Grafana já ligados ao painel, rode "make monitoring-up".',
+        can('admin') && h('a', { class: 'btn pri', href: '#/settings/plataforma' }, 'Abrir configurações'),
+      );
+}
+
+/** Uso da máquina do painel: valor atual e curva do período. */
+function hostCharts({ latest, series }, limits) {
+  if (!latest) return empty('Sem dados do servidor ainda', 'A coleta roda a cada 15 segundos e só funciona com o painel em Linux.');
+  const mem = r => (100 * r.mem_used_mb) / Math.max(1, r.mem_total_mb),
+    disk = r => (100 * r.disk_used_gb) / Math.max(0.01, r.disk_total_gb);
+  const points = series.map(r => ({ ...r, mem: mem(r), disk: disk(r) }));
+  const box = (name, key, value, detail, unit, bad) =>
     h(
       'div',
-      { class: 'card kpi ' + (cls || '') },
-      h('div', { class: 'muted' }, t),
-      h('div', { class: 'big' }, v),
-      sub && h('div', { class: 'muted' }, sub),
+      { class: 'metric' },
+      h('div', { class: 'row between' }, h('span', { class: 'muted' }, name), h('span', { class: 'hint' }, detail)),
+      h('b', { class: bad ? 't-bad' : '' }, value),
+      chart(points, key, { unit, max: unit === '%' ? 100 : undefined }),
     );
+  return h(
+    'div',
+    { class: 'metrics' },
+    box(
+      'CPU',
+      'cpu',
+      latest.cpu.toFixed(0) + '%',
+      limits.alert_cpu ? `avisa acima de ${limits.alert_cpu}%` : '',
+      '%',
+      latest.cpu > (limits.alert_cpu || 101),
+    ),
+    box('Memória', 'mem', mem(latest).toFixed(0) + '%', `de ${(latest.mem_total_mb / 1024).toFixed(1).replace('.', ',')} GB`, '%'),
+    box('Disco', 'disk', disk(latest).toFixed(0) + '%', `de ${Math.round(latest.disk_total_gb)} GB`, '%'),
+    box('Carga', 'load1', String(latest.load1), 'último minuto', ''),
+  );
+}
+
+const apps = list =>
+  dataTable({
+    key: 'mon-apps',
+    title: 'Aplicações',
+    rows: list,
+    search: a => a.name + ' ' + (a.domain || ''),
+    placeholder: 'Buscar aplicação',
+    none: empty('Nenhuma aplicação ainda'),
+    columns: [
+      {
+        name: 'Nome',
+        sort: a => a.name,
+        cell: a => [h('a', { class: 'block', href: `#/apps/${a.id}/metrics` }, a.name), a.domain && h('span', { class: 'hint' }, a.domain)],
+      },
+      {
+        name: 'Réplicas',
+        cell: a => orDash(a.up, up => badge(up === a.total ? 'success' : up ? 'warning' : 'failed', `${up} de ${a.total}`)),
+      },
+      { name: 'CPU', sort: a => a.cpu ?? -1, cell: a => orDash(a.cpu, v => v.toFixed(1) + '%') },
+      { name: 'Memória', sort: a => a.mem_mb ?? -1, cell: a => orDash(a.mem_mb, v => Math.round(v) + ' MB') },
+      { name: 'Latência', sort: a => a.latency_ms ?? -1, cell: a => orDash(a.latency_ms, v => Math.round(v) + ' ms') },
+      { name: 'No ar em 24 h', sort: a => a.uptime_24h ?? -1, cell: a => orDash(a.uptime_24h, v => v + '%') },
+      { name: 'CPU no período', cls: 'spk', cell: a => a.series.length > 0 && spark(a.series, 'cpu') },
+    ],
+  });
+
+const servers = list =>
+  dataTable({
+    key: 'mon-servers',
+    title: 'Servidores',
+    rows: list,
+    search: s => s.name + ' ' + s.host,
+    placeholder: 'Buscar servidor',
+    columns: [
+      { name: 'Nome', sort: s => s.name, cell: s => h('b', {}, s.name) },
+      { name: 'Endereço', cell: s => h('span', { class: 'mono' }, s.host) },
+      { name: 'Estado', sort: s => s.status, cell: s => badge(s.status === 'online' ? 'success' : 'failed', s.status) },
+      { name: 'Réplicas', sort: s => s.replicas, cell: s => String(s.replicas) },
+    ],
+  });
+
+const databases = list =>
+  dataTable({
+    key: 'mon-dbs',
+    title: 'Bancos de dados',
+    rows: list,
+    search: b => b.name + ' ' + b.engine,
+    placeholder: 'Buscar banco',
+    none: empty('Nenhum banco ainda'),
+    columns: [
+      { name: 'Nome', sort: b => b.name, cell: b => [h('b', { class: 'block' }, b.name), h('span', { class: 'hint' }, b.engine)] },
+      { name: 'Estado', cell: b => orDash(b.up, up => badge(up ? 'success' : 'failed', up ? 'no ar' : 'parado')) },
+      { name: 'Memória', sort: b => b.mem_mb ?? -1, cell: b => orDash(b.mem_mb, v => Math.round(v) + ' MB') },
+      { name: 'Último backup', cell: b => (b.last_backup ? muted(ago(b.last_backup.created_at)) : badge('warning', 'nunca')) },
+    ],
+  });
+
+const deploys = (d, backups) =>
+  h(
+    'section',
+    { class: 'mt5' },
+    h('h2', { class: 'mb3' }, 'Deploys em 14 dias'),
+    bars(d.per_day),
+    h(
+      'div',
+      { class: 'row mt2 hint' },
+      mark('ok', 'sucesso'),
+      mark('bad', 'falha'),
+      `Backups ocupam ${bytes(backups.total_bytes)}` + (backups.failed_24h ? `, ${backups.failed_24h} com falha nas últimas 24 h` : ''),
+    ),
+  );
+
+async function central(hours) {
+  const m = await api('GET', '/api/monitoring?hours=' + hours);
   const fixed = m.apps.filter(a => a.published && a.kind !== 'cron'), // cron não tem container permanente para estar "no ar"
-    appsUp = fixed.filter(a => a.up > 0).length,
-    appsPub = fixed.length,
-    d = m.deploys;
-  const act_ = m.alerts.active;
-  const node = h(
+    up = fixed.filter(a => a.up > 0).length,
+    d = m.deploys,
+    active = m.alerts.active;
+  return h(
     'div',
     {},
-    head(
-      'Monitoramento central',
-      'Servidores, aplicações, bancos, backups e alertas',
-      sel,
-      g && h('a', { class: 'btn', href: '#/monitoring/grafana' }, 'Grafana'),
-    ),
-    tabs,
-    h(
-      'div',
-      { class: 'grid g4 mb4' },
-      kpi('Alertas ativos', act_.length, act_.length ? act_[0].title : 'tudo certo', act_.length ? 'bad' : 'good'),
-      kpi('Aplicações no ar', `${appsUp}/${appsPub}`, `${m.apps.length} cadastradas`),
-      kpi('Deploys por dia', d.frequency_per_day, `${d.total} em 14 dias · ${d.failure_rate ?? 0}% com falha`),
-      kpi(
+    kpis('Resumo do monitoramento', [
+      ['Alertas ativos', active.length, active.length ? 'veja abaixo' : 'tudo certo', active.length ? 'bad' : 'ok'],
+      ['Aplicações no ar', `${up} de ${fixed.length}`, `${m.apps.length} cadastradas`, up < fixed.length ? 'warn' : ''],
+      ['Deploys por dia', d.frequency_per_day, `${d.total} em 14 dias, ${d.failure_rate ?? 0}% com falha`],
+      [
         'Pipeline médio',
         d.avg_pipeline_s ? d.avg_pipeline_s + ' s' : '—',
-        d.mttr_s ? 'recuperação média ' + Math.round(d.mttr_s / 60) + ' min' : `${d.rollbacks} rollbacks`,
-      ),
-    ),
-    act_.length
-      ? h(
-          'div',
-          { class: 'card badbox mb4' },
-          h('h2', {}, 'Alertas ativos'),
-          h(
-            'table',
-            {},
-            h(
-              'tbody',
-              {},
-              act_.map(a =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, badge(a.severity === 'critical' ? 'failed' : 'warning', a.severity === 'critical' ? 'crítico' : 'atenção')),
-                  h('td', {}, h('b', {}, a.title)),
-                  h('td', { class: 'muted' }, a.detail),
-                  h('td', { class: 'muted' }, ago(a.since)),
-                ),
-              ),
-            ),
-          ),
-        )
-      : null,
-    h('h2', { class: 'mt2 mb3' }, 'Servidor do painel'),
-    hl
-      ? h(
-          'div',
-          { class: 'grid g4 mb4' },
-          [
-            ['CPU', series, 'cpu', hl.cpu.toFixed(0) + '%', '%', m.thresholds.alert_cpu],
-            ['Memória', series, 'memp', memp(hl).toFixed(0) + '% de ' + Math.round((hl.mem_total_mb / 1024) * 10) / 10 + ' GB', '%'],
-            ['Disco', series, 'diskp', diskp(hl).toFixed(0) + '% de ' + Math.round(hl.disk_total_gb) + ' GB', '%'],
-            ['Carga (1 min)', series, 'load1', hl.load1, ''],
-          ].map(([t, pts, k, val, u]) =>
-            h(
-              'div',
-              { class: 'card' },
-              h('div', { class: 'muted' }, t),
-              h('div', { class: 'big' }, val),
-              chart(pts, k, { unit: u, max: u === '%' ? 100 : undefined }),
-            ),
-          ),
-        )
-      : h(
-          'div',
-          { class: 'card mb4' },
-          empty('Sem dados do servidor ainda (a coleta roda a cada ~15 s; só funciona quando o painel roda em Linux).'),
-        ),
-    h('h2', { class: 'mt2 mb3' }, 'Servidores'),
-    h(
-      'div',
-      { class: 'card mb4' },
-      h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Servidor', 'Endereço', 'Estado', 'Réplicas'].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          m.servers.map(sv =>
-            h(
-              'tr',
-              {},
-              h('td', {}, h('b', {}, sv.name)),
-              h('td', { class: 'mono' }, sv.host),
-              h('td', {}, badge(sv.status === 'online' ? 'success' : 'failed', sv.status)),
-              h('td', {}, sv.replicas),
-            ),
-          ),
-        ),
-      ),
-    ),
-    h('h2', { class: 'mt2 mb3' }, 'Aplicações'),
-    h(
-      'div',
-      { class: 'card mb4' },
-      m.apps.length
-        ? h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Aplicação', 'Réplicas', 'CPU', 'Memória', 'Latência', 'Disponib. 24 h', 'Tendência de CPU'].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              m.apps.map(a =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, h('a', { href: `#/apps/${a.id}/metrics` }, a.name), a.domain ? h('div', { class: 'muted' }, a.domain) : ''),
-                  h('td', {}, a.up == null ? '—' : badge(a.up === a.total ? 'success' : a.up ? 'warning' : 'failed', `${a.up}/${a.total}`)),
-                  h('td', {}, a.cpu != null ? a.cpu.toFixed(1) + '%' : '—'),
-                  h('td', {}, a.mem_mb != null ? Math.round(a.mem_mb) + ' MB' : '—'),
-                  h('td', {}, a.latency_ms != null ? Math.round(a.latency_ms) + ' ms' : '—'),
-                  h('td', {}, a.uptime_24h != null ? a.uptime_24h + '%' : '—'),
-                  h('td', {}, a.series.length ? spark(a.series, 'cpu') : ''),
-                ),
-              ),
-            ),
-          )
-        : empty('Sem aplicações.'),
-    ),
-    h(
-      'div',
-      { class: 'grid g2' },
+        d.mttr_s ? `recuperação média de ${Math.round(d.mttr_s / 60)} min` : `${d.rollbacks} rollbacks`,
+      ],
+    ]),
+    active.length > 0 &&
       h(
         'div',
-        {},
-        h('h2', { class: 'mt2 mb3' }, 'Bancos de dados'),
-        h(
-          'div',
-          { class: 'card' },
-          m.databases.length
-            ? h(
-                'table',
-                {},
-                h(
-                  'thead',
-                  {},
-                  h(
-                    'tr',
-                    {},
-                    ['Banco', 'Estado', 'Memória', 'Último backup'].map(x => h('th', {}, x)),
-                  ),
-                ),
-                h(
-                  'tbody',
-                  {},
-                  m.databases.map(b =>
-                    h(
-                      'tr',
-                      {},
-                      h('td', {}, h('b', {}, b.name), ' ', badge('skipped', b.engine)),
-                      h('td', {}, b.up == null ? '—' : badge(b.up ? 'success' : 'failed', b.up ? 'no ar' : 'parado')),
-                      h('td', {}, b.mem_mb != null ? Math.round(b.mem_mb) + ' MB' : '—'),
-                      h('td', {}, b.last_backup ? ago(b.last_backup.created_at) : badge('warning', 'nunca')),
-                    ),
-                  ),
-                ),
-              )
-            : empty('Nenhum banco.'),
+        { class: 'stack' },
+        active.map(a =>
+          alertBox(a.severity === 'critical' ? 'bad' : 'warn', a.title, [a.detail, 'aberto ' + ago(a.since)].filter(Boolean).join(' · ')),
         ),
       ),
-      h(
-        'div',
-        {},
-        h('h2', { class: 'mt2 mb3' }, 'Deploys (14 dias)'),
-        h(
-          'div',
-          { class: 'card' },
-          bars(d.per_day),
-          h(
-            'div',
-            { class: 'muted mt2' },
-            'verde = sucesso · vermelho = falha · backups: ',
-            bytes(m.backups.total_bytes),
-            m.backups.failed_24h ? ' · ' + m.backups.failed_24h + ' com falha nas últimas 24 h' : '',
-          ),
-        ),
-      ),
-    ),
+    h('section', { class: 'mt5 mb5' }, h('h2', { class: 'mb3' }, 'Máquina do painel'), hostCharts(m.host, m.thresholds)),
+    apps(m.apps),
+    servers(m.servers),
+    databases(m.databases),
+    deploys(d, m.backups),
   );
-  return { node, poll: true, every: 15000 };
+}
+
+async function viewMonitoring(parts) {
+  const tab = parts[1] === 'grafana' ? 'grafana' : '';
+  const hours = Number(sessionStorage.getItem('tb_range') || 6);
+  const period = sel(
+    [
+      [1, 'Última hora'],
+      [6, 'Últimas 6 horas'],
+      [24, 'Último dia'],
+      [72, 'Últimos 3 dias'],
+    ],
+    hours,
+    false,
+    'Período mostrado',
+  );
+  period.className = 'w-auto';
+  period.onchange = () => {
+    sessionStorage.setItem('tb_range', period.value);
+    render();
+  };
+  return {
+    node: h(
+      'div',
+      {},
+      head(
+        'Monitoramento',
+        'Servidores, aplicações, bancos, backups e alertas',
+        tab ? S.settings.prometheus_url && ext(S.settings.prometheus_url, 'Abrir Prometheus', 'btn') : period,
+      ),
+      tabsNav(
+        'Monitoramento',
+        [
+          ['#/monitoring', 'Visão central'],
+          ['#/monitoring/grafana', 'Grafana'],
+        ],
+        '#/monitoring' + (tab && '/' + tab),
+      ),
+      tab ? grafana() : await central(hours),
+    ),
+    ...(!tab && { poll: true, every: 15000 }),
+  };
 }
 
 export { viewMonitoring };

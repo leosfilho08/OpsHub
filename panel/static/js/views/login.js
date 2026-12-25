@@ -4,7 +4,7 @@ import { fill, h, loadScript } from '../core/dom.js';
 import { brandEl } from '../core/layout.js';
 import { boot } from '../core/session.js';
 import { EXTRA, S } from '../core/state.js';
-import { field, toast } from '../core/ui.js';
+import { alertBox, field, iconBtn, mark, toast } from '../core/ui.js';
 
 const $app = () => document.getElementById('app');
 
@@ -56,7 +56,7 @@ const GLOGO = () => {
 };
 
 function captchaBox(cap) {
-  const box = h('div', { class: 'captcha mt3', style: 'display:none' });
+  const box = h('div', { class: 'captcha mt3', hidden: true });
   let id = '',
     token = '',
     widget = null;
@@ -65,7 +65,7 @@ function captchaBox(cap) {
     shown: false,
     async show() {
       this.shown = true;
-      box.style.display = '';
+      box.hidden = false;
       await this.reset();
     },
     value() {
@@ -118,8 +118,7 @@ function captchaBox(cap) {
     alt: 'Captcha',
     width: 230,
     height: 74,
-    class: 'block',
-    style: 'border-radius:8px;border:1px solid var(--line);max-width:100%;height:auto',
+    class: 'captcha-img',
   });
   const ans = h('input', {
     placeholder: 'digite os caracteres da imagem',
@@ -136,11 +135,7 @@ function captchaBox(cap) {
         'div',
         { class: 'row' },
         img,
-        h(
-          'button',
-          { type: 'button', class: 'btn sm', title: 'Gerar outra imagem', 'aria-label': 'Gerar outra imagem', onclick: () => api_.reset() },
-          '↻',
-        ),
+        iconBtn('refresh', 'Gerar outra imagem', () => api_.reset()),
       ),
       h('div', { class: 'mt2' }, ans),
     );
@@ -168,11 +163,7 @@ EXTRA.login = async note => {
     const b = S.brand || {};
     return b;
   };
-  const top = (title, sub) => [
-    brandEl(true),
-    title && h('h2', { style: 'margin:4px 0 2px;font-size:17px' }, title),
-    sub && h('p', { class: 'muted mt0 mb2' }, sub),
-  ];
+  const top = (title, sub) => [brandEl(true), title && h('h1', {}, title), sub && h('p', { class: 'muted mt0 mb2' }, sub)];
   const foot = () => BR().footer && h('div', { class: 'foot' }, BR().footer);
   const finish = r => {
     startSession(r);
@@ -187,10 +178,10 @@ EXTRA.login = async note => {
         'aria-label': 'Mostrar ou ocultar a senha',
         onclick: e => {
           inp.type = inp.type === 'password' ? 'text' : 'password';
-          e.target.textContent = inp.type === 'password' ? 'mostrar' : 'ocultar';
+          e.target.textContent = inp.type === 'password' ? 'Mostrar' : 'Ocultar';
         },
       },
-      'mostrar',
+      'Mostrar',
     );
   const pwRow = inp => h('div', { class: 'row nw' }, h('div', { class: 'grow' }, inp), eye(inp));
 
@@ -241,17 +232,8 @@ EXTRA.login = async note => {
     fill(
       card,
       top(),
-      S.brand && S.brand.tagline && h('p', { class: 'muted mt0 mb2' }, S.brand.tagline),
-      note &&
-        h(
-          'div',
-          {
-            class: 'note ok',
-            role: 'status',
-            style: 'margin:8px 0;padding:8px 10px;border-radius:8px;background:var(--glass);border:1px solid var(--line)',
-          },
-          note,
-        ),
+      S.brand && S.brand.tagline && h('p', { class: 'muted mt0 mb4 tc' }, S.brand.tagline),
+      note && h('div', { class: 'mb4' }, alertBox('ok', note)),
       field('Usuário ou e-mail', u),
       field('Senha', pwRow(p)),
       cap.node,
@@ -259,33 +241,12 @@ EXTRA.login = async note => {
       cfg.reset.enabled &&
         h(
           'div',
-          { class: 'tr mt3' },
-          h(
-            'a',
-            {
-              href: '#',
-              onclick: e => {
-                e.preventDefault();
-                viewForgot(u.value);
-              },
-            },
-            'Esqueci minha senha',
-          ),
+          { class: 'tc mt4' },
+          h('button', { type: 'button', class: 'linkish a', onclick: () => viewForgot(u.value) }, 'Esqueci minha senha'),
         ),
       cfg.google.enabled && [
-        h(
-          'div',
-          { class: 'row mt4 mb1 small', style: 'color:var(--muted)' },
-          h('hr', { class: 'grow', style: 'border:0;border-top:1px solid var(--line)' }),
-          'ou',
-          h('hr', { class: 'grow', style: 'border:0;border-top:1px solid var(--line)' }),
-        ),
-        h(
-          'button',
-          { class: 'btn w-full center', style: 'display:flex;gap:10px;align-items:center', onclick: googleStart },
-          GLOGO(),
-          'Entrar com o Google',
-        ),
+        h('div', { class: 'or' }, 'ou'),
+        h('button', { class: 'btn w-full', onclick: googleStart }, GLOGO(), 'Entrar com o Google'),
       ],
       foot(),
     );
@@ -330,21 +291,7 @@ EXTRA.login = async note => {
       top('Verificação em duas etapas', 'Digite o código do aplicativo autenticador (ou um código de recuperação).'),
       field('Código', code),
       h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Verificar'),
-      h(
-        'div',
-        { class: 'tc mt3' },
-        h(
-          'a',
-          {
-            href: '#',
-            onclick: e => {
-              e.preventDefault();
-              viewLogin();
-            },
-          },
-          'Voltar',
-        ),
-      ),
+      h('div', { class: 'tc mt4' }, h('button', { type: 'button', class: 'linkish a', onclick: () => viewLogin() }, 'Voltar')),
       foot(),
     );
     code.focus();
@@ -361,8 +308,7 @@ EXTRA.login = async note => {
       inputmode: 'numeric',
       maxlength: 7,
       'aria-label': 'Código de 6 dígitos',
-      class: 'tc',
-      style: 'font-size:22px;letter-spacing:6px',
+      class: 'otp',
     });
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -431,21 +377,7 @@ EXTRA.login = async note => {
       field('Código', code),
       h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Entrar'),
       resend,
-      h(
-        'div',
-        { class: 'tc mt3' },
-        h(
-          'a',
-          {
-            href: '#',
-            onclick: e => {
-              e.preventDefault();
-              again();
-            },
-          },
-          'Voltar',
-        ),
-      ),
+      h('div', { class: 'tc mt4' }, h('button', { type: 'button', class: 'linkish a', onclick: () => again() }, 'Voltar')),
       h('p', { class: 'hint mt3' }, 'Não chegou? Veja a caixa de spam. Nunca informe este código a ninguém.'),
       foot(),
     );
@@ -491,21 +423,7 @@ EXTRA.login = async note => {
       field('Usuário ou e-mail', id),
       cap.node,
       send,
-      h(
-        'div',
-        { class: 'tc mt3' },
-        h(
-          'a',
-          {
-            href: '#',
-            onclick: e => {
-              e.preventDefault();
-              viewLogin();
-            },
-          },
-          'Voltar',
-        ),
-      ),
+      h('div', { class: 'tc mt4' }, h('button', { type: 'button', class: 'linkish a', onclick: () => viewLogin() }, 'Voltar')),
       h(
         'p',
         { class: 'hint mt3' },
@@ -528,7 +446,7 @@ EXTRA.publicRoute = () => {
   app.replaceChildren();
   const card = h('div', { class: 'card' });
   app.append(h('div', { class: 'login' }, card));
-  const top = t => [brandEl(true), h('h2', { class: 'mt1 mb2', style: 'font-size:17px' }, t)];
+  const top = t => [brandEl(true), h('h1', {}, t)];
   const toLogin = msg => {
     cleanUrl();
     S.user = null;
@@ -539,7 +457,7 @@ EXTRA.publicRoute = () => {
   if (path === 'verify-email') {
     const token = q.get('token') || '';
     cleanUrl();
-    fill(card, top('Confirmando seu e-mail…'));
+    fill(card, top('Confirmando seu e-mail'));
     api('POST', '/api/auth/verify-email', { token })
       .then(() =>
         fill(
@@ -569,7 +487,7 @@ EXTRA.publicRoute = () => {
       setTimeout(() => toast('Esta tentativa de login com o Google não foi iniciada neste navegador; comece de novo.', true), 50);
       return true;
     }
-    fill(card, top('Entrando com o Google…'));
+    fill(card, top('Entrando com o Google'));
     api('POST', '/api/auth/google/finish', { x })
       .then(async r => {
         if (r.need_2fa) {
@@ -592,7 +510,7 @@ EXTRA.publicRoute = () => {
   // redefinir senha
   const token = q.get('token') || '';
   cleanUrl();
-  fill(card, top('Criar nova senha'), h('p', { class: 'muted' }, 'Verificando o link…'));
+  fill(card, top('Criar nova senha'), h('p', { class: 'muted' }, 'Verificando o link'));
   api('POST', '/api/auth/reset/check', { token })
     .then(chk => {
       if (!chk.valid)
@@ -610,7 +528,7 @@ EXTRA.publicRoute = () => {
           placeholder: '000000 ou código de recuperação',
           maxlength: 16,
         });
-      const rule = (ok, t) => h('li', { style: `color:${ok ? 'var(--ok, #0a7d4f)' : 'var(--muted)'}` }, (ok ? '✓ ' : '• ') + t),
+      const rule = (ok, t) => h('li', {}, mark(ok ? 'ok' : 'muted', t)),
         rules = h('ul', { class: 'hint plain-list mt2 mb0' });
       const paint = () =>
         fill(

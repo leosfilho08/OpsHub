@@ -1,79 +1,43 @@
 /* DevSecOps: aba Postura e runtime. */
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { mark, badge } from '../../core/ui.js';
+import { badge, mark, section } from '../../core/ui.js';
 import { sevBadge } from './common.js';
 
+const row = (state, x) =>
+  h(
+    'div',
+    { class: 'check' },
+    h(
+      'div',
+      { class: 'grow' },
+      h('div', {}, x.title),
+      x.detail && h('div', { class: 'hint' }, x.detail),
+      !x.ok && x.hint && h('div', { class: 'hint' }, mark('next', x.hint)),
+    ),
+    state,
+  );
+
+const hostState = x => (x.ok === null ? badge('skipped', 'não deu para ver') : x.ok ? badge('success', 'ok') : sevBadge(x.severity));
+
 export async function tabPosture() {
-  const [host, rt] = await Promise.all([api('GET', '/api/secops/host'), api('GET', '/api/secops/runtime')]);
+  const [host, runtime] = await Promise.all([api('GET', '/api/secops/host'), api('GET', '/api/secops/runtime')]);
+  // o que precisa de atenção primeiro
+  const order = x => (x.ok === false ? 0 : x.ok === null ? 1 : 2);
   return h(
     'div',
-    {},
-    h(
-      'div',
-      { class: 'card' },
-      h('h3', {}, 'Postura do host (CIS-lite)'),
-      h(
-        'p',
-        { class: 'muted' },
-        'Conferências simples de leitura; nada é alterado. Resultados críticos/altos viram alertas em Verificações.',
-      ),
-      h(
-        'table',
-        {},
-        h(
-          'tbody',
-          {},
-          host.map(x =>
-            h(
-              'tr',
-              {},
-              h('td', {}, x.ok === null ? badge('skipped', '?') : x.ok ? badge('success', 'ok') : sevBadge(x.severity)),
-              h(
-                'td',
-                {},
-                h('b', {}, x.title),
-                x.detail && h('div', { class: 'muted small' }, x.detail),
-                !x.ok && x.hint && h('div', { class: 'hint' }, mark('next', x.hint)),
-              ),
-            ),
-          ),
-        ),
-      ),
+    { class: 'sections' },
+    section(
+      'Containers em execução',
+      'Compara cada container com o que o painel implantou: privilégios, capacidades, acesso ao Docker, rede do host e imagem trocada.',
+      runtime.length
+        ? runtime.map(x => row(sevBadge(x.severity), x))
+        : mark('ok', 'Nenhum desvio encontrado nos containers das aplicações.'),
     ),
-    h(
-      'div',
-      { class: 'card mt3' },
-      h('h3', {}, 'Auditoria de runtime'),
-      h(
-        'p',
-        { class: 'muted' },
-        'Compara o container que está rodando com o que o painel implantou (privilégios, capacidades, docker.sock, rede do host, imagem trocada).',
-      ),
-      rt.length
-        ? h(
-            'table',
-            {},
-            h(
-              'tbody',
-              {},
-              rt.map(x =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, sevBadge(x.severity)),
-                  h(
-                    'td',
-                    {},
-                    h('b', {}, x.title),
-                    h('div', { class: 'muted small' }, x.detail),
-                    h('div', { class: 'hint' }, mark('next', x.hint)),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : h('div', { class: 'muted' }, mark('ok', 'Nenhum desvio encontrado nos containers das aplicações.')),
+    section(
+      'Servidor',
+      'Conferências só de leitura, baseadas no CIS. Os itens graves também viram alertas em Verificações.',
+      [...host].sort((a, b) => order(a) - order(b)).map(x => row(hostState(x), x)),
     ),
   );
 }

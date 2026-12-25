@@ -2,7 +2,7 @@
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';
-import { mark, btn, kv } from '../core/ui.js';
+import { alertBox, btn, kv, mark } from '../core/ui.js';
 
 async function viewAction(parts) {
   const token = decodeURIComponent(parts.slice(1).join('/'));
@@ -13,7 +13,7 @@ async function viewAction(parts) {
     return {
       node: h(
         'div',
-        { class: 'card', style: 'max-width:560px;margin:40px auto' },
+        { class: 'card solo' },
         h('h2', {}, 'Link inválido ou expirado'),
         h('p', {}, e.message),
         h('a', { class: 'btn', href: '#/' }, 'Ir para o painel'),
@@ -23,19 +23,23 @@ async function viewAction(parts) {
   const result = h('div', {});
   const node = h(
     'div',
-    { class: 'card', style: 'max-width:620px;margin:40px auto' },
+    { class: 'card solo' },
     h('h2', {}, `${info.label}`),
-    kv({ Aplicação: info.app, Pipeline: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ' — ' + info.message : '') }),
+    kv({ Aplicação: info.app, Pipeline: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ', ' + info.message : '') }),
     info.checks &&
       h(
         'div',
         { class: 'mt3' },
         h('h3', {}, 'Verificações do rollback'),
         h(
-          'ul',
+          'div',
           {},
           info.checks.map(c =>
-            h('li', {}, mark(c.level === 'ok' ? 'ok' : c.level === 'warn' ? 'warn' : 'bad', c.title, c.detail && ': ' + c.detail)),
+            h(
+              'div',
+              { class: 'check' },
+              mark(c.level === 'ok' ? 'ok' : c.level === 'warn' ? 'warn' : 'bad', c.title, c.detail && ': ' + c.detail),
+            ),
           ),
         ),
       ),
@@ -50,7 +54,7 @@ async function viewAction(parts) {
               if (r) {
                 fill(
                   result,
-                  h('p', { class: 'card okbox' }, r.message || 'Ação executada.'),
+                  h('div', { class: 'mt4 mb3' }, alertBox('ok', r.message || 'Ação executada.')),
                   h(
                     'a',
                     { class: 'btn', href: `#/apps/${info.app_id}/pipelines${r.deployment ? '/' + r.deployment : ''}` },
@@ -65,15 +69,18 @@ async function viewAction(parts) {
         )
       : h(
           'div',
-          { class: 'card warnbox mt4' },
-          h('b', {}, 'Não é possível executar: '),
-          info.reason,
-          h('div', { class: 'mt3' }, h('a', { class: 'btn', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline')),
+          { class: 'mt4' },
+          alertBox(
+            'warn',
+            'Não é possível executar',
+            info.reason,
+            h('a', { class: 'btn sm', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline'),
+          ),
         ),
     result,
     h(
       'p',
-      { class: 'muted small mt4' },
+      { class: 'hint mt4' },
       'Abrir o link não executa nada: a ação só acontece quando você confirma, com seu perfil de acesso e uma única vez.',
     ),
   );
