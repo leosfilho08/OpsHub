@@ -8,6 +8,7 @@ import { EXTRA, can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, badge, btn, chain, empty, item, menu } from '../../core/ui.js';
 import { doRollback } from './detail.js';
+import { inTest } from './publish.js';
 import { providerFlow } from './provider-flow.js';
 import { sourceIcon, stageFlow } from './stage-flow.js';
 import { stagePanel } from './stage-panel.js';
@@ -15,8 +16,14 @@ import { stagePanel } from './stage-panel.js';
 const origin = d =>
   d.trigger === 'rollback'
     ? 'rollback' + (d.rollback_of ? ' para #' + d.rollback_of : '')
-    : { scale: 'escala', check: 'validação, sem deploy', manual: 'manual', webhook: 'commit (webhook)', poll: 'commit' }[d.trigger] ||
-      d.trigger;
+    : {
+        scale: 'escala',
+        check: 'validação, sem deploy',
+        manual: 'manual',
+        webhook: 'commit (webhook)',
+        poll: 'commit',
+        promote: 'promovido do teste',
+      }[d.trigger] || d.trigger;
 
 async function tabPipelines(a, parts) {
   if (parts[3]) return pipelineDetail(a, parts[3]);
@@ -39,7 +46,7 @@ async function tabPipelines(a, parts) {
       {
         name: 'Resultado',
         sort: d => LABEL[d.status] || d.status,
-        cell: d => [badge(d.status), d.current && badge('info', 'em produção')],
+        cell: d => [badge(d.status), d.current && badge('info', inTest(a) ? 'no teste agora' : 'em produção')],
       },
       {
         name: 'Commit',
@@ -161,7 +168,7 @@ async function pipelineDetail(a, did) {
       iconLink(`#/apps/${a.id}/pipelines`, 'Voltar para a lista de pipelines'),
       h('h2', {}, 'Pipeline #' + d.id),
       badge(d.status),
-      ['rollback', 'scale', 'check'].includes(d.trigger) && badge('info', origin(d)),
+      ['rollback', 'scale', 'check', 'promote'].includes(d.trigger) && badge('info', origin(d)),
       h(
         'span',
         { class: 'muted grow clip' },

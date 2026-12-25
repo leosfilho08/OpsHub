@@ -327,7 +327,7 @@ class RebuildMixin:
         if broken:
             raise _Skip(f"não publiquei porque os dados não voltaram: {', '.join(broken)}")
         dep = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],))
-        did = self.start_deploy(user, app_id, "manual", sha=dep["commit_sha"] or None)
+        did = self.start_deploy(user, app_id, "manual", sha=dep["commit_sha"] or None, direct=True)
         end = time.time() + self.rebuild_deploy_timeout
         while time.time() < end:
             d = self.db.one("SELECT status, note, approval, finished_at FROM deployments WHERE id=?", (did,))

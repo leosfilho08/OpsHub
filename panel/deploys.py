@@ -21,8 +21,9 @@ class DeploysMixin:
                 raise PanelError("já existe um pipeline em andamento para esta aplicação", 409)
             self._running.add(app_id)
 
-    def _stages_for(self, a):
-        return pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
+    def _stages_for(self, a, trigger=""):
+        names = pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling")
+        return pipeline.promote_names(names) if trigger == "promote" else names
 
     def _new_deployment(self, a, trigger, user, stages, **extra):
         did = self.db.x("INSERT INTO deployments(app_id,branch,trigger,status,started_at,created_by,commit_sha,commit_msg,commit_author,image,rollback_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -46,8 +47,14 @@ class DeploysMixin:
         t.start()
         self.threads.append(t)
 
-    def start_deploy(self, actor_name, app_id, trigger="manual", sha=None):
+    def start_deploy(self, actor_name, app_id, trigger="manual", sha=None, direct=False):
+        """`direct`: publica na produção mesmo quando ela só recebe versões promovidas do teste (urgência ou máquina reconstruída)."""
         a = self.get_app(app_id)
+        if a["environment"]:
+            self.test_env_follow(a)
+            a = self.get_app(app_id)
+        elif trigger != "check" and not direct and self.test_gate(a):
+            raise PanelError("esta aplicação publica primeiro no ambiente de teste; publique lá e depois promova para a produção, na aba Ambientes", 409)
         stages = self._stages_for(a)
         if trigger == "check":
             stages = [x for x in stages if x in pipeline.CHECK_STAGES or x not in pipeline.STAGE_LABELS][:20]
@@ -224,7 +231,7 @@ class DeploysMixin:
 
     def deployments(self, app_id, limit=30):
         a = self.get_app(app_id)
-        rows = self.db.q("""SELECT d.id,d.commit_sha,d.commit_msg,d.commit_author,d.trigger,d.status,d.image,d.started_at,d.finished_at,d.created_by,d.rollback_of,d.note,d.approval,d.approved_by
+        rows = self.db.q("""SELECT d.id,d.commit_sha,d.commit_msg,d.commit_author,d.trigger,d.status,d.image,d.started_at,d.finished_at,d.created_by,d.rollback_of,d.promoted_from,d.note,d.approval,d.approved_by
                             FROM deployments d WHERE app_id=? ORDER BY id DESC LIMIT ?""", (app_id, limit))
         for r in rows:
             r["current"] = r["id"] == a["current_deployment_id"]

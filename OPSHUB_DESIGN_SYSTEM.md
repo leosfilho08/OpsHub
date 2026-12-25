@@ -118,6 +118,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.js`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
 - Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.js`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
+- "Publicar" passa sempre por `publish()`, em `views/app/publish.js`: ele sabe se a versão vai primeiro para o ambiente de teste. Nenhuma tela chama `/deploy` direto, a não ser no primeiro deploy.
 - Ação que apaga algo fica por último no menu, depois de uma linha e em vermelho. A confirmação diz o que some e o que continua guardado.
 - Aplicação e serviço do catálogo nunca entram na mesma conta. Os nomes são sempre "Aplicações no ar" e "Serviços do catálogo no ar", no painel e no Grafana, e os números dos serviços saem de `catalog/on-air.js`.
 - Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
@@ -151,7 +152,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Notificações | `#/inbox` | feita |
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |
-| Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, prévias, terminal, CI e configurar | `#/apps/<id>/…` | feita |
+| Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, ambientes, terminal, CI e configurar | `#/apps/<id>/…` | feita |
 | Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/codigo`, `#/pipeline/aplicacoes` | feita |
 | Containers | `#/docker` | feita |
 | Rede: portas, redes (e a página de cada uma), domínios e ajustes | `#/network/…` | feita |

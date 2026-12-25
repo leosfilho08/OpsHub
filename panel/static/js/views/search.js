@@ -10,6 +10,7 @@ import { logout } from '../core/session.js';
 import { EXTRA, S, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { showOnly } from '../core/table.js';
 import { ask, toast } from '../core/ui.js';
+import { publish, testFirst } from './app/publish.js';
 import { installDialog } from './catalog/install.js';
 import { create as createOrg } from './clients.js';
 import { createDb, showLogs as dbLogs } from './databases.js';
@@ -103,9 +104,16 @@ const APP_TABS = [
   ['services', 'Serviços', 'compose containers', a => a.kind === 'compose'],
   ['jobs', 'Execuções', 'cron agenda', a => a.kind === 'cron'],
   ['dbs', 'Bancos', 'banco de dados vincular', team],
+  [
+    'environments',
+    'Ambientes',
+    'teste producao promover homologacao staging copia',
+    a => ['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item,
+  ],
+  ['previews', 'Prévias de Pull Request', 'preview pr copia temporaria', a => team() && a.kind === 'web' && !a.preview_of && !a.store_item],
   ['terminal', 'Terminal', 'shell console', a => admin() && a.kind !== 'cron'],
-  ['config', 'Configurar', 'geral dominio replicas volumes repositorio ajustes', team],
-  ['flow', 'Etapas do pipeline', 'configurar testes build aprovacao', team],
+  ['config', 'Configurar', 'geral dominio replicas volumes repositorio ajustes', a => team() && a.environment !== 'test'],
+  ['flow', 'Etapas do pipeline', 'configurar testes build aprovacao', a => team() && a.environment !== 'test'],
 ];
 const CONTAINER = { running: 'rodando', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
 
@@ -148,9 +156,8 @@ const form = (hash, open) => async () => {
 };
 
 async function deploy(a) {
-  if (!(await ask(`Publicar ${a.name} agora? O painel busca a versão mais nova da branch ${a.branch}.`))) return;
-  const r = await act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado');
-  if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
+  const where = testFirst(a) ? ' no ambiente de teste' : '';
+  if (await ask(`Publicar ${a.name}${where} agora? O painel busca a versão mais nova da branch.`)) publish(a);
 }
 async function restart(a) {
   if (await ask(`Reiniciar ${a.name}? Ela pode ficar fora do ar por alguns segundos.`))
@@ -225,7 +232,7 @@ function appItems(a, here) {
       title: a.name,
       sub: [state, a.domain || a.branch].filter(Boolean).join(' · '),
       icon: '#/apps',
-      keys: `${a.repo_url} ${a.preview_of ? 'preview previa' : ''} aplicacao`,
+      keys: `${a.repo_url} ${a.environment === 'test' ? 'teste homologacao' : a.preview_of ? 'preview previa' : ''} aplicacao`,
       href: base,
       boost: 2,
     },

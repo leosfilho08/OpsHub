@@ -9,6 +9,10 @@ from .logs import get_logger
 
 
 HOUSEKEEPING_SECONDS = 3600
+# Quem publica sozinho a cada push. O ambiente de teste obedece ao ajuste da produção e, enquanto recebe os pushes dela, ela fica de fora.
+AUTO_DEPLOYED = """SELECT a.* FROM apps a LEFT JOIN apps p ON p.id=a.preview_of AND a.environment='test'
+    WHERE COALESCE(p.auto_deploy, a.auto_deploy)=1
+      AND NOT EXISTS (SELECT 1 FROM apps t WHERE t.preview_of=a.id AND t.environment='test' AND (a.test_gate=1 OR t.branch=a.branch))"""
 
 
 class BackgroundMixin:
@@ -35,11 +39,12 @@ class BackgroundMixin:
             ev, payload = "workflow_run", {"action": "completed" if st in ("success", "failed", "canceled", "skipped") else "in_progress"}
         if ev != "push":
             return self.github_webhook_event(a, ev, payload) or {"ok": True, "msg": f"evento {ev} ignorado"}
-        if payload.get("ref") != f"refs/heads/{a['branch']}":
+        target = self.push_target(a, str(payload.get("ref", "")).removeprefix("refs/heads/"))
+        if not target:
             return {"ok": True, "msg": "branch diferente; ignorado"}
         if not a["auto_deploy"]:
             return {"ok": True, "msg": "deploy automático desativado"}
-        did = self.start_deploy(provider, app_id, "webhook")
+        did = self.start_deploy(provider, target["id"], "webhook")
         return {"ok": True, "deployment": did}
 
     # ------------------------------------------------------------------ rotinas em segundo plano
@@ -134,7 +139,7 @@ class BackgroundMixin:
         self.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
 
     def poll_once(self):
-        for a in self.db.q("SELECT * FROM apps WHERE auto_deploy=1"):
+        for a in self.db.q(AUTO_DEPLOYED):
             try:
                 head = gitops.remote_head(a["repo_url"], a["git_token"], a["branch"])
             except gitops.GitError:

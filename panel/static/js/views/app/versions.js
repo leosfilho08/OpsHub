@@ -6,31 +6,17 @@ import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, empty, item, mark, menu, modal } from '../../core/ui.js';
+import { checksList, inTest, publishId, testFirst } from './publish.js';
 
-const LEVEL = { ok: 'ok', warn: 'warn', fail: 'bad' };
 const RESULT = { success: ['success', 'passou'], warning: ['warning', 'com avisos'], failed: ['failed', 'falhou'] };
 const COMMIT = {
-  current: ['success', 'em produção'],
   deployed: ['info', 'já publicado'],
   validated: ['info', 'validado, não publicado'],
   failed: ['failed', 'deploy falhou'],
   never: ['skipped', 'nunca publicado'],
 };
+const onAir = a => (inTest(a) ? 'no teste agora' : 'em produção');
 const result = s => badge(...(RESULT[s] || ['skipped', 'não rodou']));
-
-const checksList = checks =>
-  h(
-    'div',
-    {},
-    checks.map(c =>
-      h(
-        'div',
-        { class: 'check' },
-        mark(LEVEL[c.level] || 'info'),
-        h('div', { class: 'grow' }, h('b', {}, c.title), c.detail && h('div', { class: 'hint' }, c.detail)),
-      ),
-    ),
-  );
 
 async function openRollback(a, v) {
   const plan = await act(() => api('GET', `/api/apps/${a.id}/rollback-plan?deployment=${v.id}`));
@@ -106,7 +92,7 @@ const versionsTable = (a, versions) =>
         sort: v => (v.current ? 3 : v.safe ? (v.warnings ? 1 : 2) : 0),
         cell: v =>
           v.current
-            ? badge('success', 'em produção')
+            ? badge('success', onAir(a))
             : v.safe
               ? mark(v.warnings ? 'warn' : 'ok', v.warnings ? 'sim, com ' + count(v.warnings, 'aviso', 'avisos') : 'sim')
               : [
@@ -126,8 +112,11 @@ const versionsTable = (a, versions) =>
 function commitMenu(a, c) {
   if (c.state === 'current') return null;
   const start = async (body, msg) => {
-    const r = await act(() => api('POST', `/api/apps/${a.id}/commit-deploy`, { sha: c.sha, ...body }), msg);
-    if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
+    const r = await act(
+      () => api('POST', `/api/apps/${body.validate_only ? a.id : publishId(a)}/commit-deploy`, { sha: c.sha, ...body }),
+      msg,
+    );
+    if (r) go(`#/apps/${body.validate_only ? a.id : publishId(a)}/pipelines/${r.deployment}`);
   };
   return menu(
     'Ações do commit ' + sha7(c.sha),
@@ -147,7 +136,9 @@ function commitMenu(a, c) {
         'play',
         'Publicar este commit',
         async () =>
-          (await ask(`Publicar o commit ${sha7(c.sha)} em produção? Ele passa por todo o pipeline.`)) && start({}, 'Pipeline iniciado'),
+          (await ask(
+            `Publicar o commit ${sha7(c.sha)} ${inTest(a) || testFirst(a) ? 'no ambiente de teste' : 'em produção'}? Ele passa por todo o pipeline.`,
+          )) && start({}, 'Pipeline iniciado'),
         { disabled: a.running_pipeline },
       ),
   );
@@ -171,7 +162,10 @@ const commitsTable = (a, commits) =>
       { name: 'Quando', cell: c => when(new Date(c.date).getTime() / 1000) },
       {
         name: 'Situação',
-        cell: c => [badge(...COMMIT[c.state]), c.last_check === 'check_failed' && h('div', { class: 'hint' }, 'a última validação falhou')],
+        cell: c => [
+          c.state === 'current' ? badge('success', onAir(a)) : badge(...COMMIT[c.state]),
+          c.last_check === 'check_failed' && h('div', { class: 'hint' }, 'a última validação falhou'),
+        ],
       },
       { name: '', cls: 'act', cell: c => commitMenu(a, c) },
     ],

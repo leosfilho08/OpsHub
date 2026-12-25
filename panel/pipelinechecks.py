@@ -61,10 +61,12 @@ class ChecksStages:
             self._stage(st["name"], custom)
 
         image = f"tb/{self.slug}:{self.id}-{self.sha7}"
-
         self._build(image)
         self._security(image)
+        return image
 
+    def _before_release(self, image):
+        """O que uma versão pronta passa antes de tocar na aplicação: registry, CI, aprovação, backup e release."""
         a = self.app
         if self.dep["trigger"] == "check":
             return image
@@ -290,7 +292,7 @@ class ChecksStages:
             fl = res["findings"]
             if self.app.get("preview_of"):          # previews: tags mutáveis só avisam
                 pol = dict(pol, tags="warn" if pol["tags"] == "block" else pol["tags"])
-            blocking, warns, waived = ds.evaluate(fl, pol, self.p.active_waivers(), a["id"])
+            blocking, warns, waived = ds.evaluate(fl, pol, self.p.active_waivers(), a["preview_of"] or a["id"])     # uma cópia herda as exceções da aplicação
             for w in waived:
                 log(f"⊘ isento até {time.strftime('%d/%m/%Y', time.localtime(w['waiver']['expires_at']))} ({w['waiver']['created_by']}: {w['waiver']['reason'][:80]}): {w['fp']}")
             for x in warns[:25]:

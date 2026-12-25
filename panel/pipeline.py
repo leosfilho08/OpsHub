@@ -4,8 +4,10 @@ import time
 
 from . import devsecops as ds, diagnose, repoconfig, rollout
 from .db import ident
-from .pipelinebase import CHECK_STAGES, http_get, STAGE_LABELS, stage_names, StageFailed, wait_healthy
+from .environments import PRODUCTION_ONLY
+from .pipelinebase import CHECK_STAGES, http_get, promote_names, STAGE_LABELS, stage_names, StageFailed, wait_healthy
 from .pipelinechecks import ChecksStages
+from .pipelinepromote import PromoteStages
 from .pipelinerelease import ReleaseStages
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
@@ -13,7 +15,7 @@ ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de um
 BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
 
 
-class Run(ChecksStages, ReleaseStages):
+class Run(ChecksStages, PromoteStages, ReleaseStages):
     def __init__(self, panel, dep_id):
         self.p, self.id = panel, dep_id
         self.db = panel.db
@@ -90,11 +92,11 @@ class Run(ChecksStages, ReleaseStages):
             return
         self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
         if self.dep["trigger"] not in ("scale",):
-            self.p.github_report(self.app, self.id, "success" if status == "success" else "failure", note or ("publicado em produção" if status == "success" else "falhou"))
+            self.p.github_report(self.app, self.id, "success" if status == "success" else "failure", note or (f"publicado {self._where()}" if status == "success" else "falhou"))
         trig = self.dep["trigger"]
         warn = [STAGE_LABELS.get(r["name"], r["name"]) for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))]
         ev = "deploy.failed" if status == "failed" else ("rollback" if trig == "rollback" else ("deploy.attention" if warn else "deploy.success"))
-        what = {"rollback": "Rollback", "scale": "Escala"}.get(trig, "Deploy")
+        what = {"rollback": "Rollback", "scale": "Escala", "promote": "Promoção"}.get(trig, "Deploy")
         diag = getattr(self, "_diag", None)
         failed_stage = self.db.one("SELECT name FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (self.id,))
         extra = ""
@@ -102,6 +104,8 @@ class Run(ChecksStages, ReleaseStages):
             extra = f"\nCausa provável: {diag['cause']}\nSugestão: {diag['fix'][0]}"
         verb = "falhou" if status == "failed" else ("concluído com avisos" if warn else "concluído")
         body = f"commit {self.sha7 or '-'} · gatilho {trig}"
+        if self.app["environment"] and status == "success":
+            body += "\nPublicado no ambiente de teste: confira e promova para a produção, na aba Ambientes."
         if status == "failed" and failed_stage and "Falhou em" not in (note or ""):
             body += f"\nFalhou em: {STAGE_LABELS.get(failed_stage['name'], failed_stage['name'])}"
         if warn and status != "failed":
@@ -109,11 +113,16 @@ class Run(ChecksStages, ReleaseStages):
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
                              actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"])
 
+    def _where(self):
+        return "no ambiente de teste" if self.app["environment"] else "em produção"
+
     def _plan(self, desired):
         """Reorganiza os estágios ainda não executados (o repositório pode acrescentar estágios depois do 'source')."""
         rows = {r["name"]: r for r in self.db.q("SELECT id,name,status FROM stages WHERE deployment_id=?", (self.id,))}
         if self.dep["trigger"] == "check":      # validação: só código, testes, estágios extras, build e segurança
             desired = [n for n in desired if n in CHECK_STAGES or n not in STAGE_LABELS]
+        elif self.dep["trigger"] == "promote":
+            desired = promote_names(desired)
         for i, name in enumerate(desired):
             if name in rows:
                 self.db.x("UPDATE stages SET ord=? WHERE id=?", (i, rows[name]["id"]))
@@ -125,7 +134,7 @@ class Run(ChecksStages, ReleaseStages):
 
     def _apply_repo_config(self, cfg, log):
         """terabits.toml sobrescreve a configuração cadastrada no painel e fica registrado no app."""
-        simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_")}
+        simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_") and not (self.app["environment"] and k in PRODUCTION_ONLY)}
         sec_repo = {}
         if cfg.get("_security_policy"):
             sec_repo["preset"] = cfg["_security_policy"]
@@ -155,7 +164,7 @@ class Run(ChecksStages, ReleaseStages):
             log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app
         snap = {"container_port": a["container_port"], "health_path": a["health_path"], "dockerfile": a["dockerfile"], "release_command": a["release_command"] or "", "memory": a["memory"], "cpus": a["cpus"],
-                "test_command": a["test_command"] or "", "env_keys": sorted(self.p.effective_env(a["id"]).keys()), "stages": [e["name"] for e in self.extra]}
+                "test_command": a["test_command"] or "", "env_keys": sorted(self.p.effective_env(a["id"]).keys()), "stages": [e["name"] for e in self.extra], "repo": cfg}
         self.db.x("UPDATE deployments SET snapshot=? WHERE id=?", (json.dumps(snap), self.id))
 
     def env(self):
@@ -214,7 +223,7 @@ class Run(ChecksStages, ReleaseStages):
                     if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name=?", (self.id, opt)):
                         self._skip(opt, f"{why}: {msg}")
             else:
-                image = self._source_to_security()
+                image = self._before_release(self._promote() if self.dep["trigger"] == "promote" else self._source_to_security())
             if self.dep["trigger"] == "check":
                 for st in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='pending'", (self.id,)):
                     self._skip(st["name"], "validação sem deploy: a produção não é alterada")

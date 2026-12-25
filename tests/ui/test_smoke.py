@@ -631,6 +631,40 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
     assert page.errors == []
 
 
+def test_version_goes_from_test_to_production(page, panel_url):
+    login(page, panel_url)
+    aid = page.evaluate("""async () => {
+        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+        return (await api('POST', '/api/apps', { name: 'vai-ao-teste', repo_url: 'https://github.com/acme/loja.git' })).id;
+    }""")
+    # sem ambiente de teste, a aba oferece criar um
+    page.goto(f"{panel_url}/#/apps/{aid}/environments")
+    page.get_by_role("button", name="Criar e publicar no teste").wait_for(timeout=5000)
+    # com uma versão testada esperando, a produção mostra o botão, as conferências e o que muda
+    version = {"id": 7, "commit_sha": "a" * 40, "commit_msg": "Filtro novo", "commit_author": "Ana", "finished_at": 1, "tests": "success", "security": "success"}
+    card = {"name": "x", "state": "live", "url": "http://127.0.0.1:1", "domain_url": "", "branch": "main", "replicas": 1, "running_pipeline": False, "last_deployment": None, "kind": "web"}
+    plan = {"safe": True, "warnings": 0, "done": False, "deployment": 7, "checks": [{"level": "ok", "title": "Testes passaram", "detail": ""}],
+            "changes": [{"sha": "a" * 40, "author": "Ana", "subject": "Filtro novo", "at": 1}]}
+    page.route(f"**/api/apps/{aid}/environments", lambda r: r.fulfill(**as_json(
+        {"app_id": aid, "available": True, "reason": "", "gate": True, "plan": plan, "suggested": {}, "vars": {"only_production": [], "only_test": ["NOVA"]},
+         "production": {**card, "id": aid, "current": {**version, "id": 3, "commit_sha": "b" * 40, "commit_msg": "Primeira"}},
+         "test": {**card, "id": aid + 1000, "current": version, "domain": "", "memory": "256m", "cpus": "1", "database": ""}})))
+    page.route(f"**/api/apps/{aid}/promote-plan", lambda r: r.fulfill(**as_json(plan)))
+    sent = []
+    page.route(f"**/api/apps/{aid}/promote", lambda r: (sent.append(r.request.post_data_json), r.fulfill(**as_json({"deployment": 1})))[-1])
+    page.goto(panel_url + "/#/apps")
+    page.goto(f"{panel_url}/#/apps/{aid}/environments")
+    page.wait_for_selector(".env >> text=1 mudança esperando", timeout=5000)
+    assert "NOVA" in page.locator("#main").inner_text()
+    page.get_by_role("button", name="Promover para a produção").click()
+    dialog = page.locator("[role=dialog]")
+    dialog.wait_for(timeout=5000)
+    assert "Testes passaram" in dialog.inner_text() and "Filtro novo" in dialog.inner_text()
+    dialog.get_by_role("button", name="Promover para a produção").click()
+    page.wait_for_url(f"**/#/apps/{aid}/pipelines/1", timeout=5000)
+    assert sent == [{"backup_first": False}]
+
+
 def test_app_can_be_deleted_from_the_list(page, panel_url):
     """Excluir fica por último no menu da linha e só vale depois de digitar o nome; cancelar não apaga nada."""
     app = {"id": 7, "name": "loja", "state": "new", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,

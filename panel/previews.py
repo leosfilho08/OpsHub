@@ -71,7 +71,7 @@ class PreviewsMixin:
     def previews_list(self, app_id):
         self.get_app(app_id)
         out = []
-        for p in self.db.q("SELECT * FROM apps WHERE preview_of=? ORDER BY pr_number", (app_id,)):
+        for p in self.db.q("SELECT * FROM apps WHERE preview_of=? AND environment='' ORDER BY pr_number", (app_id,)):
             cur = self.db.one("SELECT status,commit_sha,finished_at FROM deployments WHERE id=?", (p["current_deployment_id"],)) if p["current_deployment_id"] else None
             last = self.db.one("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 1", (p["id"],))
             out.append({"id": p["id"], "name": p["name"], "pr": p["pr_number"], "title": p["pr_title"], "branch": p["branch"], "url": self.preview_url(p), "published": bool(cur),
@@ -119,7 +119,7 @@ class PreviewsMixin:
                 res["skipped"].append({"pr": pr.get("number"), "why": "nome de branch não suportado"})
                 continue
             want[int(pr["number"])] = pr
-        existing = {p["pr_number"]: p for p in self.db.q("SELECT * FROM apps WHERE preview_of=?", (app_id,))}
+        existing = {p["pr_number"]: p for p in self.db.q("SELECT * FROM apps WHERE preview_of=? AND environment=''", (app_id,))}
         for n, p in existing.items():
             if n not in want:
                 self._preview_remove(p, client, owner, repo)
@@ -213,20 +213,14 @@ class PreviewsMixin:
             if p["id"] not in self._running:
                 break
             time.sleep(0.1)
-        dbid = p["preview_db"]
-        self.delete_app(BOT, p["id"])
-        if dbid:
-            try:
-                self.delete_database(BOT, dbid)
-            except Exception:  # noqa: BLE001
-                pass
+        self._drop_copy(p)
         self.db.x("DELETE FROM settings WHERE key=?", (f"prcomment:{p['id']}",))
         self.db.audit("preview-bot", "preview.removido", p["name"], f"PR #{p['pr_number']} fechado")
 
     def previews_remove(self, actor, preview_id):
         self.require(actor, "dev")
         p = self.get_app(preview_id)
-        if not p["preview_of"]:
+        if not p["preview_of"] or p["environment"]:
             raise self.Error("esta aplicação não é um preview", 409)
         self._preview_remove(p)
         return {"ok": True}

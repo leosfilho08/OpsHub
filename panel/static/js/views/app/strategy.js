@@ -12,7 +12,7 @@ import { strategyFields } from './strategy-fields.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
-  ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Prévias']] : []),
+  ...(['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item ? [['environments', 'Ambientes']] : []),
   ...(can('admin') && a.kind !== 'cron' ? [['terminal', 'Terminal']] : []),
 ];
 

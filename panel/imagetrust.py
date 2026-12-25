@@ -124,6 +124,15 @@ class ImageTrustMixin:
                   (dep["id"], app["id"], image, image_id or "", dep.get("commit_sha") or "", sha, fn, sbom_source, len(sbom["components"]), json.dumps(summary), payload, sig, time.time()))
         return {"sbom_sha256": sha, "components": len(sbom["components"]), "signed": bool(sig)}
 
+    def artifact_promote(self, tested, dep, app, image, image_id):
+        """O SBOM e o atestado da imagem testada passam a valer também para o nome dela na produção."""
+        r = self.db.one("SELECT sbom_file,sbom_source,summary FROM artifacts WHERE deployment_id=?", (tested["id"],))
+        path = self.cfg.data_dir / "sboms" / r["sbom_file"] if r and r["sbom_file"] else None
+        if not path or not path.exists():
+            return None
+        found = [{**c, "dev": c.get("scope") == "optional"} for c in json.loads(path.read_text()).get("components", [])]
+        return self.record_artifact(dep, app, image, image_id, {"components": found, "summary": json.loads(r["summary"] or "{}")}, r["sbom_source"])
+
     def _same_content(self, image, eng, attested):
         """Servidores com versões diferentes do Docker dão Ids diferentes à mesma imagem. Vale se a cópia daqui é a atestada e o conteúdo das duas é igual."""
         if eng is self.engine or self.engine.image_id(image) != attested:

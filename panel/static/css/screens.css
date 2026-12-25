@@ -278,3 +278,19 @@ td.spk{width:160px}td.spk .spark{min-width:100px}
 .inh{margin:-6px 0 14px 48px}.fld+.inh{margin:4px 0 0}
 .sect-b>div+.inh{margin:12px 0 0}
 .impact{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto}.impact li{padding:10px 0;border-top:1px solid var(--line)}
+
+/* Ambientes: teste, seta e produção lado a lado; no celular, um embaixo do outro */
+.envs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:16px;align-items:stretch}
+.envs .card{margin:0;display:flex;flex-direction:column;gap:12px}
+.env-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.env-top h2{margin:0}
+.env-version .hint{margin-top:2px}
+.env-marks,.env-facts{display:flex;flex-wrap:wrap;gap:6px 16px}
+.env-facts a{overflow-wrap:anywhere}
+.env-foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:auto;padding-top:4px}
+.env-arrow{align-self:center;color:var(--faint);display:inline-flex}
+.env-arrow svg{width:22px;height:22px}
+.env-changes{list-style:none;margin:12px 0 0;padding:0}
+.env-changes li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
+.env-changes .hint{margin:0 0 0 auto}
+@media(max-width:900px){.envs{grid-template-columns:minmax(0,1fr)}.env-arrow{justify-self:center;transform:rotate(90deg)}}

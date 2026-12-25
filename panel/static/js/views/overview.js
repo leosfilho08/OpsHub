@@ -1,12 +1,12 @@
 /* Visão geral: resumo em números, o que precisa da pessoa, as aplicações e a atividade recente. */
-import { act, api } from '../core/api.js';
+import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ago, APP_STATE, hasUrl, LABEL, pct, sha7 } from '../core/format.js';
-import { go } from '../core/router.js';
 import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, divider, empty, head, item, menu } from '../core/ui.js';
+import { publish } from './app/publish.js';
 import { removeApp } from './app/remove.js';
 import { servicesTable } from './catalog/on-air.js';
 import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts.js';
@@ -43,16 +43,13 @@ const bitGrid = (recent, appId, n = 8) => {
   return [grid, h('span', { class: 'sr-only' }, `Últimas publicações: ${resumo}.`)];
 };
 
-const startDeploy = a =>
-  act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`));
-
 /** O próximo passo de uma aplicação: um botão à vista e o resto no menu. menuOnly: o botão já está em outro lugar da tela. */
 function appActions(a, menuOnly = false) {
   const ld = a.last_deployment,
     url = a.current && hasUrl(a) && (a.domain_url || a.url),
     busy = a.state === 'running' || a.state === 'waiting' || a.running_pipeline,
     failed = !busy && ld && ld.status === 'failed',
-    deploy = can('dev') && (() => startDeploy(a));
+    deploy = can('dev') && (() => publish(a));
   const main =
     a.state === 'waiting' && a.awaiting_approval && a.awaiting_approval.length
       ? h(

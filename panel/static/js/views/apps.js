@@ -123,6 +123,7 @@ async function viewApps() {
           sort: a => a.name,
           cell: a => [
             h('a', { href: '#/apps/' + a.id }, a.name),
+            a.environment === 'test' && [' ', badge('info', 'teste')],
             h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
           ],
         },

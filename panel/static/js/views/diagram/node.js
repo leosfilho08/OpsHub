@@ -21,13 +21,13 @@ export const actionsOf = n => {
     );
   if (n.kind === 'app') {
     if (can('dev') && n.app_type !== 'cron') {
-      P('Deploy agora', `/api/apps/${n.ref}/deploy`, undefined, 'Pipeline iniciado', 'pri');
+      P(n.test ? 'Publicar no teste' : 'Deploy agora', `/api/apps/${n.test || n.ref}/deploy`, undefined, 'Pipeline iniciado', 'pri');
       if (n.last) P('Reiniciar', `/api/apps/${n.ref}/restart`, undefined, 'Reiniciado');
     }
     if (can('dev') && n.app_type === 'cron') P('Executar agora', `/api/apps/${n.ref}/jobs/run`, undefined, 'Execução iniciada');
     L('Abrir aplicação', `#/apps/${n.ref}/pipelines`);
     L('Logs', `#/apps/${n.ref}/logs`);
-    L('Configuração', `#/apps/${n.ref}/config`);
+    if (n.environment !== 'test') L('Configuração', `#/apps/${n.ref}/config`);
   } else if (n.kind === 'db') {
     L('Abrir bancos', '#/databases');
     if (can('dev')) {

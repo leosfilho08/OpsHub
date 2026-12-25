@@ -87,6 +87,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
     def set_sec_policy_app(self, actor, app_id, data):
         self.require(actor, "admin")
         a = self.get_app(app_id)
+        self.test_env_guard(a, ("sec_policy",))
         if data is None or data == {} or (data or {}).get("preset") == "inherit" and not (data or {}).get("overrides") and not any(((data or {}).get("runtime") or {}).values()) and not (data or {}).get("registry_allow"):
             self.db.x("UPDATE apps SET sec_policy='' WHERE id=?", (app_id,))
             self.db.audit(actor["username"], "seguranca.politica", a["name"], "volta a herdar a política global")

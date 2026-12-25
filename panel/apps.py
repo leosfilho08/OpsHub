@@ -228,6 +228,7 @@ class AppsMixin:
         self.require(actor, "dev")
         cur = self.get_app(app_id)
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
+        self.test_env_guard(cur, v)
         self._check_kind(v, cur)
         self.follow_on_update(cur, v, d.get("pipeline_follow"))
         moved = "client_id" in v and not cur["preview_of"]
@@ -243,8 +244,11 @@ class AppsMixin:
     def delete_app(self, actor, app_id):
         self.require(actor, "admin")
         a = self.get_app(app_id)
-        if app_id in self._running:
+        copies = self.db.q("SELECT * FROM apps WHERE preview_of=?", (app_id,))      # ambiente de teste e prévias saem junto
+        if {app_id, *(c["id"] for c in copies)} & self._running:
             raise PanelError("há um deploy em andamento", 409)
+        for c in copies:
+            self._drop_copy(c)
         act, stale = self.placements(a, persist=False)
         for pl in act + stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
@@ -311,6 +315,8 @@ class AppsMixin:
         v["sample"] = s
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
+        v["environment"] = a["environment"]
+        v["test_env"] = None if a["preview_of"] else self.test_env_link(a)
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:

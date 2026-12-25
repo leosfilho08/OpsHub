@@ -8,6 +8,7 @@ import { boot } from './core/session.js';
 import './core/router.js';
 
 import './views/app/strategy.js';
+import './views/app/environments.js';
 import './views/app/compose.js';
 import './views/app/history.js';
 import './views/app/ci.js';

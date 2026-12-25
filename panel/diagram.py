@@ -37,8 +37,8 @@ class DiagramMixin:
             sub = {"cron": f"agendada: {a['schedule'] or 'sem horário'}", "worker": "1 processo em segundo plano" if count == 1 else f"{count} processos em segundo plano",
                    "compose": f"{len(json.loads(a['compose_services'] or '[]'))} serviços do Compose"}.get(a["kind"], "1 cópia" if count == 1 else f"{count} cópias")
             if a["preview_of"]:
-                sub = f"prévia do PR #{a['pr_number']}: {a['pr_title'][:40]}"
-                edges.append({"id": f"app:{a['preview_of']}>{aid}", "from": f"app:{a['preview_of']}", "to": aid, "kind": "preview", "label": f"PR #{a['pr_number']}", "removable": False})
+                sub, label = ("ambiente de teste", "teste") if a["environment"] else (f"prévia do PR #{a['pr_number']}: {a['pr_title'][:40]}", f"PR #{a['pr_number']}")
+                edges.append({"id": f"app:{a['preview_of']}>{aid}", "from": f"app:{a['preview_of']}", "to": aid, "kind": "preview", "label": label, "removable": False})
             if a["domain"]:
                 edges.append({"id": f"proxy>{aid}", "from": "proxy", "to": aid, "kind": "http", "label": a["domain"], "removable": False})
             where = []
@@ -48,7 +48,7 @@ class DiagramMixin:
                 if to in server_names:
                     edges.append({"id": f"{aid}>{to}", "from": aid, "to": to, "kind": "runs", "label": "1 cópia" if n == 1 else f"{n} cópias", "removable": False})
             nodes.append({"id": aid, "kind": "app", "ref": a["id"], "label": a["name"], "sub": sub, "status": self.app_view(a, viewer, full=False)["state"], "app_type": a["kind"],
-                          "parent": f"app:{a['preview_of']}" if a["preview_of"] else None, "domain": a["domain"], "servers": where, "repo": self._repo_name(a["repo_url"]), "branch": a["branch"],
+                          "parent": f"app:{a['preview_of']}" if a["preview_of"] else None, "environment": a["environment"], "test": self.test_env(a["id"])["id"] if self.test_gate(a) else None, "domain": a["domain"], "servers": where, "repo": self._repo_name(a["repo_url"]), "branch": a["branch"],
                           "detail": self._app_detail(a, last), "last": last and {"id": last["id"], "status": last["status"], "sha": (last["commit_sha"] or "")[:7]},
                           "cfg": {k: a[k] for k in ("domain", "container_port", "health_path", "strategy", "kind", "schedule")} | {"auto_deploy": bool(a["auto_deploy"])}})
         return nodes, edges

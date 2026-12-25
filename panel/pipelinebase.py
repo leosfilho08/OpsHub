@@ -6,13 +6,18 @@ import urllib.request
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
 CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
 STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "publish": "Registry",
-                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test"}
+                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "promote": "Versão do teste"}
 
 
 def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling", publish=False):
     """Ordem: código, pré-verificação, análise do código, testes, estágios do repositório, build, segurança, [registry], [CI GitHub/GitLab], [aprovação], [backup], [release], candidato, deploy, smoke."""
     return ["source", "preflight", "scan", "test", *extra, "build", "security", *(["publish"] if publish else []), *(["ci"] if ci else []), *(["approval"] if require_approval else []), *(["backup"] if backup else []),
             *(["release"] if release else []), "candidate", *([strategy] if strategy in ("canary", "bluegreen") else []), "deploy", "smoke"]
+
+
+def promote_names(names):
+    """Promoção: a imagem já foi construída e verificada no ambiente de teste, então o que vem antes dela vira um estágio só."""
+    return ["promote", *names[names.index("security") + 1:]]
 
 
 class StageFailed(Exception):

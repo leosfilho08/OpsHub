@@ -7,7 +7,17 @@ from . import gitops, pipecode, pipeline, repoconfig
 
 class VersionsMixin:
     def _stage_status(self, dep_id):
-        return {r["name"]: r["status"] for r in self.db.q("SELECT name,status FROM stages WHERE deployment_id=?", (dep_id,))}
+        """Resultado de cada estágio. Quem reaproveita uma imagem (promoção, volta de versão, escala) mostra o que aconteceu no pipeline que a construiu."""
+        out = {}
+        for _ in range(20):
+            for r in self.db.q("SELECT name,status FROM stages WHERE deployment_id=?", (dep_id,)):
+                if out.get(r["name"], "skipped") == "skipped":
+                    out[r["name"]] = r["status"]
+            d = self.db.one("SELECT COALESCE(promoted_from,rollback_of) origin FROM deployments WHERE id=?", (dep_id,))
+            if not d or not d["origin"]:
+                break
+            dep_id = d["origin"]
+        return out
 
     def migrations_after(self, app_id, dep_id):
         """Deploys que rodaram o comando de release (migração do banco) depois da versão `dep_id`, do mais antigo ao mais novo."""
@@ -114,7 +124,7 @@ class VersionsMixin:
 
     def pipeline_code_set(self, actor, app_id, text):
         self.require(actor, "dev")
-        self.get_app(app_id)
+        self.test_env_guard(self.get_app(app_id), ("pipeline_toml",))
         text = str(text)
         if text.strip():
             r = self.pipeline_code_check(text)

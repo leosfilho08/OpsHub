@@ -92,6 +92,19 @@ def seed_phase2(p: Panel, admin, repo: Path):
     wait_pending(did)
 
 
+def seed_environments(p: Panel, admin, repo: Path):
+    """Ambiente de teste da api-pedidos, com duas mudanças já no teste e ainda não na produção."""
+    aid = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
+    tid = p.test_env_create(admin, aid, {"db": "postgres", "memory": "256m", "deploy": False})["id"]
+    for msg, author in (("Filtro por período nos relatórios", "Bruno Lima"), ("Corrige o total do pedido com desconto", "Ana Souza")):
+        (repo / "CHANGELOG").write_text(msg)
+        _git(repo, "add", "-A")
+        subprocess.run(["git", "-c", f"user.name={author}", "-c", "user.email=x@x", "commit", "-q", "-m", msg], cwd=repo, check=True, capture_output=True)
+    p.set_env(admin, tid, [{"key": "LIMITE_DESCONTO", "value": "30", "secret": False}])
+    p.start_deploy("demo", tid)
+    p.wait_idle(60, paused_ok=True)
+
+
 def seed_phase3(p: Panel, admin, aid, db):
     """Fase 3: backups, grupo de variáveis, volume e alertas para mostrar nas telas."""
     p.backup_database(admin, db)
@@ -244,6 +257,7 @@ def main():
     seed_secops(p, {"username": "admin", "role": "admin"})
     seed_access(p)
     seed_vault(p, {"username": "admin", "role": "admin"})
+    seed_environments(p, {"username": "admin", "role": "admin"}, tmp / "repo-demo")
     srv = serve(p)
     p.start_background()
     print(f"\nModo DEMONSTRAÇÃO (Docker simulado)  →  http://{cfg.bind}:{cfg.port}\nUsuário: admin   Senha: {PASSWORD}\nCtrl+C para sair.")

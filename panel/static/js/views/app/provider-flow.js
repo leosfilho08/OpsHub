@@ -53,7 +53,7 @@ function relation(d, ci, jobs) {
     now = jobs.filter(s => s.status === 'running').map(s => s.label),
     doing = now.length ? `: ${now.slice(0, 3).join(', ')}${now.length > 3 ? ` e mais ${now.length - 3}` : ''}` : '';
   const ended = { success: 'passou', failed: 'falhou', cancelled: 'foi cancelado' }[state];
-  if (d.trigger === 'rollback' || d.trigger === 'scale')
+  if (['rollback', 'scale', 'promote'].includes(d.trigger))
     return ['skipped', `Este deploy reaproveita uma versão já pronta, por isso não depende do ${who}.`];
   if (d.trigger === 'check') return ['skipped', `As duas conferem o mesmo commit. Esta validação do OpsHub não publica nada.`];
   if (gate) {

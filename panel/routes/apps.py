@@ -30,7 +30,11 @@ def register(route, panel):
         return {"ok": True}
 
     @route("POST", "/api/apps/{id}/deploy", "dev", client="app")
-    def deploy(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id))}
+    def deploy(ctx, id):
+        direct = bool((ctx.body or {}).get("direct"))       # pular o ambiente de teste é decisão de administrador
+        if direct:
+            panel.require(ctx.user, "admin")
+        return {"deployment": panel.start_deploy(ctx.user["username"], int(id), direct=direct)}
 
     @route("POST", "/api/apps/{id}/rollback", "dev", client="app")
     def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
@@ -135,6 +139,26 @@ def register(route, panel):
 
     @route("POST", "/api/cron/preview", "viewer")
     def cron_prev(ctx): return panel.cron_preview(str((ctx.body or {}).get("expr", "")))
+
+    @route("GET", "/api/apps/{id}/environments", "viewer", client="app")
+    def env_view(ctx, id): return panel.environments_view(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/environments/test", "dev")
+    def env_test_create(ctx, id): return panel.test_env_create(ctx.user, int(id), ctx.body or {})
+
+    @route("PATCH", "/api/apps/{id}/environments/test", "dev")
+    def env_test_update(ctx, id): return panel.test_env_update(ctx.user, int(id), ctx.body or {})
+
+    @route("DELETE", "/api/apps/{id}/environments/test", "admin")
+    def env_test_remove(ctx, id):
+        panel.test_env_remove(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/promote-plan", "viewer", client="app")
+    def promote_plan(ctx, id): return panel.promote_plan(int(id))
+
+    @route("POST", "/api/apps/{id}/promote", "dev", client="app")
+    def promote(ctx, id): return {"deployment": panel.start_promotion(ctx.user, int(id), bool((ctx.body or {}).get("backup_first")))}
 
     @route("GET", "/api/apps/{id}/previews", "viewer")
     def prev_list(ctx, id): return {"settings": panel.preview_settings(int(id)), "previews": panel.previews_list(int(id))}

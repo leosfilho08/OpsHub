@@ -18,7 +18,7 @@ class SearchMixin:
         for r in self.db.q(f"SELECT app_id,key FROM envs WHERE app_id IN ({marks}) ORDER BY key", tuple(ids)):  # nosec B608: só interrogações
             keys.setdefault(r["app_id"], []).append(r["key"])
         out = {
-            "apps": [{**{k: v[k] for k in ("id", "name", "kind", "state", "repo_url", "branch", "domain", "preview_of", "running_pipeline")},
+            "apps": [{**{k: v[k] for k in ("id", "name", "kind", "state", "repo_url", "branch", "domain", "preview_of", "environment", "test_env", "store_item", "running_pipeline")},
                       "url": v.get("domain_url") or v["url"], "published": bool(v["current"]), "env": keys.get(v["id"], [])} for v in views],
             "deployments": self.db.q("SELECT d.id,d.app_id,a.name app,d.commit_sha sha,d.commit_msg msg,d.commit_author author,d.status FROM deployments d JOIN apps a ON a.id=d.app_id "
                                      f"WHERE d.app_id IN ({marks}) ORDER BY d.id DESC LIMIT ?", (*ids, DEPLOYS)),  # nosec B608: só interrogações

@@ -124,13 +124,17 @@ class PipelineDefaultsMixin:
         if follow != before:
             v["pipeline_follow"] = json.dumps(follow)
 
-    def follow_refresh(self, app, log):
-        """No começo do deploy: volta ao padrão o que o terabits.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
+    def _follow_columns(self, app):
+        """O que precisa mudar nas colunas para a aplicação voltar ao padrão no que ela acompanha."""
         cols, values = {}, self.pipeline_defaults()
         for key in self.follows(app):
             if self._value(app, key) != self._default_value(app, key, values):
                 cols.update(self._default_columns(app, key, values))
-        self._write_app(app["id"], cols)
+        return cols
+
+    def follow_refresh(self, app, log):
+        """No começo do deploy: volta ao padrão o que o terabits.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
+        self._write_app(app["id"], self._follow_columns(app))
         if self.follows(app):
             log("pipeline padrão: " + ("todos os ajustes seguem o padrão do painel" if len(self.follows(app)) == len(GROUPS) else "seguem o padrão do painel: " + ", ".join(self.follows(app))))
 

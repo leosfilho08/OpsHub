@@ -221,6 +221,9 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
        WHERE pipeline_follow='["auto_deploy", "custom_stages", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy", "strategy", "memory", "cpus"]'
        AND NOT EXISTS (SELECT 1 FROM settings WHERE key='pipeline_steps')""",
     "INSERT OR IGNORE INTO settings(key,value) VALUES('pipeline_steps','1')",
+    "ALTER TABLE apps ADD COLUMN environment TEXT DEFAULT ''",           # 'test' = cópia de teste da aplicação em preview_of
+    "ALTER TABLE apps ADD COLUMN test_gate INTEGER DEFAULT 1",           # com ambiente de teste, a produção só recebe versões promovidas
+    "ALTER TABLE deployments ADD COLUMN promoted_from INTEGER",          # deploy do ambiente de teste que virou este da produção
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

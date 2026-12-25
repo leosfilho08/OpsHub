@@ -41,6 +41,7 @@
 31. Organizações: pessoas, papéis e rede separada
 36. Rede: portas, redes entre containers, domínios e ajustes
 37. Integrações: as contas de fora em um lugar só
+38. Ambientes: testar antes e promover a mesma versão para a produção
 
 ---
 
@@ -135,6 +136,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipedefaults.py` | Pipeline padrão: os ajustes que valem para todas as aplicações que seguem o padrão. |
 | `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
+| `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
 | `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
 | `monitor.py`, `observability.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
@@ -1494,3 +1496,45 @@ Outros ajustes também foram para perto do que mudam:
 Os endereços antigos (`#/github`, `#/settings/ia`, `#/settings/plataforma` e `#/devsecops/registries`) levam à aba nova. Quem não administra vê só *GitHub e GitLab* e *Grafana e Prometheus*, sem as credenciais.
 
 **Código:** `static/js/views/integrations.js` e a pasta `static/js/views/integrations/`; os endereços que mudaram estão em `MOVED`, em `core/router.js`. **Testes:** `tests/panel/test_places.py` e `tests/ui/test_smoke.py`.
+
+---
+
+## 38. Ambientes: testar antes e promover a mesma versão para a produção
+
+Fica na aplicação, aba *Ambientes*. As prévias de Pull Request, que antes eram uma aba separada, agora ficam na mesma aba.
+
+**Como funciona.** O ambiente de teste é uma cópia da aplicação, com endereço, variáveis, banco e volumes próprios. Enquanto ele existe:
+
+1. Cada push publica **no teste**. A produção não muda.
+2. A aba mostra as duas versões lado a lado, os commits que vão para a produção e as variáveis que só existem em um dos lados.
+3. *Promover para a produção* leva **a mesma imagem**, sem construir de novo. O que passou no teste é exatamente o que entra no ar.
+
+**O que é conferido antes de promover**
+
+| Conferência | Impede? |
+|---|---|
+| O teste está no ar e respondendo | sim |
+| A imagem testada ainda está no computador | sim |
+| Nenhum pipeline em andamento na produção e servidores no ar | sim |
+| Testes e segurança passaram | avisa |
+| A produção tem as variáveis que o teste usa | avisa |
+| O comando de release vai mexer em um banco sem backup | avisa e já marca o backup |
+
+Depois disso valem as regras da produção: registry, CI, aprovação, backup, release, candidata, canário ou blue-green e a volta automática se algo falhar. A promoção aparece em *Pipelines* com a etapa *Versão do teste*, e dá para voltar dela como de qualquer versão.
+
+**Regras**
+
+- *Só publicar em produção o que passou pelo teste* vem ligada. Com ela, publicar direto na produção é recusado, e só um administrador pode fazer isso, pelo menu *Ações*, numa urgência. Desligar a regra também é só do administrador.
+- O teste usa sempre o pipeline da produção: os ajustes são copiados antes de cada deploy. Só branch, endereço, memória e CPU são dele. Aprovação, backup e troca gradual não valem no teste.
+- As exceções de segurança da aplicação também valem na cópia.
+- Com uma branch para cada ambiente (por exemplo, `develop` no teste) e a regra desligada, cada um segue a própria branch.
+- Variáveis que apontam para um banco não são copiadas. As outras são, inclusive chaves de pagamento e de e-mail: troque pelas de teste do provedor.
+- Remover o teste apaga a cópia e o container do banco dela, e a produção volta a receber os pushes, sem publicar nada na hora.
+
+**Não vale para** tarefas agendadas (a cópia faria o trabalho duas vezes), Docker Compose (cada serviço tem a própria imagem) e aplicativos do catálogo. Nesses casos, use *Validar sem publicar*, na aba *Versões*.
+
+**Limites:** o teste roda sempre neste computador, mesmo quando a produção está em outro servidor ou no Kubernetes.
+
+**Testado com Docker real:** criar o teste, push que publica só nele, promoção em 4 segundos com a mesma imagem nos dois, recusa do deploy direto, volta de versão, nova promoção e remoção. Os servidores remotos e o Kubernetes foram conferidos só com simulação.
+
+**Código:** `panel/environments.py`, `panel/pipelinepromote.py` e `static/js/views/app/environments.js`. **Testes:** `tests/panel/test_environments.py`.
