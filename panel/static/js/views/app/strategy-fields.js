@@ -15,12 +15,21 @@ const STRATEGY_INFO = {
 };
 
 /** Devolve { node, read(), write(valor) }. `probe` mostra o caminho testado, que é de cada aplicação. */
-function strategyFields(value, { disabled, probe, onChange = () => {} }) {
+function strategyFields(value, { disabled, probe, probeOff = disabled, onChange = () => {} }) {
   const pick = sel(STRATEGIES, value.strategy, disabled),
     info = h('p', { class: 'hint mt2' }),
     R = {};
   const input = (key, label, hint, type = 'number') =>
-    field(label, (R[key] = h('input', { type, disabled, oninput: key === 'probe_path' ? null : onChange })), '', hint);
+    field(
+      label,
+      (R[key] = h('input', {
+        type,
+        disabled: key === 'probe_path' ? probeOff : disabled,
+        oninput: key === 'probe_path' ? null : onChange,
+      })),
+      '',
+      hint,
+    );
   const box = h(
     'div',
     { class: 'form mt4' },

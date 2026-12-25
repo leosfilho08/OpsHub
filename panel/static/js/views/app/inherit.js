@@ -1,6 +1,8 @@
-/* Ligação de uma aplicação com a Pipeline padrão: cada ajuste diz se segue o padrão ou se é só dela, e pode voltar. */
+/* Ligação de uma aplicação com a Pipeline padrão: cada ajuste diz se segue o padrão, se é só dela (e pode voltar) ou se é regra obrigatória. */
 import { fill, h } from '../../core/dom.js';
 import { count } from '../../core/format.js';
+import { icon } from '../../core/icons.js';
+import { can } from '../../core/state.js';
 import { STRATEGIES } from './strategy-fields.js';
 
 // nome de cada ajuste e como dizer o valor dele
@@ -48,9 +50,24 @@ function inheritance(a, canEdit, fixed = new Set()) {
       ' ',
       h('button', { type: 'button', class: 'linkish a', 'aria-label': `${name} em ${settingName(key)}`, onclick: fn }, text),
     ];
+  const must = new Set(link.locked);
+  const rule = (...text) => [
+    h('span', { class: 'mark' }, icon('lock'), h('span', {}, text)),
+    can('admin') && [' ', h('a', { href: '#/pipeline' }, 'Mudar para todas')],
+  ];
   const paintStep = key => {
     const { line, filled } = items.get(key),
       std = link.defaults[key];
+    if (must.has(key)) {
+      if (filled()) return fill(line, rule('Obrigatório ter testes. Estes são só desta aplicação.'));
+      return fill(
+        line,
+        rule(
+          'Obrigatório ter testes. ',
+          std ? ['Usa o da Pipeline padrão: ', h('code', {}, std), '.'] : 'Sem um comando aqui, o próximo deploy para.',
+        ),
+      );
+    }
     line.hidden = !std;
     if (filled()) fill(line, 'Só desta aplicação. Apague o comando para usar o da Pipeline padrão.');
     else if (following.has(key))
@@ -70,6 +87,7 @@ function inheritance(a, canEdit, fixed = new Set()) {
     if (STEPS.includes(key)) return paintStep(key);
     const { line } = items.get(key),
       std = settingValue(key, link.defaults[key]);
+    if (must.has(key)) return fill(line, rule('Regra obrigatória: igual em todas as aplicações.'));
     if (following.has(key))
       return fill(
         line,
@@ -119,6 +137,8 @@ function inheritance(a, canEdit, fixed = new Set()) {
     fixedNote,
     repaint: key => items.has(key) && paint(key),
     follows: key => link.can_follow && following.has(key),
+    /** Regra obrigatória: o campo só mostra o valor (nos testes, cada aplicação ainda pode ter os próprios). */
+    locked: key => must.has(key) && !STEPS.includes(key),
     /** Comando que o padrão empresta a esta aplicação, se ela não tem o próprio. */
     lent: key => (items.has(key) && following.has(key) && !items.get(key).filled() ? link.defaults[key] : ''),
     active: link.can_follow,

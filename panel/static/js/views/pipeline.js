@@ -1,7 +1,8 @@
 /* Pipeline padrão: o que vale para todas as aplicações que seguem o padrão, e quais são elas. */
 import { act, api } from '../core/api.js';
-import { h } from '../core/dom.js';
+import { fill, h } from '../core/dom.js';
 import { count } from '../core/format.js';
+import { icon } from '../core/icons.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -58,7 +59,8 @@ const impactList = apps =>
                   : `${settingName(c.key)}: de ${settingValue(c.key, c.from)} para ${settingValue(c.key, c.to)}`,
               ),
             )
-          : h('div', { class: 'hint' }, 'Nenhum valor muda agora. Passa a acompanhar o padrão.'),
+          : !a.needs_tests && h('div', { class: 'hint' }, 'Nenhum valor muda agora. Passa a acompanhar o padrão.'),
+        a.needs_tests && h('div', { class: 'hint' }, mark('warn', 'Não tem testes: o próximo deploy dela vai parar até alguém cadastrar.')),
         a.needs_token &&
           h(
             'div',
@@ -74,12 +76,35 @@ const impactList = apps =>
 
 /** Os ajustes do padrão em campos. Devolve { node, read() }; onChange(ajustes) roda a cada mudança. */
 function settingsForm(v, off, onChange) {
-  const I = {},
+  const locked = new Set(v.locked),
+    I = {},
     changed = () => onChange(read());
   const sw = key => {
     const [row, input] = toggle(...SWITCHES[key], v[key], { disabled: off, onchange: changed });
     I[key] = input;
-    return row;
+    return h('div', { class: 'ruled' }, row, lock(key));
+  };
+  // o cadeado de cada ajuste: ligado, nenhuma aplicação muda sozinha
+  const lock = key => {
+    const b = h('button', { type: 'button', class: 'btn sm lock', disabled: off }),
+      input = I[key];
+    const paint = () => {
+      const on = locked.has(key);
+      fill(b, icon(on ? 'lock' : 'unlock'), !on ? 'Opcional' : input && !input.checked ? 'Sempre desligado' : 'Obrigatório');
+      b.setAttribute('aria-pressed', String(on));
+      b.setAttribute('aria-label', `${settingName(key)}: regra obrigatória`);
+      b.title = on
+        ? 'Igual em todas as aplicações. Clique para deixar cada uma mudar'
+        : 'Cada aplicação pode mudar. Clique para tornar obrigatório';
+    };
+    b.onclick = () => {
+      if (!locked.delete(key)) locked.add(key);
+      paint();
+      changed();
+    };
+    input?.addEventListener('change', paint);
+    paint();
+    return b;
   };
   const rows = Object.fromEntries(Object.keys(SWITCHES).map(k => [k, sw(k)]));
   const stages = stageEditor(v.custom_stages, { disabled: off, onChange: changed }),
@@ -96,6 +121,7 @@ function settingsForm(v, off, onChange) {
       ...Object.fromEntries(Object.entries(T).map(([k, i]) => [k, i.value.trim()])),
       ...strategy.read(),
       custom_stages: stages.read(),
+      locked: [...locked],
     };
   }
   const node = h(
@@ -111,11 +137,23 @@ function settingsForm(v, off, onChange) {
         field('Imagem', T.test_image, '', 'Por exemplo node:22-alpine.'),
         field('Comando', T.test_command, '', 'Vazio: quem não tem teste próprio segue sem testes.'),
       ),
+      h(
+        'div',
+        { class: 'ruled mt3' },
+        h('p', { class: 'hint m0' }, 'Obrigatório: cada aplicação ainda pode ter os próprios testes, mas nenhuma publica sem.'),
+        lock('tests'),
+      ),
     ),
     section(
       'Etapas extras',
       `Até ${MAX_STAGES}, depois dos testes, dentro da pasta do código. A imagem e o comando precisam servir para todas as aplicações que seguem o padrão.`,
       stages.node,
+      h(
+        'div',
+        { class: 'ruled mt3' },
+        h('p', { class: 'hint m0' }, 'Obrigatório: todas rodam estas etapas, e só estas.'),
+        lock('custom_stages'),
+      ),
     ),
     section('Segurança', 'Segredos no código sempre bloqueiam.', rows.trivy, rows.trivy_block),
     section(
@@ -126,11 +164,21 @@ function settingsForm(v, off, onChange) {
       rows.backup_before_deploy,
       field('Comando de release', T.release_command, 'mt4', 'Roda antes de publicar, nas aplicações que não têm comando próprio.'),
     ),
-    section('Estratégia de deploy', 'Como a versão nova assume o lugar da antiga. Só vale para aplicações web.', strategy.node),
+    section(
+      'Estratégia de deploy',
+      'Como a versão nova assume o lugar da antiga. Só vale para aplicações web.',
+      strategy.node,
+      h('div', { class: 'ruled mt3' }, h('span'), lock('strategy')),
+    ),
     section(
       'Limites',
       'Quanto cada réplica pode usar.',
-      h('div', { class: 'form' }, field('Memória', T.memory, '', 'Por exemplo 512m.'), field('CPUs', T.cpus, '', 'Por exemplo 1 ou 0.5.')),
+      h(
+        'div',
+        { class: 'form' },
+        h('div', {}, field('Memória', T.memory, '', 'Por exemplo 512m.'), h('div', { class: 'mt2' }, lock('memory'))),
+        h('div', {}, field('CPUs', T.cpus, '', 'Por exemplo 1 ou 0.5.'), h('div', { class: 'mt2' }, lock('cpus'))),
+      ),
     ),
     section(
       'Fica em cada aplicação',
@@ -138,7 +186,7 @@ function settingsForm(v, off, onChange) {
       h(
         'p',
         { class: 'muted' },
-        'Branch, pasta, Dockerfile, porta e health check. Um terabits.toml no repositório vale mais do que o padrão e do que os ajustes da tela.',
+        'Branch, pasta, Dockerfile, porta e health check. Um terabits.toml no repositório vale mais do que o padrão e do que os ajustes da tela, menos no que é obrigatório.',
       ),
     ),
   );
@@ -370,7 +418,10 @@ EXTRA.views.pipeline = async parts => {
   const node = h(
     'div',
     {},
-    head('Pipeline padrão', 'Configure uma vez e use em todas as aplicações. Cada uma ainda pode ter ajustes próprios.'),
+    head(
+      'Pipeline padrão',
+      'Configure uma vez e use em todas as aplicações. Cada uma ainda pode ter ajustes próprios, menos no que tiver o cadeado.',
+    ),
     tabsNav(
       'Seções da Pipeline padrão',
       [

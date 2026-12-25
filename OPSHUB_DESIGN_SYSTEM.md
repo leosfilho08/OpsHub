@@ -75,7 +75,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
 | Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.js`: o mesmo para OpsHub, GitHub e GitLab |
 | Código que a pessoa edita (TOML da pipeline) | `codeEditor(texto, opções)`, em `views/app/code-editor.js`: linhas numeradas, conferência e erro com a linha acima do editor |
-| Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar |
+| Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar. Regra obrigatória: campo desligado (`std.locked(chave)`), ícone `lock` e o link para mudar em todas |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.js`: letra enquanto não há imagem e fundo que contrasta com o logo |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |

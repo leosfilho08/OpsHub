@@ -9,6 +9,9 @@ from . import repoconfig
 KEYS = {("deploy", "auto"): "auto_deploy", ("test", "image"): "test_image", ("test", "command"): "test_command", ("security", "trivy"): "trivy", ("security", "trivy_block"): "trivy_block",
         ("deploy", "require_ci"): "require_ci", ("deploy", "approval"): "require_approval", ("deploy", "backup"): "backup_before_deploy", ("release", "command"): "release_command",
         ("deploy", "strategy"): "strategy", ("resources", "memory"): "memory", ("resources", "cpus"): "cpus"}
+# ajuste → como ele se chama em [rules] locked
+RULES = {"auto_deploy": "deploy.auto", "tests": "test", "custom_stages": "stage", "trivy": "security.trivy", "trivy_block": "security.trivy_block", "require_ci": "deploy.require_ci",
+         "require_approval": "deploy.approval", "backup_before_deploy": "deploy.backup", "strategy": "deploy.strategy", "memory": "resources.memory", "cpus": "resources.cpus"}
 ROLLOUT = {"steps": "% do tráfego em cada passo", "step_seconds": "segundos por passo", "probes": "requisições de teste por passo", "max_error_pct": "acima disso o deploy é cancelado",
            "max_latency_ms": "latência máxima (p95)", "hold_seconds": "observação final"}
 ELSEWHERE = {"app": "a porta e o health check ficam em cada aplicação", "build": "a pasta e o Dockerfile ficam em cada aplicação", "env": "para variáveis usadas por várias aplicações, use Variáveis comuns",
@@ -77,7 +80,13 @@ def parse_defaults(text, builtin):
         if sec in data:
             errs.append(f"[{sec}] não entra na Pipeline padrão: {why}")
             data.pop(sec)
-    deploy, security, ro = data.get("deploy"), data.get("security"), data.pop("rollout", {})
+    deploy, security, ro, rules = data.get("deploy"), data.get("security"), data.pop("rollout", {}), data.pop("rules", {})
+    if not isinstance(rules, dict) or set(rules) - {"locked"} or not isinstance(rules.get("locked", []), list):
+        errs.append('[rules] aceita só locked, uma lista como ["deploy.approval"]')
+    else:
+        keys = {name: key for key, name in RULES.items()}
+        errs += [f"[rules] locked: {x} não existe (use " + ", ".join(keys) + ")" for x in rules.get("locked", []) if x not in keys]
+        extra["locked"] = [k for k in RULES if RULES[k] in rules.get("locked", [])]
     if isinstance(security, dict) and "policy" in security:
         errs.append("[security] policy não entra na Pipeline padrão: para valer em todas, use Regras de segurança")
         security.pop("policy")
@@ -135,6 +144,8 @@ def write_defaults(v):
         out += ["# Vale só nas aplicações que não têm teste próprio.", "[test]", row("image", v["test_image"]), row("command", v["test_command"]), ""]
     if v["release_command"]:
         out += ["# Roda antes de publicar, nas aplicações que não têm comando próprio.", "[release]", row("command", v["release_command"]), ""]
+    if v["locked"]:
+        out += ["# Regras obrigatórias: nenhuma aplicação muda sozinha.", "[rules]", row("locked", [RULES[k] for k in v["locked"]]), ""]
     for s in v["custom_stages"]:
         out += ["[[stage]]", row("name", s["name"]), row("image", s["image"]), row("command", s["command"]), *([row("allow_failure", True, "se falhar, avisa e segue")] if s.get("allow_failure") else []), ""]
     return "\n".join(out)

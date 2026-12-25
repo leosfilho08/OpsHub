@@ -5,7 +5,7 @@ import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { alertBox, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
 import { codeEditor, quote, stageCode } from './code-editor.js';
-import { inheritance } from './inherit.js';
+import { inheritance, settingName } from './inherit.js';
 import { MAX_STAGES, planPreview, stageEditor } from './stage-editor.js';
 
 async function tabFlow(a) {
@@ -14,7 +14,10 @@ async function tabFlow(a) {
     api('GET', `/api/apps/${a.id}/pipeline-code`).catch(() => ({ code: '', values: {}, repo_overrides: false })),
   ]);
   // o que o código salvo define aparece nos campos, mas só muda no código
-  const coded = pc.repo_overrides ? {} : pc.values,
+  const must = a.pipeline.locked,
+    coded = pc.repo_overrides
+      ? {}
+      : Object.fromEntries(Object.entries(pc.values).filter(([k]) => !must.includes(k === 'stages' ? 'custom_stages' : k))),
     fixed = new Set(Object.keys(coded).filter(k => k !== 'stages'));
   if ((coded.stages || []).length) fixed.add('custom_stages');
   a = { ...a, ...coded, ...(fixed.has('custom_stages') && { custom_stages: coded.stages }) };
@@ -26,12 +29,17 @@ async function tabFlow(a) {
     std = inheritance(a, !dis, fixed),
     f = {};
   const txt = (k, ph, mono) =>
-    (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis || fixed.has(k), class: mono ? 'mono' : '' }));
+    (f[k] = h('input', {
+      value: a[k] ?? '',
+      placeholder: ph || '',
+      disabled: dis || fixed.has(k) || std.locked(k),
+      class: mono ? 'mono' : '',
+    }));
   const chk = k =>
     (f[k] = h('input', {
       type: 'checkbox',
       checked: !!a[k],
-      disabled: dis || fixed.has(k),
+      disabled: dis || fixed.has(k) || std.locked(k),
       onchange: () => {
         std.own(k);
         draw();
@@ -62,7 +70,7 @@ async function tabFlow(a) {
     );
   };
   const stages = stageEditor(a.custom_stages, {
-    disabled: dis || fixed.has('custom_stages'),
+    disabled: dis || fixed.has('custom_stages') || std.locked('custom_stages'),
     onChange: () => {
       std.own('custom_stages');
       draw();
@@ -154,9 +162,14 @@ async function tabFlow(a) {
     readOnly: dis,
     emptyText: 'Vazio: vale o que está nos campos desta página.',
     describe: r =>
-      r.applies.length || r.values.stages
-        ? 'O que está escrito aqui vale mais do que os campos desta página.'
-        : 'O código ainda não define nada.',
+      [...r.applies, ...(r.values.stages ? ['custom_stages'] : [])].some(k => must.includes(k))
+        ? `Não vale aqui, por ser regra obrigatória: ${must
+            .filter(k => r.applies.includes(k) || (k === 'custom_stages' && r.values.stages))
+            .map(settingName)
+            .join(', ')}. O resto vale mais do que os campos desta página.`
+        : r.applies.length || r.values.stages
+          ? 'O que está escrito aqui vale mais do que os campos desta página.'
+          : 'O código ainda não define nada.',
   });
   const generate = () => {
     const run = () => {

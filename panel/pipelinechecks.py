@@ -36,6 +36,8 @@ class ChecksStages:
 
         def test(log):
             if not (a["test_command"] and a["test_image"]):
+                if "tests" in self.p.locks_for(a):
+                    raise StageFailed("os testes são obrigatórios na Pipeline padrão e esta aplicação não tem nenhum: cadastre a imagem e o comando em Configurar, Pipeline, Testes")
                 if a["test_command"] or a["test_image"]:
                     log("⚠ os testes NÃO rodaram: falta " + ("a imagem de teste (ex.: node:22-alpine)" if a["test_command"] else "o comando de teste (ex.: npm test)"))
                     return "warning"

@@ -49,7 +49,10 @@ EXTRA.handlers.deploy = async a => {
   sched.oninput = prev;
   prev();
   const std = inheritance(a, !dis);
-  const strat = strategyFields({ strategy: a.strategy, rollout: ro }, { disabled: dis, probe: true, onChange: () => std.own('strategy') });
+  const strat = strategyFields(
+    { strategy: a.strategy, rollout: ro },
+    { disabled: dis || std.locked('strategy'), probeOff: dis, probe: true, onChange: () => std.own('strategy') },
+  );
   const webOnly = section(
     'Estratégia de deploy',
     'Como a versão nova assume o lugar da antiga.',

@@ -133,7 +133,10 @@ class Run(ChecksStages, PromoteStages, ReleaseStages):
                 self.db.x("DELETE FROM stages WHERE id=?", (r["id"],))
 
     def _apply_repo_config(self, cfg, log):
-        """terabits.toml sobrescreve a configuração cadastrada no painel e fica registrado no app."""
+        """terabits.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
+        cfg, refused = self.p.split_locked(self.app, cfg)
+        if refused:
+            log(f"⚠ {repoconfig.FILENAME}: ignorado o que é regra obrigatória da Pipeline padrão: " + ", ".join(refused))
         simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_") and not (self.app["environment"] and k in PRODUCTION_ONLY)}
         sec_repo = {}
         if cfg.get("_security_policy"):

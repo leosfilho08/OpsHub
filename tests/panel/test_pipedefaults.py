@@ -70,7 +70,7 @@ def test_preview_says_what_changes_without_saving(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     legacy(panel, new_app(panel, admin, repo, name="antiga"))
     r = panel.pipeline_defaults_preview(admin, {"require_approval": True})
-    assert r == {"changed": ["require_approval"], "text_changed": False, "apps": [{"id": aid, "name": "demo-app", "changes": [{"key": "require_approval", "from": False, "to": True}], "needs_token": False}]}
+    assert r == {"changed": ["require_approval"], "text_changed": False, "apps": [{"id": aid, "name": "demo-app", "changes": [{"key": "require_approval", "from": False, "to": True}], "needs_token": False, "needs_tests": False}]}
     assert panel.pipeline_defaults()["require_approval"] is False and not panel.get_app(aid)["require_approval"]
 
 
@@ -191,7 +191,7 @@ def test_code_and_form_are_the_same_settings(panel, admin, repo):
 def test_generated_code_round_trips_everything(panel, admin):
     full = {"auto_deploy": False, "custom_stages": [{"name": "a b", "image": "x:1", "command": "echo 'á' \"b\" \\ $X\nls", "allow_failure": True}], "trivy": False, "trivy_block": True, "require_ci": True,
             "require_approval": True, "backup_before_deploy": True, "test_image": "node:22", "test_command": 'npm test -- --grep "x"', "release_command": "npm run migrate", "strategy": "bluegreen",
-            "rollout": {"steps": [5, 50], "step_seconds": 9, "probes": 7, "max_error_pct": 2.5, "max_latency_ms": 900, "hold_seconds": 3}, "memory": "1g", "cpus": "0.5"}
+            "rollout": {"steps": [5, 50], "step_seconds": 9, "probes": 7, "max_error_pct": 2.5, "max_latency_ms": 900, "hold_seconds": 3}, "memory": "1g", "cpus": "0.5", "locked": ["tests", "trivy"]}
     for values in (full, panel.pipeline_defaults()):
         r = panel.pipeline_defaults_code({"values": values})
         assert panel.pipeline_defaults_code({"code": r["code"]}) == {"ok": True, "problems": [], "values": values}

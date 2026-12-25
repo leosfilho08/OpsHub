@@ -44,6 +44,7 @@
 38. Ambientes: testar antes e promover a mesma versão para a produção
 39. Busca nos logs de todas as aplicações
 40. Página da aplicação: o que fica em cada aba
+41. Regras obrigatórias: o que nenhuma aplicação muda sozinha
 
 ---
 
@@ -1114,9 +1115,9 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 - **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale no próximo deploy (o deploy automático vale na hora).
 - **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
 - **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. O que o código da aplicação define aparece travado no campo, com o aviso. Mexer em um ajuste faz valer só ali; *Seguir o padrão* desfaz.
-- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `terabits.toml` do repositório. Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
+- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `terabits.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
 - **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
-- **Limite:** um desenvolvedor da equipe ainda pode trocar um ajuste na própria aplicação, inclusive a aprovação. O padrão é um ponto de partida, não uma trava. As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
+- **Trava:** sem o cadeado, um desenvolvedor da equipe pode trocar o ajuste na própria aplicação. Com ele, ninguém troca (capítulo 41). As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
 
 | API | O que faz |
 |---|---|
@@ -1544,7 +1545,6 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 ---
 
 ## 39. Busca nos logs de todas as aplicações
-40. Página da aplicação: o que fica em cada aba
 
 Fica em *Monitoramento*, aba *Logs*. Serve para quando algo deu errado e não se sabe em qual aplicação: a mesma busca olha todas de uma vez. Na aba *Logs* de uma aplicação, o botão *Buscar* abre a mesma tela já com ela escolhida.
 
@@ -1593,3 +1593,33 @@ Pessoas de organizações clientes veem o mesmo Resumo, sem os bancos, e as abas
 A aba *Versões* também ficou mais rápida: antes, cada abertura baixava as novidades do repositório antes de mostrar a lista. Agora só *Commits* procura novidades, sem segurar a tela.
 
 **Código:** `static/js/views/app/sections.js` (a lista das abas), `summary.js` e `app_summary` em `panel/insights.py`. **Testes:** `tests/panel/test_appsummary.py`.
+
+---
+
+## 41. Regras obrigatórias: o que nenhuma aplicação muda sozinha
+
+A Pipeline padrão era um ponto de partida: qualquer pessoa da equipe podia trocar um ajuste na própria aplicação, até desligar a aprovação. Agora cada ajuste de *Projetos → Pipeline padrão* tem um cadeado. Só administradores mudam.
+
+| Cadeado | O que acontece |
+|---|---|
+| *Opcional* | Como antes: a aplicação pode seguir o padrão ou ter o próprio valor |
+| *Obrigatório* | O valor é igual em todas as aplicações. Nelas o campo aparece travado, com o aviso, e a mudança é recusada também pela API, até para administradores: muda-se na Pipeline padrão |
+| *Sempre desligado* | O mesmo, quando a opção está desligada: ninguém liga em uma aplicação só |
+
+- **Alcance:** vale também para quem não seguia o padrão. Antes de salvar, a tela mostra o que muda em cada aplicação. Prévias de Pull Request e aplicativos do catálogo ficam de fora; o ambiente de teste segue as regras da produção, porque é nele que a versão é construída.
+- **O código não escapa:** o que o `terabits.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado no deploy, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
+- **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios; sem eles, usa os do padrão. Se não houver nenhum dos dois, o deploy para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
+- **Etapas extras:** todas rodam as do padrão, e só elas.
+- **Destravar** não muda valor nenhum: cada aplicação volta a poder escolher.
+- **Não tem cadeado:** o comando de release, que depende de cada aplicação. E não há exceção para uma aplicação só: se uma precisa ser diferente, o ajuste fica opcional.
+
+No código da Pipeline padrão, as regras ficam em uma seção própria:
+
+```toml
+[rules]
+locked = ["deploy.approval", "security.trivy", "test"]
+```
+
+Nomes aceitos: `deploy.auto`, `test`, `stage`, `security.trivy`, `security.trivy_block`, `deploy.require_ci`, `deploy.approval`, `deploy.backup`, `deploy.strategy`, `resources.memory` e `resources.cpus`.
+
+**Código:** `locks_for` e `split_locked` em `panel/pipedefaults.py`. **Testes:** `tests/panel/test_pipelocks.py`.

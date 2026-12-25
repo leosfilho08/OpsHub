@@ -291,7 +291,9 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .choice>select{width:230px;flex:none}
 @media(max-width:700px){.choice{flex-wrap:wrap}.choice>select{width:100%}}
 /* ── pipeline padrão ── */
-.inh{margin:-6px 0 14px 48px}.fld+.inh{margin:4px 0 0}
+.ruled{display:flex;align-items:center;justify-content:space-between;gap:12px}.ruled>.switch{flex:1;min-width:0}
+.lock{flex:none;color:var(--muted);font-weight:500}.lock[aria-pressed=true]{color:var(--acc-i);border-color:var(--acc-i);background:var(--acc-soft)}
+.inh{margin:-6px 0 14px 48px}.inh .mark{display:inline}.inh .mark svg{vertical-align:-2px;margin-right:6px}.fld+.inh{margin:4px 0 0}
 .sect-b>div+.inh{margin:12px 0 0}
 .impact{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto}.impact li{padding:10px 0;border-top:1px solid var(--line)}
 

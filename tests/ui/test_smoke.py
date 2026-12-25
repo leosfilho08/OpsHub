@@ -579,6 +579,38 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     assert page.errors == []
 
 
+def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
+    """O cadeado da Pipeline padrão trava o campo em cada aplicação, e destravar devolve a escolha."""
+    login(page, panel_url)
+    api = """async ([method, path, body]) => {
+        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+        return api(method, path, body || undefined);
+    }"""
+    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "com-regra", "repo_url": "https://github.com/acme/regra.git"}])["id"]
+    try:
+        page.goto(panel_url + "/#/pipeline")
+        page.get_by_text("Procurar vulnerabilidades na imagem").wait_for(timeout=5000)
+        lock = page.get_by_role("button", name="Vulnerabilidade crítica bloqueia: regra obrigatória")
+        assert lock.inner_text() == "Opcional"
+        lock.click()
+        assert lock.inner_text() == "Sempre desligado" and lock.get_attribute("aria-pressed") == "true"
+        page.get_by_text("Vulnerabilidade crítica bloqueia o deploy").click()
+        assert lock.inner_text() == "Obrigatório"
+        page.get_by_role("button", name="Salvar padrão").click()
+        dialog = page.locator("[role=dialog]")
+        dialog.get_by_text("com-regra").wait_for(timeout=5000)
+        dialog.get_by_role("button", name="Salvar padrão").click()
+        page.wait_for_selector("text=Padrão salvo", timeout=5000)
+        page.goto(f"{panel_url}/#/apps/{aid}/flow")
+        field = page.get_by_role("checkbox", name="Vulnerabilidade crítica bloqueia")
+        field.wait_for(state="attached", timeout=5000)
+        assert field.is_checked() and field.is_disabled() and page.get_by_text("Regra obrigatória: igual em todas as aplicações.").count() == 1
+    finally:
+        page.evaluate(api, ["PUT", "/api/pipeline-defaults", {"trivy_block": False, "locked": []}])
+        page.evaluate(api, ["DELETE", f"/api/apps/{aid}", None])
+    assert page.errors == []
+
+
 def test_default_pipeline_can_be_written_as_code(page, panel_url):
     """Formulário e código mostram a mesma coisa; o erro aponta a linha; a aplicação mostra o que o código dela definiu."""
     login(page, panel_url)
@@ -611,8 +643,8 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.wait_for_selector("text=Padrão salvo", timeout=5000)
         assert page.evaluate(api, ["GET", "/api/pipeline-defaults", None])["code"].startswith("# do time")
         page.get_by_role("button", name="Formulário").click()
-        page.get_by_label("Backup antes do deploy").wait_for(state="attached", timeout=5000)
-        assert page.get_by_label("Backup antes do deploy").is_checked()
+        page.get_by_role("checkbox", name="Backup antes do deploy").wait_for(state="attached", timeout=5000)
+        assert page.get_by_role("checkbox", name="Backup antes do deploy").is_checked()
         # na aplicação: o que o código define aparece travado no campo, e salvar os campos não mexe nele
         page.evaluate(api, ["PUT", f"/api/apps/{aid}/pipeline-code", {"code": '[resources]\nmemory = "300m"\n'}])
         page.goto(f"{panel_url}/#/apps/{aid}/flow")
