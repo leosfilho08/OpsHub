@@ -26,9 +26,17 @@
 .nav-q{min-height:32px;padding:4px 34px;font-size:var(--t-sm);background:none;border-color:var(--line)}
 .nav-q:focus~kbd{visibility:hidden}
 .nav{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;margin:0 -12px 0 -4px;padding:0 6px 0 4px}
-/* a barra do menu fica na beirada, fora dos ícones */
+/* a barra do menu fica na beirada, fora dos ícones, com o lugar dela sempre reservado.
+   Só aparece com o mouse no menu ou enquanto ele rola; parado, a borda esmaecida avisa que há mais itens */
 .nav::-webkit-scrollbar{width:6px}
 .nav::-webkit-scrollbar-thumb{border-width:1px}
+@media(min-width:901px){
+  .nav:is(:hover,.moving){overflow-y:scroll} /* sem mudar algo do layout, o Chromium não repinta a barra */
+  .nav:not(:hover,.moving)::-webkit-scrollbar-thumb{background-color:transparent}
+  @supports not selector(::-webkit-scrollbar){.nav:not(:hover,.moving){scrollbar-color:transparent transparent}}
+  .nav{--up:0px;--down:0px;mask-image:linear-gradient(transparent,#000 var(--up),#000 calc(100% - var(--down)),transparent)}
+  .nav.more-up{--up:28px}.nav.more-down{--down:28px}
+}
 .ng{padding-bottom:8px}
 .ng+.ng{padding-top:6px}
 .ng-h{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:28px;padding:4px 10px;font-size:var(--t-xs);font-weight:500;color:var(--faint);transition:color var(--fast);cursor:pointer;border-radius:var(--rs)}

@@ -257,3 +257,24 @@ def test_choices_inside_a_side_panel_really_change(page, panel_url):
     page.keyboard.press("Escape")
     assert "Responsável" in page.locator("#main table").inner_text()
     assert page.errors == []
+
+
+def test_side_menu_bar_only_shows_while_in_use(page, panel_url):
+    """Parado, o menu não mostra a barra, e a borda avisa que há mais itens; ao rolar, a barra volta sem mover os ícones."""
+    page.set_viewport_size({"width": 1280, "height": 500})
+    login(page, panel_url)
+    thumb = "() => getComputedStyle(document.getElementById('nav'), '::-webkit-scrollbar-thumb').backgroundColor"
+    left = "() => document.querySelector('#nav .ng a').getBoundingClientRect().left"
+    hidden = "rgba(0, 0, 0, 0)"
+    page.mouse.move(800, 300)
+    page.wait_for_selector("#nav.more-down:not(.more-up):not(.moving)")
+    x = page.evaluate(left)
+    assert page.evaluate(thumb) == hidden
+    page.hover("#nav .ng a >> nth=0")
+    assert page.evaluate(thumb) != hidden and page.evaluate(left) == x
+    page.mouse.move(800, 300)
+    page.locator("#nav .ng a").last.focus()
+    page.wait_for_selector("#nav.more-up.moving")
+    assert page.evaluate(thumb) != hidden
+    page.wait_for_selector("#nav:not(.moving)")
+    assert page.evaluate(thumb) == hidden and page.errors == []

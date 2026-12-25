@@ -22,6 +22,7 @@ html[data-spacing=wide] body :is(p,li){margin-bottom:1em}
 html[data-spacing=wide] body td{padding-top:14px;padding-bottom:14px}
 
 /* ── alto contraste ── */
+html[data-contrast=high] .nav::-webkit-scrollbar-thumb{background-color:var(--scroll)!important} /* aqui a barra do menu fica sempre à vista */
 html[data-contrast=high]{
   --scroll:var(--muted);--scroll-h:var(--text);
   --bg:light-dark(#fff,#000);--surface:light-dark(#fff,#0a0b0e);--side:light-dark(#fff,#0a0b0e);--surface-2:light-dark(#f1f3f6,#16181d);--raised:light-dark(#fff,#101217);--inp:var(--surface);

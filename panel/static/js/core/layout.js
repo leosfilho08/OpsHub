@@ -279,6 +279,28 @@ function shell() {
   );
   paintRail();
   app.append(box);
+  watchNav(nav);
+}
+
+// A barra do menu aparece enquanto ele rola, e as bordas mostram se há itens fora da vista
+function watchNav(nav) {
+  let timer;
+  const edges = () => {
+    nav.classList.toggle('more-up', nav.scrollTop > 1);
+    nav.classList.toggle('more-down', nav.scrollTop + nav.clientHeight < nav.scrollHeight - 1);
+  };
+  nav.addEventListener(
+    'scroll',
+    () => {
+      edges();
+      nav.classList.add('moving');
+      clearTimeout(timer);
+      timer = setTimeout(() => nav.classList.remove('moving'), 900);
+    },
+    { passive: true },
+  );
+  const size = new ResizeObserver(edges);
+  [nav, ...nav.querySelectorAll('.ng')].forEach(el => size.observe(el));
 }
 
 // Conta, acessibilidade, tema e saída num lugar só
