@@ -138,6 +138,12 @@ def register(route, panel):
         panel.db.audit(ctx.user["username"], "config.alterada", "", ",".join(ctx.body))
         return {"ok": True}
 
+    @route("GET", "/api/clock", "viewer")
+    def clock_get(ctx): return panel.clock()
+
+    @route("PUT", "/api/clock", "admin")
+    def clock_put(ctx): return panel.set_timezone(ctx.user, (ctx.body or {}).get("timezone"))
+
     @route("GET", "/api/brand")
     def brand_get(ctx): return panel.brand()
 

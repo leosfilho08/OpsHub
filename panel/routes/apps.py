@@ -31,10 +31,14 @@ def register(route, panel):
 
     @route("POST", "/api/apps/{id}/deploy", "dev", client="app")
     def deploy(ctx, id):
-        direct = bool((ctx.body or {}).get("direct"))       # pular o ambiente de teste é decisão de administrador
-        if direct:
-            panel.require(ctx.user, "admin")
-        return {"deployment": panel.start_deploy(ctx.user["username"], int(id), direct=direct)}
+        body = ctx.body or {}
+        return panel.request_deploy(ctx.user, int(id), direct=bool(body.get("direct")), now=bool(body.get("now")), queue=bool(body.get("queue")))
+
+    @route("DELETE", "/api/apps/{id}/queue", "dev", client="app")
+    def queue_cancel(ctx, id): return panel.queue_cancel(ctx.user, int(id))
+
+    @route("POST", "/api/apps/{id}/queue/now", "dev", client="app")
+    def queue_now(ctx, id): return panel.queue_now(ctx.user, int(id))
 
     @route("POST", "/api/apps/{id}/rollback", "dev", client="app")
     def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
@@ -95,7 +99,7 @@ def register(route, panel):
     def rb_plan(ctx, id): return panel.rollback_plan(int(id), int(ctx.query.get("deployment", 0)))
 
     @route("POST", "/api/apps/{id}/commit-deploy", "dev", client="app")
-    def commit_deploy(ctx, id): return {"deployment": panel.start_commit(ctx.user, int(id), ctx.body.get("sha"), bool(ctx.body.get("validate_only")))}
+    def commit_deploy(ctx, id): return panel.start_commit(ctx.user, int(id), ctx.body.get("sha"), bool(ctx.body.get("validate_only")), bool(ctx.body.get("now")), bool(ctx.body.get("queue")))
 
     @route("POST", "/api/apps/{id}/check", "dev", client="app")
     def app_check(ctx, id): return {"deployment": panel.start_deploy(ctx.user["username"], int(id), "check")}
@@ -192,7 +196,9 @@ def register(route, panel):
     def promote_plan(ctx, id): return panel.promote_plan(int(id))
 
     @route("POST", "/api/apps/{id}/promote", "dev", client="app")
-    def promote(ctx, id): return {"deployment": panel.start_promotion(ctx.user, int(id), bool((ctx.body or {}).get("backup_first")))}
+    def promote(ctx, id):
+        body = ctx.body or {}
+        return panel.request_promotion(ctx.user, int(id), backup_first=bool(body.get("backup_first")), now=bool(body.get("now")), queue=bool(body.get("queue")))
 
     @route("GET", "/api/apps/{id}/previews", "viewer")
     def prev_list(ctx, id): return {"settings": panel.preview_settings(int(id)), "previews": panel.previews_list(int(id))}

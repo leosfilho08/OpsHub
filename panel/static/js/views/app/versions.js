@@ -6,7 +6,7 @@ import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, empty, item, mark, menu, modal } from '../../core/ui.js';
-import { checksList, inTest, publishId, testFirst } from './publish.js';
+import { checksList, inTest, publishId, send, testFirst } from './publish.js';
 
 const RESULT = { success: ['success', 'passou'], warning: ['warning', 'com avisos'], failed: ['failed', 'falhou'] };
 const COMMIT = {
@@ -112,11 +112,7 @@ const versionsTable = (a, versions) =>
 function commitMenu(a, c) {
   if (c.state === 'current') return null;
   const start = async (body, msg) => {
-    const r = await act(
-      () => api('POST', `/api/apps/${body.validate_only ? a.id : publishId(a)}/commit-deploy`, { sha: c.sha, ...body }),
-      msg,
-    );
-    if (r) go(`#/apps/${body.validate_only ? a.id : publishId(a)}/pipelines/${r.deployment}`);
+    await send(body.validate_only ? a.id : publishId(a), 'commit-deploy', { sha: c.sha, ...body }, msg);
   };
   return menu(
     'Ações do commit ' + sha7(c.sha),

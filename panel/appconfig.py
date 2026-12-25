@@ -177,7 +177,7 @@ class AppConfigMixin:
         self.db.audit(actor["username"], "volumes.alterados", a["name"], ",".join(f"{i['name']}:{i['path']}" for i in items))
 
     # ------------------------------------------------------------------ exportar / importar como código
-    EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "memory", "cpus",
+    EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "deploy_window", "memory", "cpus",
                    "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "custom_stages", "kind", "schedule", "run_command", "compose_file", "compose_service")
 
     def export_app(self, actor, app_id):

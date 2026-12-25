@@ -94,6 +94,8 @@ CREATE TABLE IF NOT EXISTS ansible_jobs(id INTEGER PRIMARY KEY, status TEXT, mod
 CREATE TABLE IF NOT EXISTS ansible_repos(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, url TEXT NOT NULL, branch TEXT DEFAULT 'main', token TEXT DEFAULT '', vault_password TEXT DEFAULT '', sha TEXT DEFAULT '', commit_msg TEXT DEFAULT '',
   commit_author TEXT DEFAULT '', playbooks TEXT DEFAULT '[]', runs_local INTEGER DEFAULT 0, deps_error TEXT DEFAULT '', synced_at REAL, created_by TEXT, created_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_files(repo_id INTEGER NOT NULL, path TEXT NOT NULL, content TEXT NOT NULL, updated_by TEXT, updated_at REAL, PRIMARY KEY(repo_id, path));
+CREATE TABLE IF NOT EXISTS deploy_queue(app_id INTEGER PRIMARY KEY, trigger TEXT NOT NULL, actor TEXT NOT NULL, target_sha TEXT DEFAULT '', source_id INTEGER, backup_first INTEGER DEFAULT 0,
+  sha TEXT DEFAULT '', msg TEXT DEFAULT '', created_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS app_tests(id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, name TEXT NOT NULL, source TEXT NOT NULL, kind TEXT DEFAULT '', config TEXT DEFAULT '{}', image TEXT DEFAULT '', command TEXT DEFAULT '',
   dir TEXT DEFAULT '.', repo_url TEXT DEFAULT '', branch TEXT DEFAULT 'main', token TEXT DEFAULT '', opens_app INTEGER DEFAULT 0, env_keys TEXT DEFAULT '[]', moment TEXT DEFAULT 'before', schedule TEXT DEFAULT '', last_fire TEXT DEFAULT '',
   blocking INTEGER DEFAULT 1, enabled INTEGER DEFAULT 1, locked INTEGER DEFAULT 0, minutes INTEGER DEFAULT 15, memory TEXT DEFAULT '1g', created_by TEXT, created_at REAL, updated_at REAL);
@@ -235,6 +237,12 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE deployments ADD COLUMN promoted_from INTEGER",          # deploy do ambiente de teste que virou este da produção
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
+    "ALTER TABLE apps ADD COLUMN deploy_window TEXT DEFAULT ''",         # dias e horas em que uma versão nova pode ir ao ar (vazio = sempre)
+    # quem segue o padrão em tudo passa a seguir também o horário, que nasce vazio: nada muda ao atualizar
+    """UPDATE apps SET pipeline_follow=REPLACE(pipeline_follow, '["auto_deploy", "tests"', '["auto_deploy", "deploy_window", "tests"')
+       WHERE pipeline_follow='["auto_deploy", "tests", "custom_stages", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy", "release", "strategy", "memory", "cpus"]'
+       AND NOT EXISTS (SELECT 1 FROM settings WHERE key='pipeline_window')""",
+    "INSERT OR IGNORE INTO settings(key,value) VALUES('pipeline_window','1')",
 ]
 
 

@@ -49,6 +49,7 @@ const DEFAULT_WORDS = {
   ...SHARED,
   deploy: {
     auto: ['publicar a cada commit', YES],
+    window: ['dias e horas de publicar; vazio é a qualquer hora', ['"seg-sex 08:00-18:00"', '""']],
     ...SHARED.deploy,
     strategy: ['como a versão nova assume', ['"rolling"', '"canary"', '"bluegreen"']],
   },

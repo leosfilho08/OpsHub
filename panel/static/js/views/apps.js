@@ -127,7 +127,14 @@ async function viewApps() {
             h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
           ],
         },
-        { name: 'Situação', sort: a => APP_STATE[a.state][2], cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
+        {
+          name: 'Situação',
+          sort: a => APP_STATE[a.state][2],
+          cell: a => [
+            badge(APP_STATE[a.state][0], APP_STATE[a.state][1]),
+            a.publish_window && a.publish_window.waiting && h('div', { class: 'hint' }, 'versão na fila'),
+          ],
+        },
         { name: 'Tipo', sort: a => KIND[a.kind] || a.kind, cell: a => KIND[a.kind] || a.kind },
         { name: 'Branch', sort: a => a.branch, cell: a => h('span', { class: 'mono' }, a.branch) },
         {

@@ -298,5 +298,6 @@ class EnvironmentsMixin:
             self.release(app_id)
             raise
         self.db.audit(actor["username"], "deploy.promovido", a["name"], f"#{did}: versão {(dep['commit_sha'] or '')[:7]} do teste (#{dep['id']})")
+        self._dequeue(app_id)
         self._spawn(did)
         return did

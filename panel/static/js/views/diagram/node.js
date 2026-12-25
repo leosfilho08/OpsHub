@@ -4,6 +4,7 @@ import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { ask, btn, chk, field, sel, toast } from '../../core/ui.js';
+import { send } from '../app/publish.js';
 
 /** Botões e atalhos que fazem sentido para o tipo do bloco. */
 export const actionsOf = n => {
@@ -21,7 +22,7 @@ export const actionsOf = n => {
     );
   if (n.kind === 'app') {
     if (can('dev') && n.app_type !== 'cron') {
-      P(n.test ? 'Publicar no teste' : 'Deploy agora', `/api/apps/${n.test || n.ref}/deploy`, undefined, 'Pipeline iniciado', 'pri');
+      A.push(btn(n.test ? 'Publicar no teste' : 'Deploy agora', () => send(n.test || n.ref, 'deploy'), 'sm pri'));
       if (n.last) P('Reiniciar', `/api/apps/${n.ref}/restart`, undefined, 'Reiniciado');
     }
     if (can('dev') && n.app_type === 'cron') P('Executar agora', `/api/apps/${n.ref}/jobs/run`, undefined, 'Execução iniciada');

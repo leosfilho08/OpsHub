@@ -12,13 +12,13 @@ from . import pipecode, repoconfig, rollout
 from .db import ident
 
 # ajuste: colunas que ele ocupa em `apps`
-GROUPS = {"auto_deploy": ("auto_deploy",), "tests": (), "custom_stages": ("custom_stages",), "trivy": ("trivy",), "trivy_block": ("trivy_block",), "require_ci": ("require_ci",),
+GROUPS = {"auto_deploy": ("auto_deploy",), "deploy_window": ("deploy_window",), "tests": (), "custom_stages": ("custom_stages",), "trivy": ("trivy",), "trivy_block": ("trivy_block",), "require_ci": ("require_ci",),
           "require_approval": ("require_approval",), "backup_before_deploy": ("backup_before_deploy",), "release": (), "strategy": ("strategy", "rollout"), "memory": ("memory",), "cpus": ("cpus",)}
 STEPS = {"tests": ("test_image", "test_command"), "release": ("release_command",)}
 BOOLS = ("auto_deploy", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy")
-BUILTIN = {"auto_deploy": True, "custom_stages": [], "trivy": True, "trivy_block": False, "require_ci": False, "require_approval": False, "backup_before_deploy": False,
+BUILTIN = {"auto_deploy": True, "deploy_window": "", "custom_stages": [], "trivy": True, "trivy_block": False, "require_ci": False, "require_approval": False, "backup_before_deploy": False,
            "test_image": "", "test_command": "", "release_command": "", "strategy": "rolling", "rollout": rollout.DEFAULT, "memory": "512m", "cpus": "1", "locked": []}
-LABELS = {"auto_deploy": "Deploy automático a cada commit", "tests": "Testes", "custom_stages": "Etapas extras", "trivy": "Procurar vulnerabilidades", "trivy_block": "Vulnerabilidade crítica bloqueia",
+LABELS = {"auto_deploy": "Deploy automático a cada commit", "deploy_window": "Horário para publicar", "tests": "Testes", "custom_stages": "Etapas extras", "trivy": "Procurar vulnerabilidades", "trivy_block": "Vulnerabilidade crítica bloqueia",
           "require_ci": "Exigir CI verde", "require_approval": "Aprovação de um administrador", "backup_before_deploy": "Backup antes do deploy", "strategy": "Estratégia de deploy", "memory": "Memória", "cpus": "CPUs"}      # o que pode virar regra obrigatória
 SETTING, CODE = "pipeline_defaults", "pipeline_defaults_code"
 

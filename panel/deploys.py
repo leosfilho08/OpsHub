@@ -69,6 +69,8 @@ class DeploysMixin:
             self.release(app_id)
             raise
         self.db.audit(actor_name, "deploy.iniciado" if trigger != "check" else "pipeline.validacao", a["name"], f"#{did} ({trigger})" + (f" commit {sha[:7]}" if sha else ""))
+        if trigger != "check" and not sha:
+            self._dequeue(app_id)          # o que esperava na fila sai junto: esta publicação já leva a versão mais nova
         self._spawn(did)
         return did
 
@@ -84,11 +86,11 @@ class DeploysMixin:
             raise PanelError("commit não encontrado no histórico da branch (faça um pipeline antes para sincronizar)", 404)
         return known[0]
 
-    def start_commit(self, actor, app_id, sha, validate_only=False):
+    def start_commit(self, actor, app_id, sha, validate_only=False, now=False, queue=False):
         """Roda a pipeline completa (testes, build, segurança, portões) para um commit específico, sem precisar de nada no servidor."""
         self.require(actor, "dev")
         full = self.resolve_commit(app_id, sha)
-        return self.start_deploy(actor["username"], app_id, "check" if validate_only else "manual", sha=full)
+        return {"deployment": self.start_deploy(actor["username"], app_id, "check", sha=full)} if validate_only else self.request_deploy(actor, app_id, sha=full, now=now, queue=queue)
 
     def start_rollback(self, actor, app_id, target_id=None, backup_first=False):
         self.require(actor, "dev")

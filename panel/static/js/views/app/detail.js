@@ -13,7 +13,7 @@ import { tabPipelines } from './pipelines.js';
 import { tabLogs, tabMetrics } from './runtime.js';
 import { testBanner } from './environments.js';
 import { editOrigin } from './origin.js';
-import { inTest, promote, publish, publishLabel, testFirst } from './publish.js';
+import { inTest, promote, publish, publishLabel, queueNotice, testFirst } from './publish.js';
 import { hasTerminal, pickTab, sectionsNav } from './sections.js';
 import { tabSummary } from './summary.js';
 import { tabTests } from './tests.js';
@@ -107,6 +107,7 @@ async function viewApp(parts) {
       crumbs(['#/apps', 'Aplicações'], [null, a.name]),
       header,
       waiting,
+      queueNotice(a) && h('div', { class: 'mb4' }, queueNotice(a)),
       parent && testBanner(a, parent),
       sectionsNav(a, tab),
       body.node,

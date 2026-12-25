@@ -158,6 +158,10 @@ def seed_phase5(p: Panel, admin, tmp: Path):
         pass
     wk = p.starter_create(admin, "node-worker", {"name": "fila-emails", "deploy": True})
     p.wait_idle(60, paused_ok=True)
+    # horário para publicar: um commit que chegou fora dele e espera na fila
+    p.set_timezone(admin, "America/Sao_Paulo")
+    p.update_app(admin, wk["app_id"], {"deploy_window": "seg-sex 08:00-18:00"})
+    p._enqueue(p.get_app(wk["app_id"]), trigger="poll", actor="github-poll", seen="4f2a91c7e0b35d68", msg="Envia o aviso de matrícula em lotes")
     p.starter_create(admin, "node-compose", {"name": "mural-turma", "deploy": True})
     p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]

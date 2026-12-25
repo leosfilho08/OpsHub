@@ -2,9 +2,10 @@
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago, count, sha7 } from '../../core/format.js';
-import { go } from '../../core/router.js';
+import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { alertBox, mark, modal } from '../../core/ui.js';
+import { alertBox, btn, mark, modal, toast } from '../../core/ui.js';
+import { sayWindow } from './window-field.js';
 
 const LEVEL = { ok: 'ok', warn: 'warn', fail: 'bad' };
 
@@ -14,12 +15,91 @@ const inTest = a => a.environment === 'test';
 const publishId = a => (testFirst(a) ? a.test_env.id : a.id);
 const publishLabel = a => (testFirst(a) || inTest(a) ? 'Publicar no teste' : 'Deploy agora');
 
-async function publish(a, id = publishId(a), body) {
-  const r = await act(
-    () => api('POST', `/api/apps/${id}/deploy`, body),
-    testFirst(a) && id !== a.id ? 'Publicando no teste' : 'Pipeline iniciado',
+/** Fora do horário de publicar: a fila ou agora. Devolve a escolha, ou null se a pessoa desistir. */
+const chooseMoment = w =>
+  new Promise(resolve => {
+    const option = (value, title, hint, checked) =>
+      h(
+        'label',
+        { class: 'pick' },
+        h('input', { type: 'radio', name: 'moment', value, checked }),
+        h('span', {}, h('b', {}, title), h('span', { class: 'hint block' }, hint)),
+      );
+    const body = h(
+      'div',
+      {},
+      h('p', {}, `Esta aplicação publica em: ${sayWindow(w.text)}. Agora são ${w.now} no relógio do OpsHub.`),
+      option('queue', 'Deixar na fila', `Sai ${w.opens}. Se chegar um commit novo antes, vai o mais recente.`, true),
+      w.can_skip
+        ? option('now', 'Publicar agora mesmo', 'Fora do horário. Fica registrado na auditoria.')
+        : h('p', { class: 'hint' }, 'O horário é regra obrigatória: fora dele, só um administrador publica.'),
+    );
+    const close = modal('Fora do horário de publicar', body, () => done(body.querySelector('input:checked').value), 'Continuar');
+    const done = value => (seen.disconnect(), resolve(value), true);
+    const seen = new MutationObserver(() => body.isConnected || done(null)); // Cancelar, Esc
+    seen.observe(document.body, { childList: true });
+    return close;
+  });
+
+/** Pede uma publicação e mostra o andamento dela. Serve para publicar, publicar um commit e promover. */
+async function send(id, path, body = {}, okMsg = 'Pipeline iniciado') {
+  let r;
+  try {
+    r = await api('POST', `/api/apps/${id}/${path}`, body);
+  } catch (e) {
+    const closed = e.data && e.data.window;
+    if (!closed) return void toast(e.message, true);
+    const choice = await chooseMoment(closed);
+    r = choice && (await act(() => api('POST', `/api/apps/${id}/${path}`, { ...body, [choice]: true })));
+    okMsg = choice === 'queue' ? `Na fila: sai ${closed.opens}` : okMsg;
+  }
+  if (!r) return;
+  toast(okMsg);
+  if (r.deployment) return go(`#/apps/${id}/pipelines/${r.deployment}`);
+  if (location.hash.startsWith(`#/apps/${id}`)) render();
+  else go('#/apps/' + id);
+}
+
+const publish = (a, id = publishId(a), body) =>
+  send(id, 'deploy', body, testFirst(a) && id !== a.id ? 'Publicando no teste' : 'Pipeline iniciado');
+
+/** Aviso de que uma versão espera na fila, com as saídas: publicar já ou desistir. */
+function queueNotice(a) {
+  const w = a.publish_window,
+    q = w && w.waiting;
+  if (!q) return null;
+  const what = [q.sha && sha7(q.sha), q.msg && `“${q.msg}”`].filter(Boolean).join(' ') || 'A versão mais nova da branch';
+  const when = a.running_pipeline
+    ? 'Sai quando o pipeline em andamento terminar.'
+    : w.open
+      ? 'Sai em instantes.'
+      : `Sai ${w.opens}. O horário é ${sayWindow(w.text)}.`;
+  const why =
+    { poll: 'commit novo', webhook: 'commit novo', promote: 'promoção pedida por ' + q.actor }[q.trigger] || 'pedido por ' + q.actor;
+  return alertBox(
+    'info',
+    'Uma versão espera na fila',
+    `${what} (${why}, ${ago(q.created_at)}). ${when}`,
+    can('dev') &&
+      w.can_skip &&
+      !a.running_pipeline &&
+      btn(
+        'Publicar agora',
+        async () => {
+          const r = await act(() => api('POST', `/api/apps/${a.id}/queue/now`), 'Pipeline iniciado');
+          if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
+        },
+        'sm',
+      ),
+    can('dev') &&
+      btn(
+        'Tirar da fila',
+        async () => {
+          if (await act(() => api('DELETE', `/api/apps/${a.id}/queue`), 'Versão tirada da fila')) render();
+        },
+        'sm',
+      ),
   );
-  if (r) go(`#/apps/${id}/pipelines/${r.deployment}`);
 }
 
 const checksList = checks =>
@@ -70,13 +150,9 @@ async function promote(id) {
   modal(
     'Levar esta versão para a produção?',
     body,
-    async () => {
-      const r = await act(() => api('POST', `/api/apps/${id}/promote`, { backup_first: backup.checked }), 'Promovendo a versão');
-      if (!r) return false;
-      go(`#/apps/${id}/pipelines/${r.deployment}`);
-    },
+    () => void send(id, 'promote', { backup_first: backup.checked }, 'Promovendo a versão'),
     'Promover para a produção',
   );
 }
 
-export { changesList, checksList, inTest, promote, publish, publishId, publishLabel, testFirst };
+export { changesList, checksList, inTest, promote, publish, publishId, publishLabel, queueNotice, send, testFirst };

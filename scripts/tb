@@ -7,6 +7,7 @@ Uso rápido:
   tb apps                                 lista as aplicações
   tb status <app>                         última versão, réplicas e estado
   tb deploy <app> [--no-wait]             dispara o pipeline e acompanha até o fim
+                  [--fila | --agora]      fora do horário de publicar: espera a abertura, ou sai já
   tb rollback <app> [--version N]         volta para a versão anterior (ou para o deploy N)
   tb restart <app> | tb scale <app> N
   tb logs <app>                           últimas linhas de log
@@ -173,7 +174,10 @@ def follow(dep_id, timeout=1800):
 
 def cmd_deploy(a):
     ap = resolve(a.app)
-    r = call("POST", f"/api/apps/{ap['id']}/deploy", {})
+    r = call("POST", f"/api/apps/{ap['id']}/deploy", {"queue": a.fila, "now": a.agora})
+    if r.get("queued"):
+        print(f"{OK} na fila: sai {time.strftime('%d/%m às %H:%M', time.localtime(r['opens_at']))}, a próxima abertura do horário de publicar")
+        return 0
     print(f"deploy #{r['deployment']} de {ap['slug']} iniciado")
     if a.no_wait:
         return 0
@@ -352,7 +356,7 @@ def parser():
     add("whoami", cmd_whoami)
     add("apps", cmd_apps, help="lista as aplicações")
     add("status", cmd_status, app)
-    add("deploy", cmd_deploy, app, (("--no-wait",), {"action": "store_true"}))
+    add("deploy", cmd_deploy, app, (("--no-wait",), {"action": "store_true"}), (("--fila",), {"action": "store_true"}), (("--agora",), {"action": "store_true"}))
     add("rollback", cmd_rollback, app, (("--version",), {"type": int}), (("--backup",), {"action": "store_true"}))
     add("restart", cmd_restart, app)
     add("scale", cmd_scale, app, (("n",), {"type": int}))

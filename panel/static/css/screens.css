@@ -300,6 +300,12 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 @media(max-width:700px){.choice{flex-wrap:wrap}.choice>select{width:100%}}
 /* ── pipeline padrão ── */
 .ruled{display:flex;align-items:center;justify-content:space-between;gap:12px}.ruled>.switch{flex:1;min-width:0}
+.ruled.top{align-items:flex-start}.ruled.top>.fld{flex:1;min-width:0}
+/* horário para publicar: os dias em cima, o começo e o fim embaixo */
+.hours{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:8px;padding:12px;border:1px solid var(--line2);border-radius:var(--rs)}
+.hours fieldset{flex:1 1 100%}
+.hours .fld{display:flex;align-items:center;gap:8px;margin:0}.hours .fld label{margin:0}.hours .fld input{width:auto}
+.hours>.btn.icon{margin-left:auto}
 .lock{flex:none;color:var(--muted);font-weight:500}.lock[aria-pressed=true]{color:var(--acc-i);border-color:var(--acc-i);background:var(--acc-soft)}
 .inh{margin:-6px 0 14px 48px}.inh .mark{display:inline}.inh .mark svg{vertical-align:-2px;margin-right:6px}.fld+.inh{margin:4px 0 0}
 .sect-b>div+.inh{margin:12px 0 0}

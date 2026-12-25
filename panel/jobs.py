@@ -3,6 +3,7 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 KINDS = ("web", "worker", "cron", "compose")
 ALIASES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *"}
@@ -113,11 +114,25 @@ class JobsMixin:
         name = self.db.setting("timezone")
         if name:
             try:
-                from zoneinfo import ZoneInfo
                 return ZoneInfo(name)
             except Exception:  # noqa: BLE001
                 return None
         return None
+
+    def clock(self):
+        """Fuso usado nos agendamentos e no horário para publicar, e que horas são nele."""
+        return {"timezone": self.db.setting("timezone"), "now": f"{datetime.now(self._tz()):%H:%M}", "name": self.db.setting("timezone") or time.tzname[time.localtime().tm_isdst > 0]}
+
+    def set_timezone(self, actor, name):
+        self.require(actor, "admin")
+        name = str(name or "").strip()
+        try:
+            name and ZoneInfo(name)
+        except (OSError, ValueError, KeyError):         # não existe, ou tenta sair da pasta dos fusos
+            raise self.Error("fuso horário desconhecido (ex.: America/Sao_Paulo)") from None
+        self.db.set_setting("timezone", name)
+        self.db.audit(actor["username"], "config.fuso", name or "do servidor")
+        return self.clock()
 
     def validate_schedule(self, expr):
         if not str(expr or "").strip():

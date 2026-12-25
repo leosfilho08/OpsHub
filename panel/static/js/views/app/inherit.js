@@ -4,11 +4,13 @@ import { count } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { can } from '../../core/state.js';
 import { STRATEGIES } from './strategy-fields.js';
+import { sayWindow } from './window-field.js';
 
 // nome de cada ajuste e como dizer o valor dele
 const onOff = v => (v ? 'ligado' : 'desligado');
 const NAMES = {
   auto_deploy: ['Deploy automático a cada commit', onOff],
+  deploy_window: ['Horário para publicar', sayWindow],
   tests: ['Testes', v => v || 'nenhum'],
   custom_stages: ['Etapas extras', v => (v.length ? v.map(x => x.name).join(', ') : 'nenhuma')],
   trivy: ['Procurar vulnerabilidades', onOff],

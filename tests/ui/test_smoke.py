@@ -572,7 +572,7 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     back = page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy")
     back.wait_for(timeout=5000)
     page.get_by_role("button", name="Salvar pipeline").click()
-    page.wait_for_selector("text=10 de 11 ajustes seguem o padrão", timeout=5000)
+    page.wait_for_selector("text=11 de 12 ajustes seguem o padrão", timeout=5000)
     page.goto(panel_url + "/#/pipeline/aplicacoes")
     page.wait_for_selector(".badge:has-text('segue em parte')", timeout=5000)
     page.goto(f"{panel_url}/#/apps/{aid}/flow")
@@ -648,6 +648,53 @@ def test_ready_test_is_created_edited_and_removed(page, panel_url):
         page.get_by_text("Nenhum teste cadastrado ainda").wait_for(timeout=5000)
         assert [e for e in page.errors if "502" not in e] == []          # 502: o repositório inventado, na procura de testes
     finally:
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
+
+
+def test_version_waits_for_the_publishing_hours(page, panel_url):
+    """Horário para publicar: definir na aplicação, escolher a fila ao publicar fora dele e tirar da fila."""
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-horario", "repo_url": "https://github.com/acme/horario.git"}])["id"]
+    window = {"text": "seg-sex 08:00-18:00", "open": False, "can_skip": True, "waiting": None, "now": "sex 25/12 às 20:40", "opens": "seg 28/12 às 08:00"}
+    sent = []
+
+    def deploy_route(route):
+        body = route.request.post_data_json or {}
+        sent.append(body)
+        if not body.get("queue"):
+            return route.fulfill(status=409, **as_json({"error": "fora do horário de publicar", "window": window}))
+        window["waiting"] = {"trigger": "manual", "actor": "admin", "sha": "", "msg": "", "created_at": 1}
+        route.fulfill(**as_json({"queued": True, "opens_at": 1}))
+
+    def app_route(route):
+        r = route.fetch()
+        route.fulfill(**as_json({**r.json(), "publish_window": window}))
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}/flow")
+        page.get_by_label("Horário para publicar", exact=True).select_option("set")
+        page.get_by_label("Sáb").check()
+        page.get_by_label("Às", exact=True).fill("17:30")
+        page.get_by_text("No relógio do OpsHub são").wait_for(timeout=5000)
+        page.get_by_role("button", name="Salvar pipeline").click()
+        page.get_by_text("Pipeline salvo").wait_for(timeout=5000)
+        assert page.evaluate(API, ["GET", f"/api/apps/{aid}"])["deploy_window"] == "seg-sab 08:00-17:30"
+        page.route(f"**/api/apps/{aid}/deploy", deploy_route)
+        page.route(f"**/api/apps/{aid}", app_route)
+        page.goto(f"{panel_url}/#/apps/{aid}")
+        page.get_by_text("Ainda não foi publicada").wait_for(timeout=5000)
+        page.locator("header").get_by_role("button", name="Deploy agora").click()
+        dialog = page.locator(".modal")
+        dialog.get_by_text("Sai seg 28/12 às 08:00").wait_for(timeout=5000)
+        assert "segunda a sexta, das 08:00 às 18:00" in dialog.inner_text()
+        dialog.get_by_role("button", name="Continuar").click()
+        page.get_by_text("Uma versão espera na fila").wait_for(timeout=5000)
+        assert [b.get("queue") for b in sent] == [None, True]
+        page.route(f"**/api/apps/{aid}/queue", lambda r: (window.update(waiting=None), r.fulfill(**as_json({"ok": True})))[-1])
+        page.get_by_role("button", name="Tirar da fila").click()
+        page.get_by_text("Uma versão espera na fila").wait_for(state="detached", timeout=5000)
+        assert [e for e in page.errors if "409" not in e] == []
+    finally:
+        page.unroute_all()
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
 
 

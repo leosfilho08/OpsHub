@@ -4,6 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { codeField } from '../../core/editor.js';
 import { icon } from '../../core/icons.js';
 import { go } from '../../core/router.js';
+import { secret } from '../../core/secret.js';
 import { staff } from '../../core/state.js';
 import { badge, btn, empty, field, iconBtn, mark, section, sel, skeleton, toast, toggle } from '../../core/ui.js';
 import { scheduleField } from '../ansible/schedule.js';
@@ -175,11 +176,7 @@ function codeFields(a, d, t, source) {
     dir = h('input', { value: t.dir || '.', class: 'mono', placeholder: '.' }),
     url = h('input', { value: t.repo_url || '', class: 'mono', placeholder: 'https://github.com/empresa/testes.git' }),
     branch = h('input', { value: t.branch || '', class: 'mono', placeholder: 'main', list: 'test-branches' }),
-    token = h('input', {
-      type: 'password',
-      autocomplete: 'off',
-      placeholder: t.has_token ? 'guardado; deixe vazio para manter' : 'só para repositório privado',
-    }),
+    token = secret({ saved: t.has_token, placeholder: 'só para repositório privado', label: 'Token de acesso' }),
     names = h('datalist', { id: 'test-branches' }),
     found = h('div', { class: 'mt3', role: 'status' });
   const command = codeField({ value: t.command || '', label: 'Comando do teste', lang: 'shell', height: 110, hint: 'npm ci && npm test' });

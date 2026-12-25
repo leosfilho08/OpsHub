@@ -82,6 +82,7 @@ const SPOTS = [
     team,
     'Liberação',
   ],
+  ['#/pipeline', 'Horário para publicar', 'Pipeline padrão', 'janela dias horas madrugada fila fuso agendar deploy', team, 'Código'],
   ['#/pipeline', 'Etapas extras em todas', 'Pipeline padrão', 'lint global geral aplicacoes', team, 'Etapas extras'],
   ['#/pipeline', 'Estratégia de deploy padrão', 'Pipeline padrão', 'canario blue-green global geral', team, 'Estratégia de deploy'],
   ['#/pipeline/codigo', 'Código da pipeline padrão', 'Pipeline padrão', 'toml yaml escrever editor global geral', team],

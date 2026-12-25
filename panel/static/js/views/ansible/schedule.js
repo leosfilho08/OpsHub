@@ -1,5 +1,6 @@
 /* Horário de uma tarefa ou de um teste: escolhas simples na tela, expressão cron por baixo. */
 import { api } from '../../core/api.js';
+import { clockLine } from '../../core/clock.js';
 import { fill, h } from '../../core/dom.js';
 import { field, sel } from '../../core/ui.js';
 import { picks } from './target.js';
@@ -79,7 +80,7 @@ export function scheduleField(expr, { label = 'Quando rodar', never = 'Só quand
       s.kind === 'month' && field('Dia do mês', dom),
       s.kind === 'custom' && field('Expressão cron', custom, '', 'Minuto, hora, dia, mês e dia da semana.'),
       ['day', 'week', 'month'].includes(s.kind) && field('Horário', time),
-      s.kind && say,
+      s.kind && [say, clockLine(() => preview())],
     );
     preview();
   };

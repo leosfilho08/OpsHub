@@ -47,6 +47,7 @@
 41. Regras obrigatórias: o que nenhuma aplicação muda sozinha
 42. Editor de código e playbooks escritos no painel
 43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
+44. Horário para publicar e a fila
 
 ---
 
@@ -1696,3 +1697,32 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 As etapas extras da pipeline (`[[stage]]`) continuam trabalhando na pasta do deploy, porque podem criar arquivos que o build usa, e também passaram a rodar sem privilégios, com limite de memória e fora da rede das aplicações. O token do repositório não fica mais guardado na cópia do código.
 
 **Código:** `panel/apptests.py` (cadastro, execução e agenda), `panel/enginetests.py` (o container isolado), `panel/testkinds.py` (prontos), `panel/testdetect.py` (achar no repositório), `panel/testreport.py` (casos), `panel/pipelinetests.py` (pipeline) e `static/js/views/app/tests.js` e `test-form.js`. **Testes:** `tests/panel/test_apptests.py` e `tests/ui/test_smoke.py`.
+
+## 44. Horário para publicar e a fila
+
+Escolha os dias e as horas em que uma versão nova pode ir ao ar. Fora deles, o commit que chega espera na fila, e quando o horário abre sai **só o mais recente**.
+
+| Onde | O que muda |
+|---|---|
+| *Pipeline padrão → Código* | O horário de todas as aplicações que seguem o padrão. Com o cadeado, nenhuma muda sozinha |
+| *Configurar → Pipeline* da aplicação | O horário só dela |
+
+Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e sábado de 09:00 a 12:00). Um horário que termina antes de começar, como sexta de 22:00 a 02:00, atravessa a meia-noite.
+
+**Quem espera**
+
+- O commit novo, visto pelo painel ou pelo webhook, espera sozinho.
+- Quem clica em publicar, publica um commit escolhido ou promove a versão do teste recebe a pergunta: deixar na fila ou publicar agora mesmo. Publicar fora do horário fica na Auditoria. Se o horário for regra obrigatória, só um administrador passa por cima.
+- A página da aplicação mostra a versão que espera, quando ela sai e os botões *Publicar agora* e *Tirar da fila*. Na lista de aplicações aparece *versão na fila*.
+
+**Quem não espera:** a primeira publicação, o ambiente de teste, as prévias de Pull Request, voltar uma versão, mudar réplicas, reiniciar e a validação sem publicar. Um pipeline que começou dentro do horário termina, mesmo que o horário feche no meio; a aprovação de um administrador também vale a qualquer hora.
+
+**A fila serve também para o commit que chega durante uma publicação.** Antes ele era ignorado até o commit seguinte; agora espera e sai quando a publicação em andamento terminar. Há uma posição por aplicação, e ela continua lá se o painel reiniciar. Uma promoção na fila só sai se o teste ainda estiver na mesma versão; se não sair, chega um aviso.
+
+**Fuso.** Ao lado de cada campo de horário aparece que horas são no relógio do OpsHub, e o administrador muda o fuso ali. Vale também para as tarefas agendadas, os testes e o Ansible.
+
+**No código da Pipeline padrão:** `window = "seg-sex 08:00-18:00; sab 09:00-12:00"`, em `[deploy]`. O arquivo do repositório não define o horário, porque ele é conferido antes de o código ser baixado.
+
+**Pela linha de comando:** `tb deploy <app> --fila` ou `--agora`. **Pela API:** `POST /api/apps/{id}/deploy` com `{"queue": true}` ou `{"now": true}`; sem nenhum dos dois, fora do horário a resposta é 409 com a próxima abertura.
+
+**Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `static/js/views/app/window-field.js`, `static/js/views/app/publish.js` e `static/js/core/clock.js`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.

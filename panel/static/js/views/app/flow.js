@@ -8,6 +8,8 @@ import { codeEditor, quote, stageCode } from './code-editor.js';
 import { inheritance, settingName } from './inherit.js';
 import { APP_WORDS } from './toml-words.js';
 import { MAX_STAGES, planPreview, stageEditor } from './stage-editor.js';
+import { publish } from './publish.js';
+import { windowField } from './window-field.js';
 
 async function tabFlow(a) {
   const [gh, pc] = await Promise.all([
@@ -100,8 +102,10 @@ async function tabFlow(a) {
   };
   f.test_command.oninput = () => std.repaint('tests');
   ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
+  const hours = windowField(a.deploy_window, { disabled: dis || std.locked('deploy_window'), onChange: () => std.own('deploy_window') });
   const save = async () => {
-    const b = std.asked();
+    if (hours.missing()) return void toast(hours.missing(), true);
+    const b = { ...std.asked(), deploy_window: hours.read() };
     if (!fixed.has('custom_stages')) b.custom_stages = stages.read();
     for (const k of [
       'branch',
@@ -243,6 +247,7 @@ async function tabFlow(a) {
         'De onde vem e quando o pipeline começa.',
         h('div', { class: 'form' }, field('Branch', f.branch), own('Pasta do código', 'context_dir')),
         sw('auto_deploy', 'Deploy automático a cada commit', 'O painel consulta o repositório a cada minuto, ou na hora com o webhook.'),
+        h('div', { class: 'mt4' }, hours.node, std.line('deploy_window', hours.write)),
       ),
       section(
         'Testes',
@@ -301,7 +306,7 @@ async function tabFlow(a) {
           { class: 'savebar' },
           h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'),
           btn('Salvar e testar sem publicar', () => start('check', 'Validação iniciada'), 'ghost'),
-          btn('Salvar e publicar', () => start('deploy', 'Pipeline iniciado')),
+          btn('Salvar e publicar', async () => (await save()) && publish(await api('GET', '/api/apps/' + a.id))),
           btn('Salvar pipeline', save, 'pri'),
         ),
     ),

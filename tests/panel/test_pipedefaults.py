@@ -192,7 +192,7 @@ def test_code_and_form_are_the_same_settings(panel, admin, repo):
 
 
 def test_generated_code_round_trips_everything(panel, admin):
-    full = {"auto_deploy": False, "custom_stages": [{"name": "a b", "image": "x:1", "command": "echo 'á' \"b\" \\ $X\nls", "allow_failure": True}], "trivy": False, "trivy_block": True, "require_ci": True,
+    full = {"auto_deploy": False, "deploy_window": "seg-sex 08:00-18:00; sab 09:00-12:00", "custom_stages": [{"name": "a b", "image": "x:1", "command": "echo 'á' \"b\" \\ $X\nls", "allow_failure": True}], "trivy": False, "trivy_block": True, "require_ci": True,
             "require_approval": True, "backup_before_deploy": True, "test_image": "node:22", "test_command": 'npm test -- --grep "x"', "release_command": "npm run migrate", "strategy": "bluegreen",
             "rollout": {"steps": [5, 50], "step_seconds": 9, "probes": 7, "max_error_pct": 2.5, "max_latency_ms": 900, "hold_seconds": 3}, "memory": "1g", "cpus": "0.5", "locked": ["tests", "trivy"]}
     for values in (full, panel.pipeline_defaults()):
@@ -246,11 +246,11 @@ def test_default_tests_and_release_fill_only_who_has_none(panel, admin, repo):
 def test_whoever_followed_everything_gets_the_new_steps_once(panel, admin, repo):
     from panel.db import DB
     aid = new_app(panel, admin, repo)
-    before = json.dumps([k for k in GROUPS if k not in ("tests", "release")])
+    before = json.dumps([k for k in GROUPS if k not in ("tests", "release", "deploy_window")])
     panel.db.x("UPDATE apps SET pipeline_follow=?", (before,))
-    panel.db.x("DELETE FROM settings WHERE key='pipeline_steps'")
+    panel.db.x("DELETE FROM settings WHERE key IN ('pipeline_steps','pipeline_window')")
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == json.dumps(list(GROUPS))
-    panel.update_app(admin, aid, {"pipeline_follow": {"tests": False, "release": False}})
+    panel.update_app(admin, aid, {"pipeline_follow": {"tests": False, "release": False, "deploy_window": False}})
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == before       # a escolha da pessoa fica
 
 

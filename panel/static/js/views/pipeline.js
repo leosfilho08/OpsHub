@@ -28,6 +28,7 @@ import { settingName, settingValue } from './app/inherit.js';
 import { MAX_STAGES, planPreview, stageEditor } from './app/stage-editor.js';
 import { strategyFields } from './app/strategy-fields.js';
 import { DEFAULT_WORDS } from './app/toml-words.js';
+import { windowField } from './app/window-field.js';
 
 const SWITCHES = {
   auto_deploy: ['Deploy automático a cada commit', 'O painel consulta os repositórios a cada minuto, ou na hora com o webhook.'],
@@ -109,7 +110,8 @@ function settingsForm(v, off, onChange) {
   };
   const rows = Object.fromEntries(Object.keys(SWITCHES).map(k => [k, sw(k)]));
   const stages = stageEditor(v.custom_stages, { disabled: off, onChange: changed }),
-    strategy = strategyFields(v, { disabled: off, onChange: changed });
+    strategy = strategyFields(v, { disabled: off, onChange: changed }),
+    hours = windowField(v.deploy_window, { disabled: off, onChange: changed });
   const T = Object.fromEntries(
     ['test_image', 'test_command', 'release_command', 'memory', 'cpus'].map(k => [
       k,
@@ -121,6 +123,7 @@ function settingsForm(v, off, onChange) {
       ...Object.fromEntries(Object.entries(I).map(([k, i]) => [k, i.checked])),
       ...Object.fromEntries(Object.entries(T).map(([k, i]) => [k, i.value.trim()])),
       ...strategy.read(),
+      deploy_window: hours.read(),
       custom_stages: stages.read(),
       locked: [...locked],
     };
@@ -128,7 +131,12 @@ function settingsForm(v, off, onChange) {
   const node = h(
     'div',
     { class: 'sections' },
-    section('Código', 'Quando o pipeline começa.', rows.auto_deploy),
+    section(
+      'Código',
+      'Quando o pipeline começa.',
+      rows.auto_deploy,
+      h('div', { class: 'ruled top mt4' }, hours.node, lock('deploy_window')),
+    ),
     section(
       'Testes',
       'Rodam antes do build, nas aplicações que não têm teste próprio.',
@@ -191,7 +199,7 @@ function settingsForm(v, off, onChange) {
       ),
     ),
   );
-  return { node, read };
+  return { node, read, missing: hours.missing };
 }
 
 function configTab(d, startInCode) {
@@ -279,7 +287,7 @@ function configTab(d, startInCode) {
     if (inCode) {
       const r = await editor.check();
       if (!r || !r.ok) return toast('Corrija os erros antes de salvar', true);
-    }
+    } else if (form.missing()) return toast(form.missing(), true);
     const data = inCode ? { code: editor.read() } : form.read(),
       plan = await act(() => api('POST', '/api/pipeline-defaults/preview', data));
     if (!plan) return;

@@ -6,7 +6,7 @@ import secrets
 import time
 from pathlib import Path
 
-from . import gitops, jobs as jobsmod, proxy as proxymod, repoconfig, rollout as rolloutmod, security
+from . import gitops, jobs as jobsmod, proxy as proxymod, publishwindow, repoconfig, rollout as rolloutmod, security
 from .appstate import app_state
 from .db import ident
 from .engine import port_free
@@ -95,6 +95,11 @@ class AppsMixin:
             if errs:
                 raise PanelError("; ".join(errs))
             out["custom_stages"] = json.dumps(norm)
+        if need("deploy_window"):
+            try:
+                out["deploy_window"] = publishwindow.normalize(d["deploy_window"])
+            except ValueError as e:
+                raise PanelError(f"horário para publicar: {e}") from None
         for k in ("trivy", "trivy_block", "auto_deploy", "require_approval", "backup_before_deploy", "require_ci", "previews_enabled"):
             if need(k):
                 out[k] = 1 if d[k] else 0
@@ -261,6 +266,7 @@ class AppsMixin:
             self.db.x("DELETE FROM rollout_steps WHERE deployment_id=?", (d["id"],))
             self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (d["id"],))
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
+        self._dequeue(app_id)
         self._forget_tests(self.db.q("SELECT id,app_id FROM app_tests WHERE app_id=?", (app_id,)))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
         self.db.x("DELETE FROM network_links WHERE kind='app' AND ref_id=?", (app_id,))
@@ -292,7 +298,7 @@ class AppsMixin:
 
     def app_view(self, a, user=None, full=True):
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
-                               "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "memory", "cpus", "current_deployment_id", "last_seen_sha",
+                               "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "deploy_window", "memory", "cpus", "current_deployment_id", "last_seen_sha",
                                "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "compose_file", "compose_service", "store_item", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
         v["rollout"] = rolloutmod.normalize(json.loads(a["rollout"] or "{}"))
         v["custom_stages"] = json.loads(a["custom_stages"] or "[]")
@@ -319,6 +325,7 @@ class AppsMixin:
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a)
+        v["publish_window"] = self.window_view(a, user) if user else None
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:

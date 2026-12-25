@@ -82,7 +82,7 @@ def test_deploy_specific_commit_runs_full_pipeline(panel, admin, repo):
     deploy(panel, aid)
     c2 = repo.commit("v2")
     repo.commit("v3")
-    did = panel.start_commit(admin, aid, c2[:10])
+    did = panel.start_commit(admin, aid, c2[:10])["deployment"]
     assert panel.wait_idle(30)
     d = panel.deployment_view(did)
     assert d["status"] == "success" and d["commit_sha"] == c2

@@ -3,14 +3,14 @@ import json
 import re
 import tomllib
 
-from . import repoconfig
+from . import publishwindow, repoconfig
 
 # seção e chave no código → ajuste da Pipeline padrão. As seções que o terabits.toml também tem são escritas do mesmo jeito
-KEYS = {("deploy", "auto"): "auto_deploy", ("test", "image"): "test_image", ("test", "command"): "test_command", ("security", "trivy"): "trivy", ("security", "trivy_block"): "trivy_block",
+KEYS = {("deploy", "auto"): "auto_deploy", ("deploy", "window"): "deploy_window", ("test", "image"): "test_image", ("test", "command"): "test_command", ("security", "trivy"): "trivy", ("security", "trivy_block"): "trivy_block",
         ("deploy", "require_ci"): "require_ci", ("deploy", "approval"): "require_approval", ("deploy", "backup"): "backup_before_deploy", ("release", "command"): "release_command",
         ("deploy", "strategy"): "strategy", ("resources", "memory"): "memory", ("resources", "cpus"): "cpus"}
 # ajuste → como ele se chama em [rules] locked
-RULES = {"auto_deploy": "deploy.auto", "tests": "test", "custom_stages": "stage", "trivy": "security.trivy", "trivy_block": "security.trivy_block", "require_ci": "deploy.require_ci",
+RULES = {"auto_deploy": "deploy.auto", "deploy_window": "deploy.window", "tests": "test", "custom_stages": "stage", "trivy": "security.trivy", "trivy_block": "security.trivy_block", "require_ci": "deploy.require_ci",
          "require_approval": "deploy.approval", "backup_before_deploy": "deploy.backup", "strategy": "deploy.strategy", "memory": "resources.memory", "cpus": "resources.cpus"}
 ROLLOUT = {"steps": "% do tráfego em cada passo", "step_seconds": "segundos por passo", "probes": "requisições de teste por passo", "max_error_pct": "acima disso o deploy é cancelado",
            "max_latency_ms": "latência máxima (p95)", "hold_seconds": "observação final"}
@@ -98,6 +98,11 @@ def parse_defaults(text, builtin):
             extra["auto_deploy"] = deploy.pop("auto")
             if not isinstance(extra["auto_deploy"], bool):
                 errs.append("[deploy] auto deve ser true ou false")
+        if "window" in deploy:
+            try:
+                extra["deploy_window"] = publishwindow.normalize(deploy.pop("window"))
+            except ValueError as e:
+                errs.append(f"[deploy] window: {e}")
         if "strategy" in deploy:
             extra["strategy"] = deploy.pop("strategy")
             if extra["strategy"] not in ("rolling", "canary", "bluegreen"):
@@ -137,7 +142,7 @@ def write_defaults(v):
         left = f"{key} = {_t(value)}"
         return f"{left:<28}# {note}" if note else left
     out = ["# Pipeline padrão: vale para todas as aplicações que seguem o padrão.", "# O que você apagar daqui volta ao valor de fábrica.", "",
-           "[deploy]", row("auto", v["auto_deploy"], "publicar a cada commit"), row("require_ci", v["require_ci"], "esperar o CI do GitHub ou do GitLab"), row("approval", v["require_approval"], "esperar um administrador aprovar"),
+           "[deploy]", row("auto", v["auto_deploy"], "publicar a cada commit"), row("window", v["deploy_window"], "dias e horas de publicar, como seg-sex 08:00-18:00; vazio = sempre"), row("require_ci", v["require_ci"], "esperar o CI do GitHub ou do GitLab"), row("approval", v["require_approval"], "esperar um administrador aprovar"),
            row("backup", v["backup_before_deploy"], "bancos e volumes, antes de publicar"), row("strategy", v["strategy"], "rolling, canary ou bluegreen"), ""]
     if v["strategy"] != "rolling" or v["rollout"] != repoconfig.ROLLOUT_DEFAULT:
         out += ["[rollout]", *(row(k, v["rollout"][k], note) for k, note in ROLLOUT.items()), ""]
