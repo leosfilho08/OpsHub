@@ -193,21 +193,23 @@ addEventListener(
   { capture: true, passive: true },
 );
 
-/** Menu "mais ações" (details/summary: abre com Enter ou Espaço; Esc, clique fora ou rolagem fecham). */
-function menu(label, ...items) {
+// Peça comum dos dois menus (details/summary: abre com Enter ou Espaço; Esc, clique fora ou rolagem fecham)
+function menuBox(cls, summary, items) {
   const list = h('div', { class: 'menu-list' }, items);
   if (!list.querySelector('.btn')) return null;
   list.addEventListener('click', e => {
     if (e.target.closest('.btn')) box.open = false;
   });
-  const box = h(
-    'details',
-    { class: 'menu', ontoggle: () => box.open && placeMenu(box) },
-    h('summary', { class: 'btn icon sm ghost', 'aria-label': label, title: label }, icon('dots')),
-    list,
-  );
+  const box = h('details', { class: cls, ontoggle: () => box.open && placeMenu(box) }, summary, list);
   return box;
 }
+
+/** Menu de uma linha ou item de lista: só os três pontos, porque o contexto está ao lado. */
+const menu = (label, ...items) =>
+  menuBox('menu', h('summary', { class: 'btn icon sm ghost', 'aria-label': label, title: label }, icon('dots')), items);
+
+/** Menu do cabeçalho de uma tela ou seção: botão com nome e seta. */
+const menuBtn = (text, ...items) => menuBox('menu named', h('summary', { class: 'btn' }, text, icon('down')), items);
 
 // Botão que confirma uma janela: desliga e mostra o andamento enquanto a ação roda, sem criar duas vezes com clique duplo
 async function hold(b, fn) {
@@ -445,6 +447,7 @@ export {
   kv,
   mark,
   menu,
+  menuBtn,
   meter,
   modal,
   section,

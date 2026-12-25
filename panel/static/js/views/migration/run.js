@@ -4,7 +4,7 @@ import { h } from '../../core/dom.js';
 import { dur } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { dataTable } from '../../core/table.js';
-import { ask, badge, btn, crumbs, divider, head, item, menu, section } from '../../core/ui.js';
+import { ask, badge, btn, crumbs, divider, head, item, menuBtn, section } from '../../core/ui.js';
 import { MIG_RUN, MIG_ST, migBadge, simName } from './common.js';
 
 const VERIFY = { ok: ['success', 'confere'], divergente: ['failed', 'diverge'], ausente: ['failed', 'ausente'] };
@@ -123,8 +123,8 @@ export async function migRun(id) {
       btn(v.status === 'planejado' ? 'Executar' : 'Executar de novo', run('execute', {}, 'Execução iniciada'), verified ? '' : 'pri', {
         disabled: busy,
       }),
-      menu(
-        'Mais ações',
+      menuBtn(
+        'Ações',
         item('download', 'Baixar relatório', report),
         divider(),
         item('undo', 'Reverter', run('rollback', {}, 'Revertido', 'Remover do simulador tudo o que esta migração criou?'), {

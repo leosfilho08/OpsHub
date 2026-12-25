@@ -67,7 +67,8 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Ajustes | `section(título, texto, ...conteúdo)` |
 | Campo | `field(rótulo, campo, classe, ajuda)`: rótulo em cima, ajuda embaixo |
 | Lista de itens | `dataTable({ key, rows, columns, search, filters, order, none })` |
-| Mais ações | `menu(rótulo, item(ícone, texto, ação), divider(), …)` |
+| Mais ações de uma linha | `menu(rótulo, item(ícone, texto, ação), divider(), …)`: três pontos |
+| Mais ações no cabeçalho | `menuBtn(texto, item(…), …)`: botão com nome e seta, nunca só os três pontos |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
@@ -106,6 +107,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 ## 5. Celular e acessibilidade
 
 - Até 900 px o menu vira barra inferior, com "Mais" abrindo o resto. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Barra de rolagem fina e sem setas em toda a interface (`--scroll`), já aplicada em `base.css`.
 - Alvos de toque de 44 px ou mais em tela de toque.
 - Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `/` vai para a busca do menu.
 - Toda imagem de estado tem texto para leitor de tela. Contraste mínimo 4,5:1 para texto nos dois temas.

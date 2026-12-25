@@ -2,7 +2,7 @@
 import { act, api, saveText } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { EXTRA } from '../../core/state.js';
-import { alertBox, btn, copy, item, mark, menu, modal } from '../../core/ui.js';
+import { alertBox, btn, copy, item, mark, menuBtn, modal } from '../../core/ui.js';
 
 EXTRA.logTools = (d, getStage, logEl) => {
   const full = () => {
@@ -37,8 +37,8 @@ EXTRA.logTools = (d, getStage, logEl) => {
     h('span', { class: 'hint grow' }, 'Log da etapa selecionada. Os segredos já vêm mascarados.'),
     toggle,
     btn('Copiar', () => copy(only ? errLines() : full()), 'sm'),
-    menu(
-      'Baixar log',
+    menuBtn(
+      'Baixar',
       item('download', 'Baixar esta etapa', () => {
         const s = getStage();
         saveText(`pipeline-${d.id}-${s ? s.name : 'log'}.txt`, full());

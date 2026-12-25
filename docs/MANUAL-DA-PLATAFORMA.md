@@ -1259,7 +1259,7 @@ A tela *Diagrama* se organiza sozinha: não é preciso arrastar nem dar zoom, e 
 A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando e de onde.
 
 - **Buscar:** por texto, período, usuário e assunto. A tela traz 200 registros por vez; *Carregar mais* busca os seguintes.
-- **Exportar:** *Exportar planilha (CSV)* abre direto no Excel em português; *Exportar JSON* serve para outros programas. O arquivo leva **todos** os registros do filtro, com as horas no fuso do seu computador. Acima de 200 mil registros, o painel pede um período menor em vez de cortar o arquivo. Cada exportação fica registrada na própria auditoria.
+- **Exportar:** no botão *Exportar*, *Planilha (CSV)* abre direto no Excel em português; *JSON* serve para outros programas. O arquivo leva **todos** os registros do filtro, com as horas no fuso do seu computador. Acima de 200 mil registros, o painel pede um período menor em vez de cortar o arquivo. Cada exportação fica registrada na própria auditoria.
 - **Tempo de guarda:** o padrão é **guardar tudo**, e atualizar o painel não apaga nada. Em *Tempo de guarda* dá para escolher de 90 dias a 5 anos (pela API, de 30 a 3650 dias).
 
 **Antes de escolher um prazo**

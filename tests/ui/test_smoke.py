@@ -151,7 +151,8 @@ def test_audit_filters_exports_and_changes_retention(page, panel_url):
     page.get_by_label("Buscar", exact=True).fill("login.ok")
     page.wait_for_selector("tbody >> text=login.ok")
     with page.expect_download() as d:
-        page.click("text=Exportar planilha (CSV)")
+        page.click("summary:has-text('Exportar')")
+        page.click("text=Planilha (CSV)")
     text = open(d.value.path(), encoding="utf-8-sig").read()
     assert text.startswith("quando (UTC") and "login.ok" in text and re.fullmatch(r"auditoria-\d{4}-\d\d-\d\d\.csv", d.value.suggested_filename)
     page.get_by_role("button", name="Tempo de guarda").click()

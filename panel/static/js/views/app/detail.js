@@ -5,7 +5,7 @@ import { APP_STATE, hasUrl, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { EXTRA, can, isClient } from '../../core/state.js';
 import { icon } from '../../core/icons.js';
-import { alertBox, ask, btn, crumbs, ext, head, item, menu, tabsNav } from '../../core/ui.js';
+import { alertBox, ask, btn, crumbs, ext, head, item, menuBtn, tabsNav } from '../../core/ui.js';
 import { tabConfig } from './config.js';
 import { tabDbs, tabEnv } from './env.js';
 import { tabFlow } from './flow.js';
@@ -51,8 +51,8 @@ async function viewApp(parts) {
       a.preview_of && h('a', { href: '#/apps/' + a.preview_of }, 'preview do PR #' + a.pr_number),
       a.domain_url && ext(a.domain_url, a.domain),
     ),
-    menu(
-      'Mais ações da aplicação',
+    menuBtn(
+      'Ações',
       can('dev') &&
         a.kind !== 'cron' &&
         item('refresh', 'Reiniciar', () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado'), {

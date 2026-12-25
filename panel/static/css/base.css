@@ -22,6 +22,13 @@ code,.mono{font-family:var(--mono);font-size:.92em;font-variant-numeric:tabular-
 code{padding:1px 5px;border-radius:var(--r-s);background:var(--neutral-bg);overflow-wrap:anywhere}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 svg{flex:none}
+/* rolagem: um traço fino, sem trilho nem setas. O Firefox não tem ::-webkit-scrollbar e usa a versão fina dele */
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar-track,::-webkit-scrollbar-corner{background:transparent}
+::-webkit-scrollbar-thumb{min-height:40px;border:3px solid transparent;border-radius:99px;background:var(--scroll) padding-box}
+::-webkit-scrollbar-thumb:hover,::-webkit-scrollbar-thumb:active{border-width:2px;background-color:var(--scroll-h)}
+@supports not selector(::-webkit-scrollbar){*{scrollbar-width:thin;scrollbar-color:var(--scroll) transparent}}
 ::selection{background:color-mix(in srgb,var(--acc-c) 32%,transparent)}
 ::placeholder{color:var(--muted);opacity:.75}
 

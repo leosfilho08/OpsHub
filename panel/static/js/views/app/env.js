@@ -4,7 +4,7 @@ import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
-import { ask, btn, drawer, empty, field, item, menu, sel } from '../../core/ui.js';
+import { ask, btn, drawer, empty, field, item, menu, menuBtn, sel } from '../../core/ui.js';
 import { checkRefs, moveToVault, usableVaults, varsTable } from '../vault-picker.js';
 
 async function tabEnv(a) {
@@ -31,8 +31,8 @@ async function tabEnv(a) {
       { class: 'dt-bar' },
       h('p', { class: 'hint m0 grow' }, 'Chegam ao container como variáveis de ambiente. Segredos aparecem mascarados.'),
       can('dev') &&
-        menu(
-          'Mais ações das variáveis',
+        menuBtn(
+          'Ações',
           can('admin') && item('eye', 'Mostrar segredos', reveal),
           writable.length > 0 && local.length > 0 && item('key', 'Mover para o cofre', () => moveToVault(a, writable, local, render)),
           rows.some(r => r.vault) && item('check', 'Testar segredos do cofre', () => checkRefs(a)),

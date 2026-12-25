@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { alertBox, badge, btn, copy, field, iconBtn, item, menu, modal, section, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, copy, field, iconBtn, item, menuBtn, modal, section, toast } from '../../core/ui.js';
 import { flow } from './pipelines.js';
 
 async function tabFlow(a) {
@@ -306,8 +306,8 @@ async function tabFlow(a) {
           h('h2', {}, 'Etapas do próximo pipeline'),
           h('p', { class: 'hint m0' }, 'Muda na hora conforme você liga ou desliga as opções.'),
         ),
-        menu(
-          'Exportar pipeline',
+        menuBtn(
+          'Exportar',
           item('copy', 'Gerar terabits.toml', () => show('terabits.toml, para a raiz do repositório', toml())),
           item('copy', 'Gerar workflow do GitHub', () => show('.github/workflows/ci.yml', workflow())),
         ),

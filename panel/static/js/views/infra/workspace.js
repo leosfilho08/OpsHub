@@ -7,7 +7,7 @@ import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
 import { dataTable } from '../../core/table.js';
-import { alertBox, ask, badge, btn, crumbs, empty, field, head, item, menu, modal, section, sel, toast } from '../../core/ui.js';
+import { alertBox, ask, badge, btn, crumbs, empty, field, head, item, menuBtn, modal, section, sel, toast } from '../../core/ui.js';
 
 const ACT = {
   create: ['criar', 'success'],
@@ -317,8 +317,8 @@ export async function viewInfraWs(id) {
       w.name,
       h('span', { class: 'mono' }, shortPath(w.path)),
       can('admin') &&
-        menu(
-          'Mais ações',
+        menuBtn(
+          'Ações',
           item('trash', 'Planejar destruição', () => start('plan-destroy'), { danger: true, disabled: w.busy }),
           item('x', 'Remover do painel', remove, { danger: true }),
         ),

@@ -7,7 +7,7 @@ import { go } from '../core/router.js';
 import { EXTRA, staff } from '../core/state.js';
 import { secret } from '../core/secret.js';
 import { dataTable } from '../core/table.js';
-import { badge, btn, crumbs, divider, empty, field, head, item, menu, modal, section, segments, toast } from '../core/ui.js';
+import { badge, btn, crumbs, divider, empty, field, head, item, menu, menuBtn, modal, section, segments, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
 import { appActions } from './overview.js';
 
@@ -316,8 +316,8 @@ async function viewNewApp() {
     head(
       'Nova aplicação',
       'Cadastre o repositório; o pipeline testa, monta e publica',
-      menu(
-        'Preencher com um exemplo',
+      menuBtn(
+        'Usar um exemplo',
         h('div', { class: 'mt' }, 'Preencher para'),
         tpls.map(t => item('spark', t.name, () => useTpl(t))),
         divider(),

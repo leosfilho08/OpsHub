@@ -31,6 +31,9 @@
   --line:light-dark(#e8eaed,#222630);             /* divisórias e contornos */
   --line2:light-dark(#d3d7dd,#2f343f);            /* campos, botões e o que flutua */
 
+  /* barra de rolagem */
+  --scroll:light-dark(#c8ccd4,#343a46);--scroll-h:light-dark(#9ca2ad,#525968);
+
   /* texto */
   --text:light-dark(#1a1c21,#e6e8ed);
   --muted:light-dark(#5a616d,#9ba1ad);

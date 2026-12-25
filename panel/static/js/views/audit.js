@@ -2,7 +2,7 @@
 import { act, api, download } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { when } from '../core/format.js';
-import { ask, btn, decorateTables, empty, field, head, item, menu, modal, sel, toast } from '../core/ui.js';
+import { ask, btn, decorateTables, empty, field, head, item, menuBtn, modal, sel, toast } from '../core/ui.js';
 
 const PAGE = 200;
 
@@ -197,10 +197,10 @@ async function viewAudit() {
         'Auditoria',
         sub,
         btn('Tempo de guarda', () => editRetention(info, refresh), '', { icon: 'clock' }),
-        btn('Exportar planilha (CSV)', () => save('csv'), '', { icon: 'download' }),
-        menu(
-          'Outros formatos',
-          item('download', 'Exportar JSON', () => save('json')),
+        menuBtn(
+          'Exportar',
+          item('download', 'Planilha (CSV)', () => save('csv')),
+          item('download', 'JSON, para outros programas', () => save('json')),
         ),
       ),
       h('div', { class: 'form filters' }, field('Buscar', q), field('Período', period), field('Usuário', user), field('Assunto', area)),

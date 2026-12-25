@@ -23,6 +23,7 @@ html[data-spacing=wide] body td{padding-top:14px;padding-bottom:14px}
 
 /* ── alto contraste ── */
 html[data-contrast=high]{
+  --scroll:var(--muted);--scroll-h:var(--text);
   --bg:light-dark(#fff,#000);--surface:light-dark(#fff,#0a0b0e);--side:light-dark(#fff,#0a0b0e);--surface-2:light-dark(#f1f3f6,#16181d);--raised:light-dark(#fff,#101217);--inp:var(--surface);
   --text:light-dark(#000,#fff);--muted:light-dark(#2b2f36,#d8dde5);--faint:var(--muted);--line:light-dark(#6b7280,#828b9b);--line2:light-dark(#3a404a,#b4bcc9);
   --green:light-dark(#0a5228,#7be8ab);--red:light-dark(#8f1710,#ffaaa3);--blue:light-dark(#143ba8,#b3d0ff);--amber:light-dark(#6b4000,#ffd069);--purple:light-dark(#4c1d95,#dccbff);

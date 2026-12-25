@@ -157,6 +157,7 @@ details.menu{position:relative;display:inline-block}
 details.menu>summary{list-style:none;cursor:pointer}
 details.menu>summary::-webkit-details-marker{display:none}
 details.menu[open]>summary{background:var(--neutral-bg)}
+.menu.named>summary svg{width:14px;height:14px;margin-right:-3px;color:var(--muted)}
 .menu-list{animation:pop .1s ease-out;position:absolute;right:0;top:calc(100% + 4px);z-index:60;min-width:200px;max-width:300px;padding:4px;border:1px solid var(--line2);border-radius:var(--r);background:var(--raised);box-shadow:var(--shadow-pop);text-align:left}
 .menu-list .btn{display:flex;width:100%;justify-content:flex-start;gap:10px;min-height:32px;padding:5px 10px;border-color:transparent;border-radius:var(--r-s);background:none;font-size:var(--t-sm);font-weight:400;white-space:normal;text-align:left;color:var(--text)}
 .menu-list .btn:hover,.menu-list .btn:focus-visible{background:var(--hover)}
@@ -327,7 +328,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 @media(max-width:700px){.alert{flex-wrap:wrap}.alert>.grow{flex:1 1 calc(100% - 40px)}.alert>.row{padding-left:30px}}
 @media(max-width:900px){
   .dt-bar .search svg{top:8px}
-  .bar:has(.acts>.menu){position:relative}
-  .bar .acts>.menu{position:absolute;top:0;right:0}
-  .bar:has(.acts>.menu)>.grow{padding-right:44px}
+  .bar:has(.acts>.menu:not(.named)){position:relative}
+  .bar .acts>.menu:not(.named){position:absolute;top:0;right:0}
+  .bar:has(.acts>.menu:not(.named))>.grow{padding-right:44px}
 }
