@@ -77,24 +77,20 @@ async function viewInfra(parts) {
                 h('div', { class: 'muted mono' }, w.path.replace(/^.*\/(infra\/)/, '$1')),
                 h(
                   'div',
-                  { class: 'row', style: 'margin-top:10px' },
+                  { class: 'row mt3' },
                   w.last_run
                     ? [badge(w.last_run.status), h('span', { class: 'muted' }, w.last_run.action + ' · ' + ago(w.last_run.started_at))]
                     : badge('pending', 'nunca executado'),
                   w.plan_ready && badge('warning', w.plan_ready.changes + ' mudança(s) aguardando'),
                 ),
-                h(
-                  'div',
-                  { class: 'muted', style: 'margin-top:6px' },
-                  `${w.variables.length} variáveis · ${w.resources_declared.length} recursos no código`,
-                ),
+                h('div', { class: 'muted mt2' }, `${w.variables.length} variáveis · ${w.resources_declared.length} recursos no código`),
               ),
         ),
       )
     : empty('Nenhum workspace ainda. Escolha uma pasta de código abaixo.');
   const avail = h(
     'div',
-    { class: 'card', style: 'margin-top:16px' },
+    { class: 'card mt4' },
     h('h2', {}, 'Código de infraestrutura encontrado'),
     h(
       'p',

@@ -1,12 +1,9 @@
 /* Acesso e login: captcha, Google, código por e-mail, convites e política de senhas. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
-import { IC } from '../core/icons.js';
 import { EXTRA, can } from '../core/state.js';
 import { secret } from '../core/secret.js';
-import { ask, badge, btn, copy, field, head, modal, toast } from '../core/ui.js';
-
-IC['#/access'] = 'M15 7a4 4 0 1 1-3.4 6.1L4 20.7V22H2v-2l8.6-8.6A4 4 0 0 1 15 7z M16 9h.01';
+import { mark, ask, badge, btn, copy, field, head, modal, toast } from '../core/ui.js';
 
 EXTRA.loginCard = () => {
   const box = h('div', { class: 'card' }, h('h2', {}, 'E-mail e login com Google'), h('p', { class: 'muted' }, 'Carregando…'));
@@ -20,7 +17,7 @@ EXTRA.loginCard = () => {
       field('E-mail', em),
       h(
         'div',
-        { class: 'row', style: 'margin-top:8px' },
+        { class: 'row mt2' },
         p.email
           ? p.email_verified
             ? badge('success', 'confirmado')
@@ -30,7 +27,7 @@ EXTRA.loginCard = () => {
       ),
       h(
         'div',
-        { class: 'row', style: 'margin-top:10px' },
+        { class: 'row mt3' },
         h(
           'button',
           {
@@ -98,7 +95,7 @@ EXTRA.loginCard = () => {
         !p.google_linked &&
         h(
           'p',
-          { class: 'hint', style: 'margin-top:10px' },
+          { class: 'hint mt3' },
           p.email_verified
             ? 'Na próxima vez, toque em “Entrar com o Google” na tela de login usando a conta com este mesmo e-mail: o vínculo é automático.'
             : 'Confirme o e-mail acima para poder vincular o Google.',
@@ -129,7 +126,7 @@ EXTRA.views.access = async () => {
         { class: 'switch' },
         i,
         h('span', { class: 'sw' }),
-        h('span', {}, h('b', {}, title), hint && h('span', { class: 'hint', style: 'display:block' }, hint)),
+        h('span', {}, h('b', {}, title), hint && h('span', { class: 'hint block' }, hint)),
       ),
     ];
   };
@@ -195,8 +192,7 @@ EXTRA.views.access = async () => {
     h(
       'button',
       {
-        class: 'btn pri',
-        style: 'margin-top:8px',
+        class: 'btn pri mt2',
         onclick: async () => {
           const b = { mode: mode.value, provider: prov.value, after: Number(after.value), site_key: site.value };
           if (sec.value) b.secret = sec.value;
@@ -252,22 +248,22 @@ EXTRA.views.access = async () => {
     h('label', {}, 'URI de redirecionamento (cole no Google)'),
     h(
       'div',
-      { class: 'row', style: 'flex-wrap:nowrap' },
+      { class: 'row nw' },
       h('input', {
         readOnly: true,
         'aria-label': 'Endereço de retorno para cadastrar no Google',
         value: g.redirect_uri || '(defina a URL pública em Configurações → Notificações)',
-        style: 'flex:1',
+        class: 'grow',
       }),
       g.redirect_uri && h('button', { class: 'btn sm', onclick: () => copy(g.redirect_uri) }, 'Copiar'),
     ),
     h(
       'details',
-      { style: 'margin-top:10px' },
+      { class: 'mt3' },
       h('summary', {}, 'Como criar as credenciais no Google'),
       h(
         'ol',
-        { class: 'hint', style: 'line-height:1.7' },
+        { class: 'hint' },
         [
           'Abra console.cloud.google.com, escolha (ou crie) um projeto.',
           'APIs e serviços → Tela de consentimento OAuth: tipo “Interno” se for Google Workspace da escola, ou “Externo”.',
@@ -280,8 +276,7 @@ EXTRA.views.access = async () => {
     h(
       'button',
       {
-        class: 'btn pri',
-        style: 'margin-top:10px',
+        class: 'btn pri mt3',
         onclick: async () => {
           const b = { enabled: enI.checked, client_id: cid.value, domains: doms.value, auto_create: auI.checked, role: role.value };
           if (gsec.value) b.secret = gsec.value;
@@ -306,11 +301,11 @@ EXTRA.views.access = async () => {
     ),
     h(
       'ul',
-      { class: 'hint', style: 'list-style:none;padding:0' },
+      { class: 'hint plain-list' },
       [
         [r.smtp_ready, 'Servidor de e-mail (SMTP) configurado'],
         [!!r.public_url, 'URL pública definida' + (r.public_url ? ': ' + r.public_url : '')],
-      ].map(([ok, t]) => h('li', {}, (ok ? '✓ ' : '✕ ') + t)),
+      ].map(([ok, t]) => h('li', {}, mark(ok ? 'ok' : 'bad', t))),
     ),
     (!r.smtp_ready || !r.public_url) &&
       h(
@@ -322,20 +317,14 @@ EXTRA.views.access = async () => {
     h(
       'button',
       {
-        class: 'btn pri',
-        style: 'margin-top:6px',
+        class: 'btn pri mt2',
         onclick: async () => {
           if (await act(() => api('PUT', '/api/auth/settings', { reset: { enabled: rsI.checked } }), 'Salvo')) go('#/access');
         },
       },
       'Salvar',
     ),
-    h(
-      'p',
-      { class: 'hint', style: 'margin-top:12px' },
-      'Sem acesso ao painel? No servidor: ',
-      h('code', {}, 'python -m panel reset-password USUARIO'),
-    ),
+    h('p', { class: 'hint mt3' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')),
   );
 
   // código por e-mail
@@ -358,11 +347,7 @@ EXTRA.views.access = async () => {
       { class: 'muted' },
       'Depois da senha (ou do Google), a pessoa recebe um código de 6 dígitos no e-mail confirmado e só entra ao digitá-lo. Vale 5 minutos, 5 tentativas, uso único; o código é guardado só como hash. Quem já usa autenticador (2 etapas) não recebe este código: o autenticador já é o segundo fator.',
     ),
-    h(
-      'ul',
-      { class: 'hint', style: 'list-style:none;padding:0' },
-      h('li', {}, (eo.smtp_ready ? '✓ ' : '✕ ') + 'Servidor de e-mail (SMTP) configurado'),
-    ),
+    h('ul', { class: 'hint plain-list' }, h('li', {}, mark(eo.smtp_ready ? 'ok' : 'bad', 'Servidor de e-mail (SMTP) configurado'))),
     h(
       'p',
       { class: 'hint' },
@@ -373,8 +358,7 @@ EXTRA.views.access = async () => {
     h(
       'button',
       {
-        class: 'btn pri',
-        style: 'margin-top:8px',
+        class: 'btn pri mt2',
         onclick: async () => {
           if (await act(() => api('PUT', '/api/auth/settings', { email_otp: { mode: otpSel.value } }), 'Salvo')) go('#/access');
         },
@@ -406,8 +390,8 @@ EXTRA.views.access = async () => {
     h(
       'tr',
       {},
-      h('td', { style: 'word-break:break-all' }, i.email, i.note && h('span', { class: 'hint', style: 'display:block' }, i.note)),
-      h('td', {}, i.role, i.client_id && h('span', { class: 'hint', style: 'display:block' }, 'só ' + clientName(i.client_id))),
+      h('td', { class: 'wrap' }, i.email, i.note && h('span', { class: 'hint block' }, i.note)),
+      h('td', {}, i.role, i.client_id && h('span', { class: 'hint block' }, 'só ' + clientName(i.client_id))),
       h('td', {}, i.used_at ? badge('success', 'usado ' + when(i.used_at)) : badge('warning', 'pendente')),
       h(
         'td',
@@ -471,7 +455,7 @@ EXTRA.views.access = async () => {
     invRows.length
       ? h(
           'div',
-          { class: 'tbl-wrap', style: 'margin-top:12px;overflow-x:auto' },
+          { class: 'tbl-wrap mt3', style: 'overflow-x:auto' },
           h(
             'table',
             { class: 'tbl' },
@@ -487,7 +471,7 @@ EXTRA.views.access = async () => {
             h('tbody', {}, invRows),
           ),
         )
-      : h('p', { class: 'hint', style: 'margin-top:10px' }, 'Nenhum convite ainda.'),
+      : h('p', { class: 'hint mt3' }, 'Nenhum convite ainda.'),
     !g.active && h('p', { class: 'hint' }, 'O login com o Google está inativo; os convites passam a valer quando você ativá-lo.'),
   );
   const go = hash => go(hash);
@@ -522,7 +506,7 @@ EXTRA.pwPolicyCard = async () => {
   const usr = h('input', { type: 'checkbox', checked: p.block_username, disabled: !can('admin') });
   const row = (cb, t) => {
     cb.style.cssText = 'width:auto;flex:none;margin:0';
-    return h('label', { class: 'opt' }, cb, h('span', { style: 'flex:1;min-width:0' }, t));
+    return h('label', { class: 'opt' }, cb, h('span', { class: 'grow' }, t));
   };
   return h(
     'div',
@@ -530,7 +514,7 @@ EXTRA.pwPolicyCard = async () => {
     h('h2', {}, 'Política de senhas'),
     h(
       'p',
-      { class: 'hint', style: 'margin:0 0 8px' },
+      { class: 'hint mt0 mb2' },
       'Sempre exige maiúscula, minúscula e número. Vale para senhas novas (criação de usuário, troca e recuperação).',
     ),
     h('div', { class: 'row' }, h('span', {}, 'Tamanho mínimo'), len, h('span', { class: 'hint' }, 'caracteres (8 a 64)')),

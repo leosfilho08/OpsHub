@@ -4,7 +4,7 @@ import { api } from './api.js';
 import { S } from './state.js';
 
 const DEFAULTS = {
-  theme: 'auto',
+  theme: 'dark',
   text: '100',
   font: 'normal',
   contrast: 'normal',
@@ -49,7 +49,7 @@ function stored() {
     /* conteúdo estragado: volta ao padrão */
   }
   // versões antigas guardavam só o tema e o modo leve
-  return clean({ theme: read('tb_theme') || 'auto', effects: read('tb_lite') === '1' ? 'lite' : 'full' });
+  return clean({ theme: read('tb_theme') || DEFAULTS.theme, effects: read('tb_lite') === '1' ? 'lite' : 'full' });
 }
 
 let current = stored(),

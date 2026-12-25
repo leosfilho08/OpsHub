@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 STATIC = Path(__file__).parent / "static"
+mimetypes.add_type("font/woff2", ".woff2")      # nem todo sistema conhece
 COMPRESSIBLE = {"application/json", "application/javascript", "text/javascript", "image/svg+xml", "application/xml"}
 FOREVER, REVALIDATE = "public, max-age=31536000, immutable", "public, max-age=60, must-revalidate"
 CHECK_SECONDS = 2

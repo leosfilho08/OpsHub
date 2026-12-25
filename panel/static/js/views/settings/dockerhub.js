@@ -69,7 +69,7 @@ EXTRA.dockerHubCard = () => {
       : badge('warning', 'anônimo');
     fill(
       box,
-      h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Docker Hub e imagens base'), st),
+      h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Docker Hub e imagens base'), st),
       h(
         'p',
         { class: 'muted' },
@@ -79,21 +79,21 @@ EXTRA.dockerHubCard = () => {
       h('h3', {}, 'Login (opcional, recomendado)'),
       h(
         'p',
-        { class: 'hint', style: 'margin-top:0' },
+        { class: 'hint mt0' },
         'Use um token de acesso com permissão só de leitura (Docker Hub → Account settings → Personal access tokens). O token fica cifrado e só é usado durante o pipeline, numa pasta temporária.',
       ),
       h('div', { class: 'grid g2' }, field('Usuário', user), field('Token de acesso', tok)),
       can('admin') &&
         h(
           'div',
-          { class: 'row', style: 'margin-top:8px' },
+          { class: 'row mt2' },
           h('button', { class: 'btn pri', onclick: saveLogin }, d.login ? 'Atualizar login' : 'Salvar login'),
           d.login && h('button', { class: 'btn', onclick: e => test(e.target) }, 'Testar login'),
           d.login && h('button', { class: 'btn dan', onclick: logout }, 'Remover login'),
         ),
-      h('h3', { style: 'margin-top:18px' }, 'Quando a imagem base já foi baixada'),
+      h('h3', { class: 'mt5' }, 'Quando a imagem base já foi baixada'),
       pol,
-      h('h3', { style: 'margin-top:18px' }, 'Espelho quando o Docker Hub recusar'),
+      h('h3', { class: 'mt5' }, 'Espelho quando o Docker Hub recusar'),
       h(
         'label',
         { class: 'switch' },
@@ -105,13 +105,13 @@ EXTRA.dockerHubCard = () => {
           h('b', {}, 'Usar espelho público'),
           h(
             'span',
-            { class: 'hint', style: 'display:block' },
+            { class: 'hint block' },
             'A imagem é baixada do espelho e recebe o nome original, então o Dockerfile não muda. O log do pipeline diz de qual espelho veio.',
           ),
         ),
       ),
       field('Espelhos, em ordem (separados por vírgula)', mirrors),
-      can('admin') && h('button', { class: 'btn', style: 'margin-top:8px', onclick: () => save() }, 'Salvar preferências'),
+      can('admin') && h('button', { class: 'btn mt2', onclick: () => save() }, 'Salvar preferências'),
     );
     try {
       if (sessionStorage.getItem('tb_focus') === 'dockerhub') {
@@ -138,7 +138,7 @@ EXTRA.pipelineExtras = (d, a) => {
     {},
     h(
       'div',
-      { class: 'card warnbox', style: 'margin-bottom:12px' },
+      { class: 'card warnbox mb3' },
       h('b', {}, 'Limite de downloads do Docker Hub. '),
       'Configure o login ou o espelho e faça o deploy de novo. ',
       h(

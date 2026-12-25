@@ -14,11 +14,11 @@ EXTRA.buildCacheCard = async () => {
   const ref = h('input', { value: c.ref || '', placeholder: '127.0.0.1:5000/cache', disabled: !can('admin') });
   return h(
     'div',
-    { class: 'card', style: 'margin-bottom:14px' },
+    { class: 'card mb4' },
     h('h2', {}, 'Cache de build em registry'),
     h(
       'p',
-      { class: 'hint', style: 'margin:0 0 8px' },
+      { class: 'hint mt0 mb2' },
       'Reaproveita as camadas do build anterior (npm install, pip install…) guardadas num registry, e builds repetidos ficam bem mais rápidos. Cadastre o registry abaixo (com usuário e senha) e informe aqui o endereço base; deixe vazio para desligar. Para ter um registry próprio, ligue o papel "Registry de imagens" na tela do Ansible.',
     ),
     h(

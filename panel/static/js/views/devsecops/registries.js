@@ -5,7 +5,7 @@ import { ago } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
-import { ask, badge, empty, field, modal, toast } from '../../core/ui.js';
+import { mark, ask, badge, empty, field, modal, toast } from '../../core/ui.js';
 
 /** Para onde vão as imagens das versões publicadas. */
 async function publishCard() {
@@ -18,16 +18,16 @@ async function publishCard() {
   });
   return h(
     'div',
-    { class: 'card', style: 'margin-bottom:14px' },
+    { class: 'card mb4' },
     h(
       'div',
       { class: 'row' },
-      h('h2', { style: 'margin:0' }, 'Guardar as versões num registry'),
+      h('h2', { class: 'm0' }, 'Guardar as versões num registry'),
       badge(...(!c.ref ? ['neutral', 'desligado'] : c.login ? ['success', 'ligado'] : ['warning', 'ligado, sem login cadastrado'])),
     ),
     h(
       'p',
-      { class: 'hint', style: 'margin:6px 0 8px' },
+      { class: 'hint mt2 mb2' },
       'Cada versão aprovada na segurança é enviada ao GHCR ou ao seu registry antes do deploy, e o rollback busca a imagem lá se ela não estiver mais neste computador. Cadastre o login abaixo (no GHCR, um token com permissão de escrita de pacotes). Deixe vazio para desligar.',
     ),
     h(
@@ -93,8 +93,7 @@ export async function tabRegistries() {
     {},
     await publishCard(),
     EXTRA.buildCacheCard && (await EXTRA.buildCacheCard()),
-    can('admin') &&
-      h('div', { class: 'row', style: 'margin-bottom:12px' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo registry')),
+    can('admin') && h('div', { class: 'row mb3' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo registry')),
     list.length
       ? h(
           'div',
@@ -121,21 +120,13 @@ export async function tabRegistries() {
                   h('td', {}, h('b', {}, r.name)),
                   h('td', { class: 'mono' }, r.host),
                   h('td', {}, r.username),
-                  h(
-                    'td',
-                    {},
-                    r.last_error
-                      ? h('span', { style: 'color:var(--red)' }, '⚠ ' + r.last_error)
-                      : r.last_ok
-                        ? 'ok ' + ago(r.last_ok)
-                        : 'nunca testado',
-                  ),
+                  h('td', {}, r.last_error ? mark('bad', r.last_error) : r.last_ok ? 'ok ' + ago(r.last_ok) : 'nunca testado'),
                   h(
                     'td',
                     {},
                     h(
                       'div',
-                      { class: 'row', style: 'gap:4px' },
+                      { class: 'row' },
                       h('button', { class: 'btn sm', onclick: e => test(r, e.target) }, 'Testar'),
                       h(
                         'button',

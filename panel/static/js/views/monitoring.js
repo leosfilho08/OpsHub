@@ -50,7 +50,7 @@ async function viewMonitoring(parts) {
     'select',
     {
       'aria-label': 'Período mostrado',
-      style: 'width:auto',
+      class: 'w-auto',
       onchange: e => {
         sessionStorage.setItem('tb_range', e.target.value);
         render();
@@ -87,7 +87,7 @@ async function viewMonitoring(parts) {
     tabs,
     h(
       'div',
-      { class: 'grid g4', style: 'margin-bottom:14px' },
+      { class: 'grid g4 mb4' },
       kpi('Alertas ativos', act_.length, act_.length ? act_[0].title : 'tudo certo', act_.length ? 'bad' : 'good'),
       kpi('Aplicações no ar', `${appsUp}/${appsPub}`, `${m.apps.length} cadastradas`),
       kpi('Deploys por dia', d.frequency_per_day, `${d.total} em 14 dias · ${d.failure_rate ?? 0}% com falha`),
@@ -100,7 +100,7 @@ async function viewMonitoring(parts) {
     act_.length
       ? h(
           'div',
-          { class: 'card badbox', style: 'margin-bottom:14px' },
+          { class: 'card badbox mb4' },
           h('h2', {}, 'Alertas ativos'),
           h(
             'table',
@@ -122,11 +122,11 @@ async function viewMonitoring(parts) {
           ),
         )
       : null,
-    h('h2', { style: 'margin:6px 0 10px' }, 'Servidor do painel'),
+    h('h2', { class: 'mt2 mb3' }, 'Servidor do painel'),
     hl
       ? h(
           'div',
-          { class: 'grid g4', style: 'margin-bottom:14px' },
+          { class: 'grid g4 mb4' },
           [
             ['CPU', series, 'cpu', hl.cpu.toFixed(0) + '%', '%', m.thresholds.alert_cpu],
             ['Memória', series, 'memp', memp(hl).toFixed(0) + '% de ' + Math.round((hl.mem_total_mb / 1024) * 10) / 10 + ' GB', '%'],
@@ -144,13 +144,13 @@ async function viewMonitoring(parts) {
         )
       : h(
           'div',
-          { class: 'card', style: 'margin-bottom:14px' },
+          { class: 'card mb4' },
           empty('Sem dados do servidor ainda (a coleta roda a cada ~15 s; só funciona quando o painel roda em Linux).'),
         ),
-    h('h2', { style: 'margin:6px 0 10px' }, 'Servidores'),
+    h('h2', { class: 'mt2 mb3' }, 'Servidores'),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:14px' },
+      { class: 'card mb4' },
       h(
         'table',
         {},
@@ -179,10 +179,10 @@ async function viewMonitoring(parts) {
         ),
       ),
     ),
-    h('h2', { style: 'margin:6px 0 10px' }, 'Aplicações'),
+    h('h2', { class: 'mt2 mb3' }, 'Aplicações'),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:14px' },
+      { class: 'card mb4' },
       m.apps.length
         ? h(
             'table',
@@ -209,7 +209,7 @@ async function viewMonitoring(parts) {
                   h('td', {}, a.mem_mb != null ? Math.round(a.mem_mb) + ' MB' : '—'),
                   h('td', {}, a.latency_ms != null ? Math.round(a.latency_ms) + ' ms' : '—'),
                   h('td', {}, a.uptime_24h != null ? a.uptime_24h + '%' : '—'),
-                  h('td', {}, a.series.length ? spark(a.series, 'cpu', '#1FBFA8') : ''),
+                  h('td', {}, a.series.length ? spark(a.series, 'cpu') : ''),
                 ),
               ),
             ),
@@ -222,7 +222,7 @@ async function viewMonitoring(parts) {
       h(
         'div',
         {},
-        h('h2', { style: 'margin:6px 0 10px' }, 'Bancos de dados'),
+        h('h2', { class: 'mt2 mb3' }, 'Bancos de dados'),
         h(
           'div',
           { class: 'card' },
@@ -260,14 +260,14 @@ async function viewMonitoring(parts) {
       h(
         'div',
         {},
-        h('h2', { style: 'margin:6px 0 10px' }, 'Deploys (14 dias)'),
+        h('h2', { class: 'mt2 mb3' }, 'Deploys (14 dias)'),
         h(
           'div',
           { class: 'card' },
           bars(d.per_day),
           h(
             'div',
-            { class: 'muted', style: 'margin-top:6px' },
+            { class: 'muted mt2' },
             'verde = sucesso · vermelho = falha · backups: ',
             bytes(m.backups.total_bytes),
             m.backups.failed_24h ? ' · ' + m.backups.failed_24h + ' com falha nas últimas 24 h' : '',

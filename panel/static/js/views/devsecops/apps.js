@@ -94,7 +94,7 @@ export async function tabApps() {
               {},
               badge('info', v.effective.preset),
               v.app ? h('span', { class: 'muted' }, ' própria') : h('span', { class: 'muted' }, ' herdada'),
-              v.repo && v.repo.preset ? h('div', { class: 'muted', style: 'font-size:12px' }, 'repositório pede: ' + v.repo.preset) : null,
+              v.repo && v.repo.preset ? h('div', { class: 'muted small' }, 'repositório pede: ' + v.repo.preset) : null,
             ),
             h(
               'td',
@@ -103,16 +103,8 @@ export async function tabApps() {
                 ? h(
                     'div',
                     {},
-                    h(
-                      'div',
-                      { class: 'mono', style: 'font-size:12px' },
-                      `deploy #${last.deployment_id} · ${last.components} componente(s)`,
-                    ),
-                    h(
-                      'div',
-                      { class: 'muted', style: 'font-size:12px' },
-                      (last.signed ? 'assinado' : 'sem assinatura') + ' · ' + ago(last.created_at),
-                    ),
+                    h('div', { class: 'mono small' }, `deploy #${last.deployment_id} · ${last.components} componente(s)`),
+                    h('div', { class: 'muted small' }, (last.signed ? 'assinado' : 'sem assinatura') + ' · ' + ago(last.created_at)),
                   )
                 : h('span', { class: 'muted' }, 'nenhum ainda'),
             ),
@@ -121,7 +113,7 @@ export async function tabApps() {
               {},
               h(
                 'div',
-                { class: 'row', style: 'gap:4px;flex-wrap:wrap' },
+                { class: 'row' },
                 can('admin') && h('button', { class: 'btn sm', onclick: () => edit(a, v) }, 'Política'),
                 can('dev') && last && h('button', { class: 'btn sm', onclick: () => verify(a) }, 'Verificar integridade'),
                 last && h('button', { class: 'btn sm', onclick: () => sbom(last) }, 'Baixar SBOM'),

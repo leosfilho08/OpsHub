@@ -11,7 +11,8 @@ export async function tabSeccomp() {
     const n = h('input', { placeholder: 'web-estrito' }),
       c = h('textarea', {
         rows: 12,
-        style: 'width:100%;font-family:monospace',
+        class: 'w-full',
+        style: 'font-family:monospace',
         placeholder: '{"defaultAction":"SCMP_ACT_ERRNO","syscalls":[{"names":["read","write","exit"],"action":"SCMP_ACT_ALLOW"}]}',
       });
     modal(
@@ -38,8 +39,7 @@ export async function tabSeccomp() {
   return h(
     'div',
     {},
-    can('admin') &&
-      h('div', { class: 'row', style: 'margin-bottom:12px' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo perfil')),
+    can('admin') && h('div', { class: 'row mb3' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo perfil')),
     list.length
       ? h(
           'div',

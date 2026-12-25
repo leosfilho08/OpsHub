@@ -59,7 +59,7 @@ async function viewUsers() {
       'select',
       {
         'aria-label': 'Perfil de ' + u.username,
-        style: 'width:auto',
+        class: 'w-auto',
         disabled: u.username === S.user.username,
         onchange: e => act(() => api('PATCH', '/api/users/' + u.username, { role: e.target.value }), 'Perfil alterado').then(render),
       },
@@ -67,7 +67,7 @@ async function viewUsers() {
     );
     const scope = clientSelect(u.client_id, {
       'aria-label': 'Aplicações que ' + u.username + ' pode ver',
-      style: 'width:auto',
+      class: 'w-auto',
       disabled: u.role === 'admin',
       onchange: e => act(() => api('PATCH', '/api/users/' + u.username, { client_id: e.target.value }), 'Acesso alterado').then(render),
     });
@@ -195,7 +195,7 @@ async function viewUsers() {
               r.needs_base && h('p', { class: 'hint' }, 'Defina a URL pública em Configurações para o link sair completo.'),
               h(
                 'div',
-                { class: 'row', style: 'margin-top:8px' },
+                { class: 'row mt2' },
                 h(
                   'button',
                   {
@@ -218,7 +218,7 @@ async function viewUsers() {
     return h(
       'tr',
       {},
-      h('td', {}, u.username, u.email && h('div', { class: 'hint' }, u.email, ' ', u.email_verified ? '✓' : '(não confirmado)')),
+      h('td', {}, u.username, u.email && h('div', { class: 'hint' }, u.email, !u.email_verified && ' (não confirmado)')),
       h('td', {}, roleSel),
       h('td', {}, scope),
       h(

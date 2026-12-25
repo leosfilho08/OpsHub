@@ -1,13 +1,13 @@
 /* Visão geral: indicadores e um cartão por aplicação. */
 import { act, api } from '../core/api.js';
-import { spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
 import { APP_STATE, LABEL, ago, hasUrl, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
 import { EXTRA, can, isClient, staff } from '../core/state.js';
-import { badge, empty, head } from '../core/ui.js';
+import { dataTable } from '../core/table.js';
+import { alertBox, badge, btn, empty, head, item, kpis, menu } from '../core/ui.js';
 
-// "Grade de Bits": cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
+// Cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
 const bitGrid = (recent, appId, n = 8) => {
   const r = (recent || []).slice(-n),
     pad = n - r.length,
@@ -39,157 +39,167 @@ const bitGrid = (recent, appId, n = 8) => {
   return [grid, h('span', { class: 'sr-only' }, `Últimos ${n} pipelines: ${resumo}.`)];
 };
 
+const startDeploy = a =>
+  act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`));
+
+/** O próximo passo de uma aplicação: um botão à vista e o resto no menu. */
+function appActions(a) {
+  const ld = a.last_deployment,
+    url = a.current && hasUrl(a) && (a.domain_url || a.url),
+    busy = a.state === 'running' || a.state === 'waiting' || a.running_pipeline,
+    failed = !busy && ld && ld.status === 'failed',
+    deploy = can('dev') && (() => startDeploy(a));
+  const main =
+    a.state === 'waiting' && a.awaiting_approval && a.awaiting_approval.length
+      ? h(
+          'a',
+          { class: 'btn sm pri', href: `#/apps/${a.id}/pipelines/${a.awaiting_approval[0]}` },
+          can('admin') ? 'Revisar e aprovar' : 'Ver pipeline',
+        )
+      : busy
+        ? ld && h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${ld.id}` }, 'Acompanhar')
+        : failed
+          ? h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${ld.id}` }, 'Ver o erro')
+          : url
+            ? h(
+                'a',
+                { class: 'btn sm', href: url, target: '_blank', rel: 'noopener' },
+                'Abrir',
+                h('span', { class: 'sr-only' }, ` ${a.name} (nova aba)`),
+              )
+            : deploy && !a.current && btn('Publicar', deploy, 'sm');
+  return h(
+    'div',
+    { class: 'row' },
+    main,
+    menu(
+      'Mais ações de ' + a.name,
+      deploy && item('play', 'Deploy agora', deploy, { disabled: busy }),
+      failed && url && item('external', 'Abrir aplicação', null, { href: url }),
+      item('logs', 'Ver logs', null, { href: `#/apps/${a.id}/logs` }),
+      item('history', 'Versões e rollback', null, { href: `#/apps/${a.id}/versions` }),
+      item('activity', 'Métricas', null, { href: `#/apps/${a.id}/metrics` }),
+    ),
+  );
+}
+
+const priority = a => APP_STATE[a.state][2];
+const metric = (label, value) => h('span', {}, label, ' ', h('b', {}, value));
+
+const COLUMNS = [
+  {
+    name: 'Aplicação',
+    sort: a => a.name,
+    cell: a => [
+      h('a', { href: '#/apps/' + a.id }, a.name),
+      h(
+        'div',
+        { class: 'hint clip appmsg' },
+        a.current
+          ? [h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' ', a.current.commit_msg || 'sem mensagem']
+          : 'Ainda não publicada',
+      ),
+    ],
+  },
+  { name: 'Situação', sort: priority, cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
+  {
+    name: 'Últimos pipelines',
+    sort: a => (a.last_deployment ? a.last_deployment.finished_at || a.last_deployment.started_at || 0 : 0),
+    cell: a => {
+      const ld = a.last_deployment;
+      return [
+        bitGrid(a.recent, a.id),
+        h(
+          'div',
+          { class: 'hint' },
+          ld ? `${LABEL[ld.status] || ld.status}, ${ago(ld.finished_at || ld.started_at)}` : 'nenhum pipeline ainda',
+        ),
+      ];
+    },
+  },
+  {
+    name: 'Uso agora',
+    cell: a =>
+      a.current && a.sample
+        ? h(
+            'div',
+            { class: 'usage' },
+            metric('CPU', a.sample.cpu.toFixed(1) + '%'),
+            metric('Mem', Math.round(a.sample.mem_mb) + ' MB'),
+            hasUrl(a) && metric('Resposta', Math.round(a.sample.latency_ms) + ' ms'),
+          )
+        : h('span', { class: 'faint' }, '—'),
+  },
+  { name: '', cls: 'act', cell: appActions },
+];
+
 async function viewOverview() {
   const onboarding = EXTRA.onboardingCard && !isClient() ? EXTRA.onboardingCard().catch(() => null) : null;
   const ov = await api('GET', '/api/overview');
-  const d = ov.dora;
-  const priority = a => APP_STATE[a.state][2];
-  const edge = { down: 'attn', failed: 'attn', waiting: 'wait', running: 'busy', live: 'live', scheduled: 'live' };
-  const apps = [...ov.apps].sort((x, y) => priority(x) - priority(y) || x.name.localeCompare(y.name));
-  const cards = apps.map(a => {
-    const s = a.sample,
-      ld = a.last_deployment,
-      busy = a.state === 'running' || a.state === 'waiting',
-      isWeb = hasUrl(a),
-      [stateClass, stateText] = APP_STATE[a.state];
-    return h(
-      'article',
-      { class: 'card appc ' + (edge[a.state] || ''), 'aria-labelledby': 'app-' + a.id },
-      h('div', { class: 'ah' }, h('b', {}, h('a', { href: '#/apps/' + a.id, id: 'app-' + a.id }, a.name)), badge(stateClass, stateText)),
-      h(
-        'div',
-        { class: 'sub' },
-        a.current
-          ? [h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' · ', (a.current.commit_msg || 'sem mensagem').slice(0, 70)]
-          : 'Ainda não publicada',
-      ),
-      h(
-        'div',
-        { class: 'hist' },
-        bitGrid(a.recent, a.id),
-        ld
-          ? h(
-              'span',
-              {},
-              h('span', { class: 'sr-only' }, 'Último pipeline: '),
-              LABEL[ld.status] || ld.status,
-              ' · ',
-              ago(ld.finished_at || ld.started_at),
-            )
-          : h('span', {}, 'nenhum pipeline ainda'),
-      ),
-      a.current && s
-        ? h(
-            'div',
-            { class: 'met' },
-            h('span', {}, 'CPU ', h('b', {}, s.cpu.toFixed(1) + '%')),
-            h('span', {}, 'Mem ', h('b', {}, Math.round(s.mem_mb) + ' MB')),
-            isWeb && h('span', {}, 'Resposta ', h('b', {}, Math.round(s.latency_ms) + ' ms')),
-            a.cpu_hour.length ? h('span', { class: 'right', 'aria-hidden': 'true' }, spark(a.cpu_hour, 'cpu', 'currentColor')) : '',
-          )
-        : '',
-      h(
-        'div',
-        { class: 'acts' },
-        a.state === 'waiting' &&
-          h(
-            'a',
-            { class: 'btn sm pri', href: `#/apps/${a.id}/pipelines/${a.awaiting_approval[0]}` },
-            can('admin') ? 'Revisar e aprovar' : 'Ver pipeline',
-          ),
-        can('dev') &&
-          a.state !== 'waiting' &&
-          h(
-            'button',
-            {
-              class: 'btn sm' + (a.current ? '' : ' pri'),
-              disabled: busy,
-              onclick: () =>
-                act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado').then(
-                  r => r && go(`#/apps/${a.id}/pipelines/${r.deployment}`),
-                ),
-            },
-            busy ? 'Rodando…' : 'Deploy agora',
-          ),
-        !busy && ld && ld.status === 'failed' && h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${ld.id}` }, 'Ver o erro'),
-        a.current &&
-          isWeb &&
-          h(
-            'a',
-            { class: 'btn sm', href: a.domain_url || a.url, target: '_blank', rel: 'noopener' },
-            'Abrir',
-            h('span', { class: 'sr-only' }, ' (nova aba)'),
-          ),
-      ),
-    );
-  });
-  const failing = apps.filter(a => a.state === 'down' || a.state === 'failed'),
+  const d = ov.dora,
+    apps = [...ov.apps].sort((x, y) => priority(x) - priority(y) || x.name.localeCompare(y.name)),
+    failing = apps.filter(a => a.state === 'down' || a.state === 'failed'),
     published = apps.filter(a => a.current && a.kind !== 'cron'),
     live = published.filter(a => a.sample && a.sample.healthy).length;
-  const k = (v, l, cls, sub) =>
-    h('div', { class: 'k' + (cls ? ' ' + cls : '') }, h('b', {}, v ?? '—'), h('span', {}, l), sub && h('small', {}, sub));
-  const onb = await onboarding;
   const node = h(
     'div',
     {},
     head(
       'Visão geral',
       'O que está no ar, o que falhou e o que fazer agora',
-      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
+      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
     ),
-    onb,
-    h(
-      'section',
-      { class: 'card kpis', 'aria-label': 'Indicadores da plataforma' },
-      k(live + ' / ' + published.length, 'publicadas no ar', live && live === published.length ? 'ok' : ''),
-      k(ov.running_pipelines, 'pipelines rodando'),
-      k(d.deploys_30d, 'deploys em 30 dias', '', d.rollbacks_30d ? d.rollbacks_30d + ' rollback(s)' : 'nenhum rollback'),
-      k(d.success_rate == null ? '—' : d.success_rate + '%', 'taxa de sucesso', d.success_rate != null && d.success_rate < 50 ? 'bad' : ''),
-      k(d.avg_pipeline_s == null ? '—' : d.avg_pipeline_s + ' s', 'duração média do pipeline'),
+    await onboarding,
+    failing.length > 0 &&
       h(
-        isClient() ? 'div' : 'a',
-        { class: 'k', href: isClient() ? null : '#/databases', style: 'text-decoration:none' },
-        h('b', {}, ov.databases),
-        h('span', {}, 'bancos de dados'),
-      ),
-    ),
-    failing.length
-      ? h(
-          'div',
-          { class: 'attnbar', role: 'note' },
-          h('b', {}, failing.length === 1 ? '1 aplicação precisa de atenção' : failing.length + ' aplicações precisam de atenção'),
-          h('span', { class: 'muted' }, 'o primeiro pipeline falhou ou a app publicada não responde. Abra o cartão para ver a causa.'),
-        )
-      : null,
-    h(
-      'div',
-      { class: 'sech' },
-      h('h2', {}, 'Aplicações'),
-      h('span', { class: 'n' }, ov.apps.length + ' no total'),
-      h(
-        'span',
-        { class: 'r muted', style: 'font-size:12.5px' },
-        h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'success' })),
-        ' sucesso ',
-        h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'failed' })),
-        ' falhou ',
-        h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: 'running' })),
-        ' rodando · últimos 8 pipelines',
-      ),
-    ),
-    cards.length
-      ? h('div', { class: 'grid g3' }, cards)
-      : h(
-          'div',
-          { class: 'card' },
-          empty(
-            isClient()
-              ? 'Nenhuma aplicação foi ligada ao seu cadastro ainda. Fale com a equipe que administra a plataforma.'
-              : 'Nenhuma aplicação ainda. Clique em "+ Nova aplicação" para publicar a primeira a partir de um repositório Git.',
-          ),
+        'div',
+        { class: 'mb4' },
+        alertBox(
+          'bad',
+          failing.length === 1 ? `${failing[0].name} precisa de atenção` : failing.length + ' aplicações precisam de atenção',
+          'O último pipeline falhou ou a aplicação publicada não responde.',
+          failing.length === 1 && h('a', { class: 'btn sm', href: '#/apps/' + failing[0].id }, 'Ver a causa'),
         ),
+      ),
+    kpis('Indicadores da plataforma', [
+      [
+        'Publicadas no ar',
+        live + ' / ' + published.length,
+        null,
+        live && live === published.length ? 'ok' : live < published.length ? 'warn' : '',
+      ],
+      ['Pipelines rodando', ov.running_pipelines],
+      [
+        'Deploys em 30 dias',
+        d.deploys_30d,
+        d.rollbacks_30d ? d.rollbacks_30d + (d.rollbacks_30d === 1 ? ' rollback' : ' rollbacks') : 'nenhum rollback',
+      ],
+      [
+        'Taxa de sucesso',
+        d.success_rate == null ? null : d.success_rate + '%',
+        null,
+        d.success_rate != null && d.success_rate < 50 ? 'bad' : '',
+      ],
+      ['Duração média', d.avg_pipeline_s == null ? null : d.avg_pipeline_s + ' s'],
+      ['Bancos de dados', ov.databases, null, '', isClient() ? null : '#/databases'],
+    ]),
+    dataTable({
+      key: 'overview',
+      title: 'Aplicações',
+      rows: apps,
+      columns: COLUMNS,
+      search: a => a.name,
+      placeholder: 'Buscar aplicação',
+      none: isClient()
+        ? empty('Nenhuma aplicação ligada ao seu cadastro', 'Fale com a equipe que administra a plataforma.')
+        : empty(
+            'Nenhuma aplicação ainda',
+            'Publique a primeira a partir de um repositório Git. O pipeline testa, monta e coloca no ar.',
+            staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+          ),
+    }),
   );
   return { node, poll: true, every: ov.running_pipelines > 0 || apps.some(a => a.state === 'checking') ? 3000 : 20000 };
 }
 
-export { viewOverview };
+export { COLUMNS, appActions, viewOverview };

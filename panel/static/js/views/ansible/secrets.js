@@ -22,7 +22,7 @@ export async function tabSegredos(cfg) {
       h('div', { class: 'muted' }, s.help),
       h(
         'div',
-        { class: 'row', style: 'margin-top:8px;flex-wrap:wrap' },
+        { class: 'row mt2' },
         inp,
         cfg.can_edit &&
           btn(

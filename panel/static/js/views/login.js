@@ -56,7 +56,7 @@ const GLOGO = () => {
 };
 
 function captchaBox(cap) {
-  const box = h('div', { class: 'captcha', style: 'display:none;margin-top:12px' });
+  const box = h('div', { class: 'captcha mt3', style: 'display:none' });
   let id = '',
     token = '',
     widget = null;
@@ -118,7 +118,8 @@ function captchaBox(cap) {
     alt: 'Captcha',
     width: 230,
     height: 74,
-    style: 'display:block;border-radius:8px;border:1px solid var(--line);max-width:100%;height:auto',
+    class: 'block',
+    style: 'border-radius:8px;border:1px solid var(--line);max-width:100%;height:auto',
   });
   const ans = h('input', {
     placeholder: 'digite os caracteres da imagem',
@@ -133,7 +134,7 @@ function captchaBox(cap) {
     box.append(
       h(
         'div',
-        { class: 'row', style: 'gap:10px;align-items:center' },
+        { class: 'row' },
         img,
         h(
           'button',
@@ -141,7 +142,7 @@ function captchaBox(cap) {
           '↻',
         ),
       ),
-      h('div', { style: 'margin-top:8px' }, ans),
+      h('div', { class: 'mt2' }, ans),
     );
   else box.append(ext);
   api_.input = ans;
@@ -170,7 +171,7 @@ EXTRA.login = async note => {
   const top = (title, sub) => [
     brandEl(true),
     title && h('h2', { style: 'margin:4px 0 2px;font-size:17px' }, title),
-    sub && h('p', { class: 'muted', style: 'margin:0 0 6px' }, sub),
+    sub && h('p', { class: 'muted mt0 mb2' }, sub),
   ];
   const foot = () => BR().footer && h('div', { class: 'foot' }, BR().footer);
   const finish = r => {
@@ -182,8 +183,7 @@ EXTRA.login = async note => {
       'button',
       {
         type: 'button',
-        class: 'btn sm',
-        style: 'margin-left:6px',
+        class: 'btn sm ml2',
         'aria-label': 'Mostrar ou ocultar a senha',
         onclick: e => {
           inp.type = inp.type === 'password' ? 'text' : 'password';
@@ -192,15 +192,14 @@ EXTRA.login = async note => {
       },
       'mostrar',
     );
-  const pwRow = inp =>
-    h('div', { class: 'row', style: 'flex-wrap:nowrap;gap:0' }, h('div', { style: 'flex:1;min-width:0' }, inp), eye(inp));
+  const pwRow = inp => h('div', { class: 'row nw' }, h('div', { class: 'grow' }, inp), eye(inp));
 
   // ---- 1) usuário e senha (+ Google) --------------------------------------------------
   const viewLogin = prefill => {
     const cap = captchaBox(cfg.captcha);
     const u = h('input', { placeholder: 'usuário ou e-mail', autocomplete: 'username', value: prefill || '', autocapitalize: 'none' }),
       p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
-    const btn = h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: () => go() }, 'Entrar');
+    const btn = h('button', { class: 'btn pri w-full mt5', onclick: () => go() }, 'Entrar');
     const go = async () => {
       if (!u.value || !p.value) return toast('Informe usuário e senha', true);
       btn.disabled = true;
@@ -242,7 +241,7 @@ EXTRA.login = async note => {
     fill(
       card,
       top(),
-      S.brand && S.brand.tagline && h('p', { class: 'muted', style: 'margin:0 0 6px' }, S.brand.tagline),
+      S.brand && S.brand.tagline && h('p', { class: 'muted mt0 mb2' }, S.brand.tagline),
       note &&
         h(
           'div',
@@ -260,7 +259,7 @@ EXTRA.login = async note => {
       cfg.reset.enabled &&
         h(
           'div',
-          { style: 'text-align:right;margin-top:10px' },
+          { class: 'tr mt3' },
           h(
             'a',
             {
@@ -276,14 +275,14 @@ EXTRA.login = async note => {
       cfg.google.enabled && [
         h(
           'div',
-          { class: 'row', style: 'margin:16px 0 4px;color:var(--muted);font-size:12px;gap:10px' },
-          h('hr', { style: 'flex:1;border:0;border-top:1px solid var(--line)' }),
+          { class: 'row mt4 mb1 small', style: 'color:var(--muted)' },
+          h('hr', { class: 'grow', style: 'border:0;border-top:1px solid var(--line)' }),
           'ou',
-          h('hr', { style: 'flex:1;border:0;border-top:1px solid var(--line)' }),
+          h('hr', { class: 'grow', style: 'border:0;border-top:1px solid var(--line)' }),
         ),
         h(
           'button',
-          { class: 'btn', style: 'width:100%;display:flex;gap:10px;align-items:center;justify-content:center', onclick: googleStart },
+          { class: 'btn w-full center', style: 'display:flex;gap:10px;align-items:center', onclick: googleStart },
           GLOGO(),
           'Entrar com o Google',
         ),
@@ -330,10 +329,10 @@ EXTRA.login = async note => {
       card,
       top('Verificação em duas etapas', 'Digite o código do aplicativo autenticador (ou um código de recuperação).'),
       field('Código', code),
-      h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Verificar'),
+      h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Verificar'),
       h(
         'div',
-        { style: 'text-align:center;margin-top:12px' },
+        { class: 'tc mt3' },
         h(
           'a',
           {
@@ -362,7 +361,8 @@ EXTRA.login = async note => {
       inputmode: 'numeric',
       maxlength: 7,
       'aria-label': 'Código de 6 dígitos',
-      style: 'font-size:22px;letter-spacing:6px;text-align:center',
+      class: 'tc',
+      style: 'font-size:22px;letter-spacing:6px',
     });
     const stop = () => {
       if (timer) clearInterval(timer);
@@ -371,7 +371,7 @@ EXTRA.login = async note => {
       stop();
       viewLogin();
     };
-    const resend = h('button', { type: 'button', class: 'btn', style: 'width:100%;margin-top:8px', disabled: true }, '');
+    const resend = h('button', { type: 'button', class: 'btn w-full mt2', disabled: true }, '');
     const paint = () => {
       resend.disabled = left > 0;
       resend.textContent = left > 0 ? 'Reenviar código em ' + left + ' s' : 'Reenviar código';
@@ -429,11 +429,11 @@ EXTRA.login = async note => {
       card,
       top('Confira o seu e-mail', 'Enviamos um código de 6 dígitos para ' + (d.hint || 'o seu e-mail') + '. Ele vale por 5 minutos.'),
       field('Código', code),
-      h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Entrar'),
+      h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Entrar'),
       resend,
       h(
         'div',
-        { style: 'text-align:center;margin-top:12px' },
+        { class: 'tc mt3' },
         h(
           'a',
           {
@@ -446,7 +446,7 @@ EXTRA.login = async note => {
           'Voltar',
         ),
       ),
-      h('p', { class: 'hint', style: 'margin-top:12px' }, 'Não chegou? Veja a caixa de spam. Nunca informe este código a ninguém.'),
+      h('p', { class: 'hint mt3' }, 'Não chegou? Veja a caixa de spam. Nunca informe este código a ninguém.'),
       foot(),
     );
     code.focus();
@@ -460,8 +460,7 @@ EXTRA.login = async note => {
     const send = h(
       'button',
       {
-        class: 'btn pri',
-        style: 'width:100%;margin-top:18px',
+        class: 'btn pri w-full mt5',
         onclick: async () => {
           if (!id.value.trim()) return toast('Informe seu usuário ou e-mail', true);
           send.disabled = true;
@@ -471,7 +470,7 @@ EXTRA.login = async note => {
               card,
               top('Verifique seu e-mail'),
               h('p', {}, r.message),
-              h('button', { class: 'btn', style: 'width:100%;margin-top:10px', onclick: () => viewLogin() }, 'Voltar ao login'),
+              h('button', { class: 'btn w-full mt3', onclick: () => viewLogin() }, 'Voltar ao login'),
               foot(),
             );
           } catch (e) {
@@ -494,7 +493,7 @@ EXTRA.login = async note => {
       send,
       h(
         'div',
-        { style: 'text-align:center;margin-top:12px' },
+        { class: 'tc mt3' },
         h(
           'a',
           {
@@ -509,7 +508,7 @@ EXTRA.login = async note => {
       ),
       h(
         'p',
-        { class: 'hint', style: 'margin-top:12px' },
+        { class: 'hint mt3' },
         'Sem e-mail cadastrado ou sem acesso a ele? Peça a um administrador para gerar um link de redefinição.',
       ),
       foot(),
@@ -529,13 +528,13 @@ EXTRA.publicRoute = () => {
   app.replaceChildren();
   const card = h('div', { class: 'card' });
   app.append(h('div', { class: 'login' }, card));
-  const top = t => [brandEl(true), h('h2', { style: 'margin:4px 0 6px;font-size:17px' }, t)];
+  const top = t => [brandEl(true), h('h2', { class: 'mt1 mb2', style: 'font-size:17px' }, t)];
   const toLogin = msg => {
     cleanUrl();
     S.user = null;
     EXTRA.login(msg);
   };
-  const back = h('button', { class: 'btn', style: 'width:100%;margin-top:14px', onclick: () => toLogin() }, 'Ir para o login');
+  const back = h('button', { class: 'btn w-full mt4', onclick: () => toLogin() }, 'Ir para o login');
 
   if (path === 'verify-email') {
     const token = q.get('token') || '';
@@ -612,7 +611,7 @@ EXTRA.publicRoute = () => {
           maxlength: 16,
         });
       const rule = (ok, t) => h('li', { style: `color:${ok ? 'var(--ok, #0a7d4f)' : 'var(--muted)'}` }, (ok ? '✓ ' : '• ') + t),
-        rules = h('ul', { class: 'hint', style: 'list-style:none;padding:0;margin:8px 0 0' });
+        rules = h('ul', { class: 'hint plain-list mt2 mb0' });
       const paint = () =>
         fill(
           rules,
@@ -643,8 +642,8 @@ EXTRA.publicRoute = () => {
         field('Repita a senha', p2),
         rules,
         chk.needs_code && field('Código da verificação em duas etapas', code),
-        h('button', { class: 'btn pri', style: 'width:100%;margin-top:18px', onclick: go }, 'Salvar nova senha'),
-        h('p', { class: 'hint', style: 'margin-top:10px' }, 'Por segurança, todas as sessões abertas serão encerradas.'),
+        h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Salvar nova senha'),
+        h('p', { class: 'hint mt3' }, 'Por segurança, todas as sessões abertas serão encerradas.'),
       );
       p1.focus();
     })

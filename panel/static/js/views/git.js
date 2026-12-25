@@ -1,4 +1,5 @@
 /* Integração com GitHub e GitLab. */
+import { icon } from '../core/icons.js';
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { render } from '../core/router.js';
@@ -54,7 +55,7 @@ async function viewGithub() {
         field('Token de acesso do GitHub', tok),
         h(
           'div',
-          { class: 'row', style: 'margin-top:10px' },
+          { class: 'row mt3' },
           can('admin') && h('button', { class: 'btn', disabled: !st.token_set, onclick: () => test('github') }, 'Testar GitHub'),
           st.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token'),
         ),
@@ -72,7 +73,7 @@ async function viewGithub() {
         field('Hosts de GitLab self-managed (separados por vírgula)', hosts),
         h(
           'div',
-          { class: 'row', style: 'margin-top:10px' },
+          { class: 'row mt3' },
           can('admin') && h('button', { class: 'btn', disabled: !gl.token_set, onclick: () => test('gitlab') }, 'Testar GitLab'),
           gl.token_set ? badge('success', 'token configurado') : badge('warning', 'sem token'),
         ),
@@ -80,13 +81,13 @@ async function viewGithub() {
     ),
     h(
       'div',
-      { class: 'grid g2', style: 'margin-top:16px' },
+      { class: 'grid g2 mt4' },
       h(
         'div',
         { class: 'card' },
         h('h2', {}, 'Painel'),
         field('URL pública do painel (aparece no link do status do commit e nos webhooks)', pub),
-        h('div', { class: 'row', style: 'margin-top:14px' }, can('admin') && h('button', { class: 'btn pri', onclick: save }, 'Salvar')),
+        h('div', { class: 'row mt4' }, can('admin') && h('button', { class: 'btn pri', onclick: save }, 'Salvar')),
       ),
       h(
         'div',
@@ -96,16 +97,16 @@ async function viewGithub() {
           'div',
           { class: 'trail' },
           h('span', { class: 'step' }, 'push'),
-          h('span', { class: 'arrow' }, '→'),
+          h('span', { class: 'arrow' }, icon('arrow')),
           h('span', { class: 'step' }, 'Actions / GitLab CI'),
-          h('span', { class: 'arrow' }, '→'),
+          h('span', { class: 'arrow' }, icon('arrow')),
           h('span', { class: 'step' }, 'portão "ci"'),
-          h('span', { class: 'arrow' }, '→'),
+          h('span', { class: 'arrow' }, icon('arrow')),
           h('span', { class: 'step' }, 'deploy'),
         ),
         h(
           'ul',
-          { style: 'margin:0;padding-left:20px' },
+          { class: 'm0', style: 'padding-left:20px' },
           h('li', {}, 'Cada pipeline publica o status "terabits/deploy" no commit (pendente → sucesso/falha).'),
           h('li', {}, 'Com "exigir CI", o deploy só segue se os checks do commit passarem; produção não é tocada se falharem.'),
           h('li', {}, 'A cada deploy o painel guarda o histórico de commits (quem fez o quê) na aba Histórico da aplicação.'),
@@ -115,7 +116,7 @@ async function viewGithub() {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:16px' },
+      { class: 'card mt4' },
       h('h2', {}, 'Aplicações'),
       g.apps.length
         ? h(

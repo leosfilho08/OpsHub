@@ -1,39 +1,226 @@
-/* Componentes compartilhados: botões, selos, campos, menus, janelas, avisos e cópia para a área de transferência. */
+/* Componentes compartilhados do Design System (OPSHUB_DESIGN_SYSTEM.md). Tabelas ficam em table.js e credenciais em credential.js. */
 import { h } from './dom.js';
 import { LABEL } from './format.js';
+import { icon } from './icons.js';
 
 function toast(msg, err) {
-  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, msg);
+  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, icon(err ? 'bad' : 'ok'), h('span', {}, msg));
   document.getElementById('toasts').append(t);
   setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
 
 const badge = (st, txt) => h('span', { class: 'badge b-' + st }, txt || LABEL[st] || st);
 
-const chain = stages =>
-  h(
+// etapas de um pipeline em miniatura; o texto completo vai para a dica e para o leitor de tela
+const chain = stages => {
+  const say = s => (s.label || s.name) + ': ' + (LABEL[s.status] || s.status);
+  return h(
     'span',
-    { class: 'chain' },
-    (stages || []).flatMap((s, i) => [
-      i ? h('u', { class: s.status === 'pending' || s.status === 'skipped' ? '' : 'on' }) : null,
-      h('i', { class: s.status, title: (s.label || s.name) + ': ' + (LABEL[s.status] || s.status) }),
-    ]),
+    { class: 'chain', role: 'img', 'aria-label': (stages || []).map(say).join('; ') },
+    (stages || []).map(s => h('i', { class: s.status, title: say(s) })),
   );
+};
 
 // clicar no rótulo leva ao campo (o nome para o leitor de tela é posto por core/a11y.js)
-const field = (label, input, cls) =>
-  h('div', { class: cls || '' }, h('label', { onclick: () => input.focus && input.focus() }, label), input);
-
-const empty = t => h('div', { class: 'empty' }, t);
-
-// menu "⋯" para ações secundárias (details/summary: abre com Enter/Espaço; Esc ou clique fora fecha)
-const menu = (label, ...items) =>
+const field = (label, input, cls, hint) =>
   h(
-    'details',
-    { class: 'menu' },
-    h('summary', { class: 'btn sm', 'aria-label': label, title: label }, '⋯'),
-    h('div', { class: 'menu-list' }, items),
+    'div',
+    { class: 'fld ' + (cls || '') },
+    h('label', { onclick: () => input.focus && input.focus() }, label),
+    input,
+    hint && h('div', { class: 'hint' }, hint),
   );
+
+// Nada para mostrar: título, explicação e o próximo passo
+const empty = (title, text, ...actions) =>
+  h(
+    'div',
+    { class: 'empty' },
+    text ? [h('b', {}, title), h('p', {}, text)] : h('p', {}, title),
+    actions.some(Boolean) && h('div', { class: 'row' }, actions),
+  );
+
+/** Texto com ícone de estado na frente. kind: ok, warn, bad, info ou muted. */
+const MARK = {
+  ok: ['check', 't-ok'],
+  warn: ['warn', 't-warn'],
+  bad: ['x', 't-bad'],
+  info: ['info', 'muted'],
+  muted: ['minus', 'muted'],
+  next: ['next', 'muted'],
+};
+const mark = (kind, ...text) => {
+  const [name, cls] = MARK[kind];
+  return h('span', { class: 'mark' }, h('span', { class: cls }, icon(name)), h('span', {}, text));
+};
+
+/** Link para fora do painel, sempre em outra aba. */
+const ext = (href, text, cls) =>
+  h('a', { class: 'ext ' + (cls || ''), href, target: '_blank', rel: 'noopener noreferrer' }, text, icon('external'));
+
+/** Barra de progresso ou de uso, de 0 a 100. */
+const meter = (pct, label, kind) =>
+  h(
+    'div',
+    {
+      class: 'pbar ' + (kind || ''),
+      role: 'progressbar',
+      'aria-label': label,
+      'aria-valuenow': Math.round(pct),
+      'aria-valuemin': 0,
+      'aria-valuemax': 100,
+    },
+    h('i', { style: `width:${Math.max(0, Math.min(100, pct))}%` }),
+  );
+
+const skeleton = (lines = 3) =>
+  h(
+    'div',
+    { class: 'skel', role: 'status', 'aria-label': 'Carregando' },
+    Array.from({ length: lines }, () => h('i')),
+  );
+
+const ALERT_ICON = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'info' };
+/** Aviso dentro da página. kind: ok, warn, bad ou info. */
+const alertBox = (kind, title, text, ...actions) =>
+  h(
+    'div',
+    { class: 'alert ' + kind, role: kind === 'bad' ? 'alert' : 'note' },
+    icon(ALERT_ICON[kind]),
+    h('div', { class: 'grow' }, h('b', {}, title), text && h('p', {}, text)),
+    actions.some(Boolean) && h('div', { class: 'row' }, actions),
+  );
+
+/** Seção de configurações: título e explicação de um lado, conteúdo do outro, sem caixa. */
+const section = (title, sub, ...body) =>
+  h(
+    'section',
+    { class: 'sect' },
+    h('div', { class: 'sect-t' }, h('h2', {}, title), sub && h('p', {}, sub)),
+    h('div', { class: 'sect-b' }, body),
+  );
+
+/** Faixa de indicadores: [nome, valor, detalhe, classe (ok, warn, bad), endereço] */
+const kpis = (label, items) =>
+  h(
+    'section',
+    { class: 'card kpis', 'aria-label': label },
+    items
+      .filter(Boolean)
+      .map(([name, value, sub, cls, href]) =>
+        h(
+          href ? 'a' : 'div',
+          { class: 'k ' + (cls || ''), href },
+          h('b', {}, value ?? '—'),
+          h('span', {}, name),
+          sub && h('small', {}, sub),
+        ),
+      ),
+  );
+
+/** Abas com endereço próprio: [endereço, nome, contagem]; null vira um separador. */
+const tabsNav = (label, items, current) =>
+  h(
+    'nav',
+    { class: 'tabs', 'aria-label': label },
+    items.map(t =>
+      t === null
+        ? h('span', { class: 'sep', 'aria-hidden': 'true' })
+        : h(
+            'a',
+            { href: t[0], class: t[0] === current ? 'on' : '' },
+            t[1],
+            t[2] != null && t[2] !== '' && h('span', { class: 'cnt' }, t[2]),
+          ),
+    ),
+  );
+
+/** Grupo de botões em que só um fica ligado (filtros e modos). */
+function segments(label, options, value, onPick) {
+  const box = h(
+    'div',
+    { class: 'seg', role: 'group', 'aria-label': label },
+    options.map(([v, text]) =>
+      h(
+        'button',
+        {
+          type: 'button',
+          class: v === value ? 'on' : '',
+          'aria-pressed': String(v === value),
+          onclick: e => {
+            box.querySelectorAll('button').forEach(b => {
+              b.classList.toggle('on', b === e.currentTarget);
+              b.setAttribute('aria-pressed', String(b === e.currentTarget));
+            });
+            onPick(v);
+          },
+        },
+        text,
+      ),
+    ),
+  );
+  return box;
+}
+
+const iconBtn = (name, label, fn, cls) =>
+  h('button', { type: 'button', class: 'btn icon ghost ' + (cls || ''), 'aria-label': label, title: label, onclick: fn }, icon(name));
+
+/** Item de menu: ícone, texto e ação. */
+const item = (name, label, fn, { danger, disabled, href, title } = {}) =>
+  href
+    ? h('a', { class: 'btn', href, target: /^https?:/.test(href) ? '_blank' : null, rel: 'noopener', title }, icon(name), label)
+    : h('button', { type: 'button', class: 'btn' + (danger ? ' dan' : ''), disabled: !!disabled, title, onclick: fn }, icon(name), label);
+
+const divider = () => h('hr');
+
+// A lista sai do fluxo (position: fixed) para não ser cortada pela rolagem da tabela, e abre para cima se faltar espaço embaixo
+function placeMenu(box) {
+  const list = box.lastElementChild,
+    r = box.firstElementChild.getBoundingClientRect(),
+    z = Number(getComputedStyle(document.body).zoom) || 1;
+  Object.assign(list.style, { position: 'fixed', right: 'auto', bottom: 'auto', left: '0', top: '0' });
+  const m = list.getBoundingClientRect(),
+    below = r.bottom + 4 + m.height <= innerHeight - 8;
+  list.style.top = Math.max(8, below ? r.bottom + 4 : r.top - 4 - m.height) / z + 'px';
+  list.style.left = Math.max(8, r.right - m.width) / z + 'px';
+}
+addEventListener(
+  'scroll',
+  e =>
+    document.querySelectorAll('details.menu[open]').forEach(d => {
+      if (!d.contains(e.target)) d.open = false;
+    }),
+  { capture: true, passive: true },
+);
+
+/** Menu "mais ações" (details/summary: abre com Enter ou Espaço; Esc, clique fora ou rolagem fecham). */
+function menu(label, ...items) {
+  const list = h('div', { class: 'menu-list' }, items);
+  if (!list.querySelector('.btn')) return null;
+  list.addEventListener('click', e => {
+    if (e.target.closest('.btn')) box.open = false;
+  });
+  const box = h(
+    'details',
+    { class: 'menu', ontoggle: () => box.open && placeMenu(box) },
+    h('summary', { class: 'btn icon sm ghost', 'aria-label': label, title: label }, icon('dots')),
+    list,
+  );
+  return box;
+}
+
+// Botão que confirma uma janela: desliga e mostra o andamento enquanto a ação roda, sem criar duas vezes com clique duplo
+async function hold(b, fn) {
+  if (b.disabled) return;
+  b.disabled = true;
+  b.setAttribute('aria-busy', 'true');
+  try {
+    return await fn();
+  } finally {
+    b.disabled = false;
+    b.removeAttribute('aria-busy');
+  }
+}
 
 function modal(title, body, onOk, okLabel, cls) {
   const close = () => m.remove();
@@ -52,33 +239,54 @@ function modal(title, body, onOk, okLabel, cls) {
       body,
       h(
         'div',
-        { class: 'row modal-foot', style: 'margin-top:16px;justify-content:flex-end' },
-        h('button', { class: 'btn', onclick: close }, onOk ? 'Cancelar' : 'Fechar'),
+        { class: 'modal-foot' },
+        h('button', { class: 'btn', 'data-esc': '', onclick: close }, onOk ? 'Cancelar' : 'Fechar'),
         onOk &&
           h(
             'button',
-            {
-              class: 'btn pri',
-              onclick: async e => {
-                const b = e.currentTarget;
-                b.disabled = true; // evita criar duas vezes com clique duplo
-                b.setAttribute('aria-busy', 'true');
-                try {
-                  if ((await onOk()) !== false) close();
-                } finally {
-                  b.disabled = false;
-                  b.removeAttribute('aria-busy');
-                }
-              },
-            },
+            { class: 'btn pri', onclick: e => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
             okLabel || 'Salvar',
           ),
       ),
     ),
   );
   document.body.append(m);
-  const first = m.querySelector('input,select');
+  const first = m.querySelector('input:not([type=checkbox],[type=radio]),select,textarea');
   if (first) first.focus();
+  return close;
+}
+
+/** Painel lateral para editar um item sem sair da lista. `foot` são os botões; sem ele, só o de fechar. */
+function drawer(title, sub, body, { onOk, okLabel, foot } = {}) {
+  const close = () => m.remove();
+  const m = h(
+    'div',
+    { class: 'modal drawer', onclick: e => e.target === m && !onOk && close() },
+    h(
+      'div',
+      { class: 'card' },
+      h(
+        'div',
+        { class: 'dw-h' },
+        h('div', { class: 'grow' }, h('h2', {}, title), sub && h('div', { class: 'hint' }, sub)),
+        iconBtn('x', 'Fechar', close, 'sm'),
+      ),
+      h('div', { class: 'dw-b' }, body),
+      h(
+        'div',
+        { class: 'modal-foot' },
+        foot,
+        h('button', { class: 'btn', 'data-esc': '', onclick: close }, onOk ? 'Cancelar' : 'Fechar'),
+        onOk &&
+          h(
+            'button',
+            { class: 'btn pri', onclick: e => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
+            okLabel || 'Salvar',
+          ),
+      ),
+    ),
+  );
+  document.body.append(m);
   return close;
 }
 
@@ -86,8 +294,10 @@ function modal(title, body, onOk, okLabel, cls) {
 // Com `type`, a pessoa precisa digitar aquele texto; o valor digitado volta em vez de true.
 function ask(message, { ok, type } = {}) {
   const [question, ...rest] = String(message).split(/(?<=[?.])\s+/);
-  const verb = (question.match(/^(Remover|Apagar|Revogar|Parar|Publicar|Aplicar|Rotacionar|Ligar|Mostrar|Voltar|Rejeitar)\b/) || [])[0];
-  const danger = /Remover|Apagar|Revogar|Rejeitar|DESTRÓI/.test(message);
+  const verb = (question.match(
+    /^(Remover|Apagar|Revogar|Desativar|Encerrar|Desligar|Descartar|Reiniciar|Redefinir|Parar|Publicar|Aplicar|Rotacionar|Ligar|Mostrar|Voltar|Rejeitar)\b/,
+  ) || [])[0];
+  const danger = /Remover|Apagar|Revogar|Rejeitar|Desativar|Encerrar|DESTRÓI/.test(message);
   return new Promise(resolve => {
     const input = type && h('input', { 'aria-label': 'Digite para confirmar', autocomplete: 'off', placeholder: type });
     const done = value => {
@@ -96,14 +306,14 @@ function ask(message, { ok, type } = {}) {
     };
     const confirmBtn = h(
       'button',
-      { class: 'btn ' + (danger ? 'dan' : 'pri'), disabled: !!type, onclick: () => done(type ? input.value.trim() : true) },
+      { class: 'btn ' + (danger ? 'dan solid' : 'pri'), disabled: !!type, onclick: () => done(type ? input.value.trim() : true) },
       ok || verb || 'Continuar',
     );
     if (input) {
       input.oninput = () => (confirmBtn.disabled = input.value.trim() !== type);
       input.onkeydown = e => e.key === 'Enter' && !confirmBtn.disabled && confirmBtn.click();
     }
-    const cancel = h('button', { class: 'btn', onclick: () => done(false) }, 'Cancelar');
+    const cancel = h('button', { class: 'btn', 'data-esc': '', onclick: () => done(false) }, 'Cancelar');
     const m = h(
       'div',
       { class: 'modal' },
@@ -113,7 +323,7 @@ function ask(message, { ok, type } = {}) {
         h('h2', {}, question),
         rest.length ? h('p', { class: 'muted' }, rest.join(' ')) : null,
         input,
-        h('div', { class: 'row', style: 'margin-top:16px;justify-content:flex-end' }, cancel, confirmBtn),
+        h('div', { class: 'modal-foot' }, cancel, confirmBtn),
       ),
     );
     document.body.append(m);
@@ -121,8 +331,23 @@ function ask(message, { ok, type } = {}) {
   });
 }
 
-const head = (title, sub, ...actions) =>
-  h('div', { class: 'bar' }, h('div', { class: 'grow' }, h('h1', {}, title), sub && h('div', { class: 'muted' }, sub)), actions);
+/** Caminho de volta em telas internas: [[endereço, nome], …]; o último item é a própria tela. */
+const crumbs = (...path) =>
+  h(
+    'nav',
+    { class: 'crumbs', 'aria-label': 'Caminho' },
+    path.flatMap(([href, name], i) => [i > 0 && icon('next'), href ? h('a', { href }, name) : h('span', { 'aria-current': 'page' }, name)]),
+  );
+
+const head = (title, sub, ...actions) => {
+  const list = actions.flat(3).filter(Boolean);
+  return h(
+    'header',
+    { class: 'bar' },
+    h('div', { class: 'grow' }, h('h1', {}, title), sub && h('div', { class: 'muted' }, sub)),
+    list.length > 0 && h('div', { class: 'acts' }, list),
+  );
+};
 
 function decorateTables(root) {
   root.querySelectorAll('table').forEach(t => {
@@ -140,23 +365,14 @@ const kv = obj =>
     Object.entries(obj).flatMap(([k, v]) => [h('div', {}, k), h('div', {}, v == null || v === '' ? '—' : v)]),
   );
 
-// Botão que se desliga sozinho enquanto a ação roda (sem clique duplo) e volta ao normal no fim.
-const btn = (label, fn, cls, attrs) => {
-  const b = h('button', { class: 'btn ' + (cls || ''), ...(attrs || {}) }, label);
-  b.onclick = async () => {
-    if (b.disabled) return;
-    b.disabled = true;
-    const old = b.textContent;
-    b.textContent = '…';
-    try {
-      await fn();
-    } finally {
-      b.disabled = false;
-      b.textContent = old;
-    }
-  };
-  return b;
-};
+/** Botão que se desliga sozinho enquanto a ação roda (sem clique duplo). `attrs.icon` põe um ícone antes do texto. */
+const btn = (label, fn, cls, { icon: name, ...attrs } = {}) =>
+  h(
+    'button',
+    { type: 'button', class: 'btn ' + (cls || ''), ...attrs, onclick: e => hold(e.currentTarget, fn) },
+    name && icon(name),
+    label,
+  );
 
 const sel = (opts, val, dis, label) =>
   h(
@@ -166,7 +382,7 @@ const sel = (opts, val, dis, label) =>
   );
 
 const chk = (label, on, dis) => {
-  const i = h('input', { type: 'checkbox', checked: !!on, style: 'width:auto', disabled: !!dis });
+  const i = h('input', { type: 'checkbox', checked: !!on, disabled: !!dis });
   return [h('label', { class: 'opt' }, i, h('span', {}, label)), i];
 };
 
@@ -192,4 +408,34 @@ async function copy(text, okMsg = 'Copiado') {
   toast(ok ? okMsg : 'Não foi possível copiar: selecione o texto e use Ctrl+C', !ok);
 }
 
-export { ask, badge, btn, chain, chk, copy, decorateTables, empty, field, head, kv, menu, modal, sel, toast };
+export {
+  alertBox,
+  ask,
+  badge,
+  btn,
+  chain,
+  chk,
+  copy,
+  crumbs,
+  decorateTables,
+  divider,
+  drawer,
+  empty,
+  ext,
+  field,
+  head,
+  iconBtn,
+  item,
+  kpis,
+  kv,
+  mark,
+  menu,
+  meter,
+  modal,
+  section,
+  segments,
+  sel,
+  skeleton,
+  tabsNav,
+  toast,
+};

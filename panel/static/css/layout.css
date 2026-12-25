@@ -1,0 +1,125 @@
+/* OpsHub Design System 3/5: estrutura da página. Menu lateral, cabeçalho, abas da página e celular. */
+.shell{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+.main{min-width:0;padding:24px 40px 72px}
+.main>*{max-width:1400px;margin-inline:auto}
+
+/* cabeçalho da página */
+.bar{display:flex;align-items:flex-start;gap:12px 24px;flex-wrap:wrap;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.bar:has(+.tabs),.bar.bare{border-bottom:0;padding-bottom:0;margin-bottom:14px}
+.bar .grow{flex:1 1 320px}
+.bar .muted{margin-top:2px;overflow-wrap:anywhere}
+.bar .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;font-size:var(--t-sm);color:var(--muted)}
+.crumbs a{color:var(--muted)}.crumbs a:hover{color:var(--text)}
+.crumbs svg{width:14px;height:14px;opacity:.6}
+.sech{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:32px 0 12px}
+.sech h2{margin:0}
+.sech .n{color:var(--muted);font-size:var(--t-sm)}
+.sech .r{margin-left:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:var(--t-sm)}
+
+/* menu lateral */
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:16px 12px 12px;min-width:0}
+.side-top{display:flex;align-items:center;gap:8px;padding:0 2px 12px 8px;min-height:44px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;font-size:15px;font-weight:600;letter-spacing:-.01em}
+.brand .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brand img.mark{width:28px;height:28px;border-radius:var(--rs);object-fit:contain}
+.brand img.logo{height:28px;width:auto;max-width:150px;object-fit:contain}
+.nav-s{position:relative;padding:0 0 12px}
+.nav-s svg{position:absolute;left:10px;top:9px;width:14px;height:14px;color:var(--muted);pointer-events:none}
+.nav-s kbd{position:absolute;right:8px;top:6px;pointer-events:none}
+.nav-q{min-height:32px;padding:4px 34px;font-size:var(--t-sm);background:none;border-color:var(--line)}
+.nav-q:focus~kbd{visibility:hidden}
+.nav{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;margin:0 -4px;padding:0 4px}
+.ng{padding-bottom:8px}
+.ng+.ng{padding-top:6px}
+.ng-h{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:28px;padding:4px 10px;font-size:var(--t-xs);font-weight:500;color:var(--faint);transition:color var(--fast);cursor:pointer;border-radius:var(--rs)}
+.ng-h:hover{color:var(--text)}
+.ng-h:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.ng-h svg{width:14px;height:14px;transition:transform .15s;transform:rotate(-90deg)}
+.ng.open .ng-h svg{transform:none}
+.ng-b{display:none}
+.ng.open .ng-b{display:grid;gap:1px}
+.nav a{position:relative;display:flex;align-items:center;gap:10px;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;transition:background var(--fast),color var(--fast)}
+.nav a svg{width:16px;height:16px;opacity:.85}
+.nav a .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav a:hover{background:var(--hover);color:var(--text);text-decoration:none}
+.nav a.on{background:var(--acc-soft);color:var(--text)}
+.nav a.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--acc-i)}
+.nav a.on svg{color:var(--acc-i);opacity:1}
+.nav-none{padding:12px 10px;color:var(--muted);font-size:var(--t-sm)}
+.nav-more{display:none}
+.nbadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;background:var(--neutral-bg);color:var(--text);border:1px solid var(--line2)}
+.nbadge.crit{background:#c4281c;border-color:#c4281c;color:#fff}
+
+/* quem está no painel: um botão só, que abre conta, acessibilidade, tema e sair */
+.user{position:relative;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.user>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--rs);cursor:pointer;transition:background var(--fast)}
+.user>summary::-webkit-details-marker{display:none}
+.user>summary:hover,.user[open]>summary{background:var(--hover)}
+.user .wm{min-width:0;flex:1;line-height:1.35}
+.user .wm b,.user .wm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user .wm span{font-size:var(--t-xs);color:var(--muted)}
+.user>summary>svg{width:16px;height:16px;color:var(--muted)}
+.user .menu-list{max-width:none;left:0;right:0;top:auto;bottom:calc(100% + 6px)}
+.user .menu-list .seg{display:flex;margin:2px 4px 6px}.user .menu-list .seg button{flex:1;padding-inline:4px}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:600;background:var(--acc-soft);color:var(--link)}
+.av[style*=background]{color:#fff}
+
+/* menu recolhido: só ícones, com o nome na dica */
+@media(min-width:901px){
+  .shell.rail{grid-template-columns:68px minmax(0,1fr)}
+  .rail .side-top{flex-direction:column;padding:0 0 12px;gap:10px}
+  .rail .brand{flex:none}.rail .brand img.logo{max-width:40px}
+  .rail :is(.brand .bn,.nav-s,.ng-h,.nav a .lb,.user .wm,.user>summary>svg){display:none}
+  .rail .ng-b{display:grid;gap:1px}
+  .rail .nav a{justify-content:center;padding:8px;min-height:38px}
+  .rail .nav a .nbadge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
+  .rail .user>summary{justify-content:center;padding:6px}
+  .rail .user .menu-list{right:auto;width:232px}
+}
+
+/* celular: barra inferior com o essencial e folha "Mais" com o resto */
+.scrim{position:fixed;inset:0;background:rgb(0 0 0/.55);z-index:70;animation:fade .15s}
+.sheet{position:fixed;inset:auto 0 0;z-index:71;max-height:86vh;overflow:auto;padding:10px 16px calc(18px + var(--sab));border-radius:16px 16px 0 0;background:var(--raised);border-top:1px solid var(--line2);animation:rise .2s cubic-bezier(.2,.8,.2,1)}
+@keyframes rise{from{transform:translateY(24px);opacity:0}}
+.sheet .grab{width:36px;height:4px;border-radius:2px;background:var(--line2);margin:0 auto 10px}
+.sheet .sh-t{font-size:var(--t-xs);font-weight:500;color:var(--muted);margin:16px 4px 4px}
+.sheet .tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.sheet .tile{display:flex;align-items:center;gap:10px;min-height:46px;padding:8px 10px;border-radius:var(--rs);color:var(--text);font-weight:500}
+.sheet .tile svg{width:19px;height:19px;color:var(--muted)}
+.sheet .tile.on{background:var(--neutral-bg)}.sheet .tile.on svg{color:var(--link)}
+.sheet .foot{display:flex;gap:8px;align-items:center;margin-top:16px;padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .main{padding:calc(20px + var(--sat)) 16px calc(96px + var(--sab))}
+  .side{position:fixed;inset:auto 0 0;z-index:40;height:auto;flex-direction:row;padding:6px 6px calc(6px + var(--sab));border-right:0;border-top:1px solid var(--line)}
+  .side-top,.nav-s,.ng-h,.nav-none,.user{display:none!important}
+  .nav{display:flex;justify-content:space-around;overflow:visible;margin:0;padding:0;gap:2px}
+  .ng,.ng-b,.ng.open .ng-b{display:contents}
+  .nav a,.nav-more{flex:1 1 0;min-width:0;max-width:104px;min-height:50px;flex-direction:column;justify-content:center;gap:3px;padding:5px 2px;font-size:11px;font-weight:500;line-height:1.2;text-align:center}
+  .nav a svg,.nav-more svg{width:21px;height:21px}
+  .nav a.hide-m{display:none!important}
+  .nav a .lb{max-width:100%}
+  .nav a.on,.nav a.on:hover{background:none}.nav a.on::before{display:none}
+  .nav-more{display:flex;align-items:center;border:0;background:none;color:var(--muted);font-family:inherit;border-radius:var(--rs);cursor:pointer}
+  .nav-more.on{color:var(--text)}.nav-more.on svg{color:var(--link)}
+  .nav .nbadge{position:absolute;top:2px;left:calc(50% + 5px);margin:0;min-width:17px;height:17px;padding:0 4px;font-size:10px}
+  .bar{margin-bottom:20px}
+  .bar .acts{width:100%}.bar .acts>.btn{flex:1 1 auto}
+}
+
+/* entrada no painel */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
+.login .card{width:min(400px,100%);padding:32px;border-radius:12px}
+.login .brand.hero{flex-direction:column;justify-content:center;text-align:center;gap:14px;padding-bottom:16px;font-size:var(--t-2xl);letter-spacing:-.02em}
+.brand.hero img.mark{width:64px;height:64px;border-radius:14px}
+.brand.hero img.logo{height:44px;max-width:220px}
+.login .foot{margin-top:18px;font-size:var(--t-xs);color:var(--muted);text-align:center}
+.brandprev{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px dashed var(--line2);border-radius:var(--rs);background:var(--surface-2);min-height:62px}
+.brandprev img{max-height:36px;max-width:200px;object-fit:contain}
+.brandprev .sw{width:28px;height:28px;border-radius:7px;flex:none}
+
+/* fatos curtos embaixo do título */
+.facts{display:inline-flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.facts .mark{align-items:center}.facts .mark svg{margin:0}.facts .dot{margin-right:3px}
+@media(max-width:900px){.bar .acts:has(>details.menu:only-child){flex:none;width:auto}}

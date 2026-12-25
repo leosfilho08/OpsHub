@@ -30,13 +30,8 @@ function cutoverCard(v, busy, run) {
     }[c.status];
   return h(
     'div',
-    { class: 'card', style: 'margin-bottom:16px' },
-    h(
-      'div',
-      { class: 'row', style: 'flex-wrap:wrap' },
-      h('h2', { style: 'margin:0' }, 'Dia da virada (simulado)'),
-      result && badge(...result),
-    ),
+    { class: 'card mb4' },
+    h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Dia da virada (simulado)'), result && badge(...result)),
     h(
       'p',
       { class: 'muted' },
@@ -46,7 +41,7 @@ function cutoverCard(v, busy, run) {
     ),
     h(
       'div',
-      { class: 'row', style: 'flex-wrap:wrap' },
+      { class: 'row' },
       h(
         'button',
         { class: 'btn' + (ready && !c ? ' pri' : ''), disabled: busy || !ready, onclick: run('cutover', {}, 'Virada simulada') },
@@ -61,7 +56,7 @@ function cutoverCard(v, busy, run) {
     c && [
       h(
         'p',
-        { style: 'margin-top:14px' },
+        { class: 'mt4' },
         'Tempo estimado fora do ar: ',
         h('b', {}, lasting(c.downtime)),
         h('span', { class: 'muted' }, ' (estimativa pelo tamanho dos backups e pelo tempo do DNS, não é uma medição)'),
@@ -105,7 +100,7 @@ export async function migRun(id) {
     if (await act(() => api('POST', `/api/migration/runs/${id}/${path}`, body), msg)) render();
   };
   const areas = [...new Set(v.steps.map(s => s.area))];
-  const counts = Object.entries(v.counts).map(([k, n]) => h('span', { style: 'margin-right:10px' }, migBadge(MIG_ST, k), ' ', n));
+  const counts = Object.entries(v.counts).map(([k, n]) => h('span', { class: 'mr2' }, migBadge(MIG_ST, k), ' ', n));
   const report = async () => {
     const r = await fetch(`/api/migration/runs/${id}/report`, { credentials: 'same-origin', headers: authHeaders() });
     const b = await r.blob();
@@ -120,7 +115,7 @@ export async function migRun(id) {
     head(
       v.name,
       [
-        h('a', { href: '#/migration', style: 'text-decoration:underline' }, '← migrações'),
+        h('a', { href: '#/migration', class: 'ul' }, '← migrações'),
         ' · ',
         migBadge(MIG_RUN, v.status),
         ' · ',
@@ -152,8 +147,8 @@ export async function migRun(id) {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
-      h('div', { class: 'row', style: 'flex-wrap:wrap' }, counts),
+      { class: 'card mb4' },
+      h('div', { class: 'row' }, counts),
       v.summary && h('p', { class: 'muted' }, v.summary),
       h(
         'p',
@@ -165,7 +160,7 @@ export async function migRun(id) {
     areas.map(a =>
       h(
         'div',
-        { class: 'card', style: 'margin-bottom:12px' },
+        { class: 'card mb3' },
         h('h2', {}, (v.area_labels || {})[a] || a),
         h(
           'table',

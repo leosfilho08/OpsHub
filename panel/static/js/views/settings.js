@@ -13,7 +13,7 @@ function accountCards() {
   const old = h('input', { type: 'password', autocomplete: 'current-password' }),
     nw = h('input', { type: 'password', autocomplete: 'new-password' }),
     label = h('input', { placeholder: 'github-actions' }),
-    out = h('pre', { class: 'log', style: 'display:none;margin-top:8px' });
+    out = h('pre', { class: 'log mt2', style: 'display:none' });
   return [
     h(
       'div',
@@ -24,20 +24,18 @@ function accountCards() {
       h(
         'button',
         {
-          class: 'btn pri',
-          style: 'margin-top:12px',
+          class: 'btn pri mt3',
           onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada'),
         },
         'Alterar senha',
       ),
       can('dev') && [
-        h('h3', { style: 'margin-top:22px' }, 'Token de API (para pipelines externos)'),
+        h('h3', { class: 'mt6' }, 'Token de API (para pipelines externos)'),
         field('Descrição', label),
         h(
           'button',
           {
-            class: 'btn',
-            style: 'margin-top:10px',
+            class: 'btn mt3',
             onclick: async () => {
               const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
               if (r) {
@@ -57,7 +55,7 @@ function accountCards() {
       h('h2', {}, 'Aparência'),
       h('p', { class: 'muted' }, 'Automático segue o tema do seu computador.'),
       themeSeg(),
-      h('p', { style: 'margin:14px 0 0' }, h('a', { href: '#/settings/acessibilidade' }, 'Tamanho do texto, contraste e efeito do mouse')),
+      h('p', { class: 'mt4 mb0' }, h('a', { href: '#/settings/acessibilidade' }, 'Tamanho do texto, contraste e efeito do mouse')),
     ),
     EXTRA.accountCard(),
   ];

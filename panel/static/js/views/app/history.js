@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { ago, sha7 } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
-import { badge, empty, toast } from '../../core/ui.js';
+import { ext, badge, empty, toast } from '../../core/ui.js';
 import { avatar, openCommit, safeUrl, stat } from './commit.js';
 
 const HS = {}; // filtros por aplicação (ficam na memória da página)
@@ -37,7 +37,7 @@ function commitRow(a, c, onOpen) {
     avatar(c.author),
     h(
       'div',
-      { style: 'min-width:0;flex:1' },
+      { class: 'grow' },
       h(
         'div',
         { class: 't' },
@@ -129,7 +129,7 @@ EXTRA.handlers.commits = async a => {
         'div',
         { class: 'card' },
         empty('O histórico é capturado no primeiro deploy: o painel clona o repositório e guarda quem fez o quê.'),
-        h('div', { class: 'row', style: 'justify-content:center' }, sync),
+        h('div', { class: 'row center' }, sync),
       ),
     };
   const filt = st.q || st.author || st.deployment;
@@ -148,7 +148,7 @@ EXTRA.handlers.commits = async a => {
     d.total > d.items.length
       ? h(
           'div',
-          { class: 'row', style: 'justify-content:center;margin-top:12px' },
+          { class: 'row center mt3' },
           h(
             'button',
             {
@@ -181,7 +181,7 @@ EXTRA.handlers.commits = async a => {
         avatar(x.name),
         h(
           'div',
-          { style: 'flex:1;min-width:0' },
+          { class: 'grow' },
           h(
             'div',
             { class: 'row' },
@@ -191,7 +191,7 @@ EXTRA.handlers.commits = async a => {
           h('div', { class: 'bar2' }, h('i', { style: `width:${Math.round((x.commits / total) * 100)}%` })),
           h(
             'div',
-            { class: 'muted', style: 'font-size:12px;margin-top:2px' },
+            { class: 'muted small', style: 'margin-top:2px' },
             h('span', { class: 'add' }, '+' + (x.additions || 0)),
             ' ',
             h('span', { class: 'del' }, '−' + (x.deletions || 0)),
@@ -207,7 +207,7 @@ EXTRA.handlers.commits = async a => {
     {},
     h(
       'div',
-      { class: 'grid g4', style: 'margin-bottom:16px' },
+      { class: 'grid g4 mb4' },
       kpi(d.total, filt ? 'commits (filtrados)' : 'commits no histórico'),
       kpi(d.authors.length, 'pessoas'),
       kpi('+' + adds, 'linhas adicionadas'),
@@ -253,7 +253,7 @@ EXTRA.handlers.commits = async a => {
         st.deployment &&
           h(
             'div',
-            { class: 'muted', style: 'margin-bottom:8px' },
+            { class: 'muted mb2' },
             'Mostrando só os commits do deploy ',
             h('a', { href: `#/apps/${a.id}/pipelines/${st.deployment}` }, '#' + st.deployment),
             '.',
@@ -272,12 +272,7 @@ const prevExtras = EXTRA.pipelineExtras;
 EXTRA.pipelineExtras = (d, a) => {
   const base = prevExtras ? prevExtras(d, a) : null;
   if (!d || !d.commit_sha) return base;
-  const box = h(
-    'div',
-    { class: 'card', style: 'margin-bottom:12px' },
-    h('h3', {}, 'Commits deste deploy'),
-    h('div', { class: 'muted' }, 'Carregando…'),
-  );
+  const box = h('div', { class: 'card mb3' }, h('h3', {}, 'Commits deste deploy'), h('div', { class: 'muted' }, 'Carregando…'));
   api('GET', `/api/deployments/${d.id}/history`)
     .then(r => {
       if (!r.total)
@@ -285,26 +280,25 @@ EXTRA.pipelineExtras = (d, a) => {
           box,
           h('h3', {}, 'Commits deste deploy'),
           h('div', { class: 'muted' }, 'Nenhum commit novo desde o deploy anterior (mesmo código).'),
-          r.head_url &&
-            h('a', { href: safeUrl(r.head_url), target: '_blank', rel: 'noopener noreferrer' }, 'ver o commit ' + sha7(r.head) + ' ↗'),
+          r.head_url && ext(safeUrl(r.head_url), 'ver o commit ' + sha7(r.head)),
         );
       fill(
         box,
         h(
           'div',
           { class: 'row' },
-          h('h3', { style: 'margin:0' }, `${r.total} ${r.total === 1 ? 'commit' : 'commits'} neste deploy`),
+          h('h3', { class: 'm0' }, `${r.total} ${r.total === 1 ? 'commit' : 'commits'} neste deploy`),
           h('span', { class: 'right' }, stat(r)),
         ),
         h(
           'div',
-          { class: 'dgroup', style: 'margin:8px 0' },
+          { class: 'dgroup mt2 mb2' },
           r.authors.map(x => h('span', { class: 'chip' }, avatar(x.name), x.name + ' · ' + x.commits)),
         ),
         r.items.slice(0, 6).map(c => commitRow(a, { ...c, deployments: [] }, x => openCommit(a, x.sha))),
         h(
           'div',
-          { class: 'row', style: 'margin-top:8px' },
+          { class: 'row mt2' },
           r.total > 6 && h('span', { class: 'muted' }, 'e mais ' + (r.total - 6) + '…'),
           h(
             'a',

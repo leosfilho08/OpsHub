@@ -1,4 +1,5 @@
 /* Cartão Prontidão para produção. */
+import { mark } from '../../core/ui.js';
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { EXTRA } from '../../core/state.js';
@@ -9,11 +10,11 @@ EXTRA.readinessCard = async () => {
   const tone = r.critical_open ? 'var(--red)' : r.score < 100 ? 'var(--amber)' : 'var(--green)';
   return h(
     'div',
-    { class: 'card', style: 'margin-bottom:16px' },
+    { class: 'card mb4' },
     h(
       'div',
       { class: 'row' },
-      h('h2', { style: 'margin:0' }, 'Prontidão para produção'),
+      h('h2', { class: 'm0' }, 'Prontidão para produção'),
       h(
         'span',
         { class: 'right muted' },
@@ -23,7 +24,7 @@ EXTRA.readinessCard = async () => {
     ),
     h(
       'div',
-      { style: 'height:6px;border-radius:3px;background:var(--neutral-bg);margin:10px 0 14px;overflow:hidden' },
+      { class: 'mt3 mb4', style: 'height:6px;border-radius:3px;background:var(--neutral-bg);overflow:hidden' },
       h('div', { style: `height:100%;width:${r.score}%;background:${tone}` }),
     ),
     h(
@@ -40,7 +41,7 @@ EXTRA.readinessCard = async () => {
               h(
                 'div',
                 { class: 'check' },
-                h('span', { class: 'badge b-' + (c.ok ? 'success' : c.level === 'crit' ? 'failed' : 'warning') }, c.ok ? '✓' : '!'),
+                mark(c.ok ? 'ok' : c.level === 'crit' ? 'bad' : 'warn'),
                 h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
               ),
             ),

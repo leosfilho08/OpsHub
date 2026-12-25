@@ -119,7 +119,8 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
-| `doctor.py`, `static/dio.css` | **Diagnóstico do ambiente**, guia de primeiros passos e o visual editorial (cap. 25) |
+| `doctor.py` | **Diagnóstico do ambiente** e guia de primeiros passos (cap. 25) |
+| `static/css/`, `static/js/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
 | `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
 | `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
@@ -964,10 +965,10 @@ O diagnóstico por regras reconhece os casos comuns; o resto recebe só o resumo
 ### 24.4 O que **não** foi validado
 Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desenvolvimento não tem acesso a elas). Validado: sintaxe, `ansible-lint`, `yamllint`, os testes do catálogo e a lógica de cálculo do swap. Na primeira VM rode `ansible-playbook playbooks/site.yml --check --diff --tags common` antes de aplicar, e confirme com `swapon --show`, `sudo iptables -S INPUT` e `sudo ufw status`.
 
-## 25. Visual editorial, diagnóstico do ambiente e primeiros passos; o que falta para produção
+## 25. Visual, diagnóstico do ambiente e primeiros passos; o que falta para produção
 
 ### 25.1 Visual
-A camada `panel/static/dio.css` (carregada por último) dá ao OpsHub uma leitura limpa de portal de tecnologia: fundo quase branco (ou grafite no modo escuro), cartões sólidos com borda fina e cantos de 12 px, botões e abas em pílula, faixa de cor (azul → magenta) no topo da página e no cartão de login, e **logs em terminal escuro** com a barra de três pontos. Inspirado na paleta e no espaçamento do Diolinux, sem copiar logotipo, imagens ou textos. O desfoque (vidro) foi removido: fica mais leve e legível. A cor principal continua sendo a da marca (*Configurações → Marca*); o segundo tom (`--acc2`) só aparece em detalhes. Para voltar ao visual anterior, remova a linha `dio.css` de `index.html`.
+O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
 ### 25.2 Diagnóstico do ambiente (menu *Qualidade e segurança → Diagnóstico*)
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).

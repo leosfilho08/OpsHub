@@ -4,7 +4,7 @@ import { h } from '../core/dom.js';
 import { ago } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { badge, empty, head } from '../core/ui.js';
+import { mark, badge, empty, head } from '../core/ui.js';
 
 async function viewSecurity() {
   const s = await api('GET', '/api/security');
@@ -24,11 +24,11 @@ async function viewSecurity() {
           h(
             'div',
             { class: 'check' },
-            h('span', { class: 'badge b-' + (c.ok ? 'success' : 'warning') }, c.ok ? '✓' : '!'),
+            mark(c.ok ? 'ok' : 'warn'),
             h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'muted' }, c.hint)),
           ),
         ),
-        h('p', { class: 'muted', style: 'margin-top:10px' }, 'Logins com falha nas últimas 24 h: ', h('b', {}, s.failed_logins_24h)),
+        h('p', { class: 'muted mt3' }, 'Logins com falha nas últimas 24 h: ', h('b', {}, s.failed_logins_24h)),
       ),
       h(
         'div',
@@ -41,7 +41,7 @@ async function viewSecurity() {
                 { class: 'check' },
                 h(
                   'div',
-                  { style: 'flex:1' },
+                  { class: 'grow' },
                   h(
                     'div',
                     { class: 'row' },
@@ -49,7 +49,7 @@ async function viewSecurity() {
                     r.scan ? badge(r.scan.status) : badge('skipped', 'sem verificação'),
                     badge(r.trivy ? 'success' : 'skipped', r.trivy ? 'Trivy ligado' : 'Trivy desligado'),
                   ),
-                  r.scan && h('pre', { class: 'log', style: 'margin-top:8px;max-height:170px' }, r.scan.log),
+                  r.scan && h('pre', { class: 'log mt2', style: 'max-height:170px' }, r.scan.log),
                   r.scan && h('a', { href: `#/apps/${r.app_id}/pipelines/${r.scan.dep}` }, 'ver pipeline #' + r.scan.dep),
                 ),
               ),
@@ -59,11 +59,11 @@ async function viewSecurity() {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:14px' },
+      { class: 'card mt4' },
       h('h2', {}, 'O que o pipeline verifica antes de publicar'),
       h(
         'ul',
-        { style: 'margin:0;padding-left:20px' },
+        { class: 'm0', style: 'padding-left:20px' },
         h('li', {}, 'Segredos no código (chaves AWS, chaves privadas, tokens, senhas fixas): bloqueia o deploy.'),
         h('li', {}, 'Dockerfile: usuário não-root, HEALTHCHECK e imagem base com versão fixa (avisos).'),
         h('li', {}, 'Vulnerabilidades CRITICAL na imagem com Trivy (opcional por aplicação): bloqueia o deploy.'),
@@ -104,7 +104,7 @@ async function viewChecks() {
       can('dev') && h('button', { class: 'btn', onclick: rescan }, 'Reescanear imagens'),
       can('dev') && h('button', { class: 'btn pri', onclick: run }, 'Verificar agora'),
     ),
-    h('div', { class: 'grid g4', style: 'margin-bottom:16px' }, kp('critical', 'bad'), kp('high', 'bad'), kp('medium', ''), kp('low', '')),
+    h('div', { class: 'grid g4 mb4' }, kp('critical', 'bad'), kp('high', 'bad'), kp('medium', ''), kp('low', '')),
     h(
       'div',
       { class: 'grid g2' },
@@ -119,7 +119,7 @@ async function viewChecks() {
                 h(
                   'div',
                   {},
-                  h('h3', { class: 'muted', style: 'margin-top:10px' }, CAT[cat] || cat),
+                  h('h3', { class: 'muted mt3' }, CAT[cat] || cat),
                   fs.map(f =>
                     h(
                       'div',
@@ -127,17 +127,17 @@ async function viewChecks() {
                       h('div', { class: 'sev ' + f.severity }),
                       h(
                         'div',
-                        { style: 'flex:1;min-width:0' },
+                        { class: 'grow' },
                         h('div', { class: 'row' }, h('b', {}, f.title), badge(f.severity, SEV[f.severity])),
                         f.detail && h('div', { class: 'muted' }, f.detail),
-                        f.hint && h('div', { class: 'hint' }, '→ ' + f.hint),
+                        f.hint && h('div', { class: 'hint' }, mark('next', f.hint)),
                         h('div', { class: 'hint' }, 'aberto ' + ago(f.since)),
                       ),
                     ),
                   ),
                 ),
               )
-          : h('div', { class: 'empty' }, '✓ Nenhum achado aberto.'),
+          : empty('Nenhum achado aberto', 'A última varredura não encontrou nada para corrigir.'),
       ),
       h(
         'div',
@@ -163,7 +163,7 @@ async function viewChecks() {
         ),
         h(
           'div',
-          { class: 'card', style: 'margin-top:16px' },
+          { class: 'card mt4' },
           h('h2', {}, 'Portas permitidas no servidor'),
           h(
             'p',
@@ -173,7 +173,7 @@ async function viewChecks() {
           h(
             'div',
             { class: 'row' },
-            h('div', { style: 'flex:1;min-width:160px' }, ap),
+            h('div', { class: 'grow', style: 'min-width:160px' }, ap),
             can('admin') &&
               h(
                 'button',
@@ -190,10 +190,10 @@ async function viewChecks() {
         c.recent.length
           ? h(
               'div',
-              { class: 'card', style: 'margin-top:16px' },
+              { class: 'card mt4' },
               h('h2', {}, 'Resolvidos recentemente'),
               c.recent.map(r =>
-                h('div', { class: 'check' }, badge('success', '✓'), h('div', {}, r.title, h('div', { class: 'hint' }, ago(r.resolved_at)))),
+                h('div', { class: 'check' }, mark('ok'), h('div', {}, r.title, h('div', { class: 'hint' }, ago(r.resolved_at)))),
               ),
             )
           : null,

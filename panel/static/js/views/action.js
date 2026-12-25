@@ -2,7 +2,7 @@
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';
-import { btn, kv } from '../core/ui.js';
+import { mark, btn, kv } from '../core/ui.js';
 
 async function viewAction(parts) {
   const token = decodeURIComponent(parts.slice(1).join('/'));
@@ -29,20 +29,20 @@ async function viewAction(parts) {
     info.checks &&
       h(
         'div',
-        { style: 'margin-top:12px' },
+        { class: 'mt3' },
         h('h3', {}, 'Verificações do rollback'),
         h(
           'ul',
           {},
           info.checks.map(c =>
-            h('li', {}, (c.level === 'ok' ? '✔ ' : c.level === 'warn' ? '⚠ ' : '✘ ') + c.title + (c.detail ? ' — ' + c.detail : '')),
+            h('li', {}, mark(c.level === 'ok' ? 'ok' : c.level === 'warn' ? 'warn' : 'bad', c.title, c.detail && ': ' + c.detail)),
           ),
         ),
       ),
     info.can
       ? h(
           'div',
-          { class: 'row', style: 'margin-top:16px' },
+          { class: 'row mt4' },
           btn(
             'Confirmar: ' + info.label,
             async () => {
@@ -65,19 +65,15 @@ async function viewAction(parts) {
         )
       : h(
           'div',
-          { class: 'card warnbox', style: 'margin-top:16px' },
+          { class: 'card warnbox mt4' },
           h('b', {}, 'Não é possível executar: '),
           info.reason,
-          h(
-            'div',
-            { style: 'margin-top:10px' },
-            h('a', { class: 'btn', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline'),
-          ),
+          h('div', { class: 'mt3' }, h('a', { class: 'btn', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline')),
         ),
     result,
     h(
       'p',
-      { class: 'muted', style: 'font-size:12px;margin-top:14px' },
+      { class: 'muted small mt4' },
       'Abrir o link não executa nada: a ação só acontece quando você confirma, com seu perfil de acesso e uma única vez.',
     ),
   );

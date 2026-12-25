@@ -30,8 +30,8 @@ function barsAt(days, W) {
       hh = ((H - 22) * d.ok) / max,
       hf = ((H - 22) * d.failed) / max;
     el.push(
-      svg('rect', { x: x + 2, y: H - 14 - hh, width: bw - 4, height: hh, fill: '#1FBFA8', rx: 2 }),
-      svg('rect', { x: x + 2, y: H - 14 - hh - hf, width: bw - 4, height: hf, fill: '#E5484D', rx: 2 }),
+      svg('rect', { x: x + 2, y: H - 14 - hh, width: bw - 4, height: hh, fill: 'var(--green)', rx: 2 }),
+      svg('rect', { x: x + 2, y: H - 14 - hh - hf, width: bw - 4, height: hf, fill: 'var(--red)', rx: 2 }),
     );
     if (i % (bw < 14 ? 4 : 2) === 0) el.push(svg('text', { x: x + 2, y: H - 2 }, d.day.slice(8)));
   });
@@ -54,14 +54,14 @@ function chartAt(points, key, o, W) {
     Y = v => pt + (1 - v / max) * (H - pt - pb);
   for (const f of [0, 0.5, 1]) {
     el.push(
-      svg('line', { x1: pl, x2: W - 6, y1: Y(max * f), y2: Y(max * f), stroke: '#E8ECF0' }),
+      svg('line', { x1: pl, x2: W - 6, y1: Y(max * f), y2: Y(max * f) }),
       svg('text', { x: 2, y: Y(max * f) + 3 }, (max * f).toFixed(max < 10 ? 1 : 0) + (o.unit || '')),
     );
   }
   const d = points.map((p, i) => (i ? 'L' : 'M') + X(p.ts).toFixed(1) + ' ' + Y(p[key] || 0).toFixed(1)).join(' ');
   el.push(
-    svg('path', { d: d + ` L${X(t1)} ${H - pb} L${X(t0)} ${H - pb} Z`, fill: (o.color || '#1FBFA8') + '22' }),
-    svg('path', { d, fill: 'none', stroke: o.color || '#1FBFA8', 'stroke-width': 2 }),
+    svg('path', { d: d + ` L${X(t1)} ${H - pb} L${X(t0)} ${H - pb} Z`, fill: o.color || 'var(--acc-i)', 'fill-opacity': 0.1 }),
+    svg('path', { d, fill: 'none', stroke: o.color || 'var(--acc-i)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }),
   );
   return el;
 }

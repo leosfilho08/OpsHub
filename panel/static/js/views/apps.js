@@ -1,12 +1,15 @@
 /* Lista, importação e cadastro de aplicações. */
 import { act, api, saveJson } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { APP_STATE, ago, hasUrl, sha7 } from '../core/format.js';
+import { APP_STATE, LABEL, ago, sha7 } from '../core/format.js';
+import { stateIcon } from '../core/icons.js';
 import { go } from '../core/router.js';
 import { EXTRA, staff } from '../core/state.js';
 import { secret } from '../core/secret.js';
-import { badge, empty, field, head, modal, sel, toast } from '../core/ui.js';
+import { dataTable } from '../core/table.js';
+import { badge, btn, crumbs, divider, empty, field, head, item, menu, modal, section, segments, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
+import { appActions } from './overview.js';
 
 function importApp() {
   const file = h('input', { type: 'file', accept: '.json' }),
@@ -58,6 +61,20 @@ function importApp() {
   );
 }
 
+async function exportAll() {
+  const x = await act(() => api('GET', '/api/export'));
+  if (x) saveJson(x, 'terabits-painel.json');
+}
+
+const KIND = { web: 'Web', worker: 'Worker', cron: 'Agendada', compose: 'Compose' };
+const repoName = url => url.replace(/^\w+:\/\/(www\.)?/, '').replace(/\.git$/, '');
+const GROUPS = [
+  ['on', 'No ar', ['live', 'scheduled', 'checking']],
+  ['bad', 'Com problema', ['down', 'failed']],
+  ['busy', 'Em andamento', ['running', 'waiting']],
+  ['new', 'Não publicadas', ['new']],
+];
+
 async function viewApps() {
   const apps = await api('GET', '/api/apps');
   const node = h(
@@ -65,58 +82,77 @@ async function viewApps() {
     {},
     head(
       'Aplicações',
-      null,
-      staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
-      staff('admin') &&
-        h(
-          'button',
-          {
-            class: 'btn',
-            onclick: async () => {
-              const x = await act(() => api('GET', '/api/export'));
-              if (x) saveJson(x, 'terabits-painel.json');
-            },
-          },
-          'Exportar tudo',
+      'O que é publicado a partir dos seus repositórios',
+      staff('dev') &&
+        menu(
+          'Importar e exportar',
+          item('upload', 'Importar configuração', importApp),
+          staff('admin') && item('download', 'Exportar tudo', exportAll),
         ),
-      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, '+ Nova aplicação'),
+      staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
     ),
-    h(
-      'div',
-      { class: 'card' },
-      apps.length
-        ? h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Nome', 'Situação', 'Repositório', 'Branch', 'Versão atual', 'Último pipeline', 'Endereço'].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              apps.map(a =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, h('a', { href: '#/apps/' + a.id }, a.name)),
-                  h('td', {}, badge(APP_STATE[a.state][0], APP_STATE[a.state][1])),
-                  h('td', { class: 'muted' }, a.repo_url),
-                  h('td', {}, a.branch),
-                  h('td', { class: 'mono' }, a.current ? sha7(a.current.commit_sha) : '—'),
-                  h('td', {}, a.last_deployment ? [badge(a.last_deployment.status), ' ', ago(a.last_deployment.started_at)] : '—'),
-                  h('td', {}, a.current && hasUrl(a) && a.url ? h('a', { href: a.url, target: '_blank', rel: 'noopener' }, a.url) : '—'),
-                ),
-              ),
-            ),
-          )
-        : empty('Nenhuma aplicação cadastrada.'),
-    ),
+    dataTable({
+      key: 'apps',
+      rows: apps,
+      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind]].join(' '),
+      placeholder: 'Buscar por nome, repositório ou domínio',
+      order: [0, 'asc'],
+      filters: [
+        {
+          id: 'state',
+          label: 'Todas as situações',
+          options: GROUPS.map(g => [g[0], g[1]]),
+          test: (a, v) => GROUPS.find(g => g[0] === v)[2].includes(a.state),
+        },
+        {
+          id: 'kind',
+          label: 'Todos os tipos',
+          options: Object.entries(KIND).filter(([k]) => apps.some(a => a.kind === k)),
+          test: (a, v) => a.kind === v,
+        },
+      ],
+      columns: [
+        {
+          name: 'Nome',
+          sort: a => a.name,
+          cell: a => [
+            h('a', { href: '#/apps/' + a.id }, a.name),
+            h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
+          ],
+        },
+        { name: 'Situação', sort: a => APP_STATE[a.state][2], cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
+        { name: 'Tipo', sort: a => KIND[a.kind] || a.kind, cell: a => KIND[a.kind] || a.kind },
+        { name: 'Branch', sort: a => a.branch, cell: a => h('span', { class: 'mono' }, a.branch) },
+        {
+          name: 'Versão',
+          cell: a => (a.current ? h('span', { class: 'sha' }, sha7(a.current.commit_sha)) : h('span', { class: 'faint' }, '—')),
+        },
+        {
+          name: 'Último pipeline',
+          sort: a => (a.last_deployment ? a.last_deployment.started_at || 0 : 0),
+          cell: a =>
+            a.last_deployment
+              ? h(
+                  'a',
+                  {
+                    class: 'mark quiet muted',
+                    href: `#/apps/${a.id}/pipelines/${a.last_deployment.id}`,
+                    title: LABEL[a.last_deployment.status],
+                  },
+                  h('span', { class: 'st-' + a.last_deployment.status }, stateIcon(a.last_deployment.status)),
+                  h('span', {}, h('span', { class: 'sr-only' }, LABEL[a.last_deployment.status] + ', '), ago(a.last_deployment.started_at)),
+                )
+              : h('span', { class: 'faint' }, 'nenhum'),
+        },
+        { name: '', cls: 'act', cell: appActions },
+      ],
+      none: empty(
+        'Nenhuma aplicação cadastrada',
+        'Aponte para um repositório Git ou comece de um projeto pronto.',
+        staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+        staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
+      ),
+    }),
   );
   return { node, poll: true, every: apps.some(a => a.running_pipeline) ? 3000 : 15000 };
 }
@@ -125,140 +161,172 @@ async function viewNewApp() {
   const tpls = await api('GET', '/api/templates'),
     f = {};
   const inp = (k, ph, v, type) => (f[k] = h('input', { placeholder: ph || '', value: v || '', type: type || 'text' }));
-  const preset = () => {
-    f.name.value = 'hello-api';
-    f.context_dir.value = 'apps/hello-api';
-    f.container_port.value = '3000';
-    f.health_path.value = '/health';
-    f.test_image.value = 'node:22-alpine';
-    f.test_command.value = 'npm test';
-  };
-  const dock = h('pre', { class: 'log', style: 'display:none;margin-top:10px' }),
-    tomlBox = h('pre', { class: 'log', style: 'display:none;margin-top:10px' });
+  const check = (k, title, hint) =>
+    h(
+      'label',
+      { class: 'opt' },
+      (f[k] = h('input', { type: 'checkbox', checked: true })),
+      h('span', {}, title, h('span', { class: 'hint block' }, hint)),
+    );
+  const dock = h('pre', { class: 'log mt3', hidden: true }),
+    tomlBox = h('pre', { class: 'log mt3', hidden: true });
   const useTpl = t => {
     f.container_port.value = t.container_port;
     f.health_path.value = t.health_path;
     f.test_image.value = t.test_image;
     f.test_command.value = t.test_command;
-    dock.style.display = tomlBox.style.display = 'block';
+    dock.hidden = tomlBox.hidden = false;
     dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile;
     tomlBox.textContent = '# terabits.toml sugerido (na raiz do repositório)\n' + t.terabits_toml;
+    toast('Porta, health check e testes preenchidos para ' + t.name);
+  };
+  const preset = () => {
+    const values = {
+      name: 'hello-api',
+      context_dir: 'apps/hello-api',
+      container_port: '3000',
+      health_path: '/health',
+      test_image: 'node:22-alpine',
+      test_command: 'npm test',
+    };
+    for (const [k, v] of Object.entries(values)) f[k].value = v;
+    toast('Exemplo hello-api preenchido. Falta o endereço do repositório.');
   };
   const compose = composeFields(),
-    kind = sel(
-      [
-        ['web', 'Um container (Dockerfile ou detecção automática)'],
-        ['compose', 'Docker Compose (vários serviços juntos)'],
-      ],
-      'web',
-    ),
+    composeOnly = h('div', { class: 'form full', hidden: true }, compose.nodes),
     dockerfile = field(
-      'Dockerfile (se o repositório não tiver, o painel detecta a tecnologia e gera um)',
+      'Dockerfile',
       inp('dockerfile', 'Dockerfile', 'Dockerfile'),
-    ),
-    composeOnly = h('div', { class: 'form', style: 'margin-top:10px', hidden: true }, compose.nodes);
-  kind.onchange = () => {
-    const on = kind.value === 'compose';
-    composeOnly.hidden = !on;
-    dockerfile.hidden = on;
-    if (on && f.health_path.value === '/health') f.health_path.value = '/';
-    if (!on && f.health_path.value === '/') f.health_path.value = '/health';
+      '',
+      'Sem um no repositório, o painel detecta a tecnologia e gera.',
+    );
+  let kind = 'web';
+  const kinds = segments(
+    'Como o projeto roda',
+    [
+      ['web', 'Um container'],
+      ['compose', 'Docker Compose'],
+    ],
+    kind,
+    v => {
+      kind = v;
+      const on = v === 'compose';
+      composeOnly.hidden = !on;
+      dockerfile.hidden = on;
+      if (on && f.health_path.value === '/health') f.health_path.value = '/';
+      if (!on && f.health_path.value === '/') f.health_path.value = '/health';
+    },
+  );
+  const create = async () => {
+    const missing = ['name', 'repo_url'].find(k => !f[k].value.trim());
+    if (missing) {
+      toast(missing === 'name' ? 'Dê um nome para a aplicação' : 'Informe o endereço do repositório Git', true);
+      f[missing].focus();
+      return;
+    }
+    const checks = ['auto', 'trivy'];
+    const body = Object.fromEntries(
+      Object.entries(f)
+        .filter(([k]) => !checks.includes(k))
+        .map(([k, e]) => [k, e.value]),
+    );
+    Object.assign(body, kind === 'compose' ? compose.values() : {}, {
+      kind,
+      auto_deploy: f.auto.checked,
+      trivy: f.trivy.checked,
+      container_port: Number(body.container_port),
+    });
+    const r = await act(() => api('POST', '/api/apps', body), 'Aplicação criada');
+    if (!r) return;
+    const d = await act(() => api('POST', `/api/apps/${r.id}/deploy`), 'Primeiro pipeline iniciado');
+    go(d ? `#/apps/${r.id}/pipelines/${d.deployment}` : '#/apps/' + r.id);
   };
-  const node = h(
+  const starters = await EXTRA.starters();
+  if (starters) starters.hidden = true;
+  const form = h(
     'div',
     {},
-    head('Nova aplicação', 'Cadastre o repositório; o pipeline faz o resto'),
-    await EXTRA.starters(),
-    h(
-      'div',
-      { class: 'card', style: 'margin-bottom:14px' },
-      h('h2', {}, 'Comece por um modelo'),
+    section(
+      'Repositório',
+      'De onde o código vem. O painel só lê o repositório.',
       h(
         'div',
-        { class: 'row', style: 'flex-wrap:wrap' },
-        tpls.map(t => h('button', { class: 'btn', onclick: () => useTpl(t) }, t.name)),
+        { class: 'form' },
+        h('div', { class: 'full' }, field('Endereço do repositório Git', inp('repo_url', 'https://github.com/org/repo.git'))),
+        field('Nome', inp('name', 'minha-api'), '', 'Minúsculas, números e hífen.'),
+        field('Branch', inp('branch', 'main', 'main')),
+        field('Pasta do código', inp('context_dir', '.', '.'), '', 'Dentro do repositório. Um ponto é a raiz.'),
+        field(
+          'Token de acesso',
+          (f.git_token = secret({ placeholder: 'opcional', label: 'Token de acesso' })),
+          '',
+          'Só para repositório privado. Fica cifrado no painel.',
+        ),
       ),
+    ),
+    section(
+      'Como roda',
+      'Um container só, ou vários serviços juntos com Docker Compose.',
+      h('div', { class: 'mb4' }, kinds),
       h(
-        'p',
-        { class: 'muted' },
-        'O modelo preenche porta, health check e testes, e mostra um Dockerfile e um terabits.toml de exemplo com boas práticas (usuário não-root, HEALTHCHECK, versão da imagem fixa).',
+        'div',
+        { class: 'form' },
+        dockerfile,
+        composeOnly,
+        field('Porta do container', inp('container_port', '3000', '3000', 'number')),
+        field('Caminho do health check', inp('health_path', '/health', '/health'), '', 'Precisa responder 200 para a versão entrar no ar.'),
       ),
       dock,
       tomlBox,
     ),
-    h(
-      'div',
-      { class: 'card' },
-      h(
-        'div',
-        { class: 'row', style: 'margin-bottom:6px' },
-        h('button', { class: 'btn sm', onclick: preset }, 'Preencher com o exemplo hello-api'),
-        h('span', { class: 'muted' }, 'depois informe o endereço do repositório do projeto'),
-      ),
+    section(
+      'Qualidade',
+      'O que precisa passar antes de publicar. Dá para mudar depois.',
       h(
         'div',
         { class: 'form' },
-        field('Como o projeto roda', kind),
-        field('Nome (minúsculas, números e hífen)', inp('name', 'minha-api')),
-        field('Endereço do repositório Git', inp('repo_url', 'https://github.com/org/repo.git')),
-        field(
-          'Token de acesso (só para repositório privado)',
-          (f.git_token = secret({ placeholder: 'opcional', label: 'Token de acesso' })),
-        ),
-        field('Branch', inp('branch', 'main', 'main')),
-        field('Pasta do código dentro do repositório', inp('context_dir', '.', '.')),
-        dockerfile,
-        field('Porta do container', inp('container_port', '3000', '3000', 'number')),
-        field('Caminho do health check', inp('health_path', '/health', '/health')),
-        field('Imagem para rodar os testes (opcional)', inp('test_image', 'node:22-alpine')),
-        field('Comando de testes (opcional)', inp('test_command', 'npm test')),
-      ),
-      composeOnly,
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:14px' },
-        h(
-          'label',
-          { class: 'opt' },
-          (f.auto = h('input', { type: 'checkbox', checked: true, style: 'width:auto' })),
-          'Publicar automaticamente a cada novo commit',
-        ),
-        h(
-          'label',
-          { class: 'opt' },
-          (f.trivy = h('input', { type: 'checkbox', checked: true, style: 'width:auto' })),
-          'Procurar vulnerabilidades na imagem (avisa, não barra)',
-        ),
+        field('Imagem dos testes', inp('test_image', 'node:22-alpine'), '', 'Opcional.'),
+        field('Comando de testes', inp('test_command', 'npm test'), '', 'Opcional. Se falhar, nada é publicado.'),
       ),
       h(
         'div',
-        { class: 'row', style: 'margin-top:16px' },
-        h(
-          'button',
-          {
-            class: 'btn pri',
-            onclick: async () => {
-              const body = Object.fromEntries(
-                Object.entries(f)
-                  .filter(([k]) => !['auto', 'trivy'].includes(k))
-                  .map(([k, e]) => [k, e.value]),
-              );
-              body.kind = kind.value;
-              if (kind.value === 'compose') Object.assign(body, compose.values());
-              body.auto_deploy = f.auto.checked;
-              body.trivy = f.trivy.checked;
-              body.container_port = Number(body.container_port);
-              const r = await act(() => api('POST', '/api/apps', body), 'Aplicação criada');
-              if (!r) return;
-              const d = await act(() => api('POST', `/api/apps/${r.id}/deploy`), 'Primeiro pipeline iniciado');
-              go(d ? `#/apps/${r.id}/pipelines/${d.deployment}` : '#/apps/' + r.id);
-            },
-          },
-          'Criar e publicar',
-        ),
-        h('a', { class: 'btn', href: '#/apps' }, 'Cancelar'),
+        { class: 'mt4' },
+        check('auto', 'Publicar a cada novo commit', 'O painel acompanha a branch e inicia o pipeline sozinho.'),
+        check('trivy', 'Procurar vulnerabilidades na imagem', 'Avisa o que encontrar, sem barrar a publicação.'),
+      ),
+      h('div', { class: 'row mt5' }, btn('Criar e publicar', create, 'pri'), h('a', { class: 'btn', href: '#/apps' }, 'Cancelar')),
+    ),
+  );
+  const source = segments(
+    'De onde a aplicação começa',
+    [
+      ['repo', 'Do meu repositório'],
+      ['starter', 'De um projeto pronto'],
+    ],
+    'repo',
+    v => {
+      form.hidden = v !== 'repo';
+      starters.hidden = v === 'repo';
+    },
+  );
+  const node = h(
+    'div',
+    {},
+    crumbs(['#/apps', 'Aplicações'], [null, 'Nova aplicação']),
+    head(
+      'Nova aplicação',
+      'Cadastre o repositório; o pipeline testa, monta e publica',
+      menu(
+        'Preencher com um exemplo',
+        h('div', { class: 'mt' }, 'Preencher para'),
+        tpls.map(t => item('spark', t.name, () => useTpl(t))),
+        divider(),
+        item('spark', 'Exemplo hello-api', preset),
       ),
     ),
+    starters && h('div', { class: 'mb4' }, source),
+    starters,
+    form,
   );
   return { node };
 }

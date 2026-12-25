@@ -34,7 +34,7 @@ async function tabEnv(a) {
     can('dev') &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:12px' },
+        { class: 'row mt3' },
         h('button', { class: 'btn', onclick: table.add }, '+ Variável'),
         btn('Salvar', save, 'pri'),
         writable.length > 0 &&
@@ -47,7 +47,7 @@ async function tabEnv(a) {
       !vaults.length &&
       h(
         'p',
-        { class: 'hint', style: 'margin:12px 0 0' },
+        { class: 'hint mt3 mb0' },
         'Quer guardar os segredos fora do painel? ',
         h('a', { href: '#/vaults' }, 'Conecte ou instale um cofre'),
         '.',
@@ -107,7 +107,7 @@ async function tabDbs(a) {
     can('dev') &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:12px' },
+        { class: 'row mt3' },
         free.length
           ? [
               h('div', { style: 'min-width:260px' }, sel),

@@ -102,7 +102,7 @@ export async function tabExecutar(cfg) {
     upd &&
       h(
         'div',
-        { class: 'form', style: 'margin-top:8px' },
+        { class: 'form mt2' },
         field(
           'Versão (tag, branch ou commit)',
           h('input', {
@@ -119,7 +119,7 @@ export async function tabExecutar(cfg) {
           h('input', {
             type: 'checkbox',
             checked: A.restore_db,
-            style: 'width:auto',
+            class: 'w-auto',
             onchange: e => {
               A.restore_db = e.target.checked;
             },
@@ -136,7 +136,7 @@ export async function tabExecutar(cfg) {
         h('summary', { class: 'muted' }, 'Limitar a partes (opcional)'),
         h(
           'div',
-          { class: 'row', style: 'flex-wrap:wrap;margin:8px 0' },
+          { class: 'row mt2 mb2' },
           cfg.tags.map(t =>
             h(
               'label',
@@ -155,7 +155,7 @@ export async function tabExecutar(cfg) {
         cfg.inventory.length
           ? h(
               'div',
-              { class: 'row', style: 'flex-wrap:wrap' },
+              { class: 'row' },
               h('span', { class: 'muted' }, 'Só nos servidores:'),
               cfg.inventory.map(s =>
                 h(
@@ -174,20 +174,15 @@ export async function tabExecutar(cfg) {
             )
           : null,
       ),
-    dirty() &&
-      h(
-        'div',
-        { class: 'card warnbox', style: 'margin-top:10px' },
-        'Há alterações NÃO salvas na configuração — a execução usa a última versão salva.',
-      ),
+    dirty() && h('div', { class: 'card warnbox mt3' }, 'Há alterações NÃO salvas na configuração — a execução usa a última versão salva.'),
     A.mode === 'apply' &&
       h(
         'label',
-        { class: 'row warnbox card', style: 'color:inherit;margin-top:10px' },
+        { class: 'row warnbox card mt3', style: 'color:inherit' },
         h('input', {
           type: 'checkbox',
           checked: A.confirm,
-          style: 'width:auto',
+          class: 'w-auto',
           onchange: e => {
             A.confirm = e.target.checked;
             render();
@@ -198,14 +193,14 @@ export async function tabExecutar(cfg) {
     !cfg.binary &&
       h(
         'div',
-        { class: 'card badbox', style: 'margin-top:10px' },
+        { class: 'card badbox mt3' },
         'O Ansible não está instalado na máquina do painel. Instale com ',
         h('code', {}, 'sudo apt install -y ansible'),
         ' e recarregue.',
       ),
     h(
       'div',
-      { class: 'row', style: 'margin-top:12px' },
+      { class: 'row mt3' },
       can('dev') &&
         btn(
           running ? 'Já há uma execução em andamento' : MODES.find(m => m[0] === A.mode)[1],
@@ -267,7 +262,7 @@ export async function tabExecutar(cfg) {
       logView(job),
       h(
         'div',
-        { class: 'row logtools', style: 'margin-top:8px' },
+        { class: 'row logtools mt2' },
         btn('Copiar', () => copy(job.log || ''), 'sm'),
         btn('Baixar', () => saveText(`ansible-${job.id}.log`, job.log || ''), 'sm'),
       ),

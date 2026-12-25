@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, badge, field, modal, toast } from '../../core/ui.js';
+import { mark, ask, badge, field, modal, toast } from '../../core/ui.js';
 import { SEVS } from './common.js';
 
 const MODE = { off: 'desligado', warn: 'só avisa', block: 'bloqueia' };
@@ -54,7 +54,7 @@ export function policyForm(view, opts) {
       return h(
         'tr',
         {},
-        h('td', {}, h('b', {}, l), h('div', { class: 'muted', style: 'font-size:12px' }, d)),
+        h('td', {}, h('b', {}, l), h('div', { class: 'muted small' }, d)),
         h('td', {}, s),
         h('td', { class: 'muted' }, 'em vigor: ' + MODE[eff[k]]),
       );
@@ -110,7 +110,7 @@ export function policyForm(view, opts) {
   });
   const reg = h(
     'textarea',
-    { rows: 3, placeholder: 'docker.io/library/*\nghcr.io/minha-org/*', style: 'width:100%' },
+    { rows: 3, placeholder: 'docker.io/library/*\nghcr.io/minha-org/*', class: 'w-full' },
     (pol.registry_allow || []).join('\n'),
   );
   const rt = pol.runtime || {};
@@ -145,12 +145,7 @@ export function policyForm(view, opts) {
       ),
       h('tbody', {}, rows),
     ),
-    h(
-      'div',
-      { class: 'grid g2', style: 'margin-top:10px' },
-      field('SCA bloqueia', thr.sca_threshold),
-      field('SAST bloqueia', thr.sast_threshold),
-    ),
+    h('div', { class: 'grid g2 mt3' }, field('SCA bloqueia', thr.sca_threshold), field('SAST bloqueia', thr.sast_threshold)),
     lSbom,
     lOnline,
     lIgn,
@@ -233,7 +228,7 @@ export async function tabPolicy() {
       'Salvar',
     );
   };
-  const tool = k => h('span', { class: 'chip' }, (ov.tools[k] ? '✔ ' : '✘ ') + k);
+  const tool = k => h('span', { class: 'chip' }, mark(ov.tools[k] ? 'ok' : 'bad', k));
   const rot = async () => {
     if (
       !(await ask(
@@ -269,12 +264,12 @@ export async function tabPolicy() {
         { class: 'card' },
         h('div', { class: 'muted' }, 'Atestados / SBOMs'),
         h('h2', {}, ov.artifacts),
-        h('div', { class: 'muted' }, ov.signing ? 'assinatura ativa (HMAC interno)' : '⚠ sem cofre: sem assinatura'),
+        h('div', { class: 'muted' }, ov.signing ? 'assinatura ativa (HMAC interno)' : 'sem cofre: sem assinatura'),
       ),
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:12px' },
+      { class: 'card mt3' },
       h('h3', {}, 'Em vigor agora'),
       h(
         'table',
@@ -299,15 +294,15 @@ export async function tabPolicy() {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:12px' },
+      { class: 'card mt3' },
       h('h3', {}, 'Ferramentas externas no servidor'),
       h('p', { class: 'muted' }, 'Opcionais: se instaladas, somam à análise embutida (que funciona sozinha).'),
-      h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, Object.keys(ov.tools).map(tool)),
+      h('div', { class: 'row' }, Object.keys(ov.tools).map(tool)),
     ),
     can('admin') &&
       h(
         'div',
-        { class: 'card', style: 'margin-top:12px' },
+        { class: 'card mt3' },
         h('h3', {}, 'Chave mestra dos segredos'),
         h(
           'p',

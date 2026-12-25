@@ -16,7 +16,7 @@ export async function tabResumo() {
     h('b', {}, errs ? `${errs} pendência(s) antes de aplicar` : 'Configuração pronta para simular ou aplicar'),
     h(
       'div',
-      { class: 'row', style: 'margin-top:8px' },
+      { class: 'row mt2' },
       btn('Abrir configuração', () => go('#/ansible/config')),
       btn(
         'Simular agora',

@@ -182,7 +182,7 @@ export function serverView(nodes, onPick) {
       h(
         'div',
         { class: 'top' },
-        h('div', {}, h('h2', { style: 'margin:0' }, s.label), h('span', { class: 'hint' }, s.sub)),
+        h('div', {}, h('h2', { class: 'm0' }, s.label), h('span', { class: 'hint' }, s.sub)),
         h(
           'div',
           { class: 'row' },
@@ -198,7 +198,7 @@ export function serverView(nodes, onPick) {
         'Bancos de dados',
         dbs.map(d => card(d, onPick)),
       ),
-      !here.length && !dbs.length && h('p', { class: 'muted', style: 'margin-bottom:0' }, 'Nada rodando aqui.'),
+      !here.length && !dbs.length && h('p', { class: 'muted mb0' }, 'Nada rodando aqui.'),
     );
   };
   const nowhere = apps.filter(a => !a.servers.length);
@@ -210,7 +210,7 @@ export function serverView(nodes, onPick) {
       h(
         'section',
         { class: 'card mp-srv' },
-        h('h2', { style: 'margin:0' }, 'Ainda não estão em nenhum servidor'),
+        h('h2', { class: 'm0' }, 'Ainda não estão em nenhum servidor'),
         part(
           'Aplicações',
           nowhere.map(a => card(a, onPick)),
@@ -228,13 +228,13 @@ export function outside(nodes, onPick, open) {
     { class: 'card mp-out', open },
     h(
       'summary',
-      { style: 'cursor:pointer' },
+      { class: 'ptr' },
       h('b', {}, `Outros itens (${rest.length})`),
       h('span', { class: 'hint' }, ' infraestrutura, monitoramento e containers que não são do painel'),
     ),
     h(
       'div',
-      { class: 'mp-grid', style: 'margin-top:12px' },
+      { class: 'mp-grid mt3' },
       rest.map(n => card(n, onPick)),
     ),
   );

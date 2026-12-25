@@ -2,7 +2,7 @@
 import { h } from './dom.js';
 import { CLIENT_NAV, PRIMARY } from './layout.js';
 import { EXTRA, S, isClient } from './state.js';
-import { decorateTables } from './ui.js';
+import { alertBox, btn, decorateTables, head, skeleton } from './ui.js';
 import { viewApp } from '../views/app/detail.js';
 import { viewApps, viewNewApp } from '../views/apps.js';
 import { viewAudit } from '../views/audit.js';
@@ -38,12 +38,12 @@ const keep = (key, make) => {
 // Guarda onde a pessoa estava (seções abertas e botão com foco) para devolver depois de uma atualização automática.
 function rememberPlace(root) {
   const names = sel => [...root.querySelectorAll(sel)].map(x => x.textContent);
-  const open = new Set(names('details[open] > summary'));
+  const open = new Set(names('details[open]:not(.menu) > summary'));
   const active = root.contains(document.activeElement) ? document.activeElement : null;
   const twins = el => [...root.querySelectorAll(el.tagName)].filter(x => x.textContent === el.textContent);
   const index = active ? twins(active).indexOf(active) : -1;
   return () => {
-    root.querySelectorAll('details > summary').forEach(s => {
+    root.querySelectorAll('details:not(.menu) > summary').forEach(s => {
       if (open.has(s.textContent)) s.parentElement.open = true;
     });
     const again = index >= 0 && twins(active)[index];
@@ -68,6 +68,11 @@ async function render() {
   if (mb) mb.classList.toggle('on', !PRIMARY.includes(hash));
   const main = document.getElementById('main');
   if (!main) return;
+  // tela nova que demora: mostra o esqueleto em vez de deixar a anterior parada
+  const slow = setTimeout(
+    () => my === S.seq && main.dataset.keep !== location.hash && main.replaceChildren(h('div', {}, skeleton(6))),
+    250,
+  );
   let view;
   try {
     const R = {
@@ -90,8 +95,16 @@ async function render() {
     const open = !isClient() || (CLIENT_NAV.includes(hash) && parts[1] !== 'new');
     view = await ((open && R[parts[0]]) || viewOverview)(parts);
   } catch (e) {
-    view = { node: h('div', { class: 'card' }, h('h2', {}, 'Não foi possível carregar'), h('p', {}, e.message)) };
+    view = {
+      node: h(
+        'div',
+        {},
+        head('Não foi possível carregar'),
+        alertBox('bad', e.message, 'Seus dados continuam no painel. Tente de novo em alguns segundos.', btn('Tentar de novo', render)),
+      ),
+    };
   }
+  clearTimeout(slow);
   if (my !== S.seq) return;
   const focused = main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
   const again = main.dataset.keep === location.hash;
@@ -115,7 +128,7 @@ async function render() {
 // Atualização automática econômica: não consulta com a aba escondida nem com um modal aberto; ao voltar para a aba, atualiza na hora.
 function armPoll(ms) {
   S.timer = setTimeout(function tick() {
-    if (document.hidden || document.querySelector('.modal')) {
+    if (document.hidden || document.querySelector('.modal, #main details.menu[open]')) {
       S.timer = setTimeout(tick, 5000);
       return;
     }

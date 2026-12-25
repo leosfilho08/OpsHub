@@ -118,7 +118,7 @@ async function viewAudit() {
   const dates = h('div', { class: 'row', hidden: true }, field('De', from), field('Até', to));
   const body = h('tbody'),
     status = h('span', { class: 'muted', role: 'status' }),
-    more = h('div', { class: 'row', style: 'justify-content:center;margin-top:10px' });
+    more = h('div', { class: 'row center mt3' });
   const table = h(
     'table',
     {},
@@ -202,7 +202,7 @@ async function viewAudit() {
       ),
       h(
         'div',
-        { class: 'card', style: 'margin-bottom:14px' },
+        { class: 'card mb4' },
         h('div', { class: 'grid g4' }, field('Buscar', q), field('Período', period), field('Usuário', user), field('Assunto', area)),
         dates,
         h('p', { class: 'muted' }, status, '. A exportação leva todos os registros do filtro, não só os que estão na tela.'),

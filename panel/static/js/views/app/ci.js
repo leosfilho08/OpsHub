@@ -1,4 +1,5 @@
 /* CI do repositório ao lado do pipeline do painel. */
+import { stateIcon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, dur } from '../../core/format.js';
@@ -6,7 +7,7 @@ import { EXTRA, staff } from '../../core/state.js';
 import { badge } from '../../core/ui.js';
 
 EXTRA.sideBySide = (a, did, sha) => {
-  const box = h('div', { class: 'card', style: 'margin-bottom:14px;display:none' });
+  const box = h('div', { class: 'card mb4', style: 'display:none' });
   const PT = {
     running: 'rodando',
     queued: 'na fila',
@@ -34,10 +35,10 @@ EXTRA.sideBySide = (a, did, sha) => {
   const line = (st, name, extra, bold) =>
     h(
       'div',
-      { class: 'row', style: 'gap:8px;padding:5px 0;border-bottom:1px solid var(--line);flex-wrap:nowrap;align-items:center' },
+      { class: 'row nw', style: 'padding:5px 0;border-bottom:1px solid var(--line)' },
       sb(st),
-      h(bold ? 'b' : 'span', { style: 'flex:1;min-width:0;overflow-wrap:anywhere' }, name),
-      extra && h('span', { class: 'muted', style: 'white-space:nowrap;font-size:12px' }, extra),
+      h(bold ? 'b' : 'span', { class: 'grow wrap' }, name),
+      extra && h('span', { class: 'muted nowrap small' }, extra),
     );
   let timer = null,
     alive = true;
@@ -67,11 +68,11 @@ EXTRA.sideBySide = (a, did, sha) => {
     if (!hasCi) {
       fill(
         left,
-        h('p', { class: 'muted', style: 'margin:0 0 8px' }, ci.reason || 'Sem CI para este repositório.'),
+        h('p', { class: 'muted mt0 mb2' }, ci.reason || 'Sem CI para este repositório.'),
         h(
           'details',
           {},
-          h('summary', { style: 'cursor:pointer' }, 'Como ligar esta aplicação ao GitHub'),
+          h('summary', { class: 'ptr' }, 'Como ligar esta aplicação ao GitHub'),
           h(
             'ol',
             { class: 'hint', style: 'margin:6px 0 0 16px;padding:0' },
@@ -92,7 +93,7 @@ EXTRA.sideBySide = (a, did, sha) => {
         left,
         h(
           'p',
-          { class: 'muted', style: 'margin:0' },
+          { class: 'muted m0' },
           `Nenhuma execução de CI para o commit ${(sha || '').slice(0, 7)} em ${ci.repo}. Se o repositório tem workflow, ele deve aparecer em alguns segundos depois do push.`,
         ),
       );
@@ -112,7 +113,7 @@ EXTRA.sideBySide = (a, did, sha) => {
         runs.map(r =>
           h(
             'div',
-            { style: 'margin-bottom:8px' },
+            { class: 'mb2' },
             line(r.status, r.name || 'execução', secs(r.duration_s), true),
             (jobs[r.id] ? jobs[r.id].jobs : []).map(j =>
               h('div', { style: 'margin-left:14px' }, line(j.status, j.name, secs(j.duration_s))),
@@ -136,7 +137,8 @@ EXTRA.sideBySide = (a, did, sha) => {
         type: 'checkbox',
         checked: !!a.require_ci,
         disabled: !staff('dev') || !hasCi,
-        style: 'width:auto;flex:none;margin:3px 0 0',
+        class: 'w-auto',
+        style: 'flex:none;margin:3px 0 0',
         onchange: async e => {
           const on = e.target.checked;
           const r = await act(
@@ -149,7 +151,7 @@ EXTRA.sideBySide = (a, did, sha) => {
       }),
       h(
         'span',
-        { style: 'flex:1;min-width:0' },
+        { class: 'grow' },
         h('b', {}, 'Esperar o CI antes de publicar'),
         h(
           'div',
@@ -162,8 +164,8 @@ EXTRA.sideBySide = (a, did, sha) => {
       box,
       h(
         'div',
-        { class: 'row', style: 'margin-bottom:8px' },
-        h('h2', { style: 'margin:0' }, 'Lado a lado: CI × OpsHub'),
+        { class: 'row mb2' },
+        h('h2', { class: 'm0' }, 'Lado a lado: CI × OpsHub'),
         h('span', { class: 'right muted' }, ciRunning || depRunning ? 'atualizando ao vivo…' : 'concluído'),
       ),
       h(
@@ -174,14 +176,14 @@ EXTRA.sideBySide = (a, did, sha) => {
           {},
           h(
             'h4',
-            { style: 'margin:0 0 6px' },
+            { class: 'mt0 mb2' },
             hasCi ? (ci.provider === 'github' ? 'GitHub Actions' : 'GitLab CI') + ' · ' + ci.repo : 'CI do repositório',
           ),
           left,
         ),
-        h('div', {}, h('h4', { style: 'margin:0 0 6px' }, 'Pipeline do OpsHub #' + dep.id), right),
+        h('div', {}, h('h4', { class: 'mt0 mb2' }, 'Pipeline do OpsHub #' + dep.id), right),
       ),
-      h('div', { style: 'margin-top:10px' }, gate),
+      h('div', { class: 'mt3' }, gate),
     );
     clearTimeout(timer);
     if (ciRunning || depRunning) timer = setTimeout(load, 4000);
@@ -191,7 +193,7 @@ EXTRA.sideBySide = (a, did, sha) => {
 };
 
 EXTRA.ciCard = (appId, sha) => {
-  const box = h('div', { class: 'card', style: 'margin-bottom:14px;display:none' });
+  const box = h('div', { class: 'card mb4', style: 'display:none' });
   const KEY = 'tb_ci_' + appId + (sha ? '_' + sha.slice(0, 7) : '');
   const getOpen = () => {
     try {
@@ -218,21 +220,21 @@ EXTRA.ciCard = (appId, sha) => {
       const d = await api('GET', `/api/apps/${appId}/ci/${runId}`);
       fill(
         holder,
-        d.summary && h('div', { class: 'diag-sum', style: 'margin:6px 0' }, d.summary),
-        d.hint && h('p', { class: 'hint', style: 'margin:0 0 8px' }, 'Dica: ' + d.hint),
+        d.summary && h('div', { class: 'diag-sum mt2 mb2' }, d.summary),
+        d.hint && h('p', { class: 'hint mt0 mb2' }, 'Dica: ' + d.hint),
         d.jobs.map(j =>
           h(
             'details',
             { class: 'check', open: j.status === 'failed' && !j.allow_failure, style: 'display:block;padding:6px 0' },
             h(
               'summary',
-              { style: 'cursor:pointer;list-style:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
+              { class: 'ptr plain-list', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
               sb(j.status),
               h('b', {}, j.name),
               j.group && h('span', { class: 'muted' }, j.group),
               j.allow_failure && h('span', { class: 'chip' }, 'pode falhar'),
               h('span', { class: 'muted' }, secs(j.duration_s)),
-              link(j.url, 'log no provedor ↗'),
+              link(j.url, 'log no provedor'),
             ),
             j.steps && j.steps.length
               ? h(
@@ -241,12 +243,8 @@ EXTRA.ciCard = (appId, sha) => {
                   j.steps.map(x =>
                     h(
                       'div',
-                      { class: 'row', style: 'gap:8px;font-size:13px;' + (x.status === 'failed' ? 'color:var(--red)' : '') },
-                      h(
-                        'span',
-                        { style: 'width:16px' },
-                        x.status === 'success' ? '✓' : x.status === 'failed' ? '✕' : x.status === 'running' ? '…' : '–',
-                      ),
+                      { class: 'row small' + (x.status === 'failed' ? 'color:var(--red)' : '') },
+                      h('span', { style: 'width:16px' }, stateIcon(x.status, 14)),
                       x.name,
                     ),
                   ),
@@ -254,7 +252,7 @@ EXTRA.ciCard = (appId, sha) => {
               : null,
           ),
         ),
-        d.log_url && h('div', { style: 'margin-top:6px' }, link(d.log_url, 'Abrir o log do job que falhou ↗')),
+        d.log_url && h('div', { class: 'mt2' }, link(d.log_url, 'Abrir o log do job que falhou')),
       );
     } catch (e) {
       fill(holder, h('p', { class: 'muted' }, e.message || 'Não foi possível carregar os jobs.'));
@@ -271,7 +269,7 @@ EXTRA.ciCard = (appId, sha) => {
     if (!r.available) {
       if (sha || /nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
       box.style.display = '';
-      return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted', style: 'margin:0' }, r.reason));
+      return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, r.reason));
     }
     if (!r.runs.length) {
       if (sha) return;
@@ -281,7 +279,7 @@ EXTRA.ciCard = (appId, sha) => {
         h('h2', {}, 'CI do repositório'),
         h(
           'p',
-          { class: 'muted', style: 'margin:0' },
+          { class: 'muted m0' },
           `Nenhuma execução recente em ${r.repo} (branch ${r.branch}). Crie um workflow (GitHub Actions) ou um .gitlab-ci.yml para ver aqui.`,
         ),
       );
@@ -290,10 +288,10 @@ EXTRA.ciCard = (appId, sha) => {
     let openId = getOpen() || (sha ? r.runs[0].id : '');
     const rows = r.runs.slice(0, sha ? 5 : 8).map(x => {
       const holder = h('div', { style: 'margin:6px 0 4px 6px' });
-      const wrap = h('div', { class: 'check', style: 'display:block;padding:8px 0' });
+      const wrap = h('div', { class: 'check block', style: 'padding:8px 0' });
       const head = h(
         'div',
-        { class: 'row', style: 'gap:10px;cursor:pointer', tabindex: 0, role: 'button', 'aria-expanded': String(openId === x.id) },
+        { class: 'row ptr', tabindex: 0, role: 'button', 'aria-expanded': String(openId === x.id) },
         sb(x.status),
         h('b', {}, x.name || 'execução'),
         h('span', { class: 'mono' }, x.sha),
@@ -332,14 +330,14 @@ EXTRA.ciCard = (appId, sha) => {
       h(
         'div',
         { class: 'row' },
-        h('h2', { style: 'margin:0' }, sha ? 'CI deste commit' : 'CI do repositório'),
+        h('h2', { class: 'm0' }, sha ? 'CI deste commit' : 'CI do repositório'),
         h('span', { class: 'muted' }, `${r.provider === 'github' ? 'GitHub Actions' : 'GitLab CI'} · ${r.repo} · ${r.branch}`),
         r.running > 0 && badge('running', r.running + ' rodando'),
       ),
       rows,
       h(
         'p',
-        { class: 'hint', style: 'margin:8px 0 0' },
+        { class: 'hint mt2 mb0' },
         'Somente leitura: é o CI da própria aplicação. O deploy continua sendo feito pela pipeline do OpsHub.',
       ),
     );

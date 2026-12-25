@@ -1,4 +1,5 @@
 /* Aba Versões e rollback. */
+import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago, sha7 } from '../../core/format.js';
@@ -17,7 +18,7 @@ function checksList(checks) {
         'div',
         { class: 'check' },
         badge(LV[c.level][0], LV[c.level][1]),
-        h('div', { style: 'flex:1;min-width:0' }, h('b', {}, c.title), c.detail && h('div', { class: 'hint' }, c.detail)),
+        h('div', { class: 'grow' }, h('b', {}, c.title), c.detail && h('div', { class: 'hint' }, c.detail)),
       ),
     ),
   );
@@ -36,9 +37,9 @@ async function openRollback(a, v) {
     hasDb && h('label', { class: 'opt' }, bk, 'Fazer backup dos bancos vinculados antes de voltar'),
     plan.safe
       ? plan.warnings
-        ? h('div', { class: 'warnbox', style: 'margin-top:12px' }, `${plan.warnings} aviso(s): você pode voltar, mas leia antes.`)
+        ? h('div', { class: 'warnbox mt3' }, `${plan.warnings} aviso(s): você pode voltar, mas leia antes.`)
         : null
-      : h('div', { class: 'badbox', style: 'margin-top:12px' }, 'Rollback bloqueado até resolver os itens com ✘.'),
+      : h('div', { class: 'badbox mt3' }, 'Rollback bloqueado até resolver os itens marcados como erro.'),
   );
   if (!plan.safe || !can('dev')) {
     modal('Verificações do rollback', body);
@@ -124,7 +125,7 @@ async function tabVersions(a) {
                 !v.current &&
                   h(
                     'div',
-                    { class: 'row', style: 'gap:6px;justify-content:flex-end' },
+                    { class: 'row end' },
                     h('button', { class: 'btn sm', onclick: () => openRollback(a, v) }, 'Ver verificações'),
                     can('dev') && v.safe && h('button', { class: 'btn sm pri', onclick: () => openRollback(a, v) }, 'Voltar'),
                   ),
@@ -175,7 +176,7 @@ async function tabVersions(a) {
                 c.state !== 'current' &&
                   h(
                     'div',
-                    { class: 'row', style: 'gap:6px;justify-content:flex-end' },
+                    { class: 'row end' },
                     c.state === 'deployed' &&
                       c.image_present &&
                       c.deployment &&
@@ -228,13 +229,13 @@ async function tabVersions(a) {
     {},
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
+      { class: 'card mb4' },
       h('h2', {}, 'Como o rollback protege você'),
       h(
         'div',
         { class: 'trail' },
         ['checagens antes', 'container candidato', 'health check', 'troca réplica a réplica', 'smoke test', 'volta sozinho se falhar'].map(
-          (t, i, arr) => [h('span', { class: 'step' }, t), i < arr.length - 1 && h('span', { class: 'arrow' }, '→')],
+          (t, i, arr) => [h('span', { class: 'step' }, t), i < arr.length - 1 && h('span', { class: 'arrow' }, icon('arrow'))],
         ),
       ),
       h(
@@ -243,7 +244,7 @@ async function tabVersions(a) {
         'Só aparecem versões que já rodaram em produção. Antes de voltar, o painel confere se a imagem existe, se porta e health check continuam compatíveis, se variáveis foram removidas, se houve migração de banco depois daquela versão e se há backup recente.',
       ),
     ),
-    h('div', { class: 'card', style: 'margin-bottom:16px' }, h('h2', {}, 'Versões disponíveis para rollback'), verTable),
+    h('div', { class: 'card mb4' }, h('h2', {}, 'Versões disponíveis para rollback'), verTable),
     h(
       'div',
       { class: 'card' },

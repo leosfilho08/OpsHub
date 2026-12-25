@@ -2,16 +2,17 @@
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { ago, safeLink } from '../core/format.js';
+import { icon } from '../core/icons.js';
 import { EXTRA, S, can } from '../core/state.js';
-import { ask, btn, empty, head, toast } from '../core/ui.js';
+import { ask, btn, empty, head, iconBtn, segments, toast } from '../core/ui.js';
 
 const when = ts => (ts ? new Date(ts * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
 
 const SEV = {
-  critical: ['failed', 'crítico', '✖'],
-  warning: ['warning', 'atenção', '!'],
-  success: ['success', 'sucesso', '✓'],
-  info: ['info', 'info', 'i'],
+  critical: ['failed', 'crítico', 'bad'],
+  warning: ['warning', 'atenção', 'warn'],
+  success: ['success', 'sucesso', 'check'],
+  info: ['info', 'informação', 'info'],
 };
 
 const IS = { filter: 'all', q: '', items: [], more: false, counts: { unread: 0, critical: 0, warning: 0 } };
@@ -78,13 +79,18 @@ new MutationObserver(() => {
   }
 }).observe(document.getElementById('app'), { childList: true });
 
+const setRead = async (it, read) => {
+  const c = await act(() => api('POST', '/api/inbox/read', { ids: [it.id], unread: !read }));
+  if (c) setBadge(c);
+};
+
 function inboxItem(it, reload) {
   const [, lab, ico] = SEV[it.severity] || SEV.info,
     lk = safeLink(it.link);
   const row = h(
     'div',
     { class: 'ix ix-' + it.severity + (it.read ? ' read' : '') },
-    h('span', { class: 'ixi', title: lab }, ico),
+    h('span', { class: 'ixi', title: lab }, icon(ico), h('span', { class: 'sr-only' }, lab)),
     h(
       'div',
       { class: 'ixb' },
@@ -97,39 +103,17 @@ function inboxItem(it, reload) {
         !it.read && h('span', { class: 'dot', title: 'não lida' }),
       ),
       it.body && h('pre', { class: 'ixm' }, it.body),
-      h(
-        'div',
-        { class: 'ixf' },
-        h('span', { class: 'muted' }, ago(it.ts) + ' · ' + when(it.ts)),
-        lk &&
-          h(
-            'a',
-            {
-              class: 'btn sm pri',
-              href: lk,
-              onclick: () => {
-                if (!it.read)
-                  api('POST', '/api/inbox/read', { ids: [it.id] })
-                    .then(c => setBadge(c))
-                    .catch(() => 0);
-              },
-            },
-            'Abrir',
-          ),
-        h(
-          'button',
-          {
-            class: 'btn sm',
-            onclick: async () => {
-              const c = await act(() => api('POST', '/api/inbox/read', { ids: [it.id], unread: it.read }));
-              if (c) {
-                setBadge(c);
-                reload();
-              }
-            },
-          },
-          it.read ? 'Marcar como não lida' : 'Marcar como lida',
-        ),
+      h('div', { class: 'hint', title: when(it.ts) }, ago(it.ts)),
+    ),
+    h(
+      'div',
+      { class: 'ixf' },
+      lk && h('a', { class: 'btn sm', href: lk, onclick: () => !it.read && setRead(it, true) }, 'Abrir'),
+      iconBtn(
+        it.read ? 'mail' : 'check',
+        it.read ? 'Marcar como não lida' : 'Marcar como lida',
+        () => setRead(it, !it.read).then(reload),
+        'sm',
       ),
     ),
   );
@@ -138,31 +122,25 @@ function inboxItem(it, reload) {
 
 EXTRA.views.inbox = async () => {
   const list = h('div', { class: 'ixlist' });
-  const tabs = h('div', { class: 'seg ixtabs', role: 'tablist' });
+  const tabs = h('div', {});
   const paint = () => {
     fill(
       tabs,
-      [
-        ['all', 'Todas'],
-        ['unread', 'Não lidas' + (IS.counts.unread ? ` (${IS.counts.unread})` : '')],
-        ['critical', 'Falhas'],
-        ['warning', 'Atenção'],
-        ['success', 'Sucessos'],
-        ['info', 'Informações'],
-      ].map(([k, l]) =>
-        h(
-          'button',
-          {
-            class: IS.filter === k ? 'on' : '',
-            role: 'tab',
-            'aria-selected': String(IS.filter === k),
-            onclick: () => {
-              IS.filter = k;
-              load();
-            },
-          },
-          l,
-        ),
+      segments(
+        'Mostrar',
+        [
+          ['all', 'Todas'],
+          ['unread', 'Não lidas' + (IS.counts.unread ? ` (${IS.counts.unread})` : '')],
+          ['critical', 'Falhas'],
+          ['warning', 'Atenção'],
+          ['success', 'Sucessos'],
+          ['info', 'Informações'],
+        ],
+        IS.filter,
+        k => {
+          IS.filter = k;
+          load();
+        },
       ),
     );
     let day = '';
@@ -180,13 +158,11 @@ EXTRA.views.inbox = async () => {
             return out;
           })
         : [
-            empty(
-              IS.filter === 'all' && !IS.q
-                ? 'Nada por aqui ainda. Quando um pipeline passar, falhar ou precisar de atenção, avisamos aqui.'
-                : 'Nenhuma notificação neste filtro.',
-            ),
+            IS.filter === 'all' && !IS.q
+              ? empty('Nada por aqui ainda', 'Quando um pipeline passar, falhar ou precisar de atenção, avisamos aqui.')
+              : empty('Nada neste filtro', 'Escolha outro filtro ou limpe a busca.'),
           ],
-      IS.more && h('div', { class: 'row', style: 'justify-content:center;margin-top:10px' }, btn('Carregar mais', loadMore)),
+      IS.more && h('div', { class: 'row center mt3' }, btn('Carregar mais', loadMore)),
     );
     setBadge(IS.counts);
   };
@@ -221,7 +197,6 @@ EXTRA.views.inbox = async () => {
     placeholder: 'Buscar nas notificações',
     value: IS.q,
     'aria-label': 'Buscar',
-    style: 'max-width:260px',
   });
   let t = null;
   q.oninput = () => {
@@ -262,18 +237,14 @@ EXTRA.views.inbox = async () => {
           'dan',
         ),
     ),
-    h(
-      'div',
-      { class: 'row', style: 'margin-bottom:12px;flex-wrap:wrap' },
-      tabs,
-      q,
-      h('span', { class: 'muted' }, IS.counts.critical ? `${IS.counts.critical} falha(s) sem leitura` : ''),
-    ),
-    h('div', { class: 'card' }, list),
+    h('div', { class: 'dt-bar' }, tabs, h('div', { class: 'search' }, icon('search'), q)),
+    list,
     h(
       'p',
-      { class: 'muted' },
-      'O texto é filtrado para não mostrar senhas ou tokens. Abrir uma notificação só leva à tela correspondente; nada é executado por isso. Webhooks, e-mail e WhatsApp continuam em Configurações → Notificações.',
+      { class: 'hint mt5' },
+      'Senhas e tokens são retirados do texto. Para receber por e-mail, WhatsApp ou webhook, use ',
+      h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
+      '.',
     ),
   );
   return { node, poll: true, every: 30000 };

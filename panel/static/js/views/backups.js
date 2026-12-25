@@ -130,7 +130,7 @@ async function viewBackups() {
     rebuildCard(rb),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:14px' },
+      { class: 'card mb4' },
       h('h2', {}, 'Bancos de dados'),
       o.databases.length
         ? h(
@@ -180,7 +180,7 @@ async function viewBackups() {
     ),
     h(
       'div',
-      { class: 'grid g2', style: 'margin-bottom:14px' },
+      { class: 'grid g2 mb4' },
       h(
         'div',
         { class: 'card' },
@@ -220,7 +220,7 @@ async function viewBackups() {
           : empty('Nenhuma aplicação usa volumes. Defina em Aplicação → Configuração.'),
         h(
           'p',
-          { class: 'muted', style: 'margin-top:8px' },
+          { class: 'muted mt2' },
           o.volumes.every_h
             ? `Cópia automática a cada ${o.volumes.every_h} h, guardando ${o.volumes.keep} de cada volume. Durante a cópia, quem usa o volume fica parado por alguns instantes. `
             : 'A cópia automática dos volumes está desligada. ',

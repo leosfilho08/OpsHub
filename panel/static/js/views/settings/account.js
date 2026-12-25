@@ -99,7 +99,7 @@ function setup2fa(done) {
               ),
               h(
                 'div',
-                { class: 'row', style: 'margin-top:8px' },
+                { class: 'row mt2' },
                 h(
                   'button',
                   {
@@ -146,7 +146,7 @@ EXTRA.force2fa = () => {
         ),
         h(
           'div',
-          { class: 'row', style: 'margin-top:12px' },
+          { class: 'row mt3' },
           h('button', { class: 'btn pri', onclick: () => setup2fa(() => location.reload()) }, 'Ativar agora'),
           h(
             'button',
@@ -272,7 +272,7 @@ EXTRA.accountCard = () => {
             ),
             h('button', { class: 'btn pri', onclick: () => setup2fa(paint) }, 'Ativar'),
           ),
-      h('h3', { style: 'margin-top:20px' }, 'Sessões abertas'),
+      h('h3', { class: 'mt5' }, 'Sessões abertas'),
       h(
         'table',
         { class: 'rt' },
@@ -329,8 +329,7 @@ EXTRA.accountCard = () => {
         h(
           'button',
           {
-            class: 'btn',
-            style: 'margin-top:10px',
+            class: 'btn mt3',
             onclick: async () => {
               if (
                 await act(async () => {
@@ -367,7 +366,7 @@ EXTRA.policyCard = () => {
             'span',
             {},
             h('b', {}, 'Exigir verificação em duas etapas dos administradores'),
-            h('span', { class: 'hint', style: 'display:block' }, 'Quem ainda não ativou só vê a tela de configuração do 2FA ao entrar.'),
+            h('span', { class: 'hint block' }, 'Quem ainda não ativou só vê a tela de configuração do 2FA ao entrar.'),
           ),
         ),
         field('Cópia externa do backup do painel (pasta de disco externo ou rede já montada)', dir),
@@ -379,8 +378,7 @@ EXTRA.policyCard = () => {
         h(
           'button',
           {
-            class: 'btn pri',
-            style: 'margin-top:8px',
+            class: 'btn pri mt2',
             onclick: () =>
               act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked, backup_copy_to: dir.value }), 'Política salva'),
           },

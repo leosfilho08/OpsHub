@@ -199,7 +199,7 @@ export function openInstall(id) {
     say = h('p', { class: 'now' }),
     extra = h('div', {}),
     logBox = h('pre', { class: 'log' }),
-    foot = h('div', { class: 'row modal-foot', style: 'margin-top:16px;justify-content:flex-end' });
+    foot = h('div', { class: 'row modal-foot mt4 end' });
   const m = h(
     'div',
     { class: 'modal inst' },

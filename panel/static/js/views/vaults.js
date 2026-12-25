@@ -163,11 +163,7 @@ const showAccount = (r, note) =>
         'Use esta conta para entrar no site do cofre e nos aplicativos do Bitwarden. Guarde a senha também fora daqui: sem ela, ninguém abre os segredos.',
       ),
       kv({ 'E-mail': h('span', { class: 'mono' }, r.email), 'Senha mestra': h('span', { class: 'mono' }, r.password) }),
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:12px' },
-        h('button', { class: 'btn', onclick: () => copy(r.password, 'Senha copiada') }, 'Copiar senha'),
-      ),
+      h('div', { class: 'row mt3' }, h('button', { class: 'btn', onclick: () => copy(r.password, 'Senha copiada') }, 'Copiar senha')),
       note && h('p', { class: 'hint' }, note),
     ),
   );
@@ -263,7 +259,7 @@ const usageLinks = usage =>
   usage.length
     ? [...new Map(usage.map(u => [u.where, u])).values()].map(u => {
         const n = usage.filter(x => x.where === u.where).length;
-        return h('a', { href: u.link, style: 'margin-right:10px' }, `${u.where} (${n})`);
+        return h('a', { href: u.link, class: 'mr2' }, `${u.where} (${n})`);
       })
     : 'nenhuma variável ainda';
 
@@ -276,7 +272,7 @@ function vaultCard(v, apps) {
     h(
       'div',
       { class: 'row' },
-      h('h2', { style: 'margin:0' }, v.name),
+      h('h2', { class: 'm0' }, v.name),
       badge(v.last_ok ? 'success' : 'failed', v.last_ok ? 'conectado' : 'sem resposta'),
       h(
         'div',
@@ -288,7 +284,7 @@ function vaultCard(v, apps) {
         ),
       ),
     ),
-    h('p', { class: 'muted', style: 'margin:6px 0 12px' }, `Última verificação ${ago(v.last_check)}: ${v.last_message}`),
+    h('p', { class: 'muted mt2 mb3' }, `Última verificação ${ago(v.last_check)}: ${v.last_message}`),
     kv({
       Tipo: v.hosted ? 'Vaultwarden hospedado aqui' : v.kind_label,
       ...(v.hosted
@@ -304,7 +300,7 @@ function vaultCard(v, apps) {
       'Cópia local': v.keep_copy ? 'sim, cifrada' : 'não',
       'Usado por': h('div', {}, usageLinks(v.usage)),
     }),
-    h('div', { class: 'row', style: 'margin-top:14px' }, check, v.hosted && hostedActions(v)),
+    h('div', { class: 'row mt4' }, check, v.hosted && hostedActions(v)),
   );
 }
 
@@ -316,7 +312,7 @@ const choice = (title, text, items, action) =>
     h('p', { class: 'muted' }, text),
     h(
       'ul',
-      { style: 'margin:0 0 14px;padding-left:20px' },
+      { class: 'mt0 mb4', style: 'padding-left:20px' },
       items.map(i => h('li', {}, i)),
     ),
     action,

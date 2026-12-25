@@ -4,7 +4,7 @@ import { h } from '../../core/dom.js';
 import { when } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, field, modal, toast } from '../../core/ui.js';
+import { mark, ask, field, modal, toast } from '../../core/ui.js';
 
 export async function tabSources() {
   const [list, cfg] = await Promise.all([api('GET', '/api/catalog/sources'), api('GET', '/api/catalog/settings')]);
@@ -73,7 +73,7 @@ export async function tabSources() {
     {},
     h(
       'div',
-      { class: 'row', style: 'margin-bottom:12px' },
+      { class: 'row mb3' },
       can('admin') && h('button', { class: 'btn pri', onclick: add }, '+ Nova fonte'),
       can('admin') && h('button', { class: 'btn', onclick: e => refreshAll(e.currentTarget) }, 'Atualizar todas'),
     ),
@@ -103,8 +103,8 @@ export async function tabSources() {
                 'td',
                 {},
                 h('b', {}, s.name),
-                h('div', { class: 'muted mono', style: 'font-size:12px;word-break:break-all' }, s.url || 'embutida (funciona offline)'),
-                s.last_error && h('div', { class: 'hint', style: 'color:var(--red)' }, '⚠ ' + s.last_error),
+                h('div', { class: 'muted mono small wrap' }, s.url || 'embutida (funciona offline)'),
+                s.last_error && h('div', { class: 'hint' }, mark('bad', s.last_error)),
               ),
               h('td', {}, s.kind),
               h('td', {}, s.item_count || 0),
@@ -115,7 +115,7 @@ export async function tabSources() {
                 !s.builtin &&
                   h(
                     'div',
-                    { class: 'row', style: 'gap:4px' },
+                    { class: 'row' },
                     h('button', { class: 'btn sm', onclick: e => refresh(s, e.target) }, 'Atualizar'),
                     h(
                       'button',

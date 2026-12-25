@@ -2,9 +2,10 @@
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { safeLink } from '../core/format.js';
-import { go } from '../core/router.js';
+import { icon } from '../core/icons.js';
+import { go, render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { badge, btn, copy, field, head, modal, toast } from '../core/ui.js';
+import { alertBox, badge, btn, copy, field, head, iconBtn, modal, section, toast } from '../core/ui.js';
 import { when } from './inbox.js';
 
 EXTRA.views.doctor = async () => {
@@ -14,18 +15,19 @@ EXTRA.views.doctor = async () => {
     h(
       'div',
       { class: 'check' },
-      badge(i.ok ? 'success' : i.required ? 'failed' : 'skipped', i.ok ? 'ok' : i.required ? 'falta' : 'opcional'),
+      h('span', { class: i.ok ? 't-ok' : i.required ? 't-bad' : 'faint' }, icon(i.ok ? 'ok' : i.required ? 'bad' : 'minus')),
       h(
         'div',
-        { style: 'flex:1;min-width:0' },
+        { class: 'grow' },
         h('b', {}, i.name),
-        i.detail && h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, i.detail),
+        !i.ok && [' ', badge(i.required ? 'failed' : 'skipped', i.required ? 'falta' : 'opcional')],
+        i.detail && h('div', { class: 'hint wrap' }, i.detail.replace(' (opcional)', '')),
         i.fix &&
           h(
             'div',
-            { class: 'row', style: 'gap:6px;margin-top:4px;flex-wrap:nowrap' },
-            h('code', { style: 'overflow-wrap:anywhere;font-size:12px' }, i.fix),
-            /^sudo |^curl /.test(i.fix) && h('button', { class: 'btn sm', onclick: () => copy(i.fix) }, 'Copiar'),
+            { class: 'row mt1 nw' },
+            h('code', { class: 'wrap' }, i.fix),
+            /^sudo |^curl /.test(i.fix) && iconBtn('copy', 'Copiar o comando', () => copy(i.fix), 'sm'),
           ),
       ),
     );
@@ -33,46 +35,37 @@ EXTRA.views.doctor = async () => {
     node: h(
       'div',
       {},
-      head('Diagnóstico do ambiente', 'O que o painel precisa para funcionar de verdade'),
-      h(
-        'div',
-        { class: 'card', style: 'margin-bottom:14px' },
-        r.ok
-          ? [badge('success', 'pronto'), ' Tudo que é obrigatório está funcionando.']
-          : [badge('failed', r.required_missing + ' falta(m)'), ' Resolva os itens obrigatórios abaixo antes de publicar aplicações.'],
-        r.optional_missing > 0 &&
-          h(
-            'span',
-            { class: 'muted' },
-            ` ${r.optional_missing} ferramenta(s) opcional(is) ausente(s): só são necessárias para o recurso correspondente.`,
-          ),
-        h('p', { class: 'hint', style: 'margin:8px 0 0' }, 'No servidor também dá para rodar: ', h('code', {}, 'python -m panel doctor')),
+      head(
+        'Diagnóstico do ambiente',
+        'O que o painel precisa para funcionar de verdade',
+        btn('Verificar de novo', render, '', { icon: 'refresh' }),
       ),
-      h(
-        'div',
-        { class: 'grid g2' },
-        groups.map(g => h('div', { class: 'card' }, h('h2', {}, g), r.items.filter(i => i.group === g).map(row))),
-      ),
-      can('admin') && (await EXTRA.updateCard()),
+      r.ok
+        ? alertBox(
+            'ok',
+            'Tudo que é obrigatório está funcionando',
+            r.optional_missing > 0 &&
+              `${r.optional_missing} ferramenta(s) opcional(is) ausente(s): só fazem falta no recurso correspondente.`,
+          )
+        : alertBox('bad', `${r.required_missing} item(ns) obrigatório(s) faltando`, 'Resolva antes de publicar aplicações.'),
+      groups.map(g => section(g, null, r.items.filter(i => i.group === g).map(row))),
+      can('admin') && section('Atualização do painel', 'Baixa a versão nova do repositório, com backup antes.', await EXTRA.updateCard()),
+      h('p', { class: 'hint mt4' }, 'No servidor também dá para rodar ', h('code', {}, 'python -m panel doctor'), '.'),
     ),
   };
 };
 
 EXTRA.updateCard = async () => {
-  const box = h('div', { class: 'card', style: 'margin-top:14px' });
+  const box = h('div', {});
   const paint = async () => {
     let u;
     try {
       u = await api('GET', '/api/update');
     } catch (e) {
-      return fill(box, h('h2', {}, 'Atualização do painel'), h('p', { class: 'muted' }, e.message));
+      return fill(box, h('p', { class: 'muted' }, e.message));
     }
     if (!u.supported)
-      return fill(
-        box,
-        h('h2', {}, 'Atualização do painel'),
-        h('p', { class: 'muted', style: 'margin:0' }, u.reason || 'Atualização pela interface indisponível nesta instalação.'),
-      );
+      return fill(box, h('p', { class: 'muted m0' }, u.reason || 'Atualização pela interface indisponível nesta instalação.'));
     const confirmDo = (title, text, path, okLabel) => {
       const pw = h('input', { type: 'password', autocomplete: 'current-password' }),
         code = h('input', { inputmode: 'numeric', placeholder: 'código de 2 etapas (se ativo)', maxlength: 16 });
@@ -109,30 +102,26 @@ EXTRA.updateCard = async () => {
       box,
       h(
         'div',
-        { class: 'row' },
-        h('h2', { style: 'margin:0' }, 'Atualização do painel'),
+        { class: 'row between' },
         h(
-          'span',
-          { class: 'right' },
-          btn(
-            'Verificar agora',
-            async () => {
-              const r = await act(() => api('POST', '/api/update/check'), null);
-              if (r) {
-                toast(r.behind ? `${r.behind} atualização(ões) disponível(is)` : 'Você está na versão mais recente');
-                paint();
-              }
-            },
-            'sm',
-          ),
+          'div',
+          {},
+          h('b', {}, 'Versão '),
+          h('span', { class: 'sha' }, (u.sha || '').slice(0, 7)),
+          h('div', { class: 'hint' }, `branch ${u.branch || '—'}${u.subject ? ' · ' + u.subject : ''}`),
         ),
-      ),
-      h(
-        'p',
-        { class: 'hint', style: 'margin:6px 0' },
-        'Versão ',
-        h('code', {}, (u.sha || '').slice(0, 7)),
-        ` · branch ${u.branch || '—'} · ${u.subject || ''}`,
+        btn(
+          'Verificar agora',
+          async () => {
+            const r = await act(() => api('POST', '/api/update/check'), null);
+            if (r) {
+              toast(r.behind ? `${r.behind} atualização(ões) disponível(is)` : 'Você está na versão mais recente');
+              paint();
+            }
+          },
+          'sm',
+          { icon: 'refresh' },
+        ),
       ),
       u.dirty &&
         h(
@@ -149,8 +138,8 @@ EXTRA.updateCard = async () => {
           u.changes && u.changes.length
             ? h(
                 'div',
-                { style: 'margin:6px 0' },
-                u.changes.map(c => h('div', { class: 'hint', style: 'overflow-wrap:anywhere' }, '• ' + c)),
+                { class: 'mt2 mb2' },
+                u.changes.map(c => h('div', { class: 'hint wrap' }, '• ' + c)),
               )
             : null,
           btn(
@@ -169,7 +158,7 @@ EXTRA.updateCard = async () => {
       /^[0-9a-f]{40}$/.test(u.previous || '') &&
         h(
           'div',
-          { style: 'margin-top:10px' },
+          { class: 'mt3' },
           h('span', { class: 'hint' }, `Versão anterior guardada: ${u.previous.slice(0, 7)} `),
           btn(
             'Voltar à versão anterior',
@@ -201,21 +190,21 @@ EXTRA.onboardingCard = async () => {
     h(
       'li',
       { class: 'check' },
-      badge(s.done ? 'success' : 'skipped', s.done ? '✓' : '•'),
+      h('span', { class: s.done ? 't-ok' : 'faint' }, icon(s.done ? 'ok' : 'circle')),
       h(
         'div',
-        { style: 'flex:1;min-width:0' },
+        { class: 'grow' },
         s.done ? h('span', {}, s.title) : h('a', { href: safeLink(s.link) || '#/' }, h('b', {}, s.title)),
         !s.done && s.hint && h('div', { class: 'hint' }, s.hint),
       ),
     );
   return h(
     'section',
-    { class: 'card onb', 'aria-labelledby': 'onb-t', style: 'margin-bottom:16px' },
+    { class: 'card onb mb4', 'aria-labelledby': 'onb-t' },
     h(
       'div',
       { class: 'row' },
-      h('h2', { id: 'onb-t', style: 'margin:0' }, 'Primeiros passos'),
+      h('h2', { id: 'onb-t', class: 'm0' }, 'Primeiros passos'),
       h(
         'div',
         {
@@ -233,7 +222,7 @@ EXTRA.onboardingCard = async () => {
         h(
           'button',
           {
-            class: 'btn sm right',
+            class: 'btn sm ghost right',
             onclick: async () => {
               if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/');
             },

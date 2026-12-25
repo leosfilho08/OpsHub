@@ -1,4 +1,5 @@
 /* Clientes, página pública de status e relatório de uso. */
+import { icon } from '../core/icons.js';
 import { act, api, download } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { money } from '../core/format.js';
@@ -13,7 +14,7 @@ async function viewClients() {
       picks = apps
         .filter(a => !a.preview_of)
         .map(a => {
-          const i = h('input', { type: 'checkbox', checked: c && c.apps.some(x => x.id === a.id), style: 'width:auto' });
+          const i = h('input', { type: 'checkbox', checked: c && c.apps.some(x => x.id === a.id), class: 'w-auto' });
           i.dataset.id = a.id;
           return h('label', { class: 'opt' }, i, a.name);
         });
@@ -38,7 +39,7 @@ async function viewClients() {
             (f.price_backup_gb = h('input', { type: 'number', step: '0.0001', value: c ? c.price_backup_gb : 0 })),
           ),
         ),
-        h('h3', { style: 'margin-top:12px' }, 'Aplicações deste cliente'),
+        h('h3', { class: 'mt3' }, 'Aplicações deste cliente'),
         h('div', {}, picks),
         pub,
       ),
@@ -105,7 +106,7 @@ async function viewClients() {
         out,
         h(
           'table',
-          { style: 'margin-top:10px' },
+          { class: 'mt3' },
           h(
             'thead',
             {},
@@ -135,7 +136,7 @@ async function viewClients() {
         ),
         h(
           'div',
-          { class: 'row', style: 'gap:22px;margin-top:10px;flex-wrap:wrap' },
+          { class: 'row mt3' },
           h('div', {}, h('div', { class: 'muted' }, 'CPU'), h('b', {}, money(r.cost.cpu))),
           h('div', {}, h('div', { class: 'muted' }, 'Memória'), h('b', {}, money(r.cost.memory))),
           h('div', {}, h('div', { class: 'muted' }, 'Backups (' + r.totals.backup_gb + ' GB)'), h('b', {}, money(r.cost.backup))),
@@ -143,10 +144,11 @@ async function viewClients() {
           h(
             'button',
             { class: 'btn sm right', onclick: () => download(`/api/clients/${c.id}/usage.csv?start=${s}&end=${e}`, `uso-${c.slug}.csv`) },
-            '⬇ CSV para cobrança',
+            icon('download'),
+            'CSV para cobrança',
           ),
         ),
-        h('p', { class: 'muted', style: 'font-size:12px' }, r.note),
+        h('p', { class: 'muted small' }, r.note),
       );
     };
     return h(
@@ -155,7 +157,7 @@ async function viewClients() {
       h(
         'div',
         { class: 'row' },
-        h('h2', { style: 'margin:0' }, c.name),
+        h('h2', { class: 'm0' }, c.name),
         badge(c.status_public ? 'success' : 'skipped', c.status_public ? 'status público' : 'status desligado'),
         h('span', { class: 'muted' }, c.apps.map(a => a.name).join(', ') || 'sem aplicações'),
         can('admin') && h('button', { class: 'btn sm right', onclick: () => edit(c) }, 'Editar'),
@@ -171,13 +173,14 @@ async function viewClients() {
       c.status_public &&
         h(
           'div',
-          { class: 'row', style: 'margin:10px 0;flex-wrap:wrap' },
+          { class: 'row mt3 mb3' },
           h('a', { class: 'btn sm', href: c.status_path, target: '_blank', rel: 'noopener' }, 'Abrir página de status'),
           h('input', {
             readonly: true,
             'aria-label': 'Link da página de status',
             value: c.status_url || full,
-            style: 'flex:1;min-width:220px',
+            class: 'grow',
+            style: 'min-width:220px',
             onfocus: e => e.target.select(),
           }),
           h(

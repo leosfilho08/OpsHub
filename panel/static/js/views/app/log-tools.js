@@ -96,7 +96,7 @@ EXTRA.netCheck = async (a, b) => {
       r.proxies.length
         ? h(
             'div',
-            { style: 'margin-top:12px' },
+            { class: 'mt3' },
             h('b', {}, 'Proxy configurado nesta máquina'),
             h(
               'table',

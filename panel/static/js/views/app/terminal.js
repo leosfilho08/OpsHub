@@ -25,8 +25,8 @@ async function openTerminal(title, ticket) {
   });
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
-  const host = h('div', { style: 'flex:1;min-height:0;padding:8px 10px' });
-  const status = h('span', { class: 'muted', style: 'font-size:12px' }, 'conectando…');
+  const host = h('div', { class: 'grow', style: 'min-height:0;padding:8px 10px' });
+  const status = h('span', { class: 'muted small' }, 'conectando…');
   let ws,
     ended = false;
   const close = () => {
@@ -51,11 +51,11 @@ async function openTerminal(title, ticket) {
       },
       h(
         'div',
-        { style: 'display:flex;align-items:center;gap:12px;padding:8px 12px;background:#161b22;color:#d7dde5;font-size:13px' },
+        { class: 'small', style: 'display:flex;align-items:center;gap:12px;padding:8px 12px;background:#161b22;color:#d7dde5' },
         h('b', {}, title),
         status,
-        h('span', { style: 'flex:1' }),
-        h('span', { style: 'font-size:12px;opacity:.7' }, 'sessão gravada · o shell enxerga as variáveis e segredos da aplicação'),
+        h('span', { class: 'grow' }),
+        h('span', { class: 'small', style: 'opacity:.7' }, 'sessão gravada · o shell enxerga as variáveis e segredos da aplicação'),
         h('button', { class: 'btn sm', onclick: close }, 'Encerrar'),
       ),
       host,
@@ -213,7 +213,7 @@ EXTRA.handlers.terminal = async a => {
         'A política do painel exige 2FA para abrir o terminal. ',
         h(
           'div',
-          { class: 'row', style: 'margin-top:8px' },
+          { class: 'row mt2' },
           h('a', { class: 'btn sm pri', href: '#/settings' }, 'Ativar 2FA na minha conta'),
           h(
             'a',
@@ -236,7 +236,7 @@ EXTRA.handlers.terminal = async a => {
       t.app_enabled &&
       h(
         'table',
-        { class: 'rt', style: 'margin-top:12px' },
+        { class: 'rt mt3' },
         h(
           'thead',
           {},
@@ -271,7 +271,7 @@ EXTRA.handlers.terminal = async a => {
       ),
     h(
       'p',
-      { class: 'hint', style: 'margin-top:10px' },
+      { class: 'hint mt3' },
       'Imagens sem shell (distroless) não abrem terminal. Para depurar, use os logs ou uma imagem de depuração.',
     ),
   );
@@ -304,7 +304,7 @@ EXTRA.terminalCard = () => {
     );
     const radios = h(
       'div',
-      { role: 'radiogroup', 'aria-label': 'Exigência de verificação em duas etapas', style: 'display:grid;gap:6px;margin-top:6px' },
+      { role: 'radiogroup', 'aria-label': 'Exigência de verificação em duas etapas', class: 'mt2', style: 'display:grid;gap:6px' },
       p.tfa_modes.map(m =>
         h(
           'label',
@@ -314,7 +314,8 @@ EXTRA.terminalCard = () => {
             name: 'tfa_mode',
             value: m.id,
             checked: m.id === p.tfa_mode,
-            style: 'width:auto;margin-top:3px',
+            class: 'w-auto',
+            style: 'margin-top:3px',
             onchange: () => {
               mode = m.id;
               weak.style.display = STRONG[mode] < STRONG[p.tfa_mode] ? '' : 'none';
@@ -324,8 +325,8 @@ EXTRA.terminalCard = () => {
             'span',
             {},
             m.label,
-            m.id === 'required' && h('span', { class: 'badge b-success', style: 'margin-left:6px' }, 'padrão seguro'),
-            m.id === 'password' && h('span', { class: 'badge b-warning', style: 'margin-left:6px' }, 'menos seguro'),
+            m.id === 'required' && h('span', { class: 'badge b-success ml2' }, 'padrão seguro'),
+            m.id === 'password' && h('span', { class: 'badge b-warning ml2' }, 'menos seguro'),
           ),
         ),
       ),
@@ -335,11 +336,7 @@ EXTRA.terminalCard = () => {
       if (r)
         modal(
           `Gravação: ${s.container} (${s.user})`,
-          h(
-            'pre',
-            { class: 'log', style: 'max-height:60vh;overflow:auto' },
-            r.text || '(sem saída)' + (r.truncated ? '\n… (início omitido)' : ''),
-          ),
+          h('pre', { class: 'log scroll' }, r.text || '(sem saída)' + (r.truncated ? '\n… (início omitido)' : '')),
           null,
         );
     };
@@ -376,32 +373,24 @@ EXTRA.terminalCard = () => {
           'span',
           {},
           h('b', {}, 'Permitir terminal web'),
-          h(
-            'span',
-            { class: 'hint', style: 'display:block' },
-            'Desligado por padrão. Cada aplicação também precisa ser liberada na aba Terminal dela.',
-          ),
+          h('span', { class: 'hint block' }, 'Desligado por padrão. Cada aplicação também precisa ser liberada na aba Terminal dela.'),
         ),
       ),
-      h('h3', { style: 'margin-top:16px' }, 'Verificação em duas etapas (2FA) para abrir'),
-      h(
-        'p',
-        { class: 'hint', style: 'margin:0' },
-        'O shell enxerga os segredos da aplicação. Afrouxar pede a sua senha e fica registrado na auditoria.',
-      ),
+      h('h3', { class: 'mt4' }, 'Verificação em duas etapas (2FA) para abrir'),
+      h('p', { class: 'hint m0' }, 'O shell enxerga os segredos da aplicação. Afrouxar pede a sua senha e fica registrado na auditoria.'),
       radios,
       weak,
       h(
         'div',
-        { class: 'grid g2', style: 'margin-top:12px' },
+        { class: 'grid g2 mt3' },
         field('Não pedir de novo por (min, 0 = sempre pedir)', grace),
         field('Inatividade (min)', idle),
         field('Duração máxima (min)', max),
         field('Sessões simultâneas', ses),
         field('Guardar gravações (dias)', ret),
       ),
-      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: save }, 'Salvar'),
-      h('h3', { style: 'margin-top:18px' }, 'Sessões recentes'),
+      h('button', { class: 'btn pri mt2', onclick: save }, 'Salvar'),
+      h('h3', { class: 'mt5' }, 'Sessões recentes'),
       d.sessions.length
         ? h(
             'table',

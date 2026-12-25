@@ -2,8 +2,8 @@
 import { act, api, download } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { go } from '../core/router.js';
-import { EXTRA, can } from '../core/state.js';
-import { badge, chk, field, modal } from '../core/ui.js';
+import { EXTRA } from '../core/state.js';
+import { badge, chk, field, item, menu, modal, section } from '../core/ui.js';
 
 EXTRA.starters = async () => {
   const list = await api('GET', '/api/starters').catch(() => []);
@@ -24,10 +24,7 @@ EXTRA.starters = async () => {
         h('p', { class: 'muted' }, `${t.desc} Arquivos: ${t.files.join(', ')}.`),
         field('Nome da aplicação (minúsculas, números, hífen)', name),
         field('Repositório GitHub para receber o código', gh),
-        field(
-          'ou projeto GitLab (gitlab.com) para receber o código — deixe os dois vazios para usar um repositório local gerenciado pelo painel',
-          gl,
-        ),
+        field('Ou projeto GitLab (gitlab.com). Com os dois vazios, o painel usa um repositório local', gl),
         mk,
         t.kind === 'cron' && field('Agenda (cron)', sched),
         dp,
@@ -53,35 +50,29 @@ EXTRA.starters = async () => {
       'Criar',
     );
   };
-  return h(
-    'div',
-    { class: 'card', style: 'margin-bottom:14px' },
-    h('h2', {}, 'Começar de um projeto pronto (um clique)'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Código inicial, Dockerfile com boas práticas e pipeline (terabits.toml) já configurados — o painel cria o repositório, a aplicação e publica.',
-    ),
+  return section(
+    'Projeto pronto',
+    'Código inicial, Dockerfile e pipeline já configurados. O painel cria o repositório, a aplicação e publica.',
     h(
       'div',
-      { class: 'grid g3' },
+      { class: 'items' },
       list.map(t =>
         h(
           'div',
-          { class: 'card tpl' },
+          { class: 'it row it-p' },
           h(
             'div',
-            { class: 'row' },
+            { class: 'grow' },
             h('b', {}, t.name),
-            badge(t.kind === 'web' ? 'success' : t.kind === 'compose' ? 'running' : 'warning', KIND[t.kind]),
+            ' ',
+            badge('skipped', KIND[t.kind]),
+            h('div', { class: 'hint' }, t.desc),
+            h('div', { class: 'faint small' }, t.stack),
           ),
-          h('div', { class: 'muted' }, t.stack),
-          h('p', { style: 'margin:8px 0' }, t.desc),
-          h(
-            'div',
-            { class: 'row' },
-            can('dev') && h('button', { class: 'btn pri sm', onclick: () => open(t) }, 'Usar este modelo'),
-            h('button', { class: 'btn sm', onclick: () => download(`/api/starters/${t.id}/zip`, `${t.id}.zip`) }, 'Baixar ZIP'),
+          h('button', { class: 'btn sm', onclick: () => open(t) }, 'Usar'),
+          menu(
+            'Mais opções de ' + t.name,
+            item('download', 'Baixar ZIP', () => download(`/api/starters/${t.id}/zip`, `${t.id}.zip`)),
           ),
         ),
       ),

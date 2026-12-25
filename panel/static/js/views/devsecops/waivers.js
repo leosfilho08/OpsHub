@@ -11,7 +11,7 @@ export async function tabWaivers() {
     apps = await api('GET', '/api/apps');
   const add = () => {
     const fp = h('input', { placeholder: 'sca:CVE-2024-1234:lodash@4.17.20  (aceita * )', class: 'mono' }),
-      reason = h('textarea', { rows: 3, placeholder: 'Por que é aceitável? Qual o plano de correção?', style: 'width:100%' }),
+      reason = h('textarea', { rows: 3, placeholder: 'Por que é aceitável? Qual o plano de correção?', class: 'w-full' }),
       d = h('input', { type: 'number', value: 14, min: 1, style: 'width:100px' });
     const app = h(
       'select',
@@ -54,8 +54,7 @@ export async function tabWaivers() {
   return h(
     'div',
     {},
-    can('admin') &&
-      h('div', { class: 'row', style: 'margin-bottom:12px' }, h('button', { class: 'btn pri', onclick: add }, '+ Nova exceção')),
+    can('admin') && h('div', { class: 'row mb3' }, h('button', { class: 'btn pri', onclick: add }, '+ Nova exceção')),
     list.length
       ? h(
           'div',
@@ -79,9 +78,9 @@ export async function tabWaivers() {
                 h(
                   'tr',
                   {},
-                  h('td', { class: 'mono', style: 'font-size:12px;word-break:break-all' }, w.fingerprint),
+                  h('td', { class: 'mono small wrap' }, w.fingerprint),
                   h('td', {}, w.app_name || 'todas'),
-                  h('td', {}, w.reason, h('div', { class: 'muted', style: 'font-size:12px' }, 'por ' + w.created_by)),
+                  h('td', {}, w.reason, h('div', { class: 'muted small' }, 'por ' + w.created_by)),
                   h('td', {}, w.state === 'ativa' ? `${days(w.expires_at)} dia(s)` : '—'),
                   h('td', {}, badge(w.state === 'ativa' ? 'success' : 'skipped', w.state)),
                   h(

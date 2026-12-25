@@ -1,7 +1,7 @@
 /* DevSecOps: aba Postura e runtime. */
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { badge } from '../../core/ui.js';
+import { mark, badge } from '../../core/ui.js';
 import { sevBadge } from './common.js';
 
 export async function tabPosture() {
@@ -33,8 +33,8 @@ export async function tabPosture() {
                 'td',
                 {},
                 h('b', {}, x.title),
-                x.detail && h('div', { class: 'muted', style: 'font-size:12px' }, x.detail),
-                !x.ok && x.hint && h('div', { class: 'hint' }, '→ ' + x.hint),
+                x.detail && h('div', { class: 'muted small' }, x.detail),
+                !x.ok && x.hint && h('div', { class: 'hint' }, mark('next', x.hint)),
               ),
             ),
           ),
@@ -43,7 +43,7 @@ export async function tabPosture() {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:12px' },
+      { class: 'card mt3' },
       h('h3', {}, 'Auditoria de runtime'),
       h(
         'p',
@@ -66,14 +66,14 @@ export async function tabPosture() {
                     'td',
                     {},
                     h('b', {}, x.title),
-                    h('div', { class: 'muted', style: 'font-size:12px' }, x.detail),
-                    h('div', { class: 'hint' }, '→ ' + x.hint),
+                    h('div', { class: 'muted small' }, x.detail),
+                    h('div', { class: 'hint' }, mark('next', x.hint)),
                   ),
                 ),
               ),
             ),
           )
-        : h('div', { class: 'muted' }, '✔ nenhum desvio encontrado nos containers das aplicações.'),
+        : h('div', { class: 'muted' }, mark('ok', 'Nenhum desvio encontrado nos containers das aplicações.')),
     ),
   );
 }

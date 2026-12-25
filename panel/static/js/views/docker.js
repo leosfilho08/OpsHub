@@ -26,8 +26,8 @@ async function viewDocker() {
     };
   const root = h('div', {}),
     listBox = h('div', { class: 'card' }),
-    stats = h('section', { class: 'card kpis', style: 'margin-bottom:14px', 'aria-label': 'Resumo dos containers' }),
-    chips = h('div', { class: 'tabs', style: 'margin:0' });
+    stats = h('section', { class: 'card kpis mb4', 'aria-label': 'Resumo dos containers' }),
+    chips = h('div', { class: 'tabs m0' });
   const st = () => ({ filter: sessionStorage.getItem('tb_dfilter') || 'all', q: (sessionStorage.getItem('tb_dq') || '').toLowerCase() });
   const stBadge = c =>
     badge(
@@ -182,7 +182,7 @@ async function viewDocker() {
                     {},
                     h(
                       'div',
-                      { class: 'row', style: 'gap:4px;flex-wrap:nowrap' },
+                      { class: 'row nw' },
                       can('dev') &&
                         (x.state === 'running'
                           ? [
@@ -235,7 +235,7 @@ async function viewDocker() {
   root.append(
     head('Containers', `Docker ${first.version} · tudo o que roda nesta máquina, do painel ou não`),
     stats,
-    h('div', { class: 'row', style: 'margin-bottom:12px' }, chips, search),
+    h('div', { class: 'row mb3' }, chips, search),
     listBox,
   );
   draw();

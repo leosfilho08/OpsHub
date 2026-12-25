@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { secret } from '../../core/secret.js';
 import { EXTRA } from '../../core/state.js';
-import { ask, badge, btn, chk, field, sel, toast } from '../../core/ui.js';
+import { ext, ask, badge, btn, chk, field, sel, toast } from '../../core/ui.js';
 
 const ABOUT = {
   none: ['Desligada', 'O diagnóstico por regras continua funcionando'],
@@ -56,7 +56,8 @@ function modelPicker(provider, s) {
     placeholder: 'gemini-…',
     'aria-label': 'Nome do modelo',
     autocomplete: 'off',
-    style: 'margin-top:8px;display:none',
+    class: 'mt2',
+    style: 'display:none',
   });
   list.onchange = () => {
     typed.style.display = list.value === OTHER ? '' : 'none';
@@ -112,13 +113,7 @@ function form(provider, s, paint) {
       h(
         'ol',
         { class: 'howto' },
-        h(
-          'li',
-          {},
-          'Abra o ',
-          h('a', { href: provider.key_url, target: '_blank', rel: 'noopener noreferrer' }, 'Google AI Studio ↗'),
-          ' e entre com uma conta Google.',
-        ),
+        h('li', {}, 'Abra o ', ext(provider.key_url, 'Google AI Studio'), ' e entre com uma conta Google.'),
         h('li', {}, 'Clique em “Criar chave de API” e use o botão de copiar. A chave é longa e começa com AIza ou AQ.'),
         h('li', {}, 'Cole abaixo e clique em “Salvar e testar”.'),
       ),
@@ -128,7 +123,7 @@ function form(provider, s, paint) {
       h('details', { class: 'adv' }, h('summary', {}, 'Avançado'), field('Endereço da API (só para quem usa um proxy próprio)', url)),
     h(
       'div',
-      { class: 'row', style: 'margin-top:14px' },
+      { class: 'row mt4' },
       btn('Salvar e testar', connect, 'pri'),
       mine &&
         s.has_key &&
@@ -148,7 +143,7 @@ function form(provider, s, paint) {
     mine && s.limited_for > 0 && h('p', { class: 'hint' }, `No limite do plano agora: volta em ${s.limited_for} s.`),
     h(
       'p',
-      { class: 'hint', style: 'margin-bottom:0' },
+      { class: 'hint mb0' },
       'A chave fica cifrada no painel. Senhas e tokens são retirados do log antes do envio.' +
         (provider.id === 'gemini' ? ' No plano gratuito, o Google pode usar os textos para melhorar os modelos.' : ''),
     ),
@@ -159,7 +154,7 @@ EXTRA.aiCard = () => {
   const box = h('div', { class: 'card', id: 'ai-card' }, h('h2', {}, 'Assistente de IA'), h('p', { class: 'muted' }, 'Carregando…'));
   const paint = async () => {
     const s = await api('GET', '/api/ai');
-    const body = h('div', { style: 'margin-top:14px' });
+    const body = h('div', { class: 'mt4' });
     const show = id => {
       tiles.forEach(([k, b]) => b.setAttribute('aria-pressed', String(k === id)));
       if (id !== 'none')
@@ -189,7 +184,7 @@ EXTRA.aiCard = () => {
     ]);
     fill(
       box,
-      h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Assistente de IA'), status(s)),
+      h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Assistente de IA'), status(s)),
       h('p', { class: 'muted' }, 'Quando um pipeline falha, a IA lê o log e explica a causa e o conserto em português.'),
       h(
         'div',

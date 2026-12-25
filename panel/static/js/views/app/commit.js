@@ -78,8 +78,7 @@ export async function openCommit(a, sha) {
                   ? h('div', { class: 'muted' }, p.error)
                   : [
                       diffNode(p.text || ''),
-                      p.truncated &&
-                        h('div', { class: 'muted', style: 'margin-top:6px' }, 'Diff cortado por tamanho; veja o restante no provedor Git.'),
+                      p.truncated && h('div', { class: 'muted mt2' }, 'Diff cortado por tamanho; veja o restante no provedor Git.'),
                     ],
               );
               dbtn.remove();
@@ -98,7 +97,7 @@ export async function openCommit(a, sha) {
     {},
     h(
       'div',
-      { class: 'row', style: 'gap:10px;align-items:center' },
+      { class: 'row' },
       avatar(c.author),
       h(
         'div',
@@ -116,7 +115,7 @@ export async function openCommit(a, sha) {
     c.body ? h('pre', { class: 'body' }, c.body) : h('div', { style: 'height:8px' }),
     h(
       'div',
-      { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+      { class: 'row' },
       h('span', { class: 'sha', title: c.sha }, c.sha),
       h(
         'button',
@@ -139,12 +138,12 @@ export async function openCommit(a, sha) {
     c.parents.length
       ? h(
           'div',
-          { class: 'muted', style: 'margin-top:8px' },
+          { class: 'muted mt2' },
           'Pai' + (c.parents.length > 1 ? 's: ' : ': '),
-          c.parents.map(p => h('span', { class: 'sha', style: 'margin-right:6px' }, p.slice(0, 7))),
+          c.parents.map(p => h('span', { class: 'sha mr2' }, p.slice(0, 7))),
         )
-      : h('div', { class: 'muted', style: 'margin-top:8px' }, 'Primeiro commit do histórico.'),
-    h('h3', { style: 'margin:16px 0 6px' }, 'Deploys que levaram este commit'),
+      : h('div', { class: 'muted mt2' }, 'Primeiro commit do histórico.'),
+    h('h3', { class: 'mt4 mb2' }, 'Deploys que levaram este commit'),
     c.deployments.length
       ? h(
           'div',
@@ -158,7 +157,7 @@ export async function openCommit(a, sha) {
           ),
         )
       : h('div', { class: 'muted' }, 'Ainda não foi implantado por este painel.'),
-    h('h3', { style: 'margin:16px 0 6px' }, c.files_count + (c.files_count === 1 ? ' arquivo alterado' : ' arquivos alterados')),
+    h('h3', { class: 'mt4 mb2' }, c.files_count + (c.files_count === 1 ? ' arquivo alterado' : ' arquivos alterados')),
     c.files.length
       ? h(
           'table',
@@ -182,10 +181,10 @@ export async function openCommit(a, sha) {
                     f.status,
                   ),
                 ),
-                h('td', { class: 'mono', style: 'overflow-wrap:anywhere' }, f.path),
+                h('td', { class: 'mono wrap' }, f.path),
                 h(
                   'td',
-                  { style: 'text-align:right;white-space:nowrap' },
+                  { class: 'tr nowrap' },
                   f.binary
                     ? h('span', { class: 'muted' }, 'binário')
                     : [h('span', { class: 'add' }, '+' + f.add), ' ', h('span', { class: 'del' }, '−' + f.del)],
@@ -196,7 +195,7 @@ export async function openCommit(a, sha) {
         )
       : h('div', { class: 'muted' }, 'Nenhum arquivo (commit de merge ou vazio).'),
     c.files_count > c.files.length ? h('div', { class: 'muted' }, `Mostrando ${c.files.length} de ${c.files_count} arquivos.`) : null,
-    h('div', { style: 'margin-top:14px' }, dbtn),
+    h('div', { class: 'mt4' }, dbtn),
     diffBox,
   );
   const m = h(
@@ -212,11 +211,7 @@ export async function openCommit(a, sha) {
       { class: 'card cmodal' },
       h('h2', {}, c.subject || '(sem mensagem)'),
       body,
-      h(
-        'div',
-        { class: 'row', style: 'margin-top:16px;justify-content:flex-end' },
-        h('button', { class: 'btn', onclick: () => m.remove() }, 'Fechar'),
-      ),
+      h('div', { class: 'row mt4 end' }, h('button', { class: 'btn', onclick: () => m.remove() }, 'Fechar')),
     ),
   );
   document.body.append(m);

@@ -5,41 +5,42 @@ import { icon } from './icons.js';
 import { adoptPrefs } from './prefs.js';
 import { logout } from './session.js';
 import { S, can, isClient } from './state.js';
-import { badge } from './ui.js';
+import { themeSeg } from './theme.js';
+import { badge, divider, item } from './ui.js';
 
 const NAV = [
-  ['#/', 'Visão geral', '◧'],
-  ['#/inbox', 'Notificações', '🔔'],
-  ['#/diagram', 'Diagrama', ''],
-  ['#/apps', 'Aplicações', '▣'],
-  ['#/docker', 'Containers', '▦'],
-  ['#/databases', 'Bancos de dados', '▤'],
-  ['#/backups', 'Backups', '⛁'],
-  ['#/groups', 'Variáveis comuns', '⚿'],
-  ['#/servers', 'Servidores', '▥'],
-  ['#/monitoring', 'Monitoramento', '◎'],
-  ['#/checks', 'Verificações', '✓'],
-  ['#/security', 'Segurança', '◈'],
-  ['#/vaults', 'Cofres de segredos', '⚿', 'admin'],
-  ['#/github', 'GitHub e GitLab', '⌥'],
-  ['#/ansible', 'Ansible', '⚒'],
-  ['#/infra', 'Infraestrutura', '⛭', 'dev'],
-  ['#/clients', 'Clientes', '☷', 'dev'],
-  ['#/migration', 'Migração AWS', '☁', 'admin'],
-  ['#/catalog', 'Catálogo', '❖', 'admin'],
-  ['#/devsecops', 'DevSecOps', '⛨', 'admin'],
-  ['#/access', 'Acesso e login', '⚷', 'admin'],
-  ['#/doctor', 'Diagnóstico', '✚', 'dev'],
-  ['#/audit', 'Auditoria', '☰', 'admin'],
-  ['#/users', 'Usuários', '☺', 'admin'],
-  ['#/settings', 'Configurações', '⚙'],
+  ['#/', 'Visão geral'],
+  ['#/inbox', 'Notificações'],
+  ['#/diagram', 'Diagrama'],
+  ['#/apps', 'Aplicações'],
+  ['#/docker', 'Containers'],
+  ['#/databases', 'Bancos de dados'],
+  ['#/backups', 'Backups'],
+  ['#/groups', 'Variáveis comuns'],
+  ['#/servers', 'Servidores'],
+  ['#/monitoring', 'Monitoramento'],
+  ['#/checks', 'Verificações'],
+  ['#/security', 'Segurança'],
+  ['#/vaults', 'Cofres de segredos', 'admin'],
+  ['#/github', 'GitHub e GitLab'],
+  ['#/ansible', 'Ansible'],
+  ['#/infra', 'Infraestrutura', 'dev'],
+  ['#/clients', 'Clientes', 'dev'],
+  ['#/migration', 'Migração AWS', 'admin'],
+  ['#/catalog', 'Catálogo', 'admin'],
+  ['#/devsecops', 'DevSecOps', 'admin'],
+  ['#/access', 'Acesso e login', 'admin'],
+  ['#/doctor', 'Diagnóstico', 'dev'],
+  ['#/audit', 'Auditoria', 'admin'],
+  ['#/users', 'Usuários', 'admin'],
+  ['#/settings', 'Configurações'],
 ];
 
 // O que aparece para quem é de um cliente
 const A11Y = '#/settings/acessibilidade';
 const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/settings'];
 
-const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[3] || can(n[3])));
+const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[2] || can(n[2])));
 
 const PRIMARY = ['#/', '#/apps', '#/docker', '#/inbox'];
 
@@ -49,10 +50,26 @@ const NAV_GROUPS = [
   ['Infraestrutura', ['#/servers', '#/diagram', '#/infra', '#/groups', '#/ansible', '#/migration']],
   ['Qualidade e segurança', ['#/monitoring', '#/checks', '#/security', '#/vaults', '#/devsecops']],
   ['Integrações', ['#/github', '#/clients']],
-  ['Administração', ['#/audit', '#/users', '#/access', '#/settings']],
+  ['Administração', ['#/users', '#/access', '#/audit', '#/doctor', '#/settings']],
 ];
 
 const groupOfNav = href => (NAV_GROUPS.find(g => g[1].includes(href)) || ['Outros'])[0];
+
+const railOn = () => {
+  try {
+    return localStorage.getItem('tb_rail') === '1';
+  } catch {
+    return false;
+  }
+};
+
+const write = (key, value) => {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    /* navegação privada: vale até fechar a aba */
+  }
+};
 
 const navOpen = () => {
   try {
@@ -62,13 +79,9 @@ const navOpen = () => {
   }
 };
 
-const navSave = o => {
-  try {
-    localStorage.setItem('tb_nav', JSON.stringify(o));
-  } catch {
-    /* ignore */
-  }
-};
+const navSave = o => write('tb_nav', JSON.stringify(o));
+
+const ROLE = { admin: 'Administrador', dev: 'Desenvolvedor', viewer: 'Só leitura' };
 
 const initials = n =>
   (n || '?')
@@ -108,7 +121,7 @@ function groupedNav(items, onPick) {
         },
       },
       h('span', {}, name),
-      h('i', { class: 'chev' }),
+      icon('down'),
     );
     box.append(
       btn,
@@ -119,8 +132,8 @@ function groupedNav(items, onPick) {
           h(
             'a',
             { href: n[0], 'data-h': n[0], 'data-t': n[1].toLowerCase(), class: PRIMARY.includes(n[0]) ? '' : 'hide-m', onclick: onPick },
-            h('span', {}, icon(n[0])),
-            n[1],
+            icon(n[0]),
+            h('span', { class: 'lb' }, n[1]),
           ),
         ),
       ),
@@ -145,9 +158,7 @@ function openMore() {
           h(
             'div',
             { class: 'tiles' },
-            l.map(n =>
-              h('a', { class: 'tile' + (n[0] === here ? ' on' : ''), href: n[0], onclick: close }, h('span', {}, icon(n[0])), n[1]),
-            ),
+            l.map(n => h('a', { class: 'tile' + (n[0] === here ? ' on' : ''), href: n[0], onclick: close }, icon(n[0]), n[1])),
           ),
         ]
       : null;
@@ -186,7 +197,7 @@ function shell() {
   const q = h('input', {
     class: 'nav-q',
     type: 'search',
-    placeholder: 'Buscar no menu  ( / )',
+    placeholder: 'Buscar no menu',
     'aria-label': 'Buscar no menu',
     autocomplete: 'off',
   });
@@ -194,7 +205,7 @@ function shell() {
     'nav',
     { class: 'nav', id: 'nav' },
     groupedNav(items),
-    h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, h('span', {}, icon('more')), 'Mais'),
+    h('button', { class: 'nav-more', onclick: openMore, 'aria-label': 'Mais opções' }, icon('more'), h('span', { class: 'lb' }, 'Mais')),
     h('div', { class: 'nav-none', style: 'display:none' }, 'Nada encontrado'),
   );
   q.oninput = () => {
@@ -229,48 +240,79 @@ function shell() {
       q.blur();
     }
   };
-  document.addEventListener('keydown', e => {
-    if (e.key === '/' && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !e.ctrlKey && !e.metaKey) {
-      e.preventDefault();
-      q.focus();
-    }
-  });
-  app.append(
+  const box = h('div', { class: 'shell' + (railOn() ? ' rail' : '') });
+  const setRail = on => {
+    box.classList.toggle('rail', on);
+    write('tb_rail', on ? '1' : '');
+    paintRail();
+  };
+  const toggle = h(
+    'button',
+    { type: 'button', class: 'btn icon sm ghost', onclick: () => setRail(!box.classList.contains('rail')) },
+    icon('panel'),
+  );
+  // recolhido, o menu mostra só ícones, e o nome de cada um vai para a dica
+  const paintRail = () => {
+    const on = box.classList.contains('rail'),
+      label = on ? 'Expandir o menu' : 'Recolher o menu';
+    toggle.title = label;
+    toggle.setAttribute('aria-label', label);
+    toggle.setAttribute('aria-expanded', String(!on));
+    nav
+      .querySelectorAll('.ng a')
+      .forEach(a => (on ? a.setAttribute('title', a.querySelector('.lb').textContent) : a.removeAttribute('title')));
+  };
+  focusSearch = () => {
+    if (box.classList.contains('rail')) setRail(false);
+    q.focus();
+  };
+  box.append(
+    h(
+      'aside',
+      { class: 'side' },
+      h('div', { class: 'side-top' }, brandEl(), toggle),
+      h('div', { class: 'nav-s' }, icon('search'), q, h('kbd', { 'aria-hidden': 'true' }, '/')),
+      nav,
+      userMenu(),
+    ),
+    h('main', { class: 'main', id: 'main' }),
+  );
+  paintRail();
+  app.append(box);
+}
+
+// Conta, acessibilidade, tema e saída num lugar só
+const userMenu = () =>
+  h(
+    'details',
+    { class: 'menu user' },
+    h(
+      'summary',
+      { 'aria-label': 'Sua conta: ' + S.user.username },
+      h('span', { class: 'av', 'aria-hidden': 'true' }, initials(S.user.username)),
+      h('span', { class: 'wm' }, h('b', {}, S.user.username), h('span', {}, S.user.client || ROLE[S.user.role] || S.user.role)),
+      icon('updown'),
+    ),
     h(
       'div',
-      { class: 'shell' },
-      h(
-        'aside',
-        { class: 'side' },
-        brandEl(),
-        h('div', { class: 'nav-s' }, q),
-        nav,
-        h('div', { class: 'sp' }),
-        h(
-          'div',
-          { class: 'who' },
-          h('span', { class: 'av' }, initials(S.user.username)),
-          h('div', { class: 'wm' }, h('b', {}, S.user.username), badge(S.user.role, S.user.client || S.user.role)),
-          h('a', { href: A11Y, class: 'out', title: 'Acessibilidade: texto, contraste, mouse e dicas' }, icon('a11y')),
-          h(
-            'a',
-            {
-              href: '#',
-              class: 'out',
-              title: 'Sair',
-              onclick: e => {
-                e.preventDefault();
-                logout();
-              },
-            },
-            'Sair',
-          ),
-        ),
-      ),
-      h('main', { class: 'main', id: 'main' }),
+      { class: 'menu-list', onclick: e => e.target.closest('.btn') && (e.currentTarget.parentElement.open = false) },
+      item('user', 'Minha conta', null, { href: '#/settings/conta' }),
+      item('a11y', 'Acessibilidade', null, { href: A11Y }),
+      divider(),
+      h('div', { class: 'mt' }, 'Tema'),
+      themeSeg(),
+      divider(),
+      item('logout', 'Sair', () => logout()),
     ),
   );
-}
+
+let focusSearch = () => {};
+document.addEventListener('keydown', e => {
+  if (e.key !== '/' || !S.user || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  if (document.querySelector('.modal')) return;
+  e.preventDefault();
+  focusSearch();
+});
 
 S.brand = {
   name: 'OpsHub',
@@ -279,7 +321,7 @@ S.brand = {
   logo_url: '/img/opshub-96.png',
   hero_url: '/img/opshub-320.png',
   logo_mode: 'mark',
-  color: '#2563EB',
+  color: '#3F6AE0',
   footer: '',
 };
 
@@ -293,8 +335,8 @@ function brandEl(hero) {
         class: 'mark',
         src: hero ? b.hero_url || b.logo_url : b.logo_url,
         alt: '',
-        width: hero ? 112 : 30,
-        height: hero ? 112 : 30,
+        width: hero ? 64 : 28,
+        height: hero ? 64 : 28,
       }),
       h('span', { class: 'bn' }, b.name),
     );
@@ -310,4 +352,4 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, PRIMARY, brandEl, loadBrand, shell };
+export { CLIENT_NAV, PRIMARY, ROLE, brandEl, loadBrand, shell };

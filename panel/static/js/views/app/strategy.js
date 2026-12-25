@@ -4,12 +4,10 @@ import { fill, h } from '../../core/dom.js';
 import { dur, when } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
-import { ask, badge, btn, chk, empty, field, modal, sel, toast } from '../../core/ui.js';
+import { mark, ask, badge, btn, chk, empty, field, modal, sel, toast } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
-  ...(a.preview_of ? [] : [['deploy', 'Tipo e estratégia']]),
-  ...(a.kind === 'cron' ? [['jobs', 'Execuções']] : []),
-  ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Previews de PR']] : []),
+  ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Previews']] : []),
   ...(can('admin') && a.kind !== 'cron' ? [['terminal', 'Terminal']] : []),
 ];
 
@@ -36,7 +34,7 @@ EXTRA.handlers.deploy = async a => {
     dis,
   ));
   const sched = (f.schedule = h('input', { value: a.schedule || '', class: 'mono', placeholder: '*/15 * * * *', disabled: dis })),
-    schedHint = h('div', { class: 'muted', style: 'font-size:12px' });
+    schedHint = h('div', { class: 'muted small' });
   const run = (f.run_command = h('input', { value: a.run_command || '', class: 'mono', placeholder: 'node worker.js', disabled: dis }));
   let t;
   const prev = async () => {
@@ -45,7 +43,7 @@ EXTRA.handlers.deploy = async a => {
       if (!sched.value.trim()) return fill(schedHint);
       const r = await api('POST', '/api/cron/preview', { expr: sched.value }).catch(() => null);
       if (!r) return;
-      fill(schedHint, r.ok ? `${r.text}. Próximas: ${r.next.join(' · ')}` : '⚠ ' + r.error);
+      fill(schedHint, r.ok ? `${r.text}. Próximas: ${r.next.join(' · ')}` : mark('bad', r.error));
     }, 300);
   };
   sched.oninput = prev;
@@ -64,7 +62,7 @@ EXTRA.handlers.deploy = async a => {
     field(label + (hint ? ' — ' + hint : ''), (R[k] = h('input', { value: v ?? '', type: type || 'number', disabled: dis })));
   const rollBox = h(
     'div',
-    { class: 'form', style: 'margin-top:10px' },
+    { class: 'form mt3' },
     rin('steps', 'Etapas de tráfego (%)', (ro.steps || [10, 50]).join(','), 'ex.: 10,50 = 10% depois 50% e então 100%', 'text'),
     rin('step_seconds', 'Segundos por etapa', ro.step_seconds),
     rin('probes', 'Requisições de teste por etapa', ro.probes),
@@ -128,7 +126,7 @@ EXTRA.handlers.deploy = async a => {
       webOnly,
       cronOnly,
       run_,
-      can('dev') && h('div', { class: 'row', style: 'margin-top:14px' }, btn('Salvar', save, 'pri')),
+      can('dev') && h('div', { class: 'row mt4' }, btn('Salvar', save, 'pri')),
     ),
     h(
       'div',
@@ -151,21 +149,17 @@ EXTRA.handlers.jobs = async a => {
   const j = await api('GET', `/api/apps/${a.id}/jobs`);
   const showLog = async rid => {
     const r = await api('GET', '/api/jobs/runs/' + rid);
-    modal(
-      `Execução #${rid} — ${r.status}`,
-      h('pre', { class: 'log', style: 'max-height:60vh;overflow:auto' }, r.log || '(sem saída)'),
-      null,
-    );
+    modal(`Execução #${rid} — ${r.status}`, h('pre', { class: 'log scroll' }, r.log || '(sem saída)'), null);
   };
   const node = h(
     'div',
     {},
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:14px' },
+      { class: 'card mb4' },
       h(
         'div',
-        { class: 'row', style: 'flex-wrap:wrap;gap:18px' },
+        { class: 'row' },
         h(
           'div',
           {},
@@ -177,7 +171,7 @@ EXTRA.handlers.jobs = async a => {
         h('div', {}, h('div', { class: 'muted' }, 'Comando'), h('b', { class: 'mono' }, j.command || '(padrão da imagem)')),
         can('dev') &&
           btn(
-            '▶ Executar agora',
+            'Executar agora',
             async () => {
               if (await act(() => api('POST', `/api/apps/${a.id}/jobs/run`), 'Execução iniciada')) setTimeout(render, 800);
             },
@@ -251,7 +245,7 @@ EXTRA.handlers.previews = async a => {
     en,
     h(
       'div',
-      { class: 'form', style: 'margin-top:10px' },
+      { class: 'form mt3' },
       field('Máximo de previews simultâneos', (f.max = h('input', { type: 'number', min: 1, max: 20, value: s.max, disabled: dis }))),
       field('Memória de cada preview', (f.memory = h('input', { value: s.memory, disabled: dis }))),
       field('CPUs de cada preview', (f.cpus = h('input', { value: s.cpus, disabled: dis }))),
@@ -285,7 +279,7 @@ EXTRA.handlers.previews = async a => {
     can('dev') &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:12px' },
+        { class: 'row mt3' },
         btn(
           'Salvar',
           async () => {
@@ -380,7 +374,7 @@ EXTRA.pipelineExtras = (d, a) => {
     out.push(
       h(
         'div',
-        { class: 'card', style: 'margin-bottom:12px' },
+        { class: 'card mb3' },
         h('h3', {}, 'Troca gradual de tráfego'),
         h(
           'table',
@@ -416,7 +410,7 @@ EXTRA.pipelineExtras = (d, a) => {
     );
   const g = d.diagnosis;
   if (g && d.status === 'failed') {
-    const box = h('div', { class: 'card diag', style: 'margin-bottom:12px' });
+    const box = h('div', { class: 'card diag mb3' });
     const paint = g =>
       fill(
         box,
@@ -465,24 +459,23 @@ EXTRA.pipelineExtras = (d, a) => {
         g.hint && h('p', { class: 'muted' }, g.hint),
         g.category === 'rede' &&
           staff('dev') &&
-          h('button', { class: 'btn sm', onclick: e => EXTRA.netCheck(a, e.target) }, '⌁ Testar conexão do repositório'),
+          h('button', { class: 'btn sm', onclick: e => EXTRA.netCheck(a, e.target) }, 'Testar conexão do repositório'),
         g.last_good &&
           staff('dev') &&
-          h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, '↶ Ver versões para rollback'),
+          h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, 'Ver versões para rollback'),
         g.ai
           ? h(
               'div',
-              { class: 'card', style: 'margin-top:10px' },
+              { class: 'card mt3' },
               h('b', {}, 'Análise assistida ' + (g.ai.model ? `(${g.ai.model})` : '')),
               h('p', { style: 'white-space:pre-wrap' }, g.ai.text),
-              h('div', { class: 'muted', style: 'font-size:12px' }, 'Segredos foram removidos do log antes do envio.'),
+              h('div', { class: 'muted small' }, 'Segredos foram removidos do log antes do envio.'),
             )
           : staff('dev') &&
               h(
                 'button',
                 {
-                  class: 'btn sm',
-                  style: 'margin-left:6px',
+                  class: 'btn sm ml2',
                   onclick: async e => {
                     const b = e.target;
                     b.disabled = true;

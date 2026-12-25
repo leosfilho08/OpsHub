@@ -61,7 +61,7 @@ function rebuildCard(r) {
   const pending = r.missing.length;
   return h(
     'div',
-    { class: 'card', style: 'margin-bottom:14px' },
+    { class: 'card mb4' },
     h('h2', {}, r.running ? 'Reconstruindo nesta máquina…' : pending ? 'Reconstruir nesta máquina' : 'Reconstrução concluída'),
     h(
       'p',
@@ -74,9 +74,7 @@ function rebuildCard(r) {
     ),
     r.steps.length ? table(['Item', 'Situação', 'Detalhe'], r.steps.map(stepRow)) : '',
     !r.running && pending ? table(['Falta aqui', 'O que será feito', 'Backup de'], r.missing.map(missingRow)) : '',
-    !r.running && pending
-      ? h('div', { style: 'margin-top:10px' }, h('button', { class: 'btn pri', onclick: start }, 'Reconstruir nesta máquina'))
-      : '',
+    !r.running && pending ? h('div', { class: 'mt3' }, h('button', { class: 'btn pri', onclick: start }, 'Reconstruir nesta máquina')) : '',
   );
 }
 

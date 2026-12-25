@@ -1,0 +1,158 @@
+/* Tabela completa: busca, filtros, ordenação e páginas. O que a pessoa escolheu continua valendo quando a tela se atualiza sozinha. */
+import { fill, h } from './dom.js';
+import { icon } from './icons.js';
+import { decorateTables, empty, sel } from './ui.js';
+
+const STATE = new Map();
+const SIZES = [10, 25, 50, 100];
+// várias peças na mesma célula andam juntas quando a tabela vira lista no celular
+const group = c => (Array.isArray(c) ? h('div', {}, c) : c);
+const plain = v =>
+  String(v ?? '')
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase();
+const compare = (a, b) =>
+  typeof a === 'number' && typeof b === 'number' ? a - b : plain(a).localeCompare(plain(b), 'pt-BR', { numeric: true });
+
+/**
+ * key: nome único da tabela (guarda busca, filtros, ordem e página)
+ * columns: [{ name, cell(linha), sort(linha)?, cls? }]
+ * search(linha): texto pesquisável · filters: [{ id, label, options: [[valor, nome]], test(linha, valor) }]
+ * order: [coluna, 'asc' | 'desc'] · none: nó mostrado quando não há nenhuma linha · title, actions: barra de cima
+ */
+function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters = [], order, size = 25, none, title, actions, rowCls }) {
+  if (!rows.length)
+    return h(
+      'div',
+      { class: 'dt' },
+      title && h('div', { class: 'dt-bar' }, h('h2', {}, title)),
+      h('div', { class: 'dt-w' }, none || empty('Nada por aqui ainda.')),
+    );
+  if (!STATE.has(key)) STATE.set(key, { q: '', page: 0, size, sort: order || null, f: {} });
+  const st = STATE.get(key);
+  const wrap = h('div', { class: 'dt-w' }),
+    foot = h('div', { class: 'dt-f' });
+
+  function draw() {
+    const words = plain(st.q).split(/\s+/).filter(Boolean);
+    let list = rows.filter(
+      r =>
+        filters.every(f => !st.f[f.id] || f.test(r, st.f[f.id])) &&
+        (!words.length || (t => words.every(w => t.includes(w)))(plain(search(r)))),
+    );
+    if (st.sort) {
+      const [i, dir] = st.sort;
+      list = [...list].sort((a, b) => compare(columns[i].sort(a), columns[i].sort(b)) * (dir === 'asc' ? 1 : -1));
+    }
+    const pages = Math.max(1, Math.ceil(list.length / st.size));
+    st.page = Math.min(st.page, pages - 1);
+    const from = st.page * st.size,
+      shown = list.slice(from, from + st.size);
+    const headCell = (c, i) => {
+      const on = st.sort && st.sort[0] === i;
+      return h(
+        'th',
+        { class: c.cls, 'aria-sort': c.sort ? (on ? (st.sort[1] === 'asc' ? 'ascending' : 'descending') : 'none') : null },
+        c.sort
+          ? h(
+              'button',
+              {
+                type: 'button',
+                onclick: () => {
+                  st.sort = [i, on && st.sort[1] === 'asc' ? 'desc' : 'asc'];
+                  draw();
+                  wrap.querySelectorAll('th')[i].firstElementChild.focus();
+                },
+              },
+              c.name,
+              icon('down'),
+            )
+          : c.name || h('span', { class: 'sr-only' }, 'Ações'),
+      );
+    };
+    const table = h(
+      'table',
+      {},
+      h('thead', {}, h('tr', {}, columns.map(headCell))),
+      h(
+        'tbody',
+        {},
+        shown.map(r =>
+          h(
+            'tr',
+            { class: rowCls && rowCls(r) },
+            columns.map(c => h('td', { class: c.cls }, group(c.cell(r)))),
+          ),
+        ),
+      ),
+    );
+    const clear = h(
+      'button',
+      {
+        type: 'button',
+        class: 'btn sm',
+        onclick: () => {
+          Object.assign(st, { q: '', f: {}, page: 0 });
+          bar && bar.querySelectorAll('.search input,select').forEach(i => (i.value = ''));
+          draw();
+        },
+      },
+      'Limpar busca e filtros',
+    );
+    fill(wrap, shown.length ? table : empty('Nada encontrado', 'Nenhum item combina com a busca e os filtros.', clear));
+    decorateTables(wrap);
+    const move = (d, label, name, off) =>
+      h(
+        'button',
+        { type: 'button', class: 'btn icon sm ghost', 'aria-label': label, disabled: off, onclick: () => ((st.page += d), draw()) },
+        icon(name),
+      );
+    const pick = sel(
+      SIZES.map(n => [n, n + ' por página']),
+      st.size,
+      false,
+      'Itens por página',
+    );
+    pick.onchange = () => (Object.assign(st, { size: Number(pick.value), page: 0 }), draw());
+    foot.hidden = rows.length <= SIZES[0] && list.length === rows.length;
+    fill(
+      foot,
+      h('span', { role: 'status' }, list.length ? `${from + 1} a ${from + shown.length} de ${list.length}` : '0 itens'),
+      rows.length > SIZES[0] &&
+        h(
+          'div',
+          { class: 'row' },
+          pick,
+          pages > 1 && [
+            move(-1, 'Página anterior', 'back', !st.page),
+            `${st.page + 1} de ${pages}`,
+            move(1, 'Próxima página', 'next', st.page >= pages - 1),
+          ],
+        ),
+    );
+  }
+
+  const q = h('input', { type: 'search', placeholder, 'aria-label': placeholder, value: st.q, autocomplete: 'off' });
+  q.oninput = () => (Object.assign(st, { q: q.value, page: 0 }), draw());
+  const picks = filters.map(f => {
+    const s = sel([['', f.label], ...f.options], st.f[f.id] || '', false, f.label);
+    s.onchange = () => ((st.f[f.id] = s.value), (st.page = 0), draw());
+    return s;
+  });
+  const tools = search && (rows.length > 5 || filters.length > 0 || st.q);
+  const bar =
+    (title || tools || actions) &&
+    h(
+      'div',
+      { class: 'dt-bar' },
+      title && h('h2', {}, title),
+      tools && h('div', { class: 'search' }, icon('search'), q),
+      tools && picks,
+      actions && h('div', { class: 'row right' }, actions),
+    );
+  draw();
+  return h('div', { class: 'dt' }, bar, wrap, foot);
+}
+
+export { dataTable };

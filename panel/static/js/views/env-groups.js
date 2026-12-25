@@ -12,7 +12,7 @@ async function viewGroups() {
     const table = varsTable(g.vars, { vaults: await usableVaults() });
     modal(
       `Grupo ${g.name}`,
-      h('div', {}, table.node, h('button', { class: 'btn sm', style: 'margin-top:8px', onclick: table.add }, '+ Variável')),
+      h('div', {}, table.node, h('button', { class: 'btn sm mt2', onclick: table.add }, '+ Variável')),
       async () => {
         const c = table.changes();
         if (!(await act(() => api('PUT', `/api/env-groups/${g.id}`, { vars: c.set, delete: c.delete }), 'Grupo salvo'))) return false;
@@ -69,7 +69,7 @@ async function viewGroups() {
               g.description && h('div', { class: 'muted' }, g.description),
               h(
                 'div',
-                { class: 'kv', style: 'margin:10px 0' },
+                { class: 'kv mt3 mb3' },
                 ...g.vars.flatMap(v => [h('div', { class: 'mono' }, v.key), h('div', { class: 'mono' }, v.value)]),
               ),
               h(
@@ -77,10 +77,10 @@ async function viewGroups() {
                 { class: 'muted' },
                 'Usado por: ',
                 g.apps.length
-                  ? g.apps.map(a => h('a', { href: '#/apps/' + a.id + '/config', style: 'margin-right:6px' }, a.name))
+                  ? g.apps.map(a => h('a', { href: '#/apps/' + a.id + '/config', class: 'mr2' }, a.name))
                   : 'ninguma aplicação ainda',
               ),
-              can('dev') && h('button', { class: 'btn sm', style: 'margin-top:10px', onclick: () => edit(g) }, 'Editar variáveis'),
+              can('dev') && h('button', { class: 'btn sm mt3', onclick: () => edit(g) }, 'Editar variáveis'),
             ),
           ),
         )

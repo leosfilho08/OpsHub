@@ -1,4 +1,5 @@
 /* Busca de segredos nos cofres externos (só nomes, nunca valores) e a tabela de variáveis que sabe usá-los. */
+import { icon } from '../core/icons.js';
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { can, staff } from '../core/state.js';
@@ -56,7 +57,7 @@ function pickSecret(vaults, onPick) {
     if (!found || my !== seq) return;
     fill(
       list,
-      h('button', { type: 'button', class: 'btn sm', onclick: load }, '← itens'),
+      h('button', { type: 'button', class: 'btn sm', onclick: load }, icon('back'), 'Itens'),
       h('p', {}, 'Qual campo de ', h('b', {}, item.name), '?'),
       found.length
         ? found.map(f =>
@@ -98,7 +99,7 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   const add = (key = '', value = '', secret = true) => {
     const name = h('input', { value: key, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
       val = h('input', { value, placeholder: 'valor', class: 'mono', 'aria-label': `Valor de ${key || 'nova variável'}` }),
-      sec = h('input', { type: 'checkbox', checked: secret !== false, style: 'width:auto', title: 'segredo (mascarado)' }),
+      sec = h('input', { type: 'checkbox', checked: secret !== false, class: 'w-auto', title: 'segredo (mascarado)' }),
       where = h('div', { class: 'hint ref' });
     const show = () => fill(where, isRef(val.value) && [badge('success', 'no cofre'), ' ', refLabel(val.value)]);
     val.oninput = show;
@@ -115,7 +116,7 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
         editable &&
           h(
             'div',
-            { class: 'row', style: 'flex-wrap:nowrap' },
+            { class: 'row nw' },
             vaults.length > 0 &&
               h(
                 'button',
@@ -182,7 +183,7 @@ function moveToVault(app, vaults, rows, onDone) {
     vaults.map(v => [v.id, `${v.name} (${v.kind_label})`]),
     vaults[0].id,
   );
-  const boxes = rows.map(r => [r.key, h('input', { type: 'checkbox', checked: r.secret, style: 'width:auto' })]);
+  const boxes = rows.map(r => [r.key, h('input', { type: 'checkbox', checked: r.secret, class: 'w-auto' })]);
   modal(
     'Mover para o cofre',
     h(
@@ -192,7 +193,7 @@ function moveToVault(app, vaults, rows, onDone) {
       field('Cofre', to),
       h(
         'div',
-        { style: 'margin-top:10px' },
+        { class: 'mt3' },
         boxes.map(([k, i]) => h('label', { class: 'opt' }, i, h('span', { class: 'mono' }, k))),
       ),
     ),

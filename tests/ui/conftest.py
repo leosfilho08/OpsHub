@@ -1,5 +1,6 @@
 """Fumaça de interface: sobe o painel de verdade (processo separado, dados temporários) e navega com um navegador real.
-Pulado sozinho quando o Playwright ou o Chromium não estão instalados (pip install -r requirements-dev.txt && playwright install chromium)."""
+Pulado sozinho quando o Playwright ou o Chromium não estão instalados (pip install -r requirements-dev.txt && playwright install chromium).
+Para usar um Chromium já instalado: PANEL_TEST_CHROMIUM=/caminho/do/chrome."""
 import os
 import socket
 import subprocess
@@ -54,7 +55,7 @@ def browser():
     pw = pytest.importorskip("playwright.sync_api")
     with pw.sync_playwright() as p:
         try:
-            b = p.chromium.launch()
+            b = p.chromium.launch(executable_path=os.environ.get("PANEL_TEST_CHROMIUM") or None, args=["--no-sandbox"] if os.environ.get("PANEL_TEST_CHROMIUM") else [])
         except Exception as e:      # Chromium não baixado
             pytest.skip("Chromium do Playwright indisponível: " + str(e)[:80])
         yield b

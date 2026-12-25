@@ -1,87 +1,73 @@
 /* Aba Pipelines: histórico, desenho das etapas, log e acompanhamento ao vivo. */
+import { icon, stateIcon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ICON, LABEL, ago, dur, sha7 } from '../../core/format.js';
+import { LABEL, ago, dur, sha7 } from '../../core/format.js';
 import { keep, render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { badge, chain, empty } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, badge, btn, chain, empty, item, menu } from '../../core/ui.js';
 import { doRollback } from './detail.js';
+
+const origin = d =>
+  d.trigger === 'rollback'
+    ? 'rollback' + (d.rollback_of ? ' para #' + d.rollback_of : '')
+    : { scale: 'escala', check: 'validação, sem deploy', manual: 'manual', webhook: 'commit (webhook)', poll: 'commit' }[d.trigger] ||
+      d.trigger;
 
 async function tabPipelines(a, parts) {
   if (parts[3]) return pipelineDetail(a, parts[3]);
   const deps = await api('GET', `/api/apps/${a.id}/deployments`);
-  const node = h(
-    'div',
-    { class: 'card' },
-    deps.length
-      ? h(
-          'table',
-          {},
+  const node = dataTable({
+    key: 'deps:' + a.id,
+    rows: deps,
+    search: d => [d.id, d.commit_sha, d.commit_msg, d.commit_author, LABEL[d.status]].join(' '),
+    placeholder: 'Buscar por commit, mensagem ou autor',
+    filters: [
+      {
+        id: 'status',
+        label: 'Todos os resultados',
+        options: [...new Set(deps.map(d => d.status))].map(x => [x, LABEL[x] || x]),
+        test: (d, v) => d.status === v,
+      },
+    ],
+    columns: [
+      { name: 'Pipeline', sort: d => d.id, cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id) },
+      {
+        name: 'Resultado',
+        sort: d => LABEL[d.status] || d.status,
+        cell: d => [badge(d.status), d.current && badge('info', 'em produção')],
+      },
+      {
+        name: 'Commit',
+        cell: d => [
+          h('div', { class: 'clip appmsg', title: d.commit_msg }, d.commit_msg || 'sem mensagem'),
           h(
-            'thead',
-            {},
-            h(
-              'tr',
-              {},
-              ['#', 'Status', 'Commit', 'Origem', 'Estágios', 'Duração', 'Quando', ''].map(x => h('th', {}, x)),
-            ),
+            'div',
+            { class: 'hint' },
+            h('span', { class: 'mono' }, sha7(d.commit_sha)),
+            d.commit_author && ' · ' + d.commit_author,
+            d.commit_count > 1 && ` · ${d.commit_count} commits`,
           ),
-          h(
-            'tbody',
-            {},
-            deps.map(d =>
-              h(
-                'tr',
-                {},
-                h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id)),
-                h('td', {}, badge(d.status), d.current ? [' ', badge('success', 'em produção')] : ''),
-                h(
-                  'td',
-                  {},
-                  h('span', { class: 'mono' }, sha7(d.commit_sha)),
-                  ' ',
-                  h('span', { class: 'muted' }, (d.commit_msg || '').slice(0, 48), d.commit_author ? ' · ' + d.commit_author : ''),
-                  d.commit_count
-                    ? [
-                        ' ',
-                        h(
-                          'a',
-                          { class: 'badge b-info', href: `#/apps/${a.id}/pipelines/${d.id}`, title: 'commits incluídos neste deploy' },
-                          d.commit_count + (d.commit_count === 1 ? ' commit' : ' commits'),
-                        ),
-                      ]
-                    : '',
-                ),
-                h(
-                  'td',
-                  {},
-                  d.trigger === 'rollback'
-                    ? badge('warning', 'rollback' + (d.rollback_of ? ' → #' + d.rollback_of : ''))
-                    : d.trigger === 'scale'
-                      ? badge('warning', 'escala')
-                      : d.trigger === 'check'
-                        ? badge('info', '✓ validação (sem deploy)')
-                        : badge(
-                            'skipped',
-                            { manual: 'manual', webhook: 'commit (webhook)', poll: 'commit (auto)' }[d.trigger] || d.trigger,
-                          ),
-                ),
-                h('td', {}, h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages))),
-                h('td', {}, dur(d.started_at, d.finished_at)),
-                h('td', { class: 'muted' }, ago(d.started_at)),
-                h(
-                  'td',
-                  {},
-                  d.rollbackable &&
-                    can('dev') &&
-                    h('button', { class: 'btn sm', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta'),
-                ),
-              ),
-            ),
+        ],
+      },
+      { name: 'Origem', sort: origin, cell: d => origin(d) },
+      { name: 'Etapas', cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages)) },
+      { name: 'Duração', cls: 'num', cell: d => dur(d.started_at, d.finished_at) },
+      { name: 'Quando', cls: 'muted nowrap', sort: d => d.started_at || 0, cell: d => ago(d.started_at) },
+      {
+        name: '',
+        cls: 'act',
+        cell: d =>
+          menu(
+            'Ações do pipeline #' + d.id,
+            item('logs', 'Ver etapas e log', null, { href: `#/apps/${a.id}/pipelines/${d.id}` }),
+            d.rollbackable && can('dev') && item('undo', 'Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha))),
           ),
-        )
-      : empty('Nenhum pipeline ainda. Clique em "Deploy agora".'),
-  );
+      },
+    ],
+    none: empty('Nenhum pipeline ainda', 'O primeiro começa quando você clicar em "Deploy agora" ou enviar um commit.'),
+  });
   const busy = deps.some(d => ['running', 'queued', 'waiting'].includes(d.status));
   return {
     node: h('div', {}, EXTRA.ciCard ? keep('ci:' + a.id, () => EXTRA.ciCard(a.id)) : null, node),
@@ -107,9 +93,9 @@ const groupOf = n => {
 
 function stageNode(s, sel, onsel) {
   return h(
-    'div',
-    { class: `node s-${s.status} ${sel ? 'sel' : ''}`, 'data-stage': s.name, onclick: onsel, title: LABEL[s.status] },
-    h('div', { class: 'ic' }, ICON[s.status] || '○'),
+    'button',
+    { type: 'button', class: `node s-${s.status} ${sel ? 'sel' : ''}`, 'data-stage': s.name, onclick: onsel, title: LABEL[s.status] },
+    h('div', { class: 'ic', 'data-st': s.status }, stateIcon(s.status)),
     h(
       'div',
       {},
@@ -135,23 +121,7 @@ function flow(stages, cur, onsel) {
   );
 }
 
-function trail(d) {
-  const ci = d.stages.find(x => x.name === 'ci'),
-    prod = d.status === 'success';
-  const step = (t, st) => h('span', { class: 'step' }, h('span', { class: 'badge b-' + st }, ICON[st] || '○'), t);
-  const arrow = h('span', { class: 'arrow' }, '→');
-  return h(
-    'div',
-    { class: 'trail' },
-    step('commit ' + sha7(d.commit_sha), 'success'),
-    arrow,
-    step('CI (GitHub/GitLab)', ci ? ci.status : 'skipped'),
-    arrow,
-    step('pipeline #' + d.id, d.status === 'waiting' ? 'warning' : d.status),
-    arrow,
-    step(d.trigger === 'rollback' ? 'rollback em produção' : 'produção', prod ? 'success' : d.status === 'failed' ? 'failed' : 'pending'),
-  );
-}
+const iconLink = (href, label) => h('a', { class: 'btn icon sm ghost', href, 'aria-label': label, title: label }, icon('back'));
 
 async function pipelineDetail(a, did) {
   const d = await api('GET', '/api/deployments/' + did);
@@ -167,97 +137,58 @@ async function pipelineDetail(a, did) {
   const show = s => {
     cur = s;
     sessionStorage.setItem('tb_stage_' + did, s.name);
-    title.textContent = `${s.label} — ${LABEL[s.status]}`;
+    title.textContent = `${s.label}: ${LABEL[s.status]}`;
     logEl.textContent = s.log || '(sem saída)';
     row.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.stage === s.name));
   };
   let row = flow(d.stages, cur, show);
   const running = ['running', 'queued', 'waiting'].includes(d.status);
   const durEl = h('span', {}, dur(d.started_at, d.finished_at));
+  const decide = async (path, ok) => {
+    if (await act(() => api('POST', `/api/deployments/${did}/${path}`), ok)) render();
+  };
   const gate =
-    d.approval === 'pending'
-      ? h(
-          'div',
-          { class: 'card warnbox', style: 'margin-bottom:12px' },
-          h('b', {}, '⏸ Aguardando aprovação'),
-          h(
-            'p',
-            { class: 'muted' },
-            'Testes e segurança passaram. Nada foi alterado em produção ainda. Um administrador precisa aprovar para publicar este commit.',
-          ),
-          can('admin')
-            ? h(
-                'div',
-                { class: 'row' },
-                h(
-                  'button',
-                  {
-                    class: 'btn pri',
-                    onclick: async () => {
-                      if (await act(() => api('POST', `/api/deployments/${did}/approve`), 'Deploy aprovado')) render();
-                    },
-                  },
-                  'Aprovar e publicar',
-                ),
-                h(
-                  'button',
-                  {
-                    class: 'btn dan',
-                    onclick: async () => {
-                      if (await act(() => api('POST', `/api/deployments/${did}/reject`), 'Deploy rejeitado')) render();
-                    },
-                  },
-                  'Rejeitar',
-                ),
-              )
-            : h('span', { class: 'muted' }, 'Você não tem permissão de administrador.'),
-        )
-      : null;
+    d.approval === 'pending' &&
+    h(
+      'div',
+      { class: 'mb4' },
+      alertBox(
+        'warn',
+        'Aguardando aprovação',
+        'Testes e segurança passaram. Nada mudou em produção ainda. ' +
+          (can('admin') ? 'Aprove para publicar este commit.' : 'Um administrador precisa aprovar para publicar.'),
+        can('admin') && btn('Rejeitar', () => decide('reject', 'Deploy rejeitado'), 'sm dan'),
+        can('admin') && btn('Aprovar e publicar', () => decide('approve', 'Deploy aprovado'), 'sm pri'),
+      ),
+    );
   const node = h(
     'div',
     {},
     h(
       'div',
-      { class: 'row', style: 'margin-bottom:12px' },
-      h('a', { href: `#/apps/${a.id}/pipelines` }, '← pipelines'),
-      h('b', {}, 'Pipeline #' + d.id),
+      { class: 'row mb4' },
+      iconLink(`#/apps/${a.id}/pipelines`, 'Voltar para a lista de pipelines'),
+      h('h2', {}, 'Pipeline #' + d.id),
       badge(d.status),
-      d.trigger === 'rollback' && badge('warning', 'rollback → #' + d.rollback_of),
-      d.trigger === 'scale' && badge('warning', 'escala'),
+      ['rollback', 'scale', 'check'].includes(d.trigger) && badge('info', origin(d)),
       h(
         'span',
-        { class: 'muted' },
-        'commit ',
+        { class: 'muted grow clip' },
         h('span', { class: 'mono' }, sha7(d.commit_sha)),
-        ' · ',
-        d.commit_msg || '',
-        ' · ',
-        d.commit_author || d.created_by || '',
-        ' · ',
+        ` ${d.commit_msg || ''} · ${d.commit_author || d.created_by || ''} · `,
         durEl,
       ),
       d.rollbackable !== false &&
         d.status === 'success' &&
         d.id !== a.current_deployment_id &&
         can('dev') &&
-        h('button', { class: 'btn sm right', onclick: () => doRollback(a.id, d.id, sha7(d.commit_sha)) }, 'Voltar para esta versão'),
+        btn('Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha)), 'sm'),
     ),
     gate,
     d.approved_by &&
       d.approval !== 'pending' &&
-      h(
-        'div',
-        { class: 'muted', style: 'margin-bottom:8px' },
-        (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by,
-      ),
-    d.note && h('div', { class: 'card badbox', style: 'margin-bottom:12px' }, d.note),
-    EXTRA.pipelineExtras(d, a),
-    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback'
-      ? keep('sbs:' + d.id, () => EXTRA.sideBySide(a, d.id, d.commit_sha))
-      : EXTRA.ciCard && d.commit_sha
-        ? keep('ci:' + a.id + ':' + d.commit_sha, () => EXTRA.ciCard(a.id, d.commit_sha))
-        : null,
-    trail(d),
+      h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
+    d.note && h('div', { class: 'note bad mb4' }, d.note),
     h(
       'div',
       { class: 'card' },
@@ -266,6 +197,12 @@ async function pipelineDetail(a, did) {
       logEl,
       EXTRA.logTools(d, () => cur, logEl),
     ),
+    EXTRA.pipelineExtras(d, a),
+    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback'
+      ? keep('sbs:' + d.id, () => EXTRA.sideBySide(a, d.id, d.commit_sha))
+      : EXTRA.ciCard && d.commit_sha
+        ? keep('ci:' + a.id + ':' + d.commit_sha, () => EXTRA.ciCard(a.id, d.commit_sha))
+        : null,
   );
   show(cur);
   if (running)
@@ -288,7 +225,10 @@ async function pipelineDetail(a, did) {
             const ic = n.querySelector('.ic'),
               du = n.querySelector('.du'),
               dt = st.started_at ? dur(st.started_at, st.finished_at) : LABEL[st.status];
-            if (ic.textContent !== (ICON[st.status] || '○')) ic.textContent = ICON[st.status] || '○';
+            if (ic.dataset.st !== st.status) {
+              ic.dataset.st = st.status;
+              ic.replaceChildren(stateIcon(st.status));
+            }
             if (du.textContent !== dt) du.textContent = dt;
             n.onclick = () => show(st);
           });
@@ -298,7 +238,7 @@ async function pipelineDetail(a, did) {
           row = nr;
         }
         cur = next;
-        title.textContent = `${next.label} — ${LABEL[next.status]}`;
+        title.textContent = `${next.label}: ${LABEL[next.status]}`;
         const txt = next.log || '(sem saída)';
         if (!logEl.dataset.filtered && logEl.textContent !== txt) {
           const top = logEl.scrollTop;

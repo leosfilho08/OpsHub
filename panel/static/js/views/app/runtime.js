@@ -13,7 +13,7 @@ async function tabMetrics(a) {
     'select',
     {
       'aria-label': 'Período dos gráficos',
-      style: 'width:auto',
+      class: 'w-auto',
       onchange: e => {
         sessionStorage.setItem('tb_hours', e.target.value);
         render();
@@ -27,7 +27,7 @@ async function tabMetrics(a) {
     {},
     h(
       'div',
-      { class: 'row', style: 'margin-bottom:12px' },
+      { class: 'row mb3' },
       sel,
       h('span', { class: 'muted' }, 'Disponibilidade no período: ', h('b', {}, up == null ? '—' : up + '%'), ' (coleta a cada ~15 s)'),
     ),
@@ -35,10 +35,10 @@ async function tabMetrics(a) {
     h(
       'div',
       { class: 'grid g2' },
-      h('div', { class: 'card' }, h('h3', {}, 'CPU (%)'), chart(m, 'cpu', { color: '#3B82F6', unit: '%' })),
-      h('div', { class: 'card' }, h('h3', {}, 'Memória (MB)'), chart(m, 'mem_mb', { color: '#8B5CF6', unit: '' })),
-      h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { color: '#F59E0B', unit: '' })),
-      h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { color: '#1FBFA8', max: 1.2 })),
+      h('div', { class: 'card' }, h('h3', {}, 'CPU (%)'), chart(m, 'cpu', { unit: '%' })),
+      h('div', { class: 'card' }, h('h3', {}, 'Memória (MB)'), chart(m, 'mem_mb', { unit: '' })),
+      h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { unit: '' })),
+      h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { max: 1.2 })),
     ),
     h('p', { class: 'muted' }, 'Para painéis completos do Grafana e alertas, veja a aba Monitoramento no menu.'),
   );

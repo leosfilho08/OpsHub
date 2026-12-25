@@ -35,7 +35,7 @@ async function tabConfig(a) {
     const c = h('input', {
       type: 'checkbox',
       checked: a.env_group_ids.includes(g.id),
-      style: 'width:auto',
+      class: 'w-auto',
       disabled: !can('dev'),
       onchange: e =>
         act(
@@ -46,7 +46,7 @@ async function tabConfig(a) {
     return h('label', { class: 'opt' }, c, g.name, h('span', { class: 'muted' }, g.vars.length + ' variáveis'));
   });
   const srvBox = servers.map(sv => {
-    const c = h('input', { type: 'checkbox', checked: a.server_ids.includes(sv.id), style: 'width:auto', disabled: !can('dev') });
+    const c = h('input', { type: 'checkbox', checked: a.server_ids.includes(sv.id), class: 'w-auto', disabled: !can('dev') });
     c.dataset.id = sv.id;
     return h(
       'label',
@@ -126,11 +126,11 @@ async function tabConfig(a) {
         h('legend', {}, 'Automação e proteção'),
         h(
           'div',
-          { class: 'row', style: 'flex-wrap:wrap' },
+          { class: 'row' },
           h(
             'label',
             { class: 'opt' },
-            (f.auto_deploy = h('input', { type: 'checkbox', checked: !!a.auto_deploy, style: 'width:auto', disabled: !can('dev') })),
+            (f.auto_deploy = h('input', { type: 'checkbox', checked: !!a.auto_deploy, class: 'w-auto', disabled: !can('dev') })),
             'Deploy automático a cada commit',
           ),
           h(
@@ -139,7 +139,7 @@ async function tabConfig(a) {
             (f.require_approval = h('input', {
               type: 'checkbox',
               checked: !!a.require_approval,
-              style: 'width:auto',
+              class: 'w-auto',
               disabled: !can('dev'),
             })),
             'Exigir aprovação de um administrador',
@@ -150,7 +150,7 @@ async function tabConfig(a) {
             (f.backup_before_deploy = h('input', {
               type: 'checkbox',
               checked: !!a.backup_before_deploy,
-              style: 'width:auto',
+              class: 'w-auto',
               disabled: !can('dev'),
             })),
             'Backup dos bancos e volumes antes de cada deploy',
@@ -158,13 +158,13 @@ async function tabConfig(a) {
           h(
             'label',
             { class: 'opt' },
-            (f.trivy = h('input', { type: 'checkbox', checked: !!a.trivy, style: 'width:auto', disabled: !can('dev') })),
+            (f.trivy = h('input', { type: 'checkbox', checked: !!a.trivy, class: 'w-auto', disabled: !can('dev') })),
             'Procurar vulnerabilidades (Trivy)',
           ),
           h(
             'label',
             { class: 'opt' },
-            (f.trivy_block = h('input', { type: 'checkbox', checked: !!a.trivy_block, style: 'width:auto', disabled: !can('dev') })),
+            (f.trivy_block = h('input', { type: 'checkbox', checked: !!a.trivy_block, class: 'w-auto', disabled: !can('dev') })),
             'CVE crítica bloqueia o deploy',
           ),
         ),
@@ -172,7 +172,7 @@ async function tabConfig(a) {
       can('dev') &&
         h(
           'div',
-          { class: 'row', style: 'margin-top:14px' },
+          { class: 'row mt4' },
           h(
             'button',
             {
@@ -229,7 +229,7 @@ async function tabConfig(a) {
       !compose &&
         h(
           'div',
-          { class: 'card', style: 'margin-bottom:16px' },
+          { class: 'card mb4' },
           h('h2', {}, 'Réplicas e servidores'),
           h(
             'p',
@@ -239,13 +239,13 @@ async function tabConfig(a) {
           field('Número de réplicas (1 a 10)', rep),
           h(
             'div',
-            { style: 'margin-top:10px' },
+            { class: 'mt3' },
             servers.length ? srvBox : h('span', { class: 'muted' }, 'Nenhum servidor cadastrado — veja a aba Servidores.'),
           ),
           a.replica_list.length
             ? h(
                 'table',
-                { style: 'margin-top:12px' },
+                { class: 'mt3' },
                 h(
                   'thead',
                   {},
@@ -262,11 +262,11 @@ async function tabConfig(a) {
                 ),
               )
             : null,
-          can('dev') && h('button', { class: 'btn pri', style: 'margin-top:12px', onclick: apply }, 'Aplicar agora (sem rebuild)'),
+          can('dev') && h('button', { class: 'btn pri mt3', onclick: apply }, 'Aplicar agora (sem rebuild)'),
         ),
       h(
         'div',
-        { class: 'card', style: 'margin-bottom:16px' },
+        { class: 'card mb4' },
         h('h2', {}, 'Volumes persistentes'),
         h(
           'p',
@@ -293,7 +293,7 @@ async function tabConfig(a) {
           !compose &&
           h(
             'div',
-            { class: 'row', style: 'margin-top:10px' },
+            { class: 'row mt3' },
             h('button', { class: 'btn sm', onclick: () => addVol('', '') }, '+ Volume'),
             h(
               'button',
@@ -314,7 +314,7 @@ async function tabConfig(a) {
       ),
       h(
         'div',
-        { class: 'card', style: 'margin-bottom:16px' },
+        { class: 'card mb4' },
         h('h2', {}, 'Variáveis comuns'),
         groups.length
           ? [h('p', { class: 'muted' }, 'Grupos compartilhados entre aplicações. Reinicie ou faça deploy para aplicar.'), ...gbox]
@@ -330,7 +330,7 @@ async function tabConfig(a) {
           { class: 'in' },
           h(
             'div',
-            { class: 'card', style: 'margin-bottom:16px' },
+            { class: 'card mb4' },
             h('h2', {}, 'Configuração como código'),
             h(
               'p',
@@ -352,7 +352,7 @@ async function tabConfig(a) {
           ),
           h(
             'div',
-            { class: 'card', style: 'margin-bottom:16px' },
+            { class: 'card mb4' },
             h('h2', {}, 'Pipeline como código'),
             h('p', { class: 'muted' }, 'Coloque um arquivo terabits.toml na raiz do repositório. Ele sobrescreve esta tela a cada deploy:'),
             h(

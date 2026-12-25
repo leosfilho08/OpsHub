@@ -1,48 +1,123 @@
-/* Ícones do menu. Cada tela pode registrar o seu em IC. */
+/* Ícones: um conjunto só, de traço, na grade de 24. O menu usa o endereço da tela como nome; as telas usam os nomes de baixo. */
 import { svg } from './dom.js';
 
 const IC = {
-  '#/infra': 'M12 2l9 5v10l-9 5-9-5V7z M12 12l9-5 M12 12v10 M12 12L3 7',
-  '#/clients':
-    'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8',
+  // menu
   '#/': 'M3 3h7v9H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 16h7v5H3z',
+  '#/inbox': 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
   '#/apps': 'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8',
-  '#/diagram': 'M6 3h5v5H6z M13 16h5v5h-5z M3 16h5v5H3z M8.5 8v4h7v4 M8.5 12v4',
   '#/docker': 'M12 3l9 5-9 5-9-5z M3 13l9 5 9-5',
   '#/databases': 'M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3',
   '#/backups': 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
-  '#/groups': 'M21 2l-9.6 9.6 M15.5 7.5l3 3 M7.5 21a5.5 5.5 0 1 1 3.9-9.4',
+  '#/catalog': 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6',
   '#/servers': 'M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01',
-  '#/monitoring': 'M22 12h-4l-3 9L9 3l-3 9H2',
-  '#/checks': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5L16 9.5',
-  '#/security': 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
-  '#/vaults': 'M4 4h16v15H4z M6 19v2 M18 19v2 M12 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M12 14v2 M7 8v7',
-  '#/github': 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
-  '#/doctor': 'M22 11.1V12a10 10 0 1 1-5.9-9.1 M22 4L12 14l-3-3',
-  '#/inbox': 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
+  '#/diagram': 'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4',
+  '#/infra': 'M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',
+  '#/groups': 'M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1 M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1',
   '#/ansible': 'M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18v3h3l6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z',
+  '#/migration': 'M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5a4.8 4.8 0 0 1-.5 9.5 M12 21v-8 M9 15.5l3-3 3 3',
+  '#/monitoring': 'M22 12h-4l-3 9L9 3l-3 9H2',
+  '#/checks': 'M9 4H5v17h14V4h-4 M9 2.5h6v4H9z M8.5 14l2.5 2.5 4.5-5',
+  '#/security': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z M8.5 12l2.5 2.5L16 9.5',
+  '#/vaults': 'M4 4h16v15H4z M6 19v2 M18 19v2 M12 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M12 14v2 M7 8v7',
+  '#/devsecops': 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',
+  '#/github': 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  '#/clients': 'M4 21V5l8-2v18 M12 8h8v13 M2 21h20 M7 8h2 M7 12h2 M7 16h2 M15 12h2 M15 16h2',
   '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   '#/users':
     'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8',
+  '#/access': 'M15 3h5v18h-5 M10 17l5-5-5-5 M15 12H3',
   '#/settings': 'M4 21v-7 M4 10V3 M12 21v-9 M12 8V3 M20 21v-5 M20 12V3 M1 14h6 M9 8h6 M17 16h6',
-  a11y: 'M12 3a1.6 1.6 0 1 0 0 3.2A1.6 1.6 0 0 0 12 3z M4 9l8 1.5L20 9 M12 10.5V15 M12 15l-3.5 6 M12 15l3.5 6',
+  '#/doctor': 'M5 3v5a5 5 0 0 0 10 0V3 M10 13v3a5 5 0 0 0 10 0v-2 M20 10a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
+
+  // ações
+  plus: 'M12 5v14 M5 12h14',
+  search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4',
   more: 'M4 6h16 M4 12h16 M4 18h16',
+  dots: 'M5 12h.01 M12 12h.01 M19 12h.01',
+  edit: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
+  trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6',
+  copy: 'M9 9h11v11H9z M15 9V4H4v11h5',
+  download: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',
+  upload: 'M12 16V4 M7 9l5-5 5 5 M4 20h16',
+  external: 'M14 4h6v6 M20 4l-9 9 M18 14v6H4V6h6',
+  refresh: 'M20 11a8 8 0 0 0-14-4L3 10 M3 4v6h6 M4 13a8 8 0 0 0 14 4l3-3 M21 20v-6h-6',
+  play: 'M7 4l13 8-13 8z',
+  pause: 'M8 5v14 M16 5v14',
+  stop: 'M6 6h12v12H6z',
+  undo: 'M9 14L4 9l5-5 M4 9h10a6 6 0 0 1 0 12h-3',
+  link: 'M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-6-6l-1.5 1.5 M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 6 6l1.5-1.5',
+  unlink: 'M9 5V2 M5 9H2 M15 19v3 M19 15h3 M10 17l-1 1a4 4 0 0 1-6-6l1-1 M14 7l1-1a4 4 0 0 1 6 6l-1 1',
+  eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  logs: 'M4 5h16v14H4z M8 10l3 2.5L8 15 M13 15h3',
+  power: 'M12 3v9 M6.5 7a8 8 0 1 0 11 0',
+  logout: 'M9 3H4v18h5 M14 17l5-5-5-5 M19 12H9',
+  settings: 'M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 9a2 2 0 1 0 0-4 2 2 0 0 0 0 4z M9 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
+  filter: 'M4 6h16 M7 12h10 M10 18h4',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2',
+  history: 'M3 12a9 9 0 1 0 3-6.7L3 8 M3 3v5h5 M12 7v5l3 2',
+  key: 'M8 19a5 5 0 1 0 0-10 5 5 0 0 0 0 10z M12 10.5L20 3 M16 7l3 3',
+  mail: 'M3 5h18v14H3z M3 7l9 6 9-6',
+  chat: 'M4 4h16v12H9l-5 4z',
+  phone: 'M7 2h10v20H7z M11 18h2',
+  user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
+  shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',
+  terminal: 'M4 5h16v14H4z M8 10l3 2.5L8 15 M13 15h3',
+  spark: 'M12 3l2 6.5L20.5 12 14 14l-2 7-2-7-6.5-2L10 9.5z',
+  activity: 'M22 12h-4l-3 9L9 3l-3 9H2',
+  branch: 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  a11y: 'M12 3a1.6 1.6 0 1 0 0 3.2A1.6 1.6 0 0 0 12 3z M4 9l8 1.5L20 9 M12 10.5V15 M12 15l-3.5 6 M12 15l3.5 6',
+  panel: 'M3 4h18v16H3z M9 4v16',
+
+  // direção e estado
+  down: 'M6 9l6 6 6-6',
+  updown: 'M8 9l4-4 4 4 M8 15l4 4 4-4',
+  next: 'M9 6l6 6-6 6',
+  back: 'M15 6l-6 6 6 6',
+  arrow: 'M5 12h14 M13 6l6 6-6 6',
+  check: 'M5 12.5l4.5 4.5L19 7',
+  x: 'M6 6l12 12 M18 6L6 18',
+  circle: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
+  minus: 'M6 12h12',
+  ok: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12.5l2.7 2.7L16 9.5',
+  bad: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7.5v5.5 M12 16.5h.01',
+  warn: 'M12 4L2.5 20h19z M12 10v4.5 M12 17.3h.01',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 11v5.5 M12 7.7h.01',
 };
 
-const icon = k => {
+// ícone de cada estado de etapa, verificação ou item
+const STATE_ICON = {
+  success: 'check',
+  ok: 'check',
+  checked: 'check',
+  failed: 'x',
+  check_failed: 'x',
+  warning: 'warn',
+  running: 'refresh',
+  waiting: 'pause',
+  queued: 'clock',
+  pending: 'clock',
+  skipped: 'minus',
+};
+
+const icon = (name, size) => {
   const s = svg('svg', {
     viewBox: '0 0 24 24',
-    width: 22,
-    height: 22,
+    width: size || 18,
+    height: size || 18,
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': 1.8,
+    'stroke-width': name === 'dots' ? 2.6 : 1.7,
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true',
+    'data-i': name,
   });
-  s.append(svg('path', { d: IC[k] || IC.more }));
+  s.append(svg('path', { d: IC[name] || IC.info }));
   return s;
 };
 
-export { IC, icon };
+const stateIcon = (status, size) => icon(STATE_ICON[status] || 'clock', size);
+
+export { IC, icon, stateIcon };

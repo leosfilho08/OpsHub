@@ -10,7 +10,7 @@ EXTRA.brandCard = () => {
     tag = h('input', { value: b.tagline, maxlength: 140, placeholder: 'Texto abaixo do logo na tela de entrada' }),
     foot = h('input', { value: b.footer || '', maxlength: 140, placeholder: 'Ex.: Suporte: ti@empresa.com.br' });
   const picker = h('input', { 'aria-label': 'Escolher a cor da marca', type: 'color', value: b.color }),
-    hex = h('input', { 'aria-label': 'Código da cor da marca', value: b.color, maxlength: 7, style: 'width:110px', class: 'mono' });
+    hex = h('input', { 'aria-label': 'Código da cor da marca', value: b.color, maxlength: 7, class: 'mono', style: 'width:110px' });
   const mode = sel(
     [
       ['mark', 'Ícone + nome'],
@@ -84,10 +84,10 @@ EXTRA.brandCard = () => {
       h('div', { class: 'full' }, field('Texto da tela de entrada', tag)),
       h('div', { class: 'full' }, field('Rodapé da tela de entrada', foot)),
     ),
-    h('div', { style: 'margin-top:12px' }, prev),
+    h('div', { class: 'mt3' }, prev),
     h(
       'div',
-      { class: 'row', style: 'margin-top:12px' },
+      { class: 'row mt3' },
       h('button', { class: 'btn pri', onclick: save }, 'Salvar'),
       b.logo &&
         h(

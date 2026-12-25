@@ -66,7 +66,7 @@ def test_interface_is_versioned_and_cached_forever(conn):
     r, html = ask(conn, "GET", "/")
     html = html.decode()
     main = re.search(r'src="(/v/[0-9a-f]{12}/js/main\.js)"', html).group(1)
-    assert r.getheader("Cache-Control") == "no-cache" and html.count("modulepreload") > 50 and 'href="/style.css"' not in html
+    assert r.getheader("Cache-Control") == "no-cache" and html.count("modulepreload") > 50 and 'href="/css/tokens.css"' not in html
     r, body = ask(conn, "GET", main)
     assert r.status == 200 and "immutable" in r.getheader("Cache-Control") and b"import" in body
     r, _ = ask(conn, "GET", "/v/000000000000/js/main.js")          # página antiga aberta durante uma atualização: funciona, mas não fica guardada

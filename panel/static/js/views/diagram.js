@@ -98,16 +98,12 @@ async function viewDiagram() {
                 h(
                   'li',
                   {},
-                  h(
-                    'span',
-                    {},
-                    h('button', { type: 'button', class: 'linkish', style: 'text-decoration:underline', onclick: () => pick(n) }, n.label),
-                  ),
+                  h('span', {}, h('button', { type: 'button', class: 'linkish ul', onclick: () => pick(n) }, n.label)),
                   badge(...stateOf(n)),
                 ),
               ),
             )
-          : h('p', { class: 'muted', style: 'margin:0' }, 'Nada com problema agora.'),
+          : h('p', { class: 'muted m0' }, 'Nada com problema agora.'),
       ),
       h(
         'div',
@@ -120,7 +116,7 @@ async function viewDiagram() {
             h(
               'li',
               {},
-              h('span', {}, h('a', { href: i.link }, i.label), h('span', { class: 'hint', style: 'display:block' }, i.detail)),
+              h('span', {}, h('a', { href: i.link }, i.label), h('span', { class: 'hint block' }, i.detail)),
               badge(i.ok ? 'success' : 'skipped', i.ok ? 'ligada' : 'desligada'),
             ),
           ),
@@ -138,11 +134,10 @@ async function viewDiagram() {
         h('div', {}, h('span', { class: 'hint' }, KIND[n.kind]), h('h2', {}, n.label)),
         h('button', { type: 'button', class: 'btn sm', onclick: close }, 'Fechar'),
       ),
-      h('div', { class: 'row', style: 'margin-top:6px' }, badge(...stateOf(n)), h('span', { class: 'muted' }, n.sub)),
-      h('div', { class: 'row', style: 'margin-top:12px' }, actionsOf(n)),
+      h('div', { class: 'row mt2' }, badge(...stateOf(n)), h('span', { class: 'muted' }, n.sub)),
+      h('div', { class: 'row mt3' }, actionsOf(n)),
       linksOf(n, g.nodes, pick),
-      Object.keys(facts).length > 0 &&
-        h('details', { class: 'adv', style: 'margin-top:12px' }, h('summary', {}, 'Mais informações'), kv(facts)),
+      Object.keys(facts).length > 0 && h('details', { class: 'adv mt3' }, h('summary', {}, 'Mais informações'), kv(facts)),
       n.kind === 'app' && !n.parent && h('details', { class: 'adv' }, h('summary', {}, 'Configuração rápida'), quickConfig(n)),
     ];
   };

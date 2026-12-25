@@ -1,0 +1,129 @@
+# OpsHub Design System
+
+Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela. O plano e o andamento da reestruturação ficam em [UX_REDESIGN_PLAN.md](UX_REDESIGN_PLAN.md).
+
+## 1. Direção
+
+- **Referência:** a linguagem do Linear no tema escuro (hierarquia, densidade, linhas finas). Não é uma réplica: marca, logo, textos, módulos e funções são do OpsHub.
+- **Ferramenta de operação, não vitrine.** A informação vem primeiro e a decoração quase não aparece.
+- **Linhas e espaço em vez de caixas.** Um cartão só existe quando agrupa algo que precisa ser lido junto. Listas usam tabela; ajustes usam seção.
+- **Uma ação principal por tela e no máximo uma ação visível por linha.** O resto vai para o menu de reticências.
+- **Azul é interação.** Verde, âmbar e vermelho só dizem estado, e sempre com texto ou ícone junto.
+- **Sem emojis nem símbolos de texto como ícone.** Todos os ícones saem de `js/core/icons.js`.
+
+## 2. Arquivos
+
+| Arquivo | O que tem |
+|---|---|
+| `panel/static/css/tokens.css` | Cores, fontes, tamanhos, raios e sombras. Único lugar com valores |
+| `css/base.css` | Elementos HTML, texto e utilitários de espaço |
+| `css/layout.css` | Menu lateral, cabeçalho, caminho de volta, login, barra do celular |
+| `css/components.css` | Componentes usados em mais de uma tela |
+| `css/screens.css`, `catalog.css`, `diagram.css` | Peças que só existem em uma tela |
+| `css/a11y.css` | Opções de acessibilidade da pessoa. Carregada por último |
+| `js/core/ui.js` | Componentes simples e janelas |
+| `js/core/table.js` | Tabela com busca, filtros, ordem e páginas |
+| `js/core/credential.js`, `secret.js` | Credencial cadastrada e campo de chave |
+| `js/core/icons.js`, `charts.js`, `layout.js` | Ícones, gráficos e a moldura do painel |
+
+Sem framework, sem etapa de build e sem dependência nova. A única adição é a fonte Inter, servida pelo próprio painel (licença OFL em `fonts/`).
+
+## 3. Valores
+
+O escuro é o padrão. Claro e automático são escolha da pessoa e usam os mesmos nomes, por `light-dark()`.
+
+| Token | Escuro | Uso |
+|---|---|---|
+| `--bg` | `#0d0e12` | Fundo da página |
+| `--surface` | `#111318` | Cartões e campos |
+| `--side` | `#14161b` | Menu lateral |
+| `--raised` | `#191c23` | O que flutua: menus, janelas, avisos |
+| `--hover-solid` | `#20242d` | Passar o mouse |
+| `--line`, `--line2` | `#222630`, `#2f343f` | Divisórias; contorno de campos e botões |
+| `--text`, `--muted`, `--faint` | `#e6e8ed`, `#9ba1ad`, `#7f8796` | Texto principal, secundário, auxiliar |
+| `--acc-c` | `#3f6ae0` (ou a cor da marca) | Fundo do botão principal |
+| `--acc-i` | `#5e8bff` (calculado da marca) | Links, foco, seleção, ícone ativo |
+| `--acc-soft` | mistura a 17% | Fundo do item ativo |
+| `--green`, `--amber`, `--red`, `--blue` | tons suaves | Só estado |
+
+Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
+
+- O texto auxiliar `#6F7785` ficava abaixo do mínimo sobre os fundos escuros. Virou `#7f8796`.
+- Texto branco sobre `#5E8BFF` também não passa. O botão principal usa um azul um pouco mais fundo e o `#5E8BFF` fica para links, foco e seleção.
+
+**Tipografia:** Inter. 12 px (rótulos e selos), 13 px (tabelas e apoio), 14 px (texto), 20 px (título da tela). Pesos 400, 500 e 600.
+**Espaço:** múltiplos de 4, pelas classes `mt1` a `mt6`, `mb1` a `mb6` e `gap`. **Raio:** 5, 6 e 8 px. **Sombra:** só `--shadow-pop`, no que flutua.
+**Movimento:** 120 a 180 ms, só para mostrar de onde algo veio. Respeita "reduzir movimento" do sistema e da tela Acessibilidade.
+
+## 4. Componentes
+
+| Precisa de | Use |
+|---|---|
+| Título da tela, explicação e ações | `head(título, texto, ...ações)` |
+| Caminho de volta | `crumbs([endereço, nome], [null, nome])` |
+| Abas com endereço próprio | `tabsNav(rótulo, itens, atual)` |
+| Escolher um modo ou filtro | `segments(rótulo, opções, valor, aoEscolher)` |
+| Ajustes | `section(título, texto, ...conteúdo)` |
+| Campo | `field(rótulo, campo, classe, ajuda)`: rótulo em cima, ajuda embaixo |
+| Lista de itens | `dataTable({ key, rows, columns, search, filters, order, none })` |
+| Mais ações | `menu(rótulo, item(ícone, texto, ação), divider(), …)` |
+| Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
+| Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
+| Estado | `badge(estado, texto)`, `mark('ok', texto)` |
+| Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |
+| Resultado de uma ação | `toast(texto, éErro)` |
+| Janela e painel lateral | `modal(...)`, `drawer(...)` |
+| Confirmar algo sem volta | `await ask(pergunta)`: o botão repete o verbo e fica vermelho |
+| Indicadores | `kpis(rótulo, itens)` |
+| Nada para mostrar | `empty(título, explicação, ...próximo passo)` |
+| Chave ou token | `credential({...})` cadastrada, `secret({...})` nova |
+
+### Botões
+
+| Tipo | Classe | Quando |
+|---|---|---|
+| Principal | `pri` | A ação da tela. Um por área |
+| Secundário | (nenhuma) | Ações de apoio |
+| Terciário | `ghost` | Ações discretas e botões de ícone |
+| Destrutivo | `dan` | Neutro em repouso, vermelho ao passar o mouse |
+| Confirmação destrutiva | `dan solid` | Só dentro da janela de confirmação |
+
+### Credenciais
+
+A mesma lógica vale para toda integração:
+
+1. Cadastrar, testar, substituir, trocar a configuração e remover são ações separadas.
+2. O servidor devolve só os últimos caracteres. A tela mostra `••••••••••••A7xQ`, a data da última troca e o último teste.
+3. Falha de conexão ou de limite nunca apaga nem invalida a chave. Só a pessoa remove.
+4. O campo de chave nova é `secret()`, nunca `type="password"`: o navegador preenchia com a senha do painel.
+
+### Textos
+
+Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o que houve e o que fazer. Estado vazio diz o próximo passo.
+
+## 5. Celular e acessibilidade
+
+- Até 900 px o menu vira barra inferior, com "Mais" abrindo o resto. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Alvos de toque de 44 px ou mais em tela de toque.
+- Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `/` vai para a busca do menu.
+- Toda imagem de estado tem texto para leitor de tela. Contraste mínimo 4,5:1 para texto nos dois temas.
+
+## 6. O que não fazer
+
+- Cor, raio ou sombra escritos fora de `tokens.css`. `style:` só para valor calculado, como a largura de uma barra.
+- Estilo de botão, tabela ou campo próprio de uma tela.
+- Cartão dentro de cartão. Gradiente, vidro, brilho ou sombra decorativa.
+- Mais de um botão principal na mesma área.
+- Botão sem ação ou dado inventado.
+
+## 7. Checklist das páginas
+
+Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio` e `ui`): elas saíram do repositório. Este quadro acompanha a reconstrução de cada tela com os componentes acima, conferida em 1440 e 390 px.
+
+| Página | Endereço | Situação |
+|---|---|---|
+| Moldura (menu, cabeçalho, celular) | todas | feita |
+| Visão geral e primeiros passos | `#/` | feita |
+| Notificações | `#/inbox` | feita |
+| Diagnóstico e atualização | `#/doctor` | feita |
+| Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |

@@ -4,7 +4,7 @@ import { h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, badge, empty, field, modal } from '../../core/ui.js';
+import { mark, ask, badge, empty, field, modal } from '../../core/ui.js';
 import { slug } from './install.js';
 
 export async function tabStorage() {
@@ -64,11 +64,7 @@ export async function tabStorage() {
   return h(
     'div',
     {},
-    h(
-      'div',
-      { class: 'row', style: 'margin-bottom:12px' },
-      can('admin') && h('button', { class: 'btn pri', onclick: add }, '+ Novo local'),
-    ),
+    h('div', { class: 'row mb3' }, can('admin') && h('button', { class: 'btn pri', onclick: add }, '+ Novo local')),
     locs.length
       ? h(
           'div',
@@ -86,7 +82,7 @@ export async function tabStorage() {
               ),
               h(
                 'div',
-                { class: 'kv', style: 'margin:10px 0' },
+                { class: 'kv mt3 mb3' },
                 h('div', {}, 'Pasta'),
                 h('div', { class: 'mono' }, l.path),
                 h('div', {}, 'Disco'),
@@ -96,12 +92,12 @@ export async function tabStorage() {
                 h('div', {}, 'Em uso por'),
                 h('div', {}, l.in_use + ' banco(s)/serviço(s)'),
               ),
-              !l.ok && h('div', { class: 'hint', style: 'color:var(--red)' }, '⛔ ' + l.problem),
-              l.warning && h('div', { class: 'hint' }, '⚠ ' + l.warning),
+              !l.ok && h('div', { class: 'hint' }, mark('bad', l.problem)),
+              l.warning && h('div', { class: 'hint' }, mark('warn', l.warning)),
               can('admin') &&
                 h(
                   'div',
-                  { class: 'row', style: 'margin-top:8px' },
+                  { class: 'row mt2' },
                   h(
                     'button',
                     {

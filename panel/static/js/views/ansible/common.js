@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
-import { badge, btn } from '../../core/ui.js';
+import { alertBox, badge, btn } from '../../core/ui.js';
 
 export const AS = {
   tab: 'resumo',
@@ -35,7 +35,7 @@ export const dirty = () => Object.keys(AS.draft).length > 0 || AS.inv !== null;
 
 export function findingsBox(list) {
   if (!list) return null;
-  if (!list.length) return h('div', { class: 'card okbox' }, '✓ Nenhum problema encontrado na configuração.');
+  if (!list.length) return alertBox('ok', 'Nenhum problema encontrado na configuração.');
   return h(
     'div',
     { class: 'card finds' },

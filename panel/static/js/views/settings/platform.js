@@ -20,7 +20,7 @@ export async function platformCards() {
       field('URL do Prometheus', I('prometheus_url')),
       h(
         'div',
-        { class: 'row', style: 'margin-top:12px' },
+        { class: 'row mt3' },
         can('admin') &&
           h(
             'button',
@@ -34,7 +34,7 @@ export async function platformCards() {
             'Salvar',
           ),
       ),
-      h('h3', { style: 'margin-top:20px' }, 'Motor de containers'),
+      h('h3', { class: 'mt5' }, 'Motor de containers'),
       h(
         'div',
         { class: 'row' },
@@ -60,7 +60,7 @@ export async function platformCards() {
       ),
       h(
         'div',
-        { class: 'form', style: 'margin-top:10px' },
+        { class: 'form mt3' },
         field('Porta HTTP', (pf.http = h('input', { type: 'number', value: px.http_port, disabled: !can('admin') }))),
         field('Porta HTTPS', (pf.https = h('input', { type: 'number', value: px.https_port, disabled: !can('admin') }))),
         field(
@@ -71,7 +71,7 @@ export async function platformCards() {
       px.domains.length
         ? h(
             'table',
-            { style: 'margin-top:10px' },
+            { class: 'mt3' },
             h(
               'tbody',
               {},
@@ -90,7 +90,7 @@ export async function platformCards() {
       can('admin') &&
         h(
           'div',
-          { class: 'row', style: 'margin-top:12px' },
+          { class: 'row mt3' },
           h(
             'button',
             {
@@ -146,8 +146,7 @@ export async function platformCards() {
         h(
           'button',
           {
-            class: 'btn pri',
-            style: 'margin-top:12px',
+            class: 'btn pri mt3',
             onclick: () =>
               act(
                 () => api('PUT', '/api/alerts/thresholds', Object.fromEntries(Object.entries(tf).map(([k, e]) => [k, Number(e.value)]))),

@@ -99,7 +99,7 @@ async function viewDatabases() {
           h('pre', { class: 'log' }, r.url_local),
           h(
             'div',
-            { class: 'kv', style: 'margin-top:10px' },
+            { class: 'kv mt3' },
             h('div', {}, 'Usuário'),
             h('div', { class: 'mono' }, r.user),
             h('div', {}, 'Senha'),
@@ -159,11 +159,11 @@ async function viewDatabases() {
         {},
         h(
           'div',
-          { class: 'card', style: 'margin-bottom:8px' },
+          { class: 'card mb2' },
           h('b', {}, 'Como funciona'),
           h(
             'ol',
-            { style: 'margin:6px 0 0;padding-left:18px' },
+            { class: 'mt2 mb0', style: 'padding-left:18px' },
             h('li', {}, 'O painel guarda a senha do banco (nunca aparece na tela).'),
             h('li', {}, 'Ao vincular, a aplicação recebe a variável abaixo com a URL interna de conexão.'),
             h('li', {}, 'Reinicie a aplicação para ela enxergar a variável.'),
@@ -223,7 +223,7 @@ async function viewDatabases() {
               ),
               h(
                 'div',
-                { class: 'kv', style: 'margin:10px 0' },
+                { class: 'kv mt3 mb3' },
                 h('div', {}, 'Host interno'),
                 h('div', { class: 'mono' }, d.host + ':' + d.inner_port),
                 h('div', {}, 'Porta local'),
@@ -235,11 +235,7 @@ async function viewDatabases() {
                 h('div', {}, 'Conexão'),
                 h('div', { class: 'mono' }, d.url_masked),
                 h('div', {}, 'Dados'),
-                h(
-                  'div',
-                  { class: 'mono', style: 'font-size:12px;word-break:break-all' },
-                  d.storage ? `${d.storage.name} · ${d.data_path}` : 'volume do Docker',
-                ),
+                h('div', { class: 'mono small wrap' }, d.storage ? `${d.storage.name} · ${d.data_path}` : 'volume do Docker'),
                 h('div', {}, 'Aplicações'),
                 h(
                   'div',
@@ -248,7 +244,7 @@ async function viewDatabases() {
                     ? d.links.map(l =>
                         h(
                           'span',
-                          { style: 'margin-right:8px' },
+                          { class: 'mr2' },
                           h('a', { href: '#/apps/' + l.id }, l.name),
                           can('dev') &&
                             h(
@@ -315,7 +311,7 @@ async function viewDatabases() {
               ),
               h(
                 'div',
-                { class: 'row', style: 'margin-top:8px' },
+                { class: 'row mt2' },
                 can('dev') &&
                   h(
                     'button',

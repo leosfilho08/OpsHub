@@ -1,4 +1,5 @@
 /* Aba Configurar pipeline (formulário e código). */
+import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { go, render } from '../../core/router.js';
@@ -21,7 +22,7 @@ async function tabFlow(a) {
       { class: 'switch' },
       f[k] || chk(k),
       h('span', { class: 'sw' }),
-      h('span', {}, h('b', {}, label), hint && h('span', { class: 'hint', style: 'display:block' }, hint)),
+      h('span', {}, h('b', {}, label), hint && h('span', { class: 'hint block' }, hint)),
     );
   const custom = (a.custom_stages || []).map(x => ({ ...x }));
   const crow = h('div', {});
@@ -30,7 +31,7 @@ async function tabFlow(a) {
       ...custom.map((c, i) =>
         h(
           'div',
-          { class: 'card', style: 'margin-top:10px;padding:12px' },
+          { class: 'card mt3', style: 'padding:12px' },
           h(
             'div',
             { class: 'form' },
@@ -71,7 +72,7 @@ async function tabFlow(a) {
           ),
           h(
             'div',
-            { class: 'row', style: 'margin-top:8px' },
+            { class: 'row mt2' },
             h(
               'label',
               { class: 'opt' },
@@ -208,7 +209,7 @@ async function tabFlow(a) {
         'div',
         {},
         h('pre', { class: 'log' }, text),
-        h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { class: 'btn sm', onclick: () => copy(text) }, 'Copiar')),
+        h('div', { class: 'row mt3' }, h('button', { class: 'btn sm', onclick: () => copy(text) }, 'Copiar')),
       ),
     );
   const pc = await api('GET', `/api/apps/${a.id}/pipeline-code`).catch(() => ({ code: '', repo_overrides: false }));
@@ -224,7 +225,7 @@ async function tabFlow(a) {
     },
     pc.code,
   );
-  const res = h('div', { class: 'hint', style: 'margin-top:8px' });
+  const res = h('div', { class: 'hint mt2' });
   let tmr;
   const lint = async () => {
     const code = ed.value;
@@ -247,8 +248,8 @@ async function tabFlow(a) {
           : h(
               'div',
               {},
-              badge('failed', '✘ ' + r.errors.length + ' erro(s)'),
-              r.errors.map(e => h('div', { class: 'mono', style: 'color:var(--red)' }, e)),
+              badge('failed', r.errors.length + ' erro(s)'),
+              r.errors.map(e => h('div', { class: 'mono t-bad' }, e)),
             ),
       );
       return r.ok;
@@ -270,14 +271,14 @@ async function tabFlow(a) {
   };
   const codeCard = h(
     'div',
-    { class: 'card', style: 'margin-top:16px' },
+    { class: 'card mt4' },
     h(
       'div',
       { class: 'row' },
       h(
         'div',
         {},
-        h('h2', { style: 'margin:0' }, 'Código da pipeline e dos testes (terabits.toml)'),
+        h('h2', { class: 'm0' }, 'Código da pipeline e dos testes (terabits.toml)'),
         h(
           'div',
           { class: 'muted' },
@@ -313,17 +314,13 @@ async function tabFlow(a) {
         ),
     ),
     pc.repo_overrides &&
-      h(
-        'div',
-        { class: 'warnbox', style: 'margin:10px 0' },
-        'O repositório já tem um terabits.toml — ele tem prioridade sobre este código a cada deploy.',
-      ),
-    h('div', { style: 'margin-top:10px' }, ed),
+      h('div', { class: 'warnbox mt3 mb3' }, 'O repositório já tem um terabits.toml — ele tem prioridade sobre este código a cada deploy.'),
+    h('div', { class: 'mt3' }, ed),
     res,
     !dis &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:10px' },
+        { class: 'row mt3' },
         h(
           'button',
           {
@@ -350,14 +347,14 @@ async function tabFlow(a) {
     {},
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
+      { class: 'card mb4' },
       h(
         'div',
         { class: 'row' },
         h(
           'div',
           {},
-          h('h2', { style: 'margin:0' }, 'Desenho da pipeline'),
+          h('h2', { class: 'm0' }, 'Desenho da pipeline'),
           h('div', { class: 'muted' }, 'Muda na hora conforme você liga ou desliga as opções abaixo.'),
         ),
         h(
@@ -387,7 +384,7 @@ async function tabFlow(a) {
         ),
         h(
           'div',
-          { class: 'kv', style: 'margin-top:10px' },
+          { class: 'kv mt3' },
           h('div', {}, 'Webhook'),
           h('div', { class: 'mono' }, `${location.origin}/api/webhooks/${a.git_provider === 'gitlab' ? 'gitlab' : 'github'}/${a.id}`),
           h('div', {}, 'Segredo'),
@@ -398,14 +395,13 @@ async function tabFlow(a) {
         '2 · Qualidade',
         'Testes e etapas extras antes do build.',
         h('div', { class: 'form' }, field('Imagem de testes', f.test_image), field('Comando de testes', f.test_command)),
-        h('h3', { style: 'margin-top:14px' }, 'Etapas personalizadas (até 5)'),
+        h('h3', { class: 'mt4' }, 'Etapas personalizadas (até 5)'),
         crow,
         !dis &&
           h(
             'button',
             {
-              class: 'btn sm',
-              style: 'margin-top:10px',
+              class: 'btn sm mt3',
               onclick: () => {
                 if (custom.length >= 5) return toast('No máximo 5 etapas', true);
                 custom.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false });
@@ -439,12 +435,12 @@ async function tabFlow(a) {
               ? 'Configure o token na página GitHub e GitLab.'
               : 'Espera os checks do commit; falhou, produção não é alterada.',
         ),
-        h('div', { style: 'margin-top:10px' }),
+        h('div', { class: 'mt3' }),
         sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa e só segue após aprovar.'),
-        h('div', { style: 'margin-top:10px' }),
+        h('div', { class: 'mt3' }),
         sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
-        h('div', { class: 'form', style: 'margin-top:6px' }, field('Comando de release (migração do banco)', f.release_command)),
-        !ghOn && h('a', { href: '#/github', class: 'btn sm', style: 'margin-top:8px' }, 'Configurar GitHub'),
+        h('div', { class: 'form mt2' }, field('Comando de release (migração do banco)', f.release_command)),
+        !ghOn && h('a', { href: '#/github', class: 'btn sm mt2' }, 'Configurar GitHub'),
       ),
       group(
         '5 · Publicação',
@@ -471,7 +467,7 @@ async function tabFlow(a) {
           { class: 'trail' },
           ['commit', ...(f.require_ci.checked ? ['CI'] : []), 'pipeline', 'produção'].map((t, i, arr) => [
             h('span', { class: 'step' }, t),
-            i < arr.length - 1 && h('span', { class: 'arrow' }, '→'),
+            i < arr.length - 1 && h('span', { class: 'arrow' }, icon('arrow')),
           ]),
         ),
         h(
@@ -485,7 +481,7 @@ async function tabFlow(a) {
     can('dev') &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:16px' },
+        { class: 'row mt4' },
         h('button', { class: 'btn pri', onclick: save }, 'Salvar pipeline'),
         h(
           'button',

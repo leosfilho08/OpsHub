@@ -114,7 +114,7 @@ export const linksOf = (n, nodes, pick) => {
         'span',
         {},
         h('span', { class: 'muted' }, TEXT[l.kind][l.dir === 'out' ? 0 : 1] + ' '),
-        h('button', { type: 'button', class: 'linkish', style: 'text-decoration:underline', onclick: () => pick(target) }, l.label),
+        h('button', { type: 'button', class: 'linkish ul', onclick: () => pick(target) }, l.label),
         h('span', { class: 'muted' }, l.text ? ` (${l.text})` : ''),
       ),
       l.kind === 'data' &&
@@ -144,7 +144,7 @@ export const linksOf = (n, nodes, pick) => {
     free.length > 0 &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:8px' },
+        { class: 'row mt2' },
         choice,
         btn(
           'Vincular banco',

@@ -5,7 +5,7 @@ import html
 import re
 import time
 
-DEFAULTS = {"name": "OpsHub", "tagline": "Deploy, pipelines e monitoramento da sua infraestrutura.", "color": "#2563EB", "logo_mode": "mark"}
+DEFAULTS = {"name": "OpsHub", "tagline": "Deploy, pipelines e monitoramento da sua infraestrutura.", "color": "#3F6AE0", "logo_mode": "mark"}
 DEFAULT_LOGO, DEFAULT_HERO, DEFAULT_ICON = "/img/opshub-96.png", "/img/opshub-320.png", "/img/opshub-64.png"
 LOGO_MAX = 400_000
 COLOR_RX = re.compile(r"^#[0-9a-fA-F]{6}$")

@@ -170,7 +170,7 @@ export function accessibilityCards() {
                   type: 'radio',
                   name: 'hv_color',
                   checked: now.hv_color === v,
-                  style: 'width:auto',
+                  class: 'w-auto',
                   onchange: () => setPrefs({ hv_color: v }),
                 }),
                 h('i', { style: `background:${c}` }),
@@ -259,7 +259,7 @@ const tryOut = paint =>
     ),
     h(
       'table',
-      { style: 'margin-top:14px' },
+      { class: 'mt4' },
       h('thead', {}, h('tr', {}, h('th', {}, 'Aplicação'), h('th', {}, 'Situação'))),
       h(
         'tbody',
@@ -284,7 +284,7 @@ const tryOut = paint =>
     ),
     h(
       'p',
-      { class: 'hint', style: 'margin-top:14px' },
+      { class: 'hint mt4' },
       'As escolhas são salvas sozinhas na sua conta e valem em qualquer computador. Não mudam nada para as outras pessoas.',
     ),
     btn(
@@ -295,6 +295,6 @@ const tryOut = paint =>
         toast('Tudo voltou ao padrão');
       },
       '',
-      { style: 'margin-top:6px' },
+      { class: 'mt2' },
     ),
   );

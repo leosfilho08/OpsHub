@@ -117,7 +117,7 @@ export async function tabServidores(cfg) {
       cfg.can_edit &&
         h(
           'div',
-          { class: 'row', style: 'margin-top:12px' },
+          { class: 'row mt3' },
           btn(
             '+ Adicionar servidor',
             () => {

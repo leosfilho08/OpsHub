@@ -59,7 +59,7 @@ function channel(id, title, hint, { ready, last, problem }, build) {
   );
 }
 
-const buttons = (...b) => h('div', { class: 'row', style: 'margin-top:14px' }, b);
+const buttons = (...b) => h('div', { class: 'row mt4' }, b);
 
 function chatChannel(nt) {
   return channel(
@@ -214,8 +214,7 @@ function mailChannel(nt) {
               'button',
               {
                 type: 'button',
-                class: 'btn sm',
-                style: 'margin-right:6px',
+                class: 'btn sm mr2',
                 onclick: () => {
                   host.value = server;
                   port.value = p;

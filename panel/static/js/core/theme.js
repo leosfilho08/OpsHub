@@ -32,9 +32,9 @@ const prefSeg = (key, label, options, after) => {
 
 const themeSeg = () =>
   prefSeg('theme', 'Tema', [
-    ['auto', 'Automático'],
-    ['light', 'Claro'],
     ['dark', 'Escuro'],
+    ['light', 'Claro'],
+    ['auto', 'Automático'],
   ]);
 
 export { prefSeg, themeSeg };

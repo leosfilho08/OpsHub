@@ -14,7 +14,7 @@ async function viewAnsible() {
     o.alerts.length
       ? h(
           'div',
-          { class: 'card', style: 'margin-bottom:16px' },
+          { class: 'card mb4' },
           o.alerts.map(a =>
             h(
               'div',
@@ -27,7 +27,7 @@ async function viewAnsible() {
       : null,
     h(
       'div',
-      { class: 'grid g4', style: 'margin-bottom:16px' },
+      { class: 'grid g4 mb4' },
       h(
         'div',
         { class: 'card kpi ' + (o.last && o.last.status !== 'failed' ? 'good' : o.last ? 'bad' : '') },
@@ -127,7 +127,7 @@ async function viewAnsible() {
     ),
     h(
       'div',
-      { class: 'card', style: 'margin-top:16px' },
+      { class: 'card mt4' },
       h('h2', {}, 'Como ligar'),
       h(
         'pre',

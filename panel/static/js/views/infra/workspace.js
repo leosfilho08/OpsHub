@@ -1,4 +1,5 @@
 /* Infraestrutura como código: um ambiente, com plano, aplicação e estado. */
+import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { add, fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
@@ -81,7 +82,7 @@ export async function viewInfraWs(id) {
     field('Arquivo de variáveis base', vfile),
     h(
       'div',
-      { class: 'form', style: 'margin-top:12px' },
+      { class: 'form mt3' },
       w.variables.map(v =>
         h(
           'div',
@@ -99,7 +100,7 @@ export async function viewInfraWs(id) {
           (v.description || v.validation_msg) &&
             h(
               'div',
-              { class: 'muted', style: 'font-size:12px' },
+              { class: 'muted small' },
               [v.description, v.validation_msg && 'Regra: ' + v.validation_msg].filter(Boolean).join(' · '),
             ),
         ),
@@ -108,7 +109,7 @@ export async function viewInfraWs(id) {
     can('admin') &&
       h(
         'div',
-        { class: 'row', style: 'margin-top:12px' },
+        { class: 'row mt3' },
         btn(
           'Salvar variáveis',
           async () => {
@@ -145,7 +146,7 @@ export async function viewInfraWs(id) {
       ['Inicializar', w.initialized],
       ['Plan', !!w.plan_ready || w.has_state],
       ['Aplicado', w.has_state],
-    ].map(([t, ok], i) => h('span', { class: 'step ' + (ok ? 'ok' : '') }, h('i', {}, ok ? '✓' : i + 1), t)),
+    ].map(([t, ok], i) => h('span', { class: 'step ' + (ok ? 'ok' : '') }, h('i', {}, ok ? icon('check') : i + 1), t)),
   );
   const actions = h(
     'div',
@@ -154,20 +155,15 @@ export async function viewInfraWs(id) {
     steps,
     h(
       'div',
-      { class: 'row', style: 'flex-wrap:wrap;margin-top:12px' },
+      { class: 'row mt3' },
       run('init', {}, 'Inicializar'),
       run('validate', {}, 'Validar'),
       run('plan', {}, 'Planejar (sem alterar nada)'),
       can('admin') && run('plan-destroy', { cls: 'dan' }, 'Planejar destruição'),
     ),
     !st.ready && h('p', { class: 'muted' }, st.hint),
-    w.busy &&
-      h('div', { class: 'row', style: 'margin-top:10px' }, h('span', { class: 'dot run' }), 'executando… esta tela atualiza sozinha'),
-    h(
-      'p',
-      { class: 'muted', style: 'margin-top:10px' },
-      'Planejar só calcula o que mudaria. Nada é criado até um administrador aplicar o plano revisado.',
-    ),
+    w.busy && h('div', { class: 'row mt3' }, h('span', { class: 'dot run' }), 'executando… esta tela atualiza sozinha'),
+    h('p', { class: 'muted mt3' }, 'Planejar só calcula o que mudaria. Nada é criado até um administrador aplicar o plano revisado.'),
   );
   // plano pendente
   const pr = w.plan_ready,
@@ -180,17 +176,17 @@ export async function viewInfraWs(id) {
       planCard,
       h(
         'div',
-        { class: 'row', style: 'gap:18px' },
+        { class: 'row' },
         h('span', {}, h('b', { style: 'color:var(--green)' }, '+' + s.add), ' criar'),
         h('span', {}, h('b', { style: 'color:var(--amber)' }, '~' + s.change), ' alterar'),
-        h('span', {}, h('b', { style: 'color:var(--red)' }, '−' + s.destroy), ' destruir'),
+        h('span', {}, h('b', { class: 't-bad' }, '−' + s.destroy), ' destruir'),
         h('span', { class: 'muted' }, `plan #${lp.id} · ${ago(lp.started_at)}`),
         destroyMode && badge('failed', 'DESTRUIÇÃO'),
       ),
       s.changes && s.changes.length
         ? h(
             'table',
-            { style: 'margin-top:10px' },
+            { class: 'mt3' },
             h(
               'thead',
               {},
@@ -225,13 +221,13 @@ export async function viewInfraWs(id) {
         !destroyMode &&
         h(
           'p',
-          { class: 'badbox card', style: 'margin-top:10px' },
+          { class: 'badbox card mt3' },
           'Atenção: este plano destrói ou recria recursos. Confira a lista acima: dados desses recursos podem ser perdidos.',
         ),
       can('admin')
         ? h(
             'div',
-            { class: 'row', style: 'margin-top:12px' },
+            { class: 'row mt3' },
             btn(
               destroyMode ? 'Destruir tudo…' : 'Aplicar este plano',
               async () => {
@@ -317,12 +313,7 @@ export async function viewInfraWs(id) {
   // histórico
   const showLog = async rid => {
     const r = await api('GET', '/api/infra/runs/' + rid);
-    modal(
-      `Execução #${rid} — ${r.action} (${r.status})`,
-      h('pre', { class: 'log', style: 'max-height:60vh;overflow:auto' }, r.log || '(sem saída ainda)'),
-      null,
-      'Fechar',
-    );
+    modal(`Execução #${rid} — ${r.action} (${r.status})`, h('pre', { class: 'log scroll' }, r.log || '(sem saída ainda)'), null, 'Fechar');
   };
   const hist = h(
     'div',
@@ -380,7 +371,7 @@ export async function viewInfraWs(id) {
     ),
     h(
       'div',
-      { class: 'row', style: 'flex-wrap:wrap' },
+      { class: 'row' },
       w.files.map(f =>
         h(
           'button',
@@ -401,7 +392,7 @@ export async function viewInfraWs(id) {
     fileView,
     h(
       'div',
-      { class: 'muted', style: 'margin-top:8px' },
+      { class: 'muted mt2' },
       'Recursos declarados: ' +
         (w.resources_declared
           .map(r => r.type)
@@ -414,7 +405,7 @@ export async function viewInfraWs(id) {
     {},
     head(
       w.name,
-      [h('a', { href: '#/infra' }, '← infraestrutura'), ' · ', w.path.replace(/^.*\/(infra\/)/, '$1')],
+      [h('a', { href: '#/infra' }, 'Infraestrutura'), ' · ', w.path.replace(/^.*\/(infra\/)/, '$1')],
       can('admin') &&
         h(
           'button',

@@ -279,14 +279,15 @@ export async function tabCatalog() {
     type: 'search',
     placeholder: 'Buscar aplicativo ou banco…',
     'aria-label': 'Buscar no catálogo',
-    style: 'flex:1;min-width:200px',
+    class: 'grow',
+    style: 'min-width:200px',
   });
   const onlyDb = h('input', { type: 'checkbox' }),
     showBlocked = h('input', { type: 'checkbox' }),
-    source = h('select', { 'aria-label': 'Loja', style: 'width:auto' }, h('option', { value: '' }, 'Todas as lojas'));
+    source = h('select', { 'aria-label': 'Loja', class: 'w-auto' }, h('option', { value: '' }, 'Todas as lojas'));
   const grid = h('div', { class: 'grid g3 cat-grid' }),
-    count = h('div', { class: 'muted', style: 'margin:6px 0', 'aria-live': 'polite' }),
-    more = h('div', { style: 'text-align:center;margin:14px 0' });
+    count = h('div', { class: 'muted mt2 mb2', 'aria-live': 'polite' }),
+    more = h('div', { class: 'tc mt4 mb4' });
   let t, asked;
   const load = async (offset = 0) => {
     const params = new URLSearchParams({ q: q.value, source: source.value, offset, limit: PAGE });
@@ -318,7 +319,7 @@ export async function tabCatalog() {
     {},
     h(
       'div',
-      { class: 'row', style: 'gap:14px;flex-wrap:wrap' },
+      { class: 'row' },
       q,
       source,
       h('label', { class: 'opt' }, onlyDb, 'Só bancos de dados'),

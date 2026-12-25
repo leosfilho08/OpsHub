@@ -2,16 +2,13 @@
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { when } from '../core/format.js';
-import { IC } from '../core/icons.js';
 import { go } from '../core/router.js';
 import { EXTRA } from '../core/state.js';
-import { badge, empty, field, head, modal } from '../core/ui.js';
+import { mark, ext, badge, empty, field, head, modal } from '../core/ui.js';
 import { MIG_RUN, migBadge } from './migration/common.js';
 import { migRun } from './migration/run.js';
 
 EXTRA.views.migration = async parts => (parts[1] ? migRun(+parts[1]) : migHome());
-
-IC['#/migration'] = 'M18 10a6 6 0 0 0-11.7-1.5A4.5 4.5 0 0 0 7 18h11a4 4 0 0 0 0-8z';
 
 async function migHome() {
   const [ov, inv, est] = await Promise.all([
@@ -46,7 +43,7 @@ async function migHome() {
             Object.entries(r.services).map(([k, v]) =>
               h(
                 'span',
-                { style: 'margin-right:8px' },
+                { class: 'mr2' },
                 NAMES[k] || k,
                 ' ',
                 v === 'ok' ? badge('success', 'ok') : badge('warning', v === 'nao_suportado' ? 'sem suporte' : 'erro'),
@@ -97,7 +94,7 @@ async function migHome() {
         field('Nome', name),
         h(
           'div',
-          { class: 'grid g2', style: 'margin-top:8px' },
+          { class: 'grid g2 mt2' },
           boxes.map(([, c, l]) => h('label', { class: 'opt' }, c, l)),
         ),
         h('p', { class: 'hint' }, 'Só gera o plano. Nada é criado no simulador até você executar.'),
@@ -143,12 +140,12 @@ async function migHome() {
       h(
         'li',
         {
-          class: 'card',
-          style: 'margin:0;padding:12px',
+          class: 'card m0',
+          style: 'padding:12px',
           'aria-current': !done(k) && STEPS.slice(0, n).every(x => done(x[0])) ? 'step' : null,
         },
-        h('div', { class: 'row', style: 'gap:6px' }, badge(done(k) ? 'success' : 'neutral', done(k) ? '✓' : String(n + 1)), h('b', {}, t)),
-        h('p', { class: 'hint', style: 'margin:6px 0' }, d),
+        h('div', { class: 'row' }, done(k) ? mark('ok') : badge('neutral', String(n + 1)), h('b', {}, t)),
+        h('p', { class: 'hint mt2 mb2' }, d),
         badge(kind === 'real' ? 'info' : 'neutral', kind === 'real' ? 'dados reais do painel' : 'no simulador'),
       ),
     ),
@@ -175,11 +172,11 @@ async function migHome() {
     est &&
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
-      h('div', { class: 'row' }, h('h2', { style: 'margin:0' }, 'Estimativa de custo mensal na AWS'), badge('warning', 'estimativa')),
+      { class: 'card mb4' },
+      h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Estimativa de custo mensal na AWS'), badge('warning', 'estimativa')),
       h(
         'div',
-        { class: 'row', style: 'align-items:baseline;gap:14px;margin:10px 0' },
+        { class: 'row mt3 mb3', style: 'align-items:baseline' },
         h('span', { style: 'font-size:28px;font-weight:700' }, usd(est.total_month)),
         h('span', { class: 'muted' }, `por mês em ${est.region} · com NAT Gateway (sub-redes privadas): ${usd(est.total_with_nat)}`),
       ),
@@ -204,14 +201,14 @@ async function migHome() {
                   style: `height:100%;width:${est.total_month ? Math.max(2, Math.round((100 * v) / est.total_month)) : 0}%;background:var(--grad)`,
                 }),
               ),
-              h('span', { class: 'mono', style: 'text-align:right' }, usd(v)),
+              h('span', { class: 'mono tr' }, usd(v)),
             ),
           ),
       ),
       h(
         'details',
-        { style: 'margin-top:10px' },
-        h('summary', { style: 'cursor:pointer' }, 'Ver item por item e as suposições'),
+        { class: 'mt3' },
+        h('summary', { class: 'ptr' }, 'Ver item por item e as suposições'),
         h(
           'table',
           {},
@@ -240,10 +237,10 @@ async function migHome() {
       ),
       h(
         'p',
-        { class: 'hint', style: 'margin:8px 0 0' },
+        { class: 'hint mt2 mb0' },
         est.note,
         ' Para orçamento, confira na ',
-        h('a', { href: est.calculator_url, target: '_blank', rel: 'noopener noreferrer' }, 'Calculadora de Preços da AWS ↗'),
+        ext(est.calculator_url, 'Calculadora de Preços da AWS'),
         '.',
       ),
     );
@@ -262,7 +259,7 @@ async function migHome() {
       'Nada aqui cria recursos na AWS de verdade nem altera a produção.',
       h(
         'div',
-        { class: 'grid g2', style: 'margin-top:8px' },
+        { class: 'grid g2 mt2' },
         h(
           'div',
           {},
@@ -289,10 +286,10 @@ async function migHome() {
         ),
       ),
     ),
-    h('div', { style: 'margin-bottom:16px' }, h('h2', {}, 'Passo a passo'), stepper),
+    h('div', { class: 'mb4' }, h('h2', {}, 'Passo a passo'), stepper),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
+      { class: 'card mb4' },
       h('h2', {}, 'O que muda'),
       h(
         'p',
@@ -330,7 +327,7 @@ async function migHome() {
     estCard,
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
+      { class: 'card mb4' },
       h('h2', {}, 'Migrações simuladas'),
       ov.runs.length
         ? h(
@@ -366,7 +363,7 @@ async function migHome() {
     h(
       'details',
       { class: 'card' },
-      h('summary', { style: 'cursor:pointer' }, h('b', {}, 'Simulador da AWS (configuração)')),
+      h('summary', { class: 'ptr' }, h('b', {}, 'Simulador da AWS (configuração)')),
       h(
         'p',
         { class: 'muted' },
@@ -384,7 +381,7 @@ async function migHome() {
       ),
       h(
         'div',
-        { class: 'row', style: 'margin-top:10px' },
+        { class: 'row mt3' },
         h('button', { class: 'btn', onclick: save }, 'Salvar'),
         h('button', { class: 'btn', onclick: test }, 'Testar conexão'),
       ),

@@ -67,12 +67,12 @@ function clusterCard() {
       ),
       h(
         'p',
-        { class: 'muted', style: 'margin-top:10px' },
+        { class: 'muted mt3' },
         'O painel usa o kubectl da própria máquina e o contexto escolhido (veja ',
         h('span', { class: 'mono' }, 'kubectl config get-contexts'),
         '). Nenhuma credencial do cluster é guardada pelo painel. Ao criar uma aplicação, escolha só este cluster em Servidores: ela vira um Deployment com as réplicas, Service e, se houver domínio, Ingress.',
       ),
-      h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'),
+      h('button', { class: 'btn pri mt2', onclick: add }, 'Adicionar e testar'),
     ),
   );
 }
@@ -104,7 +104,7 @@ async function viewServers() {
     head('Servidores', 'Máquinas (Docker via SSH) e clusters Kubernetes onde as aplicações podem rodar'),
     h(
       'div',
-      { class: 'card', style: 'margin-bottom:16px' },
+      { class: 'card mb4' },
       list.length
         ? h(
             'table',
@@ -196,10 +196,10 @@ async function viewServers() {
           ),
           h(
             'p',
-            { class: 'muted', style: 'margin-top:10px' },
+            { class: 'muted mt3' },
             'Pré-requisitos no servidor: Docker instalado e o usuário no grupo docker. No computador do painel: acesso por chave SSH (sem senha). A identidade do servidor é guardada na primeira conexão; se ela mudar depois, o painel recusa. O painel não guarda chaves nem senhas SSH.',
           ),
-          h('button', { class: 'btn pri', style: 'margin-top:8px', onclick: add }, 'Adicionar e testar'),
+          h('button', { class: 'btn pri mt2', onclick: add }, 'Adicionar e testar'),
         ),
       ),
     can('admin') && clusterCard(),

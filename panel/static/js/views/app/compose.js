@@ -73,7 +73,7 @@ EXTRA.handlers.services = async a => {
         { class: 'card' },
         h('h2', {}, 'Arquivo do Compose'),
         h('div', { class: 'form' }, opts.nodes),
-        !dis && h('div', { class: 'row', style: 'margin-top:14px' }, btn('Salvar', save, 'pri')),
+        !dis && h('div', { class: 'row mt4' }, btn('Salvar', save, 'pri')),
       ),
       h(
         'div',
