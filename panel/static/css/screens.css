@@ -264,6 +264,17 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 .metric>b{display:block;margin-bottom:8px;font-size:var(--t-2xl);font-weight:600;font-variant-numeric:tabular-nums}
 td.spk{width:160px}td.spk .spark{min-width:100px}
 
+/* Monitoramento, Logs: barra de busca e linhas encontradas */
+.log-find{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.log-find>input{flex:1 1 260px}.log-find>select{flex:0 1 200px;width:auto}
+.log-find>.opt{margin:0}
+td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.rt td.log-line::before{display:none}td.log-line mark,.log-rows mark{background:color-mix(in srgb,var(--amber) 38%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+.log-rows{max-height:60vh;padding:12px 0;overflow:auto;border:1px solid var(--term-line);border-radius:var(--rs);background:var(--term-bg);color:var(--term-fg);font:12.5px/1.6 var(--mono)}
+.log-rows>div{padding:1px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.log-rows>.here{background:color-mix(in srgb,var(--term-fg) 16%,transparent)}
+.log-at{margin-right:12px;opacity:.65}
+@media(max-width:700px){.log-find>select{flex:1 1 140px}}
+
 /* Auditoria, ação por link e telas de entrada */
 .form.filters{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
 .solo{max-width:620px;margin:40px auto}

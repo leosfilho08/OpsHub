@@ -123,7 +123,7 @@ class BackgroundMixin:
             self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
         self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
-        for clean in (self.terminal_cleanup, self.audit_cleanup):
+        for clean in (self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup):
             try:
                 clean()
             except Exception:  # noqa: BLE001

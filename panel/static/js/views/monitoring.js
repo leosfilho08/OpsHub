@@ -1,4 +1,4 @@
-/* Monitoramento: visão central e Grafana. A aba Prometheus fica em monitoring/prometheus.js. */
+/* Monitoramento: visão central e Grafana. As abas Logs e Prometheus ficam em monitoring/. */
 import { api } from '../core/api.js';
 import { bars, chart, spark } from '../core/charts.js';
 import { h } from '../core/dom.js';
@@ -9,6 +9,7 @@ import { dataTable } from '../core/table.js';
 import { linked } from '../core/places.js';
 import { alertBox, badge, empty, ext, head, kpis, mark, segments, sel, tabsNav } from '../core/ui.js';
 import { servicesKpi, servicesTable } from './catalog/on-air.js';
+import { logs } from './monitoring/logs.js';
 import { prometheus } from './monitoring/prometheus.js';
 
 const muted = text => h('span', { class: 'muted' }, text);
@@ -222,8 +223,14 @@ async function central(hours) {
   );
 }
 
+const TABS = [
+  ['logs', 'Logs', logs],
+  ['grafana', 'Grafana', grafana],
+  ['prometheus', 'Prometheus', prometheus],
+];
+
 async function viewMonitoring(parts) {
-  const tab = ['grafana', 'prometheus'].includes(parts[1]) ? parts[1] : '';
+  const [tab, , show] = TABS.find(([id]) => id === parts[1]) || [''];
   const hours = Number(sessionStorage.getItem('tb_range') || 6);
   const period = sel(
     [
@@ -248,20 +255,17 @@ async function viewMonitoring(parts) {
       head(
         'Monitoramento',
         'Servidores, aplicações, bancos, backups e alertas',
-        tab ? tab === 'prometheus' && S.settings.prometheus_url && ext(S.settings.prometheus_url, 'Abrir Prometheus', 'btn') : period,
+        !tab && period,
+        tab === 'prometheus' && S.settings.prometheus_url && ext(S.settings.prometheus_url, 'Abrir Prometheus', 'btn'),
       ),
       tabsNav(
         'Monitoramento',
-        [
-          ['#/monitoring', 'Visão central'],
-          ['#/monitoring/grafana', 'Grafana'],
-          ['#/monitoring/prometheus', 'Prometheus'],
-        ],
+        [['#/monitoring', 'Visão central'], ...TABS.map(([id, name]) => ['#/monitoring/' + id, name])],
         '#/monitoring' + (tab && '/' + tab),
       ),
-      await (tab === 'grafana' ? grafana() : tab ? prometheus() : central(hours)),
+      await (show ? show(parts[2]) : central(hours)),
     ),
-    ...(tab !== 'grafana' && { poll: true, every: 15000 }),
+    ...(['', 'prometheus'].includes(tab) && { poll: true, every: 15000 }),
   };
 }
 

@@ -1,4 +1,5 @@
 """Motor Docker SIMULADO (modo demonstração e testes): cada 'container' é um servidor HTTP real em uma porta, então os health checks são reais."""
+import contextlib
 import json
 import os
 import hashlib
@@ -465,6 +466,7 @@ class SimulatedEngine(SimulatedComposeMixin):
 
     def stop(self, name):
         c = self.containers.pop(name, None)
+        self.shared.get("logs", {}).pop(name, None)        # como no Docker: o log vai embora com o container
         if c:
             if c["server"]:
                 c["server"].shutdown(); c["server"].server_close()
@@ -477,7 +479,21 @@ class SimulatedEngine(SimulatedComposeMixin):
         return self.cstate.get(name, "running") if name in self.containers or name in self.dbs else "absent"
 
     def logs(self, name, tail=200):
-        return f"logs de {name}"
+        rows = self.shared.get("logs", {}).get(name, [])
+        return "\n".join(self._log_rows(rows[-tail:])) or f"logs de {name}"
+
+    def write_log(self, name, text, at=None):
+        """Escreve uma linha no log do container simulado."""
+        self.shared.setdefault("logs", {}).setdefault(name, []).append((at or time.time(), text))
+
+    @staticmethod
+    def _log_rows(rows):
+        return [f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(at))}.{int(at % 1 * 1e9):09d}Z {text}" for at, text in rows]
+
+    @contextlib.contextmanager
+    def log_lines(self, name, since=None, until=None, tail=None, seconds=15):
+        rows = [r for r in sorted(self.shared.get("logs", {}).get(name, [])) if (not since or r[0] >= since) and (not until or r[0] <= until)]
+        yield iter(self._log_rows(rows[-tail:] if tail else rows)), {"cut": False, "error": "" if self.status(name) != "absent" or self._compose_owns(name) else f"Error: No such container: {name}"}
 
     def published_ports(self):
         res = [{"name": n, "ip": c["bind"], "host_port": c["port"], "container_port": c["cport"]} for n, c in self.containers.items() if c["port"]]

@@ -2,6 +2,7 @@
 import os
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from .api import serve
@@ -57,7 +58,6 @@ def seed(p: Panel, repo: Path):
 
 def seed_phase2(p: Panel, admin, repo: Path):
     """Fase 2: segundo app com 3 réplicas em 2 servidores, domínio com HTTPS, estágios do repositório e aprovação."""
-    import time
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-q", "-b", "main")
     (repo / "Dockerfile").write_text("FROM nginx:alpine\nHEALTHCHECK CMD true\nUSER nginx\n")
@@ -121,7 +121,6 @@ def seed_phase3(p: Panel, admin, aid, db):
 def seed_phase4(p: Panel, admin):
     """Dados de exemplo das telas de GitHub, Ansible e Verificações (sem rede)."""
     import json
-    import time
     now = time.time()
     for a in p.db.q("SELECT id FROM apps"):
         p.db.x("INSERT OR REPLACE INTO gh_state(app_id,data,updated_at) VALUES(?,?,?)", (a["id"], json.dumps({"success_ratio": 0.92, "running": 1, "open_pulls": 3, "runs": 25,
@@ -136,7 +135,6 @@ def seed_phase4(p: Panel, admin):
 
 def seed_phase5(p: Panel, admin, tmp: Path):
     """Fase 5/6: cron, worker, canário, cliente com status público e uso, e um workspace de infraestrutura simulado."""
-    import time
     from .infra import PROJECT_INFRA
     cron = p.starter_create(admin, "python-cron", {"name": "relatorio-noturno", "deploy": True})
     p.wait_idle(60, paused_ok=True)
@@ -241,6 +239,19 @@ def seed_vault(p: Panel, admin):
         p.set_env(admin, a["id"], [{"key": "PAGAMENTOS_TOKEN", "value": "cofre://cofre-da-equipe/API de pagamentos#token", "secret": True}])
 
 
+def seed_logs(p: Panel):
+    """Linhas de log das últimas horas, com o mesmo pedido passando por mais de uma aplicação, para mostrar a busca."""
+    now = time.time()
+    for a in p.db.q("SELECT id,name,slug FROM apps WHERE current_deployment_id IS NOT NULL AND kind='web'"):
+        name = f"tb-{a['slug']}"
+        for i in range(90):
+            n = 4100 + i
+            p.engine.write_log(name, f"INFO GET /pedidos/{n} 200 {12 + (n * a['id']) % 40} ms", now - 21600 + i * 239 + a["id"])
+        p.engine.write_log(name, "WARN fila de e-mails com 128 mensagens", now - 3100 + a["id"])
+        p.engine.write_log(name, "ERROR pedido 4187: conexão recusada pelo banco (tentativa 1 de 3)", now - 540 + a["id"])
+        p.engine.write_log(name, "INFO pedido 4187 gravado na segunda tentativa", now - 535 + a["id"])
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
@@ -258,6 +269,7 @@ def main():
     seed_access(p)
     seed_vault(p, {"username": "admin", "role": "admin"})
     seed_environments(p, {"username": "admin", "role": "admin"}, tmp / "repo-demo")
+    seed_logs(p)
     srv = serve(p)
     p.start_background()
     print(f"\nModo DEMONSTRAÇÃO (Docker simulado)  →  http://{cfg.bind}:{cfg.port}\nUsuário: admin   Senha: {PASSWORD}\nCtrl+C para sair.")

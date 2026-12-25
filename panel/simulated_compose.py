@@ -102,6 +102,10 @@ class SimulatedComposeMixin:
     def _compose_state(self):
         return self.shared.setdefault("compose", {})
 
+    def _compose_owns(self, container):
+        """Serviço que roda uma vez e termina: o container continua existindo, parado."""
+        return any(s["container"] == container for project in self._compose_state().values() for s in project.values())
+
     def compose_up(self, project, workdir, doc, network="", main="", env=None, timeout=900):
         old = self._compose_state().get(project, {})
         now, out = {}, []

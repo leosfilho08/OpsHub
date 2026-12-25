@@ -4,6 +4,7 @@
    Item: { id, kind, title, sub?, icon, keys?, boost?, href? | run?, external? }
    keys é texto que também vale na busca, mas pesa menos que o título. run é para o que não é só abrir um endereço. */
 import { fill, h } from './dom.js';
+import { flat, pieces } from './highlight.js';
 import { icon } from './icons.js';
 
 const PHONE = matchMedia('(max-width: 900px)');
@@ -11,8 +12,6 @@ const PER_GROUP = 5;
 const MAX_ROWS = 30;
 const FILLER = new Set('a o as os de do da dos das em no na nos nas e um uma para com'.split(' '));
 
-// sem acento e em minúsculas, letra por letra: o tamanho não muda, e o complemento do que foi digitado sai do título original
-const flat = t => [...String(t ?? '')].map(c => c.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()[0] || c).join('');
 const plain = t =>
   flat(t)
     .replace(/[^a-z0-9]+/g, ' ')
@@ -85,14 +84,7 @@ function marked(title, words) {
       i = at ? at.index : low.indexOf(w);
     if (i >= 0) for (let k = 0; k < w.length; k++) on.add(i + k);
   }
-  const chars = [...title],
-    out = [];
-  chars.forEach((c, i) => {
-    const last = out[out.length - 1];
-    if (last && last.on === on.has(i)) last.text += c;
-    else out.push({ on: on.has(i), text: c });
-  });
-  return out.map(p => (p.on ? h('mark', {}, p.text) : p.text));
+  return pieces(title, on);
 }
 
 /**

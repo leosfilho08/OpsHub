@@ -10,6 +10,7 @@ import subprocess
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .engine_env import env_file
+from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
 from .imagepull import ImagePullMixin
 
@@ -24,7 +25,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Integrações, Docker Hub e registries"))
 
 
-class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin):
+class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin):
     def __init__(self, network="terabits", host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -78,7 +79,7 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
         if self.status("tb-proxy") == "running":
             return True, "já em execução"
         self._run(["rm", "-f", "tb-proxy"], timeout=30)
-        rc, out = self._run(["run", "-d", "--name", "tb-proxy", "--network", self.network, "--restart", "unless-stopped",
+        rc, out = self._run(["run", "-d", "--name", "tb-proxy", "--network", self.network, "--restart", "unless-stopped", *self._log_args(),
                              "-p", f"{http_port}:80", "-p", f"{https_port}:443",
                              "-v", f"{caddyfile}:/etc/caddy/Caddyfile:z", "-v", "tb-caddy-data:/data", "-v", "tb-caddy-config:/config",
                              "caddy:2-alpine"], timeout=300)
@@ -317,7 +318,7 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
         self.stop(name)
         rt = runtime or {}
         args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped",
-                "--memory", memory, "--cpus", cpus, *self._runtime_args(rt)]
+                "--memory", memory, "--cpus", cpus, *self._log_args(), *self._runtime_args(rt)]
         if container_port:
             args += ["-p", f"{bind}:{host_port}:{container_port}"]
         for vol, path in (volumes or []):
@@ -457,7 +458,7 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
     def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
-                *self._mount_args(volume, mount_path), "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g"]
+                *self._mount_args(volume, mount_path), "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g", *self._log_args()]
         with env_file(env) as ef:
             args += ["--env-file", ef, image, *list(command or [])]
             rc, out = self._run(args, timeout=300)
@@ -466,7 +467,7 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
     def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
         """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
         self._run(["rm", "-f", name], timeout=60)
-        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024",
+        args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024", *self._log_args(),
                 "--security-opt", "no-new-privileges", "--label", "terabits.service=" + name]
         for hp, cp, proto in ports:
             args += ["-p", f"{bind}:{hp}:{cp}/{proto}"]

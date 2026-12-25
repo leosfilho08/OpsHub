@@ -159,6 +159,7 @@ class DeploysMixin:
                 eng = self.engine.for_server(pl["server"])
                 if not pl.get("k8s"):
                     self.gate_artifact(a, cur["image"], eng, pol, lambda m: None, "reinício")
+                    self.keep_logs(a, pl["name"], eng)
                 ok, out = eng.start(pl["name"], cur["image"], env, pl["port"], a["container_port"] if a["kind"] == "web" else 0, memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.volume_mounts(app_id),
                                     runtime=self.runtime_for(a, eng, local=not pl["server"]), **kw)
                 if not ok:

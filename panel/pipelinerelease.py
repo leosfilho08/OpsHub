@@ -150,6 +150,7 @@ class ReleaseStages:
                 elif not touched_gate:
                     self._gate(image, self.engine, log, "deploy")
                     touched_gate.append(1)
+                self.p.keep_logs(a, pl["name"], eng)
                 self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]))
                 if worker:
                     time.sleep(self.p.worker_grace)
@@ -259,6 +260,7 @@ class ReleaseStages:
                     note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
                     eng.stop(pl["name"])
                     continue
+                self.p.keep_logs(a, pl["name"], eng)
                 ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
                                   memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
                                   runtime=self.p.runtime_for(a, eng, local=not pl["server"]))

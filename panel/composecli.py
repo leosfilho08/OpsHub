@@ -44,7 +44,7 @@ class ComposeCliMixin:
     def compose_up(self, project, workdir, doc, network="", main="", env=None, timeout=900):
         """Cria, liga o serviço principal à rede do painel (bancos e proxy) e só então inicia. Serviços sem mudança continuam no ar."""
         base = ["--project-directory", str(workdir), "-p", project, "-f", "-"]
-        text = json.dumps(doc)
+        text = json.dumps({**doc, "services": self._with_log_limit(doc["services"])})
         rc, out, err = self._compose([*base, "up", "-d", "--no-start", "--no-build", "--remove-orphans"], timeout, text, env)
         if rc == 0:
             for net, name in ([(network, main)] if network and main else []):

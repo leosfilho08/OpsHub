@@ -1,11 +1,14 @@
 """Kubernetes como destino de deploy: o painel fala com o cluster pelo kubectl (contexto do kubeconfig da máquina do painel).
 Os manifestos são JSON enviados pela entrada padrão (segredos nunca vão para arquivo nem para a linha de comando)."""
+import contextlib
 import hashlib
 import json
 import re
 import shlex
 import subprocess
 import time
+
+from .enginelogs import LogPipeMixin
 
 NAME_RX = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 MANAGED = "terabits"
@@ -28,7 +31,7 @@ def cpu_request(cpus):
     return f"{max(50, int(c * 250))}m", (str(int(c)) if c == int(c) else f"{int(c * 1000)}m")
 
 
-class KubeEngine:
+class KubeEngine(LogPipeMixin):
     kind = "kubernetes"
 
     def __init__(self, server, runner=None):
@@ -201,6 +204,15 @@ class KubeEngine:
     def logs(self, name, tail=200):
         rc, out = self._run(["logs", "-l", f"terabits.workload={name}", f"--tail={int(tail)}", "--prefix", "--max-log-requests=10"], timeout=60)
         return out[-20000:] if rc == 0 else f"(sem logs: {out.strip()[-200:]})"
+
+    def log_lines(self, name, since=None, until=None, tail=None, seconds=15):
+        """O kubectl não tem `--until`: quem lê descarta o que passar do período."""
+        when = ["--since-time", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))] if since else []
+        args = ["logs", "-l", f"terabits.workload={name}", "--timestamps", f"--tail={tail or -1}", "--max-log-requests=10", *when]
+        if not self.runner:
+            return self._pipe_lines([*self._base(), "-n", self.ns, *args], seconds)
+        rc, out = self._run(args)
+        return contextlib.nullcontext((iter(out.splitlines() if rc == 0 else ()), {"cut": False, "error": "" if rc == 0 else out[-200:]}))
 
     def halt(self, name):
         self._run(["scale", f"deployment/{name}", "--replicas=0"])

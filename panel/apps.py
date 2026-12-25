@@ -263,6 +263,7 @@ class AppsMixin:
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
         self.db.x("DELETE FROM network_links WHERE kind='app' AND ref_id=?", (app_id,))
+        self.drop_kept_logs(a)
         self.db.audit(actor["username"], "app.removida", a["name"])
         self.sync_proxy()
 

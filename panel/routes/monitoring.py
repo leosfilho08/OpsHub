@@ -52,6 +52,14 @@ def register(route, panel):
     @route("GET", "/api/monitoring/stack", "viewer")
     def mon_stack(ctx): return panel.monitoring_stack()
 
+    @route("GET", "/api/logs/search", "dev")
+    def logs_search(ctx):
+        q = ctx.query
+        return panel.logs_search(ctx.user, q.get("q", ""), q.get("hours", 1), q.get("in", ""), q.get("errors") == "1")
+
+    @route("GET", "/api/logs/around", "dev")
+    def logs_around(ctx): return panel.logs_around(ctx.user, str(ctx.query.get("container", "")), ctx.query.get("at", ""))
+
     @route("GET", "/api/alerts", "viewer")
     def alerts_get(ctx): return panel.alerts()
 

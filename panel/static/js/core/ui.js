@@ -465,6 +465,7 @@ export {
   ext,
   field,
   head,
+  hold,
   iconBtn,
   item,
   kpis,

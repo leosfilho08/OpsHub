@@ -42,6 +42,7 @@
 36. Rede: portas, redes entre containers, domínios e ajustes
 37. Integrações: as contas de fora em um lugar só
 38. Ambientes: testar antes e promover a mesma versão para a produção
+39. Busca nos logs de todas as aplicações
 
 ---
 
@@ -1538,3 +1539,30 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 **Testado com Docker real:** criar o teste, push que publica só nele, promoção em 4 segundos com a mesma imagem nos dois, recusa do deploy direto, volta de versão, nova promoção e remoção. Os servidores remotos e o Kubernetes foram conferidos só com simulação.
 
 **Código:** `panel/environments.py`, `panel/pipelinepromote.py` e `static/js/views/app/environments.js`. **Testes:** `tests/panel/test_environments.py`.
+
+---
+
+## 39. Busca nos logs de todas as aplicações
+
+Fica em *Monitoramento*, aba *Logs*. Serve para quando algo deu errado e não se sabe em qual aplicação: a mesma busca olha todas de uma vez. Na aba *Logs* de uma aplicação, o botão *Buscar* abre a mesma tela já com ela escolhida.
+
+**Como procurar**
+
+- Escreva uma ou mais palavras: a linha precisa ter todas. Entre aspas vale a frase exata. Acento e maiúscula não fazem diferença.
+- Escolha o período (de 15 minutos a 7 dias) e onde procurar: todas as aplicações, só uma, bancos e serviços, ou tudo.
+- *Só linhas de erro* mostra linhas com palavras como error, exception, fatal e falhou. Funciona também sem escrever nada.
+- *Em volta* mostra as 15 linhas antes e as 15 depois. *Baixar* salva o que apareceu.
+
+A tela mostra as 500 linhas mais novas e quantas foram encontradas em cada lugar. Se um log não pôde ser lido, ela diz qual e por quê, em vez de fingir que não havia nada.
+
+**A versão anterior também entra.** O Docker apaga o log junto com o container, então quem publicasse uma correção perdia o log do erro. Agora, antes de trocar ou reiniciar, o painel guarda as últimas 5.000 linhas em `data/logs/apps/`, compactadas, por 7 dias. Saem junto com a aplicação.
+
+**Quem vê:** desenvolvedores e administradores da equipe. Log de serviço do catálogo é só para administradores, como na tela dele. Pessoas de organizações clientes continuam vendo só o log das próprias aplicações.
+
+**Limite de tamanho no disco.** Por padrão, o Docker guarda o log inteiro para sempre, e um container que escreve muito enche o disco. Os containers criados pelo painel agora guardam no máximo 3 arquivos de 20 MB. Vale a partir do próximo deploy ou reinício de cada um; no Docker Compose, os serviços são recriados uma vez no próximo deploy. Para mudar o tamanho, use a variável `PANEL_LOG_MAX` (por exemplo, `50m`); vazia, vale o que estiver no `daemon.json`.
+
+**Consumo.** Nada é indexado nem fica rodando: a busca lê os logs na hora, em paralelo, por até 15 segundos por container. Medido com Docker real: 500 mil linhas em 1,5 segundo, com o painel em 54 MB de memória.
+
+**Testado com Docker real:** busca em duas aplicações e em um PostgreSQL, versão anterior depois de um deploy e de um reinício, limite de tamanho e remoção. Servidores remotos e Kubernetes foram conferidos só com simulação; no Kubernetes, a versão anterior não é guardada.
+
+**Código:** `panel/logsearch.py`, `panel/enginelogs.py` e `static/js/views/monitoring/logs.js`. **Testes:** `tests/panel/test_logsearch.py`.

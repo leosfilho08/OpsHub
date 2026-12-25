@@ -665,6 +665,34 @@ def test_version_goes_from_test_to_production(page, panel_url):
     assert sent == [{"backup_first": False}]
 
 
+def test_one_search_looks_into_every_log(page, panel_url):
+    login(page, panel_url)
+    asked = []
+    place = {"kind": "app", "id": 1, "name": "loja", "container": "tb-loja", "part": ""}
+    line = {**place, "at": 1766700000.5, "text": "Conexão recusada no pedido 42"}
+    page.route("**/api/logs/search?*", lambda r: (asked.append(r.request.url), r.fulfill(**as_json(
+        {"lines": [line], "total": 1, "places": [{**place, "total": 1}], "searched": 3, "problems": [{"name": "fila", "why": "o container não existe agora"}], "seconds": 0.2, "since": 0})))[-1])
+    page.route("**/api/logs/around?*", lambda r: r.fulfill(**as_json({"name": "loja", "container": "tb-loja", "lines": [{"at": 1766699999, "text": "abrindo conexão"}, {"at": line["at"], "text": line["text"]}]})))
+    page.goto(panel_url + "/#/monitoring/logs")
+    page.get_by_role("button", name="Ver os erros da última hora").click()
+    page.wait_for_selector("text=1 linha encontrada em 3 lugares", timeout=5000)
+    assert "errors=1" in asked[0]
+    page.get_by_role("checkbox", name="Só linhas de erro").uncheck()
+    page.get_by_label("O que procurar nos logs").fill("conexao 42")
+    page.keyboard.press("Enter")
+    page.wait_for_selector("td mark", timeout=5000)
+    assert page.locator("td mark").all_inner_texts() == ["Conexão", "42"]
+    assert "q=conexao+42" in asked[1] and "errors" not in asked[1]
+    assert "fila: o container não existe agora" in page.locator("#main").inner_text()
+    page.get_by_role("button", name="Em volta").click()
+    page.wait_for_selector("[role=dialog] .here >> text=Conexão recusada", timeout=5000)
+    page.keyboard.press("Escape")
+    # abrir a aplicação e voltar não joga a busca fora
+    page.goto(panel_url + "/#/apps")
+    page.goto(panel_url + "/#/monitoring/logs")
+    page.wait_for_selector("td mark", timeout=5000)
+
+
 def test_app_can_be_deleted_from_the_list(page, panel_url):
     """Excluir fica por último no menu da linha e só vale depois de digitar o nome; cancelar não apaga nada."""
     app = {"id": 7, "name": "loja", "state": "new", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,

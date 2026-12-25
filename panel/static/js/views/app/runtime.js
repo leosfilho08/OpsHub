@@ -2,8 +2,9 @@
 import { api, saveText } from '../../core/api.js';
 import { chart } from '../../core/charts.js';
 import { h } from '../../core/dom.js';
+import { icon } from '../../core/icons.js';
 import { keep, render } from '../../core/router.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, can, isClient } from '../../core/state.js';
 import { btn, copy, empty } from '../../core/ui.js';
 
 async function tabMetrics(a) {
@@ -55,6 +56,7 @@ async function tabLogs(a) {
         'div',
         { class: 'dt-bar' },
         h('p', { class: 'hint m0 grow' }, 'Atualiza a cada 3 segundos. Role até o fim para acompanhar.'),
+        !isClient() && h('a', { class: 'btn sm', href: '#/monitoring/logs/' + a.id }, icon('search'), 'Buscar'),
         btn('Copiar', () => copy(pre.textContent), 'sm', { icon: 'copy' }),
         btn('Baixar', () => saveText(`${a.name}.log`, pre.textContent), 'sm', { icon: 'download' }),
       ),
