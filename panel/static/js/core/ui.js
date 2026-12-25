@@ -2,9 +2,10 @@
 import { h } from './dom.js';
 import { LABEL } from './format.js';
 import { icon } from './icons.js';
+import { linked } from './places.js';
 
 function toast(msg, err) {
-  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, icon(err ? 'bad' : 'ok'), h('span', {}, msg));
+  const t = h('div', { class: 'toast' + (err ? ' err' : '') }, icon(err ? 'bad' : 'ok'), h('span', {}, linked(msg)));
   document.getElementById('toasts').append(t);
   setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
@@ -36,7 +37,7 @@ const empty = (title, text, ...actions) =>
   h(
     'div',
     { class: 'empty' },
-    text ? [h('b', {}, title), h('p', {}, text)] : h('p', {}, title),
+    text ? [h('b', {}, title), h('p', {}, linked(text))] : h('p', {}, title),
     actions.some(Boolean) && h('div', { class: 'row' }, actions),
   );
 
@@ -87,7 +88,7 @@ const alertBox = (kind, title, text, ...actions) =>
     'div',
     { class: 'alert ' + kind, role: kind === 'bad' ? 'alert' : 'note' },
     icon(ALERT_ICON[kind]),
-    h('div', { class: 'grow' }, h('b', {}, title), text && h('p', {}, text)),
+    h('div', { class: 'grow' }, h('b', {}, title), text && h('p', {}, linked(text))),
     actions.some(Boolean) && h('div', { class: 'row' }, actions),
   );
 

@@ -3,6 +3,7 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ROLE } from '../core/format.js';
 import { icon } from '../core/icons.js';
+import { linked } from '../core/places.js';
 import { render } from '../core/router.js';
 import { S } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -123,7 +124,8 @@ async function resetLink(u) {
         { class: 'mt3' },
         btn('Copiar link', () => copy(r.link, 'Link copiado'), '', { icon: 'copy' }),
       ),
-      r.needs_base && h('p', { class: 'hint mt3' }, 'Defina o endereço do painel em Configurações, Avisos, para o link sair completo.'),
+      r.needs_base &&
+        h('p', { class: 'hint mt3' }, linked('Defina o endereço do painel em Configurações, Avisos, para o link sair completo.')),
     ),
     null,
   );

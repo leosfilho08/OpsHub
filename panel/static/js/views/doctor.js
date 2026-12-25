@@ -3,6 +3,7 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
+import { linked } from '../core/places.js';
 import { go, render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { alertBox, badge, btn, copy, field, head, iconBtn, modal, section, toast } from '../core/ui.js';
@@ -65,7 +66,7 @@ EXTRA.updateCard = async () => {
       return fill(box, h('p', { class: 'muted' }, e.message));
     }
     if (!u.supported)
-      return fill(box, h('p', { class: 'muted m0' }, u.reason || 'Atualização pela interface indisponível nesta instalação.'));
+      return fill(box, h('p', { class: 'muted m0' }, linked(u.reason || 'Atualização pela interface indisponível nesta instalação.')));
     const confirmDo = (title, text, path, okLabel) => {
       const pw = h('input', { type: 'password', autocomplete: 'current-password' }),
         code = h('input', { inputmode: 'numeric', placeholder: 'código de 2 etapas (se ativo)', maxlength: 16 });
@@ -195,7 +196,7 @@ EXTRA.onboardingCard = async () => {
         'div',
         { class: 'grow' },
         s.done ? h('span', {}, s.title) : h('a', { href: safeLink(s.link) || '#/' }, h('b', {}, s.title)),
-        !s.done && s.hint && h('div', { class: 'hint' }, s.hint),
+        !s.done && s.hint && h('div', { class: 'hint' }, linked(s.hint)),
       ),
     );
   return h(

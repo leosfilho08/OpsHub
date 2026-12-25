@@ -230,7 +230,7 @@ def make_handler(panel: Panel):
                             return self._send(401, {"error": "não autenticado", "session_expired": True})
                         self._uid = ctx.user["username"]
                         if ctx.user.get("must_2fa") and not path.startswith(("/api/me", "/api/brand")):
-                            return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações → Minha conta", "must_2fa": True})
+                            return self._send(403, {"error": "a política exige verificação em duas etapas: ative em Configurações, Minha conta", "must_2fa": True})
                         panel.require(ctx.user, role)
                         panel.client_guard(ctx.user, client, mt.groupdict())
                     res = fn(ctx, **mt.groupdict()) if mt.groupdict() else fn(ctx)

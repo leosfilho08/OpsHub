@@ -18,7 +18,7 @@ RULES = [
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e deploys seguidos esgotam esse limite.",
-     ["Em Configurações → Docker Hub, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
+     ["Em Configurações, Plataforma, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
     ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
      "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
      ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
@@ -35,13 +35,13 @@ RULES = [
      ["Cadastre um token em GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
     ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
      "O OpsHub não consegue falar com o Docker desta máquina.",
-     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "Veja Configurações → Motor de containers."]),
+     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "Veja Configurações, Plataforma."]),
     ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
     ("sast_sca", ("scan",), r"SCA |SAST |CVE-|GHSA-|bloquead[oa]s? pela política",
-     "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (DevSecOps → Exceções)."]),
+     "A análise do código/dependências encontrou algo que a política bloqueia.", ["Abra o log do estágio 'Análise do código': cada item mostra arquivo, linha, regra e como corrigir.", "Atualize a dependência para a versão corrigida indicada.", "Se for falso positivo ou risco aceito, peça a um administrador uma exceção COM validade (DevSecOps, Exceções)."]),
     ("preflight_image", ("preflight",), r"imagem base .* indispon|manifest unknown|unauthorized|authentication required|login em .* falhou|registry",
-     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em DevSecOps → Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
+     "Uma imagem do Dockerfile não pôde ser obtida ou o login no registry falhou (descoberto antes do build).", ["Cadastre/renove as credenciais do registry em DevSecOps, Registries e use 'Testar'.", "Confira o nome e a tag da imagem no FROM.", "Em registry privado, o usuário precisa de permissão de leitura (read:packages no GHCR)."]),
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
      "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
@@ -62,7 +62,7 @@ RULES = [
     ("test_failed", ("test",), r"testes falharam|\d+ (tests?|testes?) failed|FAIL |AssertionError|saiu com código [1-9]|failed, \d+ passed|Tests:\s+\d+ failed",
      "Um ou mais testes automatizados falharam.", ["Abra o log do estágio Testes e procure o primeiro teste vermelho.", "Rode o mesmo comando localmente na mesma imagem de testes.", "Se o teste depende de banco ou variável, configure-os no comando ou numa etapa extra."]),
     ("oom", ("candidate", "deploy", "smoke", "build"), r"OOMKilled|Killed|exit(ed)? (with )?(code )?137|out of memory|JavaScript heap out of memory|Cannot allocate memory",
-     "O processo foi encerrado por falta de memória.", ["Aumente o limite em Publicação → Memória (ex.: de 512m para 1g).", "Procure vazamento de memória; em Node, ajuste --max-old-space-size.", "No build, libere memória do host ou reduza paralelismo."]),
+     "O processo foi encerrado por falta de memória.", ["Aumente a memória em Configurar, Pipeline, Publicação (ex.: de 512m para 1g).", "Procure vazamento de memória; em Node, ajuste --max-old-space-size.", "No build, libere memória do host ou reduza paralelismo."]),
     ("port_in_use", ("candidate", "deploy"), r"address already in use|EADDRINUSE|porta indisponível|port is already allocated|bind: address already in use",
      "A porta já está sendo usada por outro processo/container.", ["Veja a página Verificações (conflito de portas) e Containers para achar quem usa a porta.", "Pare o container que sobrou ou escolha outra porta."]),
     ("app_not_web", ("candidate", "deploy", "smoke"), r"EOFError|EOF when reading a line|Escolha uma op[cç][aã]o|Press (Enter|any key)|Digite |Enter your ",
@@ -79,15 +79,15 @@ RULES = [
     ("missing_env", ("candidate", "deploy", "smoke", "release"), r"(is not set|is required|não definid[ao]|undefined variable|Missing required (env|environment)|KeyError: '[A-Z_]+')",
      "Falta uma variável de ambiente obrigatória.", ["Cadastre a variável na aba Variáveis (ou em Variáveis comuns).", "Compare com o .env.example do repositório."]),
     ("migration", ("release",), r"migra[cç][aã]o falhou|migration|relation .* already exists|duplicate column|Dirty database",
-     "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (aba Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e faça um novo deploy; a produção não foi alterada."]),
+     "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (tela Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e faça um novo deploy; a produção não foi alterada."]),
     ("git_auth", ("source",), r"Authentication failed|could not read Username|Permission denied \(publickey\)|Repository not found|403|fatal: repository",
-     "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (Configuração → token Git).", "Token expirado? Gere outro no GitHub ou GitLab."]),
-    ("toml", ("source",), r"terabits\.toml|seção desconhecida|chave desconhecida", "O arquivo terabits.toml tem erro de formato.", ["Abra Configurar pipeline → Código da pipeline para validar o texto com os erros por linha."]),
+     "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (em Configurar, Geral, da aplicação).", "Token expirado? Gere outro no GitHub ou GitLab."]),
+    ("toml", ("source",), r"terabits\.toml|seção desconhecida|chave desconhecida", "O arquivo terabits.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
     ("approval", ("approval",), r"rejeitado|tempo de aprovação", "O deploy não foi aprovado a tempo (ou foi rejeitado).", ["Peça a um administrador para aprovar em Pipelines, e refaça o deploy."]),
-    ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja Monitoramento → disco e reduza retenção de backups."]),
+    ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja o disco em Monitoramento e reduza retenção de backups."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
-    ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar pipeline → Estratégia."]),
+    ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar, Tipo e estratégia."]),
 ]
 # categoria e se vale tentar de novo sozinho (falha passageira)
 META = {"no_dockerfile": ("configuração", False), "dockerhub_rate": ("limite do Docker Hub", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
@@ -166,7 +166,7 @@ def analyze(stage, log, note=""):
     return {"matched": None, "stage": stage, "category": "outro", "transient": False, "first_error": first_error(log),
             "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou" + (f": {first_error(log)}" if first_error(log) else "; não encontrei a linha do erro no log."),
             "cause": "Não reconheci este erro automaticamente; a linha que parece ser a causa está em destaque abaixo.", "evidence": [redact(ln.strip())[:240] for ln in ev_src[-TAIL // 8:]],
-            "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Configurações → Assistente, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
+            "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Configurações, Assistente de IA, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
 
 
 _SECRET_RX = [
@@ -194,7 +194,7 @@ def refine(r, preflight_log="", scan_log=""):
         exp = ", ".join(x.strip() for x in exp.split(",") if x.strip())
         r.update(matched="wrong_port", category="configuração", confidence="alta",
                  cause=f"A porta está errada: a aplicação está configurada na porta {cfg}, mas o Dockerfile dela expõe a porta {exp}. O painel tentou falar na {cfg} e ninguém respondeu.",
-                 fix=[f"Em Configuração da aplicação → Publicação, troque a porta do container de {cfg} para {exp.split(',')[0]} e clique em Deploy agora."] + [f for f in r["fix"] if "porta do container" not in f])
+                 fix=[f"Em Configurar, Pipeline, Publicação, troque a porta do container de {cfg} para {exp.split(',')[0]} e clique em Deploy agora."] + [f for f in r["fix"] if "porta do container" not in f])
         r["summary"] = f"{STAGE_LABEL.get(r.get('stage'), 'Pipeline')} falhou: porta configurada ({cfg}) diferente da porta do Dockerfile ({exp})"
         r.setdefault("evidence", []).insert(0, f"Pré-verificação já avisou: porta configurada {cfg}, Dockerfile expõe {exp}")
     if m == "secret_in_code":
@@ -205,7 +205,7 @@ def refine(r, preflight_log="", scan_log=""):
             r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia o deploy para a senha não ir parar em produção."
             fixes = [f"Abra {where.split(':')[0]}" + (f" na linha {where.split(':')[1]}" if ":" in where else "") + " e troque o valor fixo por uma variável de ambiente."]
             if where.split(":")[0].startswith(("test", "tests", "spec")) or "/test" in where:
-                fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em DevSecOps → Exceções.")
+                fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em DevSecOps, Exceções.")
             if hist:
                 fixes.append(f"Esse valor também está no histórico do Git (commit {hist.group(3)[:7]}): se era uma senha de verdade, troque-a; se era de teste, nada vazou.")
             r["fix"] = fixes + [f for f in r["fix"] if "Cadastre o valor" in f]

@@ -2,6 +2,7 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, dur, when } from '../../core/format.js';
+import { linked } from '../../core/places.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -389,7 +390,7 @@ EXTRA.pipelineExtras = (d, a) => {
               h(
                 'ol',
                 {},
-                g.fix.map(x => h('li', {}, x)),
+                g.fix.map(x => h('li', {}, linked(x))),
               ),
             )
           : null,
@@ -401,7 +402,7 @@ EXTRA.pipelineExtras = (d, a) => {
               h('pre', { class: 'log' }, g.evidence.join('\n')),
             )
           : null,
-        g.hint && h('p', { class: 'muted' }, g.hint),
+        g.hint && h('p', { class: 'muted' }, linked(g.hint)),
         g.category === 'rede' &&
           staff('dev') &&
           h('button', { class: 'btn sm', onclick: () => EXTRA.netCheck(a) }, 'Testar conexão do repositório'),

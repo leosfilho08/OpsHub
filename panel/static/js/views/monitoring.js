@@ -17,7 +17,7 @@ function grafana() {
     ? h('iframe', { class: 'graf', src: url, title: 'Grafana', referrerpolicy: 'no-referrer' })
     : empty(
         'Conecte o Grafana',
-        'Informe o endereço em Configurações. Para subir Prometheus e Grafana já ligados ao painel, rode "make monitoring-up".',
+        'Informe o endereço em Configurações, Plataforma. Para subir Prometheus e Grafana já ligados ao painel, rode `make monitoring-up` na pasta do projeto.',
         can('admin') && h('a', { class: 'btn pri', href: '#/settings/plataforma' }, 'Abrir configurações'),
       );
 }

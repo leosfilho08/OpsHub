@@ -21,7 +21,7 @@ IDLE_SECONDS, MAX_SECONDS = 600, 3 * 3600   # o limite é de silêncio: internet
 TRANSIENT = re.compile(r"timeout|timed out|connection reset|unexpected EOF|EOF$|temporary failure|no route to host|connection refused|50[0234] ", re.I)
 FRIENDLY = (
     (r"no space left on device", "o disco do Docker está cheio. Libere espaço (Containers, Limpeza) e tente de novo"),
-    (r"toomanyrequests|rate limit", "o Docker Hub limitou os downloads deste endereço. Espere algumas horas ou cadastre a conta do Docker Hub em Configurações"),
+    (r"toomanyrequests|rate limit", "o Docker Hub limitou os downloads deste endereço. Espere algumas horas ou cadastre a conta do Docker Hub em Configurações, Plataforma"),
     (r"no matching manifest|does not match the specified platform", "esta imagem não existe para o processador deste servidor"),
     (r"manifest unknown|not found|repository does not exist", "a loja aponta para uma imagem que não existe mais"),
     (r"unauthorized|denied", "o registry recusou o acesso a esta imagem (ela pode ser privada)"),

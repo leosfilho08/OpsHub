@@ -293,9 +293,9 @@ class AssistantMixin:
         c = config or self.ai_active()
         prov, model, key, url = c["provider"], c["model"], c["key"], c["url"]
         if prov not in IDS:
-            raise self.Error("a IA não está configurada (Configurações → Assistente de IA)", 409)
+            raise self.Error("a IA não está configurada (Configurações, Assistente de IA)", 409)
         if key_problem(prov, url, key):
-            raise self.Error("a chave da IA precisa ser colada de novo (Configurações → Assistente de IA)", 409, {"kind": "invalid_key"})
+            raise self.Error("a chave da IA precisa ser colada de novo (Configurações, Assistente de IA)", 409, {"kind": "invalid_key"})
         wait = self.ai_limited_for(prov)
         if wait > 0:
             raise self.Error(f"a IA está no limite de uso do plano; tente de novo em {wait} s", 429, {"kind": "rate_limited", "retry_in": wait})

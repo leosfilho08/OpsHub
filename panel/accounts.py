@@ -161,12 +161,12 @@ class AccountMixin:
         add("Segredos", "Chave mestra fora do disco do painel (PANEL_MASTER_KEY)", key_env, "hoje a chave está em data/master.key, junto do banco. Guarde uma cópia fora desta máquina (gerenciador de senhas) e, idealmente, entregue-a por variável de ambiente")
         # acesso
         admins = self.db.q("SELECT username, totp_enabled FROM users WHERE role='admin' AND disabled=0")
-        add("Acesso", "Verificação em duas etapas em todos os administradores", admins and all(a["totp_enabled"] for a in admins), "cada administrador ativa em Configurações → Minha conta", "crit")
-        add("Acesso", "Verificação em duas etapas exigida por política", g("require_2fa") == "1", "ative em Configurações → Segurança")
+        add("Acesso", "Verificação em duas etapas em todos os administradores", admins and all(a["totp_enabled"] for a in admins), "cada administrador ativa em Configurações, Minha conta", "crit")
+        add("Acesso", "Verificação em duas etapas exigida por política", g("require_2fa") == "1", "ative em Configurações, Segurança e acesso")
         add("Acesso", "Pelo menos dois administradores (continuidade)", len(admins) >= 2, "crie um segundo administrador para não depender de uma pessoa")
         cap = self.captcha_config()
         add("Acesso", "Captcha no login (embutido ou externo)", cap["mode"] != "off", "ative em Acesso e login")
-        add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o SMTP e a URL pública em Configurações → Notificações e cadastre e-mails verificados")
+        add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o SMTP e a URL pública em Configurações, Avisos e cadastre e-mails verificados")
         add("Acesso", "Sessões expiram por inatividade", self.cfg.idle_minutes > 0, "defina PANEL_SESSION_IDLE_MINUTES")
         # rede
         loop = self.cfg.bind in ("127.0.0.1", "localhost", "::1")
@@ -179,7 +179,7 @@ class AccountMixin:
         interval = int(g("panel_backup_every_h") or 24)
         last = float(g("panel_last_backup") or 0)
         add("Continuidade", "Backup recente do banco do painel", last and now - last < interval * 3600 * 2, "faça um backup agora (Backups) e confira a agenda", "crit")
-        add("Continuidade", "Cópia do backup do painel fora desta máquina", bool(g("panel_backup_copy_to")), "informe uma pasta de disco externo/rede em Configurações → Segurança", "crit")
+        add("Continuidade", "Cópia do backup do painel fora desta máquina", bool(g("panel_backup_copy_to")), "informe uma pasta de disco externo/rede em Configurações, Segurança e acesso", "crit")
         dbs = self.db.q("SELECT name, backup_every_h, last_backup_at FROM databases")
         stale = [d["name"] for d in dbs if not d["last_backup_at"] or now - d["last_backup_at"] > (d["backup_every_h"] or 24) * 3600 * 2]
         add("Continuidade", "Backups dos bancos de dados em dia", not stale, "sem backup recente: " + ", ".join(stale[:4]))
@@ -188,7 +188,7 @@ class AccountMixin:
         # operação
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit")
-        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp ou e-mail)", bool(g("notify_webhook") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Configurações → Notificações")
+        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp ou e-mail)", bool(g("notify_webhook") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Configurações, Avisos")
         add("Operação", "Monitoramento externo do painel (/readyz)", now - float(g("readyz_seen") or 0) < 900, "aponte seu monitor (Uptime Kuma, etc.) para /readyz")
         apps = self.db.q("SELECT trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação")

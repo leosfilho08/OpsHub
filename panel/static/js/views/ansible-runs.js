@@ -6,7 +6,7 @@ import { dataTable } from '../core/table.js';
 import { alertBox, badge, copy, empty, iconBtn, kpis } from '../core/ui.js';
 
 const SETUP = `export PANEL_URL=http://127.0.0.1:8090
-export PANEL_TOKEN=<token de API criado em Configurações>
+export PANEL_TOKEN=<token de API criado em Configurações, Minha conta>
 make configure PANEL_PASSWORD=...   # relata cada execução ao painel
 make ansible-drift                  # simulação (--check): mostra desvios`;
 

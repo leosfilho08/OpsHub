@@ -12,7 +12,7 @@ class ReleaseStages:
             if not made:
                 log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
                 return "skipped"
-            log(f"✔ {made} backup(s) criado(s); para voltar os dados use a aba Backups")
+            log(f"✔ {made} backup(s) criado(s); para voltar os dados use a tela Backups")
         self._stage("backup", backup)
 
     def _send(self, image, eng):

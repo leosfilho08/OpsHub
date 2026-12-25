@@ -3,6 +3,7 @@ import { stateIcon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, dur } from '../../core/format.js';
+import { linked } from '../../core/places.js';
 import { EXTRA, staff } from '../../core/state.js';
 import { badge, ext } from '../../core/ui.js';
 
@@ -60,7 +61,7 @@ EXTRA.sideBySide = (a, did, sha) => {
     if (!hasCi) {
       fill(
         left,
-        h('p', { class: 'muted mt0 mb2' }, ci.reason || 'Sem CI para este repositório.'),
+        h('p', { class: 'muted mt0 mb2' }, linked(ci.reason || 'Sem CI para este repositório.')),
         h(
           'details',
           {},
@@ -68,7 +69,7 @@ EXTRA.sideBySide = (a, did, sha) => {
           h(
             'ol',
             { class: 'hint ul' },
-            h('li', {}, 'Crie um repositório vazio no GitHub e cadastre o token em Integrações.'),
+            h('li', {}, linked('Crie um repositório vazio no GitHub e cadastre o token em GitHub e GitLab.')),
             h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
             h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),
             h('li', {}, h('code', {}, `git push -u origin ${a.branch || 'main'}`)),
@@ -239,7 +240,7 @@ EXTRA.ciCard = (appId, sha) => {
     if (!r.available) {
       if (sha || /nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
       box.hidden = false;
-      return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, r.reason));
+      return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, linked(r.reason)));
     }
     if (!r.runs.length) {
       if (sha) return;

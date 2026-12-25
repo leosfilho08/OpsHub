@@ -1,6 +1,7 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { linked } from '../../core/places.js';
 import { EXTRA, can } from '../../core/state.js';
 import { alertBox, badge, btn, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
 
@@ -20,7 +21,7 @@ EXTRA.hookCard = (a, details) => {
     fill(
       box,
       h('p', {}, badge(...state)),
-      w && (!w.available || w.local) && h('p', { class: 'muted' }, w.reason),
+      w && (!w.available || w.local) && h('p', { class: 'muted' }, linked(w.reason)),
       can('admin') &&
         w &&
         w.available &&
@@ -78,7 +79,7 @@ EXTRA.domainCard = a => {
               { class: 'grow' },
               h('b', {}, s.title),
               h('div', { class: 'hint wrap' }, s.detail),
-              s.fix && h('div', { class: 'wrap' }, mark('next', s.fix)),
+              s.fix && h('div', { class: 'wrap' }, mark('next', linked(s.fix))),
             ),
           ),
         ),

@@ -116,7 +116,7 @@ class ChecksMixin:
             if port in known or port >= 32768 and port not in {r["host_port"] for r in reps}:
                 continue
             F(f"port.unknown:{port}", "ports", "medium", f"Porta {port} aberta para a rede sem ser do painel", f"processo escutando em {ip}:{port}",
-              "se for esperada, adicione em Verificações → portas permitidas; senão feche-a ou bloqueie no firewall (ufw)")
+              "se for esperada, adicione em Verificações, Portas permitidas; senão feche-a ou bloqueie no firewall (ufw)")
 
     # ------------------------------------------------------------------ aplicações
     def _check_apps(self, F):
@@ -128,7 +128,7 @@ class ChecksMixin:
             if a["domain"] and a["replicas"] < 2:
                 F(f"app.single:{a['id']}", "apps", "low", f"{n}: publicada em {a['domain']} com uma única réplica", "um deploy ou falha deixa o site fora do ar", "use 2 ou mais réplicas (rolling update sem interrupção)")
             if a["domain"] and not self.proxy_status()["enabled"]:
-                F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Configurações")
+                F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Configurações, Plataforma")
             cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
             if cur and cur["finished_at"] and now - cur["finished_at"] > 90 * 86400:
                 F(f"app.old:{a['id']}", "apps", "low", f"{n}: imagem em produção sem atualização há {int((now - cur['finished_at']) / 86400)} dias", "pacotes da imagem base acumulam correções de segurança", "faça um novo deploy para reconstruir a imagem")
@@ -180,7 +180,7 @@ class ChecksMixin:
             if SECRET_KEY.search(v["key"]):
                 F(f"sec.group-open:{v['name']}:{v['key']}", "security", "medium", f"Grupo {v['name']}: {v['key']} parece segredo, mas não está mascarada", "o valor aparece na tela para qualquer perfil", "edite o grupo e marque como secreto")
         if not self.db.setting("notify_webhook") and not self.db.setting("smtp_host"):
-            F("sec.no-notify", "security", "low", "Nenhuma notificação configurada", "alertas só aparecem dentro do painel", "configure webhook (Slack/Teams) ou e-mail em Configurações")
+            F("sec.no-notify", "security", "low", "Nenhuma notificação configurada", "alertas só aparecem dentro do painel", "configure webhook (Slack/Teams) ou e-mail em Configurações, Avisos")
 
     # ------------------------------------------------------------------ execução
     def run_checks(self):

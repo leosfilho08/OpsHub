@@ -267,7 +267,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
                     raise self.Error("informe o ID do cliente e o segredo do cliente OAuth do Google")
                 base = self._base_url()
                 if not base or not (base.startswith("https://") or re.match(r"^http://(localhost|127\.0\.0\.1)(:\d+)?$", base)):
-                    raise self.Error("o Google exige HTTPS na URL pública (ou localhost); defina em Configurações → Notificações → URL pública")
+                    raise self.Error("o Google exige HTTPS na URL pública (ou localhost); defina em Configurações, Avisos")
             s("google_client_id", cid), s("google_domains", ",".join(doms)), s("google_role", role), s("google_auto_create", "1" if auto else "0"), s("google_enabled", "1" if enabled else "0")
             if goo.get("secret"):
                 s("google_client_secret", secret)

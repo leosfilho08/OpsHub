@@ -1,6 +1,7 @@
 /* Projetos prontos para começar com um clique. */
 import { act, api, download } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { linked } from '../core/places.js';
 import { go } from '../core/router.js';
 import { EXTRA } from '../core/state.js';
 import { badge, chk, field, item, menu, modal, section } from '../core/ui.js';
@@ -29,7 +30,11 @@ EXTRA.starters = async () => {
         t.kind === 'cron' && field('Agenda (cron)', sched),
         dp,
         t.needs_db && h('p', { class: 'muted' }, `Um banco ${t.needs_db} será criado e ligado (variável DATABASE_URL).`),
-        h('p', { class: 'muted' }, 'Com GitHub ou GitLab, o painel precisa do token com permissão de escrita (menu GitHub e GitLab).'),
+        h(
+          'p',
+          { class: 'muted' },
+          linked('Com GitHub ou GitLab, o painel precisa do token com permissão de escrita (menu GitHub e GitLab).'),
+        ),
       ),
       async () => {
         const r = await act(

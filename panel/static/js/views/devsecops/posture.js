@@ -1,6 +1,7 @@
 /* DevSecOps: aba Postura e runtime. */
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { linked } from '../../core/places.js';
 import { badge, mark, section } from '../../core/ui.js';
 import { sevBadge } from './common.js';
 
@@ -13,7 +14,7 @@ const row = (state, x) =>
       { class: 'grow' },
       h('div', {}, x.title),
       x.detail && h('div', { class: 'hint' }, x.detail),
-      !x.ok && x.hint && h('div', { class: 'hint' }, mark('next', x.hint)),
+      !x.ok && x.hint && h('div', { class: 'hint' }, mark('next', linked(x.hint))),
     ),
     state,
   );

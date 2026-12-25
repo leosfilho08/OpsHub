@@ -1,6 +1,7 @@
 /* Prontidão para produção: o que falta, com o que já está em dia recolhido. */
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { linked } from '../../core/places.js';
 import { EXTRA } from '../../core/state.js';
 import { mark, meter, section } from '../../core/ui.js';
 
@@ -9,7 +10,7 @@ const line = c =>
     'div',
     { class: 'check' },
     mark(c.ok ? 'ok' : c.level === 'crit' ? 'bad' : 'warn'),
-    h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
+    h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, linked(c.hint))),
   );
 
 EXTRA.readinessCard = async () => {

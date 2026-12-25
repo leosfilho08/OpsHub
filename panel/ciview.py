@@ -79,7 +79,7 @@ class CiViewMixin:
             info = self.git_info(app)
             if not info:
                 return None, "O repositório desta aplicação não é do GitHub nem do GitLab."
-            return None, f"Cadastre o token do {self.git_label(app)} (Configurações → Git) para ver o CI da aplicação aqui."
+            return None, f"Cadastre o token do {self.git_label(app)} (menu GitHub e GitLab) para ver o CI da aplicação aqui."
         return gh, ""
 
     def _ci_hosts(self, app, client):
@@ -194,5 +194,5 @@ class CiViewMixin:
             return
         self.db.set_setting(key, rid)
         if prev and last.get("conclusion") == "failure":
-            inbox.record(self.db, "ci.failed", f"CI de {app['name']} falhou", f"Execução «{last.get('name') or rid}» no commit {last.get('sha') or ''}. Abra a aplicação → Pipelines para ver o job que falhou.",
+            inbox.record(self.db, "ci.failed", f"CI de {app['name']} falhou", f"Execução «{last.get('name') or rid}» no commit {last.get('sha') or ''}. Abra a aba Pipelines da aplicação para ver o job que falhou.",
                          f"#/apps/{app['id']}", "warning", app["id"])

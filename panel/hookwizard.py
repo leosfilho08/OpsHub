@@ -95,7 +95,7 @@ class HookWizardMixin:
             return out
         base = self.db.setting("public_url") or ""
         if not base:
-            out["reason"] = "Defina a URL pública do painel em Configurações: é o endereço que o provedor vai chamar."
+            out["reason"] = "Defina o endereço do painel em Configurações, Avisos: é o endereço que o provedor vai chamar."
             return out
         host = re.sub(r"^https?://", "", base).split("/")[0].split(":")[0]
         if host in ("localhost", "127.0.0.1", "::1") or (re.match(r"^[\d.]+$", host) and _bad_ip(host)):
@@ -181,7 +181,7 @@ class HookWizardMixin:
 
         server_ip = (self.db.setting("public_ip") or "").strip() or self.public_ip_fn()
         step("ip", bool(server_ip), "IP público deste servidor", server_ip or "não foi possível descobrir (sem internet?)",
-             "" if server_ip else "Informe o IP manualmente em Configurações (public_ip) ou confira a internet do servidor.")
+             "" if server_ip else "Não deu para descobrir o IP público. Confira a internet do servidor.")
         try:
             ips = self.dns_fn(d)
         except OSError:

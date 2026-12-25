@@ -2,6 +2,7 @@
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ago } from '../core/format.js';
+import { linked } from '../core/places.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -66,7 +67,7 @@ async function viewSecurity() {
               'div',
               { class: 'check' },
               mark(c.ok ? 'ok' : 'warn'),
-              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
+              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, linked(c.hint))),
             ),
           ),
         ),
@@ -112,7 +113,7 @@ const findings = list =>
         cell: f => [
           h('b', { class: 'block' }, f.title),
           f.detail && h('span', { class: 'hint block' }, f.detail),
-          f.hint && h('span', { class: 'hint block mt2' }, mark('next', f.hint)),
+          f.hint && h('span', { class: 'hint block mt2' }, mark('next', linked(f.hint))),
         ],
       },
       { name: 'Gravidade', sort: f => RANK[f.severity] ?? 9, cell: f => badge(f.severity, SEV[f.severity]) },

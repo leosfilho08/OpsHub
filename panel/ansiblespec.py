@@ -101,7 +101,7 @@ SECTIONS = [
 SECRETS = [
     {"key": "panel_admin_password", "label": "Senha do administrador do OpsHub", "section": "painel", "min": 10, "required": True, "help": "10+ caracteres com maiúscula, minúscula e número.", "complex": True},
     {"key": "panel_repo_token", "label": "Token do repositório do painel (se for privado)", "section": "painel", "min": 0, "required": False, "help": "Token do GitHub ou GitLab com leitura do código. Vai só na hora de baixar; não fica gravado no servidor."},
-    {"key": "panel_api_token", "label": "Token de API do painel (opcional)", "section": "painel", "min": 20, "required": False, "help": "Para cadastrar os workers sem usar a senha do admin. Crie em Configurações → Token de API."},
+    {"key": "panel_api_token", "label": "Token de API do painel (opcional)", "section": "painel", "min": 20, "required": False, "help": "Para cadastrar os workers sem usar a senha do admin. Crie em Configurações, Minha conta."},
     {"key": "grafana_admin_password", "label": "Senha do Grafana", "section": "monitoramento", "min": 8, "required": "monitoring_enabled", "help": "8+ caracteres."},
     {"key": "backup_restic_password", "label": "Senha do repositório de backup", "section": "backup", "min": 12, "required": "backup_enabled", "help": "12+ caracteres. GUARDE FORA DO SERVIDOR: sem ela o backup não abre."},
     {"key": "backup_s3_access_key", "label": "Chave de acesso S3 (opcional)", "section": "backup", "min": 0, "required": False, "help": "Só para destinos s3:"},
