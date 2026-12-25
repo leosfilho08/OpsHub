@@ -13,6 +13,14 @@
 .crumbs a{color:var(--muted)}.crumbs a:hover{color:var(--text)}
 .crumbs svg{width:14px;height:14px;opacity:.6}
 
+/* abas do item do menu, acima do título: telas parecidas que dividem um item (`hub` em js/core/layout.js) */
+.hub{display:flex;gap:4px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.hub a{flex:none;display:flex;align-items:center;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;white-space:nowrap;transition:background var(--fast),color var(--fast)}
+.hub a:hover{background:var(--hover);color:var(--text);text-decoration:none}
+.hub a.on{background:var(--acc-soft);color:var(--text)}
+.hub a:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+@media(pointer:coarse){.hub a{min-height:44px;padding-inline:14px}}
+
 /* menu lateral */
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:16px 12px 12px;min-width:0}
 .side-top{display:flex;align-items:center;gap:8px;padding:0 2px 12px 8px;min-height:44px}
@@ -55,6 +63,10 @@
 .nbadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;background:var(--neutral-bg);color:var(--text);border:1px solid var(--line2)}
 .nbadge.crit{background:#c4281c;border-color:#c4281c;color:#fff}
 
+/* Configurações: fora da lista que rola, sempre à vista */
+.nav.foot{flex:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);overflow:visible;mask-image:none}
+.nav.foot+.user{margin-top:2px;padding-top:0;border-top:0}
+
 /* quem está no painel: um botão só, que abre conta, acessibilidade, tema e sair */
 .user{position:relative;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
 .user>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--rs);cursor:pointer;transition:background var(--fast)}
@@ -72,8 +84,15 @@
 /* cada seção do menu é um bloco: título destacado em cima e os itens dentro da mesma moldura */
 @media(min-width:901px){
   .ng{padding:4px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
-  .ng+.ng{margin-top:10px}
+  .ng+.ng{margin-top:8px}
   .ng.open .ng-h{margin-bottom:2px}
+}
+/* janela mais baixa que um monitor Full HD inteiro: linhas mais juntas, para o menu caber sem rolar */
+@media(min-width:901px) and (max-height:1000px){
+  .shell:not(.rail) :is(.ng+.ng){margin-top:4px}
+  .shell:not(.rail) .ng{padding-block:3px}
+  .shell:not(.rail) #nav .ng-h{min-height:24px;padding-block:2px}
+  .shell:not(.rail) #nav a{min-height:26px;padding-block:2px}
 }
 
 /* menu recolhido: só ícones, com o nome na dica */

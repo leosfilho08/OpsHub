@@ -863,7 +863,7 @@ Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista a
 O painel agora se chama **OpsHub** e usa a logo da nuvem com o laço infinito (arquivos em `panel/static/img/`, versões de 320, 96 e 64 px para pesar pouco). A logo é o centro da tela de entrada (grande, com brilho) e o ícone do menu e da aba do navegador. Continua possível trocar **nome, logo, cores e textos** em *Configurações → Marca* (ou voltar ao padrão): a logo enviada por você substitui a padrão, e "restaurar" volta ao OpsHub.
 
 ### 21.2 Interface
-- **Menu lateral em grupos recolhíveis** (Início, Projetos, Acompanhamento, Segurança, Infraestrutura, Administração), cada um numa moldura e com a explicação de cada item na dica, com **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular há uma barra fixa embaixo com Início, Aplicações, Containers, Alertas e Menu; o Menu abre a tela cheia com busca, recentes e as mesmas seções.
+- **Menu lateral em grupos recolhíveis** (Início, Projetos, Acompanhamento, Segurança, Infraestrutura, Administração), cada um numa moldura e com a explicação de cada item na dica. Telas parecidas dividem um item e viram abas no alto da página: *Variáveis e segredos* (Variáveis comuns e Cofres), *Proteção* (Situação, Verificações automáticas e Regras de segurança), *Automação* (Ansible, Infraestrutura como código e Migração AWS), *Pessoas e acesso* (Usuários, Organizações e Acesso e login) e *Configurações* (com o Diagnóstico), que fica embaixo, sempre à vista. Os endereços de cada tela não mudaram. O menu tem **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular há uma barra fixa embaixo com Início, Aplicações, Containers, Alertas e Menu; o Menu abre a tela cheia com busca, recentes e as mesmas seções.
 - **Desfoque (blur)** só onde faz sentido: menu lateral, cabeçalho fixo de cada página, modais, avisos, folha do celular e cartão de login, sobre um fundo com brilho estático (sem animação). Os cartões comuns ficam sem desfoque de propósito (muitos desfoques ao mesmo tempo pesam na placa de vídeo).
 - **Modo leve** (*Configurações → Aparência*): tira desfoque e brilho. Também é aplicado sozinho quando o sistema pede "reduzir transparência"/"reduzir movimento".
 - Tema escuro em azul-marinho combinando com a logo; tema claro e automático continuam.
@@ -1011,7 +1011,7 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 ### 25.1 Visual
 O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
-### 25.2 Diagnóstico do ambiente (menu *Administração → Diagnóstico*)
+### 25.2 Diagnóstico do ambiente (*Configurações, Diagnóstico*)
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 ### 25.3 Primeiro acesso guiado e primeiros passos
@@ -1285,7 +1285,7 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ter
 
 ## 31. Organizações: pessoas, papéis e rede separada
 
-Uma **organização** é uma empresa ou cliente que usa a plataforma (antes o menu se chamava *Clientes*). Ela junta pessoas, aplicações, rede, página de status e relatório de uso. Fica em *Administração, Organizações*.
+Uma **organização** é uma empresa ou cliente que usa a plataforma (antes o menu se chamava *Clientes*). Ela junta pessoas, aplicações, rede, página de status e relatório de uso. Fica em *Pessoas e acesso, Organizações*.
 
 ### 31.1 Pessoas e papéis
 

@@ -171,7 +171,6 @@ async function viewUsers() {
     head(
       'Usuários',
       'Quem entra no painel e o que cada pessoa pode fazer',
-      h('a', { class: 'btn', href: '#/access' }, 'Formas de login'),
       btn('Novo usuário', () => newUser(orgs), 'pri'),
     ),
     dataTable({

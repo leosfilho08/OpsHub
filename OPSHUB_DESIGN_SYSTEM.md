@@ -114,6 +114,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
 - No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca rápida.
+- O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.js`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
 - Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.js`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
 - Ação que apaga algo fica por último no menu, depois de uma linha e em vermelho. A confirmação diz o que some e o que continua guardado.

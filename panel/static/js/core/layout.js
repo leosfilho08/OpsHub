@@ -47,19 +47,88 @@ const NAV = [
 const A11Y = '#/settings/acessibilidade';
 const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/org', '#/start', '#/settings'];
 
-const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[3] || can(n[3])));
+const allowed = href => {
+  const n = NAV.find(x => x[0] === href);
+  return isClient() ? CLIENT_NAV.includes(href) : !n[3] || can(n[3]);
+};
 
-// Menu em grupos recolhíveis (o estado de cada grupo fica salvo neste navegador)
-const NAV_GROUPS = [
+// Telas parecidas dividem um item do menu e viram abas no alto da página. Cada uma mantém o próprio endereço
+const hub = (name, tip, ...tabs) => ({ name, tip, tabs });
+
+// Nome da aba quando o da tela repetiria o do menu
+const HUB_NAME = { '#/security': 'Situação' };
+
+// Menu em grupos recolhíveis (o estado de cada grupo fica salvo neste navegador). FOOT fica sempre à vista, embaixo
+const FOOT = hub('Configurações', 'Conta, avisos, marca, aparência e atualização do painel', '#/settings', '#/doctor');
+const MENU = [
   ['Início', ['#/', '#/inbox']],
-  ['Projetos', ['#/apps', '#/pipeline', '#/databases', '#/backups', '#/catalog', '#/groups', '#/github']],
-  ['Acompanhamento', ['#/monitoring', '#/checks', '#/diagram']],
-  ['Segurança', ['#/security', '#/devsecops', '#/vaults']],
-  ['Infraestrutura', ['#/servers', '#/docker', '#/network', '#/storage', '#/infra', '#/ansible', '#/migration']],
-  ['Administração', ['#/org', '#/clients', '#/users', '#/access', '#/audit', '#/doctor', '#/settings']],
+  [
+    'Projetos',
+    [
+      '#/apps',
+      '#/databases',
+      '#/catalog',
+      '#/pipeline',
+      hub('Variáveis e segredos', 'Configurações usadas por várias aplicações e senhas em cofre', '#/groups', '#/vaults'),
+    ],
+  ],
+  ['Acompanhamento', ['#/monitoring', '#/backups', '#/diagram']],
+  [
+    'Segurança',
+    [
+      hub('Proteção', 'O que está protegido, o que o painel encontrou e as regras para publicar', '#/security', '#/checks', '#/devsecops'),
+      '#/audit',
+    ],
+  ],
+  [
+    'Infraestrutura',
+    [
+      '#/servers',
+      '#/docker',
+      '#/network',
+      '#/storage',
+      hub('Automação', 'Ansible, criação de servidores por código e simulação da AWS', '#/ansible', '#/infra', '#/migration'),
+    ],
+  ],
+  [
+    'Administração',
+    [
+      '#/org',
+      hub('Pessoas e acesso', 'Quem entra no painel, em qual organização e como faz login', '#/users', '#/clients', '#/access'),
+      '#/github',
+      FOOT,
+    ],
+  ],
 ];
 
-const groupOfNav = href => (NAV_GROUPS.find(g => g[1].includes(href)) || ['Outros'])[0];
+/** Item do menu já com o que a pessoa pode ver: [endereço, nome, para que serve, telas]. Com uma tela só, ele leva o nome dela. */
+function entry(x) {
+  const tabs = (x.tabs || [x]).filter(allowed).map(href => NAV.find(n => n[0] === href));
+  if (!tabs.length) return null;
+  return tabs.length > 1 ? [tabs[0][0], x.name, x.tip, tabs] : [...tabs[0].slice(0, 3), tabs];
+}
+
+/** As seções com os itens que a pessoa pode ver, na ordem do menu */
+const menuSections = () => MENU.map(([name, items]) => [name, items.map(entry).filter(Boolean)]).filter(g => g[1].length);
+
+/** Todas as telas que a pessoa pode ver: [endereço, nome, para que serve, seção e item do menu em que ficam] */
+const screens = () =>
+  menuSections().flatMap(([group, items]) => items.flatMap(([, name, , tabs]) => tabs.map(t => [t[0], t[1], t[2], `${group} ${name}`])));
+
+/** As abas do item do menu em que a tela está, ou nada quando ela é a única. */
+function siblings(here) {
+  const item = menuSections()
+    .flatMap(g => g[1])
+    .find(n => n[3].some(t => t[0] === here));
+  if (!item || item[3].length < 2) return null;
+  return h(
+    'nav',
+    { class: 'hub', 'aria-label': item[1] },
+    item[3].map(([href, name, tip]) =>
+      h('a', { href, title: tip, class: href === here ? 'on' : '', 'aria-current': href === here ? 'page' : null }, HUB_NAME[href] || name),
+    ),
+  );
+}
 
 const SEARCH_KEY = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K';
 
@@ -98,19 +167,16 @@ const initials = n =>
     .join('')
     .toUpperCase() || '?';
 
-function groupedNav(items) {
+const navLink = ([href, name, tip, tabs]) =>
+  h('a', { href, 'data-h': href, 'data-in': tabs.map(t => t[0]).join(' '), 'data-tip': tip }, icon(href), h('span', { class: 'lb' }, name));
+
+function groupedNav() {
   const open = navOpen(),
     here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
-  const names = [...NAV_GROUPS.map(g => g[0]), 'Outros'];
-  return names.map(name => {
-    const list = items
-      .filter(n => groupOfNav(n[0]) === name)
-      .sort((x, y) => {
-        const g = NAV_GROUPS.find(q => q[0] === name);
-        return g ? g[1].indexOf(x[0]) - g[1].indexOf(y[0]) : 0;
-      });
+  return menuSections().map(([name, all]) => {
+    const list = all.filter(n => n[1] !== FOOT.name);
     if (!list.length) return null;
-    const isOpen = open[name] !== false || list.some(n => n[0] === here);
+    const isOpen = open[name] !== false || list.some(n => n[3].some(t => t[0] === here));
     const box = h('div', { class: 'ng' + (isOpen ? ' open' : ''), 'data-g': name });
     const btn = h(
       'button',
@@ -129,41 +195,17 @@ function groupedNav(items) {
       h('span', {}, name),
       icon('down'),
     );
-    box.append(
-      btn,
-      h(
-        'div',
-        { class: 'ng-b' },
-        list.map(n =>
-          h(
-            'a',
-            {
-              href: n[0],
-              'data-h': n[0],
-              'data-tip': n[2],
-            },
-            icon(n[0]),
-            h('span', { class: 'lb' }, n[1]),
-          ),
-        ),
-      ),
-    );
+    box.append(btn, h('div', { class: 'ng-b' }, list.map(navLink)));
     return box;
   });
 }
-
-/** As seções com os itens que a pessoa pode ver, na ordem do menu */
-const menuSections = () => {
-  const items = navItems();
-  return NAV_GROUPS.map(([name, hrefs]) => [name, hrefs.map(x => items.find(n => n[0] === x)).filter(Boolean)]).filter(g => g[1].length);
-};
 
 function shell() {
   adoptPrefs();
   const app = document.getElementById('app');
   app.replaceChildren();
-  const items = navItems();
-  const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav(items));
+  const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav());
+  const foot = h('nav', { class: 'nav foot', 'aria-label': FOOT.name }, navLink(entry(FOOT)));
   const box = h('div', { class: 'shell' + (railOn() ? ' rail' : '') });
   const setRail = on => {
     box.classList.toggle('rail', on);
@@ -182,9 +224,9 @@ function shell() {
     toggle.title = label;
     toggle.setAttribute('aria-label', label);
     toggle.setAttribute('aria-expanded', String(!on));
-    nav
-      .querySelectorAll('.ng a')
-      .forEach(a => a.setAttribute('title', on ? `${a.querySelector('.lb').textContent}: ${a.dataset.tip}` : a.dataset.tip));
+    [...nav.querySelectorAll('.ng a'), foot.firstChild].forEach(a =>
+      a.setAttribute('title', on ? `${a.querySelector('.lb').textContent}: ${a.dataset.tip}` : a.dataset.tip),
+    );
   };
   box.append(
     h(
@@ -205,10 +247,11 @@ function shell() {
         h('kbd', { 'aria-hidden': 'true' }, SEARCH_KEY),
       ),
       nav,
+      foot,
       userMenu(),
     ),
     h('main', { class: 'main', id: 'main' }),
-    tabBar(menuSections),
+    tabBar(menuSections, screens),
   );
   paintRail();
   app.append(box);
@@ -299,4 +342,4 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, brandEl, loadBrand, menuSections, shell };
+export { CLIENT_NAV, brandEl, loadBrand, screens, shell, siblings };

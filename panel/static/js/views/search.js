@@ -2,7 +2,7 @@
    Os nomes vêm de uma vez do servidor (panel/search.py) e o filtro roda no navegador. Ação que muda algo sempre pergunta antes. */
 import { act, api } from '../core/api.js';
 import { APP_STATE, LABEL, engineName, hasUrl, sha7 } from '../core/format.js';
-import { menuSections } from '../core/layout.js';
+import { screens } from '../core/layout.js';
 import { openPalette, prepare } from '../core/palette.js';
 import { setPrefs } from '../core/prefs.js';
 import { go } from '../core/router.js';
@@ -155,9 +155,7 @@ async function restart(a) {
 }
 
 const pages = () =>
-  menuSections().flatMap(([group, items]) =>
-    items.map(([href, title, sub]) => ({ id: 'page:' + href, kind: 'Telas', title, sub, icon: href, keys: group, href, boost: 1.5 })),
-  );
+  screens().map(([href, title, sub, keys]) => ({ id: 'page:' + href, kind: 'Telas', title, sub, icon: href, keys, href, boost: 1.5 }));
 
 const spots = () =>
   SPOTS.filter(s => s[4]()).map(([href, title, sub, keys, , block]) => ({

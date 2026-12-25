@@ -46,21 +46,21 @@ function markPlace(hash) {
   }
 }
 
-/** sections: função que devolve [[nome da seção, [itens do menu]]] já com o que a pessoa pode ver */
-function tabBar(sections) {
+/** sections: função que devolve [[nome da seção, [itens do menu]]]; screens: todas as telas. As duas já com o que a pessoa pode ver */
+function tabBar(sections, screens) {
   // data-l reserva a largura do nome em negrito: o item ativo não empurra os vizinhos
   const label = name => h('span', { class: 'lb', 'data-l': name }, name);
   return h(
     'nav',
     { class: 'tabbar', 'aria-label': 'Atalhos' },
     tabs().map(([href, name]) => h('a', { href, 'data-h': href }, icon(href), label(name))),
-    h('button', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => openMenu(sections()) }, icon('more'), label('Menu')),
+    h('button', { type: 'button', 'aria-haspopup': 'dialog', onclick: () => openMenu(sections(), screens()) }, icon('more'), label('Menu')),
   );
 }
 
-function openMenu(sections) {
+function openMenu(sections, screens) {
   const here = rootOf(location.hash),
-    all = sections.flatMap(s => s[1]);
+    has = n => n[3].some(t => t[0] === here);
   const remove = () => {
     removeEventListener('popstate', remove);
     PHONE.removeEventListener('change', leave);
@@ -80,15 +80,15 @@ function openMenu(sections) {
       'a',
       {
         href: n[0],
-        class: n[0] === here ? 'on' : '',
-        'aria-current': n[0] === here ? 'page' : null,
+        class: has(n) ? 'on' : '',
+        'aria-current': has(n) ? 'page' : null,
         onclick: pick,
       },
       icon(n[0]),
       h('span', {}, h('b', {}, n[1]), h('small', {}, n[2])),
     );
   const groups = sections.map(([name, items], i) => {
-    const open = items.some(n => n[0] === here),
+    const open = items.some(has),
       id = 'mm-' + i;
     const head = h(
       'button',
@@ -107,7 +107,7 @@ function openMenu(sections) {
   });
   const last = recent()
     .filter(x => x !== here)
-    .map(x => all.find(n => n[0] === x))
+    .map(x => screens.find(n => n[0] === x))
     .filter(Boolean)
     .slice(0, 2);
   const recents =

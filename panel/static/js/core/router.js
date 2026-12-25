@@ -1,6 +1,6 @@
 /* Roteador por hash e atualização automática das telas. */
 import { h } from './dom.js';
-import { CLIENT_NAV } from './layout.js';
+import { CLIENT_NAV, siblings } from './layout.js';
 import { markPlace } from './mobile-menu.js';
 import { EXTRA, S, isClient } from './state.js';
 import { alertBox, btn, decorateTables, head, skeleton } from './ui.js';
@@ -57,10 +57,13 @@ function rememberPlace(root) {
 
 /** No celular as abas rolam para o lado: a atual precisa começar à vista. */
 const showCurrentTab = root =>
-  root.querySelectorAll('.tabs .on,.seg .on').forEach(t => {
+  root.querySelectorAll('.hub .on,.tabs .on,.seg .on').forEach(t => {
     const bar = t.parentElement;
     bar.scrollLeft = t.offsetLeft - bar.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2;
   });
+
+/** A tela com as abas do item do menu em cima. Página de um item só (com caminho de volta) dispensa as abas. */
+const page = (hash, node) => [!node.querySelector('.crumbs') && siblings(hash), node].filter(Boolean);
 
 async function render() {
   clearTimeout(S.timer);
@@ -71,8 +74,8 @@ async function render() {
   }
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const hash = '#/' + (parts[0] || '');
-  document.querySelectorAll('#nav a').forEach(a => {
-    const on = a.dataset.h === hash;
+  document.querySelectorAll('.side [data-in]').forEach(a => {
+    const on = a.dataset.in.split(' ').includes(hash);
     a.classList.toggle('on', on);
     if (on) a.scrollIntoView({ block: 'nearest' });
   });
@@ -81,7 +84,7 @@ async function render() {
   if (!main) return;
   // tela nova que demora: mostra o esqueleto em vez de deixar a anterior parada
   const slow = setTimeout(
-    () => my === S.seq && main.dataset.keep !== location.hash && main.replaceChildren(h('div', {}, skeleton(6))),
+    () => my === S.seq && main.dataset.keep !== location.hash && main.replaceChildren(...page(hash, h('div', {}, skeleton(6)))),
     250,
   );
   let view;
@@ -126,7 +129,7 @@ async function render() {
   const same = again && html === LAST_HTML && ![...KEEP.values()].some(n => view.node.contains(n));
   if (!same && !(view.poll && focused && again)) {
     const restore = again ? rememberPlace(main) : null;
-    main.replaceChildren(view.node);
+    main.replaceChildren(...page(hash, view.node));
     showCurrentTab(main);
     LAST_HTML = html;
     if (restore) restore();

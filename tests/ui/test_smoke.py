@@ -310,6 +310,26 @@ def test_menu_items_and_row_buttons_stay_aligned(page, panel_url):
     assert page.errors == []
 
 
+def test_similar_screens_share_a_menu_item_as_tabs(page, panel_url):
+    """O item do menu continua marcado em todas as abas dele, os endereços antigos abrem a tela certa e o menu cabe em um monitor Full HD."""
+    page.set_viewport_size({"width": 1920, "height": 950})
+    login(page, panel_url)
+    assert page.evaluate("() => { const n = document.getElementById('nav'); return n.scrollHeight <= n.clientHeight; }")
+    current = page.locator(".side [aria-current=page], .side .on")
+    page.goto(panel_url + "/#/devsecops/waivers")
+    page.wait_for_selector("h1:has-text('Regras de segurança')")
+    tabs = page.get_by_role("navigation", name="Proteção")
+    assert tabs.get_by_role("link").all_inner_texts() == ["Situação", "Verificações automáticas", "Regras de segurança"]
+    assert current.first.inner_text().strip() == "Proteção"
+    tabs.get_by_role("link", name="Verificações automáticas").click()
+    page.wait_for_selector("h1:has-text('Verificações automáticas')")
+    assert tabs.locator("[aria-current=page]").inner_text() == "Verificações automáticas" and current.first.inner_text().strip() == "Proteção"
+    page.goto(panel_url + "/#/doctor")
+    page.wait_for_selector("h1:has-text('Diagnóstico')")
+    assert current.first.inner_text().strip() == "Configurações"
+    assert page.errors == []
+
+
 def test_overview_lists_what_needs_the_person(page, panel_url):
     """Cada falha aparece uma vez, com o motivo e o caminho, e o menu mostra as seções separadas."""
     def broken(route):
@@ -371,6 +391,8 @@ def test_phone_bar_and_full_screen_menu(page, panel_url):
     menu.wait_for(timeout=5000)
     assert menu.get_by_role("region", name="Recentes").inner_text().split() == ["Recentes", "Backups"]
     assert menu.locator("button[aria-expanded=true]").all_inner_texts() == ["Projetos"]
+    menu.get_by_role("button", name="Administração").click()
+    assert menu.locator("a[href='#/settings']").count() == 1
     page.go_back()                                   # fecha o menu e continua na mesma tela
     opened.wait_for(state="detached", timeout=5000)
     assert page.url.endswith("#/apps")
