@@ -171,7 +171,7 @@ def analyze(stage, log, note=""):
 
 _SECRET_RX = [
     (re.compile(r"(?i)\b(gh[pousr]_[A-Za-z0-9]{20,})"), "[TOKEN-GITHUB]"),
-    (re.compile(r"\b(gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,})"), "[TOKEN-GITLAB]"),
+    (re.compile(r"\b(gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?)"), "[TOKEN-GITLAB]"),
     (re.compile(r"\b(AKIA|ASIA)[A-Z0-9]{16}\b"), "[CHAVE-AWS]"),
     (re.compile(r"(?i)(bearer|token|authorization)[\s:=]+[A-Za-z0-9._~+/=-]{12,}"), r"\1 [REMOVIDO]"),
     (re.compile(r"(?i)\b([A-Z0-9_]*(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)[A-Z0-9_]*)\s*[=:]\s*\S+"), r"\1=[REMOVIDO]"),

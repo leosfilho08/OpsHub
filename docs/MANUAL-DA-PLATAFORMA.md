@@ -793,7 +793,7 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 | Eventos | push, pull_request, workflow_run | Push Hook, Merge Request Hook, Pipeline Hook |
 | Criar repositório a partir de um modelo | sim | sim (projeto privado e um único commit com todos os arquivos) |
 
-**Configurar:** menu *GitHub e GitLab* → cole o token de cada provedor (guardado cifrado, nunca volta para a tela). Para GitLab self-managed, liste o domínio em "hosts de GitLab". Token do GitLab: pessoal ou de projeto com escopo `api`.
+**Configurar:** menu *GitHub e GitLab* → cole o token de cada provedor (guardado cifrado, nunca volta para a tela). Para GitLab self-managed, liste o domínio em "hosts de GitLab". Token do GitLab: pessoal ou de projeto com escopo `api`; o painel aceita o formato antigo (`glpat-…`) e o novo, mais longo e com dois pontos no fim.
 
 **Regra de segurança do token:** o token **global** do GitLab só é enviado para `gitlab.com` e para os hosts cadastrados pelo administrador. Um repositório apontando para outro host só recebe o token **da própria aplicação** (assim ninguém captura o token global cadastrando um repositório num servidor qualquer).
 

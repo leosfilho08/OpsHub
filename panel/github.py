@@ -184,11 +184,12 @@ class GitHubMixin:
 
     def github_configure(self, actor, d):
         self.require(actor, "admin")
-        for key, name in (("token", "GitHub"), ("gitlab_token", "GitLab")):
+        # O GitLab passou a gerar tokens com dois pontos no fim (glpat-<dados>.01.<verificação>), de até 333 caracteres.
+        for key, name, rx in (("token", "GitHub", r"[\w-]{20,255}"), ("gitlab_token", "GitLab", r"[A-Za-z0-9_.-]{20,333}")):
             if key in d:
                 tok = str(d[key]).strip()
-                if tok and not re.match(r"^[\w-]{20,255}$", tok):
-                    raise self.Error(f"token do {name} com formato inválido")
+                if tok and not re.fullmatch(rx, tok):
+                    raise self.Error(f"token do {name} com formato inválido (cole o token inteiro, sem espaços)")
                 self.db.set_setting("github_token" if key == "token" else "gitlab_token", tok)
         if "gitlab_hosts" in d:
             raw = d["gitlab_hosts"]

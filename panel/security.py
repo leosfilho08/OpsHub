@@ -195,7 +195,7 @@ SECRET_PATTERNS = [
     ("Chave de acesso AWS", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("Chave privada", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----")),
     ("Token do GitHub", re.compile(r"gh[pousr]_[A-Za-z0-9]{36,}")),
-    ("Token do GitLab", re.compile(r"gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,}")),
+    ("Token do GitLab", re.compile(r"gl(?:pat|dt|rt|oas|ft|cbt|imt)-[A-Za-z0-9_-]{20,}(?:\.[0-9a-z]{2}\.[0-9a-z]{9})?")),
     ("Token do Slack", re.compile(r"xox[baprs]-[A-Za-z0-9-]{10,}")),
     ("Chave de API do Google", re.compile(r"AIza[0-9A-Za-z_-]{35}")),
     ("Chave secreta do Stripe", re.compile(r"sk_live_[0-9a-zA-Z]{24,}")),

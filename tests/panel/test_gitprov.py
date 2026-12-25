@@ -139,6 +139,17 @@ def test_gitlab_settings_token_sealed_and_masked(panel, admin):
         panel.github_configure(panel.auth(panel.login("ana", "Ana-Senha-12345")[0]), {"gitlab_token": TOKEN})
 
 
+def test_gitlab_routable_token_accepted_and_scrubbed(panel, admin):
+    """Formato novo do GitLab: dois pontos no fim e até 333 caracteres."""
+    routable = "glpat-" + "a" * 43 + ".01." + "b" * 9
+    for tok in (routable, "glpat-" + "a" * 314 + ".01." + "b" * 9):
+        s = panel.github_configure(admin, {"gitlab_token": tok})
+        assert s["gitlab"]["token_set"] and panel.db.setting("gitlab_token") == tok
+    with pytest.raises(PanelError, match="formato inválido"):
+        panel.github_configure(admin, {"gitlab_token": "a" * 334})
+    assert history.scrub(f"t={routable} fim") == "t=[TOKEN-GITLAB] fim"
+
+
 def test_gitlab_test_connection(panel, admin, gl):
     r = panel.github_test(admin, {"provider": "gitlab"})
     assert r["login"] == "leo" and r["host"] == "gitlab.com"
