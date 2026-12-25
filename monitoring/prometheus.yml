@@ -30,8 +30,15 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:9101"]   # PANEL_METRICS_PORT; em servidor Linux use o IP da ponte do Docker (172.17.0.1)
 
-  # Aplicações que expõem /metrics. Adicione novos alvos aqui (ou use file_sd no futuro).
+  # Aplicações que publicam métricas próprias em /metrics. O painel descobre quais são e entrega a lista; não há nada para editar aqui.
+  # Quem não publica fica de fora sem erro: "no ar" vem de terabits_workload_up, que o painel mede para todas.
   - job_name: apps
-    metrics_path: /metrics
-    static_configs:
-      - targets: ["host.docker.internal:13100"]  # porta publicada pela app no laboratório (app de exemplo); ajuste em produção
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/panel.token
+    http_sd_configs:
+      - url: http://host.docker.internal:9101/sd/apps
+        refresh_interval: 30s
+        authorization:
+          type: Bearer
+          credentials_file: /etc/prometheus/panel.token

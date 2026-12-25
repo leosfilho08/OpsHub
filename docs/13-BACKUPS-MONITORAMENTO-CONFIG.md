@@ -21,11 +21,11 @@ Regras de segurança: arquivos com permissão `0600`; checksum SHA-256 conferido
 
 ## Monitoramento central (menu **Monitoramento**)
 
-Uma tela com: alertas ativos; CPU, memória, disco e carga do servidor do painel; estado dos servidores; réplicas, CPU, memória, latência e disponibilidade de cada aplicação; bancos e último backup; deploys por dia, taxa de falha, tempo de pipeline e tempo de recuperação (métricas DORA). A aba **Grafana** incorpora os dashboards.
+Uma tela com: alertas ativos; CPU, memória, disco e carga do servidor do painel; estado dos servidores; réplicas, CPU, memória, latência e disponibilidade de cada aplicação; bancos e último backup; deploys por dia, taxa de falha, tempo de pipeline e tempo de recuperação (métricas DORA). A aba **Grafana** incorpora os dashboards e a aba **Prometheus** explica o que está sendo lido e o que falhou.
 
 **Alertas** (aviso na tela e nas notificações por webhook/e-mail): CPU/memória/disco acima do limite por 3 coletas seguidas (limites em *Configurações*), aplicação fora do ar ou degradada, banco parado, servidor offline, proxy parado, backup atrasado ou com falha. Cada alerta tem disparo e resolução, sem repetição.
 
-**Prometheus**: o painel expõe `/metrics` (formato Prometheus) **protegido por token**. `make metrics-token` cria `monitoring/panel.token` e o `prometheus.yml` já o usa; o listener separado (`PANEL_METRICS_PORT`) serve **somente** `/metrics` e `/healthz`, para não expor a API. O dashboard `terabits-panel.json` e as regras `alerts.yml` (grupo `terabits-panel`) acompanham o projeto.
+**Prometheus**: o painel expõe `/metrics` (formato Prometheus) **protegido por token**. `make metrics-token` cria `monitoring/panel.token` e o `prometheus.yml` já o usa; o listener separado (`PANEL_METRICS_PORT`) serve **somente** as métricas do painel e das aplicações (`/metrics`, `/sd/apps`, `/app-metrics/…`), o aviso do Alertmanager e `/healthz`, para não expor a API. O dashboard `terabits-panel.json` e as regras `alerts.yml` (grupo `terabits-panel`) acompanham o projeto.
 
 ## Configurar aplicações de forma profissional
 

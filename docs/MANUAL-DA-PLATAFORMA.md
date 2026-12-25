@@ -132,7 +132,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
-| `monitor.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
+| `monitor.py`, `observability.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
 | `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
@@ -249,7 +249,11 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 - **Dentro do painel:** CPU, memória, latência e disponibilidade por aplicação e por servidor, coletados a cada intervalo (`monitor.py`); métricas DORA; diagrama da plataforma.
 - **Prometheus + Grafana** (opcional, `make monitoring-up`): o painel expõe `/metrics` **protegido por token** (`make metrics-token`).
-- **Alertas:** regras em `monitoring/alerts.yml` e Alertmanager; notificações do painel por webhook (Slack/Teams/Discord) e e-mail.
+- **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `terabits_workload_up`. A aplicação não precisa ter nada instalado.
+- **Métricas próprias (opcional):** se a aplicação publica `/metrics`, o painel descobre sozinho e o Prometheus passa a ler, através do painel (`/sd/apps` e `/app-metrics/<aplicação>/<réplica>` na porta de métricas, com o mesmo token), porque ela escuta só em 127.0.0.1. É daí que saem requisições e erros 5xx por segundo. Não há endereço para editar no `prometheus.yml`. Em cluster ainda não funciona.
+- **Tela Monitoramento, aba Prometheus:** mostra o que é lido, o que falhou, por quê e o que fazer. Comece por ela quando um gráfico aparecer vazio (`observability.py`).
+- **Depois de atualizar o painel:** ele percebe em alguns minutos que `prometheus.yml`, `alerts.yml` ou `alertmanager.yml` mudaram e reinicia só o Prometheus ou o Alertmanager criados por esta pasta. O histórico fica.
+- **Alertas:** regras em `monitoring/alerts.yml` e Alertmanager; cada regra diz o que houve e o que fazer. As marcadas com `origem: painel` não geram segundo aviso, porque o painel já avisa disso; notificações do painel por webhook (Slack/Teams/Discord) e e-mail.
 - **Verificações contínuas** (`checks.py`, a cada 5 min): portas, aplicações e postura de segurança, gerando "achados" com severidade e recomendação.
 - **Em cluster:** a saúde é medida pelo **proxy do API server** do Kubernetes (`kubectl get --raw /api/v1/namespaces/<ns>/services/<nome>:<porta>/proxy/<caminho>`), sem precisar abrir NodePort.
 
@@ -640,7 +644,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 | Next.js e NestJS: projetos criados com os geradores oficiais, sem Dockerfile, com nova versão e rollback | **Real** |
 | Segundo servidor por SSH | **Real**, com um segundo Docker e com um servidor montado pelo Ansible (container Ubuntu com systemd); em nuvem ainda não |
 | Kubernetes (K3s 1.31): 2 réplicas, nova versão, rollback, Secret, imagem de registry privado | **Real**, num cluster de uma máquina; Ingress e cert-manager ainda não |
-| Prometheus, Grafana e Alertmanager lendo o painel, e o alerta voltando para o painel | **Real** |
+| Prometheus, Grafana e Alertmanager lendo o painel, e o alerta voltando para o painel | **Real**, inclusive atualizar de uma versão anterior e as falhas de token, container parado e aplicação fora do ar |
 | OpenTofu pelo painel (init, validate, plan, apply) | **Real**, contra o emulador Floci; nenhuma conta AWS foi usada |
 | Migração para a AWS | Simulador do painel e emulador Floci; nenhuma conta AWS foi usada |
 | Cofres Vaultwarden e OpenBao | **Real** (cap. 28); conta na nuvem do Bitwarden e Secrets Manager ainda não |

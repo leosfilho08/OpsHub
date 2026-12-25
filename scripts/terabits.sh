@@ -102,7 +102,7 @@ up() {
   wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/terabits.sh logs"
   say "Gerando o token de métricas e subindo Prometheus, Alertmanager, Grafana, cAdvisor e node-exporter"
   (set -a; . "$ENVF"; set +a; cd "$ROOT" && python3 -m panel metrics-token monitoring/panel.token >/dev/null)
-  docker_cmd bash -c "$(declare -f compose rand); ROOT='$ROOT'; ENVF='$ENVF'; compose up -d"
+  docker_cmd bash -c "$(declare -f compose rand); ROOT='$ROOT'; ENVF='$ENVF'; compose up -d && compose restart prometheus alertmanager"   # reiniciar aplica prometheus.yml e alerts.yml novos: o 'up' não percebe mudança dentro deles
   summary
 }
 

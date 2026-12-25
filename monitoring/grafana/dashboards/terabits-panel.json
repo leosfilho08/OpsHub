@@ -1,13 +1,14 @@
 {
  "uid": "terabits-panel",
- "title": "Terabits Panel — operação",
+ "title": "Operação do painel",
  "schemaVersion": 39,
- "version": 1,
+ "version": 2,
  "refresh": "30s",
  "time": {
   "from": "now-6h",
   "to": "now"
  },
+ "timezone": "browser",
  "tags": [
   "terabits"
  ],
@@ -28,7 +29,24 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -36,9 +54,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_app_replicas_up)",
-     "legendFormat": "{{app}}"
+     "legendFormat": "{{app}}",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Réplicas que responderam ao último teste.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 2,
@@ -56,7 +89,28 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -64,9 +118,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_alerts_firing)",
-     "legendFormat": "{{app}}"
+     "legendFormat": "{{app}}",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Problemas que o painel está avisando agora.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 3,
@@ -84,7 +153,24 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -92,9 +178,24 @@
     {
      "refId": "A",
      "expr": "terabits_deploys_per_day",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Média dos últimos 30 dias.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 4,
@@ -112,7 +213,28 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -120,9 +242,24 @@
     {
      "refId": "A",
      "expr": "terabits_backups_failed_24h",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Zero é o esperado.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 5,
@@ -140,7 +277,24 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Nenhum extra",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -148,9 +302,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_server_up)",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Servidores extras cadastrados. A máquina do painel não entra na conta.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 6,
@@ -168,7 +337,24 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -176,9 +362,24 @@
     {
      "refId": "A",
      "expr": "terabits_pipelines_running",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Deploys acontecendo agora.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 7,
@@ -196,7 +397,9 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent"
+     "unit": "percent",
+     "noValue": "Sem leitura do painel",
+     "min": 0
     },
     "overrides": []
    },
@@ -206,7 +409,18 @@
      "expr": "terabits_host_cpu_percent",
      "legendFormat": "CPU"
     }
-   ]
+   ],
+   "description": "CPU da máquina do painel.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 8,
@@ -224,7 +438,9 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent"
+     "unit": "percent",
+     "noValue": "Sem leitura do painel",
+     "min": 0
     },
     "overrides": []
    },
@@ -234,7 +450,18 @@
      "expr": "100 * terabits_host_memory_used_bytes / terabits_host_memory_total_bytes",
      "legendFormat": "memória"
     }
-   ]
+   ],
+   "description": "Memória da máquina do painel.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 9,
@@ -252,7 +479,9 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent"
+     "unit": "percent",
+     "noValue": "Sem leitura do painel",
+     "min": 0
     },
     "overrides": []
    },
@@ -262,7 +491,18 @@
      "expr": "100 * terabits_host_disk_used_bytes / terabits_host_disk_total_bytes",
      "legendFormat": "disco"
     }
-   ]
+   ],
+   "description": "Disco da máquina do painel.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 10,
@@ -280,7 +520,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Nenhuma aplicação publicada ainda."
     },
     "overrides": []
    },
@@ -290,7 +531,18 @@
      "expr": "terabits_app_replicas_up",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Quantas cópias de cada aplicação respondem.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 11,
@@ -308,7 +560,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "s"
+     "unit": "s",
+     "noValue": "Nenhuma aplicação publicada ainda."
     },
     "overrides": []
    },
@@ -318,7 +571,18 @@
      "expr": "terabits_app_latency_seconds",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Quanto cada aplicação demora para responder ao teste de saúde.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 12,
@@ -336,7 +600,9 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent"
+     "unit": "percent",
+     "noValue": "Nenhuma aplicação publicada ainda.",
+     "min": 0
     },
     "overrides": []
    },
@@ -346,7 +612,18 @@
      "expr": "terabits_app_cpu_percent",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Soma das réplicas. 100% equivale a um núcleo.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 13,
@@ -364,7 +641,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "bytes"
+     "unit": "bytes",
+     "noValue": "Nenhuma aplicação publicada ainda."
     },
     "overrides": []
    },
@@ -374,12 +652,23 @@
      "expr": "terabits_app_memory_bytes",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Soma das réplicas.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 14,
-   "type": "timeseries",
-   "title": "Banco em execução",
+   "type": "state-timeline",
+   "title": "Bancos de dados",
    "gridPos": {
     "x": 12,
     "y": 21,
@@ -392,7 +681,36 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Parado",
+         "color": "red",
+         "index": 0
+        },
+        "1": {
+         "text": "Em execução",
+         "color": "green",
+         "index": 1
+        },
+        "-1": {
+         "text": "Sem dados",
+         "color": "#6e7079",
+         "index": 2
+        }
+       }
+      }
+     ],
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 80,
+      "lineWidth": 0
+     }
     },
     "overrides": []
    },
@@ -401,8 +719,27 @@
      "refId": "A",
      "expr": "terabits_database_up",
      "legendFormat": "{{database}}"
+    },
+    {
+     "refId": "B",
+     "expr": "vector(-1) unless on() last_over_time(terabits_database_up[$__range] @ end())",
+     "legendFormat": "Nenhum banco criado ainda"
     }
-   ]
+   ],
+   "description": "Verde: em execução. Vermelho: parado.",
+   "options": {
+    "showValue": "never",
+    "mergeValues": true,
+    "rowHeight": 0.8,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   }
   }
  ]
 }

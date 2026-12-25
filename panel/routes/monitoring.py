@@ -49,6 +49,9 @@ def register(route, panel):
     @route("GET", "/api/monitoring", "viewer")
     def mon(ctx): return panel.monitoring_overview(min(float(ctx.query.get("hours", 6)), 72))
 
+    @route("GET", "/api/monitoring/stack", "viewer")
+    def mon_stack(ctx): return panel.monitoring_stack()
+
     @route("GET", "/api/alerts", "viewer")
     def alerts_get(ctx): return panel.alerts()
 

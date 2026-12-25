@@ -31,7 +31,7 @@ Variáveis úteis: `PANEL_BIND` (padrão 127.0.0.1), `PANEL_PORT` (8090), `PANEL
 make monitoring-up      # gera monitoring/panel.token, sobe Prometheus, Grafana, cAdvisor e node-exporter
 ```
 
-O painel precisa estar com o listener de métricas ativo (`make panel` já faz isso na porta 9101). O Grafana abre em http://localhost:3001 com o dashboard **Terabits Panel — operação** e informe a URL em *Configurações* para vê-lo dentro do painel.
+O painel precisa estar com o listener de métricas ativo (`make panel` já faz isso na porta 9101). O Grafana abre em http://localhost:3001 com o dashboard **Visão geral da plataforma** e informe a URL em *Configurações* para vê-lo dentro do painel.
 
 ## 3. Servidores reais (VPS, EC2 ou VM Ubuntu 24.04)
 

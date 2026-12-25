@@ -352,6 +352,9 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("restart", name))
         return True, "ok"
 
+    def compose_container(self, workdir, service):
+        return ""
+
     def dump_to_file(self, container, args, dest, timeout=3600):
         import gzip
         with gzip.open(dest, "wb") as f:

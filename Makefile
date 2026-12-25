@@ -60,6 +60,7 @@ metrics-token:  ## gera o token que o Prometheus usa para ler as métricas do pa
 
 monitoring-up: metrics-token  ## Prometheus + Grafana (http://localhost:3001) + cAdvisor + node-exporter
 	GRAFANA_ADMIN_PASSWORD=$${GRAFANA_ADMIN_PASSWORD:-admin-lab} $(COMPOSE) -f monitoring/docker-compose.yml up -d
+	GRAFANA_ADMIN_PASSWORD=x $(COMPOSE) -f monitoring/docker-compose.yml restart prometheus alertmanager
 
 monitoring-down:
 	GRAFANA_ADMIN_PASSWORD=x $(COMPOSE) -f monitoring/docker-compose.yml down

@@ -1,13 +1,14 @@
 {
  "uid": "terabits-seguranca-entrega",
- "title": "Terabits — Segurança, portas, GitHub e Ansible",
+ "title": "Segurança, portas, GitHub e Ansible",
  "schemaVersion": 39,
- "version": 1,
+ "version": 2,
  "refresh": "30s",
  "time": {
   "from": "now-6h",
   "to": "now"
  },
+ "timezone": "browser",
  "tags": [
   "terabits"
  ],
@@ -28,7 +29,28 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -36,9 +58,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_findings{severity=\"critical\"})",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Problemas críticos sem correção. Veja Verificações no painel.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 2,
@@ -56,7 +93,28 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -64,9 +122,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_findings{severity=\"high\"})",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Problemas de severidade alta sem correção.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 3,
@@ -84,7 +157,24 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -92,9 +182,24 @@
     {
      "refId": "A",
      "expr": "sum(terabits_findings{severity=\"medium\"})",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Problemas de severidade média sem correção.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 4,
@@ -112,22 +217,58 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "count(terabits_port_up == 0) or vector(0)",
-     "legendFormat": ""
+     "expr": "count(terabits_port_up == 0) or sum(up{job=\"terabits-panel\"} == 1) * 0",
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Réplicas cuja porta não aceita conexão.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 5,
    "type": "stat",
-   "title": "Última execução do Ansible OK",
+   "title": "Ansible: último",
    "gridPos": {
     "x": 16,
     "y": 0,
@@ -140,7 +281,46 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Nunca rodou",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Falhou",
+         "color": "red",
+         "index": 0
+        },
+        "1": {
+         "text": "Deu certo",
+         "color": "green",
+         "index": 1
+        },
+        "-1": {
+         "text": "Sem dados",
+         "color": "#6e7079",
+         "index": 2
+        }
+       }
+      }
+     ]
     },
     "overrides": []
    },
@@ -148,14 +328,29 @@
     {
      "refId": "A",
      "expr": "terabits_ansible_last_run_success",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Resultado da última execução real, sem contar verificações.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 6,
    "type": "stat",
-   "title": "Mudanças pendentes (drift)",
+   "title": "Ansible: pendente",
    "gridPos": {
     "x": 20,
     "y": 0,
@@ -168,7 +363,28 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "#8e9099",
+        "value": null
+       },
+       {
+        "color": "green",
+        "value": 0
+       },
+       {
+        "color": "orange",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     }
     },
     "overrides": []
    },
@@ -176,9 +392,24 @@
     {
      "refId": "A",
      "expr": "terabits_ansible_drift_tasks",
-     "legendFormat": ""
+     "legendFormat": "",
+     "instant": true,
+     "range": false
     }
-   ]
+   ],
+   "description": "Diferenças entre os servidores e o que o Ansible define.",
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "value"
+   }
   },
   {
    "id": 7,
@@ -196,7 +427,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
@@ -206,7 +438,18 @@
      "expr": "sum by (severity) (terabits_findings)",
      "legendFormat": "{{severity}}"
     }
-   ]
+   ],
+   "description": "Evolução dos achados em aberto.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 8,
@@ -224,7 +467,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
@@ -234,12 +478,23 @@
      "expr": "sum by (category) (terabits_findings)",
      "legendFormat": "{{category}}"
     }
-   ]
+   ],
+   "description": "Onde os achados estão.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 9,
-   "type": "timeseries",
-   "title": "Portas das réplicas (1 = aceita conexões)",
+   "type": "state-timeline",
+   "title": "Portas das réplicas",
    "gridPos": {
     "x": 0,
     "y": 13,
@@ -252,7 +507,36 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Não aceita",
+         "color": "red",
+         "index": 0
+        },
+        "1": {
+         "text": "Aceita",
+         "color": "green",
+         "index": 1
+        },
+        "-1": {
+         "text": "Sem dados",
+         "color": "#6e7079",
+         "index": 2
+        }
+       }
+      }
+     ],
+     "color": {
+      "mode": "palette-classic"
+     },
+     "custom": {
+      "fillOpacity": 80,
+      "lineWidth": 0
+     }
     },
     "overrides": []
    },
@@ -261,8 +545,27 @@
      "refId": "A",
      "expr": "terabits_port_up",
      "legendFormat": "{{app}} r{{replica}} :{{port}}"
+    },
+    {
+     "refId": "B",
+     "expr": "vector(-1) unless on() last_over_time(terabits_port_up[$__range] @ end())",
+     "legendFormat": "Nenhuma porta conferida ainda"
     }
-   ]
+   ],
+   "description": "Verde: aceita conexões. Vermelho: não aceita.",
+   "options": {
+    "showValue": "never",
+    "mergeValues": true,
+    "rowHeight": 0.8,
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "single"
+    }
+   }
   },
   {
    "id": 10,
@@ -280,7 +583,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percentunit"
+     "unit": "percentunit",
+     "noValue": "Nenhuma aplicação ligada ao GitHub Actions."
     },
     "overrides": []
    },
@@ -290,7 +594,18 @@
      "expr": "terabits_github_ci_success_ratio",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Proporção de workflows que passaram.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 11,
@@ -308,7 +623,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Nenhuma aplicação ligada ao GitHub."
     },
     "overrides": []
    },
@@ -318,7 +634,18 @@
      "expr": "terabits_github_open_pulls",
      "legendFormat": "{{app}}"
     }
-   ]
+   ],
+   "description": "Pull requests esperando revisão.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 12,
@@ -336,7 +663,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "short"
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
@@ -344,9 +672,20 @@
     {
      "refId": "A",
      "expr": "terabits_ansible_changed_tasks",
-     "legendFormat": ""
+     "legendFormat": "tarefas"
     }
-   ]
+   ],
+   "description": "Tarefas que mudaram algo na última execução.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   },
   {
    "id": 13,
@@ -364,7 +703,8 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "h"
+     "unit": "h",
+     "noValue": "O Ansible ainda não rodou."
     },
     "overrides": []
    },
@@ -372,9 +712,20 @@
     {
      "refId": "A",
      "expr": "(time() - terabits_ansible_last_run_timestamp_seconds) / 3600 and terabits_ansible_last_run_timestamp_seconds > 0",
-     "legendFormat": ""
+     "legendFormat": "horas"
     }
-   ]
+   ],
+   "description": "Tempo desde a última execução real.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
   }
  ]
 }

@@ -148,7 +148,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Variáveis comuns | `#/groups` | feita |
 | Ansible: 8 abas | `#/ansible/…` | feita |
 | Migração AWS: início e execução | `#/migration`, `#/migration/<id>` | feita |
-| Monitoramento e Grafana | `#/monitoring` | feita |
+| Monitoramento: visão central, Grafana e Prometheus | `#/monitoring/…` | feita |
 | Verificações | `#/checks` | feita |
 | Segurança | `#/security` | feita |
 | Cofres de segredos | `#/vaults` | feita |

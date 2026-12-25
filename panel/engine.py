@@ -353,6 +353,11 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
         rc, out = self._run(["restart", name], timeout=120)
         return rc == 0, out.strip()[-500:]
 
+    def compose_container(self, workdir, service):
+        """Nome do container de um serviço do Compose criado a partir desta pasta; '' se não houver."""
+        rc, out = self._run(["ps", "--filter", f"label=com.docker.compose.project.working_dir={workdir}", "--filter", f"label=com.docker.compose.service={service}", "--format", "{{.Names}}"], timeout=15)
+        return out.split()[0] if rc == 0 and out.strip() else ""
+
     def dump_to_file(self, container, args, dest, timeout=3600):
         """Executa o comando no container e grava a saída compactada (gzip) em dest, sem carregar tudo na memória."""
         import gzip

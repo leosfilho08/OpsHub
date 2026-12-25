@@ -91,15 +91,18 @@ class BackgroundMixin:
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
                 containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if self.code_ok(a, code) else 0))
             samples.append((now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
+            self._health.setdefault(a["id"], {"fails": 0})["codes"] = codes
             self._health_alert(a, up, total)
             self._usage_add(a, now, cpu, mem, up, total, lat)
         self.db.many("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", samples)
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", containers)
         self.sample_host(now)
         try:
-            if self.db.one("SELECT 1 FROM databases LIMIT 1"):
+            if self.db.one("SELECT 1 FROM databases UNION ALL SELECT 1 FROM services LIMIT 1"):
                 local = next((stats_by[pl["where"]] for pl in local_placements if pl["where"] in stats_by), None)
-                self.sample_databases(now, self.engine.stats() if local is None else local)     # `docker stats` ocupa o Docker por 1 a 2 s: uma leitura por ciclo
+                local = self.engine.stats() if local is None else local     # `docker stats` ocupa o Docker por 1 a 2 s: uma leitura por ciclo
+                self.sample_databases(now, local)
+                self.sample_services(now, local)
         except Exception:  # noqa: BLE001
             pass
         if now - self._housekept >= HOUSEKEEPING_SECONDS:
@@ -127,7 +130,7 @@ class BackgroundMixin:
         st = self._health.setdefault(a["id"], {"fails": 0})
         st["fails"] = st["fails"] + 1 if up == 0 else 0
         self.set_alert(f"app.down:{a['id']}", st["fails"] >= 2, "critical", f"{a['name']} está fora do ar",
-                       f"nenhuma das {total} réplica(s) respondeu ao health check {a['health_path']}", "health.down", "health.up")
+                       self.app_situation(a, {"up": up, "total": total})[1], "health.down", "health.up")
         self.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
 
     def poll_once(self):
@@ -163,7 +166,7 @@ class BackgroundMixin:
                     fn()
                 except Exception:  # noqa: BLE001
                     log.exception("rotina %s falhou", fn.__name__)
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20)):
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.check_servers_tick, 300), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20)):
             threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.cron_tick, self.ansible_schedule_tick) else 1), daemon=True).start()
 
     # ------------------------------------------------------------------ modo econômico

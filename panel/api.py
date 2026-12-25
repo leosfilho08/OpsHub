@@ -329,7 +329,8 @@ def make_handler(panel: Panel):
 
 
 def make_metrics_handler(panel: Panel):
-    """Listener separado que só serve /metrics e /healthz (para o Prometheus em container alcançar o painel sem expor a interface)."""
+    """Listener separado, só para o Prometheus em container alcançar o painel sem expor a interface: as métricas do painel (/metrics), a lista
+    das aplicações que publicam as próprias (/sd/apps) e a leitura de cada uma (/app-metrics/<aplicação>/<réplica>)."""
     import hmac
 
     class M(BaseHTTPRequestHandler):
@@ -346,11 +347,18 @@ def make_metrics_handler(panel: Panel):
         def do_GET(self):
             if self.path == "/healthz":
                 return self._out(200, "ok")
-            if self.path.split("?")[0] != "/metrics":
+            path = self.path.split("?")[0]
+            own = re.fullmatch(r"/app-metrics/(\d{1,9})/(\d{1,4})", path)
+            if path not in ("/metrics", "/sd/apps") and not own:
                 return self._out(404, "not found")
             tok = self.headers.get("Authorization", "")[7:]
             if not tok or not hmac.compare_digest(tok, panel.metrics_token()):
                 return self._out(401, "token de métricas inválido")
+            if path == "/sd/apps":
+                return self._out(200, json.dumps(panel.metrics_targets(self.headers.get("Host", ""))), "application/json")
+            if own:
+                status, text = panel.metrics_relay(int(own[1]), int(own[2]))
+                return self._out(status, text, "text/plain; version=0.0.4")
             self._out(200, panel.prometheus_text(), "text/plain; version=0.0.4")
 
         def do_POST(self):

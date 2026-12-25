@@ -51,3 +51,12 @@
     PROMETHEUS_RETENTION: "{{ monitoring_retention }}"
   register: monitoring_up
   changed_when: "'Started' in monitoring_up.stderr or 'Created' in monitoring_up.stderr or monitoring_files.changed or monitoring_token.changed"
+
+- name: Aplicar a configuração nova do Prometheus e do Alertmanager   # o "up" não percebe mudança dentro dos arquivos montados
+  ansible.builtin.command: docker compose restart prometheus alertmanager
+  args:
+    chdir: "{{ monitoring_dir }}"
+  environment:
+    GRAFANA_ADMIN_PASSWORD: "{{ grafana_admin_password }}"
+  when: monitoring_files.changed or monitoring_token.changed
+  changed_when: true

@@ -1,66 +1,116 @@
+# Cada regra diz, em português, o que houve (nome da regra, titulo e summary do aviso) e o que fazer (acao): é esse texto que aparece no painel e nos avisos.
+# origem: painel = o próprio painel já avisa disso. A regra aparece no Prometheus, mas não gera um segundo aviso.
 groups:
   - name: terabits
     rules:
-      - alert: AplicacaoForaDoAr
-        expr: up{job="apps"} == 0
-        for: 1m
-        labels: { severity: critical }
-        annotations: { summary: "Aplicação {{ $labels.instance }} não responde ao scrape há 1 min" }
-
       - alert: ErrosHTTP5xx
-        expr: sum(rate(app_http_requests_total{status=~"5.."}[5m])) > 0.1
+        expr: >-
+          (
+            sum by (app) (rate({__name__=~"app_http_requests_total|http_requests_total|http_server_requests_seconds_count", job="apps", status=~"5.."}[5m]))
+            or sum by (app) (rate({__name__=~"app_http_requests_total|http_requests_total|http_server_requests_seconds_count", job="apps", code=~"5.."}[5m]))
+            or sum by (app) (rate({__name__=~"app_http_requests_total|http_requests_total|http_server_requests_seconds_count", job="apps", status_code=~"5.."}[5m]))
+          ) > 0.1
         for: 2m
         labels: { severity: warning }
-        annotations: { summary: "Taxa de erros 5xx acima de 0,1/s" }
+        annotations:
+          nome: "Aplicação respondendo com erro"
+          titulo: "{{ $labels.app }} está respondendo com erro"
+          summary: "Mais de 1 erro interno (5xx) a cada 10 segundos nos últimos 5 minutos"
+          acao: "Veja os logs da aplicação e, se começou depois de um deploy, volte a versão anterior"
 
       - alert: ContainerMemoriaAlta
-        expr: container_memory_working_set_bytes{name!=""} / on(name) container_spec_memory_limit_bytes{name!=""} > 0.9 and container_spec_memory_limit_bytes{name!=""} > 0
+        expr: container_memory_working_set_bytes{name!=""} / on(name) (container_spec_memory_limit_bytes{name!=""} > 0) > 0.9
         for: 5m
         labels: { severity: warning }
-        annotations: { summary: "Container {{ $labels.name }} usando >90% da memória limite" }
+        annotations:
+          nome: "Container quase sem memória"
+          titulo: "{{ $labels.name }} está quase sem memória"
+          summary: "Usa {{ $value | humanizePercentage }} do limite de memória há mais de 5 minutos"
+          acao: "Aumente o limite na configuração da aplicação; ao chegar a 100% o Docker encerra o container"
 
       - alert: DiscoCheio
         expr: (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
         for: 5m
-        labels: { severity: warning }
-        annotations: { summary: "Menos de 15% de disco livre em {{ $labels.instance }} (builds Docker consomem muito disco)" }
+        labels: { severity: warning, origem: painel }
+        annotations:
+          nome: "Disco do servidor quase cheio"
+          titulo: "Disco do servidor quase cheio"
+          summary: "Restam {{ $value | humanizePercentage }} de espaço livre"
+          acao: "Apague imagens que não usa em Containers; builds do Docker ocupam muito espaço"
 
   - name: terabits-panel
     rules:
       - alert: PainelAppForaDoAr
         expr: terabits_app_replicas_up == 0 and terabits_app_replicas_total > 0
         for: 1m
-        labels: { severity: critical }
-        annotations: { summary: "{{ $labels.app }} sem nenhuma réplica saudável" }
+        labels: { severity: critical, origem: painel }
+        annotations:
+          nome: "Aplicação fora do ar"
+          titulo: "{{ $labels.app }} está fora do ar"
+          summary: "Nenhuma réplica responde"
+          acao: "Veja o motivo em Monitoramento e os logs da aplicação"
       - alert: PainelAppDegradada
         expr: terabits_app_replicas_up < terabits_app_replicas_total and terabits_app_replicas_up > 0
         for: 3m
-        labels: { severity: warning }
-        annotations: { summary: "{{ $labels.app }} com réplicas fora do ar" }
+        labels: { severity: warning, origem: painel }
+        annotations:
+          nome: "Aplicação com réplicas fora do ar"
+          titulo: "{{ $labels.app }} com réplicas fora do ar"
+          summary: "Parte das réplicas não responde"
+          acao: "Veja os logs das réplicas que pararam"
+      - alert: PainelServicoForaDoAr
+        expr: terabits_workload_up{type="catalogo"} == 0
+        for: 1m
+        labels: { severity: critical, origem: painel }
+        annotations:
+          nome: "Serviço do catálogo fora do ar"
+          titulo: "{{ $labels.app }} está fora do ar"
+          summary: "O container deste serviço do catálogo não está em execução"
+          acao: "Ligue de novo em Catálogo, Instalados"
       - alert: PainelBancoParado
         expr: terabits_database_up == 0
         for: 1m
-        labels: { severity: critical }
-        annotations: { summary: "Banco {{ $labels.database }} parado" }
+        labels: { severity: critical, origem: painel }
+        annotations:
+          nome: "Banco parado"
+          titulo: "Banco {{ $labels.database }} parado"
+          summary: "O container do banco não está em execução"
+          acao: "Ligue de novo em Bancos de dados"
       - alert: PainelBackupAtrasado
-        expr: time() - terabits_database_last_backup_timestamp_seconds > 172800
+        expr: terabits_database_backup_late == 1
         for: 10m
-        labels: { severity: warning }
-        annotations: { summary: "Banco {{ $labels.database }} sem backup há mais de 48 h" }
+        labels: { severity: warning, origem: painel }
+        annotations:
+          nome: "Backup de banco atrasado"
+          titulo: "Backup do banco {{ $labels.database }} atrasado"
+          summary: "Passou mais de duas vezes o intervalo configurado sem um backup novo"
+          acao: "Faça um backup agora em Bancos de dados e veja por que o automático falhou"
       - alert: PainelBackupFalhou
         expr: terabits_backups_failed_24h > 0
         labels: { severity: warning }
-        annotations: { summary: "Há backups com falha nas últimas 24 h" }
+        annotations:
+          nome: "Backup com falha"
+          titulo: "Backup com falha"
+          summary: "{{ $value }} backup(s) falharam nas últimas 24 horas"
+          acao: "Abra Backups para ver o motivo de cada um"
       - alert: PainelServidorInacessivel
         expr: terabits_server_up == 0
         for: 2m
-        labels: { severity: critical }
-        annotations: { summary: "Servidor {{ $labels.server }} inacessível" }
+        labels: { severity: critical, origem: painel }
+        annotations:
+          nome: "Servidor inacessível"
+          titulo: "Servidor {{ $labels.server }} inacessível"
+          summary: "O painel não consegue falar com o Docker desse servidor"
+          acao: "Confira se a máquina está ligada e se o SSH responde"
       - alert: PainelDeployRecenteFalhou
         expr: terabits_app_last_deploy_success == 0
         for: 5m
         labels: { severity: warning }
-        annotations: { summary: "Último deploy de {{ $labels.app }} falhou" }
+        annotations:
+          nome: "Último deploy falhou"
+          titulo: "O último deploy de {{ $labels.app }} falhou"
+          summary: "A versão anterior, se havia uma, continua no ar"
+          acao: "Abra a aplicação e veja em que etapa o pipeline parou"
 
   - name: terabits-seguranca
     rules:
@@ -68,22 +118,38 @@ groups:
         expr: sum(terabits_findings{severity="critical"}) > 0
         for: 2m
         labels: { severity: critical }
-        annotations: { summary: "{{ $value }} achado(s) CRÍTICO(s) de segurança abertos no painel (veja Verificações)" }
+        annotations:
+          nome: "Problema crítico de segurança em aberto"
+          titulo: "Problema crítico de segurança em aberto"
+          summary: "{{ $value }} achado(s) crítico(s) sem correção"
+          acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: SegurancaAchadoAlto
         expr: sum(terabits_findings{severity="high"}) > 0
         for: 10m
         labels: { severity: warning }
-        annotations: { summary: "{{ $value }} achado(s) de severidade ALTA abertos no painel (veja Verificações)" }
+        annotations:
+          nome: "Problema importante de segurança em aberto"
+          titulo: "Problema importante de segurança em aberto"
+          summary: "{{ $value }} achado(s) de severidade alta sem correção"
+          acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: PortaDeAppSemResposta
         expr: terabits_port_up == 0
         for: 2m
-        labels: { severity: critical }
-        annotations: { summary: "Porta {{ $labels.port }} da réplica {{ $labels.replica }} de {{ $labels.app }} não aceita conexões" }
+        labels: { severity: critical, origem: painel }
+        annotations:
+          nome: "Aplicação não aceita conexões"
+          titulo: "{{ $labels.app }} não aceita conexões"
+          summary: "A porta {{ $labels.port }} da réplica {{ $labels.replica }} não responde"
+          acao: "Veja os logs da aplicação e reinicie"
       - alert: VerificacoesParadas
         expr: time() - terabits_checks_last_run_timestamp_seconds > 1800 and terabits_checks_last_run_timestamp_seconds > 0
         for: 5m
         labels: { severity: warning }
-        annotations: { summary: "As verificações de segurança do painel não rodam há mais de 30 min" }
+        annotations:
+          nome: "Verificações de segurança paradas"
+          titulo: "As verificações de segurança pararam"
+          summary: "Não rodam há mais de 30 minutos"
+          acao: "Reinicie o painel e abra Verificações"
 
   - name: terabits-entrega
     rules:
@@ -91,23 +157,43 @@ groups:
         expr: terabits_github_last_ci_success == 0
         for: 5m
         labels: { severity: warning }
-        annotations: { summary: "O último workflow do GitHub Actions de {{ $labels.app }} falhou" }
+        annotations:
+          nome: "Testes falhando no GitHub"
+          titulo: "Os testes de {{ $labels.app }} falharam no GitHub"
+          summary: "O último workflow do GitHub Actions terminou com erro"
+          acao: "Abra a aplicação, aba CI, e veja a etapa que falhou"
       - alert: AnsibleUltimaExecucaoFalhou
         expr: terabits_ansible_last_run_success == 0
         for: 1m
         labels: { severity: critical }
-        annotations: { summary: "A última execução do Ansible terminou com falhas" }
+        annotations:
+          nome: "Última execução do Ansible falhou"
+          titulo: "A última execução do Ansible falhou"
+          summary: "Pelo menos uma tarefa terminou com erro"
+          acao: "Abra Ansible e veja a tarefa que falhou"
       - alert: AnsibleDrift
         expr: terabits_ansible_drift_tasks > 0
         for: 10m
         labels: { severity: warning }
-        annotations: { summary: "{{ $value }} mudança(s) pendente(s): servidores divergem do estado definido no Ansible" }
+        annotations:
+          nome: "Servidores diferentes do que o Ansible define"
+          titulo: "Servidores diferentes do que o Ansible define"
+          summary: "{{ $value }} mudança(s) pendente(s)"
+          acao: "Abra Ansible, confira as mudanças e aplique"
       - alert: AnsibleSemExecucaoRecente
         expr: terabits_ansible_last_run_timestamp_seconds > 0 and time() - terabits_ansible_last_run_timestamp_seconds > 14 * 86400
         labels: { severity: warning }
-        annotations: { summary: "O Ansible não é executado há mais de 14 dias" }
+        annotations:
+          nome: "Ansible sem rodar há mais de 14 dias"
+          titulo: "O Ansible não roda há mais de 14 dias"
+          summary: "Os servidores podem ter saído da configuração definida"
+          acao: "Abra Ansible e rode uma verificação"
       - alert: PrometheusSemPainel
         expr: up{job="terabits-panel"} == 0
         for: 2m
         labels: { severity: critical }
-        annotations: { summary: "O Prometheus não consegue ler as métricas do Terabits Panel" }
+        annotations:
+          nome: "Prometheus sem ler o painel"
+          titulo: "O Prometheus não consegue ler o painel"
+          summary: "Os gráficos do Grafana param de receber dados das aplicações"
+          acao: "O motivo e a correção estão em Monitoramento, aba Prometheus"
