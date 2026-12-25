@@ -135,6 +135,7 @@ class Run(ChecksStages, ReleaseStages):
             except ds.PolicyError as e:
                 raise StageFailed(f"{repoconfig.FILENAME} [runtime]: {e}")
         self.db.x("UPDATE apps SET sec_repo=? WHERE id=?", (json.dumps(sec_repo) if sec_repo else "", self.app["id"]))
+        self.p.follow_refresh(self.app, log)
         if simple:
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
             log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))

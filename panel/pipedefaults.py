@@ -1,0 +1,208 @@
+"""Pipeline padrão: ajustes que valem para todas as aplicações que seguem o padrão.
+
+As colunas de `apps` continuam dizendo o que cada aplicação usa, e o resto do painel lê só elas. `apps.pipeline_follow` guarda quais ajustes
+acompanham o padrão: mudar o padrão reescreve essas colunas, e mudar um ajuste na aplicação faz ele deixar de acompanhar.
+Prioridade (menor → maior): padrão < ajuste da aplicação < código da pipeline cadastrado no painel < terabits.toml do repositório.
+"""
+import json
+
+from . import rollout
+from .db import ident
+
+# ajuste: colunas que ele ocupa em `apps`
+GROUPS = {"auto_deploy": ("auto_deploy",), "custom_stages": ("custom_stages",), "trivy": ("trivy",), "trivy_block": ("trivy_block",), "require_ci": ("require_ci",),
+          "require_approval": ("require_approval",), "backup_before_deploy": ("backup_before_deploy",), "strategy": ("strategy", "rollout"), "memory": ("memory",), "cpus": ("cpus",)}
+BOOLS = ("auto_deploy", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy")
+BUILTIN = {"auto_deploy": True, "custom_stages": [], "trivy": True, "trivy_block": False, "require_ci": False, "require_approval": False, "backup_before_deploy": False,
+           "strategy": "rolling", "rollout": rollout.DEFAULT, "memory": "512m", "cpus": "1"}
+SETTING = "pipeline_defaults"
+
+
+def _load(raw, blank):
+    try:
+        return json.loads(raw or "") or blank
+    except ValueError:
+        return blank
+
+
+def _rollout(raw):
+    """Troca gradual sem o caminho testado, que é de cada aplicação e nunca vem do padrão."""
+    out = rollout.normalize(raw if isinstance(raw, dict) else _load(raw, {}))
+    out.pop("probe_path", None)
+    return out
+
+
+class PipelineDefaultsMixin:
+    def pipeline_defaults(self):
+        saved = _load(self.db.setting(SETTING), {})
+        return {**BUILTIN, **{k: v for k, v in saved.items() if k in BUILTIN}}
+
+    @staticmethod
+    def can_follow(app):
+        """A prévia de um Pull Request copia a aplicação de origem, e um aplicativo do catálogo não tem código para testar."""
+        return not app.get("preview_of") and not app.get("store_item")
+
+    @staticmethod
+    def follows(app):
+        return [k for k in _load(app.get("pipeline_follow"), []) if k in GROUPS]
+
+    def _default_columns(self, app, key, values):
+        """O que o padrão grava nesta aplicação. O que não se aplica a ela fica no comportamento simples."""
+        if key == "strategy":
+            probe = _load(app.get("rollout"), {}).get("probe_path")
+            return {"strategy": values["strategy"] if app.get("kind", "web") == "web" else "rolling", "rollout": json.dumps({**_rollout(values["rollout"]), **({"probe_path": probe} if probe else {})})}
+        if key == "require_ci":
+            return {key: int(bool(values[key] and self.git_info(app)))}
+        if key in BOOLS:
+            return {key: int(bool(values[key]))}
+        return {key: json.dumps(values[key]) if key == "custom_stages" else values[key]}
+
+    @staticmethod
+    def _value(app, key):
+        """Valor atual em formato comparável e pronto para a tela."""
+        if key == "strategy":
+            strategy = app.get("strategy") or "rolling"
+            return {"strategy": strategy, "rollout": _rollout(app.get("rollout")) if strategy != "rolling" else {}}
+        if key == "custom_stages":
+            return _load(app.get(key), [])
+        return bool(app.get(key)) if key in BOOLS else str(app.get(key) or "")
+
+    def _default_value(self, app, key, values):
+        return self._value(self._default_columns(app, key, values), key)
+
+    def _from_code(self, app, values):
+        """Ajustes que acompanham o padrão, mas que o terabits.toml (ou o código da pipeline) trocou no último deploy."""
+        return [k for k in self.follows(app) if self._value(app, k) != self._default_value(app, k, values)]
+
+    # ------------------------------------------------------------------ usado no cadastro, na edição e no deploy
+    def follow_on_create(self, v):
+        """Aplicação nova acompanha tudo, menos o que já veio diferente. Recebe e completa as colunas validadas."""
+        values, follow = self.pipeline_defaults(), []
+        for key, cols in GROUPS.items():
+            given, default = any(c in v for c in cols), self._default_columns(v, key, values)
+            if not given or self._value({**default, **v}, key) == self._value(default, key):
+                follow.append(key)
+                v.update(default)
+        v["pipeline_follow"] = json.dumps(follow)
+
+    def follow_on_update(self, cur, v, asked):
+        """`asked` = {ajuste: segue ou não}, das telas que mostram o padrão. Sem ele, mudar um ajuste já faz a aplicação deixar de acompanhar."""
+        asked = asked or {}
+        if not isinstance(asked, dict) or set(asked) - set(GROUPS):
+            raise self.Error("ajuste desconhecido em pipeline_follow (use " + ", ".join(GROUPS) + ")")
+        if any(asked.values()) and not self.can_follow(cur):
+            raise self.Error("prévias e aplicativos do catálogo não acompanham a pipeline padrão", 409)
+        before, values, new = self.follows(cur), self.pipeline_defaults(), {**cur, **v}
+        follow = []
+        for key, cols in GROUPS.items():
+            changed = any(c in v for c in cols) and self._value(new, key) != self._value(cur, key)
+            if not (asked[key] if key in asked else key in before and not changed):
+                continue
+            follow.append(key)
+            if key not in before or key == "strategy" or any(new[c] != cur[c] for c in ("kind", "repo_url")):
+                v.update(self._default_columns(new, key, values))
+            else:
+                for c in cols:
+                    v.pop(c, None)
+        if follow != before:
+            v["pipeline_follow"] = json.dumps(follow)
+
+    def follow_refresh(self, app, log):
+        """No começo do deploy: volta ao padrão o que o terabits.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
+        cols, values = {}, self.pipeline_defaults()
+        for key in self.follows(app):
+            if self._value(app, key) != self._default_value(app, key, values):
+                cols.update(self._default_columns(app, key, values))
+        self._write_app(app["id"], cols)
+        if self.follows(app):
+            log("pipeline padrão: " + ("todos os ajustes seguem o padrão do painel" if len(self.follows(app)) == len(GROUPS) else "seguem o padrão do painel: " + ", ".join(self.follows(app))))
+
+    def _write_app(self, app_id, cols):
+        if cols:
+            self.db.x(f"UPDATE apps SET {','.join(ident(c) + '=?' for c in cols)} WHERE id=?", (*cols.values(), app_id))
+
+    # ------------------------------------------------------------------ tela da aplicação
+    def pipeline_link(self, app):
+        """Como esta aplicação se liga ao padrão: o que ela acompanha e quanto vale cada ajuste no padrão."""
+        values = self.pipeline_defaults()
+        return {"can_follow": self.can_follow(app), "follow": self.follows(app), "from_code": self._from_code(app, values),
+                "defaults": {**{k: self._default_value(app, k, values) for k in GROUPS if k != "strategy"}, "strategy": values["strategy"], "rollout": _rollout(values["rollout"])}}
+
+    # ------------------------------------------------------------------ tela Pipeline padrão
+    def _followable(self):
+        return [a for a in self.db.q("SELECT * FROM apps ORDER BY name") if self.can_follow(a)]
+
+    def pipeline_defaults_view(self):
+        values, apps = self.pipeline_defaults(), []
+        for a in self._followable():
+            follow = self.follows(a)
+            apps.append({"id": a["id"], "name": a["name"], "kind": a["kind"], "follow": follow, "own": [k for k in GROUPS if k not in follow],
+                         "different": [k for k in GROUPS if k not in follow and self._value(a, k) != self._default_value(a, k, values)], "from_code": self._from_code(a, values)})
+        return {"values": values, "updated_at": self.db.setting_at(SETTING), "apps": apps}
+
+    def _clean_defaults(self, d):
+        if not isinstance(d, dict):
+            raise self.Error("configuração inválida")
+        extra = sorted(set(d) - set(BUILTIN))
+        if extra:
+            raise self.Error("estes ajustes são de cada aplicação e não têm padrão: " + ", ".join(extra))
+        v = self._validate_app(d, partial=True)
+        out = self.pipeline_defaults()
+        for k in v:
+            out[k] = bool(v[k]) if k in BOOLS else json.loads(v[k]) if k == "custom_stages" else _rollout(v[k]) if k == "rollout" else v[k]
+        return out
+
+    def _changes(self, app, keys, new):
+        return [{"key": k, "from": self._value(app, k), "to": self._default_value(app, k, new)} for k in keys if self._value(app, k) != self._default_value(app, k, new)]
+
+    def _impact(self, app, changes):
+        lacks = any(c["key"] == "require_ci" and c["to"] for c in changes) and not self.github_for(app)
+        return {"id": app["id"], "name": app["name"], "changes": changes, "needs_token": bool(lacks)}
+
+    def _defaults_plan(self, d):
+        old, new, plan = self.pipeline_defaults(), self._clean_defaults(d), []
+        for a in self._followable():
+            code = self._from_code(a, old)
+            changes = self._changes(a, [k for k in self.follows(a) if k not in code], new)
+            if changes:
+                plan.append((a, changes))
+        return old, new, plan
+
+    def pipeline_defaults_preview(self, actor, d):
+        """O que mudaria em cada aplicação, sem gravar nada."""
+        self.require(actor, "admin")
+        old, new, plan = self._defaults_plan(d)
+        return {"changed": [k for k in BUILTIN if old[k] != new[k]], "apps": [self._impact(a, c) for a, c in plan]}
+
+    def pipeline_defaults_set(self, actor, d):
+        self.require(actor, "admin")
+        with self._defaults_lock:
+            old, new, plan = self._defaults_plan(d)
+            self.db.set_setting(SETTING, json.dumps(new))
+            for a, changes in plan:
+                for c in changes:
+                    self._write_app(a["id"], self._default_columns(a, c["key"], new))
+        changed = [k for k in BUILTIN if old[k] != new[k]]
+        self.db.audit(actor["username"], "pipeline.padrao_alterado", ", ".join(changed) or "sem mudança", "aplicações: " + (", ".join(a["name"] for a, _ in plan) or "nenhuma"))
+        return {"changed": changed, "apps": len(plan)}
+
+    def pipeline_follow_all(self, actor, app_ids, dry_run=False):
+        """Faz as aplicações escolhidas acompanharem o padrão em tudo. Com `dry_run`, só diz o que mudaria."""
+        self.require(actor, "admin")
+        if not isinstance(app_ids, list) or not app_ids:
+            raise self.Error("escolha ao menos uma aplicação")
+        with self._defaults_lock:
+            values, plan = self.pipeline_defaults(), []
+            for i in app_ids:
+                a = self.get_app(i)
+                if not self.can_follow(a):
+                    raise self.Error(f"{a['name']} não acompanha a pipeline padrão", 409)
+                plan.append((a, self._changes(a, [k for k in GROUPS if k not in self.follows(a)], values)))
+            if not dry_run:
+                for a, changes in plan:
+                    cols = {"pipeline_follow": json.dumps(list(GROUPS))}
+                    for c in changes:
+                        cols.update(self._default_columns(a, c["key"], values))
+                    self._write_app(a["id"], cols)
+                    self.db.audit(actor["username"], "pipeline.padrao_seguido", a["name"], ",".join(c["key"] for c in changes) or "sem mudança de valores")
+        return {"apps": [self._impact(a, c) for a, c in plan]}

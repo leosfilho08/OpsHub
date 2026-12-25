@@ -74,6 +74,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
 | Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.js`: o mesmo para OpsHub, GitHub e GitLab |
+| Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
@@ -145,6 +146,7 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Diagnóstico e atualização | `#/doctor` | feita |
 | Aplicações: lista e cadastro | `#/apps`, `#/apps/new` | feita |
 | Aplicação: pipelines, versões, logs, métricas, histórico, variáveis, bancos, prévias, terminal, CI e configurar | `#/apps/<id>/…` | feita |
+| Pipeline padrão: configuração e aplicações | `#/pipeline`, `#/pipeline/aplicacoes` | feita |
 | Containers | `#/docker` | feita |
 | Bancos de dados | `#/databases` | feita |
 | Backups e reconstrução | `#/backups` | feita |

@@ -130,6 +130,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `terabits.toml` (pipeline como código). |
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
+| `pipedefaults.py` | Pipeline padrão: os ajustes que valem para todas as aplicações que seguem o padrão. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
 | `monitor.py`, `observability.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
@@ -1081,6 +1082,28 @@ No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mes
 - **Repositório local:** no lugar da pipeline do provedor aparecem os passos para ligar a aplicação a um repositório no GitHub. O painel não faz esse vínculo sozinho.
 - Segurança: só leitura, com os mesmos cuidados da seção 20.5. O log passa pelo removedor de segredos e mostra só o final (200 mil caracteres). O GitHub entrega o log por outro servidor, e o token não vai junto.
 - Validação: `tests/panel/test_ciview.py`, `test_sidebyside.py` e `tests/ui`. O desenho foi conferido com as APIs reais do GitHub (este repositório, com log) e do GitLab (projeto público, sem log, que exige token).
+
+### 26.11 Pipeline padrão: configurar uma vez para todas as aplicações
+Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem para todas as aplicações que seguem o padrão. Só administradores mudam; os outros papéis da equipe podem ver.
+
+- **O que tem padrão:** deploy automático, etapas extras, Trivy (procurar e bloquear), exigir CI, aprovação, backup antes do deploy, estratégia de deploy (com a troca gradual), memória e CPUs.
+- **O que fica em cada aplicação:** branch, pasta, Dockerfile, testes, comando de release, porta, health check e o caminho testado no canário.
+- **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale no próximo deploy (o deploy automático vale na hora).
+- **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
+- **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. Mexer nele faz valer só ali; *Seguir o padrão* desfaz.
+- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `terabits.toml` do repositório. Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
+- **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
+- **Limite:** um desenvolvedor da equipe ainda pode trocar um ajuste na própria aplicação, inclusive a aprovação. O padrão é um ponto de partida, não uma trava. As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
+
+| API | O que faz |
+|---|---|
+| `GET /api/pipeline-defaults` | o padrão e a situação de cada aplicação |
+| `POST /api/pipeline-defaults/preview` | o que mudaria, sem gravar (administrador) |
+| `PUT /api/pipeline-defaults` | grava os ajustes enviados (administrador) |
+| `POST /api/pipeline-defaults/follow` com `{"app_ids": [1], "dry_run": true}` | faz as aplicações seguirem tudo; com `dry_run`, só mostra (administrador) |
+| `PATCH /api/apps/{id}` com `{"pipeline_follow": {"memory": true}}` | liga ou desliga um ajuste em uma aplicação |
+
+**Código:** `panel/pipedefaults.py`, `static/js/views/pipeline.js` e `static/js/views/app/inherit.js`. **Testes:** `tests/panel/test_pipedefaults.py` e `tests/ui/test_smoke.py`.
 
 ---
 

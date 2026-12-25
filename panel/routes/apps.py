@@ -102,6 +102,18 @@ def register(route, panel):
     @route("PUT", "/api/apps/{id}/pipeline-code", "dev")
     def pc_put(ctx, id): return panel.pipeline_code_set(ctx.user, int(id), ctx.body.get("code", ""))
 
+    @route("GET", "/api/pipeline-defaults", "viewer")
+    def pd_get(ctx): return panel.pipeline_defaults_view()
+
+    @route("PUT", "/api/pipeline-defaults", "admin")
+    def pd_put(ctx): return panel.pipeline_defaults_set(ctx.user, ctx.body)
+
+    @route("POST", "/api/pipeline-defaults/preview", "admin")
+    def pd_preview(ctx): return panel.pipeline_defaults_preview(ctx.user, ctx.body)
+
+    @route("POST", "/api/pipeline-defaults/follow", "admin")
+    def pd_follow(ctx): return panel.pipeline_follow_all(ctx.user, ctx.body.get("app_ids"), bool(ctx.body.get("dry_run")))
+
     @route("GET", "/api/deployments/{id}/diagnosis", "viewer", client="deployment")
     def diag_get(ctx, id): return {"diagnosis": panel.diagnosis_for(int(id))}
 

@@ -162,14 +162,14 @@ async function viewApps() {
 }
 
 async function viewNewApp() {
-  const tpls = await api('GET', '/api/templates'),
+  const [tpls, { values: std }] = await Promise.all([api('GET', '/api/templates'), api('GET', '/api/pipeline-defaults')]),
     f = {};
   const inp = (k, ph, v, type) => (f[k] = h('input', { placeholder: ph || '', value: v || '', type: type || 'text' }));
-  const check = (k, title, hint) =>
+  const check = (k, title, hint, on) =>
     h(
       'label',
       { class: 'opt' },
-      (f[k] = h('input', { type: 'checkbox', checked: true })),
+      (f[k] = h('input', { type: 'checkbox', checked: on })),
       h('span', {}, title, h('span', { class: 'hint block' }, hint)),
     );
   const dock = h('pre', { class: 'log mt3', hidden: true }),
@@ -295,9 +295,15 @@ async function viewNewApp() {
       h(
         'div',
         { class: 'mt4' },
-        check('auto', 'Publicar a cada novo commit', 'O painel acompanha a branch e inicia o pipeline sozinho.'),
-        check('trivy', 'Procurar vulnerabilidades na imagem', 'Avisa o que encontrar, sem barrar a publicação.'),
+        check('auto', 'Publicar a cada novo commit', 'O painel acompanha a branch e inicia o pipeline sozinho.', std.auto_deploy),
+        check(
+          'trivy',
+          'Procurar vulnerabilidades na imagem',
+          std.trivy_block ? 'Uma vulnerabilidade crítica impede a publicação.' : 'Avisa o que encontrar, sem barrar a publicação.',
+          std.trivy,
+        ),
       ),
+      h('p', { class: 'hint mt3' }, 'O resto segue a ', h('a', { href: '#/pipeline' }, 'Pipeline padrão'), '.'),
       h('div', { class: 'row mt5' }, btn('Criar e publicar', create, 'pri'), h('a', { class: 'btn', href: '#/apps' }, 'Cancelar')),
     ),
   );

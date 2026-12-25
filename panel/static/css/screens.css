@@ -266,3 +266,7 @@ td.spk{width:160px}td.spk .spark{min-width:100px}
 .login h1{font-size:var(--t-lg);margin:0 0 6px}
 .choice>select{width:230px;flex:none}
 @media(max-width:700px){.choice{flex-wrap:wrap}.choice>select{width:100%}}
+/* ── pipeline padrão ── */
+.inh{margin:-6px 0 14px 48px}.fld+.inh{margin:4px 0 0}
+.sect-b>div+.inh{margin:12px 0 0}
+.impact{list-style:none;margin:0;padding:0;max-height:46vh;overflow:auto}.impact li{padding:10px 0;border-top:1px solid var(--line)}

@@ -59,7 +59,7 @@ def test_every_shortcut_points_to_a_real_place():
     spots = re.findall(r"'(#/[^']+)',\s*'([^']+)',\s*'[^']*',\s*'[^']*',\s*(?:\(\) => .+?|\w+),?\s*(?:'([^']+)',?\s*)?\]", block)
     assert len(spots) == block.count("'#/") > 35
     menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.js").read_text(encoding="utf-8")))
-    files = {"settings": "views/settings.js", "devsecops": "views/devsecops.js", "catalog": "views/catalog.js", "monitoring": "views/monitoring.js", "ansible": "views/ansible/common.js"}
+    files = {"settings": "views/settings.js", "devsecops": "views/devsecops.js", "catalog": "views/catalog.js", "monitoring": "views/monitoring.js", "pipeline": "views/pipeline.js", "ansible": "views/ansible/common.js"}
     views = "\n".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.js") if p.name != "search.js")
     for address, name, title in spots:
         root, _, tab = address[2:].partition("/")

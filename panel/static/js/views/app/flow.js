@@ -4,8 +4,9 @@ import { h } from '../../core/dom.js';
 import { count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { alertBox, badge, btn, copy, field, iconBtn, item, menuBtn, modal, section, toast } from '../../core/ui.js';
-import { flow } from './pipelines.js';
+import { alertBox, badge, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
+import { inheritance } from './inherit.js';
+import { planPreview, stageEditor } from './stage-editor.js';
 
 async function tabFlow(a) {
   const gh = await api('GET', '/api/github').catch(() => null),
@@ -14,124 +15,60 @@ async function tabFlow(a) {
     isGh = !!(ghApp && ghApp.is_git);
   const compose = a.kind === 'compose',
     dis = !can('dev'),
+    std = inheritance(a, !dis),
     f = {};
   const txt = (k, ph, mono) => (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis, class: mono ? 'mono' : '' }));
-  const chk = k => (f[k] = h('input', { type: 'checkbox', checked: !!a[k], disabled: dis, onchange: () => draw() }));
-  const sw = (k, label, hint) =>
+  const chk = k =>
+    (f[k] = h('input', {
+      type: 'checkbox',
+      checked: !!a[k],
+      disabled: dis,
+      onchange: () => {
+        std.own(k);
+        draw();
+      },
+    }));
+  const sw = (k, label, hint) => [
     h(
       'label',
       { class: 'switch' },
-      f[k] || chk(k),
+      f[k],
       h('span', { class: 'sw' }),
       h('span', {}, h('b', {}, label), hint && h('span', { class: 'hint block' }, hint)),
-    );
-  const custom = (a.custom_stages || []).map(x => ({ ...x }));
-  const crow = h('div', {});
-  const drawCustom = () => {
-    crow.replaceChildren(
-      ...custom.map((c, i) =>
-        h(
-          'div',
-          { class: 'card mt3' },
-          h(
-            'div',
-            { class: 'form' },
-            field(
-              'Nome',
-              h('input', {
-                value: c.name,
-                disabled: dis,
-                oninput: e => {
-                  c.name = e.target.value;
-                  draw();
-                },
-              }),
-            ),
-            field(
-              'Imagem Docker',
-              h('input', {
-                value: c.image,
-                class: 'mono',
-                disabled: dis,
-                oninput: e => {
-                  c.image = e.target.value;
-                },
-              }),
-            ),
-            field(
-              'Comando',
-              h('input', {
-                value: c.command,
-                class: 'mono',
-                disabled: dis,
-                oninput: e => {
-                  c.command = e.target.value;
-                },
-              }),
-              'full',
-            ),
-          ),
-          h(
-            'div',
-            { class: 'row mt2' },
-            h(
-              'label',
-              { class: 'opt' },
-              h('input', {
-                type: 'checkbox',
-                checked: !!c.allow_failure,
-                disabled: dis,
-                onchange: e => {
-                  c.allow_failure = e.target.checked;
-                },
-              }),
-              'Pode falhar sem barrar o deploy',
-            ),
-            !dis &&
-              h(
-                'span',
-                { class: 'right' },
-                iconBtn('trash', 'Remover etapa ' + c.name, () => {
-                  custom.splice(i, 1);
-                  drawCustom();
-                  draw();
-                }),
-              ),
-          ),
-        ),
-      ),
+    ),
+    std.line(k, v => {
+      f[k].checked = v;
+      draw();
+    }),
+  ];
+  const limit = (k, label, hint) => {
+    f[k].oninput = () => std.own(k);
+    return h(
+      'div',
+      {},
+      field(label, f[k], '', hint),
+      std.line(k, v => (f[k].value = v)),
     );
   };
+  const stages = stageEditor(a.custom_stages, {
+    disabled: dis,
+    onChange: () => {
+      std.own('custom_stages');
+      draw();
+    },
+  });
   const preview = h('div', {});
   function draw() {
-    const names = [
-      'source',
-      'test',
-      ...custom.map(c => c.name || 'etapa'),
-      'build',
-      'security',
-      ...(f.require_ci.checked ? ['ci'] : []),
-      ...(f.require_approval.checked ? ['approval'] : []),
-      ...(f.backup_before_deploy.checked ? ['backup'] : []),
-      ...(f.release_command.value ? ['release'] : []),
-      'candidate',
-      'deploy',
-      'smoke',
-    ];
-    const labels = {
-      source: 'Código',
-      test: 'Testes',
-      build: 'Build',
-      security: 'Segurança',
-      ci: 'CI (GitHub/GitLab)',
-      approval: 'Aprovação',
-      backup: 'Backup',
-      release: 'Release',
-      candidate: 'Candidato',
-      deploy: 'Deploy',
-      smoke: 'Smoke test',
-    };
-    preview.replaceChildren(flow(names.map(n => ({ name: n, label: labels[n] || n, status: 'pending' }))));
+    preview.replaceChildren(
+      planPreview({
+        custom: stages.read(),
+        ci: f.require_ci.checked,
+        approval: f.require_approval.checked,
+        backup: f.backup_before_deploy.checked,
+        release: f.release_command.value,
+        strategy: a.kind === 'web' && a.strategy,
+      }),
+    );
   }
   ['branch', 'context_dir', 'dockerfile', 'health_path', 'test_image', 'test_command', 'memory', 'cpus', 'container_port'].forEach(k =>
     txt(k, '', k.includes('command')),
@@ -140,7 +77,7 @@ async function tabFlow(a) {
   f.release_command.oninput = draw;
   ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
   const save = async () => {
-    const b = { custom_stages: custom };
+    const b = { custom_stages: stages.read(), ...std.asked() };
     for (const k of [
       'branch',
       'context_dir',
@@ -176,16 +113,18 @@ async function tabFlow(a) {
       `require_ci = ${f.require_ci.checked}`,
       '',
     );
-    custom.forEach(c =>
-      L.push(
-        '[[stage]]',
-        `name = "${c.name}"`,
-        `image = "${c.image}"`,
-        `command = "${c.command}"`,
-        ...(c.allow_failure ? ['allow_failure = true'] : []),
-        '',
-      ),
-    );
+    stages
+      .read()
+      .forEach(c =>
+        L.push(
+          '[[stage]]',
+          `name = "${c.name}"`,
+          `image = "${c.image}"`,
+          `command = "${c.command}"`,
+          ...(c.allow_failure ? ['allow_failure = true'] : []),
+          '',
+        ),
+      );
     return L.join('\n');
   };
   const workflow = () =>
@@ -280,12 +219,6 @@ async function tabFlow(a) {
     const r = await act(() => api('POST', `/api/apps/${a.id}/${path}`), msg);
     if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
   };
-  const addStage = () => {
-    if (custom.length >= 5) return toast('No máximo 5 etapas', true);
-    custom.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false });
-    drawCustom();
-    draw();
-  };
   const node = h(
     'div',
     {},
@@ -312,6 +245,13 @@ async function tabFlow(a) {
     h(
       'div',
       { class: 'sections mt5' },
+      std.active &&
+        section(
+          'Pipeline padrão',
+          'Quem segue o padrão muda junto com ele. Mexer em um ajuste aqui faz ele valer só para esta aplicação.',
+          std.bar(),
+          h('p', { class: 'hint mt3' }, h('a', { href: '#/pipeline' }, 'Ver a Pipeline padrão')),
+        ),
       section(
         'Código',
         'De onde vem e quando o pipeline começa.',
@@ -324,8 +264,11 @@ async function tabFlow(a) {
         h('div', { class: 'form' }, field('Imagem', f.test_image), field('Comando', f.test_command)),
         h('h3', { class: 'mt5' }, 'Etapas extras'),
         h('p', { class: 'hint' }, 'Até 5, depois dos testes. Rodam dentro da pasta do código.'),
-        crow,
-        !dis && h('div', { class: 'mt3' }, btn('Adicionar etapa', addStage, 'sm', { icon: 'plus' })),
+        stages.node,
+        std.line('custom_stages', v => {
+          stages.write(v);
+          draw();
+        }),
       ),
       section(
         'Build e segurança',
@@ -359,8 +302,8 @@ async function tabFlow(a) {
           { class: 'form' },
           field('Porta do container', f.container_port),
           field('Health check', f.health_path),
-          field('Memória', f.memory, '', 'Por exemplo 512m.'),
-          field('CPUs', f.cpus, '', 'Por exemplo 1 ou 0.5.'),
+          limit('memory', 'Memória', 'Por exemplo 512m.'),
+          limit('cpus', 'CPUs', 'Por exemplo 1 ou 0.5.'),
         ),
       ),
       codeSection,
@@ -375,7 +318,6 @@ async function tabFlow(a) {
         ),
     ),
   );
-  drawCustom();
   draw();
   if (pc.code) lint();
   return { node };

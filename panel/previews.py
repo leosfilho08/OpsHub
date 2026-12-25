@@ -148,7 +148,7 @@ class PreviewsMixin:
         name = self._preview_name(parent, n)
         d = {"name": name, "repo_url": parent["repo_url"], "git_token": parent["git_token"], "branch": pr["head"]["ref"], "context_dir": parent["context_dir"], "dockerfile": parent["dockerfile"],
              "container_port": parent["container_port"], "health_path": parent["health_path"], "test_image": parent["test_image"], "test_command": parent["test_command"],
-             "memory": o["memory"], "cpus": o["cpus"], "auto_deploy": 0, "trivy": parent["trivy"], "trivy_block": parent["trivy_block"]}
+             "memory": o["memory"], "cpus": o["cpus"], "auto_deploy": 0, "trivy": parent["trivy"], "trivy_block": parent["trivy_block"], "pipeline_follow": False}
         base = self.db.setting("preview_domain")
         if base:
             d["domain"] = f"{name}.{base}"

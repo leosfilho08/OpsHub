@@ -15,6 +15,7 @@ const NAV = [
   ['#/', 'Visão geral', 'Como estão as aplicações e o que precisa de você'],
   ['#/inbox', 'Notificações', 'Avisos de publicações, falhas, alertas e backups'],
   ['#/apps', 'Aplicações', 'Publicar e acompanhar cada site, API ou serviço'],
+  ['#/pipeline', 'Pipeline padrão', 'As etapas e regras que as aplicações seguem ao publicar'],
   ['#/databases', 'Bancos de dados', 'Criar bancos e ligar às aplicações'],
   ['#/backups', 'Backups', 'Cópias de segurança e restauração'],
   ['#/catalog', 'Catálogo', 'Instalar programas prontos, como WordPress e Jellyfin', 'admin'],
@@ -49,7 +50,7 @@ const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) :
 // Menu em grupos recolhíveis (o estado de cada grupo fica salvo neste navegador)
 const NAV_GROUPS = [
   ['Início', ['#/', '#/inbox']],
-  ['Projetos', ['#/apps', '#/databases', '#/backups', '#/catalog', '#/groups', '#/github']],
+  ['Projetos', ['#/apps', '#/pipeline', '#/databases', '#/backups', '#/catalog', '#/groups', '#/github']],
   ['Acompanhamento', ['#/monitoring', '#/checks', '#/diagram']],
   ['Segurança', ['#/security', '#/devsecops', '#/vaults']],
   ['Infraestrutura', ['#/servers', '#/docker', '#/infra', '#/ansible', '#/migration']],

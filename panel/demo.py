@@ -151,7 +151,7 @@ def seed_phase5(p: Panel, admin, tmp: Path):
                 for _ in range(10):
                     p._usage_add(a, ts, 18.0 + (hrs % 6) * 4, 210.0 + (hrs % 8) * 12, 0 if down else 1, 1, 22.0)
     p.db.x("INSERT INTO alerts(key,severity,title,detail,since,resolved_at) VALUES(?,?,?,?,?,?)", (f"app.down:{api_id}", "critical", "x", "y", now - 9 * 86400 - 3 * 3600, now - 9 * 86400))
-    p.db.x("UPDATE apps SET strategy='canary' WHERE id=?", (site_id,))
+    p.update_app(admin, site_id, {"strategy": "canary"})
     p.infra_runner = SimulatedTofu()
     p.infra_bin_override = "/usr/bin/tofu"
     root = PROJECT_INFRA / "tofu"

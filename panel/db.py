@@ -210,6 +210,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE clients ADD COLUMN net_isolated INTEGER DEFAULT 0",     # quem já existia continua na rede comum até alguém separar
     "ALTER TABLE clients ADD COLUMN max_apps INTEGER DEFAULT 0",         # quantas aplicações a própria organização pode cadastrar
     "ALTER TABLE services ADD COLUMN client_id INTEGER",
+    "ALTER TABLE apps ADD COLUMN pipeline_follow TEXT DEFAULT ''",      # quem já existia não segue o padrão até alguém ligar: nenhum deploy muda ao atualizar
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

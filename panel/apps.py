@@ -191,6 +191,8 @@ class AppsMixin:
         v.setdefault("branch", "main"); v.setdefault("context_dir", "."); v.setdefault("dockerfile", "Dockerfile")
         v.setdefault("container_port", 3000); v.setdefault("health_path", "/health")
         port = self.free_port(self.cfg.port_base)
+        if d.get("pipeline_follow") is not False:       # prévias e aplicativos do catálogo ficam fora do padrão
+            self.follow_on_create(v)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
         cols.setdefault("auto_deploy", 1)
         cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar o deploy por causa delas é escolha de cada aplicação
@@ -225,6 +227,7 @@ class AppsMixin:
         cur = self.get_app(app_id)
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self._check_kind(v, cur)
+        self.follow_on_update(cur, v, d.get("pipeline_follow"))
         moved = "client_id" in v and not cur["preview_of"]
         if moved:
             self.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
@@ -305,6 +308,8 @@ class AppsMixin:
         v["sample"] = s
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
+        if full and user and user.get("client_id") is None:
+            v["pipeline"] = self.pipeline_link(a)
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:
             v["webhook_secret"] = a["webhook_secret"]
         info = self.git_info(a)

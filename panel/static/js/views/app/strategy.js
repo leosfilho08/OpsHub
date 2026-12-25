@@ -7,6 +7,8 @@ import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { confirmBreaks } from '../org/network.js';
+import { inheritance } from './inherit.js';
+import { strategyFields } from './strategy-fields.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
@@ -20,13 +22,6 @@ const KIND_INFO = {
   cron: 'Roda no horário marcado e termina. Tem histórico e aviso de falha.',
   compose: 'Vários containers descritos no docker-compose.yml do repositório. Veja a aba Serviços.',
 };
-const STRATEGY_INFO = {
-  rolling: 'O mais simples, e usa menos recursos.',
-  canary:
-    'Mede erros e latência a cada etapa e só então publica. Com domínio e proxy ligados o tráfego é dividido de verdade; sem eles, o painel testa a versão nova direto e registra isso.',
-  bluegreen: 'Sobe a versão nova ao lado, valida e troca. Usa o dobro de recursos durante o deploy.',
-};
-
 EXTRA.handlers.deploy = async a => {
   const f = {},
     dis = !can('dev'),
@@ -58,36 +53,13 @@ EXTRA.handlers.deploy = async a => {
   };
   sched.oninput = prev;
   prev();
-  const strat = (f.strategy = sel(
-    [
-      ['rolling', 'Uma réplica por vez (padrão)'],
-      ['canary', 'Canário: a versão nova recebe tráfego aos poucos'],
-      ['bluegreen', 'Blue-green: sobe ao lado e troca de uma vez'],
-    ],
-    a.strategy,
-    dis,
-  ));
-  const R = {};
-  const rin = (k, label, v, hint, type) =>
-    field(label, (R[k] = h('input', { value: v ?? '', type: type || 'number', disabled: dis })), '', hint);
-  const rollBox = h(
-    'div',
-    { class: 'form mt4' },
-    rin('steps', 'Etapas de tráfego (%)', (ro.steps || [10, 50]).join(','), '10,50 leva 10%, depois 50% e então tudo.', 'text'),
-    rin('step_seconds', 'Segundos por etapa', ro.step_seconds),
-    rin('probes', 'Requisições de teste por etapa', ro.probes),
-    rin('max_error_pct', 'Erro máximo (%)', ro.max_error_pct, 'Acima disso o deploy é cancelado.'),
-    rin('max_latency_ms', 'Latência máxima p95 (ms)', ro.max_latency_ms),
-    rin('hold_seconds', 'Observação final (s)', ro.hold_seconds),
-    rin('probe_path', 'Caminho testado', ro.probe_path || '', 'Vazio usa o health check.', 'text'),
-  );
-  const stratInfo = h('p', { class: 'hint mt2' });
+  const std = inheritance(a, !dis);
+  const strat = strategyFields({ strategy: a.strategy, rollout: ro }, { disabled: dis, probe: true, onChange: () => std.own('strategy') });
   const webOnly = section(
     'Estratégia de deploy',
     'Como a versão nova assume o lugar da antiga.',
-    field('Estratégia', strat),
-    stratInfo,
-    rollBox,
+    strat.node,
+    std.line('strategy', v => strat.write({ strategy: v, rollout: a.pipeline.defaults.rollout })),
   );
   const cronOnly = h(
     'div',
@@ -102,10 +74,8 @@ EXTRA.handlers.deploy = async a => {
     webOnly.hidden = k !== 'web';
     cronOnly.hidden = k !== 'cron';
     runOnly.hidden = k === 'web' || k === 'compose';
-    rollBox.hidden = strat.value === 'rolling';
-    stratInfo.textContent = STRATEGY_INFO[strat.value];
   };
-  kind.onchange = strat.onchange = refresh;
+  kind.onchange = refresh;
   const client = (f.client_id = sel([['', 'Nenhuma'], ...clients.map(c => [c.id, c.name])], a.client_id || '', dis));
   const save = async () => {
     const b = {
@@ -114,21 +84,7 @@ EXTRA.handlers.deploy = async a => {
       schedule: kind.value === 'cron' ? sched.value : '',
       client_id: client.value ? Number(client.value) : null,
     };
-    if (kind.value === 'web') {
-      b.strategy = strat.value;
-      b.rollout = {
-        steps: R.steps.value
-          .split(',')
-          .map(x => Number(x.trim()))
-          .filter(Boolean),
-        step_seconds: Number(R.step_seconds.value),
-        probes: Number(R.probes.value),
-        max_error_pct: Number(R.max_error_pct.value),
-        max_latency_ms: Number(R.max_latency_ms.value),
-        hold_seconds: Number(R.hold_seconds.value),
-        ...(R.probe_path.value ? { probe_path: R.probe_path.value } : {}),
-      };
-    }
+    if (kind.value === 'web') Object.assign(b, strat.read(), std.asked());
     await confirmBreaks(
       force => api('PATCH', `/api/apps/${a.id}`, { ...b, force }),
       () => {

@@ -222,7 +222,7 @@ def test_runs_and_mrs_normalized(gl):
 def test_pipeline_reports_status_and_gates_on_gitlab_ci(panel, admin, repo, engine, gl, monkeypatch):
     monkeypatch.setattr(panel, "git_info", lambda a: {"kind": "gitlab", "host": "gitlab.com", "owner": "grupo", "repo": "proj"})
     aid = new_app(panel, admin, repo)
-    panel.db.x("UPDATE apps SET require_ci=1 WHERE id=?", (aid,))
+    panel.update_app(admin, aid, {"require_ci": True})
     gl.statuses = [st("build", "success")]
     d = deploy(panel, aid)
     assert d["status"] == "success"

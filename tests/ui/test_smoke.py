@@ -7,7 +7,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
+          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes"]
 
 
 def login(page, url):
@@ -437,3 +437,37 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
         page.screenshot(path=os.environ["SHOT"] + "-d.png", full_page=True)
     ops.get_by_role("button", name="Build").click()
     assert log.inner_text() == "log de Build" and page.errors == []
+
+
+def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
+    login(page, panel_url)
+    api = """async ([method, path, body]) => {
+        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
+        return api(method, path, body || undefined);
+    }"""
+    aid = page.evaluate(api, ["POST", "/api/apps", {"name": "segue-padrao", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    page.goto(panel_url + "/#/pipeline")
+    page.get_by_text("Backup antes do deploy").click()
+    assert "Backup" in page.locator("#main .card").first.inner_text()
+    page.get_by_role("button", name="Salvar padrão").click()
+    dialog = page.locator("[role=dialog]")
+    dialog.wait_for(timeout=5000)
+    assert "segue-padrao" in dialog.inner_text() and "de desligado para ligado" in dialog.inner_text()
+    dialog.get_by_role("button", name="Salvar padrão").click()
+    page.wait_for_selector("text=Muda em 1 aplicação", timeout=5000)
+    # na aplicação: mexer solta só aquele ajuste, e dá para voltar
+    page.goto(f"{panel_url}/#/apps/{aid}/flow")
+    page.wait_for_selector("text=Todos os ajustes desta página seguem o padrão", timeout=5000)
+    page.get_by_text("Backup antes do deploy").click()
+    back = page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy")
+    back.wait_for(timeout=5000)
+    page.get_by_role("button", name="Salvar pipeline").click()
+    page.wait_for_selector("text=8 de 9 ajustes seguem o padrão", timeout=5000)
+    page.goto(panel_url + "/#/pipeline/aplicacoes")
+    page.wait_for_selector(".badge:has-text('segue em parte')", timeout=5000)
+    page.goto(f"{panel_url}/#/apps/{aid}/flow")
+    page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy").click()
+    page.get_by_role("button", name="Salvar pipeline").click()
+    page.wait_for_selector("text=Pipeline salvo", timeout=5000)
+    assert page.evaluate(api, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
+    assert page.errors == []

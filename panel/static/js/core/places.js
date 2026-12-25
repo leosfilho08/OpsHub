@@ -15,6 +15,7 @@ const PLACES = {
   'Regras de segurança, Exceções': ['#/devsecops/waivers', 'admin'],
   'Regras de segurança, Registries': ['#/devsecops/registries', 'admin'],
   'Verificações automáticas': ['#/checks', 'viewer'],
+  'Pipeline padrão': ['#/pipeline', 'viewer'],
   'GitHub e GitLab': ['#/github', 'viewer'],
   'Acesso e login': ['#/access', 'admin'],
   'Cofres de segredos': ['#/vaults', 'admin'],

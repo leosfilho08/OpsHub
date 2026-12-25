@@ -329,7 +329,7 @@ class CatalogStackMixin:
             repo.rename(repo.with_name(f"{name}.{int(time.time())}"))
         gitops.create_repo(repo, {"compose.yaml": stack["compose"], **stack["files"]}, f"{item['title']} ({item['source']})")
         aid = self._create_app_managed(actor, {"name": name, "repo_url": str(repo), "kind": "compose", "compose_file": "compose.yaml", "compose_service": stack["main"],
-                                               "container_port": stack["port"], "health_path": "/", "memory": "1g"})
+                                               "container_port": stack["port"], "health_path": "/", "memory": "1g", "pipeline_follow": False})
         self.db.x("UPDATE apps SET store_item=? WHERE id=?", (f"{item['source']}/{item['key']}", aid))
         port = self.get_app(aid)["host_port"]
         env = {k: re.sub(r"^(https?://)(localhost|127\.0\.0\.1)(:\d+)?(?=/|$)", rf"\g<1>localhost:{port}", v) for k, v in env.items()}      # o endereço que a loja sugere vira o endereço de verdade
