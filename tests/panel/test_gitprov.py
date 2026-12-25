@@ -127,7 +127,7 @@ def test_git_info_detects_provider(panel):
 # ================================================================== configuração e token
 def test_gitlab_settings_token_sealed_and_masked(panel, admin):
     s = panel.github_configure(admin, {"gitlab_token": TOKEN, "gitlab_hosts": "gitlab.acme.com, git.exemplo.org"})
-    assert s["gitlab"] == {"token_set": True, "token_hint": "…" + "a" * 4, "hosts": ["gitlab.acme.com", "git.exemplo.org"]}
+    assert {k: s["gitlab"][k] for k in ("token_set", "token_hint", "hosts")} == {"token_set": True, "token_hint": "…" + "a" * 4, "hosts": ["gitlab.acme.com", "git.exemplo.org"]}
     assert TOKEN not in json.dumps(panel.github_overview(False))
     raw = panel.db.conn.execute("SELECT value FROM settings WHERE key='gitlab_token'").fetchone()[0]
     assert raw.startswith("enc:") and TOKEN not in raw                         # guardado cifrado no banco

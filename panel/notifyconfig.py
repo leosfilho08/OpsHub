@@ -24,10 +24,10 @@ class NotifyConfigMixin:
         base = self.db.setting("public_url")
         return {"webhook": ("\n".join((u[:28] + "••••") for u in urls)), "has_webhook": bool(hook), "channels": [self.notifier.kind_of(u) for u in urls],
                 "webhooks": [{"kind": self.notifier.kind_of(u), "label": KINDS[self.notifier.kind_of(u)], "host": urlsplit(u).hostname or "", "tail": u[-4:]} for u in urls],
-                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "to": ",".join(wa["to"]), "ready": wa["ready"],
+                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "credential": self.credential_info("notify:whatsapp", "wa_token"), "to": ",".join(wa["to"]), "ready": wa["ready"],
                              "token_problem": WHATSAPP_HINT if wa["token"] and not whatsapp_token_ok(wa["token"]) else ""},
                 "public_url": base, "public_url_local": bool(base and LOCAL.match(urlsplit(base).hostname or "")), "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"],
-                "smtp_user": c["smtp_user"], "has_smtp_password": bool(c["smtp_password"]), "smtp_from": c["smtp_from"], "smtp_to": ",".join(c["smtp_to"]),
+                "smtp_user": c["smtp_user"], "has_smtp_password": bool(c["smtp_password"]), "smtp_credential": self.credential_info("notify:email", "smtp_password", tail=False), "smtp_from": c["smtp_from"], "smtp_to": ",".join(c["smtp_to"]),
                 "events": c["events"], "all_events": list(EVENTS), "last": {ch: self.notifier.last(ch) for ch in CHANNELS},
                 "event_groups": [{"id": i, "label": label, "events": [{"id": e, "label": name} for e, name in items]} for i, label, items in GROUPS]}
 
@@ -124,4 +124,7 @@ class NotifyConfigMixin:
         results = self.notifier.test("Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.", channel)
         if not results:
             raise PanelError("nenhum canal pronto para testar: preencha e salve um canal primeiro", 409)
+        for ch in {r["channel"] for r in results}:
+            bad = next((r["detail"] for r in results if r["channel"] == ch and not r["ok"]), "")
+            self.credential_record(actor["username"], f"notify:{ch}", not bad, "other" if bad else "ok", bad or "mensagem de teste entregue")
         return {"ok": all(r["ok"] for r in results), "results": results}

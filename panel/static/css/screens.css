@@ -94,6 +94,9 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .modal>.card.cmodal{width:min(880px,100%)}.cmodal pre.body{margin:8px 0 12px;font:inherit;white-space:pre-wrap;overflow-wrap:anywhere}
 .dgroup{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 
+.hex{width:110px!important}
+.keybox{padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--surface-2);font-size:16px;letter-spacing:.08em;user-select:all;overflow-wrap:anywhere}
+
 /* ── Ansible: formulário longo com barra de salvar ── */
 .asec{padding:0!important}
 .asec>summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;min-height:52px;padding:12px 20px;cursor:pointer;list-style:none;border-radius:var(--r)}
@@ -157,15 +160,6 @@ iframe.graf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line)
 .settings.one{grid-template-columns:minmax(0,1fr)}
 
 /* canal de aviso e provedor de IA: resumo sempre visível, detalhes só quando a pessoa abre */
-.chan{padding:0!important}
-.chan>summary{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;padding:15px 18px;cursor:pointer;list-style:none}
-.chan>summary::-webkit-details-marker{display:none}
-.chan>summary::after{content:"";width:8px;height:8px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);flex:none}
-.chan[open]>summary::after{transform:rotate(-135deg)}
-.chan>summary h2{margin:0}
-.chan>summary .grow{flex:1 1 200px;min-width:0}
-.chan>summary .hint{display:block;font-size:13px}
-.chan>.in{padding:4px 18px 18px;border-top:1px solid var(--line)}
 .howto{margin:12px 0;padding-left:20px}.howto li{margin:5px 0}
 .hooks{list-style:none;margin:8px 0;padding:0}
 .hooks li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}

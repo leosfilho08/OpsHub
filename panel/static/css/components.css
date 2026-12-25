@@ -15,7 +15,7 @@ a.card.hov:hover{border-color:var(--line2);text-decoration:none;background:var(-
 
 /* ── seção: título e explicação à esquerda, conteúdo à direita, separadas só por uma linha ── */
 .sect{display:grid;grid-template-columns:minmax(200px,280px) minmax(0,1fr);gap:16px 48px;padding:28px 0;border-top:1px solid var(--line)}
-.bar+.sect,.sect:first-child{border-top:0;padding-top:4px}
+.bar+.sect,.tabs+.sections>.sect:first-child,.sect:first-child{border-top:0;padding-top:4px}
 .sect>.sect-t h2{margin:0 0 4px}
 .sect>.sect-t p{font-size:var(--t-sm);color:var(--muted)}
 .sect>.sect-b{min-width:0;max-width:760px}
@@ -66,7 +66,7 @@ input[type=file]::file-selector-button{font:inherit;color:var(--text);background
 .fld:has(>.err:not(:empty)) :is(input,select,textarea){border-color:var(--red)}
 .fld>.err:empty{display:none}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px 20px}
-.form>*,.form .fld+.fld{margin-top:0}
+.form>*,.form .fld+.fld,.grid>.fld+.fld{margin-top:0}
 .form .full{grid-column:1/-1}
 fieldset{border:0;margin:0;padding:0;min-width:0}
 fieldset.fgrp{margin-top:24px}
@@ -271,10 +271,16 @@ pre.log,.term-box{margin:0;max-height:440px;padding:14px 16px;overflow:auto;bord
 .it-h>.chv{width:16px;height:16px;color:var(--muted);transition:transform .15s}
 details[open]>.it-h>.chv{transform:rotate(180deg)}
 .it-p{flex-wrap:nowrap;padding:14px 20px}
+.it.dim td,tr.dim td{color:var(--muted)}
 .it-b{padding:4px 20px 20px 72px}
+.cred>:empty,.it-b>:empty{display:none}
+@media(max-width:1280px){.it-b{padding-left:20px}}
 .logo-box{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--text)}
 .logo-box svg{width:20px;height:20px}
 .logo-box img{width:24px;height:24px;object-fit:contain}
+.trail{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.trail .step{padding:4px 10px;border:1px solid var(--line2);border-radius:var(--rs);font-size:var(--t-sm)}
+.trail .arrow{color:var(--faint);line-height:0}.trail .arrow svg{width:14px;height:14px}
 .check{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
 .check:last-child{border-bottom:0}
 .check>.badge{flex:none;margin-top:1px}

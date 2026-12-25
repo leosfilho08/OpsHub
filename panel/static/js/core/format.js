@@ -1,6 +1,6 @@
 /* Textos e números para leitura humana: datas, durações, tamanhos e rótulos de estado. */
 
-const ICON = { success: '✓', failed: '✕', running: '●', warning: '!', skipped: '–', pending: '○', queued: '○', waiting: '⏸' };
+const ROLE = { admin: 'Administrador', dev: 'Desenvolvedor', viewer: 'Só leitura' };
 
 const LABEL = {
   success: 'sucesso',
@@ -62,4 +62,4 @@ const APP_STATE = {
 /** Tem endereço para abrir no navegador? (worker e cron não têm) */
 const hasUrl = a => a.kind === 'web' || a.kind === 'compose';
 
-export { hasUrl, APP_STATE, ICON, LABEL, ago, bytes, dur, money, safeLink, sha7, when };
+export { hasUrl, APP_STATE, LABEL, ROLE, ago, bytes, dur, money, safeLink, sha7, when };

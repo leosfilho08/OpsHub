@@ -4,46 +4,151 @@ import { fill, h } from './dom.js';
 import { ago, when } from './format.js';
 import { icon } from './icons.js';
 import { secret } from './secret.js';
-import { ask, btn, item, menu, toast } from './ui.js';
+import { alertBox, ask, badge, btn, empty, item, menu, modal, toast } from './ui.js';
 
-/** "hoje às 14:03" para a pessoa, com a data completa na dica */
+/** Tempo relativo, com a data completa na dica */
 const moment = ts => (ts ? h('time', { title: when(ts), datetime: new Date(ts * 1000).toISOString() }, ago(ts)) : 'data não registrada');
 
 const mask = hint => '••••••••••••' + (hint || '').replace(/^…/, '');
 
+const STATE = {
+  none: ['skipped', 'Não configurado'],
+  saved: ['info', 'Credencial cadastrada'],
+  testing: ['running', 'Validando conexão'],
+  ok: ['success', 'Conectado'],
+  connected: ['success', 'Conectado'],
+  auth: ['failed', 'Erro de autenticação'],
+  invalid_key: ['failed', 'Credencial inválida'],
+  rate_limited: ['warning', 'Limite de requisições excedido'],
+  provider_down: ['warning', 'Falha temporária do provedor'],
+  model_unavailable: ['warning', 'Modelo indisponível'],
+  network: ['warning', 'Sem conexão'],
+  other: ['failed', 'Falhou no último teste'],
+};
+
+const stateBadge = state => badge(...(STATE[state] || STATE.other));
+
+/** Situação de uma credencial a partir do que o servidor devolve (panel/credentials.py) */
+const credentialState = info => stateBadge(!info.saved ? 'none' : info.last_test ? info.last_test.kind || 'other' : 'saved');
+
+const sentence = t => (t ? t.charAt(0).toUpperCase() + t.slice(1).replace(/\.$/, '') + '.' : '');
+
+/** Resultado do último teste. Falha passageira aparece em âmbar e deixa claro que a credencial continua valendo. */
+const testResult = t =>
+  alertBox(t.ok ? 'ok' : t.soft ? 'warn' : 'bad', (STATE[t.kind] || STATE.other)[1], [
+    t.ok && t.model ? 'O modelo respondeu ao teste.' : sentence(t.detail),
+    t.soft && ' A credencial salva não foi alterada.',
+    h('span', { class: 'faint block' }, [
+      'Testado ',
+      t.at ? ago(t.at) : 'agora',
+      t.by && ' por ' + t.by,
+      t.model && ' · ' + t.model,
+      t.latency_ms != null && ` · ${t.latency_ms} ms`,
+    ]),
+  ]);
+
+const historyTable = list =>
+  h(
+    'table',
+    {},
+    h(
+      'thead',
+      {},
+      h(
+        'tr',
+        {},
+        ['Quando', 'Resultado', 'Detalhe'].map(x => h('th', {}, x)),
+      ),
+    ),
+    h(
+      'tbody',
+      {},
+      list.map(t =>
+        h(
+          'tr',
+          {},
+          h('td', { class: 'nowrap' }, when(t.at)),
+          h('td', {}, stateBadge(t.ok ? 'ok' : t.kind)),
+          h('td', { class: 'muted wrap' }, [sentence(t.detail), t.model, t.by && 'por ' + t.by].filter(Boolean).join(' · ')),
+        ),
+      ),
+    ),
+  );
+
+const showHistory = (name, list) =>
+  modal(
+    'Histórico de testes',
+    h(
+      'div',
+      {},
+      h('p', { class: 'muted' }, `${name}. Os 20 testes mais recentes.`),
+      list.length ? h('div', { class: 'scroll' }, historyTable(list)) : empty('Nenhum teste feito ainda'),
+    ),
+    null,
+    null,
+    'wide',
+  );
+
 /**
- * info: { saved, hint, updated_at, last_test: { ok, at, detail } }
- * onSave(valor) grava e devolve false se não deu certo; onRemove e onTest são opcionais
+ * info: o que panel/credentials.py devolve: { saved, hint, updated_at, last_test, history }
+ * onSave(valor) grava; onSaveOnly(valor) aparece como segunda opção ("Só salvar"). onRemove e onTest são opcionais.
+ * O próprio cartão mostra a situação, o resultado do último teste e o histórico.
  */
-function credential({ name = 'Chave de API', info, placeholder, onSave, onRemove, onTest, readOnly, removeText, saveLabel }) {
-  const box = h('div', {});
+function credential({
+  name = 'Chave de API',
+  owner = name,
+  info,
+  placeholder,
+  onSave,
+  onSaveOnly,
+  onRemove,
+  onTest,
+  readOnly,
+  removeText,
+  saveLabel = 'Salvar',
+  testLabel = 'Testar conexão',
+  before,
+}) {
+  const box = h('div', { class: 'cred' });
+  const lower = name.charAt(0).toLowerCase() + name.slice(1);
   const form = replacing => {
-    const input = secret({ placeholder, label: replacing ? 'Nova ' + name.toLowerCase() : name });
-    const save = async () => {
+    const input = secret({ placeholder, label: replacing ? 'Nova ' + lower : name });
+    const run = fn => async () => {
       if (!input.value) {
         toast('Cole o valor antes de salvar', true);
         return input.focus();
       }
-      await onSave(input.value);
+      await fn(input.value);
     };
+    const go = btn(saveLabel, run(onSave), 'pri');
     input.addEventListener('keydown', e => e.key === 'Enter' && e.target.tagName === 'INPUT' && go.click());
-    const go = btn(replacing ? 'Salvar no lugar da atual' : saveLabel || 'Salvar', save, 'pri');
     fill(
       box,
-      h('label', { onclick: () => input.focus() }, replacing ? 'Nova ' + name.toLowerCase() : name),
-      input,
-      replacing && h('div', { class: 'hint mt2' }, 'A atual continua valendo até você salvar. O resto da configuração não muda.'),
       h(
         'div',
-        { class: 'row mt3' },
-        go,
-        replacing && h('button', { type: 'button', class: 'btn', onclick: () => saved(true) }, 'Cancelar'),
+        {},
+        !replacing && before,
+        h('label', { onclick: () => input.focus() }, replacing ? 'Nova ' + lower : name),
+        input,
+        replacing && h('div', { class: 'hint mt2' }, 'A atual continua valendo até você salvar. O resto da configuração não muda.'),
+        h(
+          'div',
+          { class: 'row mt3' },
+          go,
+          onSaveOnly && btn('Só salvar', run(onSaveOnly)),
+          replacing && h('button', { type: 'button', class: 'btn ghost', onclick: () => saved(true) }, 'Cancelar'),
+        ),
       ),
     );
     if (replacing) input.focus();
   };
   const saved = focus => {
+    const out = h('div', { role: 'status', 'aria-live': 'polite' }, info.last_test && testResult(info.last_test));
     const swap = h('button', { type: 'button', class: 'btn sm', onclick: () => form(true) }, 'Substituir');
+    const test = async () => {
+      fill(out, h('div', { class: 'row' }, stateBadge('testing'), h('span', { class: 'hint' }, 'Aguardando a resposta do provedor')));
+      await onTest();
+    };
     fill(
       box,
       h(
@@ -53,31 +158,38 @@ function credential({ name = 'Chave de API', info, placeholder, onSave, onRemove
         h(
           'div',
           { class: 'grow' },
-          h('div', { class: 'hint' }, name),
-          h('span', { class: 'mono', 'aria-label': `${name} cadastrada, final ${info.hint || 'oculto'}` }, mask(info.hint)),
+          h(
+            'div',
+            { class: 'row' },
+            h('span', { class: 'mono', 'aria-label': `${name}, final ${info.hint || 'oculto'}` }, mask(info.hint)),
+          ),
+          h('div', { class: 'hint' }, `${name}, atualizada `, moment(info.updated_at)),
         ),
-        h('span', { class: 'hint' }, 'Atualizada ', moment(info.updated_at)),
         !readOnly &&
           h(
             'div',
             { class: 'row' },
-            onTest && btn('Testar conexão', onTest, 'sm'),
+            onTest && btn(testLabel, test, 'sm'),
             swap,
-            onRemove &&
-              menu(
-                'Mais ações da credencial',
+            menu(
+              'Mais ações da credencial',
+              item('history', 'Histórico de testes', () => showHistory(owner, info.history || [])),
+              onRemove &&
                 item(
                   'trash',
-                  'Remover ' + name.toLowerCase(),
+                  'Remover ' + lower,
                   async () => {
-                    if (await ask(removeText || `Remover ${name.toLowerCase()}? A integração para de funcionar até você cadastrar outra.`))
+                    if (
+                      await ask(removeText || `Remover a credencial de ${owner}? A integração para de funcionar até você cadastrar outra.`)
+                    )
                       onRemove();
                   },
                   { danger: true },
                 ),
-              ),
+            ),
           ),
       ),
+      out,
     );
     if (focus) swap.focus();
   };
@@ -87,47 +199,4 @@ function credential({ name = 'Chave de API', info, placeholder, onSave, onRemove
   return box;
 }
 
-/** Lista dos últimos testes, do mais novo ao mais antigo */
-const history = list =>
-  list && list.length
-    ? h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Quando', 'Resultado', 'Detalhe'].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          list.map(t =>
-            h(
-              'tr',
-              {},
-              h('td', { class: 'nowrap' }, when(t.at)),
-              h(
-                'td',
-                {},
-                h(
-                  'span',
-                  { class: 'badge b-' + (t.ok ? 'success' : t.soft ? 'warning' : 'failed') },
-                  t.label || (t.ok ? 'conectado' : 'falhou'),
-                ),
-              ),
-              h(
-                'td',
-                { class: 'muted wrap' },
-                [t.detail, t.model, t.latency_ms != null && t.latency_ms + ' ms'].filter(Boolean).join(' · '),
-              ),
-            ),
-          ),
-        ),
-      )
-    : h('p', { class: 'muted' }, 'Nenhum teste feito ainda.');
-
-export { credential, history, moment };
+export { credential, credentialState, moment, stateBadge, testResult };

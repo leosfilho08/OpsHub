@@ -1,161 +1,127 @@
-/* Aba Plataforma: endereços do Grafana e do Prometheus, domínios com HTTPS e limites dos alertas. */
+/* Aba Plataforma: endereços do Grafana e do Prometheus, domínios com HTTPS, limites dos alertas e imagens base. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { EXTRA, S, can } from '../../core/state.js';
-import { badge, field } from '../../core/ui.js';
+import { ask, badge, btn, field, mark, section } from '../../core/ui.js';
+
+const input = (value, attrs) => h('input', { value: value ?? '', disabled: !can('admin'), ...attrs });
+
+function linksSection(st) {
+  const grafana = input(st.grafana_url, { placeholder: 'http://localhost:3001', inputmode: 'url' }),
+    prometheus = input(st.prometheus_url, { placeholder: 'http://localhost:9090', inputmode: 'url' });
+  const save = async () => {
+    if (await act(() => api('PUT', '/api/settings', { grafana_url: grafana.value, prometheus_url: prometheus.value }), 'Endereços salvos'))
+      S.settings = await api('GET', '/api/settings');
+  };
+  return section(
+    'Monitoramento externo',
+    'Endereços do Grafana e do Prometheus que o painel consulta.',
+    h('div', { class: 'form' }, field('Grafana', grafana), field('Prometheus', prometheus)),
+    can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
+  );
+}
+
+function proxySection(px) {
+  const http = input(px.http_port, { type: 'number' }),
+    https = input(px.https_port, { type: 'number' }),
+    email = input(px.email, { type: 'email', placeholder: 'ti@empresa.com.br' });
+  const save = async () => {
+    const body = { enabled: true, http_port: Number(http.value), https_port: Number(https.value), email: email.value };
+    if (await act(() => api('PUT', '/api/proxy', body), px.enabled ? 'Proxy recarregado' : 'Proxy ativado')) render();
+  };
+  const stop = async () => {
+    if (!(await ask('Desativar o proxy? Os domínios das aplicações param de responder.'))) return;
+    if (await act(() => api('PUT', '/api/proxy', { enabled: false }), 'Proxy desativado')) render();
+  };
+  return section(
+    'Domínios e HTTPS',
+    'Um proxy Caddy publica cada aplicação no domínio dela, com certificado automático e balanceamento entre réplicas.',
+    h(
+      'p',
+      {},
+      px.enabled ? badge(px.running ? 'success' : 'failed', px.running ? 'proxy ativo' : 'proxy parado') : badge('skipped', 'desativado'),
+    ),
+    h(
+      'div',
+      { class: 'form' },
+      field('Porta HTTP', http),
+      field('Porta HTTPS', https),
+      field(
+        'E-mail do certificado',
+        email,
+        'full',
+        "O Let's Encrypt avisa aqui se um certificado for vencer. Domínios .localhost usam certificado local.",
+      ),
+    ),
+    can('admin') &&
+      h(
+        'div',
+        { class: 'row mt4' },
+        btn(px.enabled ? 'Salvar e recarregar' : 'Ativar proxy', save, 'pri'),
+        px.enabled && btn('Desativar', stop, 'ghost dan'),
+      ),
+    px.domains.length
+      ? h(
+          'table',
+          { class: 'mt5' },
+          h(
+            'thead',
+            {},
+            h(
+              'tr',
+              {},
+              ['Aplicação', 'Domínio', 'Certificado'].map(x => h('th', {}, x)),
+            ),
+          ),
+          h(
+            'tbody',
+            {},
+            px.domains.map(d =>
+              h(
+                'tr',
+                {},
+                h('td', {}, d.app),
+                h('td', { class: 'mono' }, d.domain),
+                h('td', { class: 'muted' }, d.internal ? 'local' : "Let's Encrypt"),
+              ),
+            ),
+          ),
+        )
+      : h('p', { class: 'hint mt4' }, 'Nenhuma aplicação com domínio. Ele é definido na aplicação, em Configurar, Geral.'),
+  );
+}
+
+function alertsSection({ thresholds }) {
+  const fields = { alert_cpu: 'CPU (%)', alert_mem: 'Memória (%)', alert_disk: 'Disco (%)' },
+    inputs = Object.keys(fields).map(k => [k, input(thresholds[k], { type: 'number', min: 1, max: 100 })]);
+  const save = () =>
+    act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(inputs.map(([k, i]) => [k, Number(i.value)]))), 'Limites salvos');
+  return section(
+    'Limites dos alertas',
+    'O painel avisa quando o servidor passa destes limites por 3 coletas seguidas.',
+    h(
+      'div',
+      { class: 'grid g4' },
+      inputs.map(([k, i]) => field(fields[k], i)),
+    ),
+    can('admin') && h('div', { class: 'mt4' }, btn('Salvar limites', save, 'pri')),
+  );
+}
 
 export async function platformCards() {
   const [st, al, px] = await Promise.all([api('GET', '/api/settings'), api('GET', '/api/alerts'), api('GET', '/api/proxy')]);
-  const f = {},
-    tf = {},
-    pf = {};
-  const I = k => (f[k] = h('input', { value: st[k] || '', placeholder: 'http://localhost:3001', disabled: !can('admin') }));
   return [
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Integrações'),
-      field('URL do Grafana', I('grafana_url')),
-      field('URL do Prometheus', I('prometheus_url')),
-      h(
-        'div',
-        { class: 'row mt3' },
-        can('admin') &&
-          h(
-            'button',
-            {
-              class: 'btn pri',
-              onclick: async () => {
-                const b = { grafana_url: f.grafana_url.value, prometheus_url: f.prometheus_url.value };
-                if (await act(() => api('PUT', '/api/settings', b), 'Salvo')) S.settings = await api('GET', '/api/settings');
-              },
-            },
-            'Salvar',
-          ),
-      ),
-      h('h3', { class: 'mt5' }, 'Motor de containers'),
-      h(
-        'div',
-        { class: 'row' },
-        badge(st.engine.ok ? 'success' : 'failed', st.engine.ok ? 'Docker ' + st.engine.version : 'Docker indisponível'),
-      ),
+    section(
+      'Motor de containers',
+      'Onde as aplicações rodam nesta máquina.',
+      st.engine.ok
+        ? mark('ok', 'Docker ' + st.engine.version)
+        : mark('bad', 'Docker indisponível. Confira em ', h('a', { href: '#/doctor' }, 'Diagnóstico')),
     ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Domínios e HTTPS'),
-      h(
-        'p',
-        { class: 'muted' },
-        "Um proxy Caddy gerenciado publica cada aplicação no seu domínio, com certificado HTTPS automático (Let's Encrypt) e balanceamento entre as réplicas. Domínios .localhost usam um certificado local, para testar.",
-      ),
-      h(
-        'div',
-        { class: 'row' },
-        badge(
-          px.enabled ? (px.running ? 'success' : 'failed') : 'skipped',
-          px.enabled ? (px.running ? 'proxy ativo' : 'proxy parado') : 'desativado',
-        ),
-      ),
-      h(
-        'div',
-        { class: 'form mt3' },
-        field('Porta HTTP', (pf.http = h('input', { type: 'number', value: px.http_port, disabled: !can('admin') }))),
-        field('Porta HTTPS', (pf.https = h('input', { type: 'number', value: px.https_port, disabled: !can('admin') }))),
-        field(
-          'E-mail para o certificado',
-          (pf.email = h('input', { value: px.email, placeholder: 'ti@empresa.com.br', disabled: !can('admin') })),
-        ),
-      ),
-      px.domains.length
-        ? h(
-            'table',
-            { class: 'mt3' },
-            h(
-              'tbody',
-              {},
-              px.domains.map(d =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, d.app),
-                  h('td', { class: 'mono' }, d.domain),
-                  h('td', {}, d.internal ? 'certificado local' : "Let's Encrypt"),
-                ),
-              ),
-            ),
-          )
-        : h('p', { class: 'muted' }, 'Nenhuma aplicação com domínio. Defina em Aplicação → Configuração.'),
-      can('admin') &&
-        h(
-          'div',
-          { class: 'row mt3' },
-          h(
-            'button',
-            {
-              class: 'btn pri',
-              onclick: async () => {
-                if (
-                  await act(
-                    () =>
-                      api('PUT', '/api/proxy', {
-                        enabled: true,
-                        http_port: Number(pf.http.value),
-                        https_port: Number(pf.https.value),
-                        email: pf.email.value,
-                      }),
-                    'Proxy ativado',
-                  )
-                )
-                  render();
-              },
-            },
-            px.enabled ? 'Salvar e recarregar' : 'Ativar proxy',
-          ),
-          px.enabled &&
-            h(
-              'button',
-              {
-                class: 'btn',
-                onclick: async () => {
-                  if (await act(() => api('PUT', '/api/proxy', { enabled: false }), 'Proxy desativado')) render();
-                },
-              },
-              'Desativar',
-            ),
-        ),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Limites dos alertas'),
-      h(
-        'p',
-        { class: 'muted' },
-        'O painel avisa (tela de monitoramento e notificações) quando o servidor passa destes limites por 3 coletas seguidas.',
-      ),
-      h(
-        'div',
-        { class: 'form' },
-        field('CPU (%)', (tf.alert_cpu = h('input', { type: 'number', value: al.thresholds.alert_cpu, disabled: !can('admin') }))),
-        field('Memória (%)', (tf.alert_mem = h('input', { type: 'number', value: al.thresholds.alert_mem, disabled: !can('admin') }))),
-        field('Disco (%)', (tf.alert_disk = h('input', { type: 'number', value: al.thresholds.alert_disk, disabled: !can('admin') }))),
-      ),
-      can('admin') &&
-        h(
-          'button',
-          {
-            class: 'btn pri mt3',
-            onclick: () =>
-              act(
-                () => api('PUT', '/api/alerts/thresholds', Object.fromEntries(Object.entries(tf).map(([k, e]) => [k, Number(e.value)]))),
-                'Limites salvos',
-              ),
-          },
-          'Salvar limites',
-        ),
-    ),
+    linksSection(st),
+    proxySection(px),
+    alertsSection(al),
     can('admin') && EXTRA.dockerHubCard && EXTRA.dockerHubCard(),
   ];
 }

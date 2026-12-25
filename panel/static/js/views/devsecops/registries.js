@@ -1,156 +1,123 @@
 /* DevSecOps: aba Registries. */
 import { act, api } from '../../core/api.js';
+import { credential, credentialState } from '../../core/credential.js';
 import { h } from '../../core/dom.js';
-import { ago } from '../../core/format.js';
+import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
-import { can, EXTRA } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
-import { mark, ask, badge, empty, field, modal, toast } from '../../core/ui.js';
+import { can, EXTRA } from '../../core/state.js';
+import { badge, btn, drawer, field, section, toast } from '../../core/ui.js';
+
+const path = r => '/api/secops/registries/' + r.id;
+const opened = new Set(); // continua aberto quando a tela é redesenhada depois de testar
 
 /** Para onde vão as imagens das versões publicadas. */
-async function publishCard() {
+async function publishSection() {
   const c = await api('GET', '/api/image-publish');
-  const ref = h('input', {
-    value: c.ref,
-    placeholder: 'ghcr.io/sua-empresa',
-    disabled: !can('admin'),
-    'aria-label': 'Endereço do registry das imagens',
-  });
-  return h(
-    'div',
-    { class: 'card mb4' },
-    h(
-      'div',
-      { class: 'row' },
-      h('h2', { class: 'm0' }, 'Guardar as versões num registry'),
-      badge(...(!c.ref ? ['neutral', 'desligado'] : c.login ? ['success', 'ligado'] : ['warning', 'ligado, sem login cadastrado'])),
-    ),
+  const ref = h('input', { value: c.ref, placeholder: 'ghcr.io/sua-empresa', disabled: !can('admin') });
+  const save = async () => {
+    if (await act(() => api('POST', '/api/image-publish', { ref: ref.value }), 'Salvo: vale no próximo deploy')) render();
+  };
+  return section(
+    'Guardar as versões',
+    'Cada versão aprovada vai para um registry antes do deploy. Se a imagem sumir deste computador, voltar versão busca lá.',
     h(
       'p',
-      { class: 'hint mt2 mb2' },
-      'Cada versão aprovada na segurança é enviada ao GHCR ou ao seu registry antes do deploy, e o rollback busca a imagem lá se ela não estiver mais neste computador. Cadastre o login abaixo (no GHCR, um token com permissão de escrita de pacotes). Deixe vazio para desligar.',
+      {},
+      badge(...(!c.ref ? ['skipped', 'desligado'] : c.login ? ['success', 'ligado'] : ['warning', 'ligado, sem login cadastrado'])),
+    ),
+    field('Endereço', ref, '', 'Precisa do login cadastrado na lista acima, com permissão de escrita. Vazio desliga.'),
+    can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
+  );
+}
+
+function addRegistry() {
+  const name = h('input', { placeholder: 'GitHub Container Registry' }),
+    host = h('input', { placeholder: 'ghcr.io' }),
+    user = h('input', { placeholder: 'usuario', autocomplete: 'off' }),
+    pass = secret({ placeholder: 'token com leitura de pacotes', label: 'Token ou senha' });
+  drawer(
+    'Novo registry privado',
+    'O token fica cifrado e só é usado durante o pipeline.',
+    h('div', {}, field('Nome', name), field('Endereço', host), field('Usuário', user), field('Token ou senha', pass)),
+    {
+      okLabel: 'Cadastrar',
+      onOk: async () => {
+        const body = { name: name.value, host: host.value, username: user.value, password: pass.value };
+        if (!(await act(() => api('POST', '/api/secops/registries', body), 'Registry cadastrado'))) return false;
+        render();
+      },
+    },
+  );
+}
+
+function registryItem(r) {
+  const user = h('input', { value: r.username, autocomplete: 'off' });
+  const patch = async (body, msg) => {
+    if (await act(() => api('PATCH', path(r), body), msg)) render();
+  };
+  const test = async () => {
+    const x = await act(() => api('POST', path(r) + '/test', {}));
+    if (x) toast(x.ok ? 'Login aceito' : 'Falhou: ' + x.detail, !x.ok);
+    render();
+  };
+  const remove = async () => {
+    if (await act(() => api('DELETE', path(r)), 'Registry removido')) render();
+  };
+  return h(
+    'details',
+    { class: 'it', open: opened.has(r.id), ontoggle: e => (e.target.open ? opened.add(r.id) : opened.delete(r.id)) },
+    h(
+      'summary',
+      { class: 'it-h' },
+      h('span', { class: 'logo-box' }, icon('#/docker')),
+      h('span', { class: 'grow' }, h('b', {}, r.name), h('span', { class: 'hint' }, `${r.host} · ${r.username}`)),
+      credentialState(r.credential),
+      h('span', { class: 'chv' }, icon('down')),
     ),
     h(
       'div',
-      { class: 'row' },
-      ref,
-      can('admin') &&
-        h(
-          'button',
-          {
-            class: 'btn pri',
-            onclick: async () => {
-              if (await act(() => api('POST', '/api/image-publish', { ref: ref.value }), 'Salvo: vale no próximo deploy')) render();
-            },
-          },
-          'Salvar',
-        ),
+      { class: 'it-b stack' },
+      credential({
+        name: 'Token ou senha',
+        owner: r.name,
+        info: r.credential,
+        placeholder: 'novo token',
+        saveLabel: 'Salvar token',
+        testLabel: 'Testar login',
+        onSave: password => patch({ password }, 'Token substituído'),
+        onTest: test,
+        onRemove: remove,
+        removeText: `Remover o registry ${r.name}? As aplicações que baixam imagens de ${r.host} deixam de conseguir.`,
+      }),
+      field('Usuário', user),
+      h(
+        'div',
+        {},
+        btn('Salvar usuário', () => patch({ username: user.value }, 'Usuário salvo'), 'sm'),
+      ),
     ),
   );
 }
 
 export async function tabRegistries() {
   const list = await api('GET', '/api/secops/registries');
-  const add = () => {
-    const n = h('input', { placeholder: 'GitHub Container Registry' }),
-      host = h('input', { placeholder: 'ghcr.io' }),
-      u = h('input', { placeholder: 'usuario' }),
-      p = secret({ placeholder: 'token com permissão de leitura de pacotes', label: 'Token ou senha' });
-    modal(
-      'Novo registry privado',
-      h(
-        'div',
-        {},
-        h(
-          'p',
-          { class: 'muted' },
-          'A senha fica cifrada no banco e só é usada em uma pasta de configuração temporária (0700) durante o pipeline, enviada por entrada padrão — nunca na linha de comando nem no docker login global.',
-        ),
-        field('Nome', n),
-        field('Host', host),
-        field('Usuário', u),
-        field('Token / senha', p),
-      ),
-      async () => {
-        const r = await act(
-          () => api('POST', '/api/secops/registries', { name: n.value, host: host.value, username: u.value, password: p.value }),
-          'Registry cadastrado',
-        );
-        if (!r) return false;
-        render();
-      },
-      'Cadastrar',
-    );
-  };
-  const test = async (r, btn) => {
-    btn.disabled = true;
-    const x = await act(() => api('POST', `/api/secops/registries/${r.id}/test`, {}));
-    if (x) toast(x.ok ? 'Login ok' : 'Falhou: ' + x.detail, !x.ok);
-    render();
-  };
   return h(
     'div',
-    {},
-    await publishCard(),
+    { class: 'sections' },
+    section(
+      'Registries privados',
+      'Só para imagens que pedem login. As públicas não precisam de cadastro.',
+      list.length > 0 && h('div', { class: 'items mb4' }, list.map(registryItem)),
+      !list.length && h('p', { class: 'muted' }, 'Nenhum cadastrado.'),
+      h(
+        'div',
+        { class: 'row' },
+        btn('Novo registry', addRegistry, list.length ? '' : 'pri'),
+        h('a', { class: 'hint', href: '#/settings/plataforma' }, 'O login do Docker Hub fica em Configurações, Plataforma'),
+      ),
+    ),
+    await publishSection(),
     EXTRA.buildCacheCard && (await EXTRA.buildCacheCard()),
-    can('admin') && h('div', { class: 'row mb3' }, h('button', { class: 'btn pri', onclick: add }, '+ Novo registry')),
-    list.length
-      ? h(
-          'div',
-          { class: 'card' },
-          h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Nome', 'Host', 'Usuário', 'Último teste', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              list.map(r =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, h('b', {}, r.name)),
-                  h('td', { class: 'mono' }, r.host),
-                  h('td', {}, r.username),
-                  h('td', {}, r.last_error ? mark('bad', r.last_error) : r.last_ok ? 'ok ' + ago(r.last_ok) : 'nunca testado'),
-                  h(
-                    'td',
-                    {},
-                    h(
-                      'div',
-                      { class: 'row' },
-                      h('button', { class: 'btn sm', onclick: e => test(r, e.target) }, 'Testar'),
-                      h(
-                        'button',
-                        {
-                          class: 'btn sm dan',
-                          onclick: async () => {
-                            if (
-                              (await ask('Remover o registry?')) &&
-                              (await act(() => api('DELETE', '/api/secops/registries/' + r.id), 'Removido'))
-                            )
-                              render();
-                          },
-                        },
-                        'Remover',
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        )
-      : empty(
-          'Nenhum registry privado. Imagens públicas (GHCR público, Docker Hub) não precisam de cadastro; para o limite de downloads do Docker Hub, use Configurações → Docker Hub e imagens base.',
-        ),
   );
 }

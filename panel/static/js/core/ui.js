@@ -358,6 +358,21 @@ function decorateTables(root) {
   });
 }
 
+/** Chave liga e desliga com título e explicação. Devolve [linha, campo]. */
+const toggle = (title, hint, checked, attrs) => {
+  const input = h('input', { type: 'checkbox', checked: !!checked, ...attrs });
+  return [
+    h(
+      'label',
+      { class: 'switch' },
+      input,
+      h('span', { class: 'sw' }),
+      h('span', {}, h('b', {}, title), hint && h('span', { class: 'hint block' }, hint)),
+    ),
+    input,
+  ];
+};
+
 const kv = obj =>
   h(
     'div',
@@ -438,4 +453,5 @@ export {
   skeleton,
   tabsNav,
   toast,
+  toggle,
 };

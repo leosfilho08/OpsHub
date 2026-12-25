@@ -1,12 +1,13 @@
 /* Aba Avisos: um bloco por canal (Slack/Teams/Discord, WhatsApp, e-mail), cada um com a sua situação, o seu salvar e o seu teste. */
 import { act, api } from '../../core/api.js';
+import { credential } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
+import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { ask, badge, btn, chk, field, toast } from '../../core/ui.js';
+import { alertBox, ask, badge, btn, chk, ext, field, iconBtn, section, toast } from '../../core/ui.js';
 
-const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, text + ' ↗');
 const put = (body, msg) => act(() => api('PUT', '/api/notifications', body), msg);
 
 // Reconhece o serviço pelo endereço enquanto a pessoa cola
@@ -33,37 +34,49 @@ async function test(channel, out) {
   try {
     r = await api('POST', '/api/notifications/test', { channel });
   } catch (e) {
-    return fill(out, h('div', { class: 'note warn' }, e.message));
+    return fill(out, alertBox('warn', 'O teste não foi enviado', e.message));
   }
   fill(
     out,
     r.results.map(x =>
-      h(
-        'div',
-        { class: 'note ' + (x.ok ? 'ok' : 'bad') },
-        h('b', {}, x.target),
-        x.ok ? ': enviado. Confira se a mensagem apareceu.' : ': não chegou. ' + x.detail,
-      ),
+      alertBox(x.ok ? 'ok' : 'bad', x.target + (x.ok ? ': enviado' : ': não chegou'), x.ok ? 'Confira se a mensagem apareceu.' : x.detail),
     ),
   );
 }
 
-function channel(id, title, hint, { ready, last, problem }, build) {
+// Os canais abertos continuam abertos quando a tela é redesenhada depois de salvar ou testar
+const opened = new Set();
+
+function channel(id, icn, title, hint, { ready, last, problem, tested }, build) {
   const out = h('div', { role: 'status', 'aria-live': 'polite' });
-  if (last && !last.ok) out.append(h('div', { class: 'note bad' }, `Último envio falhou ${ago(last.at)}: ${last.detail}`));
+  if (last && !last.ok && !tested) out.append(alertBox('bad', `Último envio falhou ${ago(last.at)}`, last.detail));
+  const open = opened.has(id) || !!problem || !!(last && !last.ok);
   return h(
     'details',
-    { class: 'card chan', id: 'canal-' + id, open: !!problem || (last && !last.ok) },
-    h('summary', {}, h('div', { class: 'grow' }, h('h2', {}, title), h('span', { class: 'hint' }, hint)), state(ready, last, problem)),
-    h('div', { class: 'in' }, problem && h('div', { class: 'note bad' }, problem), build(out), out),
+    { class: 'it chan', id: 'canal-' + id, open, ontoggle: e => (e.target.open ? opened.add(id) : opened.delete(id)) },
+    h(
+      'summary',
+      { class: 'it-h' },
+      h('span', { class: 'logo-box' }, icon(icn)),
+      h('span', { class: 'grow' }, h('b', {}, title), h('span', { class: 'hint' }, hint)),
+      state(ready, last, problem),
+      h('span', { class: 'chv' }, icon('down')),
+    ),
+    h('div', { class: 'it-b stack' }, problem && alertBox('bad', 'Precisa de atenção', problem), build(out), out),
   );
 }
 
-const buttons = (...b) => h('div', { class: 'row mt4' }, b);
+const buttons = (...b) => h('div', { class: 'row' }, b);
+/** Testa pelo canal e redesenha com o resultado guardado */
+const retest = id => async () => {
+  await act(() => api('POST', '/api/notifications/test', { channel: id }));
+  render();
+};
 
 function chatChannel(nt) {
   return channel(
     'webhook',
+    'chat',
     'Slack, Teams ou Discord',
     nt.webhooks.length ? nt.webhooks.map(w => w.label).join(', ') : 'Mensagem em um canal da equipe',
     { ready: nt.has_webhook, last: nt.last.webhook },
@@ -76,11 +89,11 @@ function chatChannel(nt) {
           'p',
           { class: 'muted' },
           'Crie um “webhook de entrada” no canal que vai receber os avisos e cole o endereço aqui: ',
-          link('https://api.slack.com/messaging/webhooks', 'Slack'),
+          ext('https://api.slack.com/messaging/webhooks', 'Slack'),
           ' · ',
-          link('https://support.microsoft.com/pt-br/office/8ae491c7-0394-4861-ba59-055e33f75498', 'Teams'),
+          ext('https://support.microsoft.com/pt-br/office/8ae491c7-0394-4861-ba59-055e33f75498', 'Teams'),
           ' · ',
-          link('https://support.discord.com/hc/pt-br/articles/228383668', 'Discord'),
+          ext('https://support.discord.com/hc/pt-br/articles/228383668', 'Discord'),
         ),
         nt.webhooks.length > 0 &&
           h(
@@ -90,21 +103,16 @@ function chatChannel(nt) {
               h(
                 'li',
                 {},
-                badge('info', w.label),
-                h('span', { class: 'mono' }, `${w.host}/…${w.tail}`),
-                btn(
-                  'Remover',
-                  async () => {
-                    if ((await ask(`Remover este endereço do ${w.label}?`)) && (await put({ webhook_remove: i }, 'Endereço removido')))
-                      render();
-                  },
-                  'sm dan',
-                ),
+                h('b', {}, w.label),
+                h('span', { class: 'mono muted' }, `${w.host}/••••${w.tail}`),
+                iconBtn('trash', `Remover este endereço do ${w.label}`, async () => {
+                  if ((await ask(`Remover este endereço do ${w.label}?`)) && (await put({ webhook_remove: i }, 'Endereço removido')))
+                    render();
+                }),
               ),
             ),
           ),
-        field('Endereço do webhook', url),
-        found,
+        h('div', {}, field('Endereço do webhook', url), found),
         buttons(
           btn(
             'Adicionar',
@@ -125,12 +133,21 @@ function whatsappChannel(nt) {
   const wa = nt.whatsapp;
   return channel(
     'whatsapp',
+    'phone',
     'WhatsApp',
     wa.ready ? 'Para ' + wa.to.split(',').length + ' número(s)' : 'Pela API oficial da Meta',
-    { ready: wa.ready, last: nt.last.whatsapp, problem: wa.token_problem && 'O token salvo não serve: ' + wa.token_problem + '.' },
+    {
+      ready: wa.ready,
+      last: nt.last.whatsapp,
+      tested: wa.credential.last_test,
+      problem: wa.token_problem && 'O token salvo não serve: ' + wa.token_problem + '.',
+    },
     out => {
       const phone = h('input', { value: wa.phone_id, placeholder: '123456789012345', inputmode: 'numeric', autocomplete: 'off' });
-      const token = secret({ saved: wa.has_token && !wa.token_problem, placeholder: 'EAA…', label: 'Token de acesso do WhatsApp' });
+      const token = !wa.has_token && secret({ placeholder: 'EAA…', label: 'Token de acesso do WhatsApp' });
+      const saveWa = async (key, msg) => {
+        if (await put({ whatsapp: { phone_id: phone.value.trim(), to: to.value, token: key || '' } }, msg)) render();
+      };
       const to = h('input', { value: wa.to, placeholder: '5581999990000', inputmode: 'tel', autocomplete: 'off' });
       return [
         h(
@@ -140,7 +157,7 @@ function whatsappChannel(nt) {
             'li',
             {},
             'No ',
-            link('https://developers.facebook.com/apps', 'painel da Meta'),
+            ext('https://developers.facebook.com/apps', 'painel da Meta'),
             ', crie um aplicativo do tipo Empresa e adicione o produto WhatsApp.',
           ),
           h('li', {}, 'Em Configuração da API, copie o ID do número de telefone e o token.'),
@@ -154,26 +171,30 @@ function whatsappChannel(nt) {
           'div',
           { class: 'form' },
           field('ID do número de telefone', phone),
-          field('Token de acesso', token),
-          field('Enviar para (DDI, DDD e número, separados por vírgula)', to),
+          field('Enviar para', to, '', 'DDI, DDD e número, separados por vírgula.'),
+          token && field('Token de acesso', token, 'full'),
         ),
+        wa.has_token &&
+          credential({
+            name: 'Token de acesso',
+            owner: 'WhatsApp',
+            info: wa.credential,
+            placeholder: 'EAA…',
+            saveLabel: 'Salvar token',
+            testLabel: 'Enviar teste',
+            onSave: key => saveWa(key, 'Token substituído. Agora envie um teste'),
+            onTest: wa.ready && !wa.token_problem && retest('whatsapp'),
+          }),
         buttons(
-          btn(
-            'Salvar WhatsApp',
-            async () => {
-              if (await put({ whatsapp: { phone_id: phone.value.trim(), to: to.value, token: token.value } }, 'WhatsApp salvo')) render();
-            },
-            'pri',
-          ),
-          wa.ready && !wa.token_problem && btn('Enviar teste', () => test('whatsapp', out)),
+          btn('Salvar WhatsApp', () => saveWa(token && token.value, 'WhatsApp salvo'), 'pri'),
           (wa.has_token || wa.phone_id) &&
             btn(
-              'Remover',
+              'Remover canal',
               async () => {
                 if ((await ask('Remover os dados do WhatsApp?')) && (await put({ whatsapp: { clear: true } }, 'WhatsApp removido')))
                   render();
               },
-              'dan',
+              'ghost dan',
             ),
         ),
       ];
@@ -189,32 +210,38 @@ const MAIL = [
 function mailChannel(nt) {
   return channel(
     'email',
+    'mail',
     'E-mail',
     nt.smtp_to
       ? 'Para ' + nt.smtp_to
       : nt.smtp_host
         ? 'Falta dizer para quem enviar. Senha e código de acesso já usam este e-mail'
         : 'Também usado em “esqueci minha senha” e no código de acesso',
-    { ready: !!(nt.smtp_host && nt.smtp_to), last: nt.last.email },
+    { ready: !!(nt.smtp_host && nt.smtp_to), last: nt.last.email, tested: nt.has_smtp_password && nt.smtp_credential.last_test },
     out => {
       const I = (value, placeholder, more) => h('input', { value: value || '', placeholder, autocomplete: 'off', ...more });
       const host = I(nt.smtp_host, 'smtp.empresa.com'),
         port = I(nt.smtp_port || 587, '587', { type: 'number', min: 1, max: 65535 }),
         user = I(nt.smtp_user, 'avisos@empresa.com'),
-        pass = secret({ saved: nt.has_smtp_password, placeholder: 'senha ou senha de app', label: 'Senha do e-mail' }),
+        pass = !nt.has_smtp_password && secret({ placeholder: 'senha ou senha de app', label: 'Senha do e-mail' }),
         from = I(nt.smtp_from, 'avisos@empresa.com'),
         to = I(nt.smtp_to, 'equipe@empresa.com, ti@empresa.com');
+      const saveMail = async (password, msg) => {
+        const body = { smtp_host: host.value, smtp_port: port.value, smtp_user: user.value, smtp_from: from.value, smtp_to: to.value };
+        if (password) body.smtp_password = password;
+        if (await put(body, msg)) render();
+      };
       return [
         h(
           'p',
-          { class: 'muted' },
-          'Preencher para: ',
+          { class: 'row' },
+          h('span', { class: 'muted' }, 'Preencher para'),
           MAIL.map(([label, server, p]) =>
             h(
               'button',
               {
                 type: 'button',
-                class: 'btn sm mr2',
+                class: 'btn sm',
                 onclick: () => {
                   host.value = server;
                   port.value = p;
@@ -230,37 +257,34 @@ function mailChannel(nt) {
           field('Servidor de envio (SMTP)', host),
           field('Porta', port),
           field('Usuário', user),
-          field('Senha', pass),
           field('Remetente', from),
-          field('Enviar para (separe por vírgula)', to),
+          field('Enviar para', to, '', 'Separe por vírgula.'),
+          pass && field('Senha', pass),
         ),
+        nt.has_smtp_password &&
+          credential({
+            name: 'Senha do e-mail',
+            owner: 'E-mail',
+            info: nt.smtp_credential,
+            placeholder: 'senha ou senha de app',
+            saveLabel: 'Salvar senha',
+            testLabel: 'Enviar teste',
+            onSave: password => saveMail(password, 'Senha substituída. Agora envie um teste'),
+            onTest: nt.smtp_host && nt.smtp_to && retest('email'),
+          }),
         h(
           'p',
           { class: 'hint' },
           'O Gmail não aceita a senha normal: ',
-          link('https://support.google.com/accounts/answer/185833?hl=pt-BR', 'crie uma senha de app'),
+          ext('https://support.google.com/accounts/answer/185833?hl=pt-BR', 'crie uma senha de app'),
           '.',
         ),
         buttons(
-          btn(
-            'Salvar e-mail',
-            async () => {
-              const body = {
-                smtp_host: host.value,
-                smtp_port: port.value,
-                smtp_user: user.value,
-                smtp_from: from.value,
-                smtp_to: to.value,
-              };
-              if (pass.value) body.smtp_password = pass.value;
-              if (await put(body, 'E-mail salvo')) render();
-            },
-            'pri',
-          ),
-          nt.smtp_host && nt.smtp_to && btn('Enviar teste', () => test('email', out)),
+          btn('Salvar e-mail', () => saveMail(pass && pass.value, 'E-mail salvo'), 'pri'),
+          !nt.has_smtp_password && nt.smtp_host && nt.smtp_to && btn('Enviar teste', () => test('email', out)),
           nt.smtp_host &&
             btn(
-              'Remover',
+              'Remover canal',
               async () => {
                 if (
                   (await ask('Remover os dados de e-mail? A recuperação de senha por e-mail também para.')) &&
@@ -268,7 +292,7 @@ function mailChannel(nt) {
                 )
                   render();
               },
-              'dan',
+              'ghost dan',
             ),
         ),
       ];
@@ -298,25 +322,35 @@ function eventsCard(nt) {
     ),
   );
   sync();
-  return h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'O que avisar'),
-    h('p', { class: 'muted' }, 'Vale para todos os canais. Dentro do painel, a tela Notificações sempre mostra tudo.'),
+  return section(
+    'O que avisar',
+    'Vale para todos os canais. A tela Notificações sempre mostra tudo.',
     h(
       'div',
       { class: 'row' },
-      h(
-        'button',
-        { type: 'button', class: 'btn sm', onclick: set(id => /failed|down|firing|approval|attention/.test(id)) },
+      btn(
         'Só o importante',
+        set(id => /failed|down|firing|approval|attention/.test(id)),
+        'sm',
       ),
-      h('button', { type: 'button', class: 'btn sm', onclick: set(() => true) }, 'Tudo'),
-      h('button', { type: 'button', class: 'btn sm', onclick: set(() => false) }, 'Nada'),
+      btn(
+        'Tudo',
+        set(() => true),
+        'sm',
+      ),
+      btn(
+        'Nada',
+        set(() => false),
+        'sm',
+      ),
       count,
     ),
     h('div', { class: 'evs' }, groups),
-    buttons(btn('Salvar escolhas', () => put({ events: boxes.filter(([, i]) => i.checked).map(([id]) => id) }, 'Escolhas salvas'), 'pri')),
+    h(
+      'div',
+      { class: 'mt4' },
+      btn('Salvar escolhas', () => put({ events: boxes.filter(([, i]) => i.checked).map(([id]) => id) }, 'Escolhas salvas'), 'pri'),
+    ),
   );
 }
 
@@ -327,20 +361,24 @@ function addressCard(nt) {
     inputmode: 'url',
     autocomplete: 'off',
   });
-  return h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Endereço do painel nos avisos'),
-    h('p', { class: 'muted' }, 'Os botões Aprovar e Voltar versão das mensagens abrem este endereço e pedem confirmação no painel.'),
+  return section(
+    'Endereço do painel',
+    'Os botões Aprovar e Voltar versão das mensagens abrem este endereço e pedem confirmação no painel.',
     field('Endereço', url),
-    !nt.public_url && h('div', { class: 'note warn' }, 'Sem endereço, as mensagens chegam sem botões.'),
+    !nt.public_url && h('div', { class: 'mt3' }, alertBox('warn', 'Sem endereço, as mensagens chegam sem botões')),
     nt.public_url_local &&
       h(
         'div',
-        { class: 'note warn' },
-        `${nt.public_url} só abre no próprio computador do painel. No celular ou em outra máquina, os botões não vão funcionar. Use o domínio ou o IP da rede.`,
+        { class: 'mt3' },
+        alertBox(
+          'warn',
+          `${nt.public_url} só abre no próprio computador do painel`,
+          'No celular ou em outra máquina, os botões não vão funcionar. Use o domínio ou o IP da rede.',
+        ),
       ),
-    buttons(
+    h(
+      'div',
+      { class: 'mt4' },
       btn(
         'Salvar endereço',
         async () => {
@@ -354,5 +392,13 @@ function addressCard(nt) {
 
 export async function notifyCards() {
   const nt = await api('GET', '/api/notifications');
-  return [chatChannel(nt), whatsappChannel(nt), mailChannel(nt), eventsCard(nt), addressCard(nt)];
+  return [
+    section(
+      'Canais',
+      'Cada canal tem o próprio salvar e o próprio teste.',
+      h('div', { class: 'items' }, chatChannel(nt), whatsappChannel(nt), mailChannel(nt)),
+    ),
+    eventsCard(nt),
+    addressCard(nt),
+  ];
 }

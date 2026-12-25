@@ -4,7 +4,7 @@ import { fill, h, loadScript } from '../../core/dom.js';
 import { dur, when } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { ask, badge, field, modal, toast } from '../../core/ui.js';
+import { ask, badge, btn, field, modal, section, skeleton, toast, toggle } from '../../core/ui.js';
 
 async function loadXterm() {
   if (window.Terminal && window.FitAddon) return;
@@ -279,12 +279,16 @@ EXTRA.handlers.terminal = async a => {
 };
 
 EXTRA.terminalCard = () => {
-  const box = h('div', { class: 'card', id: 'terminal-card' }, h('h2', {}, 'Terminal web'), h('p', { class: 'muted' }, 'Carregando…'));
+  const box = h('div', {}, skeleton(3));
   const STRONG = { required: 2, if_enabled: 1, password: 0 };
   const paint = async () => {
     const d = await api('GET', '/api/terminal'),
       p = d.policy;
-    const on = h('input', { type: 'checkbox', checked: p.enabled });
+    const [onRow, on] = toggle(
+      'Permitir terminal web',
+      'Desligado por padrão. Cada aplicação também precisa ser liberada na aba Terminal dela.',
+      p.enabled,
+    );
     const num = (v, lo, hi) => h('input', { type: 'number', min: lo, max: hi, value: v });
     const idle = num(p.idle_minutes, 1, 240),
       max = num(p.max_minutes, 5, 720),
@@ -296,7 +300,7 @@ EXTRA.terminalCard = () => {
       ok = h('input', { type: 'checkbox' });
     const weak = h(
       'div',
-      { class: 'warnbox', role: 'alert', style: 'display:none;margin-top:10px' },
+      { class: 'note warn mt3', role: 'alert', hidden: true },
       h('b', {}, 'Atenção: você está afrouxando a proteção do terminal. '),
       p.tfa_warning,
       h('label', { class: 'opt' }, ok, 'Entendi o risco e quero mudar mesmo assim'),
@@ -304,7 +308,7 @@ EXTRA.terminalCard = () => {
     );
     const radios = h(
       'div',
-      { role: 'radiogroup', 'aria-label': 'Exigência de verificação em duas etapas', class: 'mt2', style: 'display:grid;gap:6px' },
+      { role: 'radiogroup', 'aria-label': 'Exigência de verificação em duas etapas', class: 'mt2' },
       p.tfa_modes.map(m =>
         h(
           'label',
@@ -314,11 +318,9 @@ EXTRA.terminalCard = () => {
             name: 'tfa_mode',
             value: m.id,
             checked: m.id === p.tfa_mode,
-            class: 'w-auto',
-            style: 'margin-top:3px',
             onchange: () => {
               mode = m.id;
-              weak.style.display = STRONG[mode] < STRONG[p.tfa_mode] ? '' : 'none';
+              weak.hidden = STRONG[mode] >= STRONG[p.tfa_mode];
             },
           }),
           h(
@@ -363,34 +365,22 @@ EXTRA.terminalCard = () => {
     };
     fill(
       box,
-      h('h2', {}, 'Terminal web'),
-      h(
-        'label',
-        { class: 'switch' },
-        on,
-        h('span', { class: 'sw' }),
-        h(
-          'span',
-          {},
-          h('b', {}, 'Permitir terminal web'),
-          h('span', { class: 'hint block' }, 'Desligado por padrão. Cada aplicação também precisa ser liberada na aba Terminal dela.'),
-        ),
-      ),
+      onRow,
       h('h3', { class: 'mt4' }, 'Verificação em duas etapas (2FA) para abrir'),
       h('p', { class: 'hint m0' }, 'O shell enxerga os segredos da aplicação. Afrouxar pede a sua senha e fica registrado na auditoria.'),
       radios,
       weak,
       h(
         'div',
-        { class: 'grid g2 mt3' },
-        field('Não pedir de novo por (min, 0 = sempre pedir)', grace),
+        { class: 'form mt4' },
+        field('Não pedir de novo por (min)', grace, '', '0 pede sempre.'),
         field('Inatividade (min)', idle),
         field('Duração máxima (min)', max),
         field('Sessões simultâneas', ses),
         field('Guardar gravações (dias)', ret),
       ),
-      h('button', { class: 'btn pri mt2', onclick: save }, 'Salvar'),
-      h('h3', { class: 'mt5' }, 'Sessões recentes'),
+      h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
+      h('h3', { class: 'mt6 mb2' }, 'Sessões recentes'),
       d.sessions.length
         ? h(
             'table',
@@ -447,6 +437,8 @@ EXTRA.terminalCard = () => {
       /* ignore */
     }
   };
-  paint().catch(e => fill(box, h('h2', {}, 'Terminal web'), h('p', { class: 'muted' }, e.message)));
-  return box;
+  paint().catch(e => fill(box, h('p', { class: 'muted' }, e.message)));
+  const el = section('Terminal web', 'Abre um shell dentro do container pelo navegador, com gravação de tudo.', box);
+  el.id = 'terminal-card';
+  return el;
 };

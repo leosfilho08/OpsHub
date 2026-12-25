@@ -79,7 +79,9 @@ CREATE TABLE IF NOT EXISTS ctr_samples(ts REAL, kind TEXT, ref_id INTEGER, name 
 CREATE INDEX IF NOT EXISTS ix_ctr ON ctr_samples(kind,ref_id,ts);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL, severity TEXT, title TEXT, detail TEXT, since REAL, resolved_at REAL);
 CREATE INDEX IF NOT EXISTS ix_alerts ON alerts(key,resolved_at);
-CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT, updated_at REAL);
+CREATE TABLE IF NOT EXISTS credential_checks(id INTEGER PRIMARY KEY, name TEXT NOT NULL, at REAL NOT NULL, ok INTEGER NOT NULL, kind TEXT DEFAULT '', detail TEXT DEFAULT '', model TEXT DEFAULT '', latency_ms INTEGER, user TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS ix_credential_checks ON credential_checks(name, id);
 CREATE TABLE IF NOT EXISTS auth_tickets(hash TEXT PRIMARY KEY, kind TEXT NOT NULL, user_id INTEGER DEFAULT 0, data TEXT DEFAULT '{}', expires_at REAL NOT NULL, created_at REAL, ip TEXT DEFAULT '', used INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS ix_auth_tickets_user ON auth_tickets(user_id, kind);
 CREATE TABLE IF NOT EXISTS access_invites(email TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'viewer', note TEXT DEFAULT '', created_by TEXT DEFAULT '', created_at REAL, used_at REAL);
@@ -116,6 +118,8 @@ CREATE TABLE IF NOT EXISTS terminal_sessions(id TEXT PRIMARY KEY, user TEXT, app
 
 
 MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
+    "ALTER TABLE settings ADD COLUMN updated_at REAL",
+    "ALTER TABLE registries ADD COLUMN updated_at REAL",
     "ALTER TABLE services ADD COLUMN domain TEXT DEFAULT ''",
     "ALTER TABLE apps ADD COLUMN replicas INTEGER DEFAULT 1",
     "ALTER TABLE apps ADD COLUMN server_ids TEXT DEFAULT ''",
@@ -197,7 +201,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
 SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value")]
-SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
+SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets"}
 
 
 class DB:
@@ -319,10 +323,18 @@ class DB:
         r = self.one("SELECT value FROM settings WHERE key=?", (key,))
         return r["value"] if r else default
 
+    def setting_at(self, key):
+        """Quando o valor mudou pela última vez (None em bancos anteriores a esta coluna)."""
+        r = self.one("SELECT updated_at FROM settings WHERE key=?", (key,))
+        return r["updated_at"] if r else None
+
     def set_setting(self, key, value):
         if key in SEALED_SETTINGS:
+            if value == self.setting(key):
+                return              # salvar de novo o mesmo segredo não é uma troca
             value = self.seal(value)
-        self.x("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, value))
+        self.x("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+               (key, value, time.time()))
 
     def audit(self, user, action, target="", detail="", ip=""):
         self.x("INSERT INTO audit(ts,user,action,target,detail,ip) VALUES(?,?,?,?,?,?)", (time.time(), user, action, target, detail[:500], ip))

@@ -103,8 +103,8 @@ def test_api_key_field_is_not_a_password_field_and_refuses_a_password(page, pane
     key.fill("minhasenha1")
     assert key.evaluate("e => getComputedStyle(e).webkitTextSecurity") == "disc"      # escondida na tela mesmo assim
     page.get_by_role("button", name="Salvar e testar").click()
-    page.wait_for_selector("#ai-card .note.bad", timeout=10000)
-    assert "não parece uma chave do Gemini" in page.locator("#ai-card .note.bad").inner_text()
+    page.wait_for_selector("#ai-card .alert.bad", timeout=10000)
+    assert "não parece uma chave do Gemini" in page.locator("#ai-card .alert.bad").inner_text()
 
 
 def test_alert_channels_page_opens_each_channel(page, panel_url):

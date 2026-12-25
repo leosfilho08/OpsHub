@@ -391,7 +391,7 @@ class DiagnoseMixin:
     def ai_auto_explain(self, dep_id):
         """“Analisar sozinha toda falha”: roda em segundo plano e nunca derruba o pipeline (sem IA, limite atingido etc.)."""
         g = self.db.setting
-        if g("ai_auto") != "1" or (g("ai_provider") or "none") == "none" or self._ai_cooldown() > time.time():
+        if g("ai_auto") != "1" or (g("ai_provider") or "none") == "none" or self.ai_limited_for() > 0:
             return None
 
         def job():
@@ -414,7 +414,7 @@ class DiagnoseMixin:
         prompt = (f"Estágio que falhou: {diag['stage'] or '?'}\nHipótese das regras: {diag['cause']}\nLog (segredos removidos):\n{log}\n\n"
                   "Explique em português, em até 8 linhas, a causa mais provável e os passos exatos para corrigir.")
         out = self.ai_complete("Você é um engenheiro DevOps que diagnostica falhas de pipeline de deploy. Seja direto e prático. Nunca peça segredos.", prompt)
-        diag["ai"] = {"text": out, "model": self.db.setting("ai_model"), "redacted": True}
+        diag["ai"] = {"text": out, "model": self.ai_active()["model"], "redacted": True}
         self.db.x("UPDATE deployments SET diagnosis=? WHERE id=?", (json.dumps(diag), dep_id))
         self.db.audit(actor["username"], "ia.diagnostico", f"#{dep_id}", self.db.setting("ai_provider"))
         return diag

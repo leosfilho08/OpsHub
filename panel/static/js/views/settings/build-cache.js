@@ -1,39 +1,26 @@
-/* Cartão Cache de build. */
+/* Cache de build guardado em um registry. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { EXTRA, can } from '../../core/state.js';
-import { btn } from '../../core/ui.js';
+import { btn, field, section } from '../../core/ui.js';
 
 EXTRA.buildCacheCard = async () => {
-  let c;
-  try {
-    c = await api('GET', '/api/build-cache');
-  } catch {
-    return null;
-  }
+  const c = await api('GET', '/api/build-cache').catch(() => null);
+  if (!c) return null;
   const ref = h('input', { value: c.ref || '', placeholder: '127.0.0.1:5000/cache', disabled: !can('admin') });
-  return h(
-    'div',
-    { class: 'card mb4' },
-    h('h2', {}, 'Cache de build em registry'),
-    h(
-      'p',
-      { class: 'hint mt0 mb2' },
-      'Reaproveita as camadas do build anterior (npm install, pip install…) guardadas num registry, e builds repetidos ficam bem mais rápidos. Cadastre o registry abaixo (com usuário e senha) e informe aqui o endereço base; deixe vazio para desligar. Para ter um registry próprio, ligue o papel "Registry de imagens" na tela do Ansible.',
-    ),
-    h(
-      'div',
-      { class: 'row' },
+  const save = async () => {
+    const r = await act(() => api('POST', '/api/build-cache', { ref: ref.value }), 'Salvo');
+    if (r) ref.value = r.ref;
+  };
+  return section(
+    'Cache de build',
+    'Reaproveita as camadas do build anterior. Builds repetidos ficam bem mais rápidos.',
+    field(
+      'Endereço base',
       ref,
-      can('admin') &&
-        btn(
-          'Salvar',
-          async () => {
-            const r = await act(() => api('POST', '/api/build-cache', { ref: ref.value }), 'Salvo');
-            if (r) ref.value = r.ref;
-          },
-          'pri',
-        ),
+      '',
+      'O registry precisa estar cadastrado na lista acima. Vazio desliga. Para ter um próprio, ligue “Registry de imagens” no Ansible.',
     ),
+    can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
   );
 };

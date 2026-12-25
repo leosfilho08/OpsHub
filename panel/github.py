@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.request
 
+from .credentials import failure_kind
 from . import security
 
 API = "https://api.github.com"
@@ -178,8 +179,8 @@ class GitHubMixin:
     def github_settings(self):
         t = self.db.setting("github_token")
         g = self.db.setting("gitlab_token")
-        return {"token_set": bool(t), "token_hint": ("…" + t[-4:]) if t else "", "public_url": self.db.setting("public_url"),
-                "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "hosts": self.gitlab_hosts()}}
+        return {"token_set": bool(t), "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
+                "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
 
     def github_configure(self, actor, d):
         self.require(actor, "admin")
@@ -205,8 +206,16 @@ class GitHubMixin:
         return self.github_settings()
 
     def github_test(self, actor, d=None):
+        """Pergunta ao provedor de quem é o token e guarda o resultado; o token salvo não muda, dê certo ou não."""
         self.require(actor, "admin")
         d = d or {}
+        name = "gitlab" if d.get("provider") == "gitlab" else "github"
+        with self.credential_checked(actor, name) as check:
+            r = self._git_whoami(d)
+            check["detail"] = "conectado como " + str(r["login"]) + (f" em {r['host']}" if r.get("host") else "")
+        return r
+
+    def _git_whoami(self, d):
         if d.get("provider") == "gitlab":
             tok = self.db.setting("gitlab_token")
             if not tok:
@@ -216,15 +225,22 @@ class GitHubMixin:
                 raise self.Error("host não cadastrado (adicione-o em “hosts do GitLab” antes de testar)")
             st, r, hdr = gitlab.GitLab(tok, host, self.github_transport).whoami()
             if st != 200:
-                raise self.Error(f"o GitLab ({host}) recusou o token ({st}): {r.get('message', '')}")
+                raise self._git_refused(f"GitLab ({host})", st, r)
             return {"login": r.get("login"), "host": host, "rate_remaining": hdr.get("X-RateLimit-Remaining") or None, "scopes": ""}
         tok = self.db.setting("github_token")
         if not tok:
             raise self.Error("cadastre o token do GitHub primeiro")
         st, r, hdr = GitHub(tok, self.github_transport).whoami()
         if st != 200:
-            raise self.Error(f"o GitHub recusou o token ({st}): {r.get('message', '')}")
+            raise self._git_refused("GitHub", st, r)
         return {"login": r.get("login"), "rate_remaining": hdr.get("X-RateLimit-Remaining"), "scopes": hdr.get("X-OAuth-Scopes", "")}
+
+    def _git_refused(self, who, status, r):
+        kind = failure_kind(status)
+        said = f": {r.get('message', '')}" if isinstance(r, dict) and r.get("message") else ""
+        text = {"network": f"sem conexão com o {who}; o token continua salvo", "provider_down": f"o {who} está fora do ar agora ({status}); o token continua salvo",
+                "rate_limited": f"limite de requisições do {who} atingido; tente de novo em alguns minutos"}
+        return self.Error(text.get(kind, f"o {who} recusou o token ({status}){said}"), extra={"kind": kind})
 
     # ------------------------------------------------------------------ status do commit (aparece no PR e no commit)
     def github_report(self, app, dep_id, state, description, sha=None):

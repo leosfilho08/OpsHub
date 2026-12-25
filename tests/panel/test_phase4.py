@@ -134,7 +134,7 @@ def test_github_settings_security(panel, admin):
     assert panel.github_settings()["token_set"] is False
     s = panel.github_configure(admin, {"token": "ghp_" + "b" * 36, "public_url": "https://painel.exemplo.com/"})
     assert {k: s[k] for k in ("token_set", "token_hint", "public_url")} == {"token_set": True, "token_hint": "…" + "b" * 4, "public_url": "https://painel.exemplo.com"}
-    assert s["gitlab"] == {"token_set": False, "token_hint": "", "hosts": []}
+    assert {k: s["gitlab"][k] for k in ("token_set", "token_hint", "hosts")} == {"token_set": False, "token_hint": "", "hosts": []}
     assert "ghp_" not in json.dumps(panel.github_overview())          # o token nunca volta pela API
     for bad in ({"token": "curto"}, {"token": "x y " * 10}, {"public_url": "ftp://x"}):
         with pytest.raises(PanelError):

@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { EXTRA, S } from '../../core/state.js';
-import { badge, copy, field, modal } from '../../core/ui.js';
+import { ask, badge, btn, copy, field, modal, section, skeleton, toggle } from '../../core/ui.js';
 
 const CODES_TXT = codes => 'Códigos de recuperação (' + S.brand.name + ')\n' + 'Cada código vale uma vez.\n\n' + codes.join('\n') + '\n';
 
@@ -26,7 +26,7 @@ function showRecovery(codes, then) {
         'Guarde estes códigos em local seguro (gerenciador de senhas). Cada um vale uma vez e substitui o aplicativo caso você perca o celular. ',
         h('b', {}, 'Eles não serão mostrados de novo.'),
       ),
-      h('pre', { class: 'log', style: 'letter-spacing:.05em;font-size:14px' }, codes.join('\n')),
+      h('pre', { class: 'log' }, codes.join('\n')),
       h(
         'div',
         { class: 'row' },
@@ -83,7 +83,7 @@ function setup2fa(done) {
               {},
               h(
                 'ol',
-                { style: 'padding-left:20px' },
+                {},
                 h('li', {}, 'No aplicativo, escolha adicionar conta e "inserir chave de configuração".'),
                 h('li', {}, 'Conta: ', h('b', {}, r.account), ' · Emissor: ', h('b', {}, r.issuer), ' · Tipo: baseado em tempo.'),
                 h('li', {}, 'Digite a chave abaixo e depois o código de 6 dígitos que o aplicativo mostrar.'),
@@ -91,9 +91,7 @@ function setup2fa(done) {
               h(
                 'div',
                 {
-                  class: 'mono',
-                  style:
-                    'font-size:17px;letter-spacing:.08em;padding:10px 12px;border:1px solid var(--line2);border-radius:8px;background:var(--surface-2);user-select:all',
+                  class: 'mono keybox',
                 },
                 spaced,
               ),
@@ -137,7 +135,7 @@ EXTRA.force2fa = () => {
       { class: 'login' },
       h(
         'div',
-        { class: 'card', style: 'width:min(460px,100%)' },
+        { class: 'card' },
         S.brand && h('h2', {}, 'Ative a verificação em duas etapas'),
         h(
           'p',
@@ -198,17 +196,18 @@ const uaName = ua => {
 };
 
 EXTRA.accountCard = () => {
-  const box = h('div', { class: 'card' }, h('h2', {}, 'Acesso e sessões'), h('p', { class: 'muted' }, 'Carregando…'));
+  const tfa = h('div', {}, skeleton(2)),
+    sessions = h('div', {}, skeleton(3));
   const paint = async () => {
     const [st, ss] = await Promise.all([api('GET', '/api/me/2fa'), api('GET', '/api/me/sessions')]);
-    const pwc = (title, extra) => {
+    const confirmWith = (title, call) => {
       const pw = h('input', { type: 'password', autocomplete: 'current-password' }),
         code = h('input', { inputmode: 'numeric', placeholder: 'código do aplicativo', maxlength: 16 });
       modal(
         title,
-        h('div', {}, field('Sua senha', pw), field('Código atual do aplicativo (ou de recuperação)', code)),
+        h('div', {}, field('Sua senha', pw), field('Código do aplicativo ou de recuperação', code)),
         async () => {
-          const x = await act(() => extra(pw.value, code.value));
+          const x = await act(() => call(pw.value, code.value));
           if (!x) return false;
           if (x.recovery_codes) setTimeout(() => showRecovery(x.recovery_codes), 50);
           paint();
@@ -216,73 +215,48 @@ EXTRA.accountCard = () => {
         'Confirmar',
       );
     };
+    const renew = () =>
+      confirmWith('Gerar novos códigos de recuperação', (password, code) => api('POST', '/api/me/2fa/recovery', { password, code }));
+    const disable = () =>
+      confirmWith('Desativar a verificação em duas etapas', (password, code) =>
+        api('POST', '/api/me/2fa/disable', { password, code }).then(() => ({ ok: true })),
+      );
     fill(
-      box,
-      h('h2', {}, 'Acesso e sessões'),
-      h('h3', {}, 'Verificação em duas etapas'),
+      tfa,
       st.enabled
-        ? h(
-            'div',
-            {},
+        ? [
             h(
               'p',
-              {},
-              badge('success', 'ativa'),
-              ' Códigos de recuperação restantes: ',
-              h('b', {}, st.recovery_left),
-              st.recovery_left <= 2 ? ' (gere novos)' : '',
-            ),
-            h(
-              'div',
               { class: 'row' },
+              badge('success', 'ativa'),
               h(
-                'button',
-                {
-                  class: 'btn',
-                  onclick: () =>
-                    pwc(
-                      'Gerar novos códigos de recuperação',
-                      async (p, c) => await api('POST', '/api/me/2fa/recovery', { password: p, code: c }),
-                    ),
-                },
-                'Gerar novos códigos',
+                'span',
+                { class: 'muted' },
+                `${st.recovery_left} códigos de recuperação restantes${st.recovery_left <= 2 ? ': gere novos' : ''}`,
               ),
-              !st.required &&
-                h(
-                  'button',
-                  {
-                    class: 'btn dan',
-                    onclick: () =>
-                      pwc('Desativar verificação em duas etapas', async (p, c) => {
-                        await api('POST', '/api/me/2fa/disable', { password: p, code: c });
-                        return { ok: true };
-                      }),
-                  },
-                  'Desativar',
-                ),
             ),
-          )
-        : h(
-            'div',
-            {},
-            h(
-              'p',
-              { class: 'muted' },
-              'Pede um código do aplicativo autenticador além da senha. Recomendado para todos, obrigatório para administradores em produção.',
-            ),
-            h('button', { class: 'btn pri', onclick: () => setup2fa(paint) }, 'Ativar'),
-          ),
-      h('h3', { class: 'mt5' }, 'Sessões abertas'),
+            h('div', { class: 'row' }, btn('Gerar novos códigos', renew), !st.required && btn('Desativar', disable, 'ghost dan')),
+          ]
+        : [
+            h('p', { class: 'muted' }, 'Desativada. Recomendada para todos e importante para quem administra.'),
+            btn('Ativar', () => setup2fa(paint), 'pri'),
+          ],
+    );
+    const end = async (path, ok) => {
+      if (await act(() => path().then(() => true), ok)) paint();
+    };
+    fill(
+      sessions,
       h(
         'table',
-        { class: 'rt' },
+        {},
         h(
           'thead',
           {},
           h(
             'tr',
             {},
-            ['Dispositivo', 'IP', 'Última atividade', ''].map(x => h('th', {}, x)),
+            ['Dispositivo', 'IP', 'Atividade', ''].map(x => h('th', {}, x || h('span', { class: 'sr-only' }, 'Ações'))),
           ),
         ),
         h(
@@ -294,32 +268,17 @@ EXTRA.accountCard = () => {
               {},
               h(
                 'td',
-                { 'data-label': 'Dispositivo' },
-                s.kind === 'api' ? 'Token de API' + (s.label ? ': ' + s.label : '') : uaName(s.ua),
+                {},
+                h('b', {}, s.kind === 'api' ? 'Token de API' + (s.label ? ': ' + s.label : '') : uaName(s.ua)),
                 s.current && [' ', badge('success', 'esta sessão')],
               ),
-              h('td', { 'data-label': 'IP', class: 'mono' }, s.ip || '—'),
-              h('td', { 'data-label': 'Atividade' }, when_(s.last_seen || s.created_at)),
+              h('td', { class: 'mono' }, s.ip || '—'),
+              h('td', { class: 'muted' }, when_(s.last_seen || s.created_at)),
               h(
                 'td',
-                {},
+                { class: 'act' },
                 !s.current &&
-                  h(
-                    'button',
-                    {
-                      class: 'btn sm',
-                      onclick: async () => {
-                        if (
-                          await act(async () => {
-                            await api('DELETE', '/api/me/sessions/' + s.id);
-                            return true;
-                          }, 'Sessão encerrada')
-                        )
-                          paint();
-                      },
-                    },
-                    'Encerrar',
-                  ),
+                  btn('Encerrar', () => end(() => api('DELETE', '/api/me/sessions/' + s.id), 'Sessão encerrada'), 'sm ghost dan'),
               ),
             ),
           ),
@@ -327,65 +286,60 @@ EXTRA.accountCard = () => {
       ),
       ss.length > 1 &&
         h(
-          'button',
-          {
-            class: 'btn mt3',
-            onclick: async () => {
-              if (
-                await act(async () => {
-                  await api('POST', '/api/me/sessions/revoke-others');
-                  return true;
-                }, 'Outras sessões encerradas')
-              )
-                paint();
-            },
-          },
-          'Encerrar todas as outras',
+          'div',
+          { class: 'mt3' },
+          btn('Encerrar todas as outras', async () => {
+            if (await ask('Encerrar todas as outras sessões? Quem estiver usando sua conta em outro lugar precisa entrar de novo.'))
+              await end(() => api('POST', '/api/me/sessions/revoke-others'), 'Outras sessões encerradas');
+          }),
         ),
     );
   };
-  paint().catch(e => fill(box, h('h2', {}, 'Acesso e sessões'), h('p', { class: 'muted' }, e.message)));
-  return box;
+  paint().catch(e => {
+    fill(tfa, h('p', { class: 'muted' }, e.message));
+    fill(sessions);
+  });
+  return [
+    section('Verificação em duas etapas', 'Pede um código do aplicativo autenticador além da senha.', tfa),
+    section('Sessões abertas', 'Onde a sua conta está conectada agora.', sessions),
+  ];
 };
 
 EXTRA.policyCard = () => {
-  const box = h('div', { class: 'card' }, h('h2', {}, 'Política de segurança'), h('p', { class: 'muted' }, 'Carregando…'));
+  const box = h('div', {}, skeleton(3));
   api('GET', '/api/security/policy')
     .then(p => {
-      const req = h('input', { type: 'checkbox', checked: p.require_2fa }),
+      const [reqRow, req] = toggle(
+          'Exigir duas etapas dos administradores',
+          'Quem ainda não ativou só vê a tela de configuração ao entrar.',
+          p.require_2fa,
+        ),
         dir = h('input', { value: p.backup_copy_to || '', placeholder: '/mnt/backup-externo/terabits' });
       fill(
         box,
-        h('h2', {}, 'Política de segurança'),
+        reqRow,
+        field('Cópia externa do backup do painel', dir, 'mt4', 'Pasta de um disco externo ou de rede já montada. Vazio desliga a cópia.'),
         h(
-          'label',
-          { class: 'switch' },
-          req,
-          h('span', { class: 'sw' }),
-          h(
-            'span',
-            {},
-            h('b', {}, 'Exigir verificação em duas etapas dos administradores'),
-            h('span', { class: 'hint block' }, 'Quem ainda não ativou só vê a tela de configuração do 2FA ao entrar.'),
+          'div',
+          { class: 'kv mt4' },
+          h('div', {}, 'Sessão sem uso'),
+          h('div', {}, `encerra em ${p.idle_minutes} min, e em ${p.session_hours} h no máximo`),
+          h('div', {}, 'Proxy confiável'),
+          h('div', {}, p.trusted_proxies || 'nenhum'),
+          h('div', {}, 'TLS direto'),
+          h('div', {}, p.tls ? 'sim' : 'não'),
+        ),
+        h(
+          'div',
+          { class: 'mt4' },
+          btn(
+            'Salvar',
+            () => act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked, backup_copy_to: dir.value }), 'Política salva'),
+            'pri',
           ),
-        ),
-        field('Cópia externa do backup do painel (pasta de disco externo ou rede já montada)', dir),
-        h(
-          'p',
-          { class: 'hint' },
-          `Sessões expiram após ${p.idle_minutes} min sem atividade e em ${p.session_hours} h no máximo. Proxy confiável: ${p.trusted_proxies || 'nenhum'} · TLS direto: ${p.tls ? 'sim' : 'não'}.`,
-        ),
-        h(
-          'button',
-          {
-            class: 'btn pri mt2',
-            onclick: () =>
-              act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked, backup_copy_to: dir.value }), 'Política salva'),
-          },
-          'Salvar',
         ),
       );
     })
-    .catch(e => fill(box, h('h2', {}, 'Política de segurança'), h('p', { class: 'muted' }, e.message)));
-  return box;
+    .catch(e => fill(box, h('p', { class: 'muted' }, e.message)));
+  return section('Política de segurança', 'Vale para toda a instalação.', box);
 };

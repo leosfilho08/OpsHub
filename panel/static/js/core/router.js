@@ -63,7 +63,11 @@ async function render() {
   }
   const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
   const hash = '#/' + (parts[0] || '');
-  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.dataset.h === hash));
+  document.querySelectorAll('#nav a').forEach(a => {
+    const on = a.dataset.h === hash;
+    a.classList.toggle('on', on);
+    if (on) a.scrollIntoView({ block: 'nearest' });
+  });
   const mb = document.querySelector('.nav-more');
   if (mb) mb.classList.toggle('on', !PRIMARY.includes(hash));
   const main = document.getElementById('main');

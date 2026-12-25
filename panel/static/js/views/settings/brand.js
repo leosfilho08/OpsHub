@@ -1,8 +1,8 @@
-/* Cartão Marca. */
+/* Aba Marca: nome, logo, cor e textos da entrada. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { EXTRA, S } from '../../core/state.js';
-import { ask, field, sel, toast } from '../../core/ui.js';
+import { ask, btn, field, section, sel, toast } from '../../core/ui.js';
 
 EXTRA.brandCard = () => {
   const b = S.brand,
@@ -10,7 +10,7 @@ EXTRA.brandCard = () => {
     tag = h('input', { value: b.tagline, maxlength: 140, placeholder: 'Texto abaixo do logo na tela de entrada' }),
     foot = h('input', { value: b.footer || '', maxlength: 140, placeholder: 'Ex.: Suporte: ti@empresa.com.br' });
   const picker = h('input', { 'aria-label': 'Escolher a cor da marca', type: 'color', value: b.color }),
-    hex = h('input', { 'aria-label': 'Código da cor da marca', value: b.color, maxlength: 7, class: 'mono', style: 'width:110px' });
+    hex = h('input', { 'aria-label': 'Código da cor da marca', value: b.color, maxlength: 7, class: 'mono hex' });
   const mode = sel(
     [
       ['mark', 'Ícone + nome'],
@@ -65,65 +65,39 @@ EXTRA.brandCard = () => {
     }, 'Marca salva');
     if (ok) setTimeout(() => location.reload(), 400);
   };
-  return h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Marca'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Nome, logo e cor aparecem na navegação, na tela de entrada, na aba do navegador e na página pública de status.',
+  const reload = async (call, msg) => {
+    if (await act(() => call().then(() => true), msg)) setTimeout(() => location.reload(), 300);
+  };
+  const removeLogo = () => reload(() => api('DELETE', '/api/brand/logo'), 'Logo removido');
+  const reset = async () => {
+    if (await ask('Voltar nome, cor, logo e textos para o padrão?')) reload(() => api('POST', '/api/brand/reset'), 'Marca restaurada');
+  };
+  return [
+    section(
+      'Identidade',
+      'Aparece na navegação, na entrada, na aba do navegador e na página pública de status.',
+      prev,
+      h(
+        'div',
+        { class: 'form mt4' },
+        field('Nome do produto', name),
+        field('Cor de destaque', h('div', { class: 'row nw' }, picker, hex), '', 'Vale para botões, links e seleção.'),
+        field('Logo', file, '', 'PNG, JPG, WebP ou SVG, até 400 KB.'),
+        field('Exibição', mode),
+      ),
     ),
+    section('Tela de entrada', 'Textos que a pessoa lê antes de entrar.', field('Texto abaixo do logo', tag), field('Rodapé', foot)),
     h(
       'div',
-      { class: 'form' },
-      field('Nome do produto', name),
-      field('Cor de destaque', h('div', { class: 'row' }, picker, hex)),
-      field('Logo (PNG, JPG, WebP ou SVG, até 400 KB)', file),
-      field('Exibição', mode),
-      h('div', { class: 'full' }, field('Texto da tela de entrada', tag)),
-      h('div', { class: 'full' }, field('Rodapé da tela de entrada', foot)),
+      { class: 'sect' },
+      h('span'),
+      h(
+        'div',
+        { class: 'sect-b row' },
+        btn('Salvar marca', save, 'pri'),
+        b.logo && btn('Remover logo', removeLogo),
+        b.custom && btn('Restaurar padrão', reset, 'ghost dan'),
+      ),
     ),
-    h('div', { class: 'mt3' }, prev),
-    h(
-      'div',
-      { class: 'row mt3' },
-      h('button', { class: 'btn pri', onclick: save }, 'Salvar'),
-      b.logo &&
-        h(
-          'button',
-          {
-            class: 'btn',
-            onclick: async () => {
-              if (
-                await act(async () => {
-                  await api('DELETE', '/api/brand/logo');
-                  return true;
-                }, 'Logo removido')
-              )
-                setTimeout(() => location.reload(), 300);
-            },
-          },
-          'Remover logo',
-        ),
-      b.custom &&
-        h(
-          'button',
-          {
-            class: 'btn dan',
-            onclick: async () => {
-              if (
-                (await ask('Voltar nome, cor, logo e textos para o padrão?')) &&
-                (await act(async () => {
-                  await api('POST', '/api/brand/reset');
-                  return true;
-                }, 'Marca restaurada'))
-              )
-                setTimeout(() => location.reload(), 300);
-            },
-          },
-          'Restaurar padrão',
-        ),
-    ),
-  );
+  ];
 };

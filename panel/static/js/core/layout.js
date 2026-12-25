@@ -5,6 +5,7 @@ import { icon } from './icons.js';
 import { adoptPrefs } from './prefs.js';
 import { logout } from './session.js';
 import { S, can, isClient } from './state.js';
+import { ROLE } from './format.js';
 import { themeSeg } from './theme.js';
 import { badge, divider, item } from './ui.js';
 
@@ -80,8 +81,6 @@ const navOpen = () => {
 };
 
 const navSave = o => write('tb_nav', JSON.stringify(o));
-
-const ROLE = { admin: 'Administrador', dev: 'Desenvolvedor', viewer: 'Só leitura' };
 
 const initials = n =>
   (n || '?')
@@ -352,4 +351,4 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, PRIMARY, ROLE, brandEl, loadBrand, shell };
+export { CLIENT_NAV, PRIMARY, brandEl, loadBrand, shell };

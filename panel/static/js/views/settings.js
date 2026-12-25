@@ -3,7 +3,7 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { EXTRA, can, isClient } from '../core/state.js';
 import { themeSeg } from '../core/theme.js';
-import { field, head } from '../core/ui.js';
+import { btn, field, head, section, tabsNav } from '../core/ui.js';
 import { accessibilityCards } from './settings/accessibility.js';
 import { notifyCards } from './settings/notify.js';
 import { platformCards } from './settings/platform.js';
@@ -13,78 +13,59 @@ function accountCards() {
   const old = h('input', { type: 'password', autocomplete: 'current-password' }),
     nw = h('input', { type: 'password', autocomplete: 'new-password' }),
     label = h('input', { placeholder: 'github-actions' }),
-    out = h('pre', { class: 'log mt2', style: 'display:none' });
+    out = h('pre', { class: 'log mt2', hidden: true });
+  const change = async () => {
+    if (await act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada')) old.value = nw.value = '';
+  };
+  const token = async () => {
+    const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
+    if (!r) return;
+    out.hidden = false;
+    out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)';
+  };
   return [
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Minha conta'),
-      field('Senha atual', old),
-      field('Nova senha', nw),
+    section(
+      'Senha',
+      'Ao trocar, as outras sessões são encerradas.',
       h(
-        'button',
-        {
-          class: 'btn pri mt3',
-          onclick: () => act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada'),
-        },
-        'Alterar senha',
+        'div',
+        { class: 'form' },
+        field('Senha atual', old),
+        field('Nova senha', nw, '', '10 ou mais caracteres, com maiúscula, minúscula e número.'),
       ),
-      can('dev') && [
-        h('h3', { class: 'mt6' }, 'Token de API (para pipelines externos)'),
-        field('Descrição', label),
-        h(
-          'button',
-          {
-            class: 'btn mt3',
-            onclick: async () => {
-              const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
-              if (r) {
-                out.style.display = 'block';
-                out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)';
-              }
-            },
-          },
-          'Gerar token',
-        ),
-        out,
-      ],
+      h('div', { class: 'mt4' }, btn('Alterar senha', change, 'pri')),
     ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Aparência'),
-      h('p', { class: 'muted' }, 'Automático segue o tema do seu computador.'),
-      themeSeg(),
-      h('p', { class: 'mt4 mb0' }, h('a', { href: '#/settings/acessibilidade' }, 'Tamanho do texto, contraste e efeito do mouse')),
-    ),
+    EXTRA.loginCard && EXTRA.loginCard(),
     EXTRA.accountCard(),
+    can('dev') &&
+      section(
+        'Token de API',
+        'Para pipelines externos chamarem o painel. Vale 90 dias.',
+        field('Descrição', label),
+        h('div', { class: 'mt3' }, btn('Gerar token', token)),
+        out,
+      ),
+    section(
+      'Aparência',
+      'O escuro é o padrão. Automático segue o tema do seu computador.',
+      themeSeg(),
+      h('p', { class: 'hint mt3' }, h('a', { href: '#/settings/acessibilidade' }, 'Tamanho do texto, contraste e efeito do mouse')),
+    ),
   ];
 }
 
 const team = () => !isClient();
 const admin = () => team() && can('admin');
 
-// Cada aba tem endereço próprio (#/settings/<id>) e só busca o que ela mostra: [id, nome, explicação, quem vê, conteúdo, uma coluna só?]
+// Cada aba tem endereço próprio (#/settings/<id>) e só busca o que ela mostra: [id, nome, explicação, quem vê, conteúdo, duas colunas com amostra?]
 const TABS = [
-  [
-    'conta',
-    'Minha conta',
-    'Senha, sessões e tokens de API',
-    () => true,
-    () => [...accountCards(), isClient() && EXTRA.loginCard && EXTRA.loginCard()],
-  ],
-  ['acessibilidade', 'Acessibilidade', 'Tamanho do texto, contraste, efeito do mouse e dicas', () => true, accessibilityCards],
+  ['conta', 'Minha conta', 'Senha, sessões e tokens de API', () => true, accountCards],
+  ['acessibilidade', 'Acessibilidade', 'Tamanho do texto, contraste, efeito do mouse e dicas', () => true, accessibilityCards, true],
   ['plataforma', 'Plataforma', 'Integrações, domínios e HTTPS, alertas e imagens base', team, platformCards],
-  ['avisos', 'Avisos', 'Por onde o painel avisa você e o que ele avisa', admin, notifyCards, true],
-  ['ia', 'Assistente de IA', 'Explica por que um pipeline falhou', admin, () => [EXTRA.aiCard()], true],
-  [
-    'seguranca',
-    'Segurança e acesso',
-    'Login, política de segurança e terminal web',
-    team,
-    () => [EXTRA.loginCard && EXTRA.loginCard(), can('admin') && EXTRA.policyCard(), can('admin') && EXTRA.terminalCard()],
-  ],
-  ['marca', 'Marca', 'Nome, logo e cores', admin, () => [EXTRA.brandCard()]],
+  ['avisos', 'Avisos', 'Por onde o painel avisa você e o que ele avisa', admin, notifyCards],
+  ['ia', 'Assistente de IA', 'Explica por que um pipeline falhou', admin, () => [EXTRA.aiCard()]],
+  ['seguranca', 'Segurança e acesso', 'Política de segurança e terminal web', admin, () => [EXTRA.policyCard(), EXTRA.terminalCard()]],
+  ['marca', 'Marca', 'Nome, logo e cores', admin, () => EXTRA.brandCard()],
 ];
 
 async function viewSettings(parts) {
@@ -95,12 +76,12 @@ async function viewSettings(parts) {
     'div',
     {},
     head(isClient() ? 'Minha conta' : 'Configurações', cur[2]),
-    h(
-      'nav',
-      { class: 'tabs', 'aria-label': 'Seções das configurações' },
-      tabs.map(t => h('a', { href: '#/settings/' + t[0], class: t === cur ? 'on' : '' }, t[1])),
+    tabsNav(
+      'Seções das configurações',
+      tabs.map(t => ['#/settings/' + t[0], t[1]]),
+      '#/settings/' + cur[0],
     ),
-    h('div', { class: 'grid settings ' + (cur[5] ? 'one' : 'g2') }, cards),
+    h('div', { class: cur[5] ? 'grid settings' : 'sections' }, cards),
   );
   return { node };
 }

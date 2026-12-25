@@ -1,19 +1,40 @@
 /* Acesso e login: captcha, Google, código por e-mail, convites e política de senhas. */
 import { act, api } from '../core/api.js';
+import { credential } from '../core/credential.js';
 import { fill, h } from '../core/dom.js';
+import { ROLE } from '../core/format.js';
+import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
-import { secret } from '../core/secret.js';
-import { mark, ask, badge, btn, copy, field, head, modal, toast } from '../core/ui.js';
+import { dataTable } from '../core/table.js';
+import {
+  alertBox,
+  ask,
+  badge,
+  btn,
+  chk,
+  copy,
+  empty,
+  field,
+  head,
+  iconBtn,
+  item,
+  mark,
+  menu,
+  modal,
+  section,
+  sel,
+  skeleton,
+  toast,
+  toggle,
+} from '../core/ui.js';
 
 EXTRA.loginCard = () => {
-  const box = h('div', { class: 'card' }, h('h2', {}, 'E-mail e login com Google'), h('p', { class: 'muted' }, 'Carregando…'));
+  const box = h('div', {}, skeleton(2));
   const paint = async () => {
     const p = await api('GET', '/api/me/profile'),
       em = h('input', { type: 'email', value: p.email, placeholder: 'voce@empresa.com.br', autocomplete: 'email' });
     fill(
       box,
-      h('h2', {}, 'E-mail e login com Google'),
-      h('p', { class: 'muted' }, 'O e-mail confirmado serve para recuperar a senha e para entrar com o Google.'),
       field('E-mail', em),
       h(
         'div',
@@ -64,7 +85,7 @@ EXTRA.loginCard = () => {
           h(
             'button',
             {
-              class: 'btn dan',
+              class: 'btn ghost dan',
               onclick: () => {
                 const pw = h('input', { type: 'password', autocomplete: 'current-password' });
                 modal(
@@ -102,442 +123,337 @@ EXTRA.loginCard = () => {
         ),
     );
   };
-  paint().catch(e => fill(box, h('h2', {}, 'E-mail e login com Google'), h('p', { class: 'muted' }, e.message)));
-  return box;
+  paint().catch(e => fill(box, h('p', { class: 'muted' }, e.message)));
+  return section('E-mail e Google', 'O e-mail confirmado serve para recuperar a senha e para entrar com o Google.', box);
 };
 
-EXTRA.views.access = async () => {
-  const st = await api('GET', '/api/auth/settings'),
-    c = st.captcha,
-    g = st.google,
-    r = st.reset,
-    eo = st.email_otp || { mode: 'off', smtp_ready: false };
-  const [inv, clients] = await Promise.all([
-    api('GET', '/api/access/invites').catch(() => ({ invites: [] })),
-    api('GET', '/api/clients').catch(() => []),
-  ]);
-  const clientName = id => (clients.find(c => c.id === id) || {}).name;
-  const sw = (checked, title, hint) => {
-    const i = h('input', { type: 'checkbox', checked });
-    return [
-      i,
-      h(
-        'label',
-        { class: 'switch' },
-        i,
-        h('span', { class: 'sw' }),
-        h('span', {}, h('b', {}, title), hint && h('span', { class: 'hint block' }, hint)),
-      ),
-    ];
-  };
+const PROFILES = [
+  ['viewer', 'Só leitura'],
+  ['dev', 'Desenvolvedor: publica e edita'],
+];
+const putAccess = async (body, msg) => {
+  if (await act(() => api('PUT', '/api/auth/settings', body), msg)) render();
+};
 
-  // captcha
-  const mode = h(
-    'select',
-    {},
-    [
-      ['off', 'Desligado'],
-      ['adaptive', 'Adaptativo — só depois de algumas falhas (recomendado)'],
-      ['always', 'Sempre'],
-    ].map(([v, l]) => h('option', { value: v, selected: v === c.mode }, l)),
-  );
-  const prov = h(
-    'select',
-    {},
-    [
-      ['builtin', 'Embutido (funciona offline, sem conta em terceiros)'],
-      ['turnstile', 'Cloudflare Turnstile'],
-      ['hcaptcha', 'hCaptcha'],
-      ['recaptcha', 'Google reCAPTCHA v2 (caixa de seleção)'],
-    ].map(([v, l]) => h('option', { value: v, selected: v === c.provider }, l)),
-  );
-  const after = h('input', { type: 'number', min: 1, max: 4, value: c.after }),
-    site = h('input', { value: c.site_key, placeholder: 'chave do site (pública)', autocomplete: 'off' }),
-    sec = secret({ saved: c.has_secret, placeholder: 'chave secreta', label: 'Chave secreta' });
-  const ext = h('div', { class: 'form' }, field('Chave do site', site), field('Chave secreta', sec));
-  const syncProv = () => {
-    ext.style.display = prov.value === 'builtin' ? 'none' : '';
-  };
-  prov.onchange = syncProv;
-  syncProv();
-  const capCard = h(
+function captchaSection(c) {
+  const mode = sel(
+      [
+        ['off', 'Desligado'],
+        ['adaptive', 'Depois de algumas falhas (recomendado)'],
+        ['always', 'Sempre'],
+      ],
+      c.mode,
+    ),
+    provider = sel(
+      [
+        ['builtin', 'Embutido: funciona sem internet e sem conta'],
+        ['turnstile', 'Cloudflare Turnstile'],
+        ['hcaptcha', 'hCaptcha'],
+        ['recaptcha', 'Google reCAPTCHA v2'],
+      ],
+      c.provider,
+    ),
+    after = h('input', { type: 'number', min: 1, max: 4, value: c.after }),
+    site = h('input', { value: c.site_key, placeholder: 'chave do site (pública)', autocomplete: 'off' });
+  const values = extra => ({
+    captcha: { mode: mode.value, provider: provider.value, after: Number(after.value), site_key: site.value, ...extra },
+  });
+  const external = h(
     'div',
-    { class: 'card' },
-    h('h2', {}, 'Captcha no login'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Confirma que quem tenta entrar (ou pedir recuperação de senha) não é um robô. Vem ANTES da conferência da senha. O bloqueio por tentativas (5 falhas → 15 minutos) continua valendo.',
-    ),
-    c.env_off &&
-      h(
-        'p',
-        { class: 'hint' },
-        badge('warning', 'PANEL_CAPTCHA=off'),
-        ' O captcha está desligado por variável de ambiente (saída de emergência).',
-      ),
-    h(
-      'div',
-      { class: 'form' },
-      field('Quando exigir', mode),
-      field('Após quantas falhas (modo adaptativo)', after),
-      field('Provedor', prov),
-    ),
-    ext,
-    h(
-      'p',
-      { class: 'hint' },
-      'O captcha embutido é uma imagem distorcida gerada aqui mesmo: barra robôs simples. Para proteção contra robôs avançados use Turnstile, hCaptcha ou reCAPTCHA (precisam de internet e de chaves gratuitas do provedor). Se o provedor externo sair do ar o login fica bloqueado: nesse caso inicie o painel com PANEL_CAPTCHA=off.',
-    ),
-    h(
-      'button',
-      {
-        class: 'btn pri mt2',
-        onclick: async () => {
-          const b = { mode: mode.value, provider: prov.value, after: Number(after.value), site_key: site.value };
-          if (sec.value) b.secret = sec.value;
-          if (await act(() => api('PUT', '/api/auth/settings', { captcha: b }), 'Captcha salvo')) go('#/access');
-        },
-      },
-      'Salvar captcha',
-    ),
+    { class: 'stack mt4' },
+    field('Chave do site', site),
+    credential({
+      name: 'Chave secreta',
+      owner: 'captcha',
+      info: c.credential,
+      placeholder: 'chave secreta do provedor',
+      saveLabel: 'Salvar captcha',
+      onSave: secret => putAccess(values({ secret }), 'Captcha salvo'),
+      onRemove: () => putAccess({ captcha: { clear_secret: true } }, 'Chave removida. O captcha embutido voltou'),
+      removeText: 'Remover a chave secreta? O login volta a usar o captcha embutido.',
+    }),
+    h('p', { class: 'hint' }, 'Se o provedor sair do ar, o login fica bloqueado. A saída é iniciar o painel com PANEL_CAPTCHA=off.'),
   );
+  const save = h(
+    'div',
+    { class: 'mt4' },
+    btn('Salvar captcha', () => putAccess(values(), 'Captcha salvo'), 'pri'),
+  );
+  const sync = () => {
+    external.hidden = provider.value === 'builtin';
+    save.hidden = !external.hidden && !c.has_secret; // sem chave salva, quem grava é o botão ao lado do campo da chave
+  };
+  provider.onchange = sync;
+  sync();
+  return section(
+    'Captcha no login',
+    'Confirma que não é um robô antes de conferir a senha. O bloqueio de 15 minutos após 5 falhas continua valendo.',
+    c.env_off &&
+      h('div', { class: 'mb4' }, alertBox('warn', 'Desligado por PANEL_CAPTCHA=off', 'A variável de ambiente vence o que está aqui.')),
+    h('div', { class: 'form' }, field('Quando exigir', mode), field('Após quantas falhas', after, '', 'De 1 a 4, no modo por falhas.')),
+    field('Provedor', provider, 'mt4'),
+    external,
+    save,
+  );
+}
 
-  // Google
-  const [enI, enL] = sw(g.enabled, 'Permitir entrar com o Google'),
-    [auI, auL] = sw(
+function googleSection(g) {
+  const [onRow, on] = toggle('Permitir entrar com o Google', 'A senha do Google nunca passa pelo painel.', g.enabled),
+    [autoRow, auto] = toggle(
+      'Criar contas sozinho',
+      'Só para os domínios abaixo. Desligado, só entra quem já tem usuário com o mesmo e-mail confirmado ou um convite.',
       g.auto_create,
-      'Criar contas automaticamente para quem usar o Google',
-      'Só para os domínios permitidos abaixo. Sem isto, só entra quem já tem usuário com o mesmo e-mail confirmado.',
     );
   const cid = h('input', { value: g.client_id, placeholder: '1234567890-abc.apps.googleusercontent.com', autocomplete: 'off' }),
-    gsec = secret({ saved: g.has_secret, placeholder: 'segredo do cliente', label: 'Segredo do cliente' });
-  const doms = h('input', { value: g.domains, placeholder: 'suaempresa.com.br, outra.com.br' }),
-    role = h(
-      'select',
-      { 'aria-label': 'Perfil de quem entra' },
-      ['viewer', 'dev'].map(v =>
-        h('option', { value: v, selected: v === g.role }, v === 'viewer' ? 'viewer (só leitura)' : 'dev (publica e edita)'),
-      ),
-    );
-  const gCard = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Entrar com o Google'),
-    g.active ? badge('success', 'ativo') : badge('skipped', 'inativo'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Login por OpenID Connect (código + PKCE). A senha do Google nunca passa pelo painel. Se a pessoa tiver verificação em duas etapas no painel, o código continua sendo pedido.',
-    ),
-    enL,
+    domains = h('input', { value: g.domains, placeholder: 'suaempresa.com.br, outra.com.br' }),
+    role = sel(PROFILES, g.role);
+  const values = extra => ({
+    google: { enabled: on.checked, client_id: cid.value, domains: domains.value, auto_create: auto.checked, role: role.value, ...extra },
+  });
+  return section(
+    'Entrar com o Google',
+    'Quem tem verificação em duas etapas no painel continua informando o código.',
+    h('p', {}, badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'inativo')),
+    onRow,
+    field('ID do cliente OAuth', cid),
     h(
       'div',
-      { class: 'form' },
-      field('ID do cliente OAuth', cid),
-      field('Segredo do cliente', gsec),
-      field('Domínios permitidos (opcional; separe por vírgula)', doms),
-    ),
-    auL,
-    h('div', { class: 'form' }, field('Perfil das contas criadas', role)),
-    h(
-      'p',
-      { class: 'hint' },
-      'Contas criadas pelo Google nunca são administradoras. Em domínio próprio só vale conta Google Workspace desse domínio.',
-    ),
-    h('label', {}, 'URI de redirecionamento (cole no Google)'),
-    h(
-      'div',
-      { class: 'row nw' },
-      h('input', {
-        readOnly: true,
-        'aria-label': 'Endereço de retorno para cadastrar no Google',
-        value: g.redirect_uri || '(defina a URL pública em Configurações → Notificações)',
-        class: 'grow',
+      { class: 'mt4' },
+      credential({
+        name: 'Segredo do cliente',
+        owner: 'login com Google',
+        info: g.credential,
+        placeholder: 'GOCSPX-…',
+        saveLabel: 'Salvar segredo',
+        onSave: secret => putAccess(values({ secret }), 'Segredo salvo'),
+        onRemove: () => putAccess({ google: { clear_secret: true } }, 'Segredo removido e login com Google desligado'),
+        removeText: 'Remover o segredo do cliente? O login com o Google é desligado na hora.',
       }),
-      g.redirect_uri && h('button', { class: 'btn sm', onclick: () => copy(g.redirect_uri) }, 'Copiar'),
+    ),
+    h(
+      'div',
+      { class: 'mt4' },
+      h('label', {}, 'Endereço de retorno (cole no Google)'),
+      g.redirect_uri
+        ? h(
+            'div',
+            { class: 'row nw' },
+            h('code', { class: 'grow' }, g.redirect_uri),
+            iconBtn('copy', 'Copiar endereço', () => copy(g.redirect_uri)),
+          )
+        : h(
+            'p',
+            { class: 'hint' },
+            'Defina antes o endereço do painel em ',
+            h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
+            '.',
+          ),
     ),
     h(
       'details',
-      { class: 'mt3' },
+      { class: 'adv' },
       h('summary', {}, 'Como criar as credenciais no Google'),
       h(
         'ol',
         { class: 'hint' },
         [
-          'Abra console.cloud.google.com, escolha (ou crie) um projeto.',
-          'APIs e serviços → Tela de consentimento OAuth: tipo “Interno” se for Google Workspace da escola, ou “Externo”.',
-          'Credenciais → Criar credenciais → ID do cliente OAuth → Aplicativo da Web.',
-          'Em “URIs de redirecionamento autorizados” cole a URI acima (o Google exige HTTPS, exceto em localhost).',
-          'Copie o ID do cliente e o segredo para os campos acima e salve.',
+          'Abra console.cloud.google.com e escolha (ou crie) um projeto.',
+          'Em APIs e serviços, Tela de consentimento OAuth, use “Interno” para Google Workspace ou “Externo”.',
+          'Em Credenciais, crie um ID do cliente OAuth do tipo Aplicativo da Web.',
+          'Em “URIs de redirecionamento autorizados”, cole o endereço de retorno. O Google exige HTTPS, menos em localhost.',
+          'Copie o ID e o segredo para os campos desta seção.',
         ].map(t => h('li', {}, t)),
       ),
     ),
-    h(
-      'button',
-      {
-        class: 'btn pri mt3',
-        onclick: async () => {
-          const b = { enabled: enI.checked, client_id: cid.value, domains: doms.value, auto_create: auI.checked, role: role.value };
-          if (gsec.value) b.secret = gsec.value;
-          if (await act(() => api('PUT', '/api/auth/settings', { google: b }), 'Google salvo')) go('#/access');
-        },
-      },
-      'Salvar Google',
-    ),
-  );
-
-  // recuperação
-  const [rsI, rsL] = sw(r.enabled, 'Permitir “Esqueci minha senha” por e-mail');
-  const rCard = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Recuperação de senha'),
-    r.active ? badge('success', 'funcionando') : badge('warning', 'incompleta'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Envia um link de uso único (30 minutos) para o e-mail confirmado da conta. Quem tem verificação em duas etapas precisa também do código. Todas as sessões são encerradas ao trocar a senha.',
-    ),
-    h(
-      'ul',
-      { class: 'hint plain-list' },
-      [
-        [r.smtp_ready, 'Servidor de e-mail (SMTP) configurado'],
-        [!!r.public_url, 'URL pública definida' + (r.public_url ? ': ' + r.public_url : '')],
-      ].map(([ok, t]) => h('li', {}, mark(ok ? 'ok' : 'bad', t))),
-    ),
-    (!r.smtp_ready || !r.public_url) &&
-      h(
-        'p',
-        { class: 'hint' },
-        'Configure em Configurações → Plataforma → Notificações (SMTP e URL pública). Enquanto isso, use “link de senha” em Usuários para gerar um link e entregá-lo pessoalmente.',
-      ),
-    rsL,
-    h(
-      'button',
-      {
-        class: 'btn pri mt2',
-        onclick: async () => {
-          if (await act(() => api('PUT', '/api/auth/settings', { reset: { enabled: rsI.checked } }), 'Salvo')) go('#/access');
-        },
-      },
-      'Salvar',
-    ),
-    h('p', { class: 'hint mt3' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')),
-  );
-
-  // código por e-mail
-  const otpSel = h(
-    'select',
-    {},
-    [
-      ['off', 'Desligado'],
-      ['google', 'Só em quem entra com o Google'],
-      ['all', 'Em todo login (senha e Google)'],
-    ].map(([v, l]) => h('option', { value: v, selected: v === eo.mode }, l)),
-  );
-  const otpCard = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Verificação por e-mail (código)'),
-    eo.mode !== 'off' ? badge('success', 'ativa') : badge('skipped', 'desligada'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Depois da senha (ou do Google), a pessoa recebe um código de 6 dígitos no e-mail confirmado e só entra ao digitá-lo. Vale 5 minutos, 5 tentativas, uso único; o código é guardado só como hash. Quem já usa autenticador (2 etapas) não recebe este código: o autenticador já é o segundo fator.',
-    ),
-    h('ul', { class: 'hint plain-list' }, h('li', {}, mark(eo.smtp_ready ? 'ok' : 'bad', 'Servidor de e-mail (SMTP) configurado'))),
-    h(
-      'p',
-      { class: 'hint' },
-      'Contas sem e-mail confirmado não recebem o código (confirme o e-mail em Minha conta). Se o e-mail não puder ser enviado, o login é negado — por isso é enviado um e-mail de teste ao salvar. Sem acesso por falha no SMTP? No servidor: ',
-      h('code', {}, 'python -m panel email-otp off'),
-    ),
-    field('Quando exigir', otpSel),
-    h(
-      'button',
-      {
-        class: 'btn pri mt2',
-        onclick: async () => {
-          if (await act(() => api('PUT', '/api/auth/settings', { email_otp: { mode: otpSel.value } }), 'Salvo')) go('#/access');
-        },
-      },
-      'Salvar',
-    ),
-  );
-
-  // convites
-  const iMail = h('input', { type: 'email', placeholder: 'pessoa@gmail.com', autocomplete: 'off' }),
-    iRole = h(
-      'select',
-      {},
-      [
-        ['viewer', 'viewer (só leitura)'],
-        ['dev', 'dev (publica e edita)'],
-      ].map(([v, l]) => h('option', { value: v }, l)),
-    ),
-    iNote = h('input', { placeholder: 'quem é (opcional)', maxlength: 80 }),
-    iClient = h(
-      'select',
-      {},
-      h('option', { value: '' }, 'todas (equipe)'),
-      clients.map(c => h('option', { value: c.id }, 'só de ' + c.name)),
-    ),
-    iSend = h('input', { type: 'checkbox' });
-  const when = t => (t ? new Date(t * 1000).toLocaleDateString('pt-BR') : '');
-  const invRows = (inv.invites || []).map(i =>
-    h(
-      'tr',
-      {},
-      h('td', { class: 'wrap' }, i.email, i.note && h('span', { class: 'hint block' }, i.note)),
-      h('td', {}, i.role, i.client_id && h('span', { class: 'hint block' }, 'só ' + clientName(i.client_id))),
-      h('td', {}, i.used_at ? badge('success', 'usado ' + when(i.used_at)) : badge('warning', 'pendente')),
-      h(
-        'td',
-        {},
-        h(
-          'button',
-          {
-            class: 'btn sm',
-            onclick: async () => {
-              if (!(await ask('Remover o convite de ' + i.email + '?'))) return;
-              if (await act(() => api('POST', '/api/access/invites/remove', { email: i.email }), 'Convite removido')) go('#/access');
-            },
-          },
-          'Remover',
-        ),
-      ),
-    ),
-  );
-  const invCard = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Convites (e-mails autorizados)'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Lista de quem pode entrar com o Google mesmo sem ter usuário: o primeiro login com um e-mail convidado cria a conta com o perfil escolhido (nunca administrador). Quem não está na lista nem em um domínio permitido é recusado — desconhecidos não conseguem publicar contêineres.',
-    ),
+    h('div', { class: 'mt5' }, autoRow),
     h(
       'div',
       { class: 'form' },
-      field('E-mail da conta Google', iMail),
-      field('Perfil', iRole),
-      clients.length > 0 && field('Aplicações que pode ver', iClient),
-      field('Observação', iNote),
+      field('Domínios permitidos', domains, '', 'Separe por vírgula.'),
+      field('Perfil das contas criadas', role, '', 'Nunca administrador.'),
     ),
-    h('label', { class: 'opt' }, iSend, 'Enviar e-mail de convite (precisa de SMTP e URL pública)'),
     h(
-      'button',
-      {
-        class: 'btn pri',
-        onclick: async () => {
-          if (!iMail.value.trim()) return toast('Informe o e-mail', true);
-          if (
-            await act(
-              () =>
-                api('POST', '/api/access/invites', {
-                  email: iMail.value,
-                  role: iRole.value,
-                  note: iNote.value,
-                  send: iSend.checked,
-                  client_id: iClient.value,
-                }),
-              'Convite criado',
-            )
-          )
-            go('#/access');
-        },
-      },
-      'Convidar',
+      'div',
+      { class: 'mt4' },
+      btn('Salvar Google', () => putAccess(values(), 'Google salvo'), 'pri'),
     ),
-    invRows.length
-      ? h(
-          'div',
-          { class: 'tbl-wrap mt3', style: 'overflow-x:auto' },
-          h(
-            'table',
-            { class: 'tbl' },
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['E-mail', 'Perfil', 'Situação', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h('tbody', {}, invRows),
-          ),
-        )
-      : h('p', { class: 'hint mt3' }, 'Nenhum convite ainda.'),
-    !g.active && h('p', { class: 'hint' }, 'O login com o Google está inativo; os convites passam a valer quando você ativá-lo.'),
   );
-  const go = hash => go(hash);
+}
+
+function resetSection(r) {
+  const [row, on] = toggle('Permitir “Esqueci minha senha” por e-mail', 'Link de uso único, válido por 30 minutos.', r.enabled);
+  return section(
+    'Recuperação de senha',
+    'Trocar a senha encerra todas as sessões da pessoa.',
+    h('p', {}, badge(r.active ? 'success' : 'warning', r.active ? 'funcionando' : 'incompleta')),
+    row,
+    !r.active && [
+      h('div', {}, mark(r.smtp_ready ? 'ok' : 'bad', 'Servidor de e-mail configurado')),
+      h('div', {}, mark(r.public_url ? 'ok' : 'bad', 'Endereço do painel definido')),
+      h(
+        'p',
+        { class: 'hint mt2' },
+        'Complete em ',
+        h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
+        '. Enquanto isso, gere um link de senha em ',
+        h('a', { href: '#/users' }, 'Usuários'),
+        '.',
+      ),
+    ],
+    h(
+      'div',
+      { class: 'mt4' },
+      btn('Salvar', () => putAccess({ reset: { enabled: on.checked } }, 'Salvo'), 'pri'),
+    ),
+    h('p', { class: 'hint mt4' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')),
+  );
+}
+
+function otpSection(o) {
+  const mode = sel(
+    [
+      ['off', 'Desligado'],
+      ['google', 'Só em quem entra com o Google'],
+      ['all', 'Em todo login'],
+    ],
+    o.mode,
+  );
+  return section(
+    'Código por e-mail',
+    'Depois da senha, a pessoa digita um código de 6 dígitos enviado ao e-mail confirmado. Quem usa aplicativo autenticador não recebe.',
+    h('p', {}, badge(o.mode === 'off' ? 'skipped' : 'success', o.mode === 'off' ? 'desligado' : 'ativo')),
+    !o.smtp_ready && h('p', {}, mark('bad', 'Falta configurar o servidor de e-mail em ', h('a', { href: '#/settings/avisos' }, 'Avisos'))),
+    field('Quando exigir', mode, '', 'Ao salvar, o painel envia um e-mail de teste. Se o e-mail falhar depois, o login é negado.'),
+    h(
+      'div',
+      { class: 'mt4' },
+      btn('Salvar', () => putAccess({ email_otp: { mode: mode.value } }, 'Salvo'), 'pri'),
+    ),
+    h('p', { class: 'hint mt4' }, 'Preso fora por falha no e-mail? No servidor: ', h('code', {}, 'python -m panel email-otp off')),
+  );
+}
+
+function newInvite(clients) {
+  const mail = h('input', { type: 'email', placeholder: 'pessoa@gmail.com', autocomplete: 'off' }),
+    role = sel(PROFILES, 'viewer'),
+    note = h('input', { placeholder: 'opcional', maxlength: 80 }),
+    client = sel([['', 'Todas (equipe)'], ...clients.map(c => [c.id, 'Só de ' + c.name])], ''),
+    [sendRow, send] = chk('Enviar o convite por e-mail', false);
+  modal(
+    'Convidar pessoa',
+    h(
+      'div',
+      {},
+      h('p', { class: 'muted' }, 'O primeiro login com esta conta Google cria o usuário com o perfil escolhido.'),
+      field('E-mail da conta Google', mail),
+      field('Perfil', role),
+      clients.length > 0 && field('Aplicações que pode ver', client),
+      field('Quem é', note),
+      sendRow,
+    ),
+    async () => {
+      if (!mail.value.trim()) {
+        toast('Informe o e-mail', true);
+        mail.focus();
+        return false;
+      }
+      const body = { email: mail.value, role: role.value, note: note.value, send: send.checked, client_id: client.value };
+      if (!(await act(() => api('POST', '/api/access/invites', body), 'Convite criado'))) return false;
+      render();
+    },
+    'Convidar',
+  );
+}
+
+function invitesTable(invites, clients, googleOn) {
+  const clientName = id => (clients.find(c => c.id === id) || {}).name;
+  const remove = async i => {
+    if (!(await ask('Remover o convite de ' + i.email + '?'))) return;
+    if (await act(() => api('POST', '/api/access/invites/remove', { email: i.email }), 'Convite removido')) render();
+  };
+  return section(
+    'Convites',
+    'E-mails que podem entrar com o Google mesmo sem ter usuário. Desconhecidos são recusados.',
+    !googleOn && h('p', { class: 'hint' }, 'O login com o Google está inativo. Os convites passam a valer quando ele for ativado.'),
+    dataTable({
+      key: 'invites',
+      rows: invites,
+      search: i => i.email + ' ' + (i.note || ''),
+      placeholder: 'Buscar convite',
+      actions: invites.length > 0 && btn('Convidar', () => newInvite(clients), 'sm'),
+      columns: [
+        { name: 'E-mail', sort: i => i.email, cell: i => [h('b', {}, i.email), i.note && h('div', { class: 'hint' }, i.note)] },
+        {
+          name: 'Perfil',
+          sort: i => i.role,
+          cell: i => [ROLE[i.role] || i.role, i.client_id && h('div', { class: 'hint' }, 'só ' + clientName(i.client_id))],
+        },
+        {
+          name: 'Situação',
+          sort: i => i.used_at || 0,
+          cell: i =>
+            i.used_at ? badge('success', 'usado ' + new Date(i.used_at * 1000).toLocaleDateString('pt-BR')) : badge('warning', 'pendente'),
+        },
+        {
+          name: '',
+          cls: 'act',
+          cell: i =>
+            menu(
+              'Ações do convite de ' + i.email,
+              item('trash', 'Remover convite', () => remove(i), { danger: true }),
+            ),
+        },
+      ],
+      none: empty(
+        'Nenhum convite ainda',
+        'Convide quem ainda não tem usuário.',
+        btn('Convidar', () => newInvite(clients), 'pri'),
+      ),
+    }),
+  );
+}
+
+EXTRA.views.access = async () => {
+  const st = await api('GET', '/api/auth/settings');
+  const [inv, clients] = await Promise.all([
+    api('GET', '/api/access/invites').catch(() => ({ invites: [] })),
+    api('GET', '/api/clients').catch(() => []),
+  ]);
   return {
     node: h(
       'div',
       {},
-      head('Acesso e login', 'Captcha, Google, código por e-mail, convites e recuperação de senha'),
-      h('div', { class: 'grid g2' }, capCard, gCard, otpCard, invCard, rCard, EXTRA.pwPolicyCard && (await EXTRA.pwPolicyCard())),
+      head('Acesso e login', 'Como as pessoas entram no painel'),
+      googleSection(st.google),
+      invitesTable(inv.invites || [], clients, st.google.active),
+      captchaSection(st.captcha),
+      otpSection(st.email_otp || { mode: 'off', smtp_ready: false }),
+      resetSection(st.reset),
+      await EXTRA.pwPolicyCard(),
     ),
   };
 };
 
 EXTRA.pwPolicyCard = async () => {
-  let p;
-  try {
-    p = await api('GET', '/api/security/password-policy');
-  } catch {
-    return null;
-  }
-  const len = h('input', {
-    'aria-label': 'Tamanho mínimo da senha',
-    type: 'number',
-    min: 8,
-    max: 64,
-    value: p.min_length,
-    style: 'width:90px',
-    disabled: !can('admin'),
-  });
-  const sym = h('input', { type: 'checkbox', checked: p.require_symbol, disabled: !can('admin') });
-  const com = h('input', { type: 'checkbox', checked: p.block_common, disabled: !can('admin') });
-  const usr = h('input', { type: 'checkbox', checked: p.block_username, disabled: !can('admin') });
-  const row = (cb, t) => {
-    cb.style.cssText = 'width:auto;flex:none;margin:0';
-    return h('label', { class: 'opt' }, cb, h('span', { class: 'grow' }, t));
+  const p = await api('GET', '/api/security/password-policy').catch(() => null);
+  if (!p) return null;
+  const off = { disabled: !can('admin') };
+  const len = h('input', { type: 'number', min: 8, max: 64, value: p.min_length, ...off });
+  const [symRow, sym] = toggle('Exigir um símbolo', '! @ # - _', p.require_symbol, off),
+    [comRow, com] = toggle('Bloquear senhas comuns', '123456, senha123 e caracteres repetidos demais.', p.block_common, off),
+    [usrRow, usr] = toggle('Recusar senha com o nome do usuário', null, p.block_username, off);
+  const save = async () => {
+    const body = { min_length: Number(len.value), require_symbol: sym.checked, block_common: com.checked, block_username: usr.checked };
+    const r = await act(() => api('POST', '/api/security/password-policy', body), 'Política salva');
+    if (r) len.value = r.min_length;
   };
-  return h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Política de senhas'),
-    h(
-      'p',
-      { class: 'hint mt0 mb2' },
-      'Sempre exige maiúscula, minúscula e número. Vale para senhas novas (criação de usuário, troca e recuperação).',
-    ),
-    h('div', { class: 'row' }, h('span', {}, 'Tamanho mínimo'), len, h('span', { class: 'hint' }, 'caracteres (8 a 64)')),
-    row(sym, 'Exigir pelo menos um símbolo (! @ # - _)'),
-    row(com, 'Bloquear senhas comuns (123456, senha123…) e com caracteres repetidos demais'),
-    row(usr, 'Não aceitar senha que contenha o nome do usuário'),
-    can('admin') &&
-      btn(
-        'Salvar política',
-        async () => {
-          const r = await act(
-            () =>
-              api('POST', '/api/security/password-policy', {
-                min_length: Number(len.value),
-                require_symbol: sym.checked,
-                block_common: com.checked,
-                block_username: usr.checked,
-              }),
-            'Política salva',
-          );
-          if (r) len.value = r.min_length;
-        },
-        'pri',
-      ),
+  return section(
+    'Política de senhas',
+    'Vale para senhas novas. Maiúscula, minúscula e número são sempre exigidos.',
+    field('Tamanho mínimo', len, '', 'De 8 a 64 caracteres.'),
+    symRow,
+    comRow,
+    usrRow,
+    can('admin') && btn('Salvar política', save, 'pri'),
   );
 };

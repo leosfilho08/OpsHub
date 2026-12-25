@@ -66,6 +66,18 @@ def register(route, panel):
     @route("POST", "/api/ai/test", "admin")
     def ai_test(ctx): return panel.ai_connect(ctx.user, ctx.body) if (ctx.body or {}).get("provider") else panel.ai_test(ctx.user)
 
+    @route("PUT", "/api/ai/use", "admin")
+    def ai_use(ctx): return panel.ai_use(ctx.user, ctx.body or {})
+
+    @route("PUT", "/api/ai/providers/{id}", "admin")
+    def ai_provider_put(ctx, id): return panel.ai_save(ctx.user, id, ctx.body or {})
+
+    @route("DELETE", "/api/ai/providers/{id}/key", "admin")
+    def ai_provider_del(ctx, id): return panel.ai_remove_key(ctx.user, id)
+
+    @route("POST", "/api/ai/providers/{id}/test", "admin")
+    def ai_provider_test(ctx, id): return panel.ai_test_provider(ctx.user, id, ctx.body)
+
     @route("GET", "/api/settings", "viewer")
     def settings_get(ctx):
         d = {k: panel.db.setting(k) for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org")}

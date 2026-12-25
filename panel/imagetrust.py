@@ -17,7 +17,8 @@ class ImageTrustMixin:
     # ------------------------------------------------------------------ registries privados
     def registries_list(self, actor):
         self.require(actor, "admin")
-        return self.db.q("SELECT id,name,host,username,created_at,last_ok,last_error FROM registries ORDER BY name")
+        rows = self.db.q("SELECT id,name,host,username,created_at,last_ok,last_error,updated_at FROM registries ORDER BY name")
+        return [{**r, "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.credential_checks(f"registry:{r['id']}")}} for r in rows]
 
     def registry_add(self, actor, d):
         self.require(actor, "admin")
@@ -31,9 +32,24 @@ class ImageTrustMixin:
             raise self.Error("informe usuário e senha/token (sem quebra de linha)")
         if self.db.one("SELECT 1 FROM registries WHERE host=? OR name=?", (host, name)):
             raise self.Error("já existe um registry com esse nome ou host", 409)
-        rid = self.db.x("INSERT INTO registries(name,host,username,secret,created_at) VALUES(?,?,?,?,?)", (name, host, user, self.db.seal(pw), time.time()))
+        rid = self.db.x("INSERT INTO registries(name,host,username,secret,created_at,updated_at) VALUES(?,?,?,?,?,?)", (name, host, user, self.db.seal(pw), time.time(), time.time()))
         self.db.audit(actor["username"], "registry.criado", host, user)
         return {"id": rid, "name": name, "host": host, "username": user}
+
+    def registry_update(self, actor, rid, d):
+        """Troca a senha ou o usuário sem recadastrar o registry."""
+        self.require(actor, "admin")
+        r = self.db.one("SELECT host,username FROM registries WHERE id=?", (rid,))
+        if not r:
+            raise self.Error("registry não encontrado", 404)
+        user, pw = str(d.get("username") or r["username"]).strip(), str(d.get("password") or "").strip()
+        if len(user) > 200 or len(pw) > 2000 or "\n" in pw + user:
+            raise self.Error("usuário ou senha inválidos (sem quebra de linha)")
+        self.db.x("UPDATE registries SET username=? WHERE id=?", (user, rid))
+        if pw:
+            self.db.x("UPDATE registries SET secret=?, updated_at=?, last_error='' WHERE id=?", (self.db.seal(pw), time.time(), rid))
+        self.db.audit(actor["username"], "registry.atualizado", r["host"], user + (" (senha trocada)" if pw else ""))
+        return {"ok": True}
 
     def registry_delete(self, actor, rid):
         self.require(actor, "admin")
@@ -41,6 +57,7 @@ class ImageTrustMixin:
         if not r:
             raise self.Error("registry não encontrado", 404)
         self.db.x("DELETE FROM registries WHERE id=?", (rid,))
+        self.credential_forget(f"registry:{rid}")
         self.db.audit(actor["username"], "registry.removido", r["host"])
 
     def registry_test(self, actor, rid):
@@ -52,6 +69,7 @@ class ImageTrustMixin:
             ok = cfg is not None and not errs
             msg = "; ".join(errs) if errs else "login ok"
         self.db.x("UPDATE registries SET last_ok=?, last_error=? WHERE id=?", (time.time() if ok else r["last_ok"], "" if ok else msg[:300], rid))
+        self.credential_record(actor["username"], f"registry:{rid}", ok, "ok" if ok else "auth", msg)
         self.db.audit(actor["username"], "registry.testado", r["host"], "ok" if ok else msg[:200])
         return {"ok": ok, "detail": msg}
 

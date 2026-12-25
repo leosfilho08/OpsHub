@@ -1,67 +1,38 @@
-/* Aba Assistente de IA: escolher o provedor, colar a chave e testar, nesta ordem. */
+/* Aba Assistente de IA: cada provedor guarda a própria chave, modelo e testes; um deles fica em uso. */
 import { act, api } from '../../core/api.js';
+import { credential, moment, stateBadge, testResult } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
-import { ago } from '../../core/format.js';
-import { secret } from '../../core/secret.js';
+import { icon } from '../../core/icons.js';
 import { EXTRA } from '../../core/state.js';
-import { ext, ask, badge, btn, chk, field, sel, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, ext, field, section, sel, toast } from '../../core/ui.js';
 
 const ABOUT = {
-  none: ['Desligada', 'O diagnóstico por regras continua funcionando'],
-  gemini: ['Google Gemini', 'Tem plano gratuito, sem cartão. Recomendado'],
-  anthropic: ['Anthropic (Claude)', 'Pago por uso'],
-  openai: ['OpenAI ou compatível', 'Também Ollama e LM Studio, na sua máquina'],
+  gemini: ['Google Gemini', 'Tem plano gratuito, sem cartão'],
+  anthropic: ['Anthropic Claude', 'Pago por uso'],
+  openai: ['OpenAI ou compatível', 'Também Ollama, vLLM e LM Studio na sua máquina'],
 };
 const MODEL_NAMES = {
-  'gemini-flash-latest': 'Flash: rápido e bom para o dia a dia (recomendado)',
+  'gemini-flash-latest': 'Flash: rápido, bom para o dia a dia',
   'gemini-flash-lite-latest': 'Flash Lite: o mais leve, com limite gratuito maior',
   'gemini-pro-latest': 'Pro: respostas melhores, limite gratuito menor',
 };
 const OTHER = '__outro';
+const PLACEHOLDER = { gemini: 'AIza… ou AQ.…', anthropic: 'sk-ant-…', openai: 'sk-…' };
 
-function status(s) {
-  if (s.provider === 'none') return badge('skipped', 'desligada');
-  if (s.key_problem) return badge('failed', 'chave errada');
-  if (!s.last_test) return badge('info', 'falta testar');
-  return badge(s.last_test.ok ? 'success' : 'failed', s.last_test.ok ? 'conectada' : 'com erro');
-}
+const path = (p, more = '') => `/api/ai/providers/${p.id}${more}`;
 
-function resultNote(t) {
-  if (!t) return null;
-  const more = [t.model && 'modelo ' + t.model, t.latency_ms != null && t.latency_ms + ' ms', t.at && ago(t.at)]
-    .filter(Boolean)
-    .join(' · ');
-  return h(
-    'div',
-    { class: 'note ' + (t.ok ? 'ok' : 'bad') },
-    h('b', {}, t.ok ? 'Conectada. ' : 'Não conectou. '),
-    t.ok ? 'O modelo respondeu ao teste.' : t.detail.charAt(0).toUpperCase() + t.detail.slice(1) + '.',
-    h('div', { class: 'hint' }, more),
-    t.ok && h('div', { class: 'hint' }, 'Para usar: abra um pipeline que falhou e clique em “Analisar com IA”.'),
-  );
-}
-
-// Lista de modelos com nomes claros; a lista cresce com os que a chave enxerga depois do primeiro teste
-function modelPicker(provider, s) {
-  if (provider.id !== 'gemini')
-    return h('input', {
-      value: s.provider === provider.id ? s.model : '',
-      placeholder: provider.id === 'anthropic' ? 'claude-sonnet-5-6' : 'gpt-4o · llama3.1',
-      autocomplete: 'off',
-    });
-  const cur = (s.provider === 'gemini' && s.model) || provider.default_model;
-  const ids = [...new Set([...provider.models, cur, ...((s.last_test && s.last_test.models) || [])])];
+/** Lista com nomes claros, os modelos que a chave enxerga e a opção de digitar */
+function modelPicker(p) {
+  const typed = h('input', { value: p.model, placeholder: 'nome do modelo', 'aria-label': 'Nome do modelo', autocomplete: 'off' });
+  if (!p.models) return typed;
+  const cur = p.model || p.default_model,
+    ids = [...new Set([...p.models, cur, ...p.seen_models])];
   const list = sel([...ids.map(m => [m, MODEL_NAMES[m] || m]), [OTHER, 'Outro (digitar o nome)']], cur, false, 'Modelo');
-  const typed = h('input', {
-    placeholder: 'gemini-…',
-    'aria-label': 'Nome do modelo',
-    autocomplete: 'off',
-    class: 'mt2',
-    style: 'display:none',
-  });
+  typed.hidden = true;
+  typed.className = 'mt2';
   list.onchange = () => {
-    typed.style.display = list.value === OTHER ? '' : 'none';
-    if (list.value === OTHER) typed.focus();
+    typed.hidden = list.value !== OTHER;
+    if (!typed.hidden) typed.focus();
   };
   const box = h('div', {}, list, typed);
   box.focus = () => list.focus();
@@ -69,132 +40,258 @@ function modelPicker(provider, s) {
   return box;
 }
 
-function form(provider, s, paint) {
-  const mine = s.provider === provider.id,
-    saved = mine && s.has_key && !s.key_problem;
-  const key = secret({
-    saved,
-    hint: s.key_hint,
-    placeholder: provider.id === 'gemini' ? 'AIza… ou AQ.…' : 'cole a chave aqui',
-    label: 'Chave de API',
-  });
-  const model = modelPicker(provider, s);
-  const url = h('input', { value: mine ? s.url : '', placeholder: 'em branco: endereço oficial', autocomplete: 'off', inputmode: 'url' });
-  const [auto, autoInput] = chk('Analisar sozinha toda falha de pipeline (gasta mais do limite gratuito)', mine && s.auto);
-  const out = h('div', { role: 'status', 'aria-live': 'polite' }, mine && !s.key_problem && resultNote(s.last_test));
-  const connect = async () => {
-    if (provider.id === 'gemini' && !saved && !key.value) {
-      toast('Cole a chave do Google AI Studio', true);
-      return key.focus();
-    }
-    fill(out, h('p', { class: 'muted' }, 'Salvando e testando…'));
-    const body = { provider: provider.id, model: model.value, url: url.value, key: key.value, auto: autoInput.checked };
-    try {
-      const t = await api('POST', '/api/ai/test', body);
-      await paint();
-      if (t.restored) document.querySelector('#ai-card [role=status]').replaceChildren(resultNote(t));
-    } catch (e) {
-      fill(out, resultNote({ ok: false, detail: e.message }));
-    }
-  };
-  const local = provider.id === 'openai' && field('Endereço (Ollama: http://localhost:11434/v1)', url);
-  return h(
-    'div',
-    {},
-    mine &&
-      s.key_problem &&
+const HOWTO = {
+  gemini: p => [
+    'Abra o ',
+    ext(p.key_url, 'Google AI Studio'),
+    ', clique em “Criar chave de API” e cole aqui. A chave é longa e começa com AIza ou AQ.',
+  ],
+  anthropic: p => ['Crie a chave no ', ext(p.key_url, 'console da Anthropic'), ' e cole aqui.'],
+  openai: p => ['Crie a chave na ', ext(p.key_url, 'OpenAI'), '. Para um serviço na sua máquina, informe só o endereço e o modelo.'],
+};
+
+/** Troca de modelo e de endereço, separada da chave */
+function settingsRow(p, paint) {
+  const box = h('div', {});
+  const closed = () =>
+    fill(
+      box,
       h(
         'div',
-        { class: 'note bad' },
-        h('b', {}, 'Cole a chave de novo. '),
-        'O valor salvo não foi enviado ao Google: ' + s.key_problem + '.',
+        { class: 'kv kv-act' },
+        h('div', {}, 'Modelo'),
+        h('div', {}, h('span', { class: 'mono' }, p.model)),
+        p.url && [h('div', {}, 'Endereço'), h('div', { class: 'mono' }, p.url)],
       ),
-    provider.id === 'gemini' &&
+      btn('Alterar modelo', open, 'sm mt3'),
+    );
+  const open = () => {
+    const model = modelPicker(p),
+      url = h('input', { value: p.url, placeholder: p.official_url, inputmode: 'url', autocomplete: 'off' });
+    fill(
+      box,
       h(
-        'ol',
-        { class: 'howto' },
-        h('li', {}, 'Abra o ', ext(provider.key_url, 'Google AI Studio'), ' e entre com uma conta Google.'),
-        h('li', {}, 'Clique em “Criar chave de API” e use o botão de copiar. A chave é longa e começa com AIza ou AQ.'),
-        h('li', {}, 'Cole abaixo e clique em “Salvar e testar”.'),
+        'div',
+        { class: 'form' },
+        field('Modelo', model),
+        field('Endereço da API', url, '', 'Vazio usa o oficial. Só mude para um proxy ou serviço próprio.'),
       ),
-    h('div', { class: 'form' }, field('Chave de API', key), field('Modelo', model), local),
-    auto,
-    !local &&
-      h('details', { class: 'adv' }, h('summary', {}, 'Avançado'), field('Endereço da API (só para quem usa um proxy próprio)', url)),
+      h(
+        'div',
+        { class: 'row mt3' },
+        btn(
+          'Salvar modelo',
+          async () => {
+            if (await act(() => api('PUT', path(p), { model: model.value, url: url.value }), 'Modelo salvo. A chave não mudou'))
+              paint(p.id);
+          },
+          'pri',
+        ),
+        h('button', { type: 'button', class: 'btn ghost', onclick: closed }, 'Cancelar'),
+      ),
+    );
+    model.focus();
+  };
+  closed();
+  return box;
+}
+
+function providerBody(p, active, paint) {
+  const out = h('div', { role: 'status', 'aria-live': 'polite' });
+  const configured = p.state !== 'none',
+    keyless = configured && !p.credential.saved;
+  const model = modelPicker(p),
+    url = h('input', { value: p.url, placeholder: 'http://localhost:11434/v1', inputmode: 'url', autocomplete: 'off' });
+  const values = key => ({
+    ...(key ? { key } : {}),
+    ...(configured ? {} : { model: model.value, ...(p.id === 'openai' ? { url: url.value } : {}) }),
+  });
+  const connect = async key => {
+    try {
+      const t = await api('POST', path(p, '/test'), values(key));
+      await paint(p.id, t.restored && t);
+    } catch (e) {
+      fill(out, testResult({ ok: false, kind: 'invalid_key', detail: e.message }));
+    }
+  };
+  const save = async key => {
+    if (await act(() => api('PUT', path(p), values(key)), 'Salvo. Teste a conexão quando quiser')) paint(p.id);
+  };
+  const setup =
+    !configured &&
     h(
       'div',
-      { class: 'row mt4' },
-      btn('Salvar e testar', connect, 'pri'),
-      mine &&
-        s.has_key &&
-        btn(
-          'Remover chave',
-          async () => {
-            if (
-              (await ask('Remover a chave e desligar a IA?')) &&
-              (await act(() => api('PUT', '/api/ai', { provider: 'none', clear_key: true }), 'Chave removida'))
-            )
-              paint();
+      { class: 'form mb4' },
+      field('Modelo', model),
+      p.id === 'openai' && field('Endereço da API', url, '', 'Vazio usa a OpenAI. Ollama: http://localhost:11434/v1'),
+    );
+  return h(
+    'div',
+    { class: 'it-b stack' },
+    p.key_problem && alertBox('bad', 'Cole a chave de novo', `O valor salvo não foi enviado ao provedor: ${p.key_problem}.`),
+    p.limited_for > 0 &&
+      alertBox(
+        'warn',
+        'Limite de requisições excedido',
+        `O provedor volta a aceitar pedidos em ${p.limited_for} s. A chave continua valendo.`,
+      ),
+    !p.credential.saved && h('p', { class: 'muted' }, HOWTO[p.id](p)),
+    setup,
+    keyless
+      ? h(
+          'div',
+          { class: 'cred' },
+          h(
+            'div',
+            { class: 'row' },
+            h('span', { class: 'muted grow' }, 'Sem chave: o serviço neste endereço não pede.'),
+            btn('Testar conexão', () => connect(), 'sm'),
+          ),
+          p.credential.last_test && testResult(p.credential.last_test),
+        )
+      : credential({
+          name: 'Chave de API',
+          owner: ABOUT[p.id][0],
+          info: p.credential,
+          placeholder: PLACEHOLDER[p.id],
+          saveLabel: 'Salvar e testar',
+          onSave: connect,
+          onSaveOnly: save,
+          onTest: () => connect(),
+          onRemove: async () => {
+            if (await act(() => api('DELETE', path(p, '/key')), 'Chave removida')) paint(p.id);
           },
-          'dan',
-        ),
-    ),
+          removeText: `Remover a chave de ${ABOUT[p.id][0]}?${active ? ' Ela está em uso: a análise por IA para até você escolher outro provedor.' : ''}`,
+        }),
+    !configured &&
+      p.id === 'openai' &&
+      btn('Usar sem chave', async () => {
+        if (!url.value.trim() || !model.value) return toast('Informe o endereço e o modelo do seu serviço', true);
+        await connect();
+      }),
     out,
-    mine && s.limited_for > 0 && h('p', { class: 'hint' }, `No limite do plano agora: volta em ${s.limited_for} s.`),
-    h(
-      'p',
-      { class: 'hint mb0' },
-      'A chave fica cifrada no painel. Senhas e tokens são retirados do log antes do envio.' +
-        (provider.id === 'gemini' ? ' No plano gratuito, o Google pode usar os textos para melhorar os modelos.' : ''),
-    ),
+    configured && settingsRow(p, paint),
+    configured &&
+      !active &&
+      h(
+        'div',
+        {},
+        btn(
+          'Usar este provedor',
+          async () => {
+            if (await act(() => api('PUT', '/api/ai/use', { provider: p.id }), ABOUT[p.id][0] + ' em uso')) paint(p.id);
+          },
+          'sm',
+        ),
+      ),
   );
 }
 
+function providerItem(p, active, open, paint) {
+  const [name, about] = ABOUT[p.id],
+    cred = p.credential;
+  const el = h(
+    'details',
+    { class: 'it', id: 'ia-' + p.id, open },
+    h(
+      'summary',
+      { class: 'it-h' },
+      h('span', { class: 'logo-box' }, icon('spark')),
+      h(
+        'span',
+        { class: 'grow' },
+        h('b', {}, name),
+        h(
+          'span',
+          { class: 'hint' },
+          cred.saved ? [p.model, ' · chave atualizada ', moment(cred.updated_at)] : p.state !== 'none' ? p.model : about,
+        ),
+      ),
+      active && badge('info', 'em uso'),
+      stateBadge(p.state),
+      h('span', { class: 'chv' }, icon('down')),
+    ),
+  );
+  // o conteúdo só existe com o item aberto: um campo de chave por vez na tela
+  el.ontoggle = () => {
+    const body = el.querySelector('.it-b');
+    if (el.open && !body) el.append(providerBody(p, active, paint));
+    if (!el.open && body) body.remove();
+  };
+  if (open) el.append(providerBody(p, active, paint));
+  return el;
+}
+
 EXTRA.aiCard = () => {
-  const box = h('div', { class: 'card', id: 'ai-card' }, h('h2', {}, 'Assistente de IA'), h('p', { class: 'muted' }, 'Carregando…'));
-  const paint = async () => {
-    const s = await api('GET', '/api/ai');
-    const body = h('div', { class: 'mt4' });
-    const show = id => {
-      tiles.forEach(([k, b]) => b.setAttribute('aria-pressed', String(k === id)));
-      if (id !== 'none')
-        return fill(
-          body,
-          form(
-            s.providers.find(p => p.id === id),
-            s,
-            paint,
-          ),
-        );
-      fill(
-        body,
-        s.provider !== 'none' &&
-          btn(
-            'Desligar a IA',
-            async () => {
-              if (await act(() => api('PUT', '/api/ai', { provider: 'none' }), 'IA desligada. A chave continua guardada')) paint();
-            },
-            'pri',
-          ),
+  const box = h('div', { id: 'ai-card' }, h('p', { class: 'muted' }, 'Carregando…'));
+  const paint = async (openId, note) => {
+    const s = await api('GET', '/api/ai'),
+      list = s.providers.filter(p => ABOUT[p.id]),
+      ready = list.filter(p => p.state !== 'none');
+    const first = openId || (ready.length ? '' : 'gemini');
+    const using = sel(
+      [['none', 'Desligada (só as regras do painel)'], ...ready.map(p => [p.id, ABOUT[p.id][0]])],
+      s.provider,
+      false,
+      'Provedor em uso',
+    );
+    using.onchange = async () => {
+      await act(
+        () => api('PUT', '/api/ai/use', { provider: using.value }),
+        using.value === 'none' ? 'IA desligada. As chaves continuam guardadas' : 'Provedor trocado',
       );
+      paint();
     };
-    const tiles = ['gemini', 'anthropic', 'openai', 'none'].map(id => [
-      id,
-      h('button', { type: 'button', onclick: () => show(id) }, h('b', {}, ABOUT[id][0]), h('span', { class: 'hint' }, ABOUT[id][1])),
-    ]);
+    const auto = h('input', { type: 'checkbox', checked: s.auto, disabled: s.provider === 'none' });
+    auto.onchange = () =>
+      act(
+        () => api('PUT', '/api/ai/use', { auto: auto.checked }),
+        auto.checked ? 'Toda falha será analisada' : 'Análise só quando você pedir',
+      );
     fill(
       box,
-      h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Assistente de IA'), status(s)),
-      h('p', { class: 'muted' }, 'Quando um pipeline falha, a IA lê o log e explica a causa e o conserto em português.'),
-      h(
-        'div',
-        { class: 'presets', role: 'group', 'aria-label': 'Provedor de IA' },
-        tiles.map(t => t[1]),
+      section(
+        'Uso',
+        'Quando um pipeline falha, a IA lê o log e explica a causa e o conserto.',
+        ready.length
+          ? [
+              field('Provedor em uso', using),
+              h(
+                'label',
+                { class: 'switch mt4' },
+                auto,
+                h('span', { class: 'sw' }),
+                h(
+                  'span',
+                  {},
+                  h('b', {}, 'Analisar toda falha sozinha'),
+                  h(
+                    'span',
+                    { class: 'hint block' },
+                    'Desligado, a análise roda só no botão “Analisar com IA”. Ligado, gasta mais do seu limite.',
+                  ),
+                ),
+              ),
+            ]
+          : h('p', { class: 'muted' }, 'A IA está desligada. Cadastre a chave de um provedor abaixo para começar.'),
       ),
-      body,
+      section(
+        'Provedores',
+        'Cada um guarda a própria chave e o próprio modelo. Trocar de um para o outro não apaga nada.',
+        note && h('div', { class: 'mb4' }, testResult(note)),
+        h(
+          'div',
+          { class: 'items' },
+          list.map(p => providerItem(p, p.id === s.provider, p.id === first, paint)),
+        ),
+        h(
+          'p',
+          { class: 'hint mt3' },
+          'As chaves ficam cifradas no painel e nunca voltam para a tela. Senhas e tokens são retirados do log antes do envio. No plano gratuito do Gemini, o Google pode usar os textos para melhorar os modelos.',
+        ),
+      ),
     );
-    show(s.provider === 'none' && !s.has_key ? 'gemini' : s.provider);
   };
-  paint().catch(e => fill(box, h('h2', {}, 'Assistente de IA'), h('p', { class: 'muted' }, e.message)));
+  paint().catch(e => fill(box, alertBox('bad', 'Não foi possível carregar', e.message)));
   return box;
 };

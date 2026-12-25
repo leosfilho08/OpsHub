@@ -46,6 +46,9 @@ def register(route, panel):
     @route("POST", "/api/secops/registries", "admin")
     def sec_reg_add(ctx): return panel.registry_add(ctx.user, ctx.body)
 
+    @route("PATCH", "/api/secops/registries/{id}", "admin")
+    def sec_reg_patch(ctx, id): return panel.registry_update(ctx.user, int(id), ctx.body or {})
+
     @route("POST", "/api/secops/registries/{id}/test", "admin")
     def sec_reg_test(ctx, id): return panel.registry_test(ctx.user, int(id))
 

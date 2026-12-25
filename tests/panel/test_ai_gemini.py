@@ -36,7 +36,7 @@ def test_gemini_is_offered_first_and_defaults_model(panel, admin):
     out = panel.ai_configure(admin, {"provider": "gemini", "key": KEY})
     assert out["model"] == "gemini-flash-latest" and out["has_key"] and KEY not in json.dumps(out)
     import sqlite3
-    raw = sqlite3.connect(panel.cfg.db_path).execute("SELECT value FROM settings WHERE key='ai_key'").fetchone()[0]
+    raw = sqlite3.connect(panel.cfg.db_path).execute("SELECT value FROM settings WHERE key='ai_key_gemini'").fetchone()[0]
     assert KEY not in raw                                                       # cifrada em disco
     assert not any(KEY in (r["detail"] or "") + (r["target"] or "") for r in panel.db.q("SELECT * FROM audit"))
     with pytest.raises(PanelError):

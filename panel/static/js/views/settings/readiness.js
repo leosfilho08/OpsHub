@@ -1,52 +1,26 @@
-/* Cartão Prontidão para produção. */
-import { mark } from '../../core/ui.js';
+/* Prontidão para produção: o que falta, com o que já está em dia recolhido. */
 import { api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { EXTRA } from '../../core/state.js';
+import { mark, meter, section } from '../../core/ui.js';
+
+const line = c =>
+  h(
+    'div',
+    { class: 'check' },
+    mark(c.ok ? 'ok' : c.level === 'crit' ? 'bad' : 'warn'),
+    h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
+  );
 
 EXTRA.readinessCard = async () => {
   const r = await api('GET', '/api/readiness');
-  const areas = [...new Set(r.checks.map(c => c.area))];
-  const tone = r.critical_open ? 'var(--red)' : r.score < 100 ? 'var(--amber)' : 'var(--green)';
-  return h(
-    'div',
-    { class: 'card mb4' },
-    h(
-      'div',
-      { class: 'row' },
-      h('h2', { class: 'm0' }, 'Prontidão para produção'),
-      h(
-        'span',
-        { class: 'right muted' },
-        `${r.checks.filter(c => c.ok).length} de ${r.total} itens em dia` +
-          (r.critical_open ? ` · ${r.critical_open} crítico(s) em aberto` : ''),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'mt3 mb4', style: 'height:6px;border-radius:3px;background:var(--neutral-bg);overflow:hidden' },
-      h('div', { style: `height:100%;width:${r.score}%;background:${tone}` }),
-    ),
-    h(
-      'div',
-      { class: 'grid g2' },
-      areas.map(a =>
-        h(
-          'div',
-          {},
-          h('h3', {}, a),
-          r.checks
-            .filter(c => c.area === a)
-            .map(c =>
-              h(
-                'div',
-                { class: 'check' },
-                mark(c.ok ? 'ok' : c.level === 'crit' ? 'bad' : 'warn'),
-                h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, c.hint)),
-              ),
-            ),
-        ),
-      ),
-    ),
+  const open = r.checks.filter(c => !c.ok).sort((a, b) => (b.level === 'crit') - (a.level === 'crit')),
+    done = r.checks.filter(c => c.ok);
+  return section(
+    'Prontidão para produção',
+    `${done.length} de ${r.total} itens em dia` + (r.critical_open ? `. ${r.critical_open} crítico(s) em aberto.` : '.'),
+    meter(r.score, 'Itens em dia', r.critical_open ? 'bad' : r.score < 100 ? 'warn' : 'ok'),
+    h('div', { class: 'mt4' }, open.length ? open.map(line) : h('p', { class: 'muted' }, 'Nada pendente.')),
+    done.length > 0 && h('details', { class: 'adv' }, h('summary', {}, `Em dia (${done.length})`), h('div', {}, done.map(line))),
   );
 };

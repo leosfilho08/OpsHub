@@ -80,16 +80,17 @@ def test_connect_saves_tests_and_keeps_the_key_that_worked(panel, admin):
     r = panel.ai_connect(admin, {"provider": "gemini", "key": GOOD_KEY})
     assert r["ok"] and r["answer"] == "ok" and g.budget > 2000        # sobra para o modelo pensar antes de responder
     r = panel.ai_connect(admin, {"provider": "gemini", "key": OTHER_KEY})
-    assert not r["ok"] and r["restored"] and panel.db.setting("ai_key") == GOOD_KEY
+    assert not r["ok"] and r["restored"] and panel.db.setting("ai_key_gemini") == GOOD_KEY
 
 
 def test_key_of_one_provider_never_goes_to_another(panel, admin):
     panel.ai_transport = Google()
     panel.ai_configure(admin, {"provider": "gemini", "key": GOOD_KEY})
     panel.ai_configure(admin, {"provider": "none"})
-    assert panel.db.setting("ai_key") == GOOD_KEY                      # desligar não apaga
+    assert panel.db.setting("ai_key_gemini") == GOOD_KEY                      # desligar não apaga
     panel.ai_configure(admin, {"provider": "openai", "model": "llama3.1", "url": "http://localhost:11434/v1"})
-    assert panel.db.setting("ai_key") == ""
+    assert panel.db.setting("ai_key_openai") == "" and not panel.ai_settings()["has_key"]
+    assert panel.db.setting("ai_key_gemini") == GOOD_KEY               # trocar de provedor não apaga a do outro
 
 
 # ------------------------------------------------------------------ canais de aviso

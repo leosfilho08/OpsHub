@@ -66,14 +66,15 @@ class BaseImagesMixin:
                 "retries": 3}
 
     def _dockerhub_login(self):
-        return self.db.one("SELECT id,name,host,username,last_ok,last_error,created_at FROM registries WHERE host IN ('docker.io','index.docker.io','registry-1.docker.io')")
+        return self.db.one("SELECT id,name,host,username,last_ok,last_error,created_at,updated_at FROM registries WHERE host IN ('docker.io','index.docker.io','registry-1.docker.io')")
 
     def dockerhub_info(self, actor):
         self.require(actor, "admin")
         s = self.base_image_settings()
         r = self._dockerhub_login()
         return {**s, "default_mirrors": parse_mirrors(DEFAULT_MIRRORS),
-                "login": ({"username": r["username"], "id": r["id"], "last_ok": r["last_ok"], "last_error": r["last_error"]} if r else None)}
+                "login": ({"username": r["username"], "id": r["id"], "last_ok": r["last_ok"], "last_error": r["last_error"],
+                           "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.credential_checks(f"registry:{r['id']}")}} if r else None)}
 
     def dockerhub_set(self, actor, d):
         self.require(actor, "admin")
@@ -105,12 +106,12 @@ class BaseImagesMixin:
                 raise self.Error("token inválido (sem quebras de linha)")
             if cur:
                 if tok:
-                    self.db.x("UPDATE registries SET username=?, secret=?, last_error='' WHERE id=?", (user, self.db.seal(tok), cur["id"]))
+                    self.db.x("UPDATE registries SET username=?, secret=?, updated_at=?, last_error='' WHERE id=?", (user, self.db.seal(tok), time.time(), cur["id"]))
                 else:
                     self.db.x("UPDATE registries SET username=? WHERE id=?", (user, cur["id"]))
             else:
                 name = "Docker Hub" if not self.db.one("SELECT 1 FROM registries WHERE name='Docker Hub'") else "Docker Hub (login)"
-                self.db.x("INSERT INTO registries(name,host,username,secret,created_at) VALUES(?,?,?,?,?)", (name, "docker.io", user, self.db.seal(tok), time.time()))
+                self.db.x("INSERT INTO registries(name,host,username,secret,created_at,updated_at) VALUES(?,?,?,?,?,?)", (name, "docker.io", user, self.db.seal(tok), time.time(), time.time()))
             changes.append("login=" + user)
         self.db.audit(actor["username"], "dockerhub.configurado", "", "; ".join(changes))
         return self.dockerhub_info(actor)
@@ -120,6 +121,7 @@ class BaseImagesMixin:
         r = self._dockerhub_login()
         if r:
             self.db.x("DELETE FROM registries WHERE id=?", (r["id"],))
+            self.credential_forget(f"registry:{r['id']}")
             self.db.audit(actor["username"], "dockerhub.login_removido", "docker.io", r["username"])
         return self.dockerhub_info(actor)
 

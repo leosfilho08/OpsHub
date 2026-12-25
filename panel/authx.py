@@ -205,8 +205,8 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         c = self.captcha_config()
         return {
             "captcha": {"mode": g("captcha_mode") or "adaptive", "provider": g("captcha_provider") or "builtin", "site_key": g("captcha_site_key"),
-                        "has_secret": bool(g("captcha_secret")), "after": c["after"], "effective_provider": c["provider"], "env_off": os.environ.get("PANEL_CAPTCHA", "").lower() == "off"},
-            "google": {"enabled": g("google_enabled") == "1", "client_id": g("google_client_id"), "has_secret": bool(g("google_client_secret")),
+                        "has_secret": bool(g("captcha_secret")), "credential": self.credential_info("captcha", "captcha_secret"), "after": c["after"], "effective_provider": c["provider"], "env_off": os.environ.get("PANEL_CAPTCHA", "").lower() == "off"},
+            "google": {"enabled": g("google_enabled") == "1", "client_id": g("google_client_id"), "has_secret": bool(g("google_client_secret")), "credential": self.credential_info("google", "google_client_secret"),
                        "domains": g("google_domains"), "auto_create": g("google_auto_create") == "1", "role": g("google_role") or "viewer",
                        "redirect_uri": (self._base_url() + "/api/auth/google/callback") if self._base_url() else "", "active": self.google_enabled()},
             "email_otp": {"mode": self.otp_mode(), "smtp_ready": self.notifier.mail_ready()},
@@ -226,6 +226,10 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             if prov not in ("builtin",) + EXTERNAL:
                 raise self.Error("provedor de captcha inválido")
             site = str(cap.get("site_key", g("captcha_site_key"))).strip()
+            if cap.get("clear_secret"):         # sem a chave o provedor externo não funciona: volta para o captcha embutido
+                prov = "builtin"
+                s("captcha_secret", "")
+                changes.append("chave do captcha removida")
             secret = str(cap.get("secret") or "").strip() or g("captcha_secret")
             if prov in EXTERNAL and not (site and secret):
                 raise self.Error("informe a chave do site e a chave secreta do provedor de captcha")
@@ -250,7 +254,10 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             if role not in ("viewer", "dev"):
                 raise self.Error("contas criadas pelo Google só podem ser viewer ou dev (administrador é sempre promovido manualmente)")
             auto = bool(goo.get("auto_create", g("google_auto_create") == "1"))
-            enabled = bool(goo.get("enabled", g("google_enabled") == "1"))
+            enabled = bool(goo.get("enabled", g("google_enabled") == "1")) and not goo.get("clear_secret")
+            if goo.get("clear_secret"):
+                s("google_client_secret", "")
+                changes.append("segredo do Google removido")
             if auto and not doms:
                 raise self.Error("para criar contas automaticamente, informe os domínios permitidos (ex.: americanobatista.com.br)")
             if cid and not re.fullmatch(r"[\w.-]+\.apps\.googleusercontent\.com", cid):

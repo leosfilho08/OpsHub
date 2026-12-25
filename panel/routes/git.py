@@ -33,7 +33,13 @@ def register(route, panel):
     def app_ci_run(ctx, id, run): return panel.ci_run(int(id), run)
 
     @route("GET", "/api/github", "viewer")
-    def gh_get(ctx): return panel.github_overview(bool(ctx.query.get("refresh")))
+    def gh_get(ctx):
+        d = panel.github_overview(bool(ctx.query.get("refresh")))
+        if ctx.user["role"] != "admin":     # o histórico de testes e os últimos caracteres do token são só de quem administra
+            for part in (d["settings"], d["settings"]["gitlab"]):
+                part.pop("credential", None)
+                part["token_hint"] = ""
+        return d
 
     @route("PUT", "/api/github", "admin")
     def gh_put(ctx): return panel.github_configure(ctx.user, ctx.body)
