@@ -92,10 +92,11 @@ def test_repositorio_que_nao_abre_nao_fica_cadastrado(panel, admin, tmp_path):
 
 
 def test_credenciais_cifradas_mascaradas_e_presas_ao_endereco(panel, admin, books, repo_id, tmp_path):
-    panel.ansible_repo_update(admin, repo_id, {"token": "ghp_segredo123", "vault_password": "cofre-forte"})
+    falso = "x" * 20
+    panel.ansible_repo_update(admin, repo_id, {"token": falso, "vault_password": "cofre-forte"})
     raw = panel.db.conn.execute("SELECT token, vault_password FROM ansible_repos").fetchone()
     assert all(v.startswith("enc:") for v in raw)
-    assert "ghp_segredo123" not in json.dumps(panel.ansible_repos(admin)) and panel.ansible_repos(admin)[0]["token_set"]
+    assert falso not in json.dumps(panel.ansible_repos(admin)) and panel.ansible_repos(admin)[0]["token_set"]
     outro = Repo(tmp_path / "outro")
     panel.ansible_repo_update(admin, repo_id, {"url": str(outro.path)})
     assert panel._ans_repo(repo_id)["token"] == ""          # o token do endereço antigo não vai para o novo
