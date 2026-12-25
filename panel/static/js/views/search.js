@@ -16,6 +16,7 @@ import { createDb, showLogs as dbLogs } from './databases.js';
 import { showLogs as containerLogs } from './docker.js';
 import { create as createGroup } from './env-groups.js';
 import { addServer } from './servers.js';
+import { addPlace } from './storage.js';
 
 const team = () => !isClient();
 const admin = () => staff('admin');
@@ -74,7 +75,6 @@ const SPOTS = [
   ['#/pipeline/aplicacoes', 'Quem segue a Pipeline padrão', 'Pipeline padrão', 'aplicacoes global herdar', team],
   ['#/catalog/installed', 'Instalados', 'Catálogo', 'servicos programas abrir', admin],
   ['#/catalog/sources', 'Fontes', 'Catálogo', 'lojas casaos portainer', admin],
-  ['#/catalog/storage', 'Armazenamento', 'Catálogo', 'disco pasta local dados hd', admin],
   ['#/monitoring/grafana', 'Grafana', 'Monitoramento', 'graficos dashboard', team],
   ['#/monitoring/prometheus', 'Prometheus', 'Monitoramento', 'metricas coleta', team],
   ['#/devsecops/apps', 'Segurança por aplicação', 'Regras de segurança', 'vulnerabilidades sbom', admin],
@@ -192,6 +192,10 @@ function actions() {
       act_('db', 'Novo banco de dados', 'plus', 'criar postgres mysql mariadb mongo redis', { run: form('#/databases', createDb) }),
     staff('dev') && act_('group', 'Novo grupo de variáveis', 'plus', 'criar comuns ambiente', { run: form('#/groups', createGroup) }),
     admin() && act_('server', 'Adicionar servidor', 'plus', 'novo maquina ssh', { run: form('#/servers', addServer) }),
+    admin() &&
+      act_('place', 'Novo local de armazenamento', 'plus', 'criar disco pasta local dados hd ssd', {
+        run: form('#/storage', () => addPlace()),
+      }),
     admin() && act_('org', 'Nova organização', 'plus', 'criar cliente empresa', { run: form('#/clients', createOrg) }),
     theme('light', 'claro'),
     theme('dark', 'escuro'),

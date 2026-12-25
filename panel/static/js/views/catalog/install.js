@@ -6,6 +6,7 @@ import { icon } from '../../core/icons.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
 import { alertBox, empty, field, mark, modal, toast } from '../../core/ui.js';
+import { addPlace } from '../storage.js';
 import { activeFor, bar, follow, openInstall, watch } from './live.js';
 
 export const slug = s =>
@@ -57,7 +58,7 @@ async function storagePicker() {
           { class: 'note warn' },
           h('b', {}, 'Esta é uma pasta temporária'),
           h('p', {}, 'O sistema pode apagar arquivos antigos dali sozinho. Prefira outro local, como uma pasta em /srv ou outro disco.'),
-          h('a', { href: '#/catalog/storage', onclick: () => document.querySelector('.modal')?.remove() }, 'Cadastrar outro local'),
+          h('a', { href: '#/storage', onclick: () => document.querySelector('.modal')?.remove() }, 'Cadastrar outro local'),
         ),
       );
     fill(
@@ -114,13 +115,10 @@ export async function installDialog(it) {
       h(
         'div',
         {},
-        h('p', {}, `${d.title} grava dados em disco. Cadastre antes um local de armazenamento (um disco ou pasta do computador).`),
-        h(
-          'a',
-          { class: 'btn pri', href: '#/catalog/storage', onclick: () => document.querySelector('.modal')?.remove() },
-          'Cadastrar local de armazenamento',
-        ),
+        h('p', {}, `${d.title} grava dados em disco. Escolha um disco ou uma pasta deste computador; se ela não existir, o OpsHub cria.`),
       ),
+      () => void addPlace(() => installDialog(it)), // cadastra ali mesmo e volta para a instalação
+      'Escolher a pasta',
     );
   }
   const clean = slug(d.title.replace(/\(.*?\)/g, ''));

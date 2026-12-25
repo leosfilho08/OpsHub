@@ -12,6 +12,7 @@ const IC = {
   '#/backups': 'M3 4h18v4H3z M5 8v12h14V8 M10 12h4',
   '#/catalog': 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M17 14v6 M14 17h6',
   '#/servers': 'M3 4h18v6H3z M3 14h18v6H3z M7 7h.01 M7 17h.01',
+  '#/storage': 'M6 5h12l4 8v6H2v-6z M2 13h20 M6 16h.01 M10 16h.01',
   '#/diagram': 'M9 3h6v5H9z M3 16h6v5H3z M15 16h6v5h-6z M12 8v4 M6 16v-4h12v4',
   '#/infra': 'M8 7l-5 5 5 5 M16 7l5 5-5 5 M14 4l-4 16',
   '#/groups': 'M8 4H7a2 2 0 0 0-2 2v4l-2 2 2 2v4a2 2 0 0 0 2 2h1 M16 4h1a2 2 0 0 1 2 2v4l2 2-2 2v4a2 2 0 0 1-2 2h-1',

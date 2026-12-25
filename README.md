@@ -17,7 +17,7 @@ O **OpsHub** (antigo Terabits Panel) é uma plataforma de deploy própria (no es
 | **Terminal e CLI** | Terminal web por aplicação (admin, 2FA, gravação, desligado por padrão), CLI `tb` e acesso por túnel SSH |
 | **Acesso e login** | Captcha (embutido ou Turnstile/hCaptcha/reCAPTCHA, adaptativo ou sempre), **entrar com o Google** (OIDC + PKCE), **esqueci minha senha** por e-mail com 2FA preservado, e-mail verificado e link de senha gerado pelo administrador (cap. 19 do manual) |
 | **DevSecOps (shift-left)** | Segredos (inclusive no histórico do Git), SAST e SCA **antes do build**, pré-verificação de imagens/registries, política Básico/Padrão/Estrito, exceções com validade, SBOM + atestado assinado conferido até o deploy, runtime endurecido, postura do host e rotação da chave mestra (cap. 14 do manual) |
-| **Armazenamento e catálogo** | Escolha o disco onde bancos e serviços guardam dados e instale aplicativos/bancos de lojas Portainer e CasaOS/ZimaOS com revisão de segurança (cap. 13 do manual) |
+| **Armazenamento e catálogo** | Escolha o disco ou a pasta (o painel cria, se não existir) onde bancos e serviços guardam dados e instale aplicativos/bancos de lojas Portainer e CasaOS/ZimaOS com revisão de segurança (cap. 13 do manual) |
 | **Kubernetes e AWS** | Cluster Kubernetes como destino de deploy ao lado do Docker; ambiente de migração para a AWS contra emulador (Floci) |
 | **Infraestrutura** | OpenTofu/Terraform (VPC, servidores, balanceador) e Ansible (instala o painel, o monitoramento e prepara os servidores) |
 

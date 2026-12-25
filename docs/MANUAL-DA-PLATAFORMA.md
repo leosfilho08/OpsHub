@@ -433,8 +433,13 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 
 **O que é:** a equipe escolhe **em qual disco** os dados de um banco ou serviço ficam e instala aplicativos/bancos a partir de **lojas** no estilo CasaOS/ZimaOS e Portainer, sem escrever `docker run` à mão.
 
-### 13.1 Locais de armazenamento (aba *Catálogo → Armazenamento*)
+### 13.1 Locais de armazenamento (*Infraestrutura → Armazenamento*)
 - Um **local** é uma pasta num disco do computador do painel (ex.: `/mnt/ssd1`). O administrador cadastra; o painel confere o sistema de arquivos, o espaço livre e se o disco é diferente do disco do sistema.
+- **Pasta que não existe:** o painel cria. A tela diz antes o que vai acontecer com o caminho escrito.
+- **Pasta que precisa de permissão** (ex.: `/srv/terabits`): abre uma janela com o caminho, o disco e o pedido de autorização. O administrador confirma com a **senha do OpsHub**, e quem cria é o Docker, que já roda como root. O container usado enxerga só a pasta nova, sem rede, e a entrega ao usuário do painel. A senha do computador nunca é pedida nem guardada. Cinco senhas erradas travam por 10 minutos; criação e senha errada vão para a auditoria.
+- Mesmo com autorização, nada é criado em pastas do sistema nem em `/var/lib`, `/var/log`, `/var/cache`, `/var/spool`, `/var/mail` e `/var/backups`. Atalhos (links) que levam a essas pastas também são recusados.
+- Se a pasta de um local já cadastrado sumir, o menu da linha oferece *Criar a pasta*. Se o que sumiu foi o disco, o painel recusa e pede para montá-lo.
+- Docker Desktop e Docker instalado por snap não enxergam todas as pastas do computador: nesse caso o painel avisa que a pasta não apareceu.
 - Os dados ficam em `<local>/terabits/db-<nome>/data` (bancos) e `<local>/terabits/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `terabits/`.
 - **Travas:** caminho absoluto sem caracteres perigosos; nunca `/`, `/etc`, `/usr`, `/var/lib/docker`…; NTFS, exFAT, FAT e CIFS são **recusados** (não guardam permissões Linux); no disco do sistema só com confirmação; **se o disco for desmontado, a instalação é recusada** em vez de gravar em silêncio no disco errado; um local em uso não pode ser removido.
 - Apenas discos **desta máquina**. Discos de outros servidores (NFS, SSH) ficam fora desta fase (NFS é aceito com aviso).
@@ -488,7 +493,7 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 **Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 
 ### 13.6 Como testar de verdade (checklist)
-1. Cadastre um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
+1. Cadastre `/srv/terabits` sem criar a pasta antes: deve pedir a sua senha do OpsHub e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
 2. Instale PostgreSQL nele e verifique `ls <local>/terabits/db-<nome>/data` e `docker inspect` (mount do tipo bind).
 3. Desmonte o disco e tente instalar: deve recusar. Monte de novo.
 4. Atualize a fonte Portainer e a CasaOS (precisa de internet) e confira as contagens; instale um app simples (ex.: Vaultwarden) e acesse por túnel SSH em `127.0.0.1:<porta>`.

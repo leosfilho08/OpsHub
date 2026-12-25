@@ -44,7 +44,7 @@
 .ng.open .ng-h svg{transform:none}
 .ng-b{display:none}
 .ng.open .ng-b{display:grid;gap:1px}
-.nav a{position:relative;display:flex;align-items:center;gap:10px;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;transition:background var(--fast),color var(--fast)}
+.nav a{position:relative;scroll-margin:40px;display:flex;align-items:center;gap:10px;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;transition:background var(--fast),color var(--fast)}
 .nav a svg{width:16px;height:16px;opacity:.85}
 .nav a .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav a:hover{background:var(--hover);color:var(--text);text-decoration:none}

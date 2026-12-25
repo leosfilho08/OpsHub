@@ -478,6 +478,18 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
                 return True, ""
         return False, out.strip()[-400:]
 
+    def create_folder(self, path, uid, gid):
+        """Cria `path` onde o usuário do painel não pode gravar. Com `-v`, o próprio Docker (root) cria a pasta que falta, e o container só enxerga
+        ela, nunca a pasta de cima. Se alguém a criou antes e já há algo dentro, ou ela não é do root, o dono não muda."""
+        if not self.image_exists("alpine:3.20"):
+            rc, out = self._run(["pull", "-q", "alpine:3.20"], timeout=300)
+            if rc != 0:
+                return False, out.strip()[-400:]
+        script = '[ "$(stat -c %u /b)" = 0 ] && [ -z "$(ls -A /b)" ] || exit 0; chown "$1" /b && chmod 755 /b'
+        rc, out = self._run(["run", "--rm", "--network", "none", "--cap-drop", "ALL", "--cap-add", "CHOWN", "--cap-add", "FOWNER", "--security-opt", "no-new-privileges",
+                             "--user", "0", "--entrypoint", "sh", "-v", f"{path}:/b", "alpine:3.20", "-c", script, "sh", f"{uid}:{gid}"], timeout=120)
+        return rc == 0, out.strip()[-400:]
+
     def ensure_dirs(self, base, rels, image=None):
         rc, user = self._run(["image", "inspect", "--format", "{{.Config.User}}", image], timeout=15) if image else (1, "")
         user = user.strip()

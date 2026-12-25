@@ -5,6 +5,7 @@ import { bytes } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { alertBox, ask, badge, btn, divider, empty, field, item, menu, modal } from '../../core/ui.js';
+import { addPlace } from '../storage.js';
 import { address, openLink, setExpose } from './access.js';
 import { bar, describe, follow, installs, openInstall, watch } from './live.js';
 
@@ -66,16 +67,9 @@ async function move(s) {
   if (!locs.length)
     return modal(
       'Cadastre outro local primeiro',
-      h(
-        'div',
-        {},
-        h('p', {}, 'Ainda não há outro disco ou pasta cadastrado para receber os dados.'),
-        h(
-          'a',
-          { class: 'btn pri', href: '#/catalog/storage', onclick: () => document.querySelector('.modal')?.remove() },
-          'Cadastrar local',
-        ),
-      ),
+      h('div', {}, h('p', {}, 'Ainda não há outro disco ou pasta cadastrado para receber os dados.')),
+      () => void addPlace(() => move(s)),
+      'Escolher a pasta',
     );
   const pick = h(
     'select',

@@ -1,22 +1,25 @@
-/* Catálogo de aplicações e bancos, serviços instalados, fontes e armazenamento. */
+/* Catálogo de aplicações e bancos, serviços instalados e fontes. */
 import { h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';
 import { head, tabsNav } from '../core/ui.js';
 import { tabCatalog } from './catalog/install.js';
 import { tabInstalled } from './catalog/installed.js';
 import { tabSources } from './catalog/sources.js';
-import { tabStorage } from './catalog/storage.js';
 
 EXTRA.views.catalog = async parts => {
+  // o armazenamento ganhou tela própria; favoritos e avisos antigos continuam funcionando
+  if (parts[1] === 'storage') {
+    location.replace('#/storage');
+    return { node: h('div') };
+  }
   const tab = parts[1] || 'apps';
   const tabs = [
     ['apps', 'Catálogo'],
     ['installed', 'Instalados'],
     ['sources', 'Fontes'],
-    ['storage', 'Armazenamento'],
   ];
   const href = k => '#/catalog' + (k === 'apps' ? '' : '/' + k);
-  const body = await ({ apps: tabCatalog, installed: tabInstalled, sources: tabSources, storage: tabStorage }[tab] || tabCatalog)();
+  const body = await ({ apps: tabCatalog, installed: tabInstalled, sources: tabSources }[tab] || tabCatalog)();
   return {
     poll: 'waiting' in body.dataset, // um serviço recém-ligado ainda não respondeu: a tela confere de novo sozinha
     node: h(

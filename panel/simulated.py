@@ -317,6 +317,13 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("service", name, image))
         return True, "ok"
 
+    def create_folder(self, path, uid, gid):
+        self.history.append(("create_folder", path))
+        if self.shared.get("fail_ensure_dirs"):
+            return False, "permission denied"
+        os.makedirs(path, exist_ok=True)
+        return True, ""
+
     def ensure_dirs(self, base, rels, image=None):
         self.history.append(("ensure_dirs", base, tuple(rels)))
         if self.shared.get("fail_ensure_dirs"):

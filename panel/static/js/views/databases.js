@@ -43,7 +43,7 @@ async function createDb() {
           'p',
           { class: 'hint mt2' },
           'Para usar outro disco, cadastre antes um local em ',
-          h('a', { href: '#/catalog/storage' }, 'Catálogo, Armazenamento'),
+          h('a', { href: '#/storage' }, 'Armazenamento'),
           '.',
         ),
       h('p', { class: 'hint mt4' }, 'Precisa de outro motor? Procure no ', h('a', { href: '#/catalog' }, 'Catálogo'), '.'),

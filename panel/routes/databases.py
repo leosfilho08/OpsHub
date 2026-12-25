@@ -54,7 +54,21 @@ def register(route, panel):
     def storage_disc(ctx): return panel.storage_discover(ctx.user)
 
     @route("POST", "/api/storage", "admin")
-    def storage_add(ctx): return {"id": panel.storage_add(ctx.user, ctx.body)}
+    def storage_add(ctx): return {"id": panel.storage_add(ctx.user, ctx.body, ctx.ip)}
+
+    @route("POST", "/api/storage/check", "admin")
+    def storage_check(ctx):
+        try:
+            return panel.storage_check(ctx.user, ctx.body.get("path"))
+        except panel.Error as e:
+            if e.status != 400:
+                raise
+            return {"problem": str(e)}       # caminho ainda incompleto ou recusado é resposta normal enquanto a pessoa escreve
+
+    @route("POST", "/api/storage/{id}/folder", "admin")
+    def storage_folder(ctx, id):
+        panel.storage_create_folder(ctx.user, int(id), ctx.body, ctx.ip)
+        return {"ok": True}
 
     @route("DELETE", "/api/storage/{id}", "admin")
     def storage_del(ctx, id):

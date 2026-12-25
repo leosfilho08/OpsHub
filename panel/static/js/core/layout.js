@@ -29,6 +29,7 @@ const NAV = [
   ['#/vaults', 'Cofres de segredos', 'Senhas e chaves guardadas em um cofre', 'admin'],
   ['#/servers', 'Servidores', 'Máquinas que rodam as aplicações'],
   ['#/docker', 'Containers', 'Tudo o que o Docker está rodando nesta máquina'],
+  ['#/storage', 'Armazenamento', 'Discos e pastas onde bancos e programas guardam os dados', 'admin'],
   ['#/infra', 'Infraestrutura como código', 'Criar servidores e redes com OpenTofu ou Terraform', 'dev'],
   ['#/ansible', 'Ansible', 'Configurar os servidores de forma automática'],
   ['#/migration', 'Migração AWS', 'Simular a mudança para a nuvem da Amazon', 'admin'],
@@ -53,7 +54,7 @@ const NAV_GROUPS = [
   ['Projetos', ['#/apps', '#/pipeline', '#/databases', '#/backups', '#/catalog', '#/groups', '#/github']],
   ['Acompanhamento', ['#/monitoring', '#/checks', '#/diagram']],
   ['Segurança', ['#/security', '#/devsecops', '#/vaults']],
-  ['Infraestrutura', ['#/servers', '#/docker', '#/infra', '#/ansible', '#/migration']],
+  ['Infraestrutura', ['#/servers', '#/docker', '#/storage', '#/infra', '#/ansible', '#/migration']],
   ['Administração', ['#/org', '#/clients', '#/users', '#/access', '#/audit', '#/doctor', '#/settings']],
 ];
 

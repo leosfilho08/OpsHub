@@ -39,6 +39,7 @@ import './views/pipeline.js';
 import './views/search.js';
 import './views/start.js';
 import './views/starters.js';
+import './views/storage.js';
 import './views/vaults.js';
 
 boot();

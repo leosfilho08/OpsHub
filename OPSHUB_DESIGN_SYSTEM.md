@@ -151,7 +151,8 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Containers | `#/docker` | feita |
 | Bancos de dados | `#/databases` | feita |
 | Backups e reconstrução | `#/backups` | feita |
-| Catálogo: catálogo, instalados, fontes, armazenamento | `#/catalog/…` | feita |
+| Catálogo: catálogo, instalados, fontes | `#/catalog/…` | feita |
+| Armazenamento | `#/storage` | feita |
 | Servidores | `#/servers` | feita |
 | Diagrama | `#/diagram` | feita |
 | Infraestrutura como código: lista e workspace | `#/infra`, `#/infra/<id>` | feita |

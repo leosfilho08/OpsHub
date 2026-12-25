@@ -5,6 +5,7 @@ import pytest
 
 from panel import storage
 from panel.service import PanelError
+from helpers import ADMIN_PW
 
 
 @pytest.fixture
@@ -27,8 +28,6 @@ def test_path_validation(panel, admin, disk):
     for bad in ("", "relativo", "/", "/etc", "/etc/x", "/usr/local", "/var/lib/docker/volumes", "/mnt/a b", "/mnt/../etc", "/mnt//x", "/mnt/a;rm", "/mnt/$(id)", "/mnt/x\n"):
         with pytest.raises(PanelError):
             panel.storage_add(admin, {"name": "teste1", "path": bad})
-    with pytest.raises(PanelError):                       # pasta inexistente
-        panel.storage_add(admin, {"name": "teste1", "path": disk["path"] + "/nao-existe"})
     with pytest.raises(PanelError):                       # nome inválido
         panel.storage_add(admin, {"name": "Ab", "path": disk["path"]})
 
@@ -149,3 +148,100 @@ def test_image_and_mount_are_validated(panel, admin, disk):
             panel.create_database(admin, "pgimg", "postgres", storage_id=lid, image=img)
     with pytest.raises(PanelError):
         panel.create_database(admin, "pgmnt", "postgres", storage_id=lid, mount="/data;rm -rf /")
+
+
+# ---------------------------------------------------------------- pasta que ainda não existe
+
+@pytest.fixture
+def locked(monkeypatch):
+    """Como se o usuário do painel não pudesse gravar em pasta nenhuma (os testes podem rodar como root)."""
+    monkeypatch.setattr(storage, "can_write", lambda folder: False)
+
+
+def test_missing_folder_is_created(panel, admin, disk):
+    path = disk["path"] + "/dados/opshub"
+    check = panel.storage_check(admin, path)
+    assert not check["exists"] and not check["needs_permission"] and check["parent"] == disk["path"]
+    assert not os.path.exists(path)                                                  # conferir não cria nada
+    lid = panel.storage_add(admin, {"name": "novo", "path": path})
+    assert os.path.isdir(path) and next(r for r in panel.storage_locations() if r["id"] == lid)["ok"]
+    assert any(a["action"] == "armazenamento.pasta_criada" and a["target"] == path for a in panel.audit_log())
+
+
+def test_nothing_is_created_when_the_request_is_refused(panel, admin, disk):
+    add(panel, admin, disk)
+    with pytest.raises(PanelError):                                                  # nome repetido
+        panel.storage_add(admin, {"name": "ssd1", "path": disk["path"] + "/outra"})
+    disk["mounts"].write_text("/dev/sda1 / ext4 rw 0 0\n")
+    with pytest.raises(PanelError) as e:                                             # iria para o disco do sistema
+        panel.storage_add(admin, {"name": "outra", "path": disk["path"] + "/outra"})
+    assert e.value.extra["need_system_disk"] and not os.path.exists(disk["path"] + "/outra")
+
+
+def test_protected_folder_needs_password_and_the_same_path(panel, admin, disk, engine, locked):
+    path = disk["path"] + "/dados"
+    for extra in ({}, {"password": ADMIN_PW}, {"authorize": path}, {"authorize": disk["path"] + "/outra", "password": ADMIN_PW}, {"authorize": path, "password": "errada"}):
+        with pytest.raises(PanelError) as e:
+            panel.storage_add(admin, {"name": "novo", "path": path, **extra})
+        assert e.value.status == 403 and e.value.extra["need_authorization"] and e.value.extra["plan"]["real"] == path
+    assert not os.path.exists(path) and not any(h[0] == "create_folder" for h in engine.history)
+    assert panel.storage_add(admin, {"name": "novo", "path": path, "authorize": path, "password": ADMIN_PW})
+    assert ("create_folder", path) in engine.history and os.path.isdir(path)
+    log = [(a["action"], a["target"]) for a in panel.audit_log()]
+    assert ("armazenamento.autorizacao_falhou", path) in log and ("armazenamento.pasta_criada", path) in log
+    assert ADMIN_PW not in str(panel.audit_log())
+
+
+def test_wrong_passwords_lock_the_authorization(panel, admin, disk, locked):
+    body = {"name": "novo", "path": disk["path"] + "/dados", "authorize": disk["path"] + "/dados"}
+    for _ in range(5):
+        with pytest.raises(PanelError):
+            panel.storage_add(admin, {**body, "password": "errada"})
+    with pytest.raises(PanelError) as e:
+        panel.storage_add(admin, {**body, "password": ADMIN_PW})
+    assert e.value.status == 429
+
+
+def test_docker_failure_does_not_register_the_place(panel, admin, disk, engine, locked, monkeypatch):
+    path = disk["path"] + "/dados"
+    body = {"name": "novo", "path": path, "authorize": path, "password": ADMIN_PW}
+    monkeypatch.setattr(type(engine), "create_folder", lambda *a: (True, ""))          # Docker Desktop: diz que criou, mas foi em outro lugar
+    with pytest.raises(PanelError) as e:
+        panel.storage_add(admin, body)
+    assert "não apareceu" in str(e.value) and not panel.storage_locations()
+
+
+def test_links_to_system_folders_and_other_programs_areas_are_refused(panel, admin, disk):
+    os.symlink("/etc", disk["path"] + "/atalho")
+    for path in (disk["path"] + "/atalho", disk["path"] + "/atalho/novo", "/var/lib/pasta-nova-opshub"):
+        with pytest.raises(PanelError):
+            panel.storage_check(admin, path)
+    open(disk["path"] + "/arquivo", "w").close()
+    with pytest.raises(PanelError) as e:
+        panel.storage_check(admin, disk["path"] + "/arquivo")
+    assert "arquivo" in str(e.value)
+
+
+def test_registered_folder_that_vanished_can_be_created_again(panel, admin, disk):
+    path = disk["path"] + "/dados"
+    lid = panel.storage_add(admin, {"name": "novo", "path": path})
+    os.rmdir(path)
+    row = panel.storage_locations()[0]
+    assert row["missing"] and not row["ok"]
+    panel.storage_create_folder(admin, lid, {})
+    assert panel.storage_locations()[0]["ok"]
+    os.rmdir(path)
+    disk["mounts"].write_text("/dev/sda1 / ext4 rw 0 0\n")                            # agora foi o disco que saiu: não cria no disco errado
+    assert not panel.storage_locations()[0]["missing"]
+    with pytest.raises(PanelError) as e:
+        panel.storage_create_folder(admin, lid, {})
+    assert e.value.status == 409 and not os.path.exists(path)
+
+
+def test_only_admin_checks_or_creates_folders(panel, admin, disk):
+    panel.create_user(admin, "dev1", "Senha-Dev-12345", "dev")
+    dev = panel.auth(panel.login("dev1", "Senha-Dev-12345")[0])
+    for call in (lambda: panel.storage_check(dev, disk["path"]), lambda: panel.storage_create_folder(dev, 1, {})):
+        with pytest.raises(PanelError) as e:
+            call()
+        assert e.value.status == 403

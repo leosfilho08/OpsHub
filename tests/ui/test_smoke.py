@@ -7,7 +7,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes"]
+          "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes", "#/storage"]
 
 
 def login(page, url):
@@ -506,3 +506,17 @@ def test_app_can_be_deleted_from_the_list(page, panel_url):
     box.get_by_role("button", name="Excluir").click()
     page.wait_for_selector("text=Nenhuma aplicação cadastrada")
     assert len(deleted) == 1 and page.errors == []
+
+
+def test_storage_has_its_own_page_and_says_what_will_happen_to_the_folder(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/catalog/storage")                # endereço antigo leva ao novo
+    page.wait_for_selector("h1:has-text('Armazenamento')", timeout=10000)
+    assert page.url.endswith("#/storage")
+    page.get_by_role("button", name="Novo local").first.click()
+    folder = page.locator(".drawer input.mono")
+    folder.fill("/srv/pasta-que-nao-existe")
+    page.wait_for_selector(".drawer >> text=o OpsHub vai criá-la", timeout=5000)
+    folder.fill("/etc/opshub")
+    page.wait_for_selector(".drawer >> text=/etc é pasta do sistema", timeout=5000)
+    assert page.errors == []
