@@ -146,6 +146,8 @@ tr.selrow{background:var(--acc-soft)}
 /* se a tabela não couber, ela rola dentro do quadro e a coluna de ações continua à vista */
 .dt-w{position:relative;overflow-x:auto}
 @media(min-width:701px){.dt-w td.act{position:sticky;right:0;background:var(--bg)}.dt-w tr:hover>td.act{background:linear-gradient(var(--hover),var(--hover)),var(--bg)}.dt-w td.act:has(details[open]){z-index:5}}
+/* linha sem menu guarda o lugar dos três pontos (28px do botão + 8px de espaço): os botões ficam em uma coluna só */
+@media(min-width:701px){table:has(td.act details.menu) td.act:not(:has(details.menu)){padding-right:48px}}
 .dt-w{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 .dt-w:has(>.empty){border-bottom:0}.dt>.dt-w:first-child:has(>.empty){border-top:0}
 .dt th button{all:unset;display:inline-flex;align-items:center;gap:4px;cursor:pointer}

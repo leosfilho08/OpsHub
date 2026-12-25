@@ -288,6 +288,28 @@ def test_side_menu_bar_only_shows_while_in_use(page, panel_url):
     assert page.evaluate(thumb) == hidden and page.errors == []
 
 
+def test_menu_items_and_row_buttons_stay_aligned(page, panel_url):
+    """O item do menu não sai do bloco, nenhum nome é cortado, e os botões das linhas ficam na mesma coluna com ou sem menu."""
+    page.set_viewport_size({"width": 1440, "height": 900})
+    login(page, panel_url)
+    page.goto(panel_url + "/#/ansible/segredos")
+    page.wait_for_selector("td.act details.menu")
+    outside = page.evaluate(
+        """() => { const width = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
+          return [...document.querySelectorAll('.ng.open')].flatMap(g => [...g.querySelectorAll('a')].filter(a => {
+            const name = a.querySelector('.lb');
+            return a.getBoundingClientRect().right > g.getBoundingClientRect().right - 4 || width(name) > name.getBoundingClientRect().width;
+          }).map(a => a.textContent)); }"""
+    )
+    edges = page.evaluate(
+        """() => [...document.querySelectorAll('td.act')].map(c => [!!c.querySelector('details.menu'),
+          Math.round(c.querySelector('.btn').getBoundingClientRect().right)])"""
+    )
+    assert outside == []
+    assert {has for has, _ in edges} == {True, False} and len({x for _, x in edges}) == 1
+    assert page.errors == []
+
+
 def test_overview_lists_what_needs_the_person(page, panel_url):
     """Cada falha aparece uma vez, com o motivo e o caminho, e o menu mostra as seções separadas."""
     def broken(route):

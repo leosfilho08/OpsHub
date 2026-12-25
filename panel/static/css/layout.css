@@ -43,10 +43,11 @@
 .ng-h svg{color:var(--faint);width:14px;height:14px;transition:transform .15s;transform:rotate(-90deg)}
 .ng.open .ng-h svg{transform:none}
 .ng-b{display:none}
-.ng.open .ng-b{display:grid;gap:1px}
+.ng.open .ng-b{display:grid;grid-template-columns:minmax(0,1fr);gap:1px} /* nome comprido não alarga a coluna para fora do bloco */
 .nav a{position:relative;scroll-margin:40px;display:flex;align-items:center;gap:10px;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;transition:background var(--fast),color var(--fast)}
 .nav a svg{width:16px;height:16px;opacity:.85}
-.nav a .lb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav a .lb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav a .lb:last-child{margin-right:-8px} /* sem número ao lado, o nome usa a folga da direita antes de ser cortado */
 .nav a:hover{background:var(--hover);color:var(--text);text-decoration:none}
 .nav a.on{background:var(--acc-soft);color:var(--text)}
 .nav a.on::before{content:"";position:absolute;left:0;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--acc-i)}
@@ -82,7 +83,7 @@
   .rail .brand{flex:none}.rail .brand img.logo{max-width:40px}
   .rail :is(.brand .bn,.nav-q .lb,.nav-q kbd,.ng-h,.nav a .lb,.user .wm,.user>summary>svg){display:none}
   .rail .nav-q{justify-content:center;min-height:38px;padding:8px}.rail .nav-q svg{width:16px;height:16px}
-  .rail .ng-b{display:grid;gap:1px}
+  .rail .ng-b{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
   .rail .ng{padding:3px 0;border-radius:10px}.rail .side{padding-inline:10px}
   .rail .side .nav a{justify-content:center;padding:8px;min-height:38px}
   .rail .nav a .nbadge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
