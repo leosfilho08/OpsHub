@@ -709,10 +709,11 @@ def test_app_can_be_deleted_from_the_list(page, panel_url):
     page.route("**/api/apps/7", one)
     login(page, panel_url)
     page.goto(panel_url + "/#/apps")
-    last = page.locator("#main td.act .menu-list > *").last
+    row = page.locator("#main tr", has=page.get_by_label("Mais ações de loja"))    # a Visão geral, que abre antes, também tem uma tabela de aplicações
+    last = row.locator(".menu-list > *").last
 
     def ask():
-        page.locator("#main td.act summary").click()
+        row.locator("summary").click()
         assert last.inner_text().strip() == "Excluir aplicação"
         last.click()
         page.get_by_role("dialog").wait_for(timeout=5000)
