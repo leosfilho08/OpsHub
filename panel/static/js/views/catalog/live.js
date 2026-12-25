@@ -2,9 +2,10 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
+import { icon } from '../../core/icons.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, S, can, isClient } from '../../core/state.js';
-import { btn, copy, toast } from '../../core/ui.js';
+import { btn, copy, iconBtn, toast } from '../../core/ui.js';
 import { openLink } from './access.js';
 
 const live = i => i.status === 'queued' || i.status === 'running';
@@ -149,7 +150,7 @@ function drawDock() {
 }
 
 /* ---------- janela com os detalhes ---------- */
-const MARK = { done: '✓', failed: '✕', running: '', pending: '' };
+const MARK = { done: 'check', failed: 'x' };
 
 const passwords = gen =>
   h(
@@ -163,7 +164,7 @@ const passwords = gen =>
         { class: 'pw' },
         h('span', {}, k),
         h('code', {}, v),
-        btn('Copiar', () => copy(v), 'sm'),
+        iconBtn('copy', 'Copiar ' + k, () => copy(v)),
       ),
     ),
   );
@@ -237,7 +238,7 @@ export function openInstall(id) {
         h(
           'li',
           { class: s.state },
-          h('i', { 'aria-hidden': 'true' }, MARK[s.state]),
+          h('i', { 'aria-hidden': 'true' }, MARK[s.state] && icon(MARK[s.state])),
           s.label,
           h(
             'span',

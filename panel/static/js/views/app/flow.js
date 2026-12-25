@@ -1,10 +1,9 @@
 /* Aba Configurar pipeline (formulário e código). */
-import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { badge, copy, field, modal, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, copy, field, iconBtn, item, menu, modal, section, toast } from '../../core/ui.js';
 import { flow } from './pipelines.js';
 
 async function tabFlow(a) {
@@ -12,7 +11,8 @@ async function tabFlow(a) {
     ghApp = gh && gh.apps.find(x => x.app_id === a.id),
     ghOn = !!(ghApp && ghApp.has_token),
     isGh = !!(ghApp && ghApp.is_git);
-  const dis = !can('dev'),
+  const compose = a.kind === 'compose',
+    dis = !can('dev'),
     f = {};
   const txt = (k, ph, mono) => (f[k] = h('input', { value: a[k] ?? '', placeholder: ph || '', disabled: dis, class: mono ? 'mono' : '' }));
   const chk = k => (f[k] = h('input', { type: 'checkbox', checked: !!a[k], disabled: dis, onchange: () => draw() }));
@@ -31,7 +31,7 @@ async function tabFlow(a) {
       ...custom.map((c, i) =>
         h(
           'div',
-          { class: 'card mt3', style: 'padding:12px' },
+          { class: 'card mt3' },
           h(
             'div',
             { class: 'form' },
@@ -58,7 +58,7 @@ async function tabFlow(a) {
               }),
             ),
             field(
-              'Comando (roda dentro do código)',
+              'Comando',
               h('input', {
                 value: c.command,
                 class: 'mono',
@@ -88,16 +88,13 @@ async function tabFlow(a) {
             ),
             !dis &&
               h(
-                'button',
-                {
-                  class: 'btn sm dan right',
-                  onclick: () => {
-                    custom.splice(i, 1);
-                    drawCustom();
-                    draw();
-                  },
-                },
-                'Remover etapa',
+                'span',
+                { class: 'right' },
+                iconBtn('trash', 'Remover etapa ' + c.name, () => {
+                  custom.splice(i, 1);
+                  drawCustom();
+                  draw();
+                }),
               ),
           ),
         ),
@@ -147,14 +144,6 @@ async function tabFlow(a) {
   f.release_command = txt('release_command', 'ex.: npm run migrate', true);
   f.release_command.oninput = draw;
   ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'].forEach(chk);
-  const group = (title, sub, ...kids) =>
-    h(
-      'div',
-      { class: 'card' },
-      h('h3', { style: 'font-size:16px' }, title),
-      sub && h('p', { class: 'muted', style: 'margin-top:-4px' }, sub),
-      ...kids,
-    );
   const save = async () => {
     const b = { custom_stages: custom };
     for (const k of [
@@ -171,7 +160,11 @@ async function tabFlow(a) {
       b[k] = f[k].value;
     b.container_port = Number(f.container_port.value);
     for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci']) b[k] = f[k].checked;
-    if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salva — vale a partir do próximo deploy')) render();
+    if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salvo. Vale a partir do próximo deploy')) {
+      render();
+      return true;
+    }
+    return false;
   };
   const toml = () => {
     const L = ['[app]', `port = ${f.container_port.value}`, `health_path = "${f.health_path.value}"`, ''];
@@ -216,12 +209,12 @@ async function tabFlow(a) {
   const ed = h(
     'textarea',
     {
-      class: 'mono',
+      class: 'mono code',
+      'aria-label': 'Código do pipeline',
       rows: 16,
       spellcheck: 'false',
       disabled: dis,
-      style: 'font-size:12.5px;line-height:1.5;white-space:pre;tab-size:2',
-      placeholder: '# Escreva o código da pipeline (TOML) ou clique em "Gerar a partir do formulário".',
+      placeholder: '# Escreva o código do pipeline (TOML) ou clique em "Gerar a partir do formulário".',
     },
     pc.code,
   );
@@ -242,7 +235,7 @@ async function tabFlow(a) {
               {},
               badge('success', 'válido'),
               ' etapas: ',
-              r.stages.join(' → '),
+              r.stages.join(', '),
               r.applies.length ? h('div', { class: 'muted' }, 'sobrescreve: ' + r.applies.join(', ')) : '',
             )
           : h(
@@ -269,246 +262,123 @@ async function tabFlow(a) {
       ed.setRangeText('  ', p, ed.selectionEnd, 'end');
     }
   };
-  const codeCard = h(
-    'div',
-    { class: 'card mt4' },
-    h(
-      'div',
-      { class: 'row' },
-      h(
-        'div',
-        {},
-        h('h2', { class: 'm0' }, 'Código da pipeline e dos testes (terabits.toml)'),
-        h(
-          'div',
-          { class: 'muted' },
-          'Edite como código: porta, testes, etapas extras, segurança e liberação. Validado enquanto você digita.',
-        ),
-      ),
-      !dis &&
-        h(
-          'div',
-          { class: 'row right' },
-          h(
-            'button',
-            {
-              class: 'btn sm',
-              onclick: () => {
-                ed.value = toml();
-                lint();
-              },
-            },
-            'Gerar a partir do formulário',
-          ),
-          h(
-            'button',
-            {
-              class: 'btn sm',
-              onclick: async () => {
-                if (!(await lint())) return toast('Corrija os erros antes de aplicar', true);
-                toast('Código válido: salve para guardar');
-              },
-            },
-            'Validar',
-          ),
-        ),
-    ),
+  const generate = () => {
+    ed.value = toml();
+    lint();
+  };
+  const saveCode = async () => {
+    if (ed.value.trim() && !(await lint())) return toast('Corrija os erros antes de salvar', true);
+    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: ed.value }), 'Código salvo. Vale no próximo deploy'))
+      render();
+  };
+  const codeSection = section(
+    'Como código',
+    'O mesmo pipeline em TOML, conferido enquanto você digita. Vale quando o repositório não tem um terabits.toml.',
     pc.repo_overrides &&
-      h('div', { class: 'warnbox mt3 mb3' }, 'O repositório já tem um terabits.toml — ele tem prioridade sobre este código a cada deploy.'),
-    h('div', { class: 'mt3' }, ed),
+      h('div', { class: 'mb4' }, alertBox('warn', 'O repositório tem um terabits.toml', 'Ele vale mais do que este código a cada deploy.')),
+    ed,
     res,
-    !dis &&
-      h(
-        'div',
-        { class: 'row mt3' },
-        h(
-          'button',
-          {
-            class: 'btn pri',
-            onclick: async () => {
-              if (ed.value.trim() && !(await lint())) return toast('Corrija os erros antes de salvar', true);
-              if (
-                await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: ed.value }), 'Código salvo — vale no próximo deploy')
-              )
-                render();
-            },
-          },
-          'Salvar código',
-        ),
-        h(
-          'span',
-          { class: 'muted' },
-          'Usado quando o repositório não tem terabits.toml. Para versionar no Git, copie o texto para a raiz do repositório.',
-        ),
-      ),
+    !dis && h('div', { class: 'row mt3' }, btn('Salvar código', saveCode), btn('Gerar a partir do formulário', generate, 'ghost')),
   );
+  const start = async (path, msg) => {
+    if (!(await save())) return;
+    const r = await act(() => api('POST', `/api/apps/${a.id}/${path}`), msg);
+    if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
+  };
+  const addStage = () => {
+    if (custom.length >= 5) return toast('No máximo 5 etapas', true);
+    custom.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false });
+    drawCustom();
+    draw();
+  };
   const node = h(
     'div',
     {},
     h(
       'div',
-      { class: 'card mb4' },
+      { class: 'card' },
       h(
         'div',
-        { class: 'row' },
+        { class: 'dt-bar' },
         h(
           'div',
-          {},
-          h('h2', { class: 'm0' }, 'Desenho da pipeline'),
-          h('div', { class: 'muted' }, 'Muda na hora conforme você liga ou desliga as opções abaixo.'),
+          { class: 'grow' },
+          h('h2', {}, 'Etapas do próximo pipeline'),
+          h('p', { class: 'hint m0' }, 'Muda na hora conforme você liga ou desliga as opções.'),
         ),
-        h(
-          'div',
-          { class: 'row right' },
-          h(
-            'button',
-            { class: 'btn sm', onclick: () => show('terabits.toml (coloque na raiz do repositório)', toml()) },
-            'Gerar terabits.toml',
-          ),
-          h('button', { class: 'btn sm', onclick: () => show('.github/workflows/ci.yml', workflow()) }, 'Gerar workflow do GitHub'),
+        menu(
+          'Exportar pipeline',
+          item('copy', 'Gerar terabits.toml', () => show('terabits.toml, para a raiz do repositório', toml())),
+          item('copy', 'Gerar workflow do GitHub', () => show('.github/workflows/ci.yml', workflow())),
         ),
       ),
       preview,
     ),
     h(
       'div',
-      { class: 'grid g2' },
-      group(
-        '1 · Fonte',
-        'De onde vem o código e quando o pipeline começa.',
+      { class: 'sections mt5' },
+      section(
+        'Código',
+        'De onde vem e quando o pipeline começa.',
         h('div', { class: 'form' }, field('Branch', f.branch), field('Pasta do código', f.context_dir)),
-        sw(
-          'auto_deploy',
-          'Deploy automático a cada commit',
-          'Consulta o repositório a cada minuto ou na hora, se o webhook estiver ligado.',
-        ),
-        h(
-          'div',
-          { class: 'kv mt3' },
-          h('div', {}, 'Webhook'),
-          h('div', { class: 'mono' }, `${location.origin}/api/webhooks/${a.git_provider === 'gitlab' ? 'gitlab' : 'github'}/${a.id}`),
-          h('div', {}, 'Segredo'),
-          h('div', { class: 'mono' }, a.webhook_secret || '(visível para dev/admin)'),
-        ),
+        sw('auto_deploy', 'Deploy automático a cada commit', 'O painel consulta o repositório a cada minuto, ou na hora com o webhook.'),
       ),
-      group(
-        '2 · Qualidade',
-        'Testes e etapas extras antes do build.',
-        h('div', { class: 'form' }, field('Imagem de testes', f.test_image), field('Comando de testes', f.test_command)),
-        h('h3', { class: 'mt4' }, 'Etapas personalizadas (até 5)'),
+      section(
+        'Testes',
+        'Rodam antes do build. Se falharem, nada é publicado.',
+        h('div', { class: 'form' }, field('Imagem', f.test_image), field('Comando', f.test_command)),
+        h('h3', { class: 'mt5' }, 'Etapas extras'),
+        h('p', { class: 'hint' }, 'Até 5, depois dos testes. Rodam dentro da pasta do código.'),
         crow,
-        !dis &&
-          h(
-            'button',
-            {
-              class: 'btn sm mt3',
-              onclick: () => {
-                if (custom.length >= 5) return toast('No máximo 5 etapas', true);
-                custom.push({ name: 'lint', image: 'node:22-alpine', command: 'npm run lint', allow_failure: false });
-                drawCustom();
-                draw();
-              },
-            },
-            '+ Etapa',
-          ),
+        !dis && h('div', { class: 'mt3' }, btn('Adicionar etapa', addStage, 'sm', { icon: 'plus' })),
       ),
-      group(
-        '3 · Build e segurança',
-        'Imagem Docker e verificações antes de publicar.',
-        h('div', { class: 'form' }, field('Dockerfile', f.dockerfile)),
-        sw(
-          'trivy',
-          'Procurar vulnerabilidades na imagem (Trivy)',
-          'Mostra as críticas que já têm correção. Segredos no código sempre bloqueiam.',
-        ),
-        sw('trivy_block', 'CVE crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'),
+      section(
+        'Build e segurança',
+        'Segredos no código sempre bloqueiam.',
+        !compose && field('Dockerfile', f.dockerfile),
+        sw('trivy', 'Procurar vulnerabilidades na imagem (Trivy)', 'Mostra as críticas que já têm correção.'),
+        sw('trivy_block', 'Vulnerabilidade crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'),
       ),
-      group(
-        '4 · Liberação',
-        'Portões antes de tocar na produção.',
+      section(
+        'Liberação',
+        'O que precisa acontecer antes de tocar na produção.',
         sw(
           'require_ci',
-          'Exigir CI verde do GitHub/GitLab',
+          'Exigir CI verde',
           !isGh
-            ? 'Disponível para repositórios do GitHub e do GitLab.'
+            ? 'Só para repositórios do GitHub e do GitLab.'
             : !ghOn
-              ? 'Configure o token na página GitHub e GitLab.'
-              : 'Espera os checks do commit; falhou, produção não é alterada.',
+              ? 'Falta o token em GitHub e GitLab.'
+              : 'Espera os testes do commit. Se falharem, a produção não muda.',
         ),
-        h('div', { class: 'mt3' }),
-        sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa e só segue após aprovar.'),
-        h('div', { class: 'mt3' }),
+        !ghOn && isGh && h('p', {}, h('a', { href: '#/github' }, 'Configurar GitHub e GitLab')),
+        sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'),
         sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
-        h('div', { class: 'form mt2' }, field('Comando de release (migração do banco)', f.release_command)),
-        !ghOn && h('a', { href: '#/github', class: 'btn sm mt2' }, 'Configurar GitHub'),
+        !compose && field('Comando de release', f.release_command, 'mt4', 'Roda antes de publicar, por exemplo a migração do banco.'),
       ),
-      group(
-        '5 · Publicação',
-        'Como a nova versão entra no ar.',
+      section(
+        'Publicação',
+        'Sobe um candidato, testa, troca uma réplica por vez e confere. Se falhar, volta sozinho.',
         h(
           'div',
           { class: 'form' },
           field('Porta do container', f.container_port),
           field('Health check', f.health_path),
-          field('Memória', f.memory),
-          field('CPUs', f.cpus),
-        ),
-        h(
-          'p',
-          { class: 'muted' },
-          'Entrada em produção: container candidato → health check → troca (uma réplica por vez) → smoke test. Se falhar, volta sozinho para a versão anterior. Réplicas e domínio: aba Configuração.',
+          field('Memória', f.memory, '', 'Por exemplo 512m.'),
+          field('CPUs', f.cpus, '', 'Por exemplo 1 ou 0.5.'),
         ),
       ),
-      group(
-        'Resultado',
-        'O que o próximo pipeline vai executar e em que ordem.',
+      codeSection,
+      can('dev') &&
         h(
           'div',
-          { class: 'trail' },
-          ['commit', ...(f.require_ci.checked ? ['CI'] : []), 'pipeline', 'produção'].map((t, i, arr) => [
-            h('span', { class: 'step' }, t),
-            i < arr.length - 1 && h('span', { class: 'arrow' }, icon('arrow')),
-          ]),
+          { class: 'savebar' },
+          h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'),
+          btn('Salvar e testar sem publicar', () => start('check', 'Validação iniciada'), 'ghost'),
+          btn('Salvar e publicar', () => start('deploy', 'Pipeline iniciado')),
+          btn('Salvar pipeline', save, 'pri'),
         ),
-        h(
-          'p',
-          { class: 'muted' },
-          'Se o repositório tiver um terabits.toml, ele tem prioridade sobre esta tela a cada deploy. Use "Gerar terabits.toml" para guardar estas escolhas no Git.',
-        ),
-      ),
     ),
-    codeCard,
-    can('dev') &&
-      h(
-        'div',
-        { class: 'row mt4' },
-        h('button', { class: 'btn pri', onclick: save }, 'Salvar pipeline'),
-        h(
-          'button',
-          {
-            class: 'btn',
-            title: 'Roda código, testes, etapas extras, build e segurança sem publicar',
-            onclick: async () => {
-              await save();
-              const r = await act(() => api('POST', `/api/apps/${a.id}/check`), 'Validação iniciada');
-              if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
-            },
-          },
-          'Testar agora (sem deploy)',
-        ),
-        h(
-          'button',
-          {
-            class: 'btn',
-            onclick: async () => {
-              await save();
-              const r = await act(() => api('POST', `/api/apps/${a.id}/deploy`), 'Pipeline iniciado');
-              if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
-            },
-          },
-          'Salvar e executar',
-        ),
-      ),
   );
   drawCustom();
   draw();

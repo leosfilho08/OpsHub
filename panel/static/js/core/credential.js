@@ -148,6 +148,7 @@ function credential({
     const test = async () => {
       fill(out, h('div', { class: 'row' }, stateBadge('testing'), h('span', { class: 'hint' }, 'Aguardando a resposta do provedor')));
       await onTest();
+      if (out.isConnected) fill(out, info.last_test && testResult(info.last_test)); // a tela não foi redesenhada
     };
     fill(
       box,
@@ -163,7 +164,7 @@ function credential({
             { class: 'row' },
             h('span', { class: 'mono', 'aria-label': `${name}, final ${info.hint || 'oculto'}` }, mask(info.hint)),
           ),
-          h('div', { class: 'hint' }, `${name}, atualizada `, moment(info.updated_at)),
+          h('div', { class: 'hint' }, name, info.updated_at && [', atualizada ', moment(info.updated_at)]),
         ),
         !readOnly &&
           h(

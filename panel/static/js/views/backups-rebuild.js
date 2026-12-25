@@ -3,7 +3,7 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { when } from '../core/format.js';
 import { render } from '../core/router.js';
-import { ask, badge } from '../core/ui.js';
+import { ask, badge, btn, section } from '../core/ui.js';
 
 const KIND = { database: 'banco', service: 'serviço', volume: 'volume', app: 'aplicação' };
 const STEP = {
@@ -55,27 +55,27 @@ const start = async () => {
   if (yes && (await act(() => api('POST', '/api/rebuild'), 'Reconstrução iniciada'))) render();
 };
 
-/** Cartão para o topo da página de Backups; vazio quando não falta nada. */
-function rebuildCard(r) {
-  if (!r || (!r.running && !r.missing.length && !r.steps.length)) return '';
+/** Seção no topo da página de Backups; vazia quando não falta nada. */
+function rebuildSection(r) {
+  if (!r || (!r.running && !r.missing.length && !r.steps.length)) return null;
   const pending = r.missing.length;
-  return h(
-    'div',
-    { class: 'card mb4' },
-    h('h2', {}, r.running ? 'Reconstruindo nesta máquina…' : pending ? 'Reconstruir nesta máquina' : 'Reconstrução concluída'),
-    h(
-      'p',
-      { class: 'muted' },
-      r.running
-        ? 'Pode sair desta página: o trabalho continua.'
-        : pending
-          ? 'Estes itens estão cadastrados no painel, mas não existem neste computador. Isso é normal depois de trazer um backup para uma máquina nova.'
-          : 'Tudo o que está cadastrado existe neste computador.',
-    ),
-    r.steps.length ? table(['Item', 'Situação', 'Detalhe'], r.steps.map(stepRow)) : '',
-    !r.running && pending ? table(['Falta aqui', 'O que será feito', 'Backup de'], r.missing.map(missingRow)) : '',
-    !r.running && pending ? h('div', { class: 'mt3' }, h('button', { class: 'btn pri', onclick: start }, 'Reconstruir nesta máquina')) : '',
+  const [title, text] = r.running
+    ? ['Reconstruindo nesta máquina', 'Pode sair desta página: o trabalho continua.']
+    : pending
+      ? [
+          'Reconstruir nesta máquina',
+          'Itens cadastrados que não existem neste computador. É normal depois de trazer um backup para uma máquina nova.',
+        ]
+      : ['Reconstrução concluída', 'Tudo o que está cadastrado existe neste computador.'];
+  const el = section(
+    title,
+    text,
+    r.steps.length > 0 && table(['Item', 'Situação', 'Detalhe'], r.steps.map(stepRow)),
+    !r.running && pending > 0 && table(['Falta aqui', 'O que será feito', 'Backup de'], r.missing.map(missingRow)),
+    !r.running && pending > 0 && h('div', { class: 'mt4' }, btn('Reconstruir nesta máquina', start, 'pri')),
   );
+  el.classList.add('wide');
+  return el;
 }
 
-export { rebuildCard };
+export { rebuildSection };

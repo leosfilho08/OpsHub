@@ -3,7 +3,7 @@ import { icon } from '../core/icons.js';
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { can, staff } from '../core/state.js';
-import { badge, btn, empty, field, modal, sel } from '../core/ui.js';
+import { badge, empty, field, iconBtn, mark, modal, sel } from '../core/ui.js';
 
 const isRef = v => String(v || '').startsWith('cofre://');
 
@@ -99,7 +99,13 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   const add = (key = '', value = '', secret = true) => {
     const name = h('input', { value: key, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
       val = h('input', { value, placeholder: 'valor', class: 'mono', 'aria-label': `Valor de ${key || 'nova variável'}` }),
-      sec = h('input', { type: 'checkbox', checked: secret !== false, class: 'w-auto', title: 'segredo (mascarado)' }),
+      sec = h('input', {
+        type: 'checkbox',
+        checked: secret !== false,
+        class: 'w-auto',
+        'aria-label': `${key || 'Nova variável'} é segredo`,
+        title: 'Segredo: aparece mascarado',
+      }),
       where = h('div', { class: 'hint ref' });
     const show = () => fill(where, isRef(val.value) && [badge('success', 'no cofre'), ' ', refLabel(val.value)]);
     val.oninput = show;
@@ -112,36 +118,23 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
       h('td', {}, sec),
       h(
         'td',
-        {},
+        { class: 'act' },
         editable &&
           h(
             'div',
-            { class: 'row nw' },
+            { class: 'row nw end' },
             vaults.length > 0 &&
-              h(
-                'button',
-                {
-                  class: 'btn sm',
-                  onclick: () =>
-                    pickSecret(vaults, ref => {
-                      val.value = ref;
-                      sec.checked = true;
-                      show();
-                    }),
-                },
-                'cofre…',
+              iconBtn('key', 'Usar um segredo do cofre', () =>
+                pickSecret(vaults, ref => {
+                  val.value = ref;
+                  sec.checked = true;
+                  show();
+                }),
               ),
-            h(
-              'button',
-              {
-                class: 'btn sm dan',
-                onclick: () => {
-                  if (key) removed.push(key);
-                  tr.remove();
-                },
-              },
-              'remover',
-            ),
+            iconBtn('trash', `Remover ${key || 'esta variável'}`, () => {
+              if (key) removed.push(key);
+              tr.remove();
+            }),
           ),
       ),
     );
@@ -212,27 +205,26 @@ function moveToVault(app, vaults, rows, onDone) {
   );
 }
 
-/* Botão que testa se cada referência da aplicação ainda abre. */
-const checkRefsButton = app =>
-  btn('Testar segredos do cofre', async () => {
-    const r = await act(() => api('GET', `/api/apps/${app.id}/vault/check`));
-    if (r)
-      modal(
-        'Segredos no cofre',
-        h(
-          'div',
-          {},
-          r.map(x =>
-            h(
-              'div',
-              { class: 'row', style: 'padding:6px 0' },
-              badge(x.ok ? 'success' : 'failed', x.ok ? 'ok' : 'falhou'),
-              h('b', { class: 'mono' }, x.key),
-              h('span', { class: 'muted' }, x.message),
-            ),
+/* Testa se cada referência da aplicação ainda abre. */
+async function checkRefs(app) {
+  const r = await act(() => api('GET', `/api/apps/${app.id}/vault/check`));
+  if (r)
+    modal(
+      'Segredos no cofre',
+      h(
+        'div',
+        {},
+        r.map(x =>
+          h(
+            'div',
+            { class: 'check' },
+            mark(x.ok ? 'ok' : 'bad'),
+            h('div', {}, h('b', { class: 'mono' }, x.key), h('div', { class: 'hint' }, x.message)),
           ),
         ),
-      );
-  });
+      ),
+      null,
+    );
+}
 
-export { checkRefsButton, isRef, moveToVault, usableVaults, varsTable };
+export { checkRefs, isRef, moveToVault, usableVaults, varsTable };

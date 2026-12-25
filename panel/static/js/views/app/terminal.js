@@ -4,7 +4,8 @@ import { fill, h, loadScript } from '../../core/dom.js';
 import { dur, when } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { ask, badge, btn, field, modal, section, skeleton, toast, toggle } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, ask, badge, btn, empty, field, modal, section, skeleton, toast, toggle } from '../../core/ui.js';
 
 async function loadXterm() {
   if (window.Terminal && window.FitAddon) return;
@@ -25,7 +26,7 @@ async function openTerminal(title, ticket) {
   });
   const fit = new window.FitAddon.FitAddon();
   term.loadAddon(fit);
-  const host = h('div', { class: 'grow', style: 'min-height:0;padding:8px 10px' });
+  const host = h('div', { class: 'tw-host' });
   const status = h('span', { class: 'muted small' }, 'conectando…');
   let ws,
     ended = false;
@@ -42,20 +43,16 @@ async function openTerminal(title, ticket) {
   };
   const overlay = h(
     'div',
-    { class: 'modal', style: 'padding:0;align-items:stretch;justify-content:stretch' },
+    { class: 'modal' },
     h(
       'div',
-      {
-        style:
-          'display:flex;flex-direction:column;width:min(1100px,96vw);height:min(720px,92vh);margin:auto;background:#0d1117;border-radius:10px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.4)',
-      },
+      { class: 'card tw' },
       h(
         'div',
-        { class: 'small', style: 'display:flex;align-items:center;gap:12px;padding:8px 12px;background:#161b22;color:#d7dde5' },
-        h('b', {}, title),
+        { class: 'tw-bar' },
+        h('h2', { class: 'm0' }, title),
         status,
-        h('span', { class: 'grow' }),
-        h('span', { class: 'small', style: 'opacity:.7' }, 'sessão gravada · o shell enxerga as variáveis e segredos da aplicação'),
+        h('span', { class: 'hint grow tr' }, 'Sessão gravada. O shell enxerga as variáveis e os segredos da aplicação.'),
         h('button', { class: 'btn sm', onclick: close }, 'Encerrar'),
       ),
       host,
@@ -126,7 +123,7 @@ EXTRA.handlers.terminal = async a => {
     }
     const pw = h('input', { type: 'password', autocomplete: 'current-password' });
     const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', placeholder: '123456', maxlength: 16 });
-    const err = h('p', { class: 'badbox', role: 'alert', style: 'display:none;margin:10px 0 0' });
+    const err = h('p', { class: 'alert bad mt3', role: 'alert', hidden: true });
     modal(
       'Abrir terminal em ' + c.container,
       h(
@@ -148,7 +145,7 @@ EXTRA.handlers.terminal = async a => {
           launch(await ticket(c, { password: pw.value, code: code.value }));
         } catch (e) {
           err.textContent = e.message;
-          err.style.display = '';
+          err.hidden = false;
           (e.data && e.data.need_code ? code : pw).focus();
           return false;
         }
@@ -172,108 +169,59 @@ EXTRA.handlers.terminal = async a => {
     )
       reload();
   };
+  const PROOF = {
+    required: ' e a verificação em duas etapas',
+    if_enabled: ' e, para quem usa duas etapas, o código',
+    password: '',
+  };
+  const settings = (label, cls) => h('a', { class: 'btn sm ' + (cls || ''), href: '#/settings/seguranca' }, label);
+  const usable = t.global_enabled && t.app_enabled;
   const node = h(
     'div',
-    { class: 'card' },
-    h('h2', {}, 'Terminal'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Abre um shell dentro do container da aplicação, direto no navegador. Somente administradores, com confirmação por senha' +
-        ({
-          required: ' e verificação em duas etapas (obrigatória)',
-          if_enabled: ' e, para quem tem 2FA ativo, o código do aplicativo',
-          password: ' (2FA não é pedido: política afrouxada)',
-        }[t.tfa_mode] || '') +
-        (t.reauth_minutes ? `, sem pedir de novo por ${t.reauth_minutes} min` : '') +
-        `. Sessões encerram após ${t.idle_minutes} min parados ou ${t.max_minutes} min no total, e a saída é gravada.`,
-    ),
+    {},
     !t.global_enabled &&
-      h(
-        'div',
-        { class: 'empty' },
-        'O terminal web está desligado no painel. ',
-        can('admin') && h('button', { class: 'btn', onclick: enableGlobal }, 'Ligar no painel'),
+      empty(
+        'O terminal web está desligado',
+        'Ligar no painel não libera nenhuma aplicação: cada uma é liberada na própria aba.',
+        can('admin') && btn('Ligar no painel', enableGlobal, 'pri'),
       ),
     t.global_enabled &&
-      h(
-        'label',
-        { class: 'switch' },
-        h('input', { type: 'checkbox', checked: t.app_enabled, disabled: !can('admin'), onchange: e => switchApp(e.target.checked) }),
-        h('span', { class: 'sw' }),
-        h('span', {}, h('b', {}, 'Permitir terminal nesta aplicação')),
-      ),
-    t.global_enabled &&
-      t.app_enabled &&
+      toggle('Permitir terminal nesta aplicação', 'Só administradores abrem.', t.app_enabled, {
+        disabled: !can('admin'),
+        onchange: e => switchApp(e.target.checked),
+      })[0],
+    usable &&
       t.blocked === 'need_2fa' &&
       h(
         'div',
-        { class: 'warnbox', role: 'status', style: 'margin-top:10px' },
-        h('b', {}, 'Falta a verificação em duas etapas na sua conta. '),
-        'A política do painel exige 2FA para abrir o terminal. ',
-        h(
-          'div',
-          { class: 'row mt2' },
-          h('a', { class: 'btn sm pri', href: '#/settings' }, 'Ativar 2FA na minha conta'),
-          h(
-            'a',
-            {
-              class: 'btn sm',
-              href: '#/settings',
-              onclick: () => {
-                try {
-                  sessionStorage.setItem('tb_focus', 'terminal');
-                } catch {
-                  /* ignore */
-                }
-              },
-            },
-            'Mudar a exigência do terminal',
-          ),
-        ),
+        { class: 'mt4 mb4' },
+        alertBox('warn', 'Ative a verificação em duas etapas', 'O painel exige duas etapas na sua conta para abrir o terminal.', [
+          h('a', { class: 'btn sm pri', href: '#/settings/conta' }, 'Ativar na minha conta'),
+          settings('Mudar a exigência'),
+        ]),
       ),
+    usable &&
+      dataTable({
+        key: 'terminal:' + a.id,
+        rows: t.containers,
+        columns: [
+          { name: 'Container', cell: c => [h('b', { class: 'mono' }, c.container), h('div', { class: 'hint' }, c.where)] },
+          { name: 'Estado', cell: c => (c.state === 'running' ? badge('success', 'em execução') : badge('warning', c.state)) },
+          {
+            name: '',
+            cls: 'act',
+            cell: c => btn('Abrir terminal', () => open(c), 'sm pri', { disabled: c.state !== 'running' || !t.can_open }),
+          },
+        ],
+        none: empty('Nenhum container no ar', 'Publique a aplicação para abrir o terminal.'),
+      }),
     t.global_enabled &&
-      t.app_enabled &&
       h(
-        'table',
-        { class: 'rt mt3' },
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Container', 'Onde', 'Estado', ''].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          t.containers.map(c =>
-            h(
-              'tr',
-              {},
-              h('td', { class: 'mono', 'data-label': 'Container' }, c.container),
-              h('td', { 'data-label': 'Onde' }, c.where),
-              h('td', { 'data-label': 'Estado' }, c.state === 'running' ? badge('success', 'em execução') : badge('warning', c.state)),
-              h(
-                'td',
-                {},
-                h(
-                  'button',
-                  { class: 'btn pri sm', disabled: c.state !== 'running' || !t.can_open, onclick: () => open(c) },
-                  'Abrir terminal',
-                ),
-              ),
-            ),
-          ),
-        ),
+        'p',
+        { class: 'hint mt4' },
+        `Pede a sua senha${PROOF[t.tfa_mode] || ''}${t.reauth_minutes ? `, e não pergunta de novo por ${t.reauth_minutes} min` : ''}. ` +
+          `Fecha após ${t.idle_minutes} min parado ou ${t.max_minutes} min no total, e tudo fica gravado. Imagens sem shell (distroless) não abrem terminal.`,
       ),
-    h(
-      'p',
-      { class: 'hint mt3' },
-      'Imagens sem shell (distroless) não abrem terminal. Para depurar, use os logs ou uma imagem de depuração.',
-    ),
   );
   return { node };
 };

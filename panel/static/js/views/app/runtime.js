@@ -1,10 +1,10 @@
 /* Abas Métricas e Logs. */
-import { api } from '../../core/api.js';
+import { api, saveText } from '../../core/api.js';
 import { chart } from '../../core/charts.js';
 import { h } from '../../core/dom.js';
 import { keep, render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { empty } from '../../core/ui.js';
+import { btn, copy, empty } from '../../core/ui.js';
 
 async function tabMetrics(a) {
   const hrs = Number(sessionStorage.getItem('tb_hours') || 6),
@@ -27,7 +27,7 @@ async function tabMetrics(a) {
     {},
     h(
       'div',
-      { class: 'row mb3' },
+      { class: 'row mb4' },
       sel,
       h('span', { class: 'muted' }, 'Disponibilidade no período: ', h('b', {}, up == null ? '—' : up + '%'), ' (coleta a cada ~15 s)'),
     ),
@@ -40,16 +40,26 @@ async function tabMetrics(a) {
       h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { unit: '' })),
       h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { max: 1.2 })),
     ),
-    h('p', { class: 'muted' }, 'Para painéis completos do Grafana e alertas, veja a aba Monitoramento no menu.'),
   );
   return { node, poll: true, every: 15000 }; // as métricas são coletadas a cada ~15 s: atualizar a cada 3 s só redesenhava
 }
 
 async function tabLogs(a) {
-  if (!can('dev')) return { node: h('div', { class: 'card' }, empty('Logs são visíveis para os perfis dev e admin.')) };
+  if (!can('dev')) return { node: empty('Sem acesso aos logs', 'Só desenvolvedores e administradores veem os logs.') };
   const r = await api('GET', `/api/apps/${a.id}/logs`);
-  const pre = h('pre', { class: 'log' }, r.logs || '(vazio)'),
-    node = h('div', { class: 'card' }, pre),
+  const pre = h('pre', { class: 'log tall', tabindex: 0, 'aria-label': 'Logs de ' + a.name }, r.logs || '(vazio)'),
+    node = h(
+      'div',
+      {},
+      h(
+        'div',
+        { class: 'dt-bar' },
+        h('p', { class: 'hint m0 grow' }, 'Atualiza a cada 3 segundos. Role até o fim para acompanhar.'),
+        btn('Copiar', () => copy(pre.textContent), 'sm', { icon: 'copy' }),
+        btn('Baixar', () => saveText(`${a.name}.log`, pre.textContent), 'sm', { icon: 'download' }),
+      ),
+      pre,
+    ),
     hash = location.hash;
   // Atualiza só o texto, sem redesenhar a aba: mantém a rolagem (e acompanha o fim quando você já está no fim).
   const tick = async () => {

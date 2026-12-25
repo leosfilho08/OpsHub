@@ -1,57 +1,71 @@
-/* Aba Versões e rollback. */
-import { icon } from '../../core/icons.js';
+/* Aba Versões: publicadas (com as verificações antes de voltar) e commits do repositório. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, sha7 } from '../../core/format.js';
+import { ago, sha7, when } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, badge, empty, modal } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, ask, badge, btn, empty, item, mark, menu, modal } from '../../core/ui.js';
 
-const LV = { ok: ['success', '✓'], warn: ['warning', '!'], fail: ['failed', '✕'] };
+const LEVEL = { ok: 'ok', warn: 'warn', fail: 'bad' };
+const RESULT = { success: ['success', 'passou'], warning: ['warning', 'com avisos'], failed: ['failed', 'falhou'] };
+const COMMIT = {
+  current: ['success', 'em produção'],
+  deployed: ['info', 'já publicado'],
+  validated: ['info', 'validado, não publicado'],
+  failed: ['failed', 'deploy falhou'],
+  never: ['skipped', 'nunca publicado'],
+};
+const result = s => badge(...(RESULT[s] || ['skipped', 'não rodou']));
 
-function checksList(checks) {
-  return h(
+const checksList = checks =>
+  h(
     'div',
     {},
     checks.map(c =>
       h(
         'div',
         { class: 'check' },
-        badge(LV[c.level][0], LV[c.level][1]),
+        mark(LEVEL[c.level] || 'info'),
         h('div', { class: 'grow' }, h('b', {}, c.title), c.detail && h('div', { class: 'hint' }, c.detail)),
       ),
     ),
   );
-}
 
 async function openRollback(a, v) {
   const plan = await act(() => api('GET', `/api/apps/${a.id}/rollback-plan?deployment=${v.id}`));
   if (!plan) return;
-  const bk = h('input', { type: 'checkbox', checked: plan.checks.some(c => c.level === 'warn' && /backup|migra/.test(c.title)) });
-  const hasDb = plan.checks.some(c => /^Banco /.test(c.title));
+  const backup = h('input', { type: 'checkbox', checked: plan.checks.some(c => c.level === 'warn' && /backup|migra/.test(c.title)) });
   const body = h(
     'div',
     {},
-    h('p', { class: 'muted' }, `Voltar para o pipeline #${v.id} · commit ${sha7(v.commit_sha)} · ${v.commit_msg || ''}`),
+    h(
+      'p',
+      { class: 'muted' },
+      `Pipeline #${v.id}, commit `,
+      h('span', { class: 'mono' }, sha7(v.commit_sha)),
+      v.commit_msg && `: ${v.commit_msg}`,
+    ),
     checksList(plan.checks),
-    hasDb && h('label', { class: 'opt' }, bk, 'Fazer backup dos bancos vinculados antes de voltar'),
-    plan.safe
-      ? plan.warnings
-        ? h('div', { class: 'warnbox mt3' }, `${plan.warnings} aviso(s): você pode voltar, mas leia antes.`)
-        : null
-      : h('div', { class: 'badbox mt3' }, 'Rollback bloqueado até resolver os itens marcados como erro.'),
+    plan.checks.some(c => /^Banco /.test(c.title)) &&
+      h('label', { class: 'opt' }, backup, 'Fazer backup dos bancos vinculados antes de voltar'),
+    !plan.safe && h('div', { class: 'mt3' }, alertBox('bad', 'Não dá para voltar ainda', 'Resolva os itens marcados com erro.')),
+    plan.safe &&
+      plan.warnings > 0 &&
+      h(
+        'div',
+        { class: 'mt3' },
+        alertBox('warn', plan.warnings === 1 ? 'Há um aviso' : `Há ${plan.warnings} avisos`, 'Você pode voltar, mas leia antes.'),
+      ),
   );
-  if (!plan.safe || !can('dev')) {
-    modal('Verificações do rollback', body);
-    return;
-  }
+  if (!plan.safe || !can('dev')) return modal('Verificações antes de voltar', body, null);
   modal(
     'Voltar para esta versão?',
     body,
     async () => {
       const r = await act(
-        () => api('POST', `/api/apps/${a.id}/rollback`, { deployment_id: v.id, backup_first: bk.checked }),
-        'Rollback iniciado',
+        () => api('POST', `/api/apps/${a.id}/rollback`, { deployment_id: v.id, backup_first: backup.checked }),
+        'Voltando a versão',
       );
       if (!r) return false;
       go(`#/apps/${a.id}/pipelines/${r.deployment}`);
@@ -60,204 +74,131 @@ async function openRollback(a, v) {
   );
 }
 
+const versionsTable = (a, versions) =>
+  dataTable({
+    key: 'versions:' + a.id,
+    title: 'Versões publicadas',
+    rows: versions,
+    order: [0, 'desc'],
+    search: v => `#${v.id} ${v.commit_sha} ${v.commit_msg} ${v.commit_author}`,
+    placeholder: 'Buscar versão',
+    columns: [
+      {
+        name: 'Versão',
+        sort: v => v.id,
+        cell: v => [
+          h('a', { href: `#/apps/${a.id}/pipelines/${v.id}` }, h('b', {}, '#' + v.id)),
+          h('div', { class: 'hint' }, ago(v.finished_at)),
+        ],
+      },
+      {
+        name: 'Commit',
+        sort: v => v.commit_msg || '',
+        cell: v => [
+          h('div', {}, (v.commit_msg || 'sem mensagem').slice(0, 70)),
+          h('div', { class: 'hint' }, h('span', { class: 'mono' }, sha7(v.commit_sha)), v.commit_author && ' · ' + v.commit_author),
+        ],
+      },
+      { name: 'Testes', cell: v => result(v.tests) },
+      { name: 'Segurança', cell: v => result(v.security) },
+      {
+        name: 'Dá para voltar?',
+        sort: v => (v.current ? 3 : v.safe ? (v.warnings ? 1 : 2) : 0),
+        cell: v =>
+          v.current
+            ? badge('success', 'em produção')
+            : v.safe
+              ? mark(v.warnings ? 'warn' : 'ok', v.warnings ? `sim, com ${v.warnings} aviso(s)` : 'sim')
+              : [
+                  mark('bad', v.image_present ? 'não' : 'imagem removida'),
+                  v.blocked && v.blocked[0] && h('div', { class: 'hint wrap' }, v.blocked[0]),
+                ],
+      },
+      {
+        name: '',
+        cls: 'act',
+        cell: v => !v.current && btn(can('dev') && v.safe ? 'Voltar' : 'Ver motivo', () => openRollback(a, v), 'sm'),
+      },
+    ],
+    none: empty('Nenhuma versão publicada ainda', 'Quando um pipeline terminar bem, a versão aparece aqui.'),
+  });
+
+function commitMenu(a, c) {
+  if (c.state === 'current') return null;
+  const start = async (body, msg) => {
+    const r = await act(() => api('POST', `/api/apps/${a.id}/commit-deploy`, { sha: c.sha, ...body }), msg);
+    if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
+  };
+  return menu(
+    'Ações do commit ' + sha7(c.sha),
+    c.state === 'deployed' &&
+      c.image_present &&
+      c.deployment &&
+      item('undo', 'Voltar para ele (imagem pronta)', () =>
+        openRollback(a, { id: c.deployment, commit_sha: c.sha, commit_msg: c.message }),
+      ),
+    can('dev') &&
+      item('check', 'Validar sem publicar', () => start({ validate_only: true }, 'Validação iniciada'), {
+        disabled: a.running_pipeline,
+        title: 'Roda testes, build e segurança deste commit',
+      }),
+    can('dev') &&
+      item(
+        'play',
+        'Publicar este commit',
+        async () =>
+          (await ask(`Publicar o commit ${sha7(c.sha)} em produção? Ele passa por todo o pipeline.`)) && start({}, 'Pipeline iniciado'),
+        { disabled: a.running_pipeline },
+      ),
+  );
+}
+
+const commitsTable = (a, commits) =>
+  dataTable({
+    key: 'commits:' + a.id,
+    title: 'Commits do repositório',
+    rows: commits,
+    search: c => `${c.sha} ${c.message} ${c.author}`,
+    placeholder: 'Buscar commit',
+    columns: [
+      {
+        name: 'Commit',
+        cell: c => [
+          h('div', {}, c.message.slice(0, 80)),
+          h('div', { class: 'hint' }, h('span', { class: 'mono' }, sha7(c.sha)), ' · ' + c.author),
+        ],
+      },
+      { name: 'Quando', cell: c => when(new Date(c.date).getTime() / 1000) },
+      {
+        name: 'Situação',
+        cell: c => [badge(...COMMIT[c.state]), c.last_check === 'check_failed' && h('div', { class: 'hint' }, 'a última validação falhou')],
+      },
+      { name: '', cls: 'act', cell: c => commitMenu(a, c) },
+    ],
+    none: empty('Sem commits ainda', 'Rode um pipeline para o painel buscar o repositório.'),
+  });
+
 async function tabVersions(a) {
   const o = await api('GET', `/api/apps/${a.id}/versions`);
-  const q = st =>
-    st === 'success'
-      ? badge('success', 'passou')
-      : st === 'warning'
-        ? badge('warning', 'com avisos')
-        : st === 'failed'
-          ? badge('failed', 'falhou')
-          : badge('skipped', 'não rodou');
-  const verTable = o.versions.length
-    ? h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Versão', 'Commit', 'Testes', 'Segurança', 'Imagem', 'Rollback', ''].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          o.versions.map(v =>
-            h(
-              'tr',
-              {},
-              h(
-                'td',
-                {},
-                h('a', { href: `#/apps/${a.id}/pipelines/${v.id}` }, '#' + v.id),
-                ' ',
-                v.current && badge('success', 'em produção'),
-                h('div', { class: 'muted' }, ago(v.finished_at)),
-              ),
-              h(
-                'td',
-                {},
-                h('span', { class: 'mono' }, sha7(v.commit_sha)),
-                h('div', { class: 'muted' }, (v.commit_msg || '').slice(0, 52), v.commit_author ? ' · ' + v.commit_author : ''),
-              ),
-              h('td', {}, q(v.tests)),
-              h('td', {}, q(v.security)),
-              h('td', {}, v.image_present ? badge('success', 'disponível') : badge('failed', 'removida')),
-              h(
-                'td',
-                {},
-                v.current
-                  ? h('span', { class: 'muted' }, '—')
-                  : v.safe
-                    ? v.warnings
-                      ? badge('warning', v.warnings + ' aviso(s)')
-                      : badge('success', 'seguro')
-                    : badge('failed', 'bloqueado'),
-                v.blocked && v.blocked.length ? h('div', { class: 'hint' }, v.blocked[0]) : '',
-              ),
-              h(
-                'td',
-                {},
-                !v.current &&
-                  h(
-                    'div',
-                    { class: 'row end' },
-                    h('button', { class: 'btn sm', onclick: () => openRollback(a, v) }, 'Ver verificações'),
-                    can('dev') && v.safe && h('button', { class: 'btn sm pri', onclick: () => openRollback(a, v) }, 'Voltar'),
-                  ),
-              ),
-            ),
-          ),
-        ),
-      )
-    : empty('Ainda não há versões publicadas com sucesso.');
-  const ST = {
-    current: ['success', 'em produção'],
-    deployed: ['success', 'já publicado'],
-    validated: ['info', 'validado, não publicado'],
-    failed: ['failed', 'deploy falhou'],
-    never: ['skipped', 'nunca publicado'],
+  return {
+    node: h(
+      'div',
+      {},
+      versionsTable(a, o.versions),
+      h(
+        'p',
+        { class: 'hint mt3 mb6' },
+        'Antes de voltar, o painel confere imagem, porta, health check, variáveis, migrações e backup. A troca é réplica a réplica e se desfaz sozinha se falhar.',
+      ),
+      commitsTable(a, o.commits),
+      h(
+        'p',
+        { class: 'hint mt3' },
+        'Um commit que nunca foi publicado passa pelo pipeline inteiro. “Validar” faz tudo isso sem tocar na produção.',
+      ),
+    ),
+    poll: a.running_pipeline,
   };
-  const cmTable = o.commits.length
-    ? h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Commit', 'Quem / quando', 'Situação', 'Ações'].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          o.commits.map(c =>
-            h(
-              'tr',
-              {},
-              h('td', {}, h('span', { class: 'mono' }, sha7(c.sha)), h('div', {}, c.message.slice(0, 70))),
-              h('td', { class: 'muted' }, c.author, h('div', {}, new Date(c.date).toLocaleString('pt-BR'))),
-              h(
-                'td',
-                {},
-                badge(ST[c.state][0], ST[c.state][1]),
-                c.last_check === 'check_failed' && h('div', { class: 'hint' }, 'última validação falhou'),
-              ),
-              h(
-                'td',
-                {},
-                c.state !== 'current' &&
-                  h(
-                    'div',
-                    { class: 'row end' },
-                    c.state === 'deployed' &&
-                      c.image_present &&
-                      c.deployment &&
-                      h(
-                        'button',
-                        { class: 'btn sm', onclick: () => openRollback(a, { id: c.deployment, commit_sha: c.sha, commit_msg: c.message }) },
-                        'Voltar (imagem pronta)',
-                      ),
-                    can('dev') &&
-                      h(
-                        'button',
-                        {
-                          class: 'btn sm',
-                          title: 'Roda testes, build e segurança deste commit sem publicar',
-                          disabled: a.running_pipeline,
-                          onclick: async () => {
-                            const r = await act(
-                              () => api('POST', `/api/apps/${a.id}/commit-deploy`, { sha: c.sha, validate_only: true }),
-                              'Validação iniciada',
-                            );
-                            if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
-                          },
-                        },
-                        'Validar',
-                      ),
-                    can('dev') &&
-                      h(
-                        'button',
-                        {
-                          class: 'btn sm pri',
-                          title: 'Pipeline completo (testes, segurança, health check) e publica este commit',
-                          disabled: a.running_pipeline,
-                          onclick: async () => {
-                            if (!(await ask(`Publicar o commit ${sha7(c.sha)} em produção, passando por todo o pipeline?`))) return;
-                            const r = await act(() => api('POST', `/api/apps/${a.id}/commit-deploy`, { sha: c.sha }), 'Pipeline iniciado');
-                            if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
-                          },
-                        },
-                        'Deploy deste commit',
-                      ),
-                  ),
-              ),
-            ),
-          ),
-        ),
-      )
-    : empty('Sem commits: rode um pipeline para o painel clonar o repositório.');
-  const node = h(
-    'div',
-    {},
-    h(
-      'div',
-      { class: 'card mb4' },
-      h('h2', {}, 'Como o rollback protege você'),
-      h(
-        'div',
-        { class: 'trail' },
-        ['checagens antes', 'container candidato', 'health check', 'troca réplica a réplica', 'smoke test', 'volta sozinho se falhar'].map(
-          (t, i, arr) => [h('span', { class: 'step' }, t), i < arr.length - 1 && h('span', { class: 'arrow' }, icon('arrow'))],
-        ),
-      ),
-      h(
-        'p',
-        { class: 'muted' },
-        'Só aparecem versões que já rodaram em produção. Antes de voltar, o painel confere se a imagem existe, se porta e health check continuam compatíveis, se variáveis foram removidas, se houve migração de banco depois daquela versão e se há backup recente.',
-      ),
-    ),
-    h('div', { class: 'card mb4' }, h('h2', {}, 'Versões disponíveis para rollback'), verTable),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Commits'),
-      h(
-        'p',
-        { class: 'muted' },
-        'Voltar para um commit que nunca foi publicado (ou cuja imagem foi removida) roda o pipeline inteiro: testes, build, segurança e portões. "Validar" faz tudo isso sem tocar na produção.',
-      ),
-      cmTable,
-    ),
-  );
-  return { node, poll: a.running_pipeline };
 }
 
 export { tabVersions };

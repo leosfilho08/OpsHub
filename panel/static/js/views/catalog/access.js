@@ -1,6 +1,7 @@
 /* Como abrir a página de um serviço instalado: o botão "Abrir" e a explicação quando só o servidor tem acesso. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { btn, copy, modal } from '../../core/ui.js';
 
@@ -68,7 +69,8 @@ export function openLink(s, cls = '') {
           rel: 'noopener noreferrer',
           'aria-label': `Abrir ${s.title || s.name} em outra aba`,
         },
-        'Abrir ↗',
+        icon('external'),
+        'Abrir',
       )
     : h('button', { class: 'btn ' + cls, onclick: () => explain(s) }, 'Como abrir');
 }

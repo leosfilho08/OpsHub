@@ -4,39 +4,31 @@ import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, dur } from '../../core/format.js';
 import { EXTRA, staff } from '../../core/state.js';
-import { badge } from '../../core/ui.js';
+import { badge, ext } from '../../core/ui.js';
+
+const NAMES = {
+  running: 'rodando',
+  queued: 'na fila',
+  success: 'passou',
+  failed: 'falhou',
+  cancelled: 'cancelado',
+  skipped: 'ignorado',
+  pending: 'pendente',
+  warning: 'alerta',
+  waiting: 'aguardando',
+};
+const KINDS = { cancelled: 'skipped', pending: 'queued', waiting: 'warning' };
+const stateOf = st => badge(NAMES[st] ? KINDS[st] || st : 'skipped', NAMES[st] || st);
+const secs = n => (n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s');
+const providerName = p => (p === 'github' ? 'GitHub Actions' : 'GitLab CI');
 
 EXTRA.sideBySide = (a, did, sha) => {
-  const box = h('div', { class: 'card mb4', style: 'display:none' });
-  const PT = {
-    running: 'rodando',
-    queued: 'na fila',
-    success: 'passou',
-    failed: 'falhou',
-    cancelled: 'cancelado',
-    skipped: 'ignorado',
-    pending: 'pendente',
-    warning: 'alerta',
-    waiting: 'aguardando',
-  };
-  const KIND = {
-    running: 'running',
-    queued: 'queued',
-    success: 'success',
-    failed: 'failed',
-    cancelled: 'skipped',
-    skipped: 'skipped',
-    pending: 'queued',
-    warning: 'warning',
-    waiting: 'warning',
-  };
-  const sb = st => badge(KIND[st] || 'skipped', PT[st] || st);
-  const secs = n => (n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s');
+  const box = h('div', { class: 'card mb4', hidden: true });
   const line = (st, name, extra, bold) =>
     h(
       'div',
-      { class: 'row nw', style: 'padding:5px 0;border-bottom:1px solid var(--line)' },
-      sb(st),
+      { class: 'ci-l' },
+      stateOf(st),
       h(bold ? 'b' : 'span', { class: 'grow wrap' }, name),
       extra && h('span', { class: 'muted nowrap small' }, extra),
     );
@@ -61,7 +53,7 @@ EXTRA.sideBySide = (a, did, sha) => {
       /* ignore */
     }
     if (!ci || !dep) return;
-    box.style.display = '';
+    box.hidden = false;
     box.dataset.shown = '1';
     const hasCi = !!ci.available;
     const left = h('div', {});
@@ -75,7 +67,7 @@ EXTRA.sideBySide = (a, did, sha) => {
           h('summary', { class: 'ptr' }, 'Como ligar esta aplicação ao GitHub'),
           h(
             'ol',
-            { class: 'hint', style: 'margin:6px 0 0 16px;padding:0' },
+            { class: 'hint ul' },
             h('li', {}, 'Crie um repositório vazio no GitHub e cadastre o token em Integrações.'),
             h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
             h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),
@@ -83,7 +75,7 @@ EXTRA.sideBySide = (a, did, sha) => {
             h(
               'li',
               {},
-              'Em Configuração da aplicação, troque a URL do repositório pela do GitHub. Crie um workflow em .github/workflows para ter CI.',
+              'Em Configurar, Geral, troque o endereço do repositório pelo do GitHub. Crie um workflow em .github/workflows para ter CI.',
             ),
           ),
         ),
@@ -115,9 +107,7 @@ EXTRA.sideBySide = (a, did, sha) => {
             'div',
             { class: 'mb2' },
             line(r.status, r.name || 'execução', secs(r.duration_s), true),
-            (jobs[r.id] ? jobs[r.id].jobs : []).map(j =>
-              h('div', { style: 'margin-left:14px' }, line(j.status, j.name, secs(j.duration_s))),
-            ),
+            (jobs[r.id] ? jobs[r.id].jobs : []).map(j => h('div', { class: 'ci-sub' }, line(j.status, j.name, secs(j.duration_s)))),
           ),
         ),
       );
@@ -137,8 +127,6 @@ EXTRA.sideBySide = (a, did, sha) => {
         type: 'checkbox',
         checked: !!a.require_ci,
         disabled: !staff('dev') || !hasCi,
-        class: 'w-auto',
-        style: 'flex:none;margin:3px 0 0',
         onchange: async e => {
           const on = e.target.checked;
           const r = await act(
@@ -156,7 +144,7 @@ EXTRA.sideBySide = (a, did, sha) => {
         h(
           'div',
           { class: 'hint' },
-          'Os dois rodam ao mesmo tempo (testes e build do OpsHub andam enquanto o CI roda). Ligado, a etapa "CI" do OpsHub aguarda o CI deste commit ficar verde antes de trocar a produção; se falhar, a produção não muda.',
+          'Os dois rodam ao mesmo tempo. Ligado, o deploy só troca a produção depois que o CI deste commit passar.',
         ),
       ),
     );
@@ -165,22 +153,13 @@ EXTRA.sideBySide = (a, did, sha) => {
       h(
         'div',
         { class: 'row mb2' },
-        h('h2', { class: 'm0' }, 'Lado a lado: CI × OpsHub'),
-        h('span', { class: 'right muted' }, ciRunning || depRunning ? 'atualizando ao vivo…' : 'concluído'),
+        h('h2', { class: 'm0' }, 'CI e deploy lado a lado'),
+        h('span', { class: 'right muted' }, ciRunning || depRunning ? 'atualizando ao vivo' : 'concluído'),
       ),
       h(
         'div',
         { class: 'grid g2' },
-        h(
-          'div',
-          {},
-          h(
-            'h4',
-            { class: 'mt0 mb2' },
-            hasCi ? (ci.provider === 'github' ? 'GitHub Actions' : 'GitLab CI') + ' · ' + ci.repo : 'CI do repositório',
-          ),
-          left,
-        ),
+        h('div', {}, h('h4', { class: 'mt0 mb2' }, hasCi ? providerName(ci.provider) + ' · ' + ci.repo : 'CI do repositório'), left),
         h('div', {}, h('h4', { class: 'mt0 mb2' }, 'Pipeline do OpsHub #' + dep.id), right),
       ),
       h('div', { class: 'mt3' }, gate),
@@ -193,7 +172,7 @@ EXTRA.sideBySide = (a, did, sha) => {
 };
 
 EXTRA.ciCard = (appId, sha) => {
-  const box = h('div', { class: 'card mb4', style: 'display:none' });
+  const box = h('div', { class: 'card mb4', hidden: true });
   const KEY = 'tb_ci_' + appId + (sha ? '_' + sha.slice(0, 7) : '');
   const getOpen = () => {
     try {
@@ -209,11 +188,7 @@ EXTRA.ciCard = (appId, sha) => {
       /* ignore */
     }
   };
-  const PT = { running: 'rodando', queued: 'na fila', success: 'passou', failed: 'falhou', cancelled: 'cancelado', skipped: 'ignorado' };
-  const KIND = { running: 'running', queued: 'queued', success: 'success', failed: 'failed', cancelled: 'skipped', skipped: 'skipped' };
-  const sb = st => badge(KIND[st] || 'skipped', PT[st] || st);
-  const secs = n => (n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s');
-  const link = (u, t) => (u ? h('a', { href: u, target: '_blank', rel: 'noopener noreferrer' }, t) : null);
+  const link = (u, t) => (u ? ext(u, t) : null);
 
   const jobsView = async (runId, holder) => {
     try {
@@ -225,11 +200,11 @@ EXTRA.ciCard = (appId, sha) => {
         d.jobs.map(j =>
           h(
             'details',
-            { class: 'check', open: j.status === 'failed' && !j.allow_failure, style: 'display:block;padding:6px 0' },
+            { class: 'ci-job', open: j.status === 'failed' && !j.allow_failure },
             h(
               'summary',
-              { class: 'ptr plain-list', style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' },
-              sb(j.status),
+              { class: 'row ptr' },
+              stateOf(j.status),
               h('b', {}, j.name),
               j.group && h('span', { class: 'muted' }, j.group),
               j.allow_failure && h('span', { class: 'chip' }, 'pode falhar'),
@@ -239,14 +214,9 @@ EXTRA.ciCard = (appId, sha) => {
             j.steps && j.steps.length
               ? h(
                   'div',
-                  { style: 'margin:6px 0 2px 14px' },
+                  { class: 'ci-sub' },
                   j.steps.map(x =>
-                    h(
-                      'div',
-                      { class: 'row small' + (x.status === 'failed' ? 'color:var(--red)' : '') },
-                      h('span', { style: 'width:16px' }, stateIcon(x.status, 14)),
-                      x.name,
-                    ),
+                    h('div', { class: 'row small' + (x.status === 'failed' ? ' t-bad' : '') }, stateIcon(x.status, 14), x.name),
                   ),
                 )
               : null,
@@ -268,12 +238,12 @@ EXTRA.ciCard = (appId, sha) => {
     }
     if (!r.available) {
       if (sha || /nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
-      box.style.display = '';
+      box.hidden = false;
       return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, r.reason));
     }
     if (!r.runs.length) {
       if (sha) return;
-      box.style.display = '';
+      box.hidden = false;
       return fill(
         box,
         h('h2', {}, 'CI do repositório'),
@@ -284,15 +254,15 @@ EXTRA.ciCard = (appId, sha) => {
         ),
       );
     }
-    box.style.display = '';
+    box.hidden = false;
     let openId = getOpen() || (sha ? r.runs[0].id : '');
     const rows = r.runs.slice(0, sha ? 5 : 8).map(x => {
-      const holder = h('div', { style: 'margin:6px 0 4px 6px' });
-      const wrap = h('div', { class: 'check block', style: 'padding:8px 0' });
+      const holder = h('div', { class: 'ci-sub' });
+      const wrap = h('div', { class: 'ci-run' });
       const head = h(
         'div',
         { class: 'row ptr', tabindex: 0, role: 'button', 'aria-expanded': String(openId === x.id) },
-        sb(x.status),
+        stateOf(x.status),
         h('b', {}, x.name || 'execução'),
         h('span', { class: 'mono' }, x.sha),
         x.event && h('span', { class: 'chip' }, x.event),
@@ -307,7 +277,7 @@ EXTRA.ciCard = (appId, sha) => {
         } else {
           setOpen(x.id);
           head.setAttribute('aria-expanded', 'true');
-          fill(holder, h('p', { class: 'muted' }, 'Carregando jobs…'));
+          fill(holder, h('p', { class: 'muted' }, 'Carregando os jobs…'));
           jobsView(x.id, holder);
         }
       };
@@ -319,7 +289,7 @@ EXTRA.ciCard = (appId, sha) => {
         }
       };
       if (openId === x.id) {
-        fill(holder, h('p', { class: 'muted' }, 'Carregando jobs…'));
+        fill(holder, h('p', { class: 'muted' }, 'Carregando os jobs…'));
         jobsView(x.id, holder);
       }
       wrap.append(head, holder);
@@ -331,14 +301,14 @@ EXTRA.ciCard = (appId, sha) => {
         'div',
         { class: 'row' },
         h('h2', { class: 'm0' }, sha ? 'CI deste commit' : 'CI do repositório'),
-        h('span', { class: 'muted' }, `${r.provider === 'github' ? 'GitHub Actions' : 'GitLab CI'} · ${r.repo} · ${r.branch}`),
+        h('span', { class: 'muted' }, `${providerName(r.provider)} · ${r.repo} · ${r.branch}`),
         r.running > 0 && badge('running', r.running + ' rodando'),
       ),
       rows,
       h(
         'p',
         { class: 'hint mt2 mb0' },
-        'Somente leitura: é o CI da própria aplicação. O deploy continua sendo feito pela pipeline do OpsHub.',
+        'Somente leitura: é o CI da própria aplicação. O deploy continua sendo feito pelo pipeline do OpsHub.',
       ),
     );
     if (r.running > 0)

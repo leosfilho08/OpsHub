@@ -3,7 +3,8 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { render } from '../../core/router.js';
 import { EXTRA, staff } from '../../core/state.js';
-import { badge, btn, empty, field } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { badge, btn, empty, field, section } from '../../core/ui.js';
 
 const STATUS = { ok: 'success', wait: 'running', bad: 'failed' };
 
@@ -13,8 +14,8 @@ function composeFields(a = {}, dis = false) {
   const main = h('input', { value: a.compose_service || '', class: 'mono', placeholder: 'escolhido pela porta', disabled: dis });
   return {
     nodes: [
-      field('Arquivo do Compose (vazio = compose.yaml ou docker-compose.yml)', file),
-      field('Serviço que recebe as visitas (opcional)', main),
+      field('Arquivo do Compose', file, '', 'Vazio usa compose.yaml ou docker-compose.yml.'),
+      field('Serviço que recebe as visitas', main, '', 'Opcional.'),
     ],
     values: () => ({ compose_file: file.value.trim(), compose_service: main.value.trim() }),
   };
@@ -32,56 +33,35 @@ EXTRA.handlers.services = async a => {
   const save = async () => {
     if (await act(() => api('PATCH', `/api/apps/${a.id}`, opts.values()), 'Salvo. Vale a partir do próximo deploy')) render();
   };
-  const list = d.services.length
-    ? h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Serviço', 'Situação', 'Papel', 'Container'].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          d.services.map(s =>
-            h(
-              'tr',
-              {},
-              h('td', {}, h('b', {}, s.name)),
-              h('td', {}, badge(STATUS[s.status], describe(s))),
-              h('td', {}, s.main ? 'Recebe as visitas' : s.once ? 'Roda uma vez a cada deploy' : 'Apoio (só na rede interna)'),
-              h('td', { class: 'mono' }, s.container),
-            ),
-          ),
-        ),
-      )
-    : empty('Os serviços aparecem aqui depois do primeiro deploy.');
   const node = h(
     'div',
-    { class: 'grid' },
-    h('div', { class: 'card' }, h('h2', {}, 'Serviços'), list),
+    {},
+    dataTable({
+      key: 'services:' + a.id,
+      title: 'Serviços',
+      rows: d.services,
+      columns: [
+        { name: 'Serviço', sort: s => s.name, cell: s => [h('b', {}, s.name), h('div', { class: 'hint mono' }, s.container)] },
+        { name: 'Situação', sort: describe, cell: s => badge(STATUS[s.status], describe(s)) },
+        { name: 'Papel', cell: s => (s.main ? 'Recebe as visitas' : s.once ? 'Roda uma vez a cada deploy' : 'Apoio, só na rede interna') },
+      ],
+      none: empty('Nenhum serviço ainda', 'Eles aparecem depois do primeiro deploy.'),
+    }),
     h(
       'div',
-      { class: 'grid g2' },
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Arquivo do Compose'),
-        h('div', { class: 'form' }, opts.nodes),
-        !dis && h('div', { class: 'row mt4' }, btn('Salvar', save, 'pri')),
+      { class: 'sections mt6' },
+      section(
+        'Arquivo do Compose',
+        'De onde o painel lê os serviços.',
+        opts.nodes,
+        !dis && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
       ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Como o painel usa o seu arquivo'),
+      section(
+        'Como o painel usa o arquivo',
+        null,
         h(
           'ul',
-          {},
+          { class: 'ul m0' },
           [
             'As variáveis cadastradas aqui preenchem os ${NOMES} do compose e chegam ao serviço principal.',
             'Só o serviço principal fica acessível de fora. Os outros conversam entre si pelo nome.',

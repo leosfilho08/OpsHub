@@ -3,7 +3,7 @@ import { api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago } from '../../core/format.js';
 import { can } from '../../core/state.js';
-import { badge, copy, toast } from '../../core/ui.js';
+import { badge, copy, drawer, ext, iconBtn, toast } from '../../core/ui.js';
 
 const hue = s => {
   let x = 0;
@@ -48,7 +48,7 @@ function diffNode(text) {
       if (l.startsWith('diff --git')) file = true;
       box.append(h('div', { class: cls }, l || ' '));
     });
-  return file || text ? box : h('div', { class: 'muted', style: 'padding:10px' }, 'Sem alterações de conteúdo (commit de merge ou vazio).');
+  return file || text ? box : h('p', { class: 'muted' }, 'Sem alterações de conteúdo (commit de merge ou vazio).');
 }
 
 export async function openCommit(a, sha) {
@@ -112,27 +112,13 @@ export async function openCommit(a, sha) {
         ),
       ),
     ),
-    c.body ? h('pre', { class: 'body' }, c.body) : h('div', { style: 'height:8px' }),
+    c.body && h('pre', { class: 'body' }, c.body),
     h(
       'div',
       { class: 'row' },
       h('span', { class: 'sha', title: c.sha }, c.sha),
-      h(
-        'button',
-        {
-          class: 'btn sm',
-          onclick: () => {
-            copy(c.sha, 'SHA copiado');
-          },
-        },
-        'Copiar',
-      ),
-      url &&
-        h(
-          'a',
-          { class: 'btn sm', href: url, target: '_blank', rel: 'noopener noreferrer' },
-          'Abrir no ' + (url.includes('github.com') ? 'GitHub' : 'GitLab') + ' ↗',
-        ),
+      iconBtn('copy', 'Copiar o SHA', () => copy(c.sha, 'SHA copiado')),
+      url && ext(url, 'Abrir no ' + (url.includes('github.com') ? 'GitHub' : 'GitLab')),
       stat(c),
     ),
     c.parents.length
@@ -171,7 +157,7 @@ export async function openCommit(a, sha) {
                 {},
                 h(
                   'td',
-                  { style: 'width:28px' },
+                  { class: 'shrink' },
                   h(
                     'span',
                     {
@@ -198,23 +184,7 @@ export async function openCommit(a, sha) {
     h('div', { class: 'mt4' }, dbtn),
     diffBox,
   );
-  const m = h(
-    'div',
-    {
-      class: 'modal',
-      onclick: e => {
-        if (e.target === m) m.remove();
-      },
-    },
-    h(
-      'div',
-      { class: 'card cmodal' },
-      h('h2', {}, c.subject || '(sem mensagem)'),
-      body,
-      h('div', { class: 'row mt4 end' }, h('button', { class: 'btn', onclick: () => m.remove() }, 'Fechar')),
-    ),
-  );
-  document.body.append(m);
+  drawer(c.subject || '(sem mensagem)', null, body);
 }
 
 const closeAll = () => document.querySelectorAll('.modal').forEach(m => m.remove());

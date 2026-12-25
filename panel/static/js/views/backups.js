@@ -4,281 +4,235 @@ import { h } from '../core/dom.js';
 import { ago, bytes, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
-import { ask, badge, empty, field, head, modal } from '../core/ui.js';
-import { rebuildCard } from './backups-rebuild.js';
+import { dataTable } from '../core/table.js';
+import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
+import { rebuildSection } from './backups-rebuild.js';
+
+const TRIGGER = {
+  manual: 'Manual',
+  schedule: 'Agendado',
+  'pre-deploy': 'Antes do deploy',
+  'pre-rollback': 'Antes de voltar versão',
+  'pre-restore': 'Antes de restaurar',
+};
+const KIND = { database: 'Banco', volume: 'Volume', service: 'Cofre', panel: 'Painel' };
+
+const run = async (call, msg) => {
+  if (await act(call, msg)) render();
+};
+const schedule = (p, off = 'desligada') => (p.every_h ? `a cada ${p.every_h} h, guarda ${p.keep}` : off);
+
+function editPolicy(current, name, url) {
+  const every = h('input', { type: 'number', value: current.every_h, min: 0, max: 720 }),
+    keep = h('input', { type: 'number', value: current.keep, min: 1, max: 90 });
+  drawer(
+    'Agenda de backup',
+    name,
+    h(
+      'div',
+      {},
+      field('Repetir a cada (horas)', every, '', '0 desliga.'),
+      field(
+        'Quantos guardar',
+        keep,
+        '',
+        'Os mais antigos são apagados. Dos feitos antes de deploy, de voltar versão e de restaurar, ficam os 20 mais recentes.',
+      ),
+    ),
+    {
+      okLabel: 'Salvar agenda',
+      onOk: async () => {
+        const body = { every_h: Number(every.value), keep: Number(keep.value) };
+        if (!(await act(() => api('PUT', url, body), 'Agenda salva'))) return false;
+        render();
+      },
+    },
+  );
+}
+
+function restore(b) {
+  const typed = h('input', { placeholder: b.ref_name, autocomplete: 'off' });
+  modal(
+    `Restaurar ${b.ref_name}?`,
+    h(
+      'div',
+      {},
+      h('p', {}, 'Os dados atuais são trocados pelo backup de ', h('b', {}, when(b.created_at)), '.'),
+      h('p', { class: 'muted' }, 'Antes, o painel guarda o estado atual em outro backup, para você poder desfazer.'),
+      field(`Digite “${b.ref_name}” para confirmar`, typed),
+    ),
+    async () => {
+      if (!(await act(() => api('POST', `/api/backups/${b.id}/restore`, { confirm: typed.value }), 'Restaurado'))) return false;
+      render();
+    },
+    'Restaurar',
+  );
+}
+
+/** Tudo o que pode ser copiado, em uma lista só */
+function sources(o) {
+  const dbs = o.databases.map(d => ({
+    kind: 'database',
+    name: d.name,
+    detail: d.engine,
+    href: '#/databases',
+    schedule: schedule(d),
+    on: !!d.every_h,
+    last: d.last ? d.last.created_at : 0,
+    backup: can('dev') && (() => run(() => api('POST', `/api/databases/${d.id}/backup`), 'Backup criado')),
+    policy: can('dev') && (() => editPolicy(d, d.name, `/api/databases/${d.id}/backup-policy`)),
+  }));
+  const volumes = o.apps
+    .filter(a => a.volumes.length)
+    .map(a => ({
+      kind: 'volume',
+      name: a.name,
+      detail: a.volumes.map(v => v.path).join(', '),
+      href: `#/apps/${a.id}`,
+      schedule: schedule(o.volumes),
+      on: !!o.volumes.every_h,
+      last: null,
+      backup: can('dev') && (() => run(() => api('POST', `/api/apps/${a.id}/backup-volumes`), 'Volumes salvos')),
+      policy: can('admin') && (() => editPolicy(o.volumes, 'Vale para os volumes de todas as aplicações', '/api/backups/volumes/policy')),
+    }));
+  const panel = {
+    kind: 'panel',
+    name: 'Este painel',
+    detail: 'usuários, aplicações e segredos',
+    schedule: schedule(o.panel),
+    on: !!o.panel.every_h,
+    last: o.panel.last || 0,
+    backup: can('admin') && (() => run(() => api('POST', '/api/backups/panel'), 'Backup do painel criado')),
+  };
+  return [panel, ...dbs, ...volumes];
+}
+
+const sourcesTable = o =>
+  dataTable({
+    key: 'backup-sources',
+    title: 'O que é copiado',
+    rows: sources(o),
+    search: s => `${s.name} ${s.detail} ${KIND[s.kind]}`,
+    placeholder: 'Buscar',
+    columns: [
+      {
+        name: 'Origem',
+        sort: s => s.name,
+        cell: s => [
+          s.href ? h('a', { href: s.href }, h('b', {}, s.name)) : h('b', {}, s.name),
+          h('div', { class: 'hint wrap' }, `${KIND[s.kind]} · ${s.detail}`),
+        ],
+      },
+      { name: 'Agenda', sort: s => s.schedule, cell: s => (s.on ? s.schedule : badge('warning', 'desligada')) },
+      {
+        name: 'Último backup',
+        sort: s => s.last || 0,
+        cell: s =>
+          s.last ? ago(s.last) : s.last === null ? h('span', { class: 'muted' }, 'veja no histórico') : badge('warning', 'nunca'),
+      },
+      {
+        name: '',
+        cls: 'act',
+        cell: s =>
+          menu(
+            'Ações de ' + s.name,
+            s.backup && item('download', 'Fazer backup agora', s.backup),
+            s.policy && item('clock', 'Mudar agenda', s.policy),
+          ),
+      },
+    ],
+  });
+
+const historyMenu = b =>
+  can('admin') &&
+  b.status === 'ok' &&
+  b.exists &&
+  menu(
+    `Ações do backup de ${b.ref_name}`,
+    item('download', 'Baixar arquivo', () => download(`/api/backups/${b.id}/download`, b.file)),
+    b.kind !== 'panel' && item('undo', 'Restaurar', () => restore(b)),
+    divider(),
+    item(
+      'trash',
+      'Apagar',
+      async () => {
+        if (await ask('Apagar este backup? Não dá para desfazer.')) run(() => api('DELETE', '/api/backups/' + b.id), 'Backup apagado');
+      },
+      { danger: true },
+    ),
+  );
+
+const historyTable = items =>
+  dataTable({
+    key: 'backup-history',
+    title: 'Histórico',
+    rows: items,
+    order: [0, 'desc'],
+    search: b => `${b.ref_name} ${KIND[b.kind] || ''} ${b.note} ${b.file}`,
+    placeholder: 'Buscar no histórico',
+    filters: [
+      {
+        id: 'kind',
+        label: 'Todas as origens',
+        options: Object.entries(KIND).filter(([k]) => items.some(b => b.kind === k)),
+        test: (b, v) => b.kind === v,
+      },
+      {
+        id: 'status',
+        label: 'Todos os resultados',
+        options: [
+          ['ok', 'Prontos'],
+          ['bad', 'Com falha'],
+        ],
+        test: (b, v) => (b.status === 'ok') === (v === 'ok'),
+      },
+    ],
+    columns: [
+      { name: 'Quando', sort: b => b.created_at, cell: b => when(b.created_at) },
+      { name: 'Origem', sort: b => b.ref_name, cell: b => [h('b', {}, b.ref_name), h('div', { class: 'hint' }, KIND[b.kind] || b.kind)] },
+      { name: 'Motivo', sort: b => TRIGGER[b.trigger] || b.trigger, cell: b => TRIGGER[b.trigger] || b.trigger },
+      {
+        name: 'Resultado',
+        sort: b => (b.status === 'ok' ? b.size : -1),
+        cell: b =>
+          b.status !== 'ok'
+            ? [badge('failed', 'falhou'), b.note && h('div', { class: 'hint wrap' }, b.note)]
+            : b.exists
+              ? bytes(b.size)
+              : [bytes(b.size), h('div', { class: 'hint' }, 'arquivo não está mais no disco')],
+      },
+      { name: '', cls: 'act', cell: historyMenu },
+    ],
+    none: empty('Nenhum backup ainda', 'Use “Fazer backup agora” em um item da lista de cima.'),
+  });
 
 async function viewBackups() {
   const [r, rb] = await Promise.all([
-      api('GET', '/api/backups'),
-      can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
-    ]),
-    o = r.overview,
-    items = r.items;
-  const policy = (d, title = `Política de backup — ${d.name}`, url = `/api/databases/${d.id}/backup-policy`) => {
-    const e = h('input', { type: 'number', value: d.every_h, min: 0, max: 720 }),
-      k = h('input', { type: 'number', value: d.keep, min: 1, max: 90 });
-    modal(
-      title,
-      h(
-        'div',
-        {},
-        field('Fazer backup a cada (horas, 0 = desligado)', e),
-        field('Quantos backups manter', k),
-        h(
-          'p',
-          { class: 'muted' },
-          'Os backups mais antigos além do limite são apagados. Dos feitos antes de deploy, de rollback e de restauração, ficam os 20 mais recentes.',
-        ),
-      ),
-      async () => {
-        if (!(await act(() => api('PUT', url, { every_h: Number(e.value), keep: Number(k.value) }), 'Política salva'))) return false;
-        render();
-      },
-      'Salvar',
-    );
-  };
-  const restore = b => {
-    const c = h('input', { placeholder: b.ref_name });
-    modal(
-      'Restaurar backup',
-      h(
-        'div',
-        {},
-        h(
-          'p',
-          {},
-          'Os dados atuais de ',
-          h('b', {}, b.ref_name),
-          ' serão substituídos pelo conteúdo de ',
-          h('span', { class: 'mono' }, b.file),
-          ' (',
-          when(b.created_at),
-          ').',
-        ),
-        h(
-          'p',
-          { class: 'muted' },
-          'Antes de restaurar, o painel salva o estado atual em um backup de segurança, para você poder desfazer.',
-        ),
-        field(`Digite "${b.ref_name}" para confirmar`, c),
-      ),
-      async () => {
-        const x = await act(() => api('POST', `/api/backups/${b.id}/restore`, { confirm: c.value }), 'Restaurado');
-        if (!x) return false;
-        render();
-      },
-      'Restaurar',
-    );
-  };
-  const TRG = {
-    manual: 'manual',
-    schedule: 'agendado',
-    'pre-deploy': 'antes do deploy',
-    'pre-rollback': 'antes do rollback',
-    'pre-restore': 'antes de restaurar',
-  };
-  const row = b =>
-    h(
-      'tr',
-      {},
-      h('td', {}, when(b.created_at)),
-      h(
-        'td',
-        {},
-        h('b', {}, b.ref_name),
-        ' ',
-        badge('skipped', b.kind === 'database' ? 'banco' : b.kind === 'volume' ? 'volume' : b.kind === 'service' ? 'cofre' : 'painel'),
-      ),
-      h(
-        'td',
-        {},
-        badge(b.trigger === 'manual' ? 'skipped' : 'warning', TRG[b.trigger] || b.trigger),
-        b.status === 'ok' && b.note.startsWith('antes ') ? h('div', { class: 'muted' }, b.note) : '',
-      ),
-      h(
-        'td',
-        {},
-        b.status === 'ok' ? bytes(b.size) : badge('failed', 'falhou'),
-        b.status !== 'ok' && b.note ? h('div', { class: 'muted' }, b.note.slice(0, 80)) : '',
-      ),
-      h(
-        'td',
-        {},
-        can('admin') &&
-          b.status === 'ok' &&
-          b.exists && [
-            b.kind !== 'panel' && h('button', { class: 'btn sm', onclick: () => restore(b) }, 'Restaurar'),
-            ' ',
-            h('button', { class: 'btn sm', onclick: () => download(`/api/backups/${b.id}/download`, b.file) }, 'Baixar'),
-            ' ',
-            h(
-              'button',
-              {
-                class: 'btn sm dan',
-                onclick: async () =>
-                  (await ask('Apagar este backup?')) && act(() => api('DELETE', '/api/backups/' + b.id), 'Apagado').then(render),
-              },
-              'Apagar',
-            ),
-          ],
-      ),
-    );
+    api('GET', '/api/backups'),
+    can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
+  ]);
+  const o = r.overview,
+    failed = r.items.filter(b => b.status !== 'ok').length,
+    unscheduled = o.databases.filter(d => !d.every_h).length,
+    last = r.items.find(b => b.status === 'ok');
   const node = h(
     'div',
     {},
-    head('Backups', `Bancos, volumes das aplicações e o próprio painel · ${bytes(o.total_bytes)} em disco`),
-    rebuildCard(rb),
+    head('Backups', 'Cópias dos bancos, dos volumes das aplicações e do próprio painel'),
+    rebuildSection(rb),
+    kpis('Resumo dos backups', [
+      ['Em disco', bytes(o.total_bytes)],
+      ['Último backup', last ? ago(last.created_at) : 'nunca'],
+      ['Bancos sem agenda', unscheduled, unscheduled ? 'ligue a agenda deles' : 'todos agendados', unscheduled ? 'warn' : ''],
+      ['Falhas no histórico', failed, null, failed ? 'bad' : ''],
+    ]),
+    sourcesTable(o),
     h(
-      'div',
-      { class: 'card mb4' },
-      h('h2', {}, 'Bancos de dados'),
-      o.databases.length
-        ? h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Banco', 'Agenda', 'Último backup', 'Guardados', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              o.databases.map(d =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, h('b', {}, d.name), ' ', badge('skipped', d.engine)),
-                  h('td', {}, d.every_h ? `a cada ${d.every_h} h · manter ${d.keep}` : badge('warning', 'desligada')),
-                  h('td', {}, d.last ? ago(d.last.created_at) : badge('warning', 'nunca')),
-                  h('td', {}, d.count),
-                  h(
-                    'td',
-                    {},
-                    can('dev') && [
-                      h(
-                        'button',
-                        {
-                          class: 'btn sm',
-                          onclick: () => act(() => api('POST', `/api/databases/${d.id}/backup`), 'Backup criado').then(render),
-                        },
-                        'Backup agora',
-                      ),
-                      ' ',
-                      h('button', { class: 'btn sm', onclick: () => policy(d) }, 'Agenda'),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          )
-        : empty('Nenhum banco criado.'),
+      'p',
+      { class: 'hint mt3 mb6' },
+      'O backup do painel tem segredos: guarde uma cópia fora deste servidor. Enquanto um volume é copiado, quem usa ele para por alguns instantes.',
     ),
-    h(
-      'div',
-      { class: 'grid g2 mb4' },
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Volumes das aplicações'),
-        o.apps.some(a => a.volumes.length)
-          ? h(
-              'table',
-              {},
-              h(
-                'tbody',
-                {},
-                o.apps
-                  .filter(a => a.volumes.length)
-                  .map(a =>
-                    h(
-                      'tr',
-                      {},
-                      h('td', {}, h('a', { href: `#/apps/${a.id}/config` }, a.name)),
-                      h('td', { class: 'muted' }, a.volumes.map(v => v.path).join(', ')),
-                      h(
-                        'td',
-                        {},
-                        can('dev') &&
-                          h(
-                            'button',
-                            {
-                              class: 'btn sm',
-                              onclick: () => act(() => api('POST', `/api/apps/${a.id}/backup-volumes`), 'Volumes salvos').then(render),
-                            },
-                            'Backup agora',
-                          ),
-                      ),
-                    ),
-                  ),
-              ),
-            )
-          : empty('Nenhuma aplicação usa volumes. Defina em Aplicação → Configuração.'),
-        h(
-          'p',
-          { class: 'muted mt2' },
-          o.volumes.every_h
-            ? `Cópia automática a cada ${o.volumes.every_h} h, guardando ${o.volumes.keep} de cada volume. Durante a cópia, quem usa o volume fica parado por alguns instantes. `
-            : 'A cópia automática dos volumes está desligada. ',
-          'Aplicações com "backup antes do deploy" também salvam bancos vinculados e volumes antes de cada publicação.',
-        ),
-        can('admin') &&
-          h(
-            'button',
-            { class: 'btn sm', onclick: () => policy(o.volumes, 'Política de backup dos volumes', '/api/backups/volumes/policy') },
-            'Agenda dos volumes',
-          ),
-      ),
-      h(
-        'div',
-        { class: 'card' },
-        h('h2', {}, 'Banco do próprio painel'),
-        h(
-          'div',
-          { class: 'kv' },
-          h('div', {}, 'Último'),
-          h('div', {}, o.panel.last ? ago(o.panel.last) : 'nunca'),
-          h('div', {}, 'Agenda'),
-          h('div', {}, o.panel.every_h ? `a cada ${o.panel.every_h} h · manter ${o.panel.keep}` : 'desligada'),
-        ),
-        h(
-          'p',
-          { class: 'muted' },
-          'Contém usuários, aplicações e segredos. O arquivo fica com permissão restrita; guarde cópias fora deste servidor.',
-        ),
-        can('admin') &&
-          h(
-            'button',
-            { class: 'btn', onclick: () => act(() => api('POST', '/api/backups/panel'), 'Backup do painel criado').then(render) },
-            'Backup agora',
-          ),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Histórico'),
-      items.length
-        ? h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['Quando', 'Origem', 'Tipo', 'Tamanho', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h('tbody', {}, items.map(row)),
-          )
-        : empty('Nenhum backup ainda.'),
-    ),
+    historyTable(r.items),
   );
   return rb && rb.running ? { node, poll: true, every: 3000 } : { node };
 }

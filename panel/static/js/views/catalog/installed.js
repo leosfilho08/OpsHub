@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, badge, btn, empty, field, menu, modal } from '../../core/ui.js';
+import { alertBox, ask, badge, btn, divider, empty, field, item, menu, modal } from '../../core/ui.js';
 import { address, openLink, setExpose } from './access.js';
 import { bar, describe, follow, installs, openInstall, watch } from './live.js';
 
@@ -103,97 +103,107 @@ function service(s) {
   const [cls, label] = STATE[s.status] || ['skipped', 'desligado'];
   const on = s.status === 'running',
     url = on && address(s),
-    title = s.title || s.name;
+    title = s.title || s.name,
+    admin = can('admin');
   const action = (a, msg) => () => act(() => api('POST', `/api/services/${s.id}/action`, { action: a }), msg).then(r => r && render());
+  const about = url
+    ? h('a', { class: 'svc-url', href: url, target: '_blank', rel: 'noopener noreferrer' }, url)
+    : h('span', { class: 'hint' }, on && !s.web && !s.domain ? 'Sem página própria; outros programas usam as portas dele' : s.name);
   return h(
     'article',
-    { class: 'card svc', 'data-name': s.name },
+    { class: 'it svc', 'data-name': s.name },
     h(
       'div',
-      { class: 'svc-h' },
+      { class: 'it-h' },
       h('div', { class: 'cat-av', 'aria-hidden': 'true' }, title.charAt(0).toUpperCase()),
-      h('div', { class: 'grow' }, h('h2', {}, title), title !== s.name && h('div', { class: 'muted' }, s.name)),
-      badge(cls, label),
-    ),
-    url && h('a', { class: 'svc-url', href: url, target: '_blank', rel: 'noopener noreferrer' }, url),
-    on &&
-      s.web &&
-      !s.web.ready &&
-      h('p', { class: 'hint' }, 'A página ainda não respondeu. Logo depois de instalar, isso pode levar um ou dois minutos.'),
-    on && !s.web && !s.domain && h('p', { class: 'hint' }, 'Este serviço não tem página; outros programas usam as portas dele.'),
-    h(
-      'p',
-      { class: 'svc-acc' },
-      s.expose ? 'Aberto para a rede.' : 'Só este servidor acessa.',
-      can('admin') && h('button', { class: 'linkish', onclick: () => expose(s) }, s.expose ? 'Fechar acesso' : 'Liberar para a rede'),
-    ),
-    s.temporary &&
+      h('div', { class: 'grow' }, h('h2', { class: 'm0' }, title), about),
       h(
         'div',
-        { class: 'note warn' },
-        h('b', {}, 'Dados em pasta temporária'),
-        h('p', {}, `Estão em ${s.data_base}, e o sistema pode apagar arquivos antigos dali sozinho.`),
-        can('admin') && btn('Mudar os dados de local', () => move(s), 'sm'),
+        { class: 'row' },
+        badge(cls, label),
+        s.expose && badge('warning', 'aberto na rede'),
+        admin && (on ? openLink(s) : btn('Ligar', again(s))),
+        admin &&
+          menu(
+            'Mais ações de ' + s.name,
+            item('logs', 'Ver registro', () => logs(s)),
+            item('eye', 'Variáveis e senhas', () => reveal(s)),
+            item('globe', s.expose ? 'Fechar acesso pela rede' : 'Liberar para a rede', () => expose(s)),
+            s.storage && item('download', 'Mudar os dados de local', () => move(s)),
+            divider(),
+            on && item('refresh', 'Reiniciar', action('restart', 'Reiniciado')),
+            on && item('stop', 'Desligar', action('stop', 'Desligado'), { danger: true }),
+            item('trash', 'Remover', () => remove(s), { danger: true }),
+          ),
       ),
+    ),
     h(
-      'details',
-      { class: 'more' },
-      h('summary', {}, `Detalhes de ${s.name}`),
-      h(
-        'div',
-        { class: 'kv' },
-        h('div', {}, 'Imagem'),
-        h('div', { class: 'mono' }, s.image),
-        h('div', {}, 'Dados'),
-        h('div', { class: 'mono' }, s.data_base || 'volume do Docker'),
-        h('div', {}, 'Portas'),
+      'div',
+      { class: 'it-b' },
+      on &&
+        s.web &&
+        !s.web.ready &&
+        h('p', { class: 'hint' }, 'A página ainda não respondeu. Logo depois de instalar, isso pode levar um ou dois minutos.'),
+      s.temporary &&
         h(
           'div',
-          { class: 'mono' },
-          s.ports.length
-            ? s.ports.map(p => h('span', { class: 'ln' }, `${p.host_port} → ${p.container_port}/${p.proto} do container`))
-            : 'nenhuma',
+          { class: 'mb3' },
+          alertBox(
+            'warn',
+            'Dados em pasta temporária',
+            `Estão em ${s.data_base}, e o sistema pode apagar arquivos antigos dali sozinho.`,
+            admin && btn('Mudar os dados de local', () => move(s), 'sm'),
+          ),
+        ),
+      h(
+        'details',
+        { class: 'more' },
+        h('summary', {}, 'Detalhes'),
+        h(
+          'div',
+          { class: 'kv' },
+          h('div', {}, 'Acesso'),
+          h('div', {}, s.expose ? 'aberto para a rede' : 'só este servidor'),
+          h('div', {}, 'Imagem'),
+          h('div', { class: 'mono wrap' }, s.image),
+          h('div', {}, 'Dados'),
+          h('div', { class: 'mono wrap' }, s.data_base || 'volume do Docker'),
+          h('div', {}, 'Portas'),
+          h(
+            'div',
+            { class: 'mono' },
+            s.ports.length
+              ? s.ports.map(p => h('span', { class: 'ln' }, `${p.host_port} para ${p.container_port}/${p.proto} do container`))
+              : 'nenhuma',
+          ),
         ),
       ),
     ),
-    can('admin') &&
-      h(
-        'div',
-        { class: 'svc-f' },
-        on ? openLink(s, 'pri') : btn('Ligar', again(s), 'pri'),
-        h('button', { class: 'btn', onclick: () => logs(s) }, 'Registro'),
-        menu(
-          'Mais ações de ' + s.name,
-          on && h('button', { class: 'btn sm', onclick: action('restart', 'Reiniciado') }, 'Reiniciar'),
-          on && h('button', { class: 'btn sm', onclick: action('stop', 'Desligado') }, 'Desligar'),
-          h('button', { class: 'btn sm', onclick: () => reveal(s) }, 'Variáveis e senhas'),
-          s.storage && h('button', { class: 'btn sm', onclick: () => move(s) }, 'Mudar os dados de local'),
-          h('button', { class: 'btn sm dan', onclick: () => remove(s) }, 'Remover'),
-        ),
-      ),
   );
 }
 
 const running = i =>
   h(
     'article',
-    { class: 'card svc' },
+    { class: 'it svc' },
     h(
       'div',
-      { class: 'svc-h' },
+      { class: 'it-h' },
       h('div', { class: 'cat-av', 'aria-hidden': 'true' }, i.title.charAt(0).toUpperCase()),
-      h('div', { class: 'grow' }, h('h2', {}, i.title), h('div', { class: 'muted' }, i.name)),
-      h('b', {}, i.status === 'failed' ? 'falhou' : i.percent + '%'),
+      h('div', { class: 'grow' }, h('h2', { class: 'm0' }, i.title), h('div', { class: 'hint mb2' }, describe(i)), bar(i)),
+      h(
+        'div',
+        { class: 'row' },
+        i.status === 'failed' ? badge('failed', 'falhou') : h('b', {}, i.percent + '%'),
+        h('button', { type: 'button', class: 'btn', onclick: () => openInstall(i.id) }, 'Ver andamento'),
+      ),
     ),
-    bar(i),
-    h('p', { class: 'hint' }, describe(i)),
-    h('div', { class: 'svc-f' }, h('button', { class: 'btn', onclick: () => openInstall(i.id) }, 'Ver andamento')),
   );
 
 export async function tabInstalled() {
   const list = await api('GET', '/api/services');
-  const now = h('div', { class: 'grid g2 svc-grid' }),
-    ready = h('div', { class: 'grid g2 svc-grid' }, list.map(service));
+  const now = h('div', { class: 'items mb4' }),
+    ready = h('div', { class: 'items' }, list.map(service));
   watch(now, () => {
     const show = installs().filter(i => i.status !== 'done');
     const held = now.contains(document.activeElement);
@@ -207,10 +217,17 @@ export async function tabInstalled() {
     'div',
     { 'data-waiting': list.some(s => s.status === 'running' && s.web && !s.web.ready) },
     now,
-    list.length ? ready : !installs().some(i => i.status !== 'done') && empty('Nada instalado pelo catálogo ainda.'),
+    list.length
+      ? ready
+      : !installs().some(i => i.status !== 'done') &&
+          empty(
+            'Nada instalado pelo catálogo ainda',
+            'Escolha um aplicativo ou banco.',
+            h('a', { class: 'btn pri', href: '#/catalog' }, 'Abrir catálogo'),
+          ),
     h(
       'p',
-      { class: 'hint' },
+      { class: 'hint mt4' },
       'Não achou? Bancos instalados pelo catálogo ficam em ',
       h('a', { href: '#/databases' }, 'Bancos de dados'),
       ', e aplicativos com vários serviços ficam em ',

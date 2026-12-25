@@ -2,7 +2,7 @@
 import { act, api, saveText } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { EXTRA } from '../../core/state.js';
-import { badge, btn, copy, modal } from '../../core/ui.js';
+import { alertBox, btn, copy, item, mark, menu, modal } from '../../core/ui.js';
 
 EXTRA.logTools = (d, getStage, logEl) => {
   const full = () => {
@@ -34,110 +34,71 @@ EXTRA.logTools = (d, getStage, logEl) => {
   return h(
     'div',
     { class: 'row logtools' },
-    h('span', { class: 'muted' }, 'Log da etapa selecionada · segredos já vêm mascarados'),
+    h('span', { class: 'hint grow' }, 'Log da etapa selecionada. Os segredos já vêm mascarados.'),
     toggle,
     btn('Copiar', () => copy(only ? errLines() : full()), 'sm'),
-    btn(
-      'Baixar .txt',
-      () => {
+    menu(
+      'Baixar log',
+      item('download', 'Baixar esta etapa', () => {
         const s = getStage();
         saveText(`pipeline-${d.id}-${s ? s.name : 'log'}.txt`, full());
-      },
-      'sm',
-    ),
-    btn(
-      'Baixar tudo',
-      () =>
+      }),
+      item('download', 'Baixar todas as etapas', () =>
         saveText(`pipeline-${d.id}.txt`, d.stages.map(s => `===== ${s.label || s.name} (${s.status}) =====\n${s.log || ''}`).join('\n\n')),
-      'sm',
+      ),
     ),
   );
 };
 
-EXTRA.netCheck = async (a, b) => {
-  b.disabled = true;
-  const old = b.textContent;
-  b.textContent = 'Testando…';
+EXTRA.netCheck = async a => {
   const r = await act(() => api('POST', `/api/apps/${a.id}/net-check`));
-  b.disabled = false;
-  b.textContent = old;
   if (!r) return;
+  const ok = r.steps.every(s => s.ok);
   modal(
-    'Teste de conexão — ' + r.host,
+    'Conexão com ' + r.host,
     h(
       'div',
       {},
-      h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
+      alertBox(
+        ok ? 'ok' : 'warn',
+        r.verdict,
+        r.advice.length > 0 &&
           h(
-            'tr',
-            {},
-            ['Teste', 'Resultado', 'Detalhe'].map(x => h('th', {}, x)),
+            'ol',
+            { class: 'ul m0' },
+            r.advice.map(x => h('li', {}, x)),
           ),
-        ),
-        h(
-          'tbody',
-          {},
-          r.steps.map(s =>
-            h(
-              'tr',
-              {},
-              h('td', {}, s.label),
-              h('td', {}, badge(s.ok ? 'success' : 'failed', s.ok ? 'ok' : 'falhou')),
-              h('td', { class: 'mono muted' }, s.detail),
-            ),
-          ),
-        ),
       ),
-      r.proxies.length
-        ? h(
-            'div',
-            { class: 'mt3' },
-            h('b', {}, 'Proxy configurado nesta máquina'),
-            h(
-              'table',
-              {},
-              h(
-                'thead',
-                {},
-                h(
-                  'tr',
-                  {},
-                  ['Onde', 'Valor (senha oculta)', 'O nome resolve?'].map(x => h('th', {}, x)),
-                ),
-              ),
-              h(
-                'tbody',
-                {},
-                r.proxies.map(p =>
-                  h(
-                    'tr',
-                    {},
-                    h('td', {}, p.source),
-                    h('td', { class: 'mono' }, p.value),
-                    h('td', {}, p.resolves === null ? '—' : badge(p.resolves ? 'success' : 'failed', p.resolves ? 'sim' : 'NÃO')),
-                  ),
-                ),
-              ),
-            ),
-          )
-        : h('p', { class: 'muted' }, 'Nenhum proxy configurado.'),
       h(
         'div',
-        { class: 'card ' + (r.steps.every(s => s.ok) ? 'okbox' : 'warnbox'), style: 'margin-top:12px' },
-        h('b', {}, r.verdict),
-        r.advice.length
-          ? h(
-              'ol',
-              {},
-              r.advice.map(x => h('li', {}, x)),
-            )
-          : null,
+        { class: 'mt4' },
+        r.steps.map(s =>
+          h(
+            'div',
+            { class: 'check' },
+            mark(s.ok ? 'ok' : 'bad'),
+            h('div', {}, h('b', {}, s.label), h('div', { class: 'hint mono wrap' }, s.detail)),
+          ),
+        ),
       ),
+      r.proxies.length > 0 && [
+        h('h3', { class: 'mt5 mb2' }, 'Proxy desta máquina'),
+        r.proxies.map(p =>
+          h(
+            'div',
+            { class: 'check' },
+            mark(p.resolves === null ? 'muted' : p.resolves ? 'ok' : 'bad'),
+            h(
+              'div',
+              {},
+              h('b', {}, p.source),
+              h('div', { class: 'hint mono wrap' }, p.value),
+              p.resolves === false && h('div', { class: 'hint' }, 'O nome não resolve'),
+            ),
+          ),
+        ),
+      ],
     ),
+    null,
   );
 };

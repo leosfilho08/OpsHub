@@ -1,40 +1,48 @@
 /* Tipo da aplicação, estratégia de deploy, execuções de cron e previews de Pull Request. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { dur, when } from '../../core/format.js';
+import { ago, dur, when } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
-import { mark, ask, badge, btn, chk, empty, field, modal, sel, toast } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
-  ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Previews']] : []),
+  ...(a.kind === 'web' && !a.preview_of ? [['previews', 'Prévias']] : []),
   ...(can('admin') && a.kind !== 'cron' ? [['terminal', 'Terminal']] : []),
 ];
+
+const KIND_INFO = {
+  web: 'Site ou API: tem porta e health check.',
+  worker: 'Processo contínuo sem porta, como um consumidor de fila. O painel acompanha o container.',
+  cron: 'Roda no horário marcado e termina. Tem histórico e aviso de falha.',
+  compose: 'Vários containers descritos no docker-compose.yml do repositório. Veja a aba Serviços.',
+};
+const STRATEGY_INFO = {
+  rolling: 'O mais simples, e usa menos recursos.',
+  canary:
+    'Mede erros e latência a cada etapa e só então publica. Com domínio e proxy ligados o tráfego é dividido de verdade; sem eles, o painel testa a versão nova direto e registra isso.',
+  bluegreen: 'Sobe a versão nova ao lado, valida e troca. Usa o dobro de recursos durante o deploy.',
+};
 
 EXTRA.handlers.deploy = async a => {
   const f = {},
     dis = !can('dev'),
     clients = can('dev') ? await api('GET', '/api/clients').catch(() => []) : [],
     ro = a.rollout || {};
-  const kindInfo = {
-    web: 'Aplicação com porta e health check (site, API).',
-    worker: 'Processo contínuo sem porta (consumidor de fila). O painel acompanha pelo estado do container.',
-    cron: 'Roda no horário agendado e termina. Histórico e alerta de falha.',
-    compose: 'Vários containers descritos no docker-compose.yml do repositório. Veja a aba Serviços.',
-  };
-  const info = h('p', { class: 'muted' }, kindInfo[a.kind]);
   const kind = (f.kind = sel(
     [
-      ['web', 'Web (porta + health check)'],
-      ['worker', 'Worker (processo em segundo plano)'],
-      ['cron', 'Cron job (agendado)'],
-      ['compose', 'Docker Compose (vários serviços)'],
+      ['web', 'Web'],
+      ['worker', 'Worker'],
+      ['cron', 'Tarefa agendada (cron)'],
+      ['compose', 'Docker Compose'],
     ],
     a.kind,
     dis,
   ));
+  const info = h('p', { class: 'hint mt2' });
   const sched = (f.schedule = h('input', { value: a.schedule || '', class: 'mono', placeholder: '*/15 * * * *', disabled: dis })),
-    schedHint = h('div', { class: 'muted small' });
+    schedHint = h('div', { class: 'hint mt2', role: 'status' });
   const run = (f.run_command = h('input', { value: a.run_command || '', class: 'mono', placeholder: 'node worker.js', disabled: dis }));
   let t;
   const prev = async () => {
@@ -50,46 +58,53 @@ EXTRA.handlers.deploy = async a => {
   prev();
   const strat = (f.strategy = sel(
     [
-      ['rolling', 'Rolling — atualiza as réplicas uma a uma (padrão)'],
-      ['canary', 'Canário — a versão nova recebe tráfego aos poucos'],
-      ['bluegreen', 'Blue-green — sobe a nova ao lado e troca de uma vez'],
+      ['rolling', 'Uma réplica por vez (padrão)'],
+      ['canary', 'Canário: a versão nova recebe tráfego aos poucos'],
+      ['bluegreen', 'Blue-green: sobe ao lado e troca de uma vez'],
     ],
     a.strategy,
     dis,
   ));
   const R = {};
   const rin = (k, label, v, hint, type) =>
-    field(label + (hint ? ' — ' + hint : ''), (R[k] = h('input', { value: v ?? '', type: type || 'number', disabled: dis })));
+    field(label, (R[k] = h('input', { value: v ?? '', type: type || 'number', disabled: dis })), '', hint);
   const rollBox = h(
     'div',
-    { class: 'form mt3' },
-    rin('steps', 'Etapas de tráfego (%)', (ro.steps || [10, 50]).join(','), 'ex.: 10,50 = 10% depois 50% e então 100%', 'text'),
+    { class: 'form mt4' },
+    rin('steps', 'Etapas de tráfego (%)', (ro.steps || [10, 50]).join(','), '10,50 leva 10%, depois 50% e então tudo.', 'text'),
     rin('step_seconds', 'Segundos por etapa', ro.step_seconds),
     rin('probes', 'Requisições de teste por etapa', ro.probes),
-    rin('max_error_pct', 'Erro máximo (%)', ro.max_error_pct, 'acima disso o deploy é cancelado'),
+    rin('max_error_pct', 'Erro máximo (%)', ro.max_error_pct, 'Acima disso o deploy é cancelado.'),
     rin('max_latency_ms', 'Latência máxima p95 (ms)', ro.max_latency_ms),
     rin('hold_seconds', 'Observação final (s)', ro.hold_seconds),
-    rin('probe_path', 'Caminho testado', ro.probe_path || '', 'vazio = health check', 'text'),
+    rin('probe_path', 'Caminho testado', ro.probe_path || '', 'Vazio usa o health check.', 'text'),
   );
-  const webOnly = h('div', {}, field('Estratégia de deploy', strat), rollBox, h('p', { class: 'muted', id: 'sinfo' }));
-  const cronOnly = h('div', {}, field('Agenda (formato cron: minuto hora dia mês dia-da-semana)', sched), schedHint);
-  const run_ = h('div', {}, field('Comando de execução (vazio = padrão do Dockerfile)', run));
+  const stratInfo = h('p', { class: 'hint mt2' });
+  const webOnly = section(
+    'Estratégia de deploy',
+    'Como a versão nova assume o lugar da antiga.',
+    field('Estratégia', strat),
+    stratInfo,
+    rollBox,
+  );
+  const cronOnly = h(
+    'div',
+    { class: 'mt4' },
+    field('Agenda', sched, '', 'Formato cron: minuto, hora, dia, mês e dia da semana.'),
+    schedHint,
+  );
+  const runOnly = h('div', { class: 'mt4' }, field('Comando', run, '', 'Vazio usa o do Dockerfile.'));
   const refresh = () => {
     const k = kind.value;
-    info.textContent = kindInfo[k];
-    webOnly.style.display = k === 'web' ? '' : 'none';
-    cronOnly.style.display = k === 'cron' ? '' : 'none';
-    run_.style.display = k === 'web' || k === 'compose' ? 'none' : '';
-    rollBox.style.display = strat.value === 'rolling' ? 'none' : '';
-    webOnly.querySelector('#sinfo').textContent = {
-      rolling: 'Rolling é o mais simples e usa menos recursos.',
-      canary:
-        'Canário sobe um container temporário, mede erros e latência a cada etapa e só então publica. Com domínio e proxy ativos o tráfego é dividido de verdade; sem eles, o painel testa a versão nova diretamente e registra isso.',
-      bluegreen: 'Blue-green sobe a versão nova ao lado, valida e só então troca. Usa o dobro de recursos durante o deploy.',
-    }[strat.value];
+    info.textContent = KIND_INFO[k];
+    webOnly.hidden = k !== 'web';
+    cronOnly.hidden = k !== 'cron';
+    runOnly.hidden = k === 'web' || k === 'compose';
+    rollBox.hidden = strat.value === 'rolling';
+    stratInfo.textContent = STRATEGY_INFO[strat.value];
   };
   kind.onchange = strat.onchange = refresh;
-  const client = (f.client_id = sel([['', '(nenhum)'], ...clients.map(c => [c.id, c.name])], a.client_id || '', dis));
+  const client = (f.client_id = sel([['', 'Nenhum'], ...clients.map(c => [c.id, c.name])], a.client_id || '', dis));
   const save = async () => {
     const b = {
       kind: kind.value,
@@ -112,34 +127,22 @@ EXTRA.handlers.deploy = async a => {
         ...(R.probe_path.value ? { probe_path: R.probe_path.value } : {}),
       };
     }
-    if (await act(() => api('PATCH', `/api/apps/${a.id}`, b), 'Salvo — vale a partir do próximo deploy')) render();
+    if (await act(() => api('PATCH', `/api/apps/${a.id}`, b), 'Salvo. Vale a partir do próximo deploy')) render();
   };
   const node = h(
     'div',
-    { class: 'grid g2' },
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Tipo da aplicação'),
-      field('Tipo', kind),
-      info,
-      webOnly,
-      cronOnly,
-      run_,
-      can('dev') && h('div', { class: 'row mt4' }, btn('Salvar', save, 'pri')),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Cliente'),
-      h(
-        'p',
-        { class: 'muted' },
-        'Associe a aplicação a um cliente para a página de status pública e o relatório de uso. Cadastre clientes no menu Clientes.',
-      ),
+    { class: 'sections' },
+    section('Tipo da aplicação', 'Define o que o painel espera do container.', field('Tipo', kind), info, cronOnly, runOnly),
+    webOnly,
+    section(
+      'Cliente',
+      'Coloca a aplicação na página de status e no relatório de uso dele.',
       field('Cliente', client),
-      clients.length === 0 && h('p', { class: 'muted' }, 'Nenhum cliente cadastrado ainda.'),
+      clients.length === 0 &&
+        h('p', { class: 'hint mt2' }, 'Nenhum cadastrado. Eles ficam em ', h('a', { href: '#/clients' }, 'Clientes'), '.'),
     ),
+    can('dev') &&
+      h('div', { class: 'savebar' }, h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'), btn('Salvar', save, 'pri')),
   );
   refresh();
   return { node };
@@ -149,73 +152,39 @@ EXTRA.handlers.jobs = async a => {
   const j = await api('GET', `/api/apps/${a.id}/jobs`);
   const showLog = async rid => {
     const r = await api('GET', '/api/jobs/runs/' + rid);
-    modal(`Execução #${rid} — ${r.status}`, h('pre', { class: 'log scroll' }, r.log || '(sem saída)'), null);
+    modal(`Execução #${rid}`, h('pre', { class: 'log' }, r.log || '(sem saída)'), null, null, 'wide');
+  };
+  const start = async () => {
+    if (await act(() => api('POST', `/api/apps/${a.id}/jobs/run`), 'Execução iniciada')) setTimeout(render, 800);
   };
   const node = h(
     'div',
     {},
-    h(
-      'div',
-      { class: 'card mb4' },
-      h(
-        'div',
-        { class: 'row' },
-        h(
-          'div',
-          {},
-          h('div', { class: 'muted' }, 'Agenda'),
-          h('b', { class: 'mono' }, j.schedule || '—'),
-          h('div', { class: 'muted' }, j.text),
-        ),
-        h('div', {}, h('div', { class: 'muted' }, 'Próxima execução'), h('b', {}, j.next || '—')),
-        h('div', {}, h('div', { class: 'muted' }, 'Comando'), h('b', { class: 'mono' }, j.command || '(padrão da imagem)')),
-        can('dev') &&
-          btn(
-            'Executar agora',
-            async () => {
-              if (await act(() => api('POST', `/api/apps/${a.id}/jobs/run`), 'Execução iniciada')) setTimeout(render, 800);
-            },
-            'pri right',
-          ),
-      ),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h('h2', {}, 'Execuções'),
-      j.runs.length
-        ? h(
-            'table',
-            {},
-            h(
-              'thead',
-              {},
-              h(
-                'tr',
-                {},
-                ['#', 'Origem', 'Resultado', 'Início', 'Duração', ''].map(x => h('th', {}, x)),
-              ),
-            ),
-            h(
-              'tbody',
-              {},
-              j.runs.map(r =>
-                h(
-                  'tr',
-                  {},
-                  h('td', {}, r.id),
-                  h('td', {}, r.trigger === 'schedule' ? 'agenda' : r.trigger),
-                  h('td', {}, badge(r.status)),
-                  h('td', { class: 'muted' }, when(r.started_at)),
-                  h('td', {}, dur(r.started_at, r.finished_at)),
-                  h('td', {}, h('button', { class: 'btn sm', onclick: () => showLog(r.id) }, 'Ver log')),
-                ),
-              ),
-            ),
-          )
-        : empty('Nenhuma execução ainda. Faça um deploy e aguarde a agenda, ou clique em Executar agora.'),
-      h('p', { class: 'muted' }, 'Falhas geram alerta e notificação (evento job.failed).'),
-    ),
+    kpis('Agenda', [
+      ['Agenda', j.text || '—', j.schedule],
+      ['Próxima execução', j.next || '—'],
+      ['Última', j.runs.length ? ago(j.runs[0].started_at) : 'nunca'],
+    ]),
+    dataTable({
+      key: 'jobs:' + a.id,
+      title: 'Execuções',
+      rows: j.runs,
+      order: [0, 'desc'],
+      actions: can('dev') && btn('Executar agora', start, 'pri sm'),
+      columns: [
+        {
+          name: 'Execução',
+          sort: r => r.id,
+          cell: r => [h('b', {}, '#' + r.id), h('div', { class: 'hint' }, r.trigger === 'schedule' ? 'pela agenda' : r.trigger)],
+        },
+        { name: 'Resultado', sort: r => r.status, cell: r => badge(r.status) },
+        { name: 'Início', sort: r => r.started_at, cell: r => when(r.started_at) },
+        { name: 'Duração', cell: r => dur(r.started_at, r.finished_at) },
+        { name: '', cls: 'act', cell: r => btn('Ver log', () => showLog(r.id), 'sm') },
+      ],
+      none: empty('Nenhuma execução ainda', 'Aguarde a agenda ou execute agora.', can('dev') && btn('Executar agora', start, 'pri')),
+    }),
+    h('p', { class: 'hint mt3' }, 'Uma falha gera alerta e aviso.'),
   );
   return { node, poll: j.runs.some(r => r.status === 'running') };
 };
@@ -225,147 +194,123 @@ EXTRA.handlers.previews = async a => {
     s = d.settings,
     f = {},
     dis = !can('dev');
-  const [cmt, cmtI] = chk('Comentar a URL no Pull Request', s.comment, dis),
-    [en, enI] = chk('Criar um preview para cada Pull Request aberto', s.enabled, dis);
-  const cfg = h(
+  const [enRow, en] = toggle('Criar uma prévia para cada Pull Request', 'Atualizada a cada push e removida quando o PR fecha.', s.enabled, {
+      disabled: dis,
+    }),
+    [cmtRow, cmt] = toggle('Comentar o endereço no Pull Request', null, s.comment, { disabled: dis });
+  const I = (k, value, more) => (f[k] = h('input', { value: value ?? '', disabled: dis, ...more }));
+  f.db = sel(
+    [
+      ['', 'Não ligar nenhum banco'],
+      ['postgres', 'PostgreSQL novo e vazio'],
+      ['mysql', 'MySQL novo e vazio'],
+      ['mariadb', 'MariaDB novo e vazio'],
+      ['mongo', 'MongoDB novo e vazio'],
+      ['redis', 'Redis novo'],
+    ],
+    s.db,
+    dis,
+  );
+  const save = async () => {
+    const b = {
+      enabled: en.checked,
+      max: Number(f.max.value),
+      memory: f.memory.value,
+      cpus: f.cpus.value,
+      db: f.db.value,
+      comment: cmt.checked,
+    };
+    if (f.base) b.base_domain = f.base.value;
+    if (await act(() => api('PUT', `/api/apps/${a.id}/previews`, b), 'Salvo')) render();
+  };
+  const sync = async () => {
+    const r = await act(() => api('POST', `/api/apps/${a.id}/previews/sync`));
+    if (!r) return;
+    toast(
+      `${r.created.length} criada(s), ${r.updated.length} atualizada(s), ${r.removed.length} removida(s)` +
+        (r.skipped.length ? `, ${r.skipped.length} ignorada(s)` : ''),
+    );
+    setTimeout(render, 500);
+  };
+  const remove = async p => {
+    if ((await ask(`Remover a prévia do PR #${p.pr}?`)) && (await act(() => api('DELETE', '/api/previews/' + p.id), 'Prévia removida')))
+      render();
+  };
+  const list = dataTable({
+    key: 'previews:' + a.id,
+    title: 'Prévias no ar',
+    rows: d.previews,
+    actions: can('dev') && btn('Sincronizar', sync, 'sm', { icon: 'refresh' }),
+    columns: [
+      {
+        name: 'Pull Request',
+        sort: p => p.pr,
+        cell: p => [
+          h('a', { href: '#/apps/' + p.id }, h('b', {}, `#${p.pr} ${p.title}`)),
+          p.commit && h('div', { class: 'hint mono' }, p.commit),
+        ],
+      },
+      { name: 'Situação', cell: p => (p.running ? badge('running') : p.last ? badge(p.last.status) : badge('pending', 'aguardando')) },
+      { name: 'Endereço', cell: p => (p.published ? ext(p.url, p.url) : '—') },
+      {
+        name: '',
+        cls: 'act',
+        cell: p =>
+          can('dev') &&
+          menu(
+            'Ações da prévia #' + p.pr,
+            item('trash', 'Remover prévia', () => remove(p), { danger: true }),
+          ),
+      },
+    ],
+    none: empty('Nenhuma prévia no ar', 'Abra um Pull Request no repositório ou sincronize agora.', can('dev') && btn('Sincronizar', sync)),
+  });
+  const node = h(
     'div',
-    { class: 'card' },
-    h('h2', {}, 'Ambientes de preview'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Cada Pull Request aberto ganha uma cópia temporária da aplicação, com URL própria, atualizada a cada push e removida quando o PR fecha. PRs de forks são ignorados por segurança.',
-    ),
+    {},
     !s.github_ok &&
       h(
         'div',
-        { class: 'card warnbox' },
-        'Precisa de um repositório do GitHub e do token (menu GitHub). Para resposta instantânea, marque o evento “Pull requests” no webhook (veja Configuração).',
+        { class: 'mb4' },
+        alertBox(
+          'warn',
+          'Falta conectar o GitHub',
+          'As prévias precisam de um repositório do GitHub e do token.',
+          h('a', { class: 'btn sm', href: '#/github' }, 'Abrir GitHub e GitLab'),
+        ),
       ),
-    en,
+    list,
     h(
       'div',
-      { class: 'form mt3' },
-      field('Máximo de previews simultâneos', (f.max = h('input', { type: 'number', min: 1, max: 20, value: s.max, disabled: dis }))),
-      field('Memória de cada preview', (f.memory = h('input', { value: s.memory, disabled: dis }))),
-      field('CPUs de cada preview', (f.cpus = h('input', { value: s.cpus, disabled: dis }))),
-      field(
-        'Banco próprio por preview',
-        (f.db = sel(
-          [
-            ['', 'Não (não liga o banco de produção)'],
-            ['postgres', 'PostgreSQL novo e vazio'],
-            ['mysql', 'MySQL novo e vazio'],
-            ['mariadb', 'MariaDB novo e vazio'],
-            ['mongo', 'MongoDB novo e vazio'],
-            ['redis', 'Redis novo'],
-          ],
-          s.db,
-          dis,
-        )),
-      ),
-      can('admin') &&
-        field(
-          'Domínio base (opcional, ex.: preview.empresa.com.br)',
-          (f.base = h('input', { value: s.base_domain || '', placeholder: 'sem domínio = porta local' })),
+      { class: 'sections mt6' },
+      section('Quando criar', 'PRs vindos de forks são ignorados por segurança.', enRow, cmtRow),
+      section(
+        'Recursos',
+        'Limites de cada cópia temporária.',
+        h(
+          'div',
+          { class: 'form' },
+          field('Prévias ao mesmo tempo', I('max', s.max, { type: 'number', min: 1, max: 20 })),
+          field('Memória', I('memory', s.memory)),
+          field('CPUs', I('cpus', s.cpus)),
         ),
-    ),
-    cmt,
-    h(
-      'p',
-      { class: 'muted' },
-      'Variáveis com endereço de banco (postgres://…) NÃO são copiadas para o preview: ele nunca fala com o banco de produção. Com domínio base, o DNS curinga (*.dominio) deve apontar para este servidor.',
-    ),
-    can('dev') &&
-      h(
-        'div',
-        { class: 'row mt3' },
-        btn(
-          'Salvar',
-          async () => {
-            const b = {
-              enabled: enI.checked,
-              max: Number(f.max.value),
-              memory: f.memory.value,
-              cpus: f.cpus.value,
-              db: f.db.value,
-              comment: cmtI.checked,
-            };
-            if (f.base) b.base_domain = f.base.value;
-            if (await act(() => api('PUT', `/api/apps/${a.id}/previews`, b), 'Salvo')) render();
-          },
-          'pri',
-        ),
-        btn('Sincronizar agora', async () => {
-          const r = await act(() => api('POST', `/api/apps/${a.id}/previews/sync`));
-          if (r) {
-            toast(
-              `${r.created.length} criado(s), ${r.updated.length} atualizado(s), ${r.removed.length} removido(s)` +
-                (r.skipped.length ? `, ${r.skipped.length} ignorado(s)` : ''),
-            );
-            setTimeout(render, 500);
-          }
-        }),
       ),
-  );
-  const list = h(
-    'div',
-    { class: 'card' },
-    h('h2', {}, 'Previews ativos'),
-    d.previews.length
-      ? h(
-          'table',
-          {},
-          h(
-            'thead',
-            {},
-            h(
-              'tr',
-              {},
-              ['PR', 'Título', 'Estado', 'URL', ''].map(x => h('th', {}, x)),
-            ),
+      section(
+        'Dados e endereço',
+        'As variáveis com endereço de banco não são copiadas: a prévia nunca fala com o banco de produção.',
+        field('Banco próprio', f.db),
+        can('admin') &&
+          field(
+            'Domínio base',
+            I('base', s.base_domain, { placeholder: 'preview.empresa.com.br' }),
+            '',
+            'Vazio usa uma porta local. O DNS curinga (*.dominio) deve apontar para este servidor.',
           ),
-          h(
-            'tbody',
-            {},
-            d.previews.map(p =>
-              h(
-                'tr',
-                {},
-                h('td', {}, '#' + p.pr),
-                h('td', {}, p.title),
-                h(
-                  'td',
-                  {},
-                  p.running ? badge('running') : p.last ? badge(p.last.status) : badge('pending', 'aguardando'),
-                  p.commit && h('span', { class: 'muted mono' }, ' ' + p.commit),
-                ),
-                h('td', {}, p.published ? h('a', { href: p.url, target: '_blank', rel: 'noopener' }, p.url) : '—'),
-                h(
-                  'td',
-                  {},
-                  h('a', { class: 'btn sm', href: '#/apps/' + p.id }, 'Abrir'),
-                  ' ',
-                  can('dev') &&
-                    h(
-                      'button',
-                      {
-                        class: 'btn sm dan',
-                        onclick: async () => {
-                          if ((await ask('Remover este preview?')) && (await act(() => api('DELETE', '/api/previews/' + p.id), 'Removido')))
-                            render();
-                        },
-                      },
-                      'Remover',
-                    ),
-                ),
-              ),
-            ),
-          ),
-        )
-      : empty('Nenhum preview. Abra um Pull Request no repositório ou clique em Sincronizar agora.'),
+      ),
+      can('dev') && h('div', { class: 'savebar' }, h('span', { class: 'grow' }), btn('Salvar', save, 'pri')),
+    ),
   );
-  return { node: h('div', { class: 'grid' }, cfg, list), poll: d.previews.some(p => p.running) };
+  return { node, poll: d.previews.some(p => p.running) };
 };
 
 EXTRA.pipelineExtras = (d, a) => {
@@ -459,7 +404,7 @@ EXTRA.pipelineExtras = (d, a) => {
         g.hint && h('p', { class: 'muted' }, g.hint),
         g.category === 'rede' &&
           staff('dev') &&
-          h('button', { class: 'btn sm', onclick: e => EXTRA.netCheck(a, e.target) }, 'Testar conexão do repositório'),
+          h('button', { class: 'btn sm', onclick: () => EXTRA.netCheck(a) }, 'Testar conexão do repositório'),
         g.last_good &&
           staff('dev') &&
           h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, 'Ver versões para rollback'),
@@ -468,7 +413,7 @@ EXTRA.pipelineExtras = (d, a) => {
               'div',
               { class: 'card mt3' },
               h('b', {}, 'Análise assistida ' + (g.ai.model ? `(${g.ai.model})` : '')),
-              h('p', { style: 'white-space:pre-wrap' }, g.ai.text),
+              h('p', { class: 'pre' }, g.ai.text),
               h('div', { class: 'muted small' }, 'Segredos foram removidos do log antes do envio.'),
             )
           : staff('dev') &&

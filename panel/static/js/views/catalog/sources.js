@@ -4,150 +4,116 @@ import { h } from '../../core/dom.js';
 import { when } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { mark, ask, field, modal, toast } from '../../core/ui.js';
+import { dataTable } from '../../core/table.js';
+import { ask, btn, drawer, field, item, mark, menu, sel, toast, toggle } from '../../core/ui.js';
+
+const KIND = { builtin: 'Do painel', portainer: 'Portainer', casaos: 'CasaOS ou ZimaOS' };
+const download = s => act(() => api('POST', `/api/catalog/sources/${s.id}/refresh`));
+
+function addSource() {
+  const name = h('input', { placeholder: 'minha-loja' }),
+    kind = sel(
+      [
+        ['portainer', 'Portainer (JSON de templates)'],
+        ['casaos', 'CasaOS ou ZimaOS (zip com Apps/*/docker-compose.yml)'],
+      ],
+      'portainer',
+    ),
+    url = h('input', { placeholder: 'https://…', inputmode: 'url' });
+  drawer(
+    'Nova fonte',
+    'Use só lojas em que você confia. O conteúdo nunca é executado: o painel mostra o que será instalado e barra o que é perigoso.',
+    h('div', {}, field('Nome', name), field('Tipo', kind), field('Endereço', url)),
+    {
+      okLabel: 'Adicionar',
+      onOk: async () => {
+        const body = { name: name.value, kind: kind.value, url: url.value };
+        if (!(await act(() => api('POST', '/api/catalog/sources', body), 'Fonte adicionada. Baixe os itens dela'))) return false;
+        render();
+      },
+    },
+  );
+}
 
 export async function tabSources() {
   const [list, cfg] = await Promise.all([api('GET', '/api/catalog/sources'), api('GET', '/api/catalog/settings')]);
-  const refresh = async (s, btn) => {
-    btn.disabled = true;
-    btn.textContent = 'baixando…';
-    const r = await act(() => api('POST', `/api/catalog/sources/${s.id}/refresh`), null);
-    if (r) toast(`${r.items} itens (${r.installable} instaláveis)`);
+  const stores = list.filter(s => !s.builtin),
+    admin = can('admin');
+  const refresh = async s => {
+    toast(`Baixando ${s.name}`);
+    const r = await download(s);
+    if (r) toast(`${s.name}: ${r.items} itens, ${r.installable} instaláveis`);
     render();
   };
-  const refreshAll = async btn => {
-    btn.disabled = true;
-    const stores = list.filter(s => !s.builtin);
+  const progress = h('span', { class: 'hint', role: 'status' });
+  const refreshAll = async () => {
     let done = 0;
-    for (const s of stores) {
-      btn.textContent = `Baixando ${s.name} (${stores.indexOf(s) + 1} de ${stores.length})…`;
-      if (await act(() => api('POST', `/api/catalog/sources/${s.id}/refresh`), null)) done++;
+    for (const [n, s] of stores.entries()) {
+      progress.textContent = `Baixando ${s.name} (${n + 1} de ${stores.length})`;
+      if (await download(s)) done++;
     }
     toast(`${done} de ${stores.length} lojas atualizadas`);
     render();
   };
-  const add = () => {
-    const n = h('input', { placeholder: 'minha-loja' }),
-      k = h(
-        'select',
-        {},
-        h('option', { value: 'portainer' }, 'Portainer (JSON de templates)'),
-        h('option', { value: 'casaos' }, 'CasaOS / ZimaOS (zip com Apps/*/docker-compose.yml)'),
-      ),
-      u = h('input', { placeholder: 'https://…' });
-    modal(
-      'Nova fonte',
-      h(
-        'div',
-        {},
-        field('Nome', n),
-        field('Tipo', k),
-        field('URL', u),
-        h(
-          'p',
-          { class: 'hint' },
-          'Use só fontes em que você confia: o conteúdo é de terceiros. Ele nunca é executado; o painel mostra o que será instalado e bloqueia o perigoso.',
-        ),
-      ),
-      async () => {
-        const r = await act(
-          () => api('POST', '/api/catalog/sources', { name: n.value, kind: k.value, url: u.value }),
-          'Fonte adicionada — clique em Atualizar',
-        );
-        if (!r) return false;
-        render();
-      },
-      'Adicionar',
-    );
+  const remove = async s => {
+    if (
+      (await ask(`Remover a fonte ${s.name}? Os itens dela saem do catálogo.`)) &&
+      (await act(() => api('DELETE', '/api/catalog/sources/' + s.id), 'Fonte removida'))
+    )
+      render();
   };
-  const priv = h('input', {
-    type: 'checkbox',
-    checked: cfg.allow_private,
-    onchange: async e => {
-      if (!(await act(() => api('PUT', '/api/catalog/settings', { allow_private: e.target.checked }), 'Salvo')))
-        e.target.checked = !e.target.checked;
+  const [privRow] = toggle(
+    'Permitir lojas na rede interna',
+    'Endereços http e IPs privados. Os de metadados de nuvem (169.254.x.x) continuam bloqueados.',
+    cfg.allow_private,
+    {
+      disabled: !admin,
+      onchange: async e => {
+        const on = e.target.checked;
+        if (!(await act(() => api('PUT', '/api/catalog/settings', { allow_private: on }), 'Salvo'))) e.target.checked = !on;
+      },
     },
-  });
+  );
   return h(
     'div',
     {},
-    h(
-      'div',
-      { class: 'row mb3' },
-      can('admin') && h('button', { class: 'btn pri', onclick: add }, '+ Nova fonte'),
-      can('admin') && h('button', { class: 'btn', onclick: e => refreshAll(e.currentTarget) }, 'Atualizar todas'),
-    ),
-    h(
-      'div',
-      { class: 'card' },
-      h(
-        'table',
-        {},
-        h(
-          'thead',
-          {},
-          h(
-            'tr',
-            {},
-            ['Fonte', 'Tipo', 'Itens', 'Última atualização', ''].map(x => h('th', {}, x)),
-          ),
-        ),
-        h(
-          'tbody',
-          {},
-          list.map(s =>
-            h(
-              'tr',
-              {},
-              h(
-                'td',
-                {},
-                h('b', {}, s.name),
-                h('div', { class: 'muted mono small wrap' }, s.url || 'embutida (funciona offline)'),
-                s.last_error && h('div', { class: 'hint' }, mark('bad', s.last_error)),
-              ),
-              h('td', {}, s.kind),
-              h('td', {}, s.item_count || 0),
-              h('td', { class: 'muted' }, s.builtin ? '—' : s.last_fetch ? when(s.last_fetch) : 'nunca (baixa só quando você clica)'),
-              h(
-                'td',
-                {},
-                !s.builtin &&
-                  h(
-                    'div',
-                    { class: 'row' },
-                    h('button', { class: 'btn sm', onclick: e => refresh(s, e.target) }, 'Atualizar'),
-                    h(
-                      'button',
-                      {
-                        class: 'btn sm dan',
-                        onclick: async () => {
-                          if (
-                            (await ask('Remover a fonte e os itens dela?')) &&
-                            (await act(() => api('DELETE', '/api/catalog/sources/' + s.id), 'Removida'))
-                          )
-                            render();
-                        },
-                      },
-                      'Remover',
-                    ),
-                  ),
-              ),
+    dataTable({
+      key: 'sources',
+      title: 'Lojas',
+      rows: list,
+      actions: admin && [progress, btn('Atualizar todas', refreshAll, 'sm', { icon: 'refresh' }), btn('Nova fonte', addSource, 'sm pri')],
+      columns: [
+        {
+          name: 'Loja',
+          sort: s => s.name,
+          cell: s => [
+            h('b', {}, s.name),
+            h('div', { class: 'hint wrap' }, s.url || 'funciona sem internet'),
+            s.last_error && h('div', {}, mark('bad', s.last_error)),
+          ],
+        },
+        { name: 'Tipo', sort: s => KIND[s.kind] || s.kind, cell: s => KIND[s.kind] || s.kind },
+        { name: 'Itens', sort: s => s.item_count || 0, cell: s => s.item_count || 0 },
+        {
+          name: 'Última atualização',
+          sort: s => s.last_fetch || 0,
+          cell: s => (s.builtin ? '—' : s.last_fetch ? when(s.last_fetch) : h('span', { class: 'muted' }, 'nunca baixada')),
+        },
+        {
+          name: '',
+          cls: 'act',
+          cell: s =>
+            admin &&
+            !s.builtin &&
+            menu(
+              'Ações de ' + s.name,
+              item('refresh', 'Baixar itens', () => refresh(s)),
+              item('trash', 'Remover', () => remove(s), { danger: true }),
             ),
-          ),
-        ),
-      ),
-    ),
-    h(
-      'label',
-      { class: 'opt' },
-      priv,
-      h(
-        'span',
-        {},
-        'Permitir fontes na rede interna (http / IPs privados). Endereços de metadados de nuvem (169.254.x.x) continuam sempre bloqueados.',
-      ),
-    ),
-    h('p', { class: 'hint' }, 'Nada é baixado sem você clicar em Atualizar. Limites: JSON até 8 MB, zip até 400 MB, 2 MB por compose.'),
+        },
+      ],
+    }),
+    h('p', { class: 'hint mt3 mb5' }, 'Nada é baixado sem você pedir. Limites: JSON até 8 MB, zip até 400 MB e 2 MB por compose.'),
+    privRow,
   );
 }

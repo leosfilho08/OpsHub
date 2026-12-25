@@ -43,7 +43,7 @@ a.card.hov:hover{border-color:var(--line2);text-decoration:none;background:var(-
 .btn:disabled,.btn[aria-disabled=true]{opacity:.5;cursor:not-allowed}
 .btn[aria-busy=true]{opacity:.8;cursor:progress}
 .btn[aria-busy=true]>svg{display:none}
-.btn[aria-busy=true]::before,.spin{content:"";width:14px;height:14px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .7s linear infinite}
+.btn[aria-busy=true]::before,.spin{content:"";display:inline-block;width:14px;height:14px;flex:none;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:giro .7s linear infinite}
 @keyframes giro{to{transform:rotate(360deg)}}
 
 /* ── campos ── */
@@ -275,7 +275,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .it-b{padding:4px 20px 20px 72px}
 .cred>:empty,.it-b>:empty{display:none}
 @media(max-width:1280px){.it-b{padding-left:20px}}
-.logo-box{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--text)}
+.logo-box,.cat-av{display:grid;place-items:center;flex:none;width:38px;height:38px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2);color:var(--text)}
 .logo-box svg{width:20px;height:20px}
 .logo-box img{width:24px;height:24px;object-fit:contain}
 .trail{display:flex;flex-wrap:wrap;gap:8px;align-items:center}

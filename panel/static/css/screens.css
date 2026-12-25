@@ -110,7 +110,6 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .afield .chip{margin-left:6px}.afield.mod .chip:not(.c2,.c3),.asec .chip:not(.c2,.c3){background:var(--info-bg);color:var(--blue)}
 .afield.danger label{color:var(--amber)}
 .afield .reset{align-self:flex-start;font-size:var(--t-sm)}
-.savebar{position:sticky;bottom:16px;z-index:5;display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:16px;padding:12px 16px;border:1px solid var(--line2);border-radius:var(--r);background:var(--raised);box-shadow:var(--shadow-pop)}
 .savebar input{flex:1;min-width:160px;width:auto}
 .preset{display:flex;flex-direction:column;gap:6px}.preset .btn{align-self:flex-start;margin-top:auto}
 .ver{padding:12px 0;border-bottom:1px solid var(--line)}.ver:last-child{border:0}
@@ -172,7 +171,23 @@ iframe.graf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line)
 @media(max-width:1100px){.hs-top{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){
   .ix{padding:14px 0;flex-wrap:wrap}.ixf{flex:1 1 100%;padding-left:42px}
-  .savebar{bottom:calc(72px + var(--sab))}
   .bits i{width:12px;height:12px}
 }
 @media(forced-colors:active){.bits i,.chain i{border:1px solid CanvasText}.bits i.success,.chain i.success{background:Highlight}}
+
+/* ── Barra de salvar no fim dos formulários longos, sempre à vista ── */
+.savebar{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:12px 0;border-top:1px solid var(--line);background:var(--bg)}
+textarea.code{min-height:300px;font-size:12.5px;line-height:1.55;white-space:pre;overflow:auto;tab-size:2}
+pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
+.pre{white-space:pre-wrap}.clip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ── Janela do terminal ── */
+.modal>.card.tw{display:flex;flex-direction:column;width:min(1100px,100%);height:min(720px,92vh);max-height:none;padding:0;overflow:hidden;background:var(--term-bg)}
+.tw-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--raised)}
+.tw-host{flex:1;min-height:0;padding:8px 10px}
+@media(max-width:700px){.savebar{bottom:calc(60px + env(safe-area-inset-bottom,0px));padding:10px 0}}
+
+/* ── CI ao lado do pipeline ── */
+.ci-l{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.ci-sub{margin-left:16px}.ci-run{padding:10px 0;border-bottom:1px solid var(--line)}.ci-run:last-of-type{border-bottom:0}
+.ci-job{padding:6px 0}.ci-job>summary{list-style:none}.shrink{width:1%;white-space:nowrap}

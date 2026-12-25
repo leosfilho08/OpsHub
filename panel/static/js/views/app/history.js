@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { ago, sha7 } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can, EXTRA } from '../../core/state.js';
-import { ext, badge, empty, toast } from '../../core/ui.js';
+import { badge, btn, empty, ext, kpis, toast } from '../../core/ui.js';
 import { avatar, openCommit, safeUrl, stat } from './commit.js';
 
 const HS = {}; // filtros por aplicação (ficam na memória da página)
@@ -85,7 +85,9 @@ EXTRA.handlers.commits = async a => {
   const reload = () => render();
   const q = h('input', {
     value: st.q,
-    placeholder: 'Buscar por mensagem, arquivo, autor ou SHA…',
+    placeholder: 'Buscar por mensagem, arquivo, autor ou SHA e Enter',
+    type: 'search',
+    'aria-label': 'Buscar commits (Enter para buscar)',
     onkeydown: e => {
       if (e.key === 'Enter') {
         st.q = q.value.trim();
@@ -109,28 +111,20 @@ EXTRA.handlers.commits = async a => {
   );
   const sync =
     can('dev') &&
-    h(
-      'button',
-      {
-        class: 'btn',
-        onclick: async () => {
-          const r = await act(() => api('POST', `/api/apps/${a.id}/history-sync`, {}), 'Histórico atualizado');
-          if (r) {
-            toast(r.added ? r.added + ' commit(s) novo(s)' : 'Já está em dia');
-            reload();
-          }
-        },
+    btn(
+      'Atualizar histórico',
+      async () => {
+        const r = await act(() => api('POST', `/api/apps/${a.id}/history-sync`, {}));
+        if (!r) return;
+        toast(r.added ? r.added + ' commit(s) novo(s)' : 'Já está em dia');
+        reload();
       },
-      '⟳ Atualizar histórico',
+      '',
+      { icon: 'refresh' },
     );
   if (none)
     return {
-      node: h(
-        'div',
-        { class: 'card' },
-        empty('O histórico é capturado no primeiro deploy: o painel clona o repositório e guarda quem fez o quê.'),
-        h('div', { class: 'row center' }, sync),
-      ),
+      node: empty('Nenhum commit guardado ainda', 'No primeiro deploy, o painel lê o repositório e guarda quem fez o quê.', sync),
     };
   const filt = st.q || st.author || st.deployment;
   const list = h('div', {});
@@ -171,6 +165,10 @@ EXTRA.handlers.commits = async a => {
         'div',
         {
           class: 'hs-au' + (st.author === x.name ? ' on' : ''),
+          role: 'button',
+          tabindex: 0,
+          'aria-pressed': String(st.author === x.name),
+          onkeydown: e => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), e.currentTarget.click()),
           onclick: () => {
             st.author = st.author === x.name ? '' : x.name;
             st.limit = 50;
@@ -182,16 +180,11 @@ EXTRA.handlers.commits = async a => {
         h(
           'div',
           { class: 'grow' },
-          h(
-            'div',
-            { class: 'row' },
-            h('b', { style: 'overflow:hidden;text-overflow:ellipsis' }, x.name),
-            h('span', { class: 'right muted' }, x.commits),
-          ),
+          h('div', { class: 'row' }, h('b', { class: 'clip' }, x.name), h('span', { class: 'right muted' }, x.commits)),
           h('div', { class: 'bar2' }, h('i', { style: `width:${Math.round((x.commits / total) * 100)}%` })),
           h(
             'div',
-            { class: 'muted small', style: 'margin-top:2px' },
+            { class: 'hint' },
             h('span', { class: 'add' }, '+' + (x.additions || 0)),
             ' ',
             h('span', { class: 'del' }, '−' + (x.deletions || 0)),
@@ -201,41 +194,26 @@ EXTRA.handlers.commits = async a => {
       ),
     ),
   );
-  const kpi = (v, l) => h('div', { class: 'card stat' }, h('b', {}, v), h('span', {}, l));
   const node = h(
     'div',
     {},
-    h(
-      'div',
-      { class: 'grid g4 mb4' },
-      kpi(d.total, filt ? 'commits (filtrados)' : 'commits no histórico'),
-      kpi(d.authors.length, 'pessoas'),
-      kpi('+' + adds, 'linhas adicionadas'),
-      kpi('−' + dels, 'linhas removidas'),
-    ),
+    kpis('Resumo do histórico', [
+      [filt ? 'Commits filtrados' : 'Commits', d.total],
+      ['Pessoas', d.authors.length],
+      ['Linhas adicionadas', '+' + adds.toLocaleString('pt-BR')],
+      ['Linhas removidas', '−' + dels.toLocaleString('pt-BR')],
+    ]),
     h(
       'div',
       { class: 'hs-top' },
       h(
         'div',
-        { class: 'card' },
+        {},
         h(
           'div',
           { class: 'hs-filter' },
           q,
           au,
-          h(
-            'button',
-            {
-              class: 'btn',
-              onclick: () => {
-                st.q = q.value.trim();
-                st.limit = 50;
-                reload();
-              },
-            },
-            'Buscar',
-          ),
           filt &&
             h(
               'button',

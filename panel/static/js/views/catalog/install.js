@@ -2,9 +2,10 @@
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { bytes } from '../../core/format.js';
+import { icon } from '../../core/icons.js';
 import { can } from '../../core/state.js';
 import { secret } from '../../core/secret.js';
-import { badge, empty, field, modal, toast } from '../../core/ui.js';
+import { alertBox, empty, field, mark, modal, toast } from '../../core/ui.js';
 import { activeFor, bar, follow, openInstall, watch } from './live.js';
 
 export const slug = s =>
@@ -145,7 +146,7 @@ async function installDialog(it) {
       ];
   const body = h(
     'div',
-    { class: 'form' },
+    { class: 'inst-form' },
     d.description &&
       h(
         'div',
@@ -253,12 +254,16 @@ const card = i => {
       fill(
         foot,
         job
-          ? [bar(job), h('button', { class: 'btn', onclick: () => openInstall(job.id) }, `Instalando, ${job.percent}%`)]
-          : h('button', { class: 'btn pri', 'aria-label': 'Instalar ' + i.title, onclick: () => installDialog(i) }, 'Instalar'),
+          ? [h('button', { type: 'button', class: 'btn sm', onclick: () => openInstall(job.id) }, job.percent + '%'), bar(job)]
+          : h(
+              'button',
+              { type: 'button', class: 'btn sm', 'aria-label': 'Instalar ' + i.title, onclick: () => installDialog(i) },
+              'Instalar',
+            ),
       );
       if (held) foot.querySelector('button').focus();
     });
-  else fill(foot, h('p', { class: 'hint' }, i.unsupported ? 'Não dá para instalar: ' + i.unsupported : 'Só administradores instalam.'));
+  const kind = [i.source, i.is_db && 'banco', i.stack && 'vários serviços'].filter(Boolean).join(' · ');
   return h(
     'article',
     { class: 'card cat-card' + (i.unsupported ? ' dim' : '') },
@@ -266,27 +271,25 @@ const card = i => {
       'div',
       { class: 'cat-h' },
       avatar(i.title),
-      h('div', { class: 'grow' }, h('h2', {}, i.title), h('div', { class: 'muted' }, i.source)),
+      h('div', { class: 'grow' }, h('h2', {}, i.title), h('div', { class: 'muted' }, kind)),
+      foot,
     ),
     h('p', { class: 'cat-desc' }, i.description || 'A loja não descreve este aplicativo.'),
-    (i.is_db || i.stack) && h('div', { class: 'cat-t' }, i.is_db && badge('info', 'banco'), i.stack && badge('info', 'vários serviços')),
-    foot,
+    i.unsupported && h('p', { class: 'hint mt2 mb0' }, mark('warn', 'Não dá para instalar: ' + i.unsupported)),
   );
 };
 
 export async function tabCatalog() {
   const q = h('input', {
     type: 'search',
-    placeholder: 'Buscar aplicativo ou banco…',
+    placeholder: 'Buscar aplicativo ou banco',
     'aria-label': 'Buscar no catálogo',
-    class: 'grow',
-    style: 'min-width:200px',
   });
   const onlyDb = h('input', { type: 'checkbox' }),
     showBlocked = h('input', { type: 'checkbox' }),
     source = h('select', { 'aria-label': 'Loja', class: 'w-auto' }, h('option', { value: '' }, 'Todas as lojas'));
   const grid = h('div', { class: 'grid g3 cat-grid' }),
-    count = h('div', { class: 'muted mt2 mb2', 'aria-live': 'polite' }),
+    count = h('div', { class: 'hint mb3', 'aria-live': 'polite' }),
     more = h('div', { class: 'tc mt4 mb4' });
   let t, asked;
   const load = async (offset = 0) => {
@@ -304,7 +307,10 @@ export async function tabCatalog() {
     );
     if (!offset) fill(grid);
     grid.append(...r.items.map(card));
-    if (!r.total) grid.append(empty('Nada encontrado. Atualize as fontes na aba "Fontes" ou ajuste a busca.'));
+    if (!r.total)
+      grid.append(
+        empty('Nada encontrado', 'Mude a busca ou baixe mais lojas.', h('a', { class: 'btn', href: '#/catalog/sources' }, 'Ver fontes')),
+      );
     const next = offset + r.items.length;
     fill(more, next < r.total && h('button', { class: 'btn', onclick: () => load(next) }, `Mostrar mais (${r.total - next} restantes)`));
   };
@@ -317,13 +323,14 @@ export async function tabCatalog() {
   return h(
     'div',
     {},
+    !can('admin') && h('div', { class: 'mb4' }, alertBox('info', 'Só administradores instalam', 'Você pode procurar e ver o que existe.')),
     h(
       'div',
-      { class: 'row' },
-      q,
+      { class: 'dt-bar' },
+      h('div', { class: 'search' }, icon('search'), q),
       source,
-      h('label', { class: 'opt' }, onlyDb, 'Só bancos de dados'),
-      h('label', { class: 'opt' }, showBlocked, 'Mostrar os não instaláveis'),
+      h('label', { class: 'opt m0' }, onlyDb, 'Só bancos'),
+      h('label', { class: 'opt m0' }, showBlocked, 'Mostrar os não instaláveis'),
     ),
     count,
     grid,

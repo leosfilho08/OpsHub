@@ -1,212 +1,167 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { go } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
-import { mark, badge, btn, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
 
-EXTRA.hookCard = a => {
-  const box = h('div', { class: 'card mb4' });
+EXTRA.hookCard = (a, details) => {
+  const box = h('div', {}, skeleton(2));
+  const provider = a.git_provider === 'gitlab' ? 'GitLab' : 'GitHub';
   const paint = async () => {
-    let w;
-    try {
-      w = await api('GET', `/api/apps/${a.id}/webhook`);
-    } catch {
-      return fill(box);
-    }
+    const w = await api('GET', `/api/apps/${a.id}/webhook`).catch(() => null);
     const run = async (path, ok) => {
       const r = await act(() => api('POST', `/api/apps/${a.id}/webhook${path}`), null);
-      if (r) {
-        toast(r.message || ok);
-        paint();
-      }
+      if (!r) return;
+      toast(r.message || ok);
+      paint();
     };
+    const state =
+      !w || w.registered == null ? ['skipped', 'não verificado'] : w.registered ? ['success', 'ativo'] : ['warning', 'não cadastrado'];
     fill(
       box,
-      h(
-        'div',
-        { class: 'row' },
-        h('h2', { class: 'm0' }, 'Deploy imediato a cada commit (webhook)'),
-        h(
-          'span',
-          { class: 'right' },
-          w.registered === true
-            ? badge('success', 'ativo')
-            : w.registered === false
-              ? badge('queued', 'não cadastrado')
-              : badge('skipped', 'não verificado'),
-        ),
-      ),
-      h(
-        'p',
-        { class: 'hint mt2 mb2' },
-        w.available && !w.local
-          ? 'O painel cria o webhook no repositório sozinho (precisa de um token com permissão de administrar webhooks). Sem ele, o painel consulta o repositório a cada minuto.'
-          : w.reason,
-      ),
+      h('p', {}, badge(...state)),
+      w && (!w.available || w.local) && h('p', { class: 'muted' }, w.reason),
       can('admin') &&
+        w &&
         w.available &&
         !w.local &&
         h(
           'div',
           { class: 'row' },
-          w.registered !== true &&
-            btn('Criar webhook no ' + (w.provider === 'gitlab' ? 'GitLab' : 'GitHub'), () => run('', 'Webhook criado'), 'pri'),
-          w.registered === true && btn('Remover webhook', () => run('/remove', 'Webhook removido'), 'sm'),
-          btn('Reverificar', paint, 'sm'),
+          w.registered !== true && btn('Criar webhook no ' + provider, () => run('', 'Webhook criado'), 'pri'),
+          btn('Verificar de novo', paint),
+          w.registered === true && btn('Remover webhook', () => run('/remove', 'Webhook removido'), 'ghost dan'),
         ),
+      h('details', { class: 'adv' }, h('summary', {}, 'Cadastrar o webhook à mão'), details),
     );
   };
   paint();
-  return box;
+  return section(
+    'Deploy na hora do commit',
+    'Sem webhook, o painel consulta o repositório a cada minuto. Com ele, publica na hora; o painel precisa abrir pela internet.',
+    box,
+  );
 };
 
-EXTRA.domainCard = (a, domainInput) => {
-  const box = h('div', { class: 'card mb4' });
-  const out = h('div', { class: 'mt2' });
-  const dom = h('input', { value: a.domain || '', placeholder: 'app.suaempresa.com.br', disabled: !can('dev') });
+const STEP = s => (s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'muted');
+
+EXTRA.domainCard = a => {
+  const out = h('div', { class: 'mt4', role: 'status' });
+  const dom = h('input', {
+    value: a.domain || '',
+    placeholder: 'app.suaempresa.com.br',
+    inputmode: 'url',
+    autocomplete: 'off',
+    disabled: !can('dev'),
+  });
+  const save = () => act(() => api('PATCH', '/api/apps/' + a.id, { domain: dom.value.trim() }), 'Domínio salvo');
   const verify = async () => {
     if (!dom.value.trim()) {
       toast('Informe o domínio antes de verificar, por exemplo app.suaempresa.com.br', true);
-      dom.focus();
-      return;
+      return dom.focus();
     }
-    fill(out, h('p', { class: 'muted' }, 'Verificando DNS, portas e certificado…'));
+    fill(out, skeleton(3));
     try {
       const r = await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(dom.value.trim()));
       fill(
         out,
-        h(
-          'div',
-          { class: 'mb2' },
-          r.ok
-            ? [badge('success', 'tudo certo'), ` https://${r.domain} está pronto.`]
-            : [badge('queued', 'falta algo'), ' Siga as dicas abaixo e verifique de novo.'],
-        ),
+        r.ok
+          ? alertBox('ok', `https://${r.domain} está pronto`)
+          : alertBox('warn', 'Ainda falta algo', 'Siga as dicas abaixo e verifique de novo.'),
         r.steps.map(s =>
           h(
             'div',
             { class: 'check' },
-            badge(s.ok === true ? 'success' : s.ok === false ? 'failed' : 'skipped', s.ok === true ? 'ok' : s.ok === false ? 'falta' : '—'),
+            mark(STEP(s)),
             h(
               'div',
               { class: 'grow' },
               h('b', {}, s.title),
               h('div', { class: 'hint wrap' }, s.detail),
-              s.fix && h('div', { class: 'hint wrap' }, mark('next', s.fix)),
+              s.fix && h('div', { class: 'wrap' }, mark('next', s.fix)),
             ),
           ),
         ),
-        can('dev') &&
-          !r.saved &&
-          h(
-            'div',
-            { class: 'mt2' },
-            btn(
-              'Usar este domínio na aplicação',
-              async () => {
-                if (await act(() => api('PATCH', '/api/apps/' + a.id, { domain: r.domain }), 'Domínio salvo')) {
-                  if (domainInput) domainInput.value = r.domain;
-                  go('#/apps/' + a.id + '/config');
-                }
-              },
-              'sm',
-            ),
-          ),
       );
     } catch (e) {
-      fill(out, h('p', { class: 'muted' }, e.message));
+      fill(out, alertBox('bad', 'Não foi possível verificar', e.message));
     }
   };
-  fill(
-    box,
-    h('h2', {}, 'Domínio e HTTPS'),
-    h(
-      'p',
-      { class: 'hint mt0 mb2' },
-      'Confere, passo a passo, se o domínio já aponta para este servidor, se as portas 80/443 estão abertas e se o certificado (Let’s Encrypt, pelo Caddy) está válido.',
-    ),
-    h('div', { class: 'row' }, dom, btn('Verificar', verify, 'pri')),
+  return section(
+    'Domínio e HTTPS',
+    'Verificar confere o DNS, as portas 80 e 443 e o certificado.',
+    field('Domínio', dom, '', 'Vazio tira o domínio. O certificado é automático com o proxy ligado.'),
+    h('div', { class: 'row mt4' }, can('dev') && btn('Salvar domínio', save, 'pri'), btn('Verificar', verify)),
     out,
   );
-  return box;
 };
 
 EXTRA.usageCard = a => {
-  const box = h('div', { class: 'card mb4' });
-  const days = h(
-    'select',
-    { 'aria-label': 'Período', class: 'w-auto', onchange: () => load() },
-    [1, 7, 30].map(d => h('option', { value: d, selected: d === 7 }, d === 1 ? 'último dia' : `últimos ${d} dias`)),
+  const box = h('div', {}, skeleton(2));
+  const days = sel(
+    [1, 7, 30].map(d => [d, d === 1 ? 'Último dia' : `Últimos ${d} dias`]),
+    7,
+    false,
+    'Período do consumo',
   );
-  const bar = (v, max, warn) =>
-    h(
-      'div',
-      { class: 'mt1 mb1', style: 'height:8px;border-radius:4px;background:var(--neutral-bg);overflow:hidden' },
-      h('div', {
-        style: `height:100%;width:${Math.min(100, max ? Math.round((100 * v) / max) : 0)}%;background:${warn ? 'var(--bad, #d93025)' : 'var(--acc-c)'}`,
-      }),
-    );
   const load = async () => {
-    let u;
-    try {
-      u = await api('GET', `/api/apps/${a.id}/usage?days=${days.value}`);
-    } catch {
-      return;
-    }
+    const u = await api('GET', `/api/apps/${a.id}/usage?days=${days.value}`).catch(() => null);
+    if (!u) return fill(box);
     const rep = u.limits.replicas,
-      lm = u.limits.memory_mb,
-      lc = parseFloat(u.limits.cpus);
+      mem = u.limits.memory_mb ? (100 * (u.memory.peak_mb || 0)) / (u.limits.memory_mb * rep) : 0,
+      cores = parseFloat(u.limits.cpus),
+      cpu = cores ? (u.cpu.avg_pct || 0) / (cores * rep) : 0;
+    const line = (name, pct, limit, text) =>
+      h(
+        'div',
+        {},
+        h('div', { class: 'row between' }, h('b', {}, name), h('span', { class: 'hint' }, limit)),
+        h('div', { class: 'mt2 mb2' }, meter(Math.min(100, pct), name, pct >= 90 ? 'bad' : pct >= 80 ? 'warn' : '')),
+        h('div', { class: 'hint' }, text),
+      );
     fill(
       box,
-      h('div', { class: 'row' }, h('h2', { class: 'm0' }, 'Consumo e limites'), h('span', { class: 'right' }, days)),
       u.has_data &&
         h(
           'div',
-          { class: 'grid g2 mt2' },
-          h(
-            'div',
-            {},
-            h('b', {}, 'Memória'),
-            h(
-              'div',
-              { class: 'hint' },
-              `média ${u.memory.avg_mb} MB · pico ${u.memory.peak_mb ?? '—'} MB (soma de ${rep} réplica${rep > 1 ? 's' : ''}) · limite ${u.limits.memory} por container`,
-            ),
-            lm && bar(u.memory.peak_mb || 0, lm * rep, (u.memory.peak_mb || 0) >= 0.9 * lm * rep),
+          { class: 'grid g2' },
+          line(
+            'Memória',
+            mem,
+            `limite de ${u.limits.memory} por container`,
+            `média de ${u.memory.avg_mb} MB, pico de ${u.memory.peak_mb ?? '—'} MB em ${rep} réplica${rep > 1 ? 's' : ''}`,
           ),
-          h(
-            'div',
-            {},
-            h('b', {}, 'CPU'),
-            h(
-              'div',
-              { class: 'hint' },
-              `média ${u.cpu.avg_pct}% · pico ${u.cpu.peak_pct ?? '—'}% de um núcleo · limite ${u.limits.cpus} núcleo(s) por container`,
-            ),
-            lc && bar(u.cpu.avg_pct || 0, lc * 100 * rep, (u.cpu.avg_pct || 0) >= 0.8 * lc * 100 * rep),
+          line(
+            'CPU',
+            cpu,
+            `limite de ${u.limits.cpus} núcleo(s) por container`,
+            `média de ${u.cpu.avg_pct}%, pico de ${u.cpu.peak_pct ?? '—'}% de um núcleo`,
           ),
         ),
       h(
         'div',
-        { class: 'mt2' },
+        { class: 'mt3' },
         u.tips.map(t =>
-          h(
-            'div',
-            { class: 'check' },
-            badge(
-              t.level === 'warn' ? 'failed' : t.level === 'ok' ? 'success' : 'skipped',
-              t.level === 'warn' ? 'atenção' : t.level === 'ok' ? 'ok' : 'dica',
-            ),
-            h('div', { class: 'grow' }, t.text),
-          ),
+          h('div', { class: 'check' }, mark({ warn: 'warn', ok: 'ok' }[t.level] || 'info'), h('div', { class: 'grow' }, t.text)),
         ),
       ),
       u.cost &&
-        h('p', { class: 'hint mt2 mb0' }, `Custo estimado no período (preços do cliente): CPU ${u.cost.cpu} · memória ${u.cost.memory}`),
-      h('p', { class: 'hint mt2 mb0' }, 'Os limites mudam na aba Configuração (campos Memória e CPUs) e valem no próximo deploy.'),
+        h('p', { class: 'hint mt3' }, `Custo estimado no período, com os preços do cliente: CPU ${u.cost.cpu}, memória ${u.cost.memory}.`),
+      h(
+        'p',
+        { class: 'hint' },
+        'Os limites mudam em ',
+        h('a', { href: `#/apps/${a.id}/flow` }, 'Configurar, Pipeline'),
+        ' e valem no próximo deploy.',
+      ),
     );
   };
+  days.onchange = load;
   load();
-  return box;
+  return h(
+    'div',
+    { class: 'card mb4' },
+    h('div', { class: 'dt-bar' }, h('h2', {}, 'Consumo e limites'), h('div', { class: 'row right' }, days)),
+    box,
+  );
 };
