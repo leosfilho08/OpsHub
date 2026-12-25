@@ -314,7 +314,7 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
         return a
 
     def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
-        self._run(["rm", "-f", name], timeout=60)
+        self.stop(name)
         rt = runtime or {}
         args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped",
                 "--memory", memory, "--cpus", cpus, *self._runtime_args(rt)]
@@ -539,6 +539,8 @@ class DockerEngine(ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullM
         return ["docker", "exec", "-it", "-e", "TERM=xterm-256color", name, "sh", "-c", script], self._env()
 
     def stop(self, name):
+        """Pede para o programa encerrar (SIGTERM, até 10 s) antes de remover, para os pedidos em andamento terminarem."""
+        self._run(["stop", "-t", "10", name], timeout=60)
         self._run(["rm", "-f", name], timeout=60)
 
     def status(self, name):

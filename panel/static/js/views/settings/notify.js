@@ -142,7 +142,7 @@ function whatsappChannel(nt) {
       tested: wa.credential.last_test,
       problem: wa.token_problem && 'O token salvo não serve: ' + wa.token_problem + '.',
     },
-    out => {
+    () => {
       const phone = h('input', { value: wa.phone_id, placeholder: '123456789012345', inputmode: 'numeric', autocomplete: 'off' });
       const token = !wa.has_token && secret({ placeholder: 'EAA…', label: 'Token de acesso do WhatsApp' });
       const saveWa = async (key, msg) => {

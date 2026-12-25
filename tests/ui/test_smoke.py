@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import time
@@ -8,6 +9,11 @@ from conftest import ADMIN_PW
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
           "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/terabits", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/aplicacoes", "#/storage"]
+
+
+def as_json(data):
+    """Resposta simulada. Com o json= do Playwright 1.63 daqui, a lista vazia sai sem dizer que é JSON e a tela não entende."""
+    return {"content_type": "application/json", "body": json.dumps(data)}
 
 
 def login(page, url):
@@ -366,7 +372,7 @@ def test_quick_search_finds_completes_and_opens(page, panel_url):
     app = {"id": 7, "name": "loja-virtual", "kind": "web", "state": "live", "repo_url": "https://github.com/x/loja", "branch": "main", "domain": "", "preview_of": None,
            "running_pipeline": False, "url": "http://127.0.0.1:4000", "published": True, "env": ["SMTP_HOST"]}
     page.route("**/api/search", lambda r: r.fulfill(json={"apps": [app], "deployments": [], "databases": [], "servers": [], "groups": [], "tasks": []}))
-    page.route("**/api/search/containers", lambda r: r.fulfill(json=[]))
+    page.route("**/api/search/containers", lambda r: r.fulfill(**as_json([])))
     login(page, panel_url)
     page.goto(panel_url + "/#/audit")
     page.wait_for_selector("h1:has-text('Auditoria')")
@@ -502,7 +508,7 @@ def test_app_can_be_deleted_from_the_list(page, panel_url):
         deleted.append(route.request.url)
         apps.clear()
         route.fulfill(json={"ok": True})
-    page.route("**/api/apps", lambda r: r.fulfill(json=apps))
+    page.route("**/api/apps", lambda r: r.fulfill(**as_json(apps)))
     page.route("**/api/apps/7", one)
     login(page, panel_url)
     page.goto(panel_url + "/#/apps")

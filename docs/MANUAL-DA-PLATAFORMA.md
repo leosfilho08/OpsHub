@@ -189,6 +189,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 - **Rollback automático:** se o candidato não ficar saudável a produção não é tocada; se o smoke test falhar depois da troca, todas as réplicas voltam.
 - **Rollback manual:** aba *Versões e rollback* → "Voltar para esta versão". **Reaproveita a imagem antiga** (sem rebuild, em segundos). Antes de voltar, o painel confere: a imagem ainda existe? as migrações de banco são compatíveis? (`versions.py`). Opção de fazer backup antes.
 - **Estratégias:** `rolling` (padrão), `canary` (a versão nova recebe uma fração do tráfego e sobe por etapas) e `bluegreen` (a nova sobe inteira e o tráfego troca de uma vez, com a antiga de reserva). Código em `rollout.py`.
+- **Troca sem queda pelo domínio:** a versão antiga recebe um pedido para encerrar e tem até 10 segundos para terminar o que estava respondendo. Com o proxy ligado, o painel espera 3 segundos entre uma réplica e a próxima, para o domínio voltar a usar a que acabou de subir. Com uma réplica só, quem chega no meio da troca espera até 5 segundos; se a aplicação demora mais que isso para subir, use duas réplicas.
 - **Previews por Pull Request:** cada PR aberto ganha uma cópia temporária com URL própria. Por segurança, PRs vindos de *fork* são ignorados, a cópia não recebe a URL do banco de produção e não roda comando de release.
 - **Workers e cron:** processos contínuos sem porta e comandos agendados (`jobs.py`).
 

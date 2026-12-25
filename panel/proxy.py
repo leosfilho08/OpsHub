@@ -5,6 +5,8 @@ DOMAIN = re.compile(r"^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]
 INTERNAL = (".localhost", ".local", ".test", ".internal", ".lan", ".home.arpa")
 UPSTREAM = re.compile(r"^[A-Za-z0-9._-]+:\d{1,5}$")
 HEALTH = re.compile(r"^/[A-Za-z0-9._~/%-]*$")
+HEALTH_SECONDS = 2              # de quanto em quanto tempo o proxy confere cada cópia, e por quanto tempo lembra uma falha
+SETTLE_SECONDS = HEALTH_SECONDS + 1     # espera entre uma cópia e a próxima, para o proxy voltar a usar a que acabou de subir
 
 
 def valid_domain(d: str) -> bool:
@@ -32,7 +34,7 @@ def render(entries, email=""):
         out.append(f"{d} {{")
         if is_internal(d):
             out.append("\ttls internal")
-        out += ["\tencode zstd gzip", f"\treverse_proxy {' '.join(ups)} {{", (f"\t\tlb_policy weighted_round_robin {' '.join(map(str, weights))}" if weights else "\t\tlb_policy round_robin"), *([f"\t\thealth_uri {hp}", "\t\thealth_interval 5s", "\t\thealth_timeout 3s"] if hp else []), "\t\tfail_duration 20s", "\t\tlb_try_duration 5s", "\t}", "\theader {",
+        out += ["\tencode zstd gzip", f"\treverse_proxy {' '.join(ups)} {{", (f"\t\tlb_policy weighted_round_robin {' '.join(map(str, weights))}" if weights else "\t\tlb_policy round_robin"), *([f"\t\thealth_uri {hp}", f"\t\thealth_interval {HEALTH_SECONDS}s", "\t\thealth_timeout 3s"] if hp else []), f"\t\tfail_duration {HEALTH_SECONDS}s", "\t\tlb_try_duration 5s", "\t}", "\theader {",
                 "\t\tX-Content-Type-Options nosniff", "\t\tReferrer-Policy no-referrer", "\t\t-Server"]
         if not is_internal(d):
             out.append('\t\tStrict-Transport-Security "max-age=31536000"')

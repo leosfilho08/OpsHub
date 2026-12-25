@@ -5,7 +5,7 @@ import { bytes, count, sentence } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { alertBox, ask, badge, btn, divider, drawer, empty, field, head, item, kv, mark, menu, meter, modal, toast } from '../core/ui.js';
+import { alertBox, ask, badge, btn, divider, drawer, empty, field, head, item, mark, menu, meter, modal, toast } from '../core/ui.js';
 
 const nameOf = path =>
   (path.split('/').filter(Boolean).pop() || 'disco')

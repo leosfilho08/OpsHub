@@ -3,6 +3,7 @@ import json
 import time
 
 from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
+from .proxy import SETTLE_SECONDS
 
 
 class ReleaseStages:
@@ -130,8 +131,12 @@ class ReleaseStages:
             n = len(plc)
             touched_gate = []
             log(f"{n} réplica(s); atualização uma a uma (rolling): " + ("cada réplica só é considerada pronta depois de ficar rodando" if worker else "cada réplica só é considerada pronta depois do health check"))
-            for pl in plc:
+            settle = a["domain"] and not worker and self.db.setting("proxy_enabled") == "1"
+            for i, pl in enumerate(plc):
                 eng = self.engine.for_server(pl["server"])
+                if settle and i:
+                    log(f"aguardando {SETTLE_SECONDS}s para o domínio voltar a usar a réplica anterior antes de trocar a próxima")
+                    time.sleep(SETTLE_SECONDS)
                 self.touched.append(pl)
                 if pl.get("k8s"):
                     self._deploy_k8s(pl, eng, image, log, worker)
@@ -184,6 +189,8 @@ class ReleaseStages:
         self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
         self._finish("success")
         self.p.prune_images(a["id"])
+        if a["domain"] and not worker and self.db.setting("proxy_enabled") == "1":
+            time.sleep(SETTLE_SECONDS)      # recarregar o proxy cancela quem ainda espera a réplica voltar
         self.p.sync_proxy()
 
     def _deploy_k8s(self, pl, eng, image, log, worker):

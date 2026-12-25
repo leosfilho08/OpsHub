@@ -174,3 +174,12 @@ def test_diagram_nodes_edges_and_layout(panel, admin, repo, engine):
     assert {ln["id"] for ln in n[f"db:{did}"]["links"]} == {f"app:{aid}"}
     panel.unlink_database(admin, aid, did)                       # desligar a ligação some com a aresta
     assert f"app:{aid}>db:{did}" not in {e["id"] for e in panel.diagram()["edges"]}
+
+
+def test_parar_um_container_pede_para_encerrar_antes_de_remover(monkeypatch):
+    """SIGKILL direto cortava os pedidos em andamento na troca de versão."""
+    from panel import engine as eng
+    e, calls = eng.DockerEngine(), []
+    monkeypatch.setattr(e, "_run", lambda a, **k: calls.append(a[0]) or (0, ""))
+    e.stop("tb-loja")
+    assert calls == ["stop", "rm"]
