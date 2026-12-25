@@ -65,8 +65,7 @@ class GitLab:
         if payload is not None:
             body = json.dumps(payload).encode()
             headers["Content-Type"] = "application/json"
-        scheme = "http" if self.host.startswith(("localhost", "127.")) else "https"
-        status, text, hdr = self.transport(method, f"{scheme}://{self.host}/api/v4{path}", headers, body)
+        status, text, hdr = self.transport(method, self._url("/v4" + path), headers, body)
         try:
             data = json.loads(text) if text else {}
         except ValueError:
@@ -129,6 +128,28 @@ class GitLab:
             out.append({"id": p.get("id"), "name": f"pipeline #{p.get('iid') or p.get('id')}", "status": status, "conclusion": concl, "html_url": p.get("web_url"),
                         "head_sha": p.get("sha"), "updated_at": p.get("updated_at")})
         return out
+
+    def _url(self, path):
+        return f"{'http' if self.host.startswith(('localhost', '127.')) else 'https'}://{self.host}/api{path}"
+
+    def job_log(self, owner, repo, job_id):
+        """(código, texto) do log de um job; também funciona com o job rodando."""
+        st, text, _ = self.transport("GET", self._url(f"/v4/projects/{self.pid(owner, repo)}/jobs/{job_id}/trace"),
+                                     {"User-Agent": "terabits-panel", "PRIVATE-TOKEN": self.token}, None)
+        return st, text
+
+    def graph(self, owner, repo, run_id):
+        """(estágios na ordem, {job: [jobs de que depende]}). A API REST não traz isso; sem o GraphQL devolve ([], {})."""
+        query = """query($path: ID!, $id: CiPipelineID!) { project(fullPath: $path) { pipeline(id: $id) {
+          stages { nodes { name } } jobs(first: 100) { nodes { name needs { nodes { name } } } } } } }"""
+        body = json.dumps({"query": query, "variables": {"path": f"{owner}/{repo}", "id": f"gid://gitlab/Ci::Pipeline/{run_id}"}}).encode()
+        st, text, _ = self.transport("POST", self._url("/graphql"), {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "terabits-panel", "PRIVATE-TOKEN": self.token}, body)
+        try:
+            pipe = json.loads(text)["data"]["project"]["pipeline"] if st == 200 else {}
+            return ([s["name"] for s in pipe["stages"]["nodes"]],
+                    {j["name"]: [n["name"] for n in j["needs"]["nodes"]] for j in pipe["jobs"]["nodes"] if j["needs"]["nodes"]})
+        except (ValueError, KeyError, TypeError):
+            return [], {}
 
     def _mrs(self, owner, repo):
         st, d, _ = self.request("GET", f"/projects/{self.pid(owner, repo)}/merge_requests?state=opened&per_page=100")

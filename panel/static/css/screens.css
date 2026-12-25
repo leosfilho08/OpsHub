@@ -91,8 +91,9 @@
 .s-failed .ic{background:var(--bad-bg);color:var(--red)}.node.s-failed:not(.sel){border-color:color-mix(in srgb,var(--red) 50%,var(--line))}
 .s-running .ic{background:var(--info-bg);color:var(--blue);animation:pulse 1.4s ease-in-out infinite}
 .s-warning .ic,.s-waiting .ic{background:var(--warn-bg);color:var(--amber)}
-.node.s-skipped,.node.s-pending{border-style:dashed}
-.node.s-skipped .nm,.node.s-pending .nm{color:var(--muted)}
+.node:is(.s-skipped,.s-pending,.s-queued,.s-cancelled){border-style:dashed}
+.node:is(.s-skipped,.s-pending,.s-cancelled) .nm{color:var(--muted)}
+.node .tx{min-width:0}.node .nm{overflow-wrap:anywhere}
 .step+.arrow,.trail .arrow{display:inline-flex;color:var(--muted)}.arrow svg{width:14px;height:14px}
 .trail{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:16px;font-size:var(--t-sm)}
 .step{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border:1px solid var(--line);border-radius:var(--r-s);background:var(--surface);font-size:var(--t-sm)}
@@ -104,7 +105,16 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .chain i{display:block;width:16px;height:6px;border-radius:2px;background:var(--bit-empty)}
 .chain i.success{background:var(--green)}.chain i.failed{background:var(--red)}.chain i.warning,.chain i.waiting{background:var(--amber)}
 .chain i.running{background:var(--blue);animation:pulse 1.4s ease-in-out infinite}
-.logtools{margin-top:12px}
+.logtools{margin-top:12px}.logtools .hint{flex-basis:220px}
+.pls+.card{scroll-margin:16px 0 90px}
+/* as duas pipelines do commit, uma sobre a outra */
+.pls>*+*{margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}
+.pl-rel{display:flex;gap:10px;align-items:baseline;margin:0}.pl-rel[hidden]+.pl,.pls>[hidden]+*{margin-top:0;padding-top:0;border-top:0}
+.pl-h{margin-bottom:12px}.pl .flow{padding-bottom:4px}
+.pl-run+.pl-run{margin-top:20px}.pl-run>.row{margin-bottom:8px}
+.pl-steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:4px 20px;margin:12px 0 16px;padding:0;list-style:none;font-size:var(--t-sm)}
+.pl-steps li{display:flex;gap:8px;align-items:center;min-width:0}.pl-steps .grow{min-width:0;overflow-wrap:anywhere}
+.pl-steps svg{flex:none;color:var(--muted)}.pl-steps .s-success svg{color:var(--green)}.pl-steps .s-failed,.pl-steps .s-failed svg{color:var(--red)}.pl-steps .s-running svg{color:var(--blue)}
 .diag{border-color:color-mix(in srgb,var(--amber) 40%,var(--line))}
 .diag-sum{font-weight:600;font-size:15px}
 .diag-first{display:grid;gap:4px;margin:8px 0}
@@ -223,7 +233,6 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 @media(max-width:700px){.savebar{bottom:calc(60px + env(safe-area-inset-bottom,0px));padding:10px 0}.savebar>.hint{display:none}.savebar>.btn{flex:1 1 auto}}
 
 /* ── CI ao lado do pipeline ── */
-.ci-l{display:flex;gap:10px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
 .ci-sub{margin-left:16px}.ci-run{padding:10px 0;border-bottom:1px solid var(--line)}.ci-run:last-of-type{border-bottom:0}
 .ci-job{padding:6px 0}.ci-job>summary{list-style:none}.shrink{width:1%;white-space:nowrap}
 

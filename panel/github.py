@@ -8,6 +8,7 @@ import json
 import re
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from .credentials import failure_kind
@@ -24,10 +25,24 @@ def parse_repo(url: str):
     return (m.group(1), m.group(2)) if m else None
 
 
+class _SafeRedirect(urllib.request.HTTPRedirectHandler):
+    """O log do GitHub Actions vem de outro servidor, por redirecionamento. O token fica só com quem o emitiu."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        old, to = urllib.parse.urlsplit(req.full_url), urllib.parse.urlsplit(newurl)
+        if new and (old.scheme, old.netloc) != (to.scheme, to.netloc):
+            for name in ("Authorization", "Private-token"):
+                new.remove_header(name)
+        return new
+
+
+_opener = urllib.request.build_opener(_SafeRedirect)
+
+
 def urllib_transport(method, url, headers, body, timeout=15):
     req = urllib.request.Request(security.http_only(url), data=body, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with _opener.open(req, timeout=timeout) as r:
             return r.status, r.read().decode(errors="replace"), dict(r.headers)
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode(errors="replace"), dict(e.headers)
@@ -92,6 +107,12 @@ class GitHub:
     def runs(self, owner, repo, branch, n=20):
         st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/actions/runs?branch={branch}&per_page={n}")
         return d.get("workflow_runs", []) if st == 200 else None
+
+    def job_log(self, owner, repo, job_id):
+        """(código, texto) do log de um job do Actions; 404 enquanto ele não termina."""
+        st, text, _ = self.transport("GET", f"{API}/repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
+                                     {"Accept": "application/vnd.github+json", "User-Agent": "terabits-panel", "Authorization": f"Bearer {self.token}"}, None)
+        return st, text
 
     def open_pulls(self, owner, repo):
         st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/pulls?state=open&per_page=100")

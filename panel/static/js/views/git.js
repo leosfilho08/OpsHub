@@ -155,7 +155,7 @@ async function viewGithub() {
         providerSection({
           id: 'github',
           name: 'GitHub',
-          text: 'Permissões do token: gravar “Commit statuses” e ler “Actions”, “Pull requests” e “Webhooks”.',
+          text: 'Permissões do token: gravar “Commit statuses” e ler “Actions”, “Contents”, “Pull requests” e “Webhooks”.',
           info: st.credential,
           isSet: st.token_set,
           key: 'token',

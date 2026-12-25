@@ -15,7 +15,6 @@ const isManager = () => !!(S.user && S.user.org && S.user.org.manager);
 
 // ganchos preenchidos por app2.js (telas novas: infraestrutura, clientes, diagrama, previews, cron, IA...)
 const EXTRA = {
-  logTools: () => null,
   netCheck: () => null,
   views: {},
   ready: [], // funções chamadas quando a pessoa entra no painel

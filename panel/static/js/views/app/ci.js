@@ -1,11 +1,12 @@
-/* CI do repositório ao lado do pipeline do painel. */
+/* Execuções recentes do CI do repositório, na aba Pipelines. */
 import { stateIcon } from '../../core/icons.js';
-import { act, api } from '../../core/api.js';
+import { api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
-import { ago, dur } from '../../core/format.js';
+import { ago } from '../../core/format.js';
 import { linked } from '../../core/places.js';
-import { EXTRA, staff } from '../../core/state.js';
+import { EXTRA } from '../../core/state.js';
 import { badge, ext } from '../../core/ui.js';
+import { providerName } from './provider-flow.js';
 
 const NAMES = {
   running: 'rodando',
@@ -21,160 +22,10 @@ const NAMES = {
 const KINDS = { cancelled: 'skipped', pending: 'queued', waiting: 'warning' };
 const stateOf = st => badge(NAMES[st] ? KINDS[st] || st : 'skipped', NAMES[st] || st);
 const secs = n => (n == null ? '' : n >= 60 ? Math.floor(n / 60) + ' min ' + (n % 60) + ' s' : n + ' s');
-const providerName = p => (p === 'github' ? 'GitHub Actions' : 'GitLab CI');
 
-EXTRA.sideBySide = (a, did, sha) => {
+EXTRA.ciCard = appId => {
   const box = h('div', { class: 'card mb4', hidden: true });
-  const line = (st, name, extra, bold) =>
-    h(
-      'div',
-      { class: 'ci-l' },
-      stateOf(st),
-      h(bold ? 'b' : 'span', { class: 'grow wrap' }, name),
-      extra && h('span', { class: 'muted nowrap small' }, extra),
-    );
-  let timer = null,
-    alive = true;
-  const load = async () => {
-    if (!alive || (!document.body.contains(box) && box.dataset.shown)) {
-      alive = false;
-      return;
-    }
-    let dep = null,
-      ci = null,
-      jobs = {};
-    try {
-      dep = await api('GET', '/api/deployments/' + did);
-    } catch {
-      /* segue só com o CI */
-    }
-    try {
-      ci = await api('GET', `/api/apps/${a.id}/ci?sha=${encodeURIComponent((sha || '').slice(0, 40))}`);
-    } catch {
-      /* ignore */
-    }
-    if (!ci || !dep) return;
-    box.hidden = false;
-    box.dataset.shown = '1';
-    const hasCi = !!ci.available;
-    const left = h('div', {});
-    if (!hasCi) {
-      fill(
-        left,
-        h('p', { class: 'muted mt0 mb2' }, linked(ci.reason || 'Sem CI para este repositório.')),
-        h(
-          'details',
-          { class: 'plain' },
-          h('summary', {}, 'Como ligar esta aplicação ao GitHub'),
-          h(
-            'ol',
-            { class: 'hint' },
-            h('li', {}, linked('Crie um repositório vazio no GitHub e cadastre o token em GitHub e GitLab.')),
-            h('li', {}, 'No servidor: ', h('code', {}, 'cd ' + (a.repo_url || '<pasta do repositório>'))),
-            h('li', {}, h('code', {}, `git remote add origin https://github.com/SEU-USUARIO/${a.slug || 'app'}.git`)),
-            h('li', {}, h('code', {}, `git push -u origin ${a.branch || 'main'}`)),
-            h(
-              'li',
-              {},
-              'Em Configurar, Geral, troque o endereço do repositório pelo do GitHub. Crie um workflow em .github/workflows para ter CI.',
-            ),
-          ),
-        ),
-      );
-    } else if (!ci.runs.length) {
-      fill(
-        left,
-        h(
-          'p',
-          { class: 'muted m0' },
-          `Nenhuma execução de CI para o commit ${(sha || '').slice(0, 7)} em ${ci.repo}. Se o repositório tem workflow, ele deve aparecer em alguns segundos depois do push.`,
-        ),
-      );
-    } else {
-      const runs = ci.runs.slice(0, 3);
-      await Promise.all(
-        runs.map(async r => {
-          try {
-            jobs[r.id] = await api('GET', `/api/apps/${a.id}/ci/${r.id}`);
-          } catch {
-            jobs[r.id] = null;
-          }
-        }),
-      );
-      fill(
-        left,
-        runs.map(r =>
-          h(
-            'div',
-            { class: 'mb2' },
-            line(r.status, r.name || 'execução', secs(r.duration_s), true),
-            (jobs[r.id] ? jobs[r.id].jobs : []).map(j => h('div', { class: 'ci-sub' }, line(j.status, j.name, secs(j.duration_s)))),
-          ),
-        ),
-      );
-    }
-    const stages = dep.stages.filter(x => x.name !== 'source');
-    const right = h(
-      'div',
-      {},
-      stages.map(x => line(x.status, x.label, x.started_at ? dur(x.started_at, x.finished_at) : '', x.name === 'ci')),
-    );
-    const ciRunning = hasCi && ci.running > 0,
-      depRunning = ['running', 'queued', 'waiting'].includes(dep.status);
-    const gate = h(
-      'label',
-      { class: 'opt' },
-      h('input', {
-        type: 'checkbox',
-        checked: !!a.require_ci,
-        disabled: !staff('dev') || !hasCi,
-        onchange: async e => {
-          const on = e.target.checked;
-          const r = await act(
-            () => api('PATCH', '/api/apps/' + a.id, { require_ci: on }),
-            on ? 'O deploy vai esperar o CI' : 'O deploy não espera mais o CI',
-          );
-          if (r) a.require_ci = on;
-          else e.target.checked = !on;
-        },
-      }),
-      h(
-        'span',
-        { class: 'grow' },
-        h('b', {}, 'Esperar o CI antes de publicar'),
-        h(
-          'div',
-          { class: 'hint' },
-          'Os dois rodam ao mesmo tempo. Ligado, o deploy só troca a produção depois que o CI deste commit passar.',
-        ),
-      ),
-    );
-    fill(
-      box,
-      h(
-        'div',
-        { class: 'row mb2' },
-        h('h2', { class: 'm0' }, 'CI e deploy lado a lado'),
-        h('span', { class: 'right muted' }, ciRunning || depRunning ? 'atualizando ao vivo' : 'concluído'),
-      ),
-      h(
-        'div',
-        { class: 'grid g2' },
-        h('div', {}, h('h4', { class: 'mt0 mb2' }, hasCi ? providerName(ci.provider) + ' · ' + ci.repo : 'CI do repositório'), left),
-        h('div', {}, h('h4', { class: 'mt0 mb2' }, 'Pipeline do OpsHub #' + dep.id), right),
-      ),
-      h('div', { class: 'mt3' }, gate),
-    );
-    clearTimeout(timer);
-    if (ciRunning || depRunning) timer = setTimeout(load, 4000);
-  };
-  load();
-  return box;
-};
-
-EXTRA.ciCard = (appId, sha) => {
-  const box = h('div', { class: 'card mb4', hidden: true });
-  const KEY = 'tb_ci_' + appId + (sha ? '_' + sha.slice(0, 7) : '');
+  const KEY = 'tb_ci_' + appId;
   const getOpen = () => {
     try {
       return sessionStorage.getItem(KEY) || '';
@@ -233,17 +84,16 @@ EXTRA.ciCard = (appId, sha) => {
   const load = async () => {
     let r;
     try {
-      r = await api('GET', `/api/apps/${appId}/ci` + (sha ? '?sha=' + encodeURIComponent(sha.slice(0, 40)) : ''));
+      r = await api('GET', `/api/apps/${appId}/ci`);
     } catch {
       return;
     }
     if (!r.available) {
-      if (sha || /nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
+      if (/nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
       box.hidden = false;
       return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, linked(r.reason)));
     }
     if (!r.runs.length) {
-      if (sha) return;
       box.hidden = false;
       return fill(
         box,
@@ -256,8 +106,8 @@ EXTRA.ciCard = (appId, sha) => {
       );
     }
     box.hidden = false;
-    let openId = getOpen() || (sha ? r.runs[0].id : '');
-    const rows = r.runs.slice(0, sha ? 5 : 8).map(x => {
+    let openId = getOpen();
+    const rows = r.runs.slice(0, 8).map(x => {
       const holder = h('div', { class: 'ci-sub' });
       const wrap = h('div', { class: 'ci-run' });
       const head = h(
@@ -301,7 +151,7 @@ EXTRA.ciCard = (appId, sha) => {
       h(
         'div',
         { class: 'row' },
-        h('h2', { class: 'm0' }, sha ? 'CI deste commit' : 'CI do repositório'),
+        h('h2', { class: 'm0' }, 'CI do repositório'),
         h('span', { class: 'muted' }, `${providerName(r.provider)} · ${r.repo} · ${r.branch}`),
         r.running > 0 && badge('running', r.running + ' rodando'),
       ),

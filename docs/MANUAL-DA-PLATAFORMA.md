@@ -833,9 +833,9 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 
 ### 20.5 CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI)
 
-Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada pipeline do OpsHub aparece também **CI deste commit**.
-- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions*; GitLab: `read_api`). O painel nunca roda nem altera workflows; o deploy continua sendo da pipeline do OpsHub.
-- Para ver o CI e as etapas do OpsHub lado a lado no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
+Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada pipeline do OpsHub, o CI daquele commit aparece desenhado por inteiro (seção 26.10).
+- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; o deploy continua sendo da pipeline do OpsHub.
+- Para ver o CI e as etapas do OpsHub juntos no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
 - **Aviso:** quando o CI da aplicação falha, vai um item para *Notificações* (uma vez por execução; ao ligar o recurso, falhas antigas não geram aviso).
 - Segurança: o id da execução só aceita dígitos e a consulta é sempre dentro do repositório da aplicação; textos passam pelo removedor de segredos e são exibidos como texto; links só aparecem se forem https do próprio provedor.
 - Limite: a dica vem do nome do job/passo (regras simples), não de análise do log. Validado só com respostas simuladas das APIs (`tests/panel/test_ciview.py`), não com um GitHub/GitLab real.
@@ -1069,13 +1069,17 @@ Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hash
 5. **Expiração de senha por idade** não foi implementada (só tamanho, símbolo e bloqueio de senhas comuns).
 6. Entre servidores Docker a imagem ainda vai por `docker save | load`; o registry (cap. 29) guarda as versões e abastece o Kubernetes.
 
-### 26.10 As duas pipelines lado a lado (página da pipeline → "Lado a lado: CI × OpsHub")
-Na página de cada pipeline, um cartão mostra, **para o mesmo commit**, o CI do repositório (GitHub Actions ou GitLab CI, com jobs) à esquerda e as etapas do OpsHub à direita. Os dois atualizam sozinhos a cada 4 s enquanto qualquer um estiver rodando; ao terminar, o cartão mostra "concluído".
+### 26.10 As duas pipelines do mesmo commit (página da pipeline)
+No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mesmo desenho de etapas ligadas: primeiro a do repositório (**GitHub Actions** ou **GitLab CI**), depois a do **OpsHub**. As duas atualizam sozinhas a cada 4 s enquanto algo estiver rodando.
 
-- **Esperar o CI antes de publicar:** caixa no próprio cartão (papel *dev* ou superior). Ligada, a pipeline ganha a etapa **CI** (depois de Segurança), que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada. Os testes e o build do OpsHub continuam andando em paralelo ao CI. Só pode ser ligada quando o repositório é GitHub/GitLab com token (senão a caixa fica desabilitada).
-- **Repositório local** (o painel criou a pasta, como no `testeapp`): o cartão explica que não há CI e mostra os passos para ligar a aplicação a um repositório no GitHub (remote, push e troca da URL em *Configuração*). O painel não faz esse vínculo sozinho.
-- Segurança: reaproveita as consultas somente leitura da seção 20.5 (id só com dígitos, escopo do repositório da aplicação, textos sem segredos e exibidos como texto). Rollbacks não mostram o cartão.
-- Validação: lógica de dados testada em `tests/panel/test_sidebyside.py`; a tela foi vista no navegador com respostas simuladas, não com um GitHub real.
+- **A frase no alto** diz como uma depende da outra naquele momento, por exemplo "O deploy está esperando o GitHub Actions terminar: Testes" ou "O GitHub Actions falhou, mas esta versão foi publicada, porque o deploy não espera por ele".
+- **Todos os jobs aparecem.** No GitHub, a ordem vem do `needs` do arquivo do workflow naquele commit, e os jobs que ainda não começaram entram como pendentes. No GitLab, as colunas são os estágios. Se o arquivo do workflow não puder ser lido (falta a permissão de leitura de *Contents* no token, ou é uma análise automática do GitHub), os jobs aparecem numa coluna só, com aviso.
+- **Clique em qualquer etapa**, das duas, para ver embaixo os passos, o log e de quais jobs ela depende. O GitHub só entrega o log quando o job termina; o GitLab entrega também durante a execução. Os commits do deploy vêm logo depois.
+- Se o commit tem mais de um workflow, cada um tem o seu desenho (até 6). De um workflow refeito, vale a execução mais nova.
+- **Esperar o CI antes de publicar:** chave no fim do cartão (papel *dev* ou superior). Ligada, os próximos deploys ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
+- **Repositório local:** no lugar da pipeline do provedor aparecem os passos para ligar a aplicação a um repositório no GitHub. O painel não faz esse vínculo sozinho.
+- Segurança: só leitura, com os mesmos cuidados da seção 20.5. O log passa pelo removedor de segredos e mostra só o final (200 mil caracteres). O GitHub entrega o log por outro servidor, e o token não vai junto.
+- Validação: `tests/panel/test_ciview.py`, `test_sidebyside.py` e `tests/ui`. O desenho foi conferido com as APIs reais do GitHub (este repositório, com log) e do GitLab (projeto público, sem log, que exige token).
 
 ---
 

@@ -100,6 +100,7 @@ const STATE_ICON = {
   queued: 'clock',
   pending: 'clock',
   skipped: 'minus',
+  cancelled: 'minus',
 };
 
 const icon = (name, size) => {

@@ -1,10 +1,14 @@
 """CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI): execuções, jobs, passo que falhou e aviso."""
+import base64
+import http.server
 import json
+import threading
 import time
 
 import pytest
 
 from helpers import new_app
+from panel import ciflow, github
 from panel.service import PanelError
 
 GH_TOKEN = "ghp_" + "a" * 36
@@ -17,24 +21,33 @@ def iso(t):
 
 class FakeGH:
     def __init__(self):
-        self.runs, self.jobs, self.calls, self.status = [], {}, [], 200
+        self.runs, self.jobs, self.calls, self.status, self.logs, self.workflow, self.old = [], {}, [], 200, {}, "", []
 
     def __call__(self, method, url, headers, body, timeout=15):
         assert method == "GET"
         assert GH_TOKEN not in url
         self.calls.append(url)
         path = url.split("api.github.com", 1)[1]
+        if "/actions/runs?head_sha=" in path:
+            return 200, json.dumps({"workflow_runs": self.old}), {}
         if "/actions/runs?" in path:
             return self.status, json.dumps({"workflow_runs": self.runs}), {}
         if "/actions/runs/" in path and "/jobs" in path:
             rid = path.split("/actions/runs/")[1].split("/")[0]
             return (200, json.dumps({"jobs": self.jobs[rid]}), {}) if rid in self.jobs else (404, "{}", {})
+        if path.startswith("/repos/acme/loja/actions/jobs/"):
+            return self.logs.get(path.split("/jobs/")[1].split("/")[0], (404, "{}", {}))
+        if "/actions/runs/" in path:
+            rid = path.rsplit("/", 1)[1]
+            return next(((200, json.dumps(r), {}) for r in self.runs if str(r["id"]) == rid), (404, "{}", {}))
+        if "/contents/.github/workflows/ci.yml?ref=" in path and self.workflow:
+            return 200, json.dumps({"content": base64.b64encode(self.workflow.encode()).decode()}), {}
         return 404, "{}", {}
 
 
 def run(i, status="completed", concl="success", sha="a" * 40, name="CI", t0=1_700_000_000):
     return {"id": i, "name": name, "status": status, "conclusion": concl, "head_sha": sha, "head_branch": "main", "event": "push", "display_title": "mensagem do commit",
-            "run_started_at": iso(t0), "created_at": iso(t0), "updated_at": iso(t0 + 95), "run_attempt": 1, "html_url": f"https://github.com/acme/loja/actions/runs/{i}"}
+            "run_started_at": iso(t0), "created_at": iso(t0), "updated_at": iso(t0 + 95), "run_attempt": 1, "html_url": f"https://github.com/acme/loja/actions/runs/{i}", "path": ".github/workflows/ci.yml"}
 
 
 @pytest.fixture
@@ -82,6 +95,108 @@ def test_job_detail_finds_failed_job_and_step_with_hint(panel, gh):
     d = panel.ci_run(gh.app_id, "10")
     assert d["failed_job"] == "test" and d["failed_step"] == "Run npm test" and "«test»" in d["summary"] and "testes" in d["hint"]
     assert d["jobs"][1]["duration_s"] == 60 and d["log_url"].endswith("/job/2")
+
+
+WORKFLOW = """
+name: CI
+on: [push]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps: [{run: make lint}]
+  test:
+    name: Testes (${{ matrix.py }})
+    needs: lint
+    strategy: {matrix: {py: ["3.11", "3.12"]}}
+    steps:
+      - run: |
+          pytest
+  imagem:
+    name: Imagem
+    needs: [lint, test]
+    uses: ./.github/workflows/imagem.yml
+  publicar:
+    name: Publicar
+    needs: imagem
+    steps: []
+"""
+
+
+def job(i, name, status="completed", concl="success"):
+    return {"id": i, "name": name, "status": status, "conclusion": concl, "started_at": iso(1), "completed_at": iso(31) if concl else None, "html_url": "", "steps": []}
+
+
+def test_whole_drawing_comes_from_the_workflow_file(panel, gh):
+    gh.workflow, gh.runs = WORKFLOW, [run(10, "in_progress", None)]
+    gh.jobs["10"] = [job(1, "lint"), job(2, "Testes (3.12)", "in_progress", None), job(3, "Testes (3.11)")]
+    d = panel.ci_run(gh.app_id, "10")
+    assert d["order_known"] and d["columns"] == ["Etapa 1", "Etapa 2", "Etapa 3", "Etapa 4"]
+    assert [(j["name"], j["col"], j["status"]) for j in d["jobs"]] == [
+        ("lint", 0, "success"), ("Testes (3.12)", 1, "running"), ("Testes (3.11)", 1, "success"), ("Imagem", 2, "pending"), ("Publicar", 3, "pending")]
+    assert d["jobs"][3]["needs"] == ["lint", "test"] and d["jobs"][3]["id"] == "" and d["jobs"][1]["needs"] == ["lint"]
+
+
+def test_finished_run_has_no_pending_jobs_and_groups_reusable_workflow(panel, gh):
+    gh.workflow, gh.runs = WORKFLOW, [run(10, "completed", "failure")]
+    gh.jobs["10"] = [job(1, "lint"), job(4, "Imagem / construir", concl="failure")]
+    d = panel.ci_run(gh.app_id, "10")
+    assert [(j["name"], j["col"]) for j in d["jobs"]] == [("lint", 0), ("Imagem / construir", 1)] and d["columns"] == ["Etapa 1", "Etapa 2"]
+
+
+@pytest.mark.parametrize("text", ["", "jobs: [", "jobs:\n  a: 1\n", "jobs:\n  a: !x {}\n"])
+def test_without_a_readable_workflow_the_order_is_not_invented(panel, gh, text):
+    gh.workflow, gh.runs = text, [run(10)]
+    gh.jobs["10"] = [job(1, "lint"), job(2, "test")]
+    d = panel.ci_run(gh.app_id, "10")
+    assert not d["order_known"] and {j["col"] for j in d["jobs"]} == {0} and len(d["jobs"]) == 2
+
+
+def test_circular_needs_do_not_hang():
+    spec = ciflow.workflow_jobs("jobs:\n  a:\n    needs: b\n  b:\n    needs: a\n")
+    assert ciflow.arrange_github([], spec, False)["jobs"]
+
+
+def test_old_commit_is_searched_by_itself(panel, gh):
+    gh.runs, gh.old = [run(1, sha="1" * 40)], [run(77, sha="7" * 40)]
+    assert [x["id"] for x in panel.ci_runs(gh.app_id, "7" * 40)["runs"]] == ["77"]
+
+
+def test_job_log_is_clean_and_without_secrets(panel, gh):
+    gh.logs["5"] = (200, "\ufeff2026-12-25T15:51:46.0710528Z ##[group]Instalar\n2026-12-25T15:51:46.1Z ok " + GH_TOKEN + "\n2026-12-25T15:51:46.2Z ##[endgroup]\n2026-12-25T15:51:47Z ##[error]quebrou", {})
+    r = panel.ci_job_log(gh.app_id, "5")
+    assert r["available"] and r["log"].startswith("▸ Instalar\nok ") and r["log"].endswith("\n✘ quebrou") and GH_TOKEN not in r["log"]
+    r = panel.ci_job_log(gh.app_id, "6")
+    assert not r["available"] and "termina" in r["reason"]
+    for bad in ["../1", "", "a", "1?x"]:
+        with pytest.raises(PanelError):
+            panel.ci_job_log(gh.app_id, bad)
+
+
+def test_token_does_not_follow_the_redirect_to_another_server():
+    """O log do GitHub vem de outro endereço; o token não pode ir junto."""
+    seen = []
+
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            seen.append((self.path, self.headers.get("Authorization"), self.headers.get("PRIVATE-TOKEN")))
+            hop = {"/a": f"http://127.0.0.1:{one.server_port}/b", "/b": f"http://127.0.0.1:{two.server_port}/c"}.get(self.path)
+            self.send_response(302 if hop else 200)
+            if hop:
+                self.send_header("Location", hop)
+            self.end_headers()
+            self.wfile.write(b"" if hop else b"log")
+
+        def log_message(self, *a):
+            pass
+    one, two = (http.server.ThreadingHTTPServer(("127.0.0.1", 0), H) for _ in range(2))
+    for s in (one, two):
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        st, text, _ = github.urllib_transport("GET", f"http://127.0.0.1:{one.server_port}/a", {"Authorization": "Bearer x", "PRIVATE-TOKEN": "y"}, None)
+    finally:
+        one.shutdown()
+        two.shutdown()
+    assert (st, text) == (200, "log") and seen == [("/a", "Bearer x", "y"), ("/b", "Bearer x", "y"), ("/c", None, None)]
 
 
 def test_run_id_is_validated_and_scoped_to_the_apps_repo(panel, gh):
@@ -132,14 +247,21 @@ def test_gitlab_pipelines_and_jobs(panel, admin, repo):
     def tr(method, url, headers, body, timeout=15):
         calls.append(url)
         assert headers["PRIVATE-TOKEN"] and GL_TOKEN not in url
+        if url.endswith("/api/graphql"):
+            assert method == "POST" and json.loads(body)["variables"] == {"path": "acme/loja", "id": "gid://gitlab/Ci::Pipeline/7"} and b"mutation" not in body
+            return 200, json.dumps({"data": {"project": {"pipeline": {"stages": {"nodes": [{"name": "build"}, {"name": "test"}, {"name": "deploy"}]},
+                                                                      "jobs": {"nodes": [{"name": "rspec", "needs": {"nodes": [{"name": "compilar"}]}}, {"name": "optional", "needs": {"nodes": []}}]}}}}}), {}
         path = url.split("/api/v4", 1)[1]
         if "/pipelines?" in path:
             return 200, json.dumps([{"id": 7, "iid": 3, "status": "failed", "source": "push", "ref": "main", "sha": "c" * 40, "web_url": "https://gitlab.com/acme/loja/-/pipelines/7",
                                      "created_at": iso(1000), "updated_at": iso(1120)},
                                     {"id": 8, "iid": 4, "status": "success", "source": "external", "ref": "main", "sha": "d" * 40, "web_url": "https://gitlab.com/x", "created_at": iso(1), "updated_at": iso(2)}]), {}
         if path.endswith("/pipelines/7/jobs?per_page=100"):
-            return 200, json.dumps([{"name": "rspec", "stage": "test", "status": "failed", "duration": 41.2, "web_url": "https://gitlab.com/acme/loja/-/jobs/9", "allow_failure": False, "failure_reason": "script_failure"},
-                                    {"name": "optional", "stage": "test", "status": "failed", "allow_failure": True, "web_url": "https://gitlab.com/acme/loja/-/jobs/10"}]), {}
+            return 200, json.dumps([{"name": "rspec", "stage": "test", "status": "failed", "duration": 41.2, "web_url": "https://gitlab.com/acme/loja/-/jobs/9", "allow_failure": False, "failure_reason": "script_failure", "id": 9},
+                                    {"name": "optional", "stage": "test", "status": "failed", "allow_failure": True, "web_url": "https://gitlab.com/acme/loja/-/jobs/10", "id": 10},
+                                    {"name": "compilar", "stage": "build", "status": "success", "id": 30}, {"name": "publicar", "stage": "deploy", "status": "created", "id": 12}]), {}
+        if path.endswith("/jobs/9/trace"):
+            return 200, "section_start:1:a\r\x1b[0K\x1b[32m$ rspec\x1b[0m\nerro " + GL_TOKEN, {}
         return 404, "{}", {}
     panel.github_transport = tr
     panel.github_configure(admin, {"gitlab_token": GL_TOKEN})
@@ -149,4 +271,10 @@ def test_gitlab_pipelines_and_jobs(panel, admin, repo):
     assert r["provider"] == "gitlab" and [x["id"] for x in r["runs"]] == ["7"]          # o status externo do próprio painel não conta
     assert r["runs"][0]["status"] == "failed" and r["runs"][0]["duration_s"] == 120
     d = panel.ci_run(app, "7")
-    assert d["failed_job"] == "rspec" and "script_failure" in d["summary"] and d["jobs"][1]["allow_failure"]
+    assert d["failed_job"] == "rspec" and "script_failure" in d["summary"] and d["jobs"][2]["allow_failure"]
+    # colunas na ordem dos estágios (e não do número do job, que muda quando ele é refeito); job que ainda não começou não é falha
+    assert d["columns"] == ["build", "test", "deploy"] and [(j["name"], j["col"], j["status"]) for j in d["jobs"]] == [
+        ("compilar", 0, "success"), ("rspec", 1, "failed"), ("optional", 1, "failed"), ("publicar", 2, "queued")]
+    assert d["jobs"][1]["needs"] == ["compilar"]
+    log = panel.ci_job_log(app, "9")
+    assert log["available"] and log["log"].startswith("$ rspec\nerro") and GL_TOKEN not in log["log"] and "\x1b" not in log["log"]

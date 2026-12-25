@@ -15,6 +15,10 @@ EXTRA.logTools = (d, getStage, logEl) => {
       .filter(l => /error|erro|fatal|failed|falh|denied|negad|timed out|✘|✖|traceback|exception/i.test(l))
       .join('\n') || '(nenhuma linha de erro)';
   let only = false;
+  const paint = () => {
+    const text = only ? errLines() : full() || '(sem saída)';
+    if (logEl.textContent !== text) logEl.textContent = text;
+  };
   const toggle = h(
     'button',
     {
@@ -24,14 +28,12 @@ EXTRA.logTools = (d, getStage, logEl) => {
         only = !only;
         toggle.textContent = only ? 'Mostrar log completo' : 'Só linhas de erro';
         toggle.setAttribute('aria-pressed', String(only));
-        if (only) logEl.dataset.filtered = '1';
-        else delete logEl.dataset.filtered;
-        logEl.textContent = only ? errLines() : full() || '(sem saída)';
+        paint();
       },
     },
     'Só linhas de erro',
   );
-  return h(
+  const el = h(
     'div',
     { class: 'row logtools' },
     h('span', { class: 'hint grow' }, 'Log da etapa selecionada. Os segredos já vêm mascarados.'),
@@ -41,13 +43,14 @@ EXTRA.logTools = (d, getStage, logEl) => {
       'Baixar',
       item('download', 'Baixar esta etapa', () => {
         const s = getStage();
-        saveText(`pipeline-${d.id}-${s ? s.name : 'log'}.txt`, full());
+        saveText(`pipeline-${d.id}-${s ? (s.job ? s.label.replace(/[^\p{L}\p{N}]+/gu, '-') : s.name) : 'log'}.txt`, full());
       }),
-      item('download', 'Baixar todas as etapas', () =>
+      item('download', 'Baixar todas as etapas do OpsHub', () =>
         saveText(`pipeline-${d.id}.txt`, d.stages.map(s => `===== ${s.label || s.name} (${s.status}) =====\n${s.log || ''}`).join('\n\n')),
       ),
     ),
   );
+  return { el, paint };
 };
 
 EXTRA.netCheck = async a => {

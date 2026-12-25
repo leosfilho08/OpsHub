@@ -131,13 +131,7 @@ async function tabFlow(a) {
       deploy: 'Deploy',
       smoke: 'Smoke test',
     };
-    preview.replaceChildren(
-      flow(
-        names.map(n => ({ name: n, label: labels[n] || n, status: 'pending' })),
-        null,
-        () => {},
-      ),
-    );
+    preview.replaceChildren(flow(names.map(n => ({ name: n, label: labels[n] || n, status: 'pending' }))));
   }
   ['branch', 'context_dir', 'dockerfile', 'health_path', 'test_image', 'test_command', 'memory', 'cpus', 'container_port'].forEach(k =>
     txt(k, '', k.includes('command')),

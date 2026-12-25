@@ -32,6 +32,9 @@ def register(route, panel):
     @route("GET", "/api/apps/{id}/ci/{run}", "viewer", client="app")
     def app_ci_run(ctx, id, run): return panel.ci_run(int(id), run)
 
+    @route("GET", "/api/apps/{id}/ci-log/{job}", "viewer", client="app")
+    def app_ci_log(ctx, id, job): return panel.ci_job_log(int(id), job)
+
     @route("GET", "/api/github", "viewer")
     def gh_get(ctx):
         d = panel.github_overview(bool(ctx.query.get("refresh")))

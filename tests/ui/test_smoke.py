@@ -1,4 +1,6 @@
+import os
 import re
+import time
 
 import pytest
 from conftest import ADMIN_PW
@@ -338,3 +340,56 @@ def test_phone_bar_and_full_screen_menu(page, panel_url):
     page.keyboard.press("Escape")
     opened.wait_for(state="detached", timeout=5000)
     assert page.errors == []
+
+
+def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
+    """GitHub e OpsHub no topo, com todas as etapas; o log embaixo é o da etapa clicada; a frase explica quem espera quem."""
+    now = time.time()
+
+    def stage(name, label, status):
+        return {"id": name, "name": name, "label": label, "status": status, "started_at": None if status == "pending" else now - 20, "finished_at": now if status == "success" else None, "log": f"log de {label}"}
+
+    def job(i, name, col, status, needs=(), steps=()):
+        return {"id": i, "name": name, "group": "", "col": col, "status": status, "needs": list(needs), "steps": list(steps), "started_at": now - 60 if i else None,
+                "finished_at": now if status == "success" else None, "duration_s": 60 if status == "success" else None, "url": "", "allow_failure": False}
+    app = {"id": 1, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "repo_url": "https://github.com/acme/loja", "state": "running", "require_ci": True, "current_deployment_id": None,
+           "replicas_state": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+    dep = {"id": 9, "app_id": 1, "status": "running", "trigger": "manual", "commit_sha": "a" * 40, "commit_msg": "Muda o frete", "started_at": now - 30, "finished_at": None, "rollout": [],
+           "stages": [stage("source", "Código", "success"), stage("build", "Build", "success"), stage("ci", "CI (GitHub/GitLab)", "running"), stage("deploy", "Deploy", "pending")]}
+    run = {"id": "7", "name": "CI", "status": "running", "event": "push", "sha": "aaaaaaa", "url": "", "duration_s": None}
+    detail = {"columns": ["Etapa 1", "Etapa 2", "Etapa 3"], "order_known": True,
+              "jobs": [job("1", "Lint", 0, "success"), job("2", "Testes", 1, "running", ["Lint"], [{"n": 1, "name": "Instalar", "status": "success"}]), job("", "Imagem", 2, "pending", ["Testes"])]}
+    page.route("**/api/apps/1", lambda r: r.fulfill(json=app))
+    page.route("**/api/deployments/9", lambda r: r.fulfill(json=dep))
+    page.route("**/api/deployments/9/history", lambda r: r.fulfill(json={"total": 0}))
+    page.route("**/api/apps/1/ci?sha=*", lambda r: r.fulfill(json={"available": True, "provider": "github", "repo": "acme/loja", "branch": "main", "runs": [run, {**run, "id": "6", "status": "failed"}], "running": 1}))
+    page.route("**/api/apps/1/ci/7", lambda r: r.fulfill(json=detail))
+    page.route("**/api/apps/1/ci-log/1", lambda r: r.fulfill(json={"available": True, "log": "lint sem erros", "truncated": False, "reason": ""}))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps/1/pipelines/9")
+    git, ops = page.get_by_role("region", name="Pipeline do repositório"), page.get_by_role("region", name="Pipeline do OpsHub")
+    git.locator(".node").first.wait_for(timeout=5000)
+    assert git.locator(".col .nm").all_inner_texts() == ["Lint", "Testes", "Imagem"] and ops.locator(".node").count() == 4
+    assert git.bounding_box()["y"] < ops.bounding_box()["y"] < page.locator("pre.log").bounding_box()["y"]
+    assert "O deploy está esperando o GitHub Actions terminar: Testes." in page.locator(".pl-rel").inner_text()
+    log = page.locator("pre.log")
+    assert log.inner_text() == "log de CI (GitHub/GitLab)"
+    git.get_by_role("button", name="Lint").click()
+    log.filter(has_text="lint sem erros").wait_for(timeout=5000)
+    assert page.locator(".node.sel").count() == 1
+    git.get_by_role("button", name="Testes").click()
+    assert "termina" in log.inner_text() and page.get_by_role("list", name="Passos").inner_text().startswith("Instalar")
+    git.get_by_role("button", name="Imagem").click()
+    assert log.inner_text() == "Ainda não começou. Espera: Testes."
+    detail["jobs"][1].update(status="success", finished_at=now)
+    detail["jobs"][2].update(id="3", status="running", started_at=now)
+    page.locator(".pl-rel", has_text="terminar: Imagem").wait_for(timeout=9000)      # acompanha sozinha
+    assert page.locator(".node.sel .nm").inner_text() == "Imagem"
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    if os.environ.get("SHOT"):
+        page.screenshot(path=os.environ["SHOT"] + "-m.png", full_page=True)
+        page.set_viewport_size({"width": 1440, "height": 1000})
+        page.screenshot(path=os.environ["SHOT"] + "-d.png", full_page=True)
+    ops.get_by_role("button", name="Build").click()
+    assert log.inner_text() == "log de Build" and page.errors == []

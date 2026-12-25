@@ -1,0 +1,70 @@
+/* Desenho de uma pipeline: etapas em colunas ligadas. O OpsHub, o GitHub e o GitLab usam o mesmo. */
+import { stateIcon } from '../../core/icons.js';
+import { h } from '../../core/dom.js';
+import { LABEL, dur } from '../../core/format.js';
+
+const timeOf = s => (s.started_at ? dur(s.started_at, s.finished_at) : LABEL[s.status]);
+
+function stageNode(s, on, pick) {
+  return h(
+    'button',
+    {
+      type: 'button',
+      class: `node s-${s.status} ${on ? 'sel' : ''}`,
+      'data-stage': s.name,
+      'aria-pressed': String(on),
+      onclick: pick,
+      title: LABEL[s.status],
+    },
+    h('div', { class: 'ic', 'data-st': s.status }, stateIcon(s.status)),
+    h('div', { class: 'tx' }, h('div', { class: 'nm' }, s.label), h('div', { class: 'du' }, timeOf(s))),
+  );
+}
+
+/** Troca só classe, ícone e duração, sem recriar os botões. */
+function refresh(node, s, on, pick) {
+  const cls = `node s-${s.status} ${on ? 'sel' : ''}`,
+    ic = node.querySelector('.ic'),
+    du = node.querySelector('.du');
+  if (node.className !== cls) node.className = cls;
+  node.setAttribute('aria-pressed', String(on));
+  node.title = LABEL[s.status];
+  if (ic.dataset.st !== s.status) {
+    ic.dataset.st = s.status;
+    ic.replaceChildren(stateIcon(s.status));
+  }
+  if (du.textContent !== timeOf(s)) du.textContent = timeOf(s);
+  node.onclick = pick;
+}
+
+/** columns: [[título, [etapa]]]. `update` mantém os botões, a rolagem e o foco quando as etapas são as mesmas. */
+function stageFlow(onPick) {
+  const el = h('div', { class: 'flow' });
+  let shape = '';
+  const update = (columns, selected) => {
+    const cols = columns.filter(c => c[1].length),
+      stages = cols.flatMap(c => c[1]),
+      next = JSON.stringify(cols.map(([name, list]) => [name, list.map(s => [s.name, s.label])]));
+    if (next === shape) {
+      const nodes = el.querySelectorAll('.node');
+      stages.forEach((s, i) => refresh(nodes[i], s, s.name === selected, () => onPick(s)));
+      return;
+    }
+    shape = next;
+    const left = el.scrollLeft;
+    el.replaceChildren(
+      ...cols.map(([name, list]) =>
+        h(
+          'div',
+          { class: 'col' },
+          h('h4', {}, name),
+          list.map(s => stageNode(s, s.name === selected, () => onPick(s))),
+        ),
+      ),
+    );
+    el.scrollLeft = left;
+  };
+  return { el, update };
+}
+
+export { stageFlow };

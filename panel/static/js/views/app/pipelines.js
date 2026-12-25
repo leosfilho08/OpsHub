@@ -1,5 +1,5 @@
-/* Aba Pipelines: histórico, desenho das etapas, log e acompanhamento ao vivo. */
-import { icon, stateIcon } from '../../core/icons.js';
+/* Aba Pipelines: histórico, as duas pipelines do commit (OpsHub e GitHub ou GitLab) e acompanhamento ao vivo. */
+import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { LABEL, ago, dur, sha7 } from '../../core/format.js';
@@ -8,6 +8,9 @@ import { EXTRA, can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, badge, btn, chain, empty, item, menu } from '../../core/ui.js';
 import { doRollback } from './detail.js';
+import { providerFlow } from './provider-flow.js';
+import { stageFlow } from './stage-flow.js';
+import { stagePanel } from './stage-panel.js';
 
 const origin = d =>
   d.trigger === 'rollback'
@@ -91,57 +94,45 @@ const groupOf = n => {
   return g ? g[0] : 'Qualidade';
 };
 
-function stageNode(s, sel, onsel) {
-  return h(
-    'button',
-    { type: 'button', class: `node s-${s.status} ${sel ? 'sel' : ''}`, 'data-stage': s.name, onclick: onsel, title: LABEL[s.status] },
-    h('div', { class: 'ic', 'data-st': s.status }, stateIcon(s.status)),
-    h(
-      'div',
-      {},
-      h('div', { class: 'nm' }, s.label),
-      h('div', { class: 'du' }, s.started_at ? dur(s.started_at, s.finished_at) : LABEL[s.status]),
-    ),
-  );
-}
+const columnsOf = stages => GROUPS.map(([name]) => [name, stages.filter(x => groupOf(x.name) === name)]);
 
-function flow(stages, cur, onsel) {
-  const cols = GROUPS.map(([name]) => [name, stages.filter(x => groupOf(x.name) === name)]).filter(c => c[1].length);
-  return h(
-    'div',
-    { class: 'flow' },
-    cols.map(([name, list]) =>
-      h(
-        'div',
-        { class: 'col' },
-        h('h4', {}, name),
-        list.map(x => stageNode(x, x === cur, () => onsel(x))),
-      ),
-    ),
-  );
+/** Desenho parado, para a prévia em Configurar */
+function flow(stages) {
+  const f = stageFlow(() => {});
+  f.update(columnsOf(stages), '');
+  return f.el;
 }
 
 const iconLink = (href, label) => h('a', { class: 'btn icon sm ghost', href, 'aria-label': label, title: label }, icon('back'));
 
 async function pipelineDetail(a, did) {
-  const d = await api('GET', '/api/deployments/' + did);
+  const d = await api('GET', '/api/deployments/' + did),
+    key = 'tb_stage_' + did;
   const pick =
     d.stages.find(s => s.status === 'failed') ||
     d.stages.find(s => s.status === 'running') ||
     [...d.stages].reverse().find(s => !['skipped', 'pending'].includes(s.status)) ||
     d.stages[0];
-  const chosen = sessionStorage.getItem('tb_stage_' + did);
-  let cur = d.stages.find(s => s.name === chosen) || pick;
-  const logEl = h('pre', { class: 'log' }),
-    title = h('h3', {});
-  const show = s => {
-    cur = s;
-    sessionStorage.setItem('tb_stage_' + did, s.name);
-    title.textContent = `${s.label}: ${LABEL[s.status]}`;
-    logEl.textContent = s.log || '(sem saída)';
-    row.querySelectorAll('.node').forEach(n => n.classList.toggle('sel', n.dataset.stage === s.name));
+  let chosen = sessionStorage.getItem(key);
+  const panel = stagePanel(a, d);
+  const own = stageFlow(s => choose(s));
+  const ci = d.commit_sha ? providerFlow(a, d, { onPick: s => choose(s), onData: () => sync() }) : null;
+  // a etapa aberta pode ser do OpsHub ou do GitHub/GitLab; sem escolha da pessoa, vale a mais importante do OpsHub
+  const current = () =>
+    d.stages.find(s => s.name === chosen) || (ci && chosen && ci.find(chosen)) || d.stages.find(s => s.name === pick.name) || pick;
+  const sync = () => {
+    const cur = current();
+    own.update(columnsOf(d.stages), cur.name);
+    if (ci) ci.select(cur.name);
+    panel.show(cur);
   };
-  let row = flow(d.stages, cur, show);
+  const choose = s => {
+    chosen = s.name;
+    sessionStorage.setItem(key, chosen);
+    sync();
+    // desenho comprido ou celular: sem isto o clique parecia não fazer nada
+    if (panel.el.getBoundingClientRect().top > innerHeight - 160) panel.el.scrollIntoView({ block: 'nearest' });
+  };
   const running = ['running', 'queued', 'waiting'].includes(d.status);
   const durEl = h('span', {}, dur(d.started_at, d.finished_at));
   const decide = async (path, ok) => {
@@ -191,69 +182,35 @@ async function pipelineDetail(a, did) {
     d.note && h('div', { class: 'note bad mb4' }, d.note),
     h(
       'div',
-      { class: 'card' },
-      row,
-      title,
-      logEl,
-      EXTRA.logTools(d, () => cur, logEl),
+      { class: 'card pls' },
+      ci && ci.phrase,
+      ci && ci.box,
+      h(
+        'section',
+        { class: 'pl', 'aria-label': 'Pipeline do OpsHub' },
+        h('div', { class: 'row pl-h' }, h('h2', {}, 'OpsHub'), badge(d.status), h('span', { class: 'muted' }, 'Pipeline #' + d.id)),
+        own.el,
+      ),
+      ci && ci.gate,
     ),
+    panel.el,
     EXTRA.pipelineExtras(d, a),
-    EXTRA.sideBySide && d.commit_sha && d.trigger !== 'rollback'
-      ? keep('sbs:' + d.id, () => EXTRA.sideBySide(a, d.id, d.commit_sha))
-      : EXTRA.ciCard && d.commit_sha
-        ? keep('ci:' + a.id + ':' + d.commit_sha, () => EXTRA.ciCard(a.id, d.commit_sha))
-        : null,
   );
-  show(cur);
+  sync();
   if (running)
-    liveDeployment(d, did, node, {
-      stages: nd => {
-        // troca só a fileira de etapas e o log da etapa aberta, preservando a rolagem
-        const keepName = cur.name,
-          stuck = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24;
-        d.stages = nd.stages;
-        d.finished_at = nd.finished_at;
-        const next = nd.stages.find(s => s.name === keepName) || cur;
-        const nodes = [...row.querySelectorAll('.node')];
-        if (nodes.length === nd.stages.length && nodes.every((n, i) => n.dataset.stage === nd.stages[i].name)) {
-          nodes.forEach((n, i) => {
-            // mesmas etapas: só troca classe, ícone e duração (sem recriar elementos)
-            const st = nd.stages[i],
-              cls = `node s-${st.status} ${st.name === next.name ? 'sel' : ''}`;
-            if (n.className !== cls) n.className = cls;
-            n.title = LABEL[st.status];
-            const ic = n.querySelector('.ic'),
-              du = n.querySelector('.du'),
-              dt = st.started_at ? dur(st.started_at, st.finished_at) : LABEL[st.status];
-            if (ic.dataset.st !== st.status) {
-              ic.dataset.st = st.status;
-              ic.replaceChildren(stateIcon(st.status));
-            }
-            if (du.textContent !== dt) du.textContent = dt;
-            n.onclick = () => show(st);
-          });
-        } else {
-          const nr = flow(nd.stages, next, show);
-          row.replaceWith(nr);
-          row = nr;
-        }
-        cur = next;
-        title.textContent = `${next.label}: ${LABEL[next.status]}`;
-        const txt = next.log || '(sem saída)';
-        if (!logEl.dataset.filtered && logEl.textContent !== txt) {
-          const top = logEl.scrollTop;
-          logEl.textContent = txt;
-          logEl.scrollTop = stuck ? logEl.scrollHeight : top;
-        }
-        durEl.textContent = dur(nd.started_at, nd.finished_at);
-      },
+    liveDeployment(d, did, node, nd => {
+      d.stages = nd.stages;
+      d.finished_at = nd.finished_at;
+      if (ci) ci.deployment(nd);
+      sync();
+      durEl.textContent = dur(nd.started_at, nd.finished_at);
     });
   return { node, live: running };
 }
 
 // Acompanha um pipeline em execução sem redesenhar a tela: busca só o pipeline, atualiza no lugar e, quando o estado
 // muda (terminou, aguardando aprovação), redesenha uma única vez para mostrar diagnóstico, botões etc.
-function liveDeployment(d, did, node, ui) {
+function liveDeployment(d, did, node, onData) {
   const sig = x => x.status + '|' + (x.approval || '');
   const was = sig(d),
     hash = location.hash;
@@ -269,7 +226,7 @@ function liveDeployment(d, did, node, ui) {
       const nd = await api('GET', '/api/deployments/' + did);
       if (!document.body.contains(node)) return;
       if (sig(nd) !== was) return render();
-      ui.stages(nd);
+      onData(nd);
     } catch {
       /* rede instável: tenta de novo no próximo ciclo */
     } finally {

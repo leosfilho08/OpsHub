@@ -3,17 +3,23 @@
 Somente leitura: o painel consulta a API do provedor com o token já cadastrado, nunca roda nem altera workflows.
 Segurança: tudo que vem do provedor é limitado, passa pelo removedor de segredos e é mostrado como TEXTO; links só são devolvidos se
 forem https do próprio provedor; o id da execução é validado (só dígitos) e a consulta é sempre dentro do repositório da aplicação."""
+import base64
 import re
 import threading
 import time
 import urllib.parse
 from datetime import datetime
 
-from . import diagnose, inbox
+from . import ciflow, diagnose, inbox
 
 RUN_ID = re.compile(r"^\d{1,20}$")
 SHA_RX = re.compile(r"^[0-9a-fA-F]{7,40}$")
 CACHE_TTL = 12
+RUN_TTL, DONE_TTL, FILE_TTL = 3, 15, 24 * 3600     # jobs de uma execução em andamento, já terminada, e arquivo do workflow (não muda no mesmo commit)
+CACHE_MAX = 300
+LOG_MAX = 200_000               # caracteres do fim do log de um job
+WORKFLOW = re.compile(r"^\.github/workflows/[\w. -]+\.ya?ml$")
+QUEUED = {"queued", "waiting", "pending", "requested", "created", "preparing", "scheduled", "waiting_for_resource", "waiting_for_callback"}
 STATUS_PT = {"queued": "na fila", "running": "rodando", "success": "passou", "failed": "falhou", "cancelled": "cancelado", "skipped": "ignorado"}
 
 # dica pelo nome do job/passo (heurística simples; o log completo continua no link do provedor)
@@ -48,9 +54,9 @@ def _url_ok(url, hosts):
 
 
 def _status(status, concl):
-    if status == "queued" or status == "waiting" or status == "pending":
+    if status in QUEUED:
         return "queued"
-    if status in ("in_progress", "running"):
+    if status in ("in_progress", "running", "canceling"):
         return "running"
     c = concl or status
     if c in ("success", "passed"):
@@ -68,6 +74,9 @@ def hint_for(*names):
             if rx.search(n or ""):
                 return text
     return ""
+
+
+_CACHE_LOCK = threading.Lock()
 
 
 class CiViewMixin:
@@ -94,29 +103,37 @@ class CiViewMixin:
         if not gh:
             return {"available": False, "reason": why, "runs": []}
         client, owner, repo = gh
-        key = (app_id, app["branch"])
-        if self._ci_cache is None:
-            self._ci_cache = {}
-            self._ci_lock = threading.Lock()
-        with self._ci_lock:
-            hit = self._ci_cache.get(key)
-        if hit and time.time() - hit[0] < CACHE_TTL:
-            runs = hit[1]
-        else:
-            runs = self._ci_fetch(client, owner, repo, app["branch"], self._ci_hosts(app, client))
-            if runs is not None:
-                with self._ci_lock:
-                    self._ci_cache[key] = (time.time(), runs)
+        hosts = self._ci_hosts(app, client)
+        runs = self._ci_cached(("runs", app_id, app["branch"]), lambda _: CACHE_TTL, lambda: self._ci_fetch(client, owner, repo, app["branch"], hosts))
+        if sha and runs is not None:
+            runs = [r for r in runs if r["sha"] and sha.lower().startswith(r["sha"].lower()[:7])]
+            if not runs and len(sha) == 40:         # commit antigo: já saiu das 20 execuções mais recentes
+                runs = self._ci_cached(("runs", app_id, sha), lambda _: CACHE_TTL, lambda: self._ci_fetch(client, owner, repo, app["branch"], hosts, sha))
         if runs is None:
             return {"available": False, "reason": f"Não foi possível ler o CI do {self.git_label(app)} (token sem permissão de leitura do Actions/Pipelines ou repositório inacessível).", "runs": []}
-        if sha:
-            runs = [r for r in runs if r["sha"] and sha.lower().startswith(r["sha"].lower()[:7])]
         return {"available": True, "provider": client.kind, "repo": f"{owner}/{repo}", "branch": app["branch"], "runs": runs,
                 "running": sum(1 for r in runs if r["status"] in ("queued", "running"))}
 
-    def _ci_fetch(self, client, owner, repo, branch, hosts):
+    def _ci_cached(self, key, ttl, make):
+        """Resposta do provedor guardada por `ttl(valor)` segundos. Falha (None) não é guardada."""
+        with _CACHE_LOCK:
+            if self._ci_cache is None:
+                self._ci_cache = {}
+            hit = self._ci_cache.get(key)
+        if hit and time.time() < hit[0]:
+            return hit[1]
+        val = make()
+        if val is not None:
+            with _CACHE_LOCK:
+                if len(self._ci_cache) >= CACHE_MAX:
+                    now = time.time()
+                    self._ci_cache = {k: v for k, v in self._ci_cache.items() if v[0] > now} if any(v[0] <= now for v in self._ci_cache.values()) else {}
+                self._ci_cache[key] = (time.time() + ttl(val), val)
+        return val
+
+    def _ci_fetch(self, client, owner, repo, branch, hosts, sha=""):
         if client.kind == "github":
-            st, d, _ = client.request("GET", f"/repos/{owner}/{repo}/actions/runs?branch={urllib.parse.quote(branch, safe='')}&per_page=20")
+            st, d, _ = client.request("GET", f"/repos/{owner}/{repo}/actions/runs?{'head_sha=' + sha if sha else 'branch=' + urllib.parse.quote(branch, safe='')}&per_page=20")
             if st != 200 or not isinstance(d, dict):
                 return None
             out = []
@@ -129,7 +146,7 @@ class CiViewMixin:
                             "attempt": r.get("run_attempt") or 1, "url": _url_ok(r.get("html_url"), hosts)})
             return out
         pid = client.pid(owner, repo)
-        st, d, _ = client.request("GET", f"/projects/{pid}/pipelines?ref={urllib.parse.quote(branch, safe='')}&per_page=20")
+        st, d, _ = client.request("GET", f"/projects/{pid}/pipelines?{'sha=' + sha if sha else 'ref=' + urllib.parse.quote(branch, safe='')}&per_page=20")
         if st != 200 or not isinstance(d, list):
             return None
         out = []
@@ -153,35 +170,95 @@ class CiViewMixin:
             raise self.Error(why, 409)
         client, owner, repo = gh
         hosts = self._ci_hosts(app, client)
+        fetch = self._ci_github_run if client.kind == "github" else self._ci_gitlab_run
+        return self._ci_cached(("run", app_id, str(run_id)), lambda r: RUN_TTL if any(j["status"] in ("queued", "running", "pending") for j in r["jobs"]) else DONE_TTL,
+                               lambda: self._ci_summary(fetch(client, owner, repo, str(run_id), hosts)))
+
+    def _ci_list(self, answer, field=None):
+        st, d, _ = answer
+        if st == 404:
+            raise self.Error("execução não encontrada neste repositório", 404)
+        if st != 200 or not isinstance(d, dict if field else list):
+            raise self.Error("não foi possível ler os jobs do CI (confira a permissão do token)", 502)
+        return (d.get(field) or [] if field else d)[:ciflow.MAX_JOBS]
+
+    def _ci_github_run(self, client, owner, repo, run_id, hosts):
         jobs = []
-        if client.kind == "github":
-            st, d, _ = client.request("GET", f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs?per_page=100")
-            if st == 404:
-                raise self.Error("execução não encontrada neste repositório", 404)
-            if st != 200 or not isinstance(d, dict):
-                raise self.Error("não foi possível ler os jobs do CI (confira a permissão do token)", 502)
-            for j in d.get("jobs", [])[:60]:
-                s, e = _ts(j.get("started_at")), _ts(j.get("completed_at"))
-                jobs.append({"name": _clean(j.get("name")), "group": "", "status": _status(j.get("status"), j.get("conclusion")), "duration_s": int(e - s) if s and e else None,
-                             "url": _url_ok(j.get("html_url"), hosts), "allow_failure": False,
-                             "steps": [{"n": x.get("number"), "name": _clean(x.get("name")), "status": _status(x.get("status"), x.get("conclusion"))} for x in (j.get("steps") or [])[:60]]})
-        else:
-            st, d, _ = client.request("GET", f"/projects/{client.pid(owner, repo)}/pipelines/{run_id}/jobs?per_page=100")
-            if st == 404:
-                raise self.Error("execução não encontrada neste repositório", 404)
-            if st != 200 or not isinstance(d, list):
-                raise self.Error("não foi possível ler os jobs do CI (confira a permissão do token)", 502)
-            for j in d[:60]:
-                jobs.append({"name": _clean(j.get("name")), "group": _clean(j.get("stage"), 40), "status": _status(j.get("status"), None), "duration_s": int(j["duration"]) if j.get("duration") else None,
-                             "url": _url_ok(j.get("web_url"), hosts), "allow_failure": bool(j.get("allow_failure")), "steps": [], "reason": _clean(j.get("failure_reason"), 60)})
+        for j in self._ci_list(client.request("GET", f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs?per_page=100"), "jobs"):
+            s, e = _ts(j.get("started_at")), _ts(j.get("completed_at"))
+            state = _status(j.get("status"), j.get("conclusion"))
+            jobs.append({"id": str(j.get("id") or ""), "name": _clean(j.get("name")), "group": "", "status": state, "duration_s": int(e - s) if s and e else None,
+                         "started_at": s if state != "queued" else None, "finished_at": e, "url": _url_ok(j.get("html_url"), hosts), "allow_failure": False,
+                         "steps": [{"n": x.get("number"), "name": _clean(x.get("name")), "status": _status(x.get("status"), x.get("conclusion")),
+                                    "started_at": _ts(x.get("started_at")), "finished_at": _ts(x.get("completed_at"))} for x in (j.get("steps") or [])[:60]]})
+        spec, finished = self._ci_workflow(client, owner, repo, run_id)
+        return ciflow.arrange_github(jobs, spec, finished)
+
+    def _ci_workflow(self, client, owner, repo, run_id):
+        """(jobs do arquivo do workflow, a execução já terminou?). Sem acesso ao arquivo devolve ({}, …) e a tela avisa que não conhece a ordem."""
+        st, run, _ = client.request("GET", f"/repos/{owner}/{repo}/actions/runs/{run_id}")
+        if st != 200 or not isinstance(run, dict):
+            return {}, True
+        finished = run.get("status") == "completed"
+        path, sha = str(run.get("path") or "").split("@")[0], str(run.get("head_sha") or "")
+        if not WORKFLOW.match(path) or not SHA_RX.match(sha):       # ex.: análise automática do próprio GitHub, que não tem arquivo no repositório
+            return {}, finished
+
+        def read():
+            code, d, _ = client.request("GET", f"/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}?ref={sha}")
+            if code != 200 or not isinstance(d, dict):
+                return None
+            try:
+                text = base64.b64decode(d.get("content") or "").decode("utf-8", "replace")
+            except ValueError:
+                return None
+            return {_clean(k): {"name": _clean(j["name"]), "needs": [_clean(n) for n in j["needs"]]} for k, j in ciflow.workflow_jobs(text).items()}
+        return self._ci_cached(("workflow", owner, repo, path, sha), lambda _: FILE_TTL, read) or {}, finished
+
+    def _ci_gitlab_run(self, client, owner, repo, run_id, hosts):
+        base = f"/projects/{client.pid(owner, repo)}/pipelines/{run_id}"
+        rows = self._ci_list(client.request("GET", f"{base}/jobs?per_page=100"))
+        st, bridges, _ = client.request("GET", f"{base}/bridges?per_page=100")        # jobs que disparam outra pipeline
+        rows = [(j, True) for j in rows] + [(j, False) for j in (bridges if st == 200 and isinstance(bridges, list) else [])]
+        jobs = []
+        for j, has_log in rows[:ciflow.MAX_JOBS]:
+            state = _status(j.get("status"), None)
+            jobs.append({"id": str(j.get("id") or ""), "name": _clean(j.get("name")), "group": _clean(j.get("stage"), 40), "status": state, "duration_s": int(j["duration"]) if j.get("duration") else None,
+                         "started_at": _ts(j.get("started_at")), "finished_at": _ts(j.get("finished_at")), "url": _url_ok(j.get("web_url"), hosts), "allow_failure": bool(j.get("allow_failure")),
+                         "steps": [], "reason": _clean(j.get("failure_reason"), 60), "has_log": has_log})
+        stages, needs = client.graph(owner, repo, run_id)
+        return ciflow.arrange_gitlab(jobs, [_clean(s, 40) for s in stages], {_clean(k): [_clean(n) for n in v] for k, v in needs.items()})
+
+    @staticmethod
+    def _ci_summary(flow):
+        jobs = flow["jobs"]
         bad = [j for j in jobs if j["status"] == "failed" and not j["allow_failure"]]
         first = bad[0] if bad else None
         step = next((s for s in (first or {}).get("steps", []) if s["status"] == "failed"), None)
         summary = ""
         if first:
             summary = f"Falhou no job «{first['name']}»" + (f", passo «{step['name']}»" if step else "") + (f" ({first['reason']})" if first.get("reason") else "")
-        return {"jobs": jobs, "failed_job": first["name"] if first else "", "failed_step": step["name"] if step else "", "summary": summary,
+        return {**flow, "failed_job": first["name"] if first else "", "failed_step": step["name"] if step else "", "summary": summary,
                 "hint": hint_for(step["name"] if step else "", first["name"] if first else "") if first else "", "log_url": first["url"] if first else ""}
+
+    # ------------------------------------------------------------------ log de um job
+    def ci_job_log(self, app_id, job_id):
+        if not RUN_ID.match(str(job_id)):
+            raise self.Error("job inválido")
+        app = self.get_app(app_id)
+        gh, why = self._ci_client(app)
+        if not gh:
+            raise self.Error(why, 409)
+        client, owner, repo = gh
+        label = self.git_label(app)
+        st, text = client.job_log(owner, repo, job_id)
+        if st == 200:
+            text = diagnose.redact(ciflow.clean_log(text))
+            return {"available": True, "log": text[-LOG_MAX:], "truncated": len(text) > LOG_MAX, "reason": ""}
+        reason = {404: f"O {label} só entrega o log depois que o job termina." if client.kind == "github" else "Este job ainda não tem log.",
+                  410: f"O {label} já apagou este log, por ser antigo.", 401: f"O {label} recusou o token.",
+                  403: f"O token não tem permissão para ler o log no {label}."}.get(st, f"O {label} não entregou o log agora. Tente de novo em instantes.")
+        return {"available": False, "log": "", "truncated": False, "reason": reason}
 
     # ------------------------------------------------------------------ aviso quando o CI da aplicação quebra
     def ci_notify_failure(self, app, last):

@@ -8,6 +8,7 @@ const LABEL = {
   running: 'executando',
   warning: 'alerta',
   skipped: 'ignorado',
+  cancelled: 'cancelado',
   pending: 'pendente',
   queued: 'na fila',
   waiting: 'aguardando aprovação',
