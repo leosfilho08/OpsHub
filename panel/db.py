@@ -206,6 +206,10 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE ansible_jobs ADD COLUMN repo_name TEXT DEFAULT ''",
     "ALTER TABLE ansible_jobs ADD COLUMN sha TEXT DEFAULT ''",
     "ALTER TABLE ansible_jobs ADD COLUMN trigger TEXT DEFAULT 'manual'",
+    "ALTER TABLE users ADD COLUMN org_admin INTEGER DEFAULT 0",          # responsável: cuida dos membros da própria organização
+    "ALTER TABLE clients ADD COLUMN net_isolated INTEGER DEFAULT 0",     # quem já existia continua na rede comum até alguém separar
+    "ALTER TABLE clients ADD COLUMN max_apps INTEGER DEFAULT 0",         # quantas aplicações a própria organização pode cadastrar
+    "ALTER TABLE services ADD COLUMN client_id INTEGER",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users(email) WHERE email<>''",
     "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google ON users(google_sub) WHERE google_sub<>''",
 ]

@@ -132,7 +132,7 @@ class AppsMixin:
                 out["client_id"] = None
             else:
                 if not self.db.one("SELECT id FROM clients WHERE id=?", (int(d["client_id"]),)):
-                    raise PanelError("cliente não existe")
+                    raise PanelError("organização não existe")
                 out["client_id"] = int(d["client_id"])
         if need("replicas"):
             try:
@@ -225,10 +225,13 @@ class AppsMixin:
         cur = self.get_app(app_id)
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self._check_kind(v, cur)
+        moved = "client_id" in v and not cur["preview_of"]
+        if moved:
+            self.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
         if v:
             sv = {k: (self.db.seal(x) if k == "git_token" and x else x) for k, x in v.items()}
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
-        self.db.audit(actor["username"], "app.alterada", str(app_id), ",".join(k for k in v if k != "git_token"))
+        self.db.audit(actor["username"], "app.alterada", str(app_id), ",".join([k for k in v if k != "git_token"] + ["client_id"] * moved))
         if "domain" in v:
             self.sync_proxy()
 

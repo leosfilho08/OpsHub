@@ -89,8 +89,11 @@ class ServicesMixin:
         """Recria o container com a configuração guardada."""
         ports = [(p["host_port"], p["container_port"], p["proto"]) for p in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))]
         self._svc_web.pop(r["id"], None)
-        return self.engine.start_service(r["container"], r["image"], json.loads(r["env"] or "{}"), ports, [tuple(m) for m in (mounts if mounts is not None else json.loads(r["mounts"] or "[]"))],
+        ok, out = self.engine.start_service(r["container"], r["image"], json.loads(r["env"] or "{}"), ports, [tuple(m) for m in (mounts if mounts is not None else json.loads(r["mounts"] or "[]"))],
                                          json.loads(r["command"]) if r["command"] else None, "1g", "0.0.0.0" if r["expose"] else "127.0.0.1")  # nosec B104 - escolha de quem instalou
+        if ok:
+            self.settle_service(r)
+        return ok, out
 
     def _service_free(self, r):
         """O cofre de segredos tem a própria tela, e uma mudança em andamento não pode ser atropelada."""

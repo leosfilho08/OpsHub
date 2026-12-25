@@ -5,7 +5,7 @@ import { safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { linked } from '../core/places.js';
 import { go } from '../core/router.js';
-import { EXTRA, S, can, isClient, staff } from '../core/state.js';
+import { EXTRA, S, can, isClient, isManager, orgCanCreate, staff } from '../core/state.js';
 import { alertBox, badge, btn, crumbs, empty, field, head, toast } from '../core/ui.js';
 import { repoStep } from './start/repo.js';
 import { publishStep } from './start/publish.js';
@@ -13,7 +13,7 @@ import { publishStep } from './start/publish.js';
 const STEPS = ['Escolher', 'Conferir', 'Publicar', 'No ar'];
 
 /** Quem pode publicar pelo guia: a equipe ou o responsável por uma organização que pode criar aplicações. */
-const canStart = () => staff('dev') || !!(S.user && S.user.org && S.user.org.can_create);
+const canStart = () => staff('dev') || orgCanCreate();
 
 const trail = now =>
   h(
@@ -162,20 +162,27 @@ async function starterStep() {
 }
 
 EXTRA.views.start = async parts => {
-  if (!canStart())
+  const follow = parts[1] === 'app' && /^\d+$/.test(parts[2] || ''); // acompanhar o que já criou vale mesmo depois de chegar ao limite
+  if (!canStart() && !(follow && isManager()))
     return {
       node: h(
         'div',
         {},
         head('Publicar uma aplicação'),
-        alertBox('info', 'Seu perfil é só de leitura', 'Peça para um administrador mudar o seu perfil ou publicar a aplicação.'),
+        isClient()
+          ? alertBox(
+              'info',
+              isManager() ? 'A sua organização não pode cadastrar mais aplicações' : 'Só o Responsável cadastra aplicações',
+              isManager() ? 'Peça para a equipe da plataforma aumentar o limite.' : 'Peça para o Responsável pela sua organização.',
+            )
+          : alertBox('info', 'Seu perfil é só de leitura', 'Peça para um administrador mudar o seu perfil ou publicar a aplicação.'),
       ),
     };
   if (S.user.guide) {
     S.user.guide = false; // abriu uma vez: não abre mais sozinho
     api('POST', '/api/onboarding/seen').catch(() => {});
   }
-  if (parts[1] === 'app' && /^\d+$/.test(parts[2] || '')) return publishStep(parts[2], page);
+  if (follow) return publishStep(parts[2], page);
   if (parts[1] === 'repo') return { node: repoStep(page) };
   if (parts[1] === 'pronto' && !isClient()) return { node: await starterStep() };
   return { node: await chooseStep() };

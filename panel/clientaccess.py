@@ -1,4 +1,4 @@
-"""Acesso de clientes: um usuário ligado a um cliente só enxerga as aplicações desse cliente.
+"""Acesso por organização (tabela `clients`): quem é de uma organização só enxerga as aplicações dela.
 
 Funciona por negação: nas rotas, só o que está marcado com `client=` fica aberto para esse usuário, e todo o resto responde 403.
 Assim, uma rota nova esquecida nasce fechada. O valor da marca diz como conferir o pedido:
@@ -8,6 +8,8 @@ Assim, uma rota nova esquecida nasce fechada. O valor da marca diz como conferir
     "app"         o {id} do caminho é de uma aplicação
     "deployment"  o {id} do caminho é de um pipeline
     "job"         o {id} do caminho é de uma execução de tarefa agendada
+    "org"         dados da própria organização; a função usa só o client_id da sessão, nunca um id que veio no pedido
+    "manager"     como "org", mas só para o Responsável pela organização
 """
 
 # O preview de um PR pertence ao cliente da aplicação de origem, mesmo que ela tenha mudado de cliente depois.
@@ -32,7 +34,10 @@ class ClientAccessMixin:
         cid = user.get("client_id")
         if cid is None:
             return
-        if mark in ("self", "list"):
+        if mark in ("self", "list", "org"):
+            return
+        if mark == "manager":
+            self._own_org(user, manager=True)
             return
         if mark not in APP_OF:
             raise self.Error("esta área é só da equipe que administra a plataforma", 403)
@@ -43,16 +48,16 @@ class ClientAccessMixin:
             raise self.Error("não encontrado", 404)       # igual ao que não existe: não revela o que há em outros clientes
 
     def user_client(self, value, role):
-        """Valida o cliente escolhido para um usuário ou convite. Vazio = pessoa da equipe, sem restrição."""
+        """Valida a organização escolhida para um usuário ou convite. Vazio = pessoa da equipe, sem restrição."""
         if value in ("", None, 0):
             return None
         try:
             cid = int(value)
         except (TypeError, ValueError):
-            raise self.Error("cliente inválido") from None
+            raise self.Error("organização inválida") from None
         self._client(cid)
         if role == "admin":
-            raise self.Error("um administrador enxerga tudo: para limitar a um cliente, use o perfil viewer ou dev")
+            raise self.Error("um administrador enxerga tudo: para ligar a uma organização, use o perfil viewer ou dev")
         return cid
 
     def client_people(self, cid):

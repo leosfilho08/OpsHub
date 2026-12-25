@@ -337,7 +337,7 @@ function newInvite(clients) {
   const mail = h('input', { type: 'email', placeholder: 'pessoa@gmail.com', autocomplete: 'off' }),
     role = sel(PROFILES, 'viewer'),
     note = h('input', { placeholder: 'opcional', maxlength: 80 }),
-    client = sel([['', 'Todas (equipe)'], ...clients.map(c => [c.id, 'Só de ' + c.name])], ''),
+    client = sel([['', 'Equipe da plataforma'], ...clients.map(c => [c.id, c.name])], ''),
     [sendRow, send] = chk('Enviar o convite por e-mail', false);
   modal(
     'Convidar pessoa',
@@ -347,7 +347,7 @@ function newInvite(clients) {
       h('p', { class: 'muted' }, 'O primeiro login com esta conta Google cria o usuário com o perfil escolhido.'),
       field('E-mail da conta Google', mail),
       field('Perfil', role),
-      clients.length > 0 && field('Aplicações que pode ver', client),
+      clients.length > 0 && field('Organização', client),
       field('Quem é', note),
       sendRow,
     ),
@@ -386,7 +386,7 @@ function invitesTable(invites, clients, googleOn) {
         {
           name: 'Perfil',
           sort: i => i.role,
-          cell: i => [ROLE[i.role] || i.role, i.client_id && h('div', { class: 'hint' }, 'só ' + clientName(i.client_id))],
+          cell: i => [ROLE[i.role] || i.role, i.client_id && h('div', { class: 'hint' }, clientName(i.client_id))],
         },
         {
           name: 'Situação',

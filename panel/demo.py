@@ -137,9 +137,11 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
-    c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4})
+    c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4, "max_apps": 5, "separated": False})
     p.client_update(admin, c["id"], {"apps": [api_id, site_id, cron["app_id"]]})
-    p.create_user(admin, "cliente", PASSWORD, "dev", client_id=c["id"])       # entra com a mesma senha e só enxerga as aplicações do Colégio Exemplo
+    p.create_user(admin, "cliente", PASSWORD, "dev", client_id=c["id"], org_admin=True)       # Responsável: entra com a mesma senha, só enxerga o Colégio Exemplo e cuida das pessoas dele
+    p.create_user(admin, "ana.souza", PASSWORD, "dev", client_id=c["id"])
+    p.create_user(admin, "bia.lima", PASSWORD, "viewer", client_id=c["id"])
     now = time.time()
     for a in (p.get_app(api_id), p.get_app(site_id)):
         for d in range(30):

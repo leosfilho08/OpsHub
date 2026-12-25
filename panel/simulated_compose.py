@@ -125,6 +125,8 @@ class SimulatedComposeMixin:
                 self.containers.pop(c, None)
                 if broken:
                     return False, f"service \"{name}\" didn't complete successfully: exit 1"
+            if c == main and network and not same:
+                self._nets()[(self.name, c)] = {network}
         for name in set(old) - set(now):
             self.stop(old[name]["container"])
         self._compose_state()[project] = now

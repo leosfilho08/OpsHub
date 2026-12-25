@@ -26,7 +26,8 @@ const NAV = [
   ['#/github', 'GitHub e GitLab'],
   ['#/ansible', 'Ansible'],
   ['#/infra', 'Infraestrutura', 'dev'],
-  ['#/clients', 'Clientes', 'dev'],
+  ['#/clients', 'Organizações', 'dev'],
+  ['#/org', 'Minha organização', 'client'],
   ['#/migration', 'Migração AWS', 'admin'],
   ['#/catalog', 'Catálogo', 'admin'],
   ['#/devsecops', 'DevSecOps', 'admin'],
@@ -37,9 +38,9 @@ const NAV = [
   ['#/settings', 'Configurações'],
 ];
 
-// O que aparece para quem é de um cliente
+// O que aparece para quem é de uma organização; #/start é o cadastro guiado, aberto por botão
 const A11Y = '#/settings/acessibilidade';
-const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/settings'];
+const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/org', '#/start', '#/settings'];
 
 const navItems = () => NAV.filter(n => (isClient() ? CLIENT_NAV.includes(n[0]) : !n[2] || can(n[2])));
 
@@ -50,8 +51,8 @@ const NAV_GROUPS = [
   ['Operação', ['#/', '#/inbox', '#/apps', '#/docker', '#/databases', '#/backups', '#/catalog']],
   ['Infraestrutura', ['#/servers', '#/diagram', '#/infra', '#/groups', '#/ansible', '#/migration']],
   ['Qualidade e segurança', ['#/monitoring', '#/checks', '#/security', '#/vaults', '#/devsecops']],
-  ['Integrações', ['#/github', '#/clients']],
-  ['Administração', ['#/users', '#/access', '#/audit', '#/doctor', '#/settings']],
+  ['Integrações', ['#/github']],
+  ['Administração', ['#/clients', '#/org', '#/users', '#/access', '#/audit', '#/doctor', '#/settings']],
 ];
 
 const groupOfNav = href => (NAV_GROUPS.find(g => g[1].includes(href)) || ['Outros'])[0];

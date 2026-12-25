@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { APP_STATE, hasUrl, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
-import { EXTRA, can, isClient } from '../../core/state.js';
+import { EXTRA, can, isClient, isManager } from '../../core/state.js';
 import { icon } from '../../core/icons.js';
 import { alertBox, ask, btn, crumbs, ext, head, item, menuBtn, tabsNav } from '../../core/ui.js';
 import { tabConfig } from './config.js';
@@ -11,9 +11,10 @@ import { tabDbs, tabEnv } from './env.js';
 import { tabFlow } from './flow.js';
 import { tabPipelines } from './pipelines.js';
 import { tabLogs, tabMetrics } from './runtime.js';
+import { editOrigin } from './origin.js';
 import { tabVersions } from './versions.js';
 
-// Abas de quem é de um cliente: acompanhar, publicar e editar as próprias variáveis; a configuração fica com a equipe
+// Abas de quem é de uma organização: acompanhar, publicar e editar as próprias variáveis; a configuração fica com a equipe
 const CLIENT_TABS = ['pipelines', 'versions', 'services', 'logs', 'metrics', 'commits', 'env', 'jobs'];
 
 async function viewApp(parts) {
@@ -60,6 +61,7 @@ async function viewApp(parts) {
         }),
       can('dev') && a.current && item('undo', 'Voltar uma versão', null, { href: `#/apps/${id}/versions` }),
       /^https?:/.test(a.repo_url) && item('branch', 'Abrir o repositório', null, { href: a.repo_url.replace(/\.git$/, '') }),
+      isManager() && !a.preview_of && item('edit', 'Repositório e porta', () => editOrigin(a)),
       !isClient() && item('settings', 'Configurar', null, { href: `#/apps/${id}/config` }),
     ),
     url && h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener' }, icon('external'), 'Abrir'),

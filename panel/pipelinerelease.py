@@ -36,7 +36,7 @@ class ReleaseStages:
                 ok, out = self._send(image, keng)
                 ok, out = keng.run_release(image, cmd, self.env()) if ok else (ok, out)
             else:
-                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]))
+                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]), runtime=self.p.runtime_for(self.app, self.engine, log))
             log(out)
             if not ok:
                 raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")

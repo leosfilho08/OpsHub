@@ -170,7 +170,7 @@ class JobsMixin:
         def go():
             try:
                 env = {**self.runtime_env(app_id, fresh=False), **self.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
-                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout)
+                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.runtime_for(a, self.engine))
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"erro: {e}"
             self.db.x("UPDATE cron_runs SET status=?, finished_at=?, log=? WHERE id=?", ("success" if ok else "failed", time.time(), str(out)[-6000:], rid))

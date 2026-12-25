@@ -188,7 +188,7 @@ class SimulatedEngine(SimulatedComposeMixin):
             return None
         rt = c.get("runtime") or {}
         base = {"image_id": (self.images.get(c.get("image")) or {}).get("id", ""), "image": c.get("image", ""), "privileged": False, "cap_add": ["NET_BIND_SERVICE"], "read_only": bool(rt.get("read_only")),
-                "network_mode": rt.get("network") or "terabits", "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
+                "network_mode": rt.get("network") or "terabits", "networks": sorted(self.container_networks(name)), "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
                 "restart_count": 0, "oom_killed": False, "running": self.cstate.get(name, "running") == "running"}
         base.update(self.shared.get("drift", {}).get(name, {}))
         return base
@@ -201,7 +201,29 @@ class SimulatedEngine(SimulatedComposeMixin):
         self.history.append(("net", name))
         return True, ""
 
+    def _nets(self):
+        return self.shared.setdefault("attached", {})
+
+    def container_networks(self, container):
+        known = container in self.containers or container in self.dbs or (container == "tb-proxy" and self.shared["proxy"]["running"])
+        return set(self._nets().setdefault((self.name, container), {"terabits"})) if known else None
+
+    def disconnect_net(self, net, container):
+        if (net, container) in self.shared.get("fail_disconnect", ()):
+            return False, "falha simulada"
+        self._nets().setdefault((self.name, container), {"terabits"}).discard(net)
+        self.history.append(("net-disconnect", net, container))
+        return True, ""
+
+    def remove_net(self, name):
+        self.shared.setdefault("networks", {}).pop(name, None)
+        self._nets().get((self.name, "tb-proxy"), set()).discard(name)
+        return True, ""
+
     def connect_net(self, net, container):
+        if (net, container) in self.shared.get("fail_connect", ()):
+            return False, "falha simulada"
+        self._nets().setdefault((self.name, container), {"terabits"}).add(net)
         self.shared.setdefault("networks", {}).setdefault(net, set()).add(container)
         self.history.append(("net-connect", net, container))
         return True, ""
@@ -235,6 +257,7 @@ class SimulatedEngine(SimulatedComposeMixin):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
+        self._nets()[(self.name, name)] = {(runtime or {}).get("network") or "terabits"}
         self._create_volumes(volumes or [])
         meta = self.images.get(image)
         if meta is None:
@@ -278,6 +301,7 @@ class SimulatedEngine(SimulatedComposeMixin):
         if str(volume).startswith("/") and not os.path.isdir(volume):
             return False, f"invalid mount config for type \"bind\": bind source path does not exist: {volume}"      # como o Docker real com --mount
         self._create_volumes([(volume, mount_path)])
+        self._nets()[(self.name, name)] = {"terabits"}
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path}
         return True, "ok"
 
@@ -286,6 +310,7 @@ class SimulatedEngine(SimulatedComposeMixin):
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
         self._create_volumes(mounts)
+        self._nets()[(self.name, name)] = {"terabits"}
         self.cstate.pop(name, None)           # container novo nasce ligado, mesmo que o anterior estivesse parado
         p0 = ports[0] if ports else (0, 0, "tcp")
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
@@ -310,6 +335,7 @@ class SimulatedEngine(SimulatedComposeMixin):
 
     def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         self.history.append(("release", image, command))
+        self.shared["release_network"] = (runtime or {}).get("network") or "terabits"
         if "exit 1" in command or command in self.release_fail:
             return False, f"$ {command}\nmigração falhou"
         return True, f"$ {command}\nmigração aplicada (DATABASE_URL={'definida' if 'DATABASE_URL' in env else 'ausente'})"

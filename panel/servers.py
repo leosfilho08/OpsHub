@@ -224,13 +224,18 @@ class ServersMixin:
         pdir.mkdir(parents=True, exist_ok=True)
         f = pdir / "Caddyfile"
         f.write_text(proxymod.render(self.proxy_entries(), self.db.setting("proxy_email")))
+        def join():
+            self._connect(self.engine, "tb-proxy", self.proxy_networks())
         try:
             if force or self.engine.status("tb-proxy") != "running":
                 self.engine.ensure_network()
                 ok, msg = self.engine.ensure_proxy(str(f.resolve()), int(self.db.setting("proxy_http_port") or 80), int(self.db.setting("proxy_https_port") or 443))
+                if ok:
+                    join()
                 if ok and force:
                     self.engine.reload_proxy()
                 return ok, msg
+            join()
             return self.engine.reload_proxy()
         except Exception as e:  # noqa: BLE001
             return False, str(e)

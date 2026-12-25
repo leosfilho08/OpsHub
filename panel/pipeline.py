@@ -182,7 +182,10 @@ class Run(ChecksStages, ReleaseStages):
         if worker:
             env.pop("PORT", None)
         e = eng or self.engine
-        rt = self.p.runtime_for(self.app, e, log, local=e is self.engine)
+        try:
+            rt = self.p.runtime_for(self.app, e, log, local=e is self.engine)
+        except self.p.Error as err:
+            raise StageFailed(str(err)) from None
         ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
                           labels={"terabits.app": self.slug, "terabits.deployment": str(self.id)},
                           memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,

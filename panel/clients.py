@@ -1,4 +1,4 @@
-"""Clientes: agrupam aplicações, ganham página de status pública (sem login) e relatório de uso para cobrança."""
+"""Organizações (tabela `clients`): agrupam aplicações e pessoas (orgs.py), podem ter rede própria (orgnet.py), ganham página de status pública (sem login) e relatório de uso para cobrança."""
 import csv
 import hmac
 import html
@@ -32,11 +32,12 @@ class ClientsMixin:
                   (1 if (total and up >= total) else 0, cpu or 0, mem or 0, lat or 0, 1 if lat else 0, hour, a["id"]))
 
     # ------------------------------------------------------------------ CRUD
-    def _client_view(self, c, secret=True):
+    def _client_view(self, c, full=True):
         apps = self.db.q("SELECT id,name FROM apps WHERE client_id=? AND preview_of IS NULL ORDER BY name", (c["id"],))
         v = {"id": c["id"], "name": c["name"], "slug": c["slug"], "title": c["title"], "contact": c["contact"], "status_public": bool(c["status_public"]),
              "price_cpu_h": c["price_cpu_h"], "price_gb_h": c["price_gb_h"], "price_backup_gb": c["price_backup_gb"], "apps": apps,
-             "users": [u["username"] for u in self.db.q("SELECT username FROM users WHERE client_id=? ORDER BY username", (c["id"],))]}
+             "members": self.org_members(c["id"], full)}      # e-mail e último acesso só para quem administra
+        v["separated"], v["max_apps"] = bool(c["net_isolated"]), c["max_apps"]
         v["status_path"] = f"/status/{c['slug']}-{c['status_token']}"
         base = self.db.setting("public_url")
         v["status_url"] = (base + v["status_path"]) if base else ""
@@ -44,14 +45,15 @@ class ClientsMixin:
 
     def clients(self, actor):
         self.require(actor, "dev")
-        return [self._client_view(c) for c in self.db.q("SELECT * FROM clients ORDER BY name")]
+        full = actor["role"] == "admin"
+        return [self._client_view(c, full) for c in self.db.q("SELECT * FROM clients ORDER BY name")]
 
     def _client_fields(self, d, cur=None):
         out = {}
         if "name" in d or not cur:
             n = str(d.get("name", "")).strip()
             if not 2 <= len(n) <= 60:
-                raise self.Error("nome do cliente: 2 a 60 caracteres")
+                raise self.Error("nome da organização: 2 a 60 caracteres")
             out["name"] = n
         if "slug" in d or not cur:
             import unicodedata
@@ -75,6 +77,13 @@ class ClientsMixin:
                 if f < 0 or f > 1_000_000:
                     raise self.Error("preço fora do limite")
                 out[k] = f
+        if "max_apps" in d:
+            try:
+                out["max_apps"] = int(d["max_apps"] or 0)
+            except (TypeError, ValueError):
+                raise self.Error("limite de aplicações inválido") from None
+            if not 0 <= out["max_apps"] <= 100:
+                raise self.Error("limite de aplicações: de 0 a 100")
         if "status_public" in d:
             out["status_public"] = 1 if d["status_public"] else 0
         return out
@@ -83,16 +92,16 @@ class ClientsMixin:
         self.require(actor, "admin")
         f = self._client_fields(d)
         if self.db.one("SELECT id FROM clients WHERE slug=? OR name=?", (f["slug"], f["name"])):
-            raise self.Error("já existe um cliente com esse nome ou identificador", 409)
-        cid = self.db.x("INSERT INTO clients(name,slug,status_token,status_public,title,contact,price_cpu_h,price_gb_h,price_backup_gb,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                        (f["name"], f["slug"], secrets.token_urlsafe(12), f.get("status_public", 1), f.get("title", ""), f.get("contact", ""), f.get("price_cpu_h", 0), f.get("price_gb_h", 0), f.get("price_backup_gb", 0), time.time()))
-        self.db.audit(actor["username"], "cliente.criado", f["name"])
+            raise self.Error("já existe uma organização com esse nome ou identificador", 409)
+        cid = self.db.x("INSERT INTO clients(name,slug,status_token,status_public,title,contact,price_cpu_h,price_gb_h,price_backup_gb,created_at,max_apps,net_isolated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                        (f["name"], f["slug"], secrets.token_urlsafe(12), f.get("status_public", 1), f.get("title", ""), f.get("contact", ""), f.get("price_cpu_h", 0), f.get("price_gb_h", 0), f.get("price_backup_gb", 0), time.time(), f.get("max_apps", 0), 1 if d.get("separated", True) else 0))
+        self.db.audit(actor["username"], "organizacao.criada", f["name"])
         return self._client_view(self.db.one("SELECT * FROM clients WHERE id=?", (cid,)))
 
     def _client(self, cid):
         c = self.db.one("SELECT * FROM clients WHERE id=?", (cid,))
         if not c:
-            raise self.Error("cliente não encontrado", 404)
+            raise self.Error("organização não encontrada", 404)
         return c
 
     def client_update(self, actor, cid, d):
@@ -104,29 +113,29 @@ class ClientsMixin:
         if f:
             self.db.x(f"UPDATE clients SET {', '.join(ident(k) + '=?' for k in f)} WHERE id=?", (*f.values(), cid))
         if "apps" in d:
-            ids = [int(i) for i in d["apps"]]
-            self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=? AND preview_of IS NULL", (cid,))
-            for i in ids:
-                self.get_app(i)
-                self.db.x("UPDATE apps SET client_id=? WHERE id=?", (cid, i))
-        self.db.audit(actor["username"], "cliente.alterado", c["name"], ", ".join(sorted(f)))
+            keep = {int(i) for i in d["apps"]}
+            gone = {a["id"] for a in self.db.q("SELECT id FROM apps WHERE client_id=? AND preview_of IS NULL", (cid,))} - keep
+            self.assign_apps({**{i: None for i in gone}, **{i: cid for i in keep}}, bool(d.get("force")))
+        self.db.audit(actor["username"], "organizacao.alterada", c["name"], ", ".join(sorted(f)))
         return self._client_view(self._client(cid))
 
     def client_rotate_token(self, actor, cid):
         self.require(actor, "admin")
         c = self._client(cid)
         self.db.x("UPDATE clients SET status_token=? WHERE id=?", (secrets.token_urlsafe(12), cid))
-        self.db.audit(actor["username"], "cliente.link_renovado", c["name"], "o link antigo deixou de funcionar")
+        self.db.audit(actor["username"], "organizacao.link_renovado", c["name"], "o link antigo deixou de funcionar")
         return self._client_view(self._client(cid))
 
     def client_delete(self, actor, cid):
         self.require(actor, "admin")
         c = self._client(cid)
         if self.client_people(cid):       # sem o cliente, essas contas ficariam sem dono
-            raise self.Error("há usuários ou convites ligados a este cliente: remova a ligação antes, em Usuários e em Acesso e login", 409)
+            raise self.Error("há usuários ou convites ligados a esta organização: remova a ligação antes, em Usuários e em Acesso e login", 409)
+        if c["net_isolated"]:
+            self.org_separate(actor, cid, on=False)       # as aplicações continuam no ar, de volta à rede comum
         self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=?", (cid,))
         self.db.x("DELETE FROM clients WHERE id=?", (cid,))
-        self.db.audit(actor["username"], "cliente.removido", c["name"])
+        self.db.audit(actor["username"], "organizacao.removida", c["name"])
         return {"ok": True}
 
     # ------------------------------------------------------------------ status público

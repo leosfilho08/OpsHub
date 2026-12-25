@@ -26,7 +26,7 @@ def register(route, panel):
     @route("POST", "/api/onboarding/seen", "viewer", client="self")
     def onboarding_seen(ctx): return panel.onboarding_seen(ctx.user)
 
-    @route("POST", "/api/repo/inspect", "dev")
+    @route("POST", "/api/repo/inspect", "dev", client="manager")
     def repo_inspect(ctx): return panel.repo_inspect(ctx.user, ctx.body or {})
 
     @route("POST", "/api/onboarding/dismiss", "admin")
@@ -49,6 +49,34 @@ def register(route, panel):
 
     @route("POST", "/api/clients/{id}/rotate", "admin")
     def cl_rot(ctx, id): return panel.client_rotate_token(ctx.user, int(id))
+
+    @route("GET", "/api/clients/{id}/network", "admin")
+    def cl_net(ctx, id): return panel.org_network_plan(int(id))
+
+    @route("PUT", "/api/clients/{id}/network", "admin")
+    def cl_net_set(ctx, id): return panel.org_separate(ctx.user, int(id), bool(ctx.body.get("separated")), bool(ctx.body.get("force")))
+
+    @route("POST", "/api/clients/{id}/members", "admin")
+    def cl_member_add(ctx, id): return panel.member_add(ctx.user, int(id), ctx.body)
+
+    @route("PATCH", "/api/clients/{id}/members/{name}", "admin")
+    def cl_member_set(ctx, id, name): return panel.member_update(ctx.user, int(id), name, ctx.body)
+
+    @route("POST", "/api/clients/{id}/members/{name}/link", "admin")
+    def cl_member_link(ctx, id, name): return panel.member_link(ctx.user, int(id), name)
+
+    # a própria organização: o id vem sempre da sessão
+    @route("GET", "/api/org", "viewer", client="org")
+    def org_home(ctx): return panel.org_home(ctx.user)
+
+    @route("POST", "/api/org/members", "dev", client="manager")
+    def org_member_add(ctx): return panel.member_add(ctx.user, ctx.user["client_id"], ctx.body)
+
+    @route("PATCH", "/api/org/members/{name}", "dev", client="manager")
+    def org_member_set(ctx, name): return panel.member_update(ctx.user, ctx.user["client_id"], name, ctx.body)
+
+    @route("POST", "/api/org/members/{name}/link", "dev", client="manager")
+    def org_member_link(ctx, name): return panel.member_link(ctx.user, ctx.user["client_id"], name)
 
     @route("GET", "/api/clients/{id}/usage", "dev")
     def cl_usage(ctx, id):

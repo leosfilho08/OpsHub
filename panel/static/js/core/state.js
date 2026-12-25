@@ -6,9 +6,12 @@ const ROLE = { viewer: 1, dev: 2, admin: 3 };
 
 const can = r => S.user && ROLE[S.user.role] >= ROLE[r];
 
-// Pessoa ligada a um cliente: só vê as próprias aplicações (a regra que vale é a do servidor; aqui só some o que ela não pode usar)
+// Pessoa de uma organização: só vê as próprias aplicações (a regra que vale é a do servidor; aqui só some o que ela não pode usar)
 const isClient = () => !!(S.user && S.user.client);
 const staff = r => can(r) && !isClient();
+// Responsável por uma organização que ainda pode cadastrar aplicações
+const orgCanCreate = () => !!(S.user && S.user.org && S.user.org.can_create);
+const isManager = () => !!(S.user && S.user.org && S.user.org.manager);
 
 // ganchos preenchidos por app2.js (telas novas: infraestrutura, clientes, diagrama, previews, cron, IA...)
 const EXTRA = {
@@ -23,4 +26,4 @@ const EXTRA = {
   aiCard: () => null,
 };
 
-export { EXTRA, S, can, isClient, staff };
+export { EXTRA, S, can, isClient, isManager, orgCanCreate, staff };

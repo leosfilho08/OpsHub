@@ -10,12 +10,18 @@ def register(route, panel):
         aid = panel.create_app(ctx.user, ctx.body)
         return {"id": aid}
 
+    @route("POST", "/api/org/apps", "dev", client="manager")
+    def org_app_create(ctx): return {"id": panel.org_app_create(ctx.user, ctx.body)}
+
     @route("GET", "/api/apps/{id}", "viewer", client="app")
     def app_get(ctx, id): return panel.app_view(panel.get_app(int(id)), ctx.user)
 
-    @route("PATCH", "/api/apps/{id}", "dev")
+    @route("PATCH", "/api/apps/{id}", "dev", client="app")
     def app_patch(ctx, id):
-        panel.update_app(ctx.user, int(id), ctx.body)
+        if ctx.user.get("client_id") is not None:
+            panel.org_app_update(ctx.user, int(id), ctx.body)
+        else:
+            panel.update_app(ctx.user, int(id), ctx.body)
         return {"ok": True}
 
     @route("DELETE", "/api/apps/{id}", "admin")

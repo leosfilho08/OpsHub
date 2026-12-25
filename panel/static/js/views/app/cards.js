@@ -151,7 +151,7 @@ EXTRA.usageCard = a => {
         h(
           'p',
           { class: 'hint mt3' },
-          `Custo estimado no período, com os preços do cliente: CPU ${num(u.cost.cpu, 2)}, memória ${num(u.cost.memory, 2)}.`,
+          `Custo estimado no período, com os preços da organização: CPU ${num(u.cost.cpu, 2)}, memória ${num(u.cost.memory, 2)}.`,
         ),
       h(
         'p',

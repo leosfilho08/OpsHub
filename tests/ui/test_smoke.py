@@ -4,7 +4,7 @@ import pytest
 from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
-          "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients",
+          "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
           "#/github", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/start", "#/start/pronto", "#/start/repo", "#/settings/plataforma", "#/settings/seguranca", "#/settings/marca"]
 
 
@@ -236,4 +236,24 @@ def test_checkboxes_inside_a_side_panel_react_to_clicks(page, panel_url):
     page.locator(".drawer summary", has_text="Limitar a partes").click()
     page.locator(".drawer").get_by_text("Docker", exact=True).click()
     assert page.locator(".drawer").get_by_label("Docker", exact=True).is_checked()
+    assert page.errors == []
+
+
+def test_choices_inside_a_side_panel_really_change(page, panel_url):
+    """Caixas e opções do painel lateral: um clique cancelado sem aviso salvava a escolha antiga."""
+    login(page, panel_url)
+    page.goto(panel_url + "/#/clients")
+    page.get_by_role("button", name="Nova organização").first.click()
+    page.locator(".drawer input").first.fill("Padaria Sol")
+    page.locator(".drawer .switch").click()
+    assert not page.locator(".drawer input[type=checkbox]").is_checked()
+    page.get_by_role("button", name="Criar organização").click()
+    page.wait_for_selector("text=rede comum", timeout=5000)
+    page.get_by_role("button", name="Adicionar pessoa").click()
+    page.locator(".drawer input").first.fill("ana.souza")
+    page.locator(".drawer .pick", has_text="Responsável").click()
+    page.locator(".drawer .btn.pri").click()
+    page.wait_for_selector("text=Link para criar a senha", timeout=5000)
+    page.keyboard.press("Escape")
+    assert "Responsável" in page.locator("#main table").inner_text()
     assert page.errors == []

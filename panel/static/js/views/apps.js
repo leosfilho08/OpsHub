@@ -4,11 +4,12 @@ import { h } from '../core/dom.js';
 import { APP_STATE, LABEL, ago, sha7 } from '../core/format.js';
 import { stateIcon } from '../core/icons.js';
 import { go } from '../core/router.js';
-import { EXTRA, staff } from '../core/state.js';
+import { EXTRA, isClient, orgCanCreate, staff } from '../core/state.js';
 import { secret } from '../core/secret.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, section, segments, toast } from '../core/ui.js';
 import { composeFields } from './app/compose.js';
+import { newAppLink } from './org/new-app.js';
 import { appActions } from './overview.js';
 
 function importApp() {
@@ -90,7 +91,7 @@ async function viewApps() {
           item('upload', 'Importar configuração', importApp),
           staff('admin') && item('download', 'Exportar tudo', exportAll),
         ),
-      apps.length > 0 && staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
+      apps.length > 0 && newAppLink(),
     ),
     dataTable({
       key: 'apps',
@@ -149,8 +150,10 @@ async function viewApps() {
       ],
       none: empty(
         'Nenhuma aplicação cadastrada',
-        'O guia lê o seu repositório, ou começa de um projeto pronto, e acompanha até entrar no ar.',
-        staff('dev') && h('a', { class: 'btn', href: '#/start' }, 'Abrir o guia'),
+        isClient() && !orgCanCreate()
+          ? 'As aplicações da sua organização aparecem aqui.'
+          : 'O guia lê o seu repositório, ou começa de um projeto pronto, e acompanha até entrar no ar.',
+        (staff('dev') || orgCanCreate()) && h('a', { class: 'btn', href: '#/start' }, 'Abrir o guia'),
         staff('dev') && h('button', { class: 'btn', onclick: importApp }, 'Importar configuração'),
       ),
     }),

@@ -6,6 +6,7 @@ import { linked } from '../../core/places.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can, staff } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
+import { confirmBreaks } from '../org/network.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui.js';
 
 EXTRA.tabs = a => [
@@ -105,7 +106,7 @@ EXTRA.handlers.deploy = async a => {
     stratInfo.textContent = STRATEGY_INFO[strat.value];
   };
   kind.onchange = strat.onchange = refresh;
-  const client = (f.client_id = sel([['', 'Nenhum'], ...clients.map(c => [c.id, c.name])], a.client_id || '', dis));
+  const client = (f.client_id = sel([['', 'Nenhuma'], ...clients.map(c => [c.id, c.name])], a.client_id || '', dis));
   const save = async () => {
     const b = {
       kind: kind.value,
@@ -128,7 +129,14 @@ EXTRA.handlers.deploy = async a => {
         ...(R.probe_path.value ? { probe_path: R.probe_path.value } : {}),
       };
     }
-    if (await act(() => api('PATCH', `/api/apps/${a.id}`, b), 'Salvo. Vale a partir do próximo deploy')) render();
+    await confirmBreaks(
+      force => api('PATCH', `/api/apps/${a.id}`, { ...b, force }),
+      () => {
+        toast('Salvo. Vale a partir do próximo deploy');
+        render();
+      },
+      'Mudar mesmo assim',
+    );
   };
   const node = h(
     'div',
@@ -136,11 +144,11 @@ EXTRA.handlers.deploy = async a => {
     section('Tipo da aplicação', 'Define o que o painel espera do container.', field('Tipo', kind), info, cronOnly, runOnly),
     webOnly,
     section(
-      'Cliente',
-      'Coloca a aplicação na página de status e no relatório de uso dele.',
-      field('Cliente', client),
+      'Organização',
+      'Quem é dela passa a ver a aplicação, que também entra na página de status, no relatório de uso e na rede dela.',
+      field('Organização', client),
       clients.length === 0 &&
-        h('p', { class: 'hint mt2' }, 'Nenhum cadastrado. Eles ficam em ', h('a', { href: '#/clients' }, 'Clientes'), '.'),
+        h('p', { class: 'hint mt2' }, 'Nenhuma cadastrada. Elas ficam em ', h('a', { href: '#/clients' }, 'Organizações'), '.'),
     ),
     can('dev') &&
       h('div', { class: 'savebar' }, h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'), btn('Salvar', save, 'pri')),

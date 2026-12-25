@@ -8,7 +8,8 @@ def register(route, panel):
     def me(ctx):
         out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user), "guide": panel.guide_first(ctx.user)}
         if ctx.user.get("client_id") is not None:
-            out["client"] = (panel.db.one("SELECT name FROM clients WHERE id=?", (ctx.user["client_id"],)) or {"name": ""})["name"] or "cliente"
+            out["client"] = (panel.db.one("SELECT name FROM clients WHERE id=?", (ctx.user["client_id"],)) or {"name": ""})["name"] or "organização"
+            out["org"] = panel.org_brief(ctx.user)
         ck = security.cookie_value(ctx.headers.get("Cookie", ""))
         if ck and not ctx.headers.get("Authorization"):         # sessão do navegador (cookie): devolve o token anti-CSRF depois de recarregar a página
             out["csrf"] = security.csrf_for(ck)
@@ -125,17 +126,17 @@ def register(route, panel):
         return {"ok": True}
 
     @route("GET", "/api/users", "admin")
-    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled,email,email_verified,client_id,(google_sub<>'') AS google FROM users ORDER BY username")
+    def users(ctx): return panel.db.q("SELECT username,role,disabled,created_at,totp_enabled,email,email_verified,client_id,org_admin,(google_sub<>'') AS google FROM users ORDER BY username")
 
     @route("POST", "/api/users", "admin")
     def users_create(ctx):
-        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")), str(ctx.body.get("email", "")), ctx.body.get("client_id"))
+        panel.create_user(ctx.user, str(ctx.body.get("username", "")), str(ctx.body.get("password", "")), str(ctx.body.get("role", "viewer")), str(ctx.body.get("email", "")), ctx.body.get("client_id"), bool(ctx.body.get("org_admin")))
         return {"ok": True}
 
     @route("PATCH", "/api/users/{name}", "admin")
     def users_patch(ctx, name):
         b = ctx.body
-        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"), b.get("email"), b.get("client_id", False))
+        panel.set_user(ctx.user, name, b.get("role"), b.get("disabled"), b.get("password"), b.get("email"), b.get("client_id", False), b.get("org_admin"))
         return {"ok": True}
 
     @route("POST", "/api/me/password", "viewer", client="self")

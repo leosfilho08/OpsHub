@@ -25,7 +25,7 @@ Segurança: PRs de fork são ignorados; URLs de banco do ambiente de produção 
 NestJS, Spring Boot, Next.js + Postgres (cria e liga o banco), worker Node, cron Python, site estático (nginx). Cada um traz Dockerfile, pipeline, teste e `.dockerignore`. Cria o repositório (pasta gerenciada ou push no GitHub) ou baixa um ZIP.
 
 ## 5. Clientes: página de status pública e relatório de uso
-Menu **Clientes**. Cada cliente tem um link público `/status/<cliente>-<token>` (somente leitura, sem dados internos: estado, disponibilidade 30 dias, incidentes), com **rotação do link**. O **relatório de uso** soma CPU-hora, GB-hora de memória e GB de backups por cliente/período, com preços configuráveis e **CSV** (protegido contra injeção de fórmulas). Cron jobs que falharam aparecem como "degradado" na página; nunca executados não contam.
+Menu **Organizações** (antes *Clientes*; pessoas e rede separada no manual, cap. 31). Cada cliente tem um link público `/status/<cliente>-<token>` (somente leitura, sem dados internos: estado, disponibilidade 30 dias, incidentes), com **rotação do link**. O **relatório de uso** soma CPU-hora, GB-hora de memória e GB de backups por cliente/período, com preços configuráveis e **CSV** (protegido contra injeção de fórmulas). Cron jobs que falharam aparecem como "degradado" na página; nunca executados não contam.
 
 ## 6. Notificações com botões
 Vários webhooks (Slack, Teams, genérico) + WhatsApp (API oficial da Meta) + e-mail. Mensagens têm links **Aprovar / Rejeitar / Rollback**. O link **não executa ao abrir**: leva a uma tela de confirmação dentro do painel (login e permissão exigidos), assinado por HMAC, uso único, validade de 24 h. Configure a *URL pública do painel* em Configurações.

@@ -108,7 +108,7 @@ function inboxItem(it, reload) {
     h(
       'div',
       { class: 'ixf' },
-      lk && h('a', { class: 'btn sm', href: lk, onclick: () => !it.read && setRead(it, true) }, 'Abrir'),
+      lk && h('a', { class: 'btn sm', href: lk, onclick: () => void (!it.read && setRead(it, true)) }, 'Abrir'),
       iconBtn(
         it.read ? 'mail' : 'check',
         it.read ? 'Marcar como não lida' : 'Marcar como lida',

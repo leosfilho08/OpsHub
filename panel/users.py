@@ -46,7 +46,7 @@ class UsersMixin:
         if not token:
             return None
         th = security.token_hash(token)
-        r = self.db.one("SELECT u.username, u.role, u.id, u.client_id, u.totp_enabled, t.expires_at, t.token_hash, t.last_seen, t.kind FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0", (th,))
+        r = self.db.one("SELECT u.username, u.role, u.id, u.client_id, u.org_admin, u.totp_enabled, t.expires_at, t.token_hash, t.last_seen, t.kind FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0", (th,))
         now = time.time()
         if not r or r["expires_at"] < now:
             return None
@@ -68,27 +68,40 @@ class UsersMixin:
         if security.ROLES[user["role"]] < security.ROLES[role]:
             raise PanelError("sem permissão para esta ação", 403)
 
-    def create_user(self, actor, username, password, role, email="", client_id=None):
-        self.require(actor, "admin")
+    def _insert_user(self, username, password, role, email="", client_id=None, org_admin=0, verified=True):
+        """Confere e grava uma conta nova. Quem chama já conferiu a permissão."""
         if not re.match(r"^[a-zA-Z0-9_.-]{3,32}$", username):
             raise PanelError("usuário: 3 a 32 caracteres (letras, números, . _ -)")
         if role not in security.ROLES:
             raise PanelError("perfil inválido")
-        client_id = self.user_client(client_id, role)
-        email = self._valid_email(email) if email else ""
-        if not password and email:
-            password = secrets.token_urlsafe(48) + "Aa1"      # sem senha definida: a pessoa entra pelo Google ou usa "Esqueci minha senha"
         err = security.check_password_policy(password, self.pw_policy(), username)
         if err:
             raise PanelError(err)
         if self.db.one("SELECT id FROM users WHERE username=?", (username,)):
             raise PanelError("usuário já existe", 409)
-        self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,client_id) VALUES(?,?,?,?,?,?,?)",
-                  (username, security.hash_password(password), role, time.time(), email, 1 if email else 0, client_id))
-        self.db.audit(actor["username"], "usuario.criado", username, f"perfil {role}{' com e-mail' if email else ''}{f' cliente {client_id}' if client_id else ''}")
+        self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,client_id,org_admin) VALUES(?,?,?,?,?,?,?,?)",
+                  (username, security.hash_password(password), role, time.time(), email, 1 if email and verified else 0, client_id, org_admin))
 
-    def set_user(self, actor, username, role=None, disabled=None, password=None, email=None, client_id=False):
-        """`client_id`: False = não muda; None = pessoa da equipe; número = só as aplicações daquele cliente."""
+    def create_user(self, actor, username, password, role, email="", client_id=None, org_admin=False):
+        self.require(actor, "admin")
+        if role not in security.ROLES:
+            raise PanelError("perfil inválido")
+        client_id = self.user_client(client_id, role)
+        org_admin = self._org_admin_flag(org_admin, client_id, role)
+        email = self._valid_email(email) if email else ""
+        if not password and email:
+            password = secrets.token_urlsafe(48) + "Aa1"      # sem senha definida: a pessoa entra pelo Google ou usa "Esqueci minha senha"
+        self._insert_user(username, password, role, email, client_id, org_admin)
+        self.db.audit(actor["username"], "usuario.criado", username, f"perfil {role}{' com e-mail' if email else ''}{f' organização {client_id}' if client_id else ''}{' responsável' if org_admin else ''}")
+
+    @staticmethod
+    def _org_admin_flag(value, client_id, role):
+        if value and (client_id is None or role != "dev"):
+            raise PanelError("o Responsável precisa ser de uma organização e ter o perfil Desenvolvedor")
+        return 1 if value else 0
+
+    def set_user(self, actor, username, role=None, disabled=None, password=None, email=None, client_id=False, org_admin=None):
+        """`client_id`: False = não muda; None = pessoa da equipe; número = só as aplicações daquela organização."""
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE username=?", (username,))
         if not u:
@@ -97,9 +110,11 @@ class UsersMixin:
             raise PanelError("você não pode rebaixar nem desativar a si mesmo")
         if role and role not in security.ROLES:
             raise PanelError("perfil inválido")
-        if role or client_id is not False:        # confere antes de gravar: ninguém ligado a um cliente pode virar administrador sem querer
+        if role or client_id is not False or org_admin is not None:        # confere antes de gravar: ninguém de uma organização pode virar administrador sem querer
             cid = self.user_client(u["client_id"] if client_id is False else client_id, role or u["role"])
-            self.db.x("UPDATE users SET client_id=? WHERE id=?", (cid, u["id"]))
+            stays = cid is not None and cid == u["client_id"] and (role or u["role"]) == "dev"        # mudou de organização ou de perfil: deixa de ser Responsável
+            manager = self._org_admin_flag(org_admin if org_admin is not None else u["org_admin"] and stays, cid, role or u["role"])
+            self.db.x("UPDATE users SET client_id=?, org_admin=? WHERE id=?", (cid, manager, u["id"]))
         if role:
             self.db.x("UPDATE users SET role=? WHERE id=?", (role, u["id"]))
         if disabled is not None:
@@ -115,7 +130,7 @@ class UsersMixin:
         if email is not None:
             em = self._valid_email(email, u["id"]) if str(email).strip() else ""
             self.db.x("UPDATE users SET email=?, email_verified=? WHERE id=?", (em, 1 if em else 0, u["id"]))   # cadastrado pelo administrador = confirmado
-        self.db.audit(actor["username"], "usuario.alterado", username, f"role={role} disabled={disabled} senha={'sim' if password else 'não'}{' email' if email is not None else ''}{f' cliente={client_id}' if client_id is not False else ''}")
+        self.db.audit(actor["username"], "usuario.alterado", username, f"role={role} disabled={disabled} senha={'sim' if password else 'não'}{' email' if email is not None else ''}{f' organização={client_id}' if client_id is not False else ''}{f' responsável={bool(org_admin)}' if org_admin is not None else ''}")
 
     def change_own_password(self, actor, old, new):
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))

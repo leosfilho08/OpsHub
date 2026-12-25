@@ -84,6 +84,8 @@ class DatabasesMixin:
         if action in ("start", "restart") and self.engine.status(d["container"]) == "absent":
             # o container não existe (falhou ao criar ou foi removido): recria com o mesmo volume e a mesma senha
             ok, out = self._recreate_database(d)
+            if ok:
+                self.settle_database(d)
         else:
             ok, out = self.engine.container_action(d["container"], action)
         self.db.audit(actor["username"], f"banco.{action}", d["name"], "" if ok else out)
@@ -163,15 +165,26 @@ class DatabasesMixin:
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:
             raise PanelError("banco não encontrado", 404)
+        self._same_org_database(a, d)
         env_name = env_name or DB_ENGINES[d["engine"]]["env"]
         if not ENVKEY.match(env_name):
             raise PanelError("nome de variável inválido")
         self.db.x("INSERT OR REPLACE INTO app_databases(app_id,database_id,env_name) VALUES(?,?,?)", (app_id, db_id, env_name))
+        self.settle_database(d)
         self.db.audit(actor["username"], "banco.vinculado", f"{a['name']}↔{d['name']}", env_name)
+
+    def _same_org_database(self, a, d):
+        """Um banco usado por uma organização com rede separada não pode ser aberto para quem está fora dela."""
+        for o in self.db.q("SELECT a.* FROM app_databases x JOIN apps a ON a.id=x.app_id WHERE x.database_id=? AND x.app_id<>?", (d["id"], a["id"])):
+            if self.org_network(o) != self.org_network(a):
+                raise PanelError(f"o banco {d['name']} já é usado por {o['name']}, que é de outra organização; crie um banco para esta aplicação", 409)
 
     def unlink_database(self, actor, app_id, db_id):
         self.require(actor, "dev")
         self.db.x("DELETE FROM app_databases WHERE app_id=? AND database_id=?", (app_id, db_id))
+        d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
+        if d:
+            self.settle_database(d)
         self.db.audit(actor["username"], "banco.desvinculado", f"{app_id}↔{db_id}")
 
     def delete_database(self, actor, db_id, delete_data=False):

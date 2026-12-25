@@ -77,15 +77,17 @@ class RuntimeSecMixin:
                 out["seccomp_path"] = str(p)
             else:
                 say(f"⚠ perfil seccomp '{rt['seccomp']}' indisponível {'neste servidor' if not local else '(não cadastrado)'}; usando o padrão do Docker")
-        if rt["network_isolation"] and eng is not None and not hasattr(eng, "ns"):
-            net = f"tb-app-{app['slug']}"
+        net = self.app_network(app) if eng is not None and not hasattr(eng, "ns") else ""
+        if net:
             ok, msg = eng.ensure_net(net)
-            if not ok:
-                say(f"⚠ não foi possível criar a rede {net}: {msg}")
-            else:
-                for r in self.db.q("SELECT d.container FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app["id"],)):
-                    eng.connect_net(net, r["container"])
+            if ok:
                 out["network"] = net
+                if eng is self.engine:
+                    self.settle_app_databases(app["id"])
+            elif self.org_network(app):         # subir na rede comum quebraria a separação sem ninguém perceber
+                raise self.Error(f"não foi possível criar a rede separada da organização ({net}): {msg}", 502)
+            else:
+                say(f"⚠ não foi possível criar a rede {net}: {msg}")
         return {k: v for k, v in out.items() if v not in ("", None, [], False) or k in ("pids_limit",)}
 
     def runtime_audit(self, apply_response=True):
@@ -121,6 +123,9 @@ class RuntimeSecMixin:
                     f.append(("docker-sock", "critical", "docker.sock montado no container", "controla o Docker do host (equivale a root)"))
                 if info["network_mode"] == "host" or info["pid_mode"] == "host":
                     f.append(("host-net", "critical", "container usa a rede/PID do host", "isola menos do que o esperado"))
+                org_net = self.org_network(a)
+                if org_net and self.cfg.network in info["networks"]:
+                    f.append(("org-net", "high", "ligado à rede comum, mas a organização tem rede separada", "reinicie a aplicação para ela voltar à rede da organização"))
                 if info["devices"]:
                     f.append(("devices", "high", "dispositivos do host expostos", "o painel não expõe dispositivos"))
                 if pol["runtime"]["read_only"] and not info["read_only"]:

@@ -154,7 +154,8 @@ Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio
 | Cofres de segredos | `#/vaults` | feita |
 | DevSecOps: 6 abas | `#/devsecops/…` | feita |
 | GitHub e GitLab | `#/github` | feita |
-| Clientes | `#/clients` | feita |
+| Organizações: lista e 5 abas | `#/clients`, `#/clients/<id>/…` | feita |
+| Minha organização (quem é de uma empresa) | `#/org` | feita |
 | Auditoria | `#/audit` | feita |
 | Usuários | `#/users` | feita |
 | Acesso e login | `#/access` | feita |

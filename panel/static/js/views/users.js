@@ -3,11 +3,11 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ROLE } from '../core/format.js';
 import { icon } from '../core/icons.js';
-import { linked } from '../core/places.js';
 import { render } from '../core/router.js';
 import { S } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, btn, copy, divider, drawer, field, head, item, menu, modal, sel, toast } from '../core/ui.js';
+import { ask, badge, btn, divider, drawer, field, head, item, menu, modal, sel, toast } from '../core/ui.js';
+import { PAPERS, rolePicker, showLink } from './org/members.js';
 
 const PROFILES = [
   ['viewer', 'Só leitura', 'Vê aplicações, pipelines e métricas. Não muda nada.'],
@@ -15,30 +15,43 @@ const PROFILES = [
   ['admin', 'Administrador', 'Faz tudo, inclusive usuários, credenciais e auditoria.'],
 ];
 const patch = (u, body, msg) => act(() => api('PATCH', '/api/users/' + u.username, body), msg);
+const paperOf = u => (u.org_admin ? 'manager' : u.role);
+const roleName = u => (u.org_admin ? 'Responsável' : ROLE[u.role]);
 const isMe = u => u.username === S.user.username;
 const initials = n => n.slice(0, 2).toUpperCase();
 
-/** Escolha do perfil com a explicação de cada um à vista */
-function profilePicker(value, disabled) {
-  const inputs = PROFILES.map(([id]) => h('input', { type: 'radio', name: 'perfil', value: id, checked: id === value, disabled }));
-  const box = h(
-    'div',
-    { role: 'radiogroup', 'aria-label': 'Perfil' },
-    PROFILES.map(([, name, text], i) =>
-      h('label', { class: 'pick' }, inputs[i], h('span', {}, h('b', {}, name), h('span', { class: 'hint' }, text))),
-    ),
-  );
-  return { box, value: () => inputs.find(i => i.checked).value };
+const orgOptions = orgs => [['', 'Equipe da plataforma'], ...orgs.map(c => [c.id, c.name])];
+
+/** Organização e perfil juntos: dentro de uma organização os papéis são outros. Devolve o corpo para a API. */
+function accessFields(orgs, u, locked) {
+  const org = sel(orgOptions(orgs), (u && u.client_id) || '', locked),
+    slot = h('div');
+  let picker;
+  const draw = value => {
+    const options = org.value ? PAPERS : PROFILES;
+    picker = rolePicker(options, options.some(o => o[0] === value) ? value : 'viewer', { label: 'Perfil', disabled: locked });
+    slot.replaceChildren(picker.box);
+  };
+  org.onchange = () => draw(picker.value());
+  draw(u ? paperOf(u) : 'viewer');
+  return {
+    nodes: [
+      orgs.length > 0 && field('Organização', org, '', 'Quem é de uma organização vê só as aplicações dela.'),
+      h('div', { class: 'fld' }, h('label', {}, 'Perfil'), slot),
+    ],
+    value: () => ({
+      role: picker.value() === 'manager' ? 'dev' : picker.value(),
+      org_admin: picker.value() === 'manager',
+      client_id: org.value ? Number(org.value) : null,
+    }),
+  };
 }
 
-const clientOptions = clients => [['', 'Todas (equipe)'], ...clients.map(c => [c.id, 'Só de ' + c.name])];
-
-function newUser(clients) {
+function newUser(orgs) {
   const name = h('input', { autocomplete: 'off', placeholder: 'ana.souza' }),
     mail = h('input', { type: 'email', placeholder: 'ana@empresa.com.br', autocomplete: 'off' }),
     pass = h('input', { type: 'password', autocomplete: 'new-password' }),
-    role = profilePicker('viewer'),
-    client = sel(clientOptions(clients), '');
+    access = accessFields(orgs);
   drawer(
     'Novo usuário',
     null,
@@ -53,8 +66,7 @@ function newUser(clients) {
         '',
         '10 ou mais caracteres, com maiúscula, minúscula e número. Com e-mail, pode ficar vazia: a pessoa cria a dela pelo link.',
       ),
-      h('div', { class: 'fld' }, h('label', {}, 'Perfil'), role.box),
-      clients.length > 0 && field('Aplicações que pode ver', client, '', 'Quem é de um cliente só vê as aplicações dele.'),
+      access.nodes,
     ),
     {
       okLabel: 'Criar usuário',
@@ -64,7 +76,7 @@ function newUser(clients) {
           name.focus();
           return false;
         }
-        const body = { username: name.value, email: mail.value, password: pass.value, role: role.value(), client_id: client.value };
+        const body = { username: name.value, email: mail.value, password: pass.value, ...access.value() };
         if (!(await act(() => api('POST', '/api/users', body), 'Usuário criado'))) return false;
         render();
       },
@@ -72,34 +84,28 @@ function newUser(clients) {
   );
 }
 
-function editUser(u, clients) {
+function editUser(u, orgs) {
   const mail = h('input', { type: 'email', value: u.email || '', autocomplete: 'off' }),
-    role = profilePicker(u.role, isMe(u)),
-    client = sel(clientOptions(clients), u.client_id || '', u.role === 'admin');
+    access = accessFields(orgs, u, isMe(u));
   drawer(
     u.username,
     isMe(u) ? 'Esta é a sua conta: outro administrador precisa mudar o perfil.' : null,
-    h(
-      'div',
-      {},
-      field('E-mail', mail, '', 'Cadastrado por você, já vale como confirmado. Vazio remove.'),
-      h('div', { class: 'fld' }, h('label', {}, 'Perfil'), role.box),
-      clients.length > 0 && field('Aplicações que pode ver', client, '', u.role === 'admin' ? 'Administradores veem todas.' : null),
-    ),
+    h('div', {}, field('E-mail', mail, '', 'Cadastrado por você, já vale como confirmado. Vazio remove.'), access.nodes),
     {
       okLabel: 'Salvar alterações',
       onOk: async () => {
-        const body = {};
+        const body = {},
+          want = access.value();
         if (mail.value.trim() !== (u.email || '')) body.email = mail.value;
-        if (role.value() !== u.role) body.role = role.value();
-        if (String(client.value) !== String(u.client_id || '') && role.value() !== 'admin') body.client_id = client.value;
+        if (want.role !== u.role) body.role = want.role;
+        if (want.client_id !== (u.client_id || null)) body.client_id = want.client_id;
+        if (want.org_admin !== !!u.org_admin) body.org_admin = want.org_admin;
         if (!Object.keys(body).length) return true;
         if (
           body.role === 'admin' &&
-          !(await ask(
-            `Tornar ${u.username} administrador? Essa pessoa passa a poder mudar tudo, inclusive a sua conta.`,
-            'Tornar administrador',
-          ))
+          !(await ask(`Tornar ${u.username} administrador? Essa pessoa passa a poder mudar tudo, inclusive a sua conta.`, {
+            ok: 'Tornar administrador',
+          }))
         )
           return false;
         if (!(await patch(u, body, 'Alterações salvas'))) return false;
@@ -112,23 +118,7 @@ function editUser(u, clients) {
 async function resetLink(u) {
   const r = await act(() => api('POST', `/api/users/${u.username}/reset-link`));
   if (!r) return;
-  modal(
-    'Link para criar a senha',
-    h(
-      'div',
-      {},
-      h('p', {}, 'Entregue a ', h('b', {}, u.username), ` por um canal seguro. Vale ${r.expires_minutes} minutos e funciona uma vez.`),
-      h('div', { class: 'keybox small' }, r.link),
-      h(
-        'div',
-        { class: 'mt3' },
-        btn('Copiar link', () => copy(r.link, 'Link copiado'), '', { icon: 'copy' }),
-      ),
-      r.needs_base &&
-        h('p', { class: 'hint mt3' }, linked('Defina o endereço do painel em Configurações, Avisos, para o link sair completo.')),
-    ),
-    null,
-  );
+  showLink(u.username, r);
 }
 
 function setPassword(u) {
@@ -159,10 +149,10 @@ const toggleUser = async u => {
   if (await patch(u, { disabled: !u.disabled }, u.disabled ? 'Usuário reativado' : 'Usuário desativado')) render();
 };
 
-const userMenu = (u, clients) =>
+const userMenu = (u, orgs) =>
   menu(
     'Ações de ' + u.username,
-    item('edit', 'Editar perfil e acesso', () => editUser(u, clients)),
+    item('edit', 'Editar perfil e acesso', () => editUser(u, orgs)),
     divider(),
     item('link', 'Gerar link de senha', () => resetLink(u)),
     item('key', 'Definir nova senha', () => setPassword(u)),
@@ -173,8 +163,8 @@ const userMenu = (u, clients) =>
   );
 
 async function viewUsers() {
-  const [users, clients] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/clients')]);
-  const clientName = id => (clients.find(c => c.id === id) || {}).name || 'cliente';
+  const [users, orgs] = await Promise.all([api('GET', '/api/users'), api('GET', '/api/clients')]);
+  const orgName = id => (orgs.find(c => c.id === id) || {}).name || 'organização';
   const node = h(
     'div',
     {},
@@ -182,13 +172,13 @@ async function viewUsers() {
       'Usuários',
       'Quem entra no painel e o que cada pessoa pode fazer',
       h('a', { class: 'btn', href: '#/access' }, 'Formas de login'),
-      btn('Novo usuário', () => newUser(clients), 'pri'),
+      btn('Novo usuário', () => newUser(orgs), 'pri'),
     ),
     dataTable({
       key: 'users',
       rows: users,
       order: [0, 'asc'],
-      search: u => [u.username, u.email, ROLE[u.role], u.client_id && clientName(u.client_id)].join(' '),
+      search: u => [u.username, u.email, roleName(u), u.client_id && orgName(u.client_id)].join(' '),
       placeholder: 'Buscar por nome ou e-mail',
       filters: [
         { id: 'role', label: 'Todos os perfis', options: PROFILES.map(p => [p[0], p[1]]), test: (u, v) => u.role === v },
@@ -216,7 +206,7 @@ async function viewUsers() {
               h(
                 'div',
                 { class: 'grow' },
-                h('button', { type: 'button', class: 'linkish', onclick: () => editUser(u, clients) }, h('b', {}, u.username)),
+                h('button', { type: 'button', class: 'linkish', onclick: () => editUser(u, orgs) }, h('b', {}, u.username)),
                 isMe(u) && h('span', { class: 'hint' }, ' (você)'),
                 u.email && h('div', { class: 'hint' }, u.email, !u.email_verified && ' (não confirmado)'),
               ),
@@ -224,13 +214,13 @@ async function viewUsers() {
         },
         {
           name: 'Perfil',
-          sort: u => ROLE[u.role],
-          cell: u => badge(u.role === 'admin' ? 'admin' : u.role === 'dev' ? 'info' : 'skipped', ROLE[u.role]),
+          sort: roleName,
+          cell: u => badge(u.role === 'admin' ? 'admin' : u.role === 'dev' ? 'info' : 'skipped', roleName(u)),
         },
         {
-          name: 'Aplicações',
-          sort: u => (u.client_id ? clientName(u.client_id) : ''),
-          cell: u => (u.client_id ? 'Só de ' + clientName(u.client_id) : h('span', { class: 'muted' }, 'Todas')),
+          name: 'Organização',
+          sort: u => (u.client_id ? orgName(u.client_id) : ''),
+          cell: u => (u.client_id ? orgName(u.client_id) : h('span', { class: 'muted' }, 'Equipe da plataforma')),
         },
         {
           name: 'Segurança',
@@ -248,7 +238,7 @@ async function viewUsers() {
           cell: u =>
             h('span', { class: 'mark' }, h('span', { class: 'dot ' + (u.disabled ? '' : 'ok') }), u.disabled ? 'Desativado' : 'Ativo'),
         },
-        { name: '', cls: 'act', cell: u => userMenu(u, clients) },
+        { name: '', cls: 'act', cell: u => userMenu(u, orgs) },
       ],
     }),
   );

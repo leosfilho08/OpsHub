@@ -234,6 +234,10 @@ class FirstStepsMixin:
         err = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
         if err:
             raise self.Error("Cole o endereço completo do repositório, por exemplo https://github.com/sua-conta/seu-projeto")
+        if actor.get("client_id") is not None:
+            if not self.org_brief(actor)["max_apps"]:
+                raise self.Error("a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
+            self.org_repo_guard(actor, url)
         token = str(d.get("git_token") or "").strip()[:500]
         try:
             default, branches = gitops.remote_branches(url, token)

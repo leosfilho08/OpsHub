@@ -112,12 +112,20 @@ class ComposeAppMixin:
             plan = self.compose_resolve(a, release_id(image), image, env, file=meta["file"], main=meta["main"], port=meta["port"])
         except compose.ComposeError as e:
             raise self.Error(str(e)) from None
-        self.engine.ensure_network()
-        ok, out = self.engine.compose_up(compose.project(a["slug"]), self.compose_dir(a, release_id(image)) / "src", plan["doc"], network=self.cfg.network,
-                                         main=compose.container(a["slug"], plan["main"], plan["main"]), env=plan["secret_env"], timeout=UP_TIMEOUT)
+        net, main = self.app_network(a) or self.cfg.network, compose.container(a["slug"], plan["main"], plan["main"])
+        if net == self.cfg.network:
+            self.engine.ensure_network()
+        else:
+            ok, out = self.engine.ensure_net(net)
+            if not ok:
+                raise self.Error(f"não foi possível criar a rede separada da organização ({net}): {out}", 502)
+            self.settle_app_databases(a["id"])
+        ok, out = self.engine.compose_up(compose.project(a["slug"]), self.compose_dir(a, release_id(image)) / "src", plan["doc"], network=net,
+                                         main=main, env=plan["secret_env"], timeout=UP_TIMEOUT)
         log(out)
         if not ok:
             raise self.Error("o Docker Compose não conseguiu subir os serviços: " + (out.splitlines() or ["sem detalhes"])[-1][-300:], 502)
+        self._apply_networks([(self.engine, main, {net})])        # um container que não mudou continuaria também na rede antiga
         self.db.x("UPDATE apps SET compose_services=? WHERE id=?", (json.dumps(plan["services"]), a["id"]))
         return {**plan, "output": out}
 

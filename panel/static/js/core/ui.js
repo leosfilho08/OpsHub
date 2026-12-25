@@ -282,7 +282,12 @@ function drawer(title, sub, body, { onOk, okLabel, foot } = {}) {
   const close = () => m.remove();
   const m = h(
     'div',
-    { class: 'modal drawer', onclick: e => e.target === m && !onOk && close() },
+    {
+      class: 'modal drawer',
+      onclick: e => {
+        if (e.target === m && !onOk) close(); // com chaves: devolver false cancelaria os cliques em caixas e opções lá dentro
+      },
+    },
     h(
       'div',
       { class: 'card' },

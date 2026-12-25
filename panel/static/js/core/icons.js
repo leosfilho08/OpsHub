@@ -22,6 +22,7 @@ const IC = {
   '#/vaults': 'M4 4h16v15H4z M6 19v2 M18 19v2 M12 9a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z M12 14v2 M7 8v7',
   '#/devsecops': 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4 M12 15v2',
   '#/github': 'M6 3v12 M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6z M18 9a9 9 0 0 1-9 9',
+  '#/org': 'M4 21V5l8-2v18 M12 8h8v13 M2 21h20 M7 8h2 M7 12h2 M7 16h2 M15 12h2 M15 16h2',
   '#/clients': 'M4 21V5l8-2v18 M12 8h8v13 M2 21h20 M7 8h2 M7 12h2 M7 16h2 M15 12h2 M15 16h2',
   '#/audit': 'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',
   '#/users':

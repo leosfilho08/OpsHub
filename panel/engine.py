@@ -232,7 +232,7 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
             return None
         hc, st = c.get("HostConfig") or {}, c.get("State") or {}
         return {"image_id": c.get("Image", ""), "image": (c.get("Config") or {}).get("Image", ""), "privileged": bool(hc.get("Privileged")), "cap_add": hc.get("CapAdd") or [],
-                "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
+                "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "networks": sorted((c.get("NetworkSettings") or {}).get("Networks") or {}), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
                 "mounts": [m.get("Source", "") for m in (c.get("Mounts") or [])], "devices": len(hc.get("Devices") or []), "security_opt": hc.get("SecurityOpt") or [],
                 "user": (c.get("Config") or {}).get("User", ""), "restart_count": c.get("RestartCount", 0), "oom_killed": bool(st.get("OOMKilled")), "running": bool(st.get("Running"))}
 
@@ -260,6 +260,24 @@ class DockerEngine(ComposeCliMixin, ImageScanMixin, ImagePullMixin):
     def connect_net(self, net, container):
         rc, out = self._run(["network", "connect", net, container], timeout=20)
         return rc == 0 or "already exists" in out, out.strip()[-200:]
+
+    def disconnect_net(self, net, container):
+        rc, out = self._run(["network", "disconnect", net, container], timeout=30)
+        return rc == 0 or "is not connected" in out, out.strip()[-200:]
+
+    def container_networks(self, container):
+        """Redes a que o container está ligado, ou None se ele não existe."""
+        rc, out = self._run(["inspect", "-f", "{{json .NetworkSettings.Networks}}", container], timeout=15)
+        try:
+            return set(json.loads(out.strip()) or {}) if rc == 0 else None
+        except ValueError:
+            return None
+
+    def remove_net(self, name):
+        """Apaga a rede se só o proxy ainda estiver nela. Com qualquer outro container, o Docker recusa e ela fica."""
+        self._run(["network", "disconnect", name, "tb-proxy"], timeout=30)
+        rc, out = self._run(["network", "rm", name], timeout=30)
+        return rc == 0, out.strip()[-200:]
 
     def run_tests(self, image, command, mount, workdir):
         rc, out = self._run(["run", "--rm", "-v", f"{mount}:/src:z", "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"),

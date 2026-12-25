@@ -3,7 +3,8 @@ import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
 import { ago, APP_STATE, hasUrl, LABEL, pct, sha7 } from '../core/format.js';
 import { go } from '../core/router.js';
-import { EXTRA, can, isClient, staff } from '../core/state.js';
+import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state.js';
+import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
 import { alertBox, badge, btn, empty, head, item, kpis, menu } from '../core/ui.js';
 
@@ -144,11 +145,7 @@ async function viewOverview() {
   const node = h(
     'div',
     {},
-    head(
-      'Visão geral',
-      'O que está no ar, o que falhou e o que fazer agora',
-      apps.length > 0 && staff('dev') && h('a', { class: 'btn pri', href: '#/apps/new' }, 'Nova aplicação'),
-    ),
+    head('Visão geral', 'O que está no ar, o que falhou e o que fazer agora', apps.length > 0 && newAppLink()),
     await onboarding,
     failing.length > 0 &&
       h(
@@ -191,7 +188,13 @@ async function viewOverview() {
       search: a => a.name,
       placeholder: 'Buscar aplicação',
       none: isClient()
-        ? empty('Nenhuma aplicação ligada ao seu cadastro', 'Fale com a equipe que administra a plataforma.')
+        ? orgCanCreate()
+          ? empty(
+              'Nenhuma aplicação ainda',
+              'O guia leva do repositório até a aplicação no ar em quatro etapas.',
+              h('a', { class: 'btn', href: '#/start' }, 'Abrir o guia'),
+            )
+          : empty('Nenhuma aplicação na sua organização', 'Fale com a equipe que administra a plataforma.')
         : empty(
             'Nenhuma aplicação ainda',
             'O guia leva do repositório até a aplicação no ar em quatro etapas.',

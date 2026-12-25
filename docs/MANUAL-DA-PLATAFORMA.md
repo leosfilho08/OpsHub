@@ -38,7 +38,7 @@
 28. Cofres externos de segredos
 29. Guardar as versões num registry
 30. Restaurar tudo em uma máquina nova
-31. Acesso do cliente: cada um vê só o que é seu
+31. Organizações: pessoas, papéis e rede separada
 
 ---
 
@@ -135,7 +135,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `monitor.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
-| `clients.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Clientes e página de status pública; marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
+| `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
 | `websocket.py`, `terminal.py` | WebSocket (RFC 6455) escrito à mão e o terminal web (cap. 9). |
 | `aws.py`, `simulated_aws.py`, `migration.py` | Cliente AWS mínimo com assinatura SigV4, emulador AWS em memória e o ambiente de migração (cap. 11). |
 | `demo.py` | Dados de exemplo para conhecer a interface sem Docker. |
@@ -657,7 +657,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 ### 16.2 Pendências conhecidas
 1. **Validação real** do que ainda falta na tabela acima, começando por domínio com HTTPS e GitHub.
 2. **Revisão de segurança independente** antes de expor à internet.
-3. SSO e equipes com papéis próprios (a separação por cliente já existe: cap. 31).
+3. SSO e subequipes dentro de uma organização (organizações com papéis já existem: cap. 31).
 4. Alta disponibilidade do painel (1 processo, 1 SQLite).
 5. Kubernetes: bancos dentro do cluster, canário/blue-green nativos (Argo Rollouts), HPA e métricas avançadas.
 6. WebAuthn/chaves de segurança no 2FA.
@@ -1201,18 +1201,46 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ter
 
 ---
 
-## 31. Acesso do cliente: cada um vê só o que é seu
+## 31. Organizações: pessoas, papéis e rede separada
 
-Em *Usuários*, um usuário pode ser ligado a um **cliente**. A partir daí ele só enxerga as aplicações daquele cliente.
+Uma **organização** é uma empresa ou cliente que usa a plataforma (antes o menu se chamava *Clientes*). Ela junta pessoas, aplicações, rede, página de status e relatório de uso. Fica em *Administração, Organizações*.
 
-- **O que ele vê:** Visão geral, Notificações, Aplicações, Minha conta e Acessibilidade. O papel continua valendo dentro disso: *viewer* só olha, *dev* publica.
-- **O que ele não vê:** aplicações de outros clientes, servidores, bancos, catálogo, segurança, auditoria e configurações. Pedir o endereço direto devolve "não encontrado".
-- **Como funciona:** toda rota da API é fechada para clientes, a não ser que esteja marcada como aberta. Uma rota nova nasce fechada.
-- Um administrador não pode ser ligado a um cliente, e um cliente com usuários ligados não pode ser excluído.
+### 31.1 Pessoas e papéis
 
-**Limite importante:** essa separação é do **painel**. No Docker, as aplicações dividem a mesma rede interna, a menos que a opção de rede por aplicação esteja ligada. Para clientes que não confiam uns nos outros, ligue essa opção ou use servidores separados.
+Cada conta é da **equipe da plataforma** (vê tudo, conforme o perfil) ou de **uma** organização (vê só as aplicações dela).
 
-**Testes:** `tests/panel/test_clientaccess.py`.
+| Papel na organização | O que faz |
+|---|---|
+| Só leitura | Acompanha aplicações, pipelines e logs |
+| Desenvolvedor | Publica, volta versões e edita variáveis |
+| Responsável | O mesmo, e cuida das pessoas; se houver limite de aplicações, também cadastra as dela |
+
+- O Responsável usa *Minha organização* para adicionar pessoas, mudar papéis e desativar contas. Ninguém digita a senha de outra pessoa: o painel gera um link de uso único. Ele não muda a própria conta, para a organização não ficar sem ninguém por engano.
+- **Limite de aplicações:** com 0, só a equipe cadastra. Acima de 0, o Responsável usa *Nova aplicação* (o guia do primeiro acesso). Ele escolhe repositório, branch, pasta, porta e health check. Domínio, recursos, servidores e estratégia continuam com a equipe. Endereços deste computador e da rede interna são recusados.
+- **O que quem é da organização não vê:** aplicações de outras, servidores, bancos, catálogo, segurança, auditoria e configurações. Pedir o endereço direto devolve "não encontrado". Toda rota da API nasce fechada para essas contas e só abre com a marca `client=` (`clientaccess.py`).
+- Um administrador não pode ser de uma organização, e uma organização com pessoas ligadas não pode ser removida.
+
+### 31.2 Rede separada no Docker
+
+Com a rede separada, os containers da organização ficam em `tb-org-<número>`. Os das outras não chegam neles, nem pelo nome nem pelo IP.
+
+- **Organização nova** já nasce separada. **As que existiam antes da atualização continuam na rede comum**, funcionando como sempre, até um administrador clicar em *Separar rede* na aba *Rede*.
+- **O que vai junto:** bancos vinculados e serviços usados só por ela. Um banco vinculado a aplicações de duas organizações fica nas duas redes. O proxy entra na rede para os domínios continuarem abrindo.
+- **Aviso antes:** o painel procura nas variáveis quem usa quem e lista o que deixaria de funcionar.
+- **A troca é feita com tudo no ar:** primeiro liga a rede nova, depois desliga a antiga e confere a saúde. Se algo não responder, desfaz sozinho. Nada é reiniciado, mas pode haver uma oscilação de menos de um segundo.
+- Mudar uma aplicação de organização leva os containers para a rede certa. Com um pipeline em andamento ou esperando aprovação, o painel pede para tentar depois.
+- Se a rede da organização não puder ser criada, a aplicação não sobe na rede comum: o deploy falha e avisa.
+
+**Limites:**
+- A separação vale para o Docker. No Kubernetes as aplicações ainda não são separadas.
+- Em servidores remotos, a porta de cada réplica fica aberta no servidor: libere no firewall só o endereço do painel. O mesmo vale para serviços que você *liberou para a rede*.
+- O aviso só enxerga endereços guardados em variáveis, não os escritos dentro do código.
+- Os containers de build e de testes usam a rede padrão do Docker.
+- O Docker cria cerca de 30 redes com a configuração de fábrica. Para mais organizações, ajuste `default-address-pools` no `/etc/docker/daemon.json`.
+
+**Testado com Docker real** (29.10): dados criados pela versão anterior, atualização, separação com pedidos em andamento (2 de 37 falharam na troca), bloqueio por nome e por IP entre organizações, banco, Redis e domínio respondendo, deploy novo, reinício, banco recriado e volta para a rede comum.
+
+**Código:** `orgs.py` (pessoas e cadastro), `orgnet.py` (rede), `clientaccess.py` (acesso). **Testes:** `tests/panel/test_orgs.py` e `test_clientaccess.py`.
 
 ---
 

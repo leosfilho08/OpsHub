@@ -80,8 +80,11 @@ class RecoveryMixin:
         u = self.db.one("SELECT * FROM users WHERE username=? AND disabled=0", (username,))
         if not u:
             raise self.Error("usuário não encontrado ou desativado", 404)
+        return self._new_reset_link(actor, u)
+
+    def _new_reset_link(self, actor, u):
         tok = self._ticket_new("reset", u["id"], {"by": actor["username"]}, RESET_TTL, "")
-        self.db.audit(actor["username"], "senha.link_gerado", username, "link de redefinição gerado pelo administrador")
+        self.db.audit(actor["username"], "senha.link_gerado", u["username"], "link de redefinição gerado pelo administrador")
         base = self._base_url()
         return {"link": f"{base}/#/reset?token={tok}" if base else f"#/reset?token={tok}", "token": tok, "expires_minutes": RESET_TTL // 60, "needs_base": not base}
 
