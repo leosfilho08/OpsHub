@@ -52,6 +52,10 @@ class CopiesMixin:
         self._run(["volume", "rm", "-f", volume], timeout=60)
 
     def restore_volume(self, volume, src_dir, filename):
+        """Troca o conteúdo do volume. Com alguém usando, recusa: um banco ligado continuaria com os dados antigos na memória e estragaria os novos."""
+        users = self.volume_users(volume)
+        if users:
+            return False, f"o volume está em uso por {', '.join(users)}"
         return self._volume_tar(["-v", f"{volume}:/data"], ["sh", "-c", "find /data -mindepth 1 -delete && tar xzf - -C /data"], stdin=os.path.join(src_dir, filename))
 
     # ------------------------------------------------------------- pastas de um serviço do catálogo

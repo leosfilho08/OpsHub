@@ -121,7 +121,7 @@ class ServiceBackupMixin:
     # ------------------------------------------------------------------ restaurar
     def restore_service(self, r, user):
         s = self.db.one("SELECT * FROM services WHERE id=?", (r["ref_id"],))
-        if not s:
+        if not s or s["name"] != r["ref_name"]:
             raise self.Error("o serviço deste backup não existe mais", 404)
         if s["item_key"] == ITEM_KEY:
             return self.restore_vault(r, s, user)

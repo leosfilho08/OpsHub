@@ -9,7 +9,7 @@ from pathlib import Path
 from . import gitops, jobs as jobsmod, proxy as proxymod, publishwindow, repoconfig, rollout as rolloutmod, security
 from .appfacts import AppFacts
 from .appstate import app_state
-from .db import ident
+from .db import ident, next_id
 from .engine import port_free
 from .errors import PanelError
 from .secretvault import is_ref
@@ -211,7 +211,7 @@ class AppsMixin:
         cols["webhook_secret"] = self.db.seal(cols["webhook_secret"])
         if cols.get("git_token"):
             cols["git_token"] = self.db.seal(cols["git_token"])
-        aid = self.db.x(f"INSERT INTO apps({','.join(ident(c) for c in cols)}) VALUES({','.join('?' * len(cols))})", tuple(cols.values()))
+        aid = self.db.x(f"INSERT INTO apps(id,{','.join(ident(c) for c in cols)}) VALUES({next_id('apps', 'volume')},{','.join('?' * len(cols))})", tuple(cols.values()))
         self.db.audit(actor["username"], "app.criada", name, gitops.redact_url(v["repo_url"]))
         return aid
 

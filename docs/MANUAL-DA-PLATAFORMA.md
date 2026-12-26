@@ -147,7 +147,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
-| `backups.py`, `servicebackup.py`, `restoretest.py`, `pitr.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
+| `backups.py`, `restoring.py`, `servicebackup.py`, `restoretest.py`, `pitr.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
 | `monitor.py`, `usagealerts.py`, `certwatch.py`, `heartbeat.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
@@ -262,6 +262,12 @@ Um erro no arquivo para a publicação na etapa *Código*, com a lista do que co
 - **Bancos:** PostgreSQL, MySQL, MariaDB, MongoDB ou Redis em container com volume e senha gerada. Ao vincular, o painel injeta `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL`. A senha **nunca** vai na linha de comando (usa variável de ambiente do processo), e revelar a senha exige administrador e fica na auditoria.
 - **Variáveis:** por aplicação e em **grupos compartilhados**; as marcadas como *secretas* aparecem mascaradas (`••••`) e são cifradas no cofre. O endpoint de exportação **não** inclui segredos.
 - **Backups:** bancos (agendados, com retenção, restauração protegida), volumes das aplicações e o próprio painel (com cópia externa e conferência de hash). Arquivos de backup ficam com permissão 0600. Os volumes têm agenda própria (24 h, guarda 3); durante a cópia, os containers que usam o volume ficam parados por alguns instantes, para o arquivo não sair pela metade. Para levar tudo a outra máquina, veja o cap. 30.
+- **Restaurar:** o estado atual vai antes para outro backup.
+  - Volume: todos os containers que o usam param antes da troca dos arquivos e voltam depois, o banco primeiro. Se a troca falha, os dados de antes voltam.
+  - MongoDB, MySQL e MariaDB vinculados: as aplicações saem do ar durante a restauração e voltam sozinhas, porque uma gravação no meio a deixaria incompleta. Com PostgreSQL e Redis, elas continuam no ar.
+  - Durante um deploy ou reinício da aplicação, a restauração é recusada.
+  - Se o banco do backup foi removido, escolha outro do mesmo tipo. Um backup de MongoDB ou MariaDB com mais de um banco só entra em um com o nome do original.
+  - Código: `panel/restoring.py`. Testes: `tests/panel/test_restoring.py` e `tests/docker/test_data.py`.
 - **Volumes:** persistem dados entre versões. No Kubernetes viram `PersistentVolumeClaim` (cap. 12).
 
 ### 6.1 Rollback quando o banco mudou

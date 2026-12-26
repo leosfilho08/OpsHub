@@ -9,6 +9,7 @@ import socket
 import subprocess
 
 from . import legacy
+from .errors import PanelError
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .dockersock import ContainerStats
@@ -356,6 +357,18 @@ class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixi
     def halt(self, name):
         rc, out = self._run(["stop", "-t", "30", name], timeout=90)
         return rc == 0, out.strip()[-300:]
+
+    def volume_users(self, volume):
+        """Quem está com o volume aberto agora, mesmo pausado ou reiniciando."""
+        rc, out = self._run(["ps", "--filter", f"volume={volume}", "--format", "{{.Names}}"], timeout=30)
+        if rc:
+            raise PanelError(f"não consegui saber quem usa o volume {volume}: {out.strip()[-200:]}", 502)
+        return out.split()
+
+    def warming(self, name):
+        """O container ligou, mas o teste de saúde dele ainda não passou."""
+        rc, out = self._run(["inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{end}}", name], timeout=15)
+        return rc == 0 and out.strip() == "starting"
 
     def resume(self, name):
         rc, out = self._run(["start", name], timeout=60)

@@ -66,10 +66,10 @@ class BackupsMixin:
             self.db.x("DELETE FROM backups WHERE id=?", (r["id"],))
 
     # ------------------------------------------------------------------ bancos de dados
-    def load_database_backup(self, d, path):
+    def load_database_backup(self, d, path, rename=None):
         """Carrega um arquivo de backup no banco, que precisa estar no ar."""
         if d["engine"] != "redis":
-            return self.engine.restore_from_file(d["container"], dbengines.restore_command(d), path)
+            return self.engine.restore_from_file(d["container"], dbengines.restore_command(d, rename), path)
         self.engine.halt(d["container"])
         ok, out = self.engine.cp_to(d["container"], path, "/data/dump.rdb")
         self.engine.resume(d["container"])
@@ -232,6 +232,7 @@ class BackupsMixin:
         rows = self.db.q(q + " ORDER BY id DESC LIMIT ?", (*args, limit))
         for r in rows:
             r["exists"] = (self.cfg.backups_dir / r["file"]).exists()
+        self._mark_gone(rows)
         return rows
 
     def backup_overview(self):
@@ -281,63 +282,70 @@ class BackupsMixin:
         self.db.audit(actor["username"], "backup.politica", "painel", f"a cada {every_h}h, manter {keep}")
 
     # ------------------------------------------------------------------ restauração
-    def restore_backup(self, actor, bid, confirm):
-        """Restaura banco ou volume. Exige admin e a digitação do nome do alvo; antes cria um backup de segurança do estado atual."""
+    def restore_backup(self, actor, bid, confirm, target=0):
+        """Restaura banco ou volume. Exige admin e a digitação do nome do alvo; antes cria um backup de segurança do estado atual.
+        `target`: outro banco do mesmo tipo, para quando o do backup foi removido."""
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM backups WHERE id=? AND status='ok'", (bid,))
         if not r:
             raise self.Error("backup não encontrado", 404)
         if r["kind"] == "panel":
             raise self.Error("o banco do painel é restaurado com o painel parado: python -m panel restore-panel ARQUIVO", 409)
-        if confirm != r["ref_name"]:
-            raise self.Error(f"para confirmar, informe o nome do destino: {r['ref_name']}", 400)
         path = self.cfg.backups_dir / r["file"]
         if not path.exists():
             raise self.Error("arquivo do backup não existe mais no disco", 404)
         if file_sha(path) != r["sha256"]:
             raise self.Error("o arquivo do backup foi alterado ou está corrompido (checksum diferente); restauração abortada", 409)
+        d, rename = self._restore_target(r, path, target) if r["kind"] == "database" else (None, None)
+        name = d["name"] if d else r["ref_name"]
+        if confirm != name:
+            raise self.Error(f"para confirmar, informe o nome do destino: {name}", 400)
         user = actor["username"]
-        if r["kind"] == "database":
-            d = self.db.one("SELECT * FROM databases WHERE id=?", (r["ref_id"],))
-            if not d:
-                raise self.Error("o banco deste backup não existe mais", 404)
+        if d:
+            return self._restore_database(d, r, path, rename, user)
+        if r["kind"] == "service":
+            return self.restore_service(r, user)
+        return self._restore_app_volume(r, user)
+
+    def _restore_database(self, d, r, path, rename, user):
+        """PostgreSQL troca o banco inteiro no fim, e o Redis para enquanto recebe o arquivo; nos outros, quem grava precisa parar."""
+        apps = self.db.q("SELECT a.* FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],)) if d["engine"] in dbengines.LIVE_RESTORE else []
+        with self.paused(apps) as lost:
             safety = self._backup_db(d, "pre-restore", user)
             if safety["status"] != "ok":
                 raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
-            ok, out = self.load_database_backup(d, path)
-            self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok={ok}")
-            if not ok:
-                raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']} (pre-restore).", 500)
-            self.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
-            return {"ok": True, "safety_backup": safety["id"]}
-        if r["kind"] == "service":
-            return self.restore_service(r, user)
+            ok, out = self.load_database_backup(d, path, rename)
+        self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok={ok}")
+        if not ok:
+            raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']} (pre-restore).", 500)
+        self.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
+        return self._restored(safety, lost)
+
+    def _restore_app_volume(self, r, user):
         a = self.db.one("SELECT * FROM apps WHERE id=?", (r["ref_id"],))
-        if not a:
+        if not a or not r["ref_name"].startswith(a["slug"] + "-"):
             raise self.Error("a aplicação deste backup não existe mais", 404)
         vname = r["ref_name"][len(a["slug"]) + 1:]
         vol = next((v for v in self.volumes(a["id"]) if v["name"] == vname), None)
         if not vol:
             raise self.Error("o volume deste backup não existe mais na aplicação", 404)
-        bid2, p2 = self._slot("volume", a["id"], r["ref_name"], "pre-restore", user, "tar.gz")
-        ok0, out0 = self.engine.backup_volume(vol["volume"], str(self.cfg.backups_dir), p2.name)
-        safety = self._close(bid2, p2, ok0, out0)
-        if safety["status"] != "ok":
-            raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
-        act, _ = self.placements(a, persist=False)
-        local = [pl for pl in act if not pl["server"]]
-        for pl in local:
-            self.engine.stop(pl["name"])
-        ok, out = self.engine.restore_volume(vol["volume"], str(self.cfg.backups_dir), r["file"])
-        cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
-        if cur:
-            try:
-                self.restart_app(actor, a["id"])
-            except self.Error:
-                pass
+        folder = str(self.cfg.backups_dir)
+        with self.paused([a], vol["volume"]) as lost:
+            bid, path = self._slot("volume", a["id"], r["ref_name"], "pre-restore", user, "tar.gz")
+            ok, out = self.engine.backup_volume(vol["volume"], folder, path.name)
+            safety = self._close(bid, path, ok, out)
+            if safety["status"] != "ok":
+                raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
+            ok, out = self.engine.restore_volume(vol["volume"], folder, r["file"])
+            undone = ok or self.engine.restore_volume(vol["volume"], folder, safety["file"])[0]      # pela metade, o banco não abriria
         self.db.audit(user, "backup.restaurado", r["ref_name"], f"{r['file']} ok={ok}")
         if not ok:
-            raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']}.", 500)
+            raise self.Error(f"restauração falhou: {out}. " + ("Os dados de antes foram mantidos." if undone else f"O estado anterior está no backup #{safety['id']}."), 500)
+        return self._restored(safety, lost)
+
+    def _restored(self, safety, lost):
+        if lost:
+            raise self.Error(f"os dados foram trocados, mas não voltou ao ar: {'; '.join(lost)}. O estado anterior está no backup #{safety['id']}.", 502)
         return {"ok": True, "safety_backup": safety["id"]}
 
     # ------------------------------------------------------------------ agendador

@@ -12,6 +12,11 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - O instalador aceita o Debian. Antes, parava com "Pensado para Ubuntu/Debian" no próprio Debian.
 - Logo depois de instalar, o diagnóstico não diz mais que falta o Docker quando ele já funciona.
 - Ligar o monitoramento antes do painel não esconde mais a senha do primeiro acesso.
+- **Restaurar um banco dentro de um Docker Compose** agora para o banco antes de trocar os arquivos. Antes, a tela dizia "Restaurado", os dados não voltavam e o banco podia não ligar mais.
+- **MongoDB, MySQL e MariaDB:** as aplicações vinculadas param durante a restauração e voltam sozinhas. Uma gravação no meio deixava a restauração incompleta.
+- **Backup de um banco removido** pode ser restaurado em outro do mesmo tipo.
+- Um banco novo não herda mais os backups de um removido.
+- Se a restauração de um volume falha, os dados de antes voltam. Se o banco ou a aplicação não liga depois, a tela avisa.
 
 ## 2.4.0 (26/12/2026)
 

@@ -18,6 +18,7 @@ import urllib.request
 from . import legacy, miniyaml
 from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
 from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
+from .db import next_id
 
 
 PRIVATE_URL = re.compile(r"^https?://(192\.168|10|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?/?$", re.I)
@@ -292,7 +293,7 @@ class CatalogMixin(CatalogArtMixin):
                 ports.append((hp, p["container"], p["proto"]))
                 self.db.x("INSERT OR IGNORE INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (-1, hp, p["container"], p["proto"]))
             self.db.x("DELETE FROM service_ports WHERE service_id=-1")
-            sid = self.db.x("INSERT INTO services(name,title,image,container,env,command,storage_id,data_base,mounts,status,source,item_key,expose,is_db,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            sid = self.db.x(f"INSERT INTO services(id,name,title,image,container,env,command,storage_id,data_base,mounts,status,source,item_key,expose,is_db,created_at) VALUES({next_id('services', 'service')},?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, item["title"], item["image"], container, self.db.seal(json.dumps(env)), json.dumps(item["command"]) if item["command"] else None, loc["id"] if loc else None,
                          f"{loc['path']}/{base_rel}" if loc and rels else "", json.dumps(mounts), "starting", item["source"], item["key"], 1 if expose else 0, 1 if item["is_db"] else 0, time.time()))
             for hp, cp, proto in ports:

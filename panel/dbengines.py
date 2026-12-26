@@ -2,7 +2,9 @@
 
 As senhas nunca vão na linha de comando: os comandos leem as variáveis que o container já tem. Assim eles também servem para um
 banco instalado por uma loja do catálogo, em que a senha do administrador é diferente da senha do usuário."""
+import gzip
 import re
+import struct
 from urllib.parse import quote
 
 DB_ENGINES = {
@@ -12,6 +14,7 @@ DB_ENGINES = {
     "mongo": dict(label="MongoDB", image="mongo:7", port=27017, mount="/data/db", scheme="mongodb", env="MONGODB_URI", ext="archive.gz"),
     "redis": dict(label="Redis", image="redis:7-alpine", port=6379, mount="/data", scheme="redis", env="REDIS_URL", ext="rdb"),
 }
+LIVE_RESTORE = ("mysql", "mariadb", "mongo")      # recebem o backup com o banco atendendo: uma gravação no meio estraga a restauração
 ENGINE_NAMES = ", ".join(DB_ENGINES)
 
 
@@ -37,9 +40,14 @@ if [ -n "$P" ]; then printf "password: '%s'\n" "$(printf %s "$P" | sed "s/'/''/g
 _MONGO_DUMP = _MONGO + 'mongodump "$@" --archive'
 # As contas do servidor (banco admin) ficam como estão: trazer as antigas poderia trocar a senha que o painel usa.
 _MONGO_RESTORE = _MONGO + "mongorestore \"$@\" --archive --drop --stopOnError --nsExclude='admin.*'"
+_MONGO_RENAMED = 'OLD=$1; NEW=$2\n' + _MONGO_RESTORE + ' --nsFrom="$OLD.*" --nsTo="$NEW.*"'
 # Pelo nome da máquina, e não por 127.0.0.1: durante a criação, o MongoDB atende só no endereço local e ainda sem senha.
 _MONGO_READY = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD;
 if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok' '''
+
+_MARIA_LOAD = 'exec "$(command -v mariadb || command -v mysql)" -uroot'
+# Só as três linhas que abrem cada banco levam o nome dele; nos dados, uma quebra de linha vira \n, então nenhum valor começa uma linha assim.
+_MARIA_RENAMED = _MARIA + r'''sed -e "/^\/\*!40000 DROP DATABASE IF EXISTS \`$1\`\*\/;/s/\`$1\`/\`$2\`/" -e "/^CREATE DATABASE .*\`$1\`/s/\`$1\`/\`$2\`/" -e "s/^USE \`$1\`;/USE \`$2\`;/" | ''' + _MARIA_LOAD.removeprefix("exec ")
 
 
 # O backup entra em um banco novo, e os nomes só são trocados no fim. Se algo falha, o de antes continua inteiro; e nada criado depois do backup sobra.
@@ -92,10 +100,70 @@ def dump_command(d):
     return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines "$MYSQL_DATABASE"', "mariadb": _MARIA_DUMP, "mongo": _MONGO_DUMP}[d["engine"]])
 
 
-def restore_command(d):
+def restore_command(d, rename=None):
+    """`rename`: (nome no backup, nome no destino), quando o backup traz os dados sob o nome de outro banco."""
     if d["engine"] == "postgres":
         return [*_sh(_PG_RESTORE), "sh", d["db_user"], d["db_name"]]
-    return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"', "mariadb": _MARIA + 'exec "$(command -v mariadb || command -v mysql)" -uroot', "mongo": _MONGO_RESTORE}[d["engine"]])
+    if rename and d["engine"] == "mongo":
+        return [*_sh(_MONGO_RENAMED), "sh", *rename]
+    if rename and d["engine"] == "mariadb":
+        return [*_sh(_MARIA_RENAMED), "sh", *rename]
+    return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"', "mariadb": _MARIA + _MARIA_LOAD, "mongo": _MONGO_RESTORE}[d["engine"]])
+
+
+
+# ------------------------------------------------------------------ o que há dentro de um backup
+_PLAIN = re.compile(r"[A-Za-z0-9_-]{1,64}")        # o nome entra em um comando: só o que não tem significado especial
+
+
+def engine_of(path):
+    """O tipo de banco que gerou o arquivo; "" se não deu para saber."""
+    name = str(path)
+    if name.endswith(".rdb"):
+        return "redis"
+    if name.endswith(".archive.gz"):
+        return "mongo"
+    try:
+        with gzip.open(path, "rb") as f:
+            head = f.read(400)
+    except (OSError, EOFError):
+        return ""
+    return next((e for mark, e in ((b"-- PostgreSQL database", "postgres"), (b"-- MariaDB dump", "mariadb"), (b"-- MySQL dump", "mysql")) if mark in head), "")
+
+
+def _saved_names(engine, path):
+    """Os bancos que o arquivo traz. O do MongoDB começa com a lista das coleções; no do MariaDB, cada banco começa com `USE`."""
+    names = set()
+    with gzip.open(path, "rb") as f:
+        if engine == "mariadb":
+            return {m[1].decode(errors="replace") for m in (re.match(rb"USE `(.+)`;$", line.rstrip()) for line in f) if m}
+        f.read(4)
+        while True:
+            size = f.read(4)
+            if len(size) < 4 or size == b"\xff\xff\xff\xff":
+                break
+            doc = f.read(max(struct.unpack("<i", size)[0] - 4, 0))
+            m = re.match(rb"\x02db\x00....([^\x00]+)\x00", doc, re.S)
+            if m:
+                names.add(m[1].decode(errors="replace"))
+    return names - {"admin", "config", "local"}
+
+
+def rename_for(d, path):
+    """Que nome trocar para os dados entrarem no banco `d`, que não é o de onde o backup saiu; None se não precisa. PostgreSQL, MySQL e Redis não guardam o nome."""
+    if d["engine"] not in ("mongo", "mariadb"):
+        return None
+    names = _saved_names(d["engine"], path)
+    if not names:
+        raise ValueError("este backup não tem dados: o banco estava vazio quando ele foi feito")
+    if d["db_name"] in names:
+        return None
+    if len(names) > 1:
+        raise ValueError(f"este backup traz mais de um banco ({', '.join(sorted(names))}) e nenhum se chama {d['db_name']}; crie um banco com o nome do original e restaure nele")
+    old = names.pop()
+    if not (_PLAIN.fullmatch(old) and _PLAIN.fullmatch(d["db_name"])):
+        raise ValueError(f"não consigo trocar o nome {old} por {d['db_name']}; crie um banco com o nome do original e restaure nele")
+    return old, d["db_name"]
 
 
 def ready_command(d):

@@ -123,7 +123,8 @@ class SimulatedComposeMixin:
                     return False, msg
                 out.append(f" Container {c} Started")
             once = s.get("restart") == "no"
-            now[name] = {"spec": json.dumps(s, sort_keys=True), "container": c, "state": "exited" if once or broken else "running", "exit_code": 1 if broken else 0}
+            names = {k: v.get("name", k) for k, v in (doc.get("volumes") or {}).items()}
+            now[name] = {"volumes": [names.get(v.get("source"), "") for v in s.get("volumes") or [] if v.get("type") == "volume"], "spec": json.dumps(s, sort_keys=True), "container": c, "state": "exited" if once or broken else "running", "exit_code": 1 if broken else 0}
             self._compose_state()[project] = {**old, **now}
             if once:
                 self.containers.pop(c, None)

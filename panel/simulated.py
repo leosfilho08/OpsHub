@@ -385,6 +385,13 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
         self.history.append(("halt", name))
         return True, "ok"
 
+    def volume_users(self, volume):
+        mine = [n for n, c in self.containers.items() if any(v == volume for v, _ in c.get("volumes") or [])]
+        return mine + [s["container"] for p in self._compose_state().values() for s in p.values() if volume in s.get("volumes", ()) and s["state"] == "running"]
+
+    def warming(self, name):
+        return False
+
     def resume(self, name):
         self.history.append(("resume", name))
         return True, "ok"

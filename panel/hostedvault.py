@@ -9,6 +9,7 @@ import secrets as _secrets
 import time
 
 from . import proxy as proxymod
+from .db import next_id
 from .secretvault import SecretVaultError
 from .secretvault.bitwarden import BitwardenProvider, register_account
 from .secretvault.bwcrypto import require_library
@@ -71,7 +72,7 @@ class HostedVaultMixin:
         container, port = f"tb-svc-{name}", self.free_port("services")
         # o cadastro abre só enquanto o painel cria a própria conta; nesse momento o cofre escuta apenas neste computador
         env = {"SIGNUPS_ALLOWED": "true", "SHOW_PASSWORD_HINT": "false", "IP_HEADER": "X-Forwarded-For", **({"DOMAIN": f"https://{domain}"} if domain else {})}
-        sid = self.db.x("INSERT INTO services(name,title,image,container,env,storage_id,data_base,mounts,status,source,item_key,expose,is_db,domain,created_at) VALUES(?,?,?,?,?,NULL,'',?,?,?,?,0,0,'',?)",
+        sid = self.db.x(f"INSERT INTO services(id,name,title,image,container,env,storage_id,data_base,mounts,status,source,item_key,expose,is_db,domain,created_at) VALUES({next_id('services', 'service')},?,?,?,?,?,NULL,'',?,?,?,?,0,0,'',?)",
                         (name, "Cofre de segredos (Vaultwarden)", IMAGE, container, self.db.seal(json.dumps(env)), json.dumps([[f"{container}-dados", "/data"]]), "starting", "embutido", ITEM_KEY, time.time()))
         self.db.x("INSERT INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,'tcp')", (sid, port, PORT))
         password = _secrets.token_urlsafe(24)

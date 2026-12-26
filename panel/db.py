@@ -9,6 +9,11 @@ import re as _re
 _IDENT = _re.compile(r"^[a-z_][a-z0-9_]{0,40}$")
 
 
+def next_id(table, kind):
+    """Para usar em um INSERT: um número que nem um item já removido teve. O SQLite repete o do último, e os backups dele passariam a ser do novo."""
+    return f"(SELECT 1+MAX(COALESCE((SELECT MAX(id) FROM {ident(table)}),0), COALESCE((SELECT MAX(ref_id) FROM backups WHERE kind='{ident(kind)}'),0)))"  # nosec B608 - nomes fixos do código
+
+
 def ident(name):
     """Nome de coluna/tabela que entra num SQL montado por texto. Os VALORES sempre vão por '?'; os nomes vêm de listas fixas no código,
     mas esta checagem garante que nenhum caminho novo consiga empurrar texto de usuário para dentro da instrução."""

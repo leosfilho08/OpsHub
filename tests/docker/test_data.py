@@ -7,6 +7,7 @@ from datetime import datetime
 import pytest
 
 from conftest import docker, in_box
+from helpers import new_app
 
 
 def ready(panel, did):
@@ -118,3 +119,88 @@ def test_service_folders_come_back_with_owner_and_permissions(panel, admin, tag,
     panel.restore_backup(admin, backup["id"], name)
     assert in_box(box, look) == before and panel.engine.status(box) == "running"
     docker("run", "--rm", "-v", f"{disk}:/d", "busybox:1.36", "rm", "-rf", "/d/opshub")        # arquivos de outro dono: o pytest não conseguiria apagar
+
+
+WRITER = """FROM mongo:7
+USER mongodb
+ENTRYPOINT []
+CMD ["mongosh", "--quiet", "--nodb", "--eval", "const d = connect(process.env.MONGODB_URI); let i = 0; while (true) { try { d.conta.updateOne({_id: 'pedido'}, {$inc: {n: 1}}, {upsert: true}); d.item.updateOne({_id: i++ % 50}, {$set: {novo: 1}}, {upsert: true}) } catch (e) { sleep(50) } }"]
+"""
+
+
+def mongo(d, code, db=""):
+    return in_box(d["container"], f"mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db or d['db_name']} --eval '{code}'").splitlines()[-1]
+
+
+def test_mongo_is_restored_with_an_app_that_never_stops_writing(panel, admin, tag, repo):
+    d = ready(panel, panel.create_database(admin, f"uso-{tag}", "mongo"))
+    mongo(d, "for (let i = 0; i < 2000; i++) db.item.insertOne({_id: i})")
+    backup = panel.backup_database(admin, d["id"])
+    repo.commit("grava sem parar", Dockerfile=WRITER)
+    aid = new_app(panel, admin, repo, name=f"grava-{tag}", kind="worker")
+    panel.link_database(admin, aid, d["id"])
+    panel.start_deploy("teste", aid)
+    assert panel.wait_idle(120)
+    box, count = f"tb-grava-{tag}", "db.conta.findOne().n"
+    before = int(mongo(d, count))
+    time.sleep(1)
+    assert int(mongo(d, count)) > before                       # está gravando de verdade
+    mongo(d, "db.item.deleteMany({_id: {$gte: 100}})")
+    panel.restore_backup(admin, backup["id"], d["name"])
+    assert mongo(d, "db.item.countDocuments()") == "2000" and panel.engine.status(box) == "running"
+
+
+COMPOSE = """services:
+  web:
+    build: .
+    ports: ["3000:3000"]
+    depends_on: [mongo]
+  mongo:
+    image: mongo:7
+    volumes: ["dados:/data/db"]
+volumes:
+  dados:
+"""
+
+
+def test_the_database_of_a_compose_app_comes_back_and_survives_a_restart(panel, admin, tag, repo):
+    repo.commit("compose", **{"docker-compose.yml": COMPOSE})
+    aid = new_app(panel, admin, repo, name=f"almox-{tag}", kind="compose")
+    panel.start_deploy("teste", aid)
+    assert panel.wait_idle(120)
+    box = f"tb-almox-{tag}.mongo"
+
+    def ask(code):
+        return in_box(box, f"mongosh --quiet gap --eval '{code}'").splitlines()[-1]
+
+    def up():
+        end = time.time() + 40
+        while ask("db.adminCommand({ping: 1}).ok") != "1" and time.time() < end:
+            time.sleep(0.5)
+    up()
+    ask("db.item.insertMany([...Array(5000).keys()].map(n => ({n, t: \"x\".repeat(300)})))")
+    backup = panel.backup_volumes(admin, aid)[0]
+    ask("db.item.deleteMany({n: {$gte: 1000}}); db.nova.insertOne({a: 1})")
+    panel.restore_backup(admin, backup["id"], backup["ref_name"])
+    for _ in range(2):
+        up()
+        assert ask("print(db.item.find().toArray().length, db.getCollectionNames())") == "5000 [ 'item' ]"
+        docker("restart", box)
+    assert panel.engine.status(f"tb-almox-{tag}") == "running"
+
+
+@pytest.mark.parametrize("engine", ["postgres", "mysql", "mariadb", "mongo", "redis"])
+def test_the_backup_of_a_removed_database_goes_into_another_one(panel, admin, tag, engine):
+    write, count, _, want = SHELL[engine]
+
+    def run(d, command):
+        return in_box(d["container"], command.format(**{k: d[k] for k in ("db_user", "db_name")})).splitlines()[-1:]
+    old = ready(panel, panel.create_database(admin, f"velho-{tag}", engine))
+    run(old, write)
+    backup = panel.backup_database(admin, old["id"])
+    panel.delete_database(admin, old["id"])
+    new = ready(panel, panel.create_database(admin, f"novo-{tag}", engine))
+    assert panel.backups("database", old["id"])[0]["engine"] == engine
+    panel.restore_backup(admin, backup["id"], new["name"], new["id"])
+    ready(panel, new["id"])
+    assert run(new, count) == [want]

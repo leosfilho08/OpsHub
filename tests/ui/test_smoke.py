@@ -1444,3 +1444,44 @@ def test_registry_warning_sends_only_the_admin_to_the_login(page, panel_url):
     page.goto(panel_url + "/#/apps/1/pipelines/9")
     page.get_by_text("A imagem não foi para o registry").wait_for(timeout=5000)
     assert page.get_by_role("link", name="Conferir o login do registry").count() == 0
+
+
+def test_the_backup_of_a_removed_database_asks_where_to_restore(page, panel_url):
+    login(page, panel_url)
+    calls = []
+    base = {"kind": "database", "status": "ok", "size": 4246, "exists": True, "trigger": "manual", "note": "", "offsite_at": None, "created_at": 1.0}
+    items = [{**base, "id": 5, "ref_id": 2, "ref_name": "mongodb", "file": "a", "gone": True, "engine": "mongo"}, {**base, "id": 6, "ref_id": 3, "ref_name": "cache", "file": "b", "gone": True, "engine": "redis"}]
+    dbs = [{"id": n, "name": name, "engine": engine, "every_h": 24, "keep": 7, "last": None, "pitr_days": 0, "count": 0} for n, name, engine in ((8, "almoxarifado", "mongo"), (9, "estoque", "mongo"), (10, "loja", "postgres"))]
+
+    def overview(route):
+        real = route.fetch().json()
+        real["overview"].update(databases=dbs)
+        route.fulfill(json={**real, "items": items})
+
+    def restored(route):
+        calls.append(route.request.post_data_json)
+        route.fulfill(json={"ok": True, "safety_backup": 9})
+    page.route("**/api/backups", overview)
+    page.route("**/api/backups/5/restore", restored)
+    page.goto(panel_url + "/#/backups")
+
+    def choose(name):
+        dots = page.locator(f"summary[aria-label='Ações do backup de {name}']")
+        dots.scroll_into_view_if_needed()
+        page.wait_for_timeout(200)                 # a rolagem fecha o menu, e não pode acabar depois do clique
+        dots.click()
+        page.locator(".menu[open]").get_by_role("button", name="Restaurar").click()
+        return page.locator(".modal")
+    box = choose("mongodb")
+    assert box.locator("option").all_inner_texts() == ["almoxarifado", "estoque"] and "voltam sozinhas" in box.inner_text()
+    box.locator("select").select_option("9")
+    assert "Digite “estoque” para confirmar" in box.inner_text()
+    box.locator("input").fill("estoque")
+    if os.environ.get("SHOT"):
+        page.wait_for_timeout(500)
+        page.screenshot(path=os.environ["SHOT"])
+    box.get_by_role("button", name="Restaurar").click()
+    box.wait_for(state="detached", timeout=5000)
+    assert calls == [{"confirm": "estoque", "target": 9}]
+    assert "Crie um banco Redis" in choose("cache").inner_text()
+    assert page.errors == []

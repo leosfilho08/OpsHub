@@ -55,8 +55,35 @@ function editPolicy(current, name, url) {
   );
 }
 
-function restore(b) {
-  const typed = h('input', { placeholder: b.ref_name, autocomplete: 'off' });
+/** Bancos que recebem o backup enquanto atendem: quem grava neles precisa parar */
+const PAUSES_APPS = ['mysql', 'mariadb', 'mongo'];
+
+/** `dbs`: os bancos de agora. Se o do backup foi removido, a pessoa escolhe outro do mesmo tipo. */
+function restore(b, dbs) {
+  const options = b.gone ? dbs.filter(d => d.engine === b.engine) : [];
+  if (b.gone && !options.length)
+    return modal(
+      'Falta um banco para receber este backup',
+      h(
+        'p',
+        {},
+        `O banco ${b.ref_name} foi removido. `,
+        b.engine ? `Crie um banco ${engineName(b.engine)} em ` : 'Não reconheci o tipo deste backup. Veja os bancos em ',
+        h('a', { href: '#/databases' }, 'Bancos de dados'),
+        b.engine ? ' e volte aqui para restaurar nele.' : '.',
+      ),
+    );
+  const target = h('select', {}, ...options.map(d => h('option', { value: d.id }, d.name))),
+    typed = h('input', { autocomplete: 'off' }),
+    label = h('span', {}),
+    destination = () => (b.gone ? options.find(d => d.id === Number(target.value)).name : b.ref_name),
+    engine = b.gone ? b.engine : (dbs.find(d => d.name === b.ref_name) || {}).engine;
+  const relabel = () => {
+    label.textContent = `Digite “${destination()}” para confirmar`;
+    typed.placeholder = destination();
+  };
+  target.addEventListener('change', relabel);
+  relabel();
   modal(
     `Restaurar ${b.ref_name}?`,
     h(
@@ -66,10 +93,20 @@ function restore(b) {
         ? h('p', {}, 'Os dados atuais são trocados pelos do backup, ', h('b', {}, b.note), '.')
         : h('p', {}, 'Os dados atuais são trocados pelo backup de ', h('b', {}, when(b.created_at)), '.'),
       h('p', { class: 'muted' }, 'Antes, o painel guarda o estado atual em outro backup, para você poder desfazer.'),
-      field(`Digite “${b.ref_name}” para confirmar`, typed),
+      (b.kind === 'volume' || (b.kind === 'database' && PAUSES_APPS.includes(engine))) &&
+        h('p', { class: 'muted' }, 'As aplicações que usam estes dados saem do ar durante a restauração e voltam sozinhas.'),
+      b.gone &&
+        field('Restaurar em qual banco', target, '', `O banco ${b.ref_name} foi removido. Os dados do banco escolhido serão trocados.`),
+      field(label, typed),
     ),
     async () => {
-      if (!(await act(() => api('POST', `/api/backups/${b.id}/restore`, { confirm: typed.value }), 'Restaurado'))) return false;
+      if (
+        !(await act(
+          () => api('POST', `/api/backups/${b.id}/restore`, { confirm: typed.value, target: b.gone ? Number(target.value) : 0 }),
+          'Restaurado',
+        ))
+      )
+        return false;
       render();
     },
     'Restaurar',
@@ -182,14 +219,14 @@ const sourcesTable = o =>
     ],
   });
 
-const historyMenu = b =>
+const historyMenu = (b, dbs) =>
   can('admin') &&
   b.status === 'ok' &&
   b.exists &&
   menu(
     `Ações do backup de ${b.ref_name}`,
     item('download', 'Baixar arquivo', () => download(`/api/backups/${b.id}/download`, b.file)),
-    b.kind !== 'panel' && item('undo', 'Restaurar', () => restore(b)),
+    b.kind !== 'panel' && item('undo', 'Restaurar', () => restore(b, dbs)),
     divider(),
     item(
       'trash',
@@ -201,7 +238,7 @@ const historyMenu = b =>
     ),
   );
 
-const historyTable = items =>
+const historyTable = (items, dbs) =>
   dataTable({
     key: 'backup-history',
     title: 'Histórico',
@@ -228,7 +265,11 @@ const historyTable = items =>
     ],
     columns: [
       { name: 'Quando', sort: b => b.created_at, cell: b => when(b.created_at) },
-      { name: 'Origem', sort: b => b.ref_name, cell: b => [h('b', {}, b.ref_name), h('div', { class: 'hint' }, KIND[b.kind] || b.kind)] },
+      {
+        name: 'Origem',
+        sort: b => b.ref_name,
+        cell: b => [h('b', {}, b.ref_name), h('div', { class: 'hint' }, (KIND[b.kind] || b.kind) + (b.gone ? ' removido' : ''))],
+      },
       { name: 'Motivo', sort: b => TRIGGER[b.trigger] || b.trigger, cell: b => TRIGGER[b.trigger] || b.trigger },
       {
         name: 'Resultado',
@@ -243,7 +284,7 @@ const historyTable = items =>
                 b.offsite_at && h('div', { class: 'hint' }, 'também fora do servidor'),
               ],
       },
-      { name: '', cls: 'act', cell: historyMenu },
+      { name: '', cls: 'act', cell: b => historyMenu(b, dbs) },
     ],
     none: empty('Nenhum backup ainda', 'Use “Copiar agora” em um item da lista de cima.'),
   });
@@ -290,7 +331,7 @@ async function viewBackups() {
     sourcesTable(o),
     h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume ou um serviço é copiado, quem usa ele para por alguns instantes.'),
     outside && h('div', { class: 'sections mb6' }, offsiteSection(outside), restoreTestSection(o.restore)),
-    historyTable(r.items),
+    historyTable(r.items, o.databases),
   );
   return (rb && rb.running) || (outside && outside.running) || o.restore.running ? { node, poll: true, every: 3000 } : { node };
 }

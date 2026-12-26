@@ -162,7 +162,9 @@ def register(route, panel):
         return (path.read_bytes(), "application/octet-stream")
 
     @route("POST", "/api/backups/{id}/restore", "admin")
-    def backup_restore(ctx, id): return panel.restore_backup(ctx.user, int(id), str((ctx.body or {}).get("confirm", "")))
+    def backup_restore(ctx, id):
+        body = ctx.body or {}
+        return panel.restore_backup(ctx.user, int(id), str(body.get("confirm", "")), int(body.get("target") or 0))
 
     @route("DELETE", "/api/backups/{id}", "admin")
     def backup_del(ctx, id):

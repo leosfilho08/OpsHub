@@ -7,6 +7,7 @@ import time
 
 from . import dbengines, legacy
 from .dbengines import DB_ENGINES, ENGINE_NAMES
+from .db import next_id
 from .errors import PanelError
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -47,7 +48,7 @@ class DatabasesMixin:
             data_base, volume = f"{loc['path']}/{folder}", f"{loc['path']}/{folder}/data"
         port = self.free_port("databases")
         env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn})
-        did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        did = self.db.x(f"INSERT INTO databases(id,name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES({next_id('databases', 'database')},?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount))
         ok, out = self.engine.start_db(container, image, env, volume, mount, port, spec["port"], cmd)
         self.db.x("UPDATE databases SET status=? WHERE id=?", ("running" if ok else "error", did))
@@ -124,7 +125,7 @@ class DatabasesMixin:
         source, mount = next((m for m in mounts if m[1] == spec["mount"]), mounts[0])
         origin = {"env": env, "command": json.loads(s["command"]) if s["command"] else None, "mounts": mounts, "ports": ports, "expose": bool(s["expose"])}
         with self.db.lock:
-            did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount,origin) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            did = self.db.x(f"INSERT INTO databases(id,name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount,origin) VALUES({next_id('databases', 'database')},?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                             (s["name"], info["engine"], s["container"], source, info["db_name"], info["db_user"], self.db.seal(info["db_password"]), port, s["status"], s["created_at"],
                              s["storage_id"], s["data_base"], s["image"], mount, self.db.seal(json.dumps(origin))))
             self.db.x("DELETE FROM service_ports WHERE service_id=?", (sid,))
