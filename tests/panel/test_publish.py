@@ -49,7 +49,7 @@ def test_rollback_brings_the_image_back_from_the_registry(panel, admin, repo, en
     monkeypatch.setattr(engine, "pull", pull)
     assert panel.rollback_plan(aid, d1["id"])["safe"]
     did = panel.start_rollback(admin, aid, d1["id"])
-    panel.wait_idle(aid) if hasattr(panel, "wait_idle") else [t.join(30) for t in panel.threads]
+    assert panel.wait_idle(30)
     assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "success"
     assert engine.image_exists(d1["image"])
 
