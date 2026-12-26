@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepara um Fedora (KDE ou outro) para rodar o laboratório da plataforma Terabits.
+# Prepara um Fedora (KDE ou outro) para rodar o laboratório do OpsHub.
 # Rode como usuário normal; o script pede sudo quando precisa. Pode ser executado várias vezes.
 set -euo pipefail
 

@@ -1,16 +1,16 @@
 # Fase 4 — Alertas, GitHub, Ansible e verificações
 
 ## Alertmanager (já configurado)
-`make up` sobe Prometheus → Alertmanager → painel. Regras em `monitoring/alerts.yml`; o Alertmanager envia para `http://host.docker.internal:9101/alertmanager/webhook` com o token de métricas (`monitoring/panel.token`). O painel abre/fecha o alerta (`prom:<nome>`), notifica por webhook/e-mail e mostra em Monitoramento. Grafana tem o painel "Terabits — segurança e entrega".
+`make up` sobe Prometheus → Alertmanager → painel. Regras em `monitoring/alerts.yml`; o Alertmanager envia para `http://host.docker.internal:9101/alertmanager/webhook` com o token de métricas (`monitoring/panel.token`). O painel abre/fecha o alerta (`prom:<nome>`), notifica por webhook/e-mail e mostra em Monitoramento. Grafana tem o painel "OpsHub: segurança e entregas".
 
 ## GitHub (tela **GitHub**)
 - Token (Commit statuses + leitura de Actions/PRs/Webhooks) e `public_url`: ficam no painel; o token nunca volta para a tela.
-- Cada pipeline publica o status `terabits/deploy` no commit.
-- **Exigir CI** (por app ou `[deploy] require_ci = true` no `terabits.toml`): estágio `ci` depois de `segurança`. CI falhou → produção não é tocada. Rollback e escala não esperam CI.
+- Cada pipeline publica o status `opshub/deploy` no commit.
+- **Exigir CI** (por app ou `[deploy] require_ci = true` no `opshub.toml`): estágio `ci` depois de `segurança`. CI falhou → produção não é tocada. Rollback e escala não esperam CI.
 - Métricas: taxa de sucesso do CI, PRs abertos, alerta quando o último CI falha. Evento `workflow_run` no webhook atualiza na hora.
 
 ## Ansible (tela **Ansible**)
-`ansible/callback_plugins/terabits_report.py` (ativo no `ansible.cfg`) envia o resumo de cada execução ao painel quando `PANEL_URL` e `PANEL_TOKEN` (token de API de um usuário dev) estão no ambiente. Alertas: `ansible.failed`, `ansible.drift` (`make ansible-drift` roda `--check`), `ansible.stale` (sem execução há 14 dias). Servidores cadastrados que nunca apareceram são listados como "sem Ansible".
+`ansible/callback_plugins/opshub_report.py` (ativo no `ansible.cfg`) envia o resumo de cada execução ao painel quando `PANEL_URL` e `PANEL_TOKEN` (token de API de um usuário dev) estão no ambiente. Alertas: `ansible.failed`, `ansible.drift` (`make ansible-drift` roda `--check`), `ansible.stale` (sem execução há 14 dias). Servidores cadastrados que nunca apareceram são listados como "sem Ansible".
 
 ## Verificações (tela **Verificações**, a cada 5 min)
 | Categoria | O que confere |
@@ -31,4 +31,4 @@ Docker de verdade, Alertmanager/Prometheus/Grafana rodando, GitHub API real, col
 - **Bancos**: parar/iniciar/reiniciar (recria o container se ele sumiu, com o mesmo volume e senha), editar limites, ver logs, ver a senha (admin, auditado) e **vincular a uma aplicação**: o painel injeta `DATABASE_URL` (ou `REDIS_URL`) com a URL interna; reinicie a app para valer.
 
 ## Configurar a pipeline pela tela (aba **Configurar pipeline** em cada aplicação)
-Desenho das etapas que muda ao vivo, e controles para: branch e deploy automático (com URL/segredo do webhook), testes, até 10 etapas personalizadas (nome, imagem, comando, "pode falhar"), Trivy, **exigir CI do GitHub**, aprovação, backup, comando de release, porta/health check/memória/CPU. Botões **Gerar terabits.toml** (para versionar no Git) e **Gerar workflow do GitHub** (CI que o painel espera). O `terabits.toml` do repositório, se existir, tem prioridade sobre a tela.
+Desenho das etapas que muda ao vivo, e controles para: branch e deploy automático (com URL/segredo do webhook), testes, até 10 etapas personalizadas (nome, imagem, comando, "pode falhar"), Trivy, **exigir CI do GitHub**, aprovação, backup, comando de release, porta/health check/memória/CPU. Botões **Gerar opshub.toml** (para versionar no Git) e **Gerar workflow do GitHub** (CI que o painel espera). O `opshub.toml` do repositório, se existir, tem prioridade sobre a tela.

@@ -156,7 +156,7 @@ async function tabFlow(a) {
     return L.join('\n');
   };
   const workflow = () =>
-    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O Terabits espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "terabits/deploy" depois do deploy.`;
+    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O OpsHub espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "opshub/deploy" depois do deploy.`;
   const show = (title, text) =>
     modal(
       title,
@@ -206,7 +206,7 @@ async function tabFlow(a) {
     'Como código',
     'A pipeline desta aplicação escrita em TOML. Os comandos rodam em containers neste servidor. Para voltar aos campos, apague o código e salve.',
     pc.repo_overrides &&
-      h('div', { class: 'mb4' }, alertBox('warn', 'O repositório tem um terabits.toml', 'Ele vale mais do que este código a cada deploy.')),
+      h('div', { class: 'mb4' }, alertBox('warn', 'O repositório tem um opshub.toml', 'Ele vale mais do que este código a cada deploy.')),
     editor.node,
     !dis && h('div', { class: 'row mt3' }, btn('Salvar código', saveCode), btn('Gerar a partir do formulário', generate, 'ghost')),
   );
@@ -232,7 +232,7 @@ async function tabFlow(a) {
         ),
         menuBtn(
           'Exportar',
-          item('copy', 'Gerar terabits.toml', () => show('terabits.toml, para a raiz do repositório', toml())),
+          item('copy', 'Gerar opshub.toml', () => show('opshub.toml, para a raiz do repositório', toml())),
           item('copy', 'Gerar workflow do GitHub', () => show('.github/workflows/ci.yml', workflow())),
         ),
       ),

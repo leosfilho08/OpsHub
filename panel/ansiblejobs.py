@@ -232,7 +232,7 @@ class AnsibleJobsMixin:
                 if tags and (repo or playbook == "site"):
                     argv += ["--tags", ",".join(tags)]
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", str(run_dir)), "LANG": "C.UTF-8", "ANSIBLE_CONFIG": str(PROJECT_ANSIBLE / "ansible.cfg"),
-                   "ANSIBLE_NOCOLOR": "1", "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_DEPRECATION_WARNINGS": "False", "ANSIBLE_CALLBACKS_ENABLED": "terabits_report",
+                   "ANSIBLE_NOCOLOR": "1", "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_DEPRECATION_WARNINGS": "False", "ANSIBLE_CALLBACKS_ENABLED": "opshub_report",
                    "TB_REPORT_FILE": str(run_dir / "report.json"), "ANSIBLE_LOCAL_TEMP": str(run_dir / "tmp"), "ANSIBLE_HOME": str(run_dir / "home"),
                    **(self._ans_repo_env(repo["id"]) if repo else {})}
             timeout = int(values.get("run_timeout_minutes", 45)) * 60

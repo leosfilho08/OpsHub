@@ -1,13 +1,17 @@
 #!/usr/bin/env bash
-# Terabits — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
-#   ./scripts/terabits.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
-#   ./scripts/terabits.sh up|down|restart|status|logs [serviço]|password|update   (update = baixa o código novo e reinicia o painel)
+# OpsHub — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
+#   ./scripts/opshub.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
+#   ./scripts/opshub.sh up|down|restart|status|logs [serviço]|password|doctor|update   (update = baixa o código novo e reinicia o painel)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="${TERABITS_HOME:-$HOME/.terabits}"
+STATE="${OPSHUB_HOME:-$HOME/.opshub}"
+UNIT=opshub-panel
+# Quem instalou quando o projeto tinha outro nome continua com a pasta e o serviço que já tem: nada é movido nem recriado.
+OLD=terabits
+if [ ! -f "$STATE/panel.env" ] && [ -f "$HOME/.$OLD/panel.env" ]; then STATE="$HOME/.$OLD"; fi
+if [ -f "/etc/systemd/system/$OLD-panel.service" ]; then UNIT="$OLD-panel"; fi
 ENVF="$STATE/panel.env"
-UNIT=terabits-panel
 PORT="${PANEL_PORT:-8090}"
 say() { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
@@ -69,7 +73,7 @@ write_unit() {
   say "Registrando o serviço $UNIT (inicia junto com o computador)"
   sudo tee /etc/systemd/system/$UNIT.service >/dev/null <<UNITF
 [Unit]
-Description=Terabits Panel
+Description=OpsHub
 After=network-online.target docker.service
 Wants=network-online.target docker.service
 
@@ -96,10 +100,10 @@ UNITF
 wait_http() { for _ in $(seq 1 40); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 
 up() {
-  [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/terabits.sh install"
+  [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
   say "Subindo o painel"
   sudo systemctl restart $UNIT
-  wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/terabits.sh logs"
+  wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/opshub.sh logs"
   say "Gerando o token de métricas e subindo Prometheus, Alertmanager, Grafana, cAdvisor e node-exporter"
   (set -a; . "$ENVF"; set +a; cd "$ROOT" && python3 -m panel metrics-token monitoring/panel.token >/dev/null)
   docker_cmd bash -c "$(declare -f compose rand); ROOT='$ROOT'; ENVF='$ENVF'; compose up -d && compose restart prometheus alertmanager"   # reiniciar aplica prometheus.yml e alerts.yml novos: o 'up' não percebe mudança dentro deles
@@ -115,7 +119,7 @@ summary() {
     Grafana ....... http://127.0.0.1:3001      usuário: admin   senha: $GRAFANA_ADMIN_PASSWORD
     Prometheus .... http://127.0.0.1:9090
     Alertmanager .. http://127.0.0.1:9093
-  Senhas ficam em $ENVF (./scripts/terabits.sh password mostra de novo).
+  Senhas ficam em $ENVF (./scripts/opshub.sh password mostra de novo).
   Acesso de outro aparelho (celular/notebook): ssh -L $PORT:127.0.0.1:$PORT usuario@este-pc  — ou veja docs/17-UBUNTU-UM-COMANDO.md.
 TXT
 }
@@ -132,6 +136,7 @@ case "${1:-help}" in
     systemctl is-active $UNIT | sed 's/^/painel: /'; docker_cmd docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep -E 'NAMES|monitoring|tb-' || true ;;
   logs) if [ -n "${2:-}" ]; then docker_cmd docker logs -f --tail 100 "$(docker_cmd docker ps --format '{{.Names}}' | grep "$2" | head -1)"; else journalctl -u $UNIT -f -n 100; fi ;;
   reset) need_user; say "Apagando os dados do painel (usuários, apps, histórico) e recriando"; sudo systemctl stop $UNIT || true; rm -rf "$STATE/data"; mkdir -p "$STATE/data"; up ;;
+  doctor) [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"; set -a; . "$ENVF"; set +a; cd "$ROOT"; python3 -m panel doctor ;;
   password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
   update)
     need_user; cd "$ROOT"

@@ -35,7 +35,7 @@ def env(panel, admin, repo, tmp_path, monkeypatch):
     monkeypatch.delenv("TB_URL", raising=False)
     monkeypatch.delenv("TB_TOKEN", raising=False)
     monkeypatch.setenv("TB_PASSWORD", ADMIN_PW)
-    yield {"base": base, "aid": aid, "cfg": tmp_path / "cfg" / "terabits" / "config.json"}
+    yield {"base": base, "aid": aid, "cfg": tmp_path / "cfg" / "opshub" / "config.json"}
     srv.shutdown()
 
 

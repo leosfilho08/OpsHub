@@ -43,7 +43,7 @@ def make_handler(panel: Panel):
         pass
 
     class H(BaseHTTPRequestHandler):
-        server_version = "TerabitsPanel"
+        server_version = "OpsHub"
         sys_version = ""
         protocol_version = "HTTP/1.1"       # reaproveita a conexão: cada pedido novo custava uma viagem de rede (e um aperto de mãos TLS)
         timeout = IDLE_SECONDS
@@ -341,7 +341,7 @@ def make_metrics_handler(panel: Panel):
     import hmac
 
     class M(BaseHTTPRequestHandler):
-        server_version = "TerabitsMetrics"
+        server_version = "OpsHubMetrics"
         sys_version = ""
 
         def log_message(self, *a):
@@ -366,7 +366,7 @@ def make_metrics_handler(panel: Panel):
             if own:
                 status, text = panel.metrics_relay(int(own[1]), int(own[2]))
                 return self._out(status, text, "text/plain; version=0.0.4")
-            self._out(200, panel.prometheus_text(), "text/plain; version=0.0.4")
+            self._out(200, panel.prometheus_text("names=current" in self.path.partition("?")[2]), "text/plain; version=0.0.4")
 
         def do_POST(self):
             if self.path.split("?")[0] != "/alertmanager/webhook":

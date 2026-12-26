@@ -265,6 +265,6 @@ class FirstStepsMixin:
         if not info and wanted == "." and len(folders) == 1:      # só há um projeto, dentro de uma pasta
             wanted = folders[0]["path"]
             info = read_folder(root, root / wanted)
-        toml = _text(root, root / repoconfig.FILENAME)
+        toml = _text(root, root / (repoconfig.file_in(root) or repoconfig.FILENAME))
         return {"context_dir": Path(wanted).as_posix(), "folders": folders, "found": bool(info), "has_config": bool(toml), **(info or {"kind": "web", "compose": False, "dockerfile": False, "stack": None,
                 "container_port": 3000, "port_found": False, "health_path": "/", "test": None, "env": []})}

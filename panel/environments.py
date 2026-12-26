@@ -10,14 +10,13 @@ from . import gitops
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .pipedefaults import STEPS
 from .previews import BOT, DB_URL
-from .words import count
 
 TEST = "test"
 # o que o teste copia da produção antes de cada deploy
 FOLLOWED = ("repo_url", "git_token", "context_dir", "dockerfile", "container_port", "health_path", "kind", "run_command", "test_image", "test_command", "custom_stages",
             "pipeline_toml", "trivy", "trivy_block", "sec_policy", "require_ci", "release_command", "auto_deploy")
 OWN = ("branch", "domain", "memory", "cpus")            # o que cada ambiente tem de seu
-PRODUCTION_ONLY = ("require_approval", "backup_before_deploy", "memory", "cpus")   # ajustes do terabits.toml que não valem no teste
+PRODUCTION_ONLY = ("require_approval", "backup_before_deploy", "memory", "cpus")   # ajustes do opshub.toml que não valem no teste
 KINDS = ("web", "worker")
 STATE_CHECK = {"live": ("ok", "O ambiente de teste está no ar e saudável", ""),
                "checking": ("warn", "O ambiente de teste ainda não foi medido", "A primeira leitura sai em até 15 segundos."),

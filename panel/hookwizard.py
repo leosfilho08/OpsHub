@@ -36,7 +36,7 @@ def default_dns(host):
 def default_public_ip():
     for url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
         try:
-            with urllib.request.urlopen(urllib.request.Request(security.http_only(url), headers={"User-Agent": "terabits-panel"}), timeout=5) as r:  # nosec B310
+            with urllib.request.urlopen(urllib.request.Request(security.http_only(url), headers={"User-Agent": "opshub-panel"}), timeout=5) as r:  # nosec B310
                 ip = r.read(64).decode().strip()
             ipaddress.ip_address(ip)
             return ip

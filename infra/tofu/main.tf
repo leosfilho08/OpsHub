@@ -82,7 +82,7 @@ resource "aws_security_group" "alb" {
 
 resource "aws_security_group" "control" {
   name        = "${local.prefix}-control"
-  description = "Servidor do Terabits Panel"
+  description = "Servidor do OpsHub"
   vpc_id      = aws_vpc.main.id
 
   ingress {
@@ -94,7 +94,7 @@ resource "aws_security_group" "control" {
   }
 
   ingress {
-    description = "Terabits Panel (somente admin)"
+    description = "OpsHub (somente admin)"
     from_port   = 8090
     to_port     = 8090
     protocol    = "tcp"

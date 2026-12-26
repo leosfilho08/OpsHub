@@ -1,5 +1,5 @@
 apiVersion: 1
 providers:
-  - name: terabits
+  - name: opshub
     type: file
     options: { path: /var/lib/grafana/dashboards }

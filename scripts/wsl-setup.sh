@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Prepara o Ubuntu dentro do WSL2 (Windows 10/11 + Docker Desktop) para o laboratório Terabits.
+# Prepara o Ubuntu dentro do WSL2 (Windows 10/11 + Docker Desktop) para o laboratório do OpsHub.
 # Rode DENTRO do terminal do Ubuntu (WSL), como usuário normal.
 set -euo pipefail
 if [ "$(id -u)" -eq 0 ]; then echo "Rode como usuário normal (sem sudo na frente)."; exit 1; fi
 say() { printf '\n== %s\n' "$*"; }
 
 case "$(pwd)" in
-  /mnt/*) echo "AVISO: o projeto está no disco do Windows ($(pwd)). Mova para o Linux (ex.: ~/terabits-platform):"
-          echo "  cp -r \"$(pwd)\" ~/ && cd ~/terabits-platform"
+  /mnt/*) echo "AVISO: o projeto está no disco do Windows ($(pwd)). Mova para o Linux (ex.: ~/opshub-platform):"
+          echo "  cp -r \"$(pwd)\" ~/ && cd ~/opshub-platform"
           echo "É muito mais rápido, e evita problemas de permissão e de finais de linha."; exit 1;;
 esac
 

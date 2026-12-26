@@ -114,7 +114,7 @@ class VersionsMixin:
     def pipeline_code_get(self, app_id):
         a = self.get_app(app_id)
         code = a["pipeline_toml"] or ""
-        return {"code": code, "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": (self.cfg.repos_dir / a["slug"] / repoconfig.FILENAME).exists()}
+        return {"code": code, "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": bool(repoconfig.file_in(self.cfg.repos_dir / a["slug"]))}
 
     def pipeline_code_check(self, text):
         try:

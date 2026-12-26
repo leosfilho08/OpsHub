@@ -3,7 +3,7 @@
 As colunas de `apps` continuam dizendo o que cada aplicação usa, e o resto do painel lê só elas. `apps.pipeline_follow` guarda quais ajustes
 acompanham o padrão: mudar o padrão reescreve essas colunas, e mudar um ajuste na aplicação faz ele deixar de acompanhar.
 Testes e comando de release são diferentes: o padrão só entra na hora do deploy, em quem não tem os próprios, e nunca é gravado na aplicação.
-Prioridade (menor → maior): padrão < ajuste da aplicação < código da pipeline cadastrado no painel < terabits.toml do repositório < regra obrigatória.
+Prioridade (menor → maior): padrão < ajuste da aplicação < código da pipeline cadastrado no painel < opshub.toml do repositório < regra obrigatória.
 Regra obrigatória (`locked`): o ajuste é o do padrão em toda aplicação que pode segui-lo, e só muda aqui. Nos testes, cada uma pode ter os próprios; o que não pode é ficar sem.
 """
 import json
@@ -60,7 +60,7 @@ class PipelineDefaultsMixin:
         return self.pipeline_defaults()["locked"] if self.can_follow(app) else []
 
     def split_locked(self, app, cfg):
-        """O terabits.toml sem o que é obrigatório, e o nome do que ficou de fora."""
+        """O opshub.toml sem o que é obrigatório, e o nome do que ficou de fora."""
         out = {c: k for k in self.locks_for(app) if k not in STEPS for c in GROUPS[k]}
         names = {"stages": "custom_stages"}
         gone = {k: out[names.get(k, k)] for k in cfg if names.get(k, k) in out}
@@ -95,7 +95,7 @@ class PipelineDefaultsMixin:
         return self._value(self._default_columns(app, key, values), key)
 
     def _from_code(self, app, values):
-        """Ajustes que acompanham o padrão, mas que o terabits.toml (ou o código da pipeline) trocou no último deploy."""
+        """Ajustes que acompanham o padrão, mas que o opshub.toml (ou o código da pipeline) trocou no último deploy."""
         return [k for k in self.follows(app) if self._value(app, k) != self._default_value(app, k, values)]
 
     @staticmethod
@@ -154,7 +154,7 @@ class PipelineDefaultsMixin:
         return cols
 
     def follow_refresh(self, app, log):
-        """No começo do deploy: volta ao padrão o que o terabits.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
+        """No começo do deploy: volta ao padrão o que o opshub.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
         self._write_app(app["id"], self._follow_columns(app))
         if self.follows(app):
             log("pipeline padrão: " + ("todos os ajustes seguem o padrão do painel" if len(self.follows(app)) == len(GROUPS) else "seguem o padrão do painel: " + ", ".join(self.follows(app))))

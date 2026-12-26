@@ -1,6 +1,6 @@
 {
- "uid": "terabits-panel",
- "title": "Operação do painel",
+ "uid": "opshub-seguranca-entrega",
+ "title": "Segurança, portas, GitHub e Ansible",
  "schemaVersion": 39,
  "version": 2,
  "refresh": "30s",
@@ -10,13 +10,13 @@
  },
  "timezone": "browser",
  "tags": [
-  "terabits"
+  "opshub"
  ],
  "panels": [
   {
    "id": 1,
    "type": "stat",
-   "title": "Réplicas saudáveis",
+   "title": "Achados críticos",
    "gridPos": {
     "x": 0,
     "y": 0,
@@ -41,6 +41,10 @@
        {
         "color": "green",
         "value": 0
+       },
+       {
+        "color": "red",
+        "value": 1
        }
       ]
      },
@@ -53,13 +57,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(terabits_app_replicas_up)",
-     "legendFormat": "{{app}}",
+     "expr": "sum(opshub_findings{severity=\"critical\"})",
+     "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Réplicas que responderam ao último teste.",
+   "description": "Problemas críticos sem correção. Veja Verificações no painel.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -76,7 +80,7 @@
   {
    "id": 2,
    "type": "stat",
-   "title": "Alertas ativos",
+   "title": "Achados altos",
    "gridPos": {
     "x": 4,
     "y": 0,
@@ -117,13 +121,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(terabits_alerts_firing)",
-     "legendFormat": "{{app}}",
+     "expr": "sum(opshub_findings{severity=\"high\"})",
+     "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Problemas que o painel está avisando agora.",
+   "description": "Problemas de severidade alta sem correção.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -140,7 +144,7 @@
   {
    "id": 3,
    "type": "stat",
-   "title": "Deploys por dia (30 d)",
+   "title": "Achados médios",
    "gridPos": {
     "x": 8,
     "y": 0,
@@ -177,13 +181,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_deploys_per_day",
+     "expr": "sum(opshub_findings{severity=\"medium\"})",
      "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Média dos últimos 30 dias.",
+   "description": "Problemas de severidade média sem correção.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -200,7 +204,7 @@
   {
    "id": 4,
    "type": "stat",
-   "title": "Backups com falha (24 h)",
+   "title": "Portas fora do ar",
    "gridPos": {
     "x": 12,
     "y": 0,
@@ -214,7 +218,6 @@
    "fieldConfig": {
     "defaults": {
      "unit": "short",
-     "noValue": "Sem leitura do painel",
      "thresholds": {
       "mode": "absolute",
       "steps": [
@@ -234,20 +237,21 @@
      },
      "color": {
       "mode": "thresholds"
-     }
+     },
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_backups_failed_24h",
+     "expr": "count(opshub_port_up == 0) or sum(up{job=\"opshub-panel\"} == 1) * 0",
      "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Zero é o esperado.",
+   "description": "Réplicas cuja porta não aceita conexão.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -264,7 +268,7 @@
   {
    "id": 5,
    "type": "stat",
-   "title": "Servidores online",
+   "title": "Ansible: último",
    "gridPos": {
     "x": 16,
     "y": 0,
@@ -278,7 +282,7 @@
    "fieldConfig": {
     "defaults": {
      "unit": "short",
-     "noValue": "Nenhum extra",
+     "noValue": "Nunca rodou",
      "thresholds": {
       "mode": "absolute",
       "steps": [
@@ -294,20 +298,42 @@
      },
      "color": {
       "mode": "thresholds"
-     }
+     },
+     "mappings": [
+      {
+       "type": "value",
+       "options": {
+        "0": {
+         "text": "Falhou",
+         "color": "red",
+         "index": 0
+        },
+        "1": {
+         "text": "Deu certo",
+         "color": "green",
+         "index": 1
+        },
+        "-1": {
+         "text": "Sem dados",
+         "color": "#6e7079",
+         "index": 2
+        }
+       }
+      }
+     ]
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(terabits_server_up)",
+     "expr": "opshub_ansible_last_run_success",
      "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Servidores extras cadastrados. A máquina do painel não entra na conta.",
+   "description": "Resultado da última execução real, sem contar verificações.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -324,7 +350,7 @@
   {
    "id": 6,
    "type": "stat",
-   "title": "Pipelines rodando",
+   "title": "Ansible: pendente",
    "gridPos": {
     "x": 20,
     "y": 0,
@@ -349,6 +375,10 @@
        {
         "color": "green",
         "value": 0
+       },
+       {
+        "color": "orange",
+        "value": 1
        }
       ]
      },
@@ -361,13 +391,13 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_pipelines_running",
+     "expr": "opshub_ansible_drift_tasks",
      "legendFormat": "",
      "instant": true,
      "range": false
     }
    ],
-   "description": "Deploys acontecendo agora.",
+   "description": "Diferenças entre os servidores e o que o Ansible define.",
    "options": {
     "reduceOptions": {
      "calcs": [
@@ -384,11 +414,11 @@
   {
    "id": 7,
    "type": "timeseries",
-   "title": "CPU do servidor do painel (%)",
+   "title": "Achados abertos por severidade",
    "gridPos": {
     "x": 0,
     "y": 5,
-    "w": 8,
+    "w": 12,
     "h": 8
    },
    "datasource": {
@@ -397,20 +427,19 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent",
-     "noValue": "Sem leitura do painel",
-     "min": 0
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_host_cpu_percent",
-     "legendFormat": "CPU"
+     "expr": "sum by (severity) (opshub_findings)",
+     "legendFormat": "{{severity}}"
     }
    ],
-   "description": "CPU da máquina do painel.",
+   "description": "Evolução dos achados em aberto.",
    "options": {
     "legend": {
      "displayMode": "list",
@@ -425,11 +454,11 @@
   {
    "id": 8,
    "type": "timeseries",
-   "title": "Memória usada (%)",
+   "title": "Achados por categoria",
    "gridPos": {
-    "x": 8,
+    "x": 12,
     "y": 5,
-    "w": 8,
+    "w": 12,
     "h": 8
    },
    "datasource": {
@@ -438,20 +467,19 @@
    },
    "fieldConfig": {
     "defaults": {
-     "unit": "percent",
-     "noValue": "Sem leitura do painel",
-     "min": 0
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
     },
     "overrides": []
    },
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * terabits_host_memory_used_bytes / terabits_host_memory_total_bytes",
-     "legendFormat": "memória"
+     "expr": "sum by (category) (opshub_findings)",
+     "legendFormat": "{{category}}"
     }
    ],
-   "description": "Memória da máquina do painel.",
+   "description": "Onde os achados estão.",
    "options": {
     "legend": {
      "displayMode": "list",
@@ -465,213 +493,11 @@
   },
   {
    "id": 9,
-   "type": "timeseries",
-   "title": "Disco usado (%)",
-   "gridPos": {
-    "x": 16,
-    "y": 5,
-    "w": 8,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent",
-     "noValue": "Sem leitura do painel",
-     "min": 0
-    },
-    "overrides": []
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "100 * terabits_host_disk_used_bytes / terabits_host_disk_total_bytes",
-     "legendFormat": "disco"
-    }
-   ],
-   "description": "Disco da máquina do painel.",
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 10,
-   "type": "timeseries",
-   "title": "Réplicas saudáveis por app",
-   "gridPos": {
-    "x": 0,
-    "y": 13,
-    "w": 8,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "short",
-     "noValue": "Nenhuma aplicação publicada ainda."
-    },
-    "overrides": []
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "terabits_app_replicas_up",
-     "legendFormat": "{{app}}"
-    }
-   ],
-   "description": "Quantas cópias de cada aplicação respondem.",
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 11,
-   "type": "timeseries",
-   "title": "Latência do health check (s)",
-   "gridPos": {
-    "x": 8,
-    "y": 13,
-    "w": 8,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "s",
-     "noValue": "Nenhuma aplicação publicada ainda."
-    },
-    "overrides": []
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "terabits_app_latency_seconds",
-     "legendFormat": "{{app}}"
-    }
-   ],
-   "description": "Quanto cada aplicação demora para responder ao teste de saúde.",
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 12,
-   "type": "timeseries",
-   "title": "CPU por app (%)",
-   "gridPos": {
-    "x": 16,
-    "y": 13,
-    "w": 8,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "percent",
-     "noValue": "Nenhuma aplicação publicada ainda.",
-     "min": 0
-    },
-    "overrides": []
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "terabits_app_cpu_percent",
-     "legendFormat": "{{app}}"
-    }
-   ],
-   "description": "Soma das réplicas. 100% equivale a um núcleo.",
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 13,
-   "type": "timeseries",
-   "title": "Memória por app",
-   "gridPos": {
-    "x": 0,
-    "y": 21,
-    "w": 12,
-    "h": 8
-   },
-   "datasource": {
-    "type": "prometheus",
-    "uid": "prometheus"
-   },
-   "fieldConfig": {
-    "defaults": {
-     "unit": "bytes",
-     "noValue": "Nenhuma aplicação publicada ainda."
-    },
-    "overrides": []
-   },
-   "targets": [
-    {
-     "refId": "A",
-     "expr": "terabits_app_memory_bytes",
-     "legendFormat": "{{app}}"
-    }
-   ],
-   "description": "Soma das réplicas.",
-   "options": {
-    "legend": {
-     "displayMode": "list",
-     "placement": "bottom"
-    },
-    "tooltip": {
-     "mode": "multi",
-     "sort": "desc"
-    }
-   }
-  },
-  {
-   "id": 14,
    "type": "state-timeline",
-   "title": "Bancos de dados",
+   "title": "Portas das réplicas",
    "gridPos": {
-    "x": 12,
-    "y": 21,
+    "x": 0,
+    "y": 13,
     "w": 12,
     "h": 8
    },
@@ -687,12 +513,12 @@
        "type": "value",
        "options": {
         "0": {
-         "text": "Parado",
+         "text": "Não aceita",
          "color": "red",
          "index": 0
         },
         "1": {
-         "text": "Em execução",
+         "text": "Aceita",
          "color": "green",
          "index": 1
         },
@@ -717,16 +543,16 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "terabits_database_up",
-     "legendFormat": "{{database}}"
+     "expr": "opshub_port_up",
+     "legendFormat": "{{app}} r{{replica}} :{{port}}"
     },
     {
      "refId": "B",
-     "expr": "vector(-1) unless on() last_over_time(terabits_database_up[$__range] @ end())",
-     "legendFormat": "Nenhum banco criado ainda"
+     "expr": "vector(-1) unless on() last_over_time(opshub_port_up[$__range] @ end())",
+     "legendFormat": "Nenhuma porta conferida ainda"
     }
    ],
-   "description": "Verde: em execução. Vermelho: parado.",
+   "description": "Verde: aceita conexões. Vermelho: não aceita.",
    "options": {
     "showValue": "never",
     "mergeValues": true,
@@ -738,6 +564,166 @@
     },
     "tooltip": {
      "mode": "single"
+    }
+   }
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Sucesso do CI do GitHub (últimos 20 workflows)",
+   "gridPos": {
+    "x": 12,
+    "y": 13,
+    "w": 12,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "noValue": "Nenhuma aplicação ligada ao GitHub Actions."
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "opshub_github_ci_success_ratio",
+     "legendFormat": "{{app}}"
+    }
+   ],
+   "description": "Proporção de workflows que passaram.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 11,
+   "type": "timeseries",
+   "title": "Pull requests abertos",
+   "gridPos": {
+    "x": 0,
+    "y": 21,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "Nenhuma aplicação ligada ao GitHub."
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "opshub_github_open_pulls",
+     "legendFormat": "{{app}}"
+    }
+   ],
+   "description": "Pull requests esperando revisão.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 12,
+   "type": "timeseries",
+   "title": "Tarefas alteradas pelo Ansible",
+   "gridPos": {
+    "x": 8,
+    "y": 21,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "noValue": "Sem leitura do painel"
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "opshub_ansible_changed_tasks",
+     "legendFormat": "tarefas"
+    }
+   ],
+   "description": "Tarefas que mudaram algo na última execução.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   }
+  },
+  {
+   "id": 13,
+   "type": "timeseries",
+   "title": "Idade da última execução do Ansible (h)",
+   "gridPos": {
+    "x": 16,
+    "y": 21,
+    "w": 8,
+    "h": 8
+   },
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "h",
+     "noValue": "O Ansible ainda não rodou."
+    },
+    "overrides": []
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "(time() - opshub_ansible_last_run_timestamp_seconds) / 3600 and opshub_ansible_last_run_timestamp_seconds > 0",
+     "legendFormat": "horas"
+    }
+   ],
+   "description": "Tempo desde a última execução real.",
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
     }
    }
   }

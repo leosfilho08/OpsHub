@@ -1,4 +1,4 @@
-"""Templates de um clique: projeto inicial (código mínimo + Dockerfile + terabits.toml) para as stacks mais comuns."""
+"""Templates de um clique: projeto inicial (código mínimo + Dockerfile + opshub.toml) para as stacks mais comuns."""
 import base64
 import io
 import json
@@ -42,7 +42,7 @@ TEMPLATES = {
             "tsconfig.json": json.dumps({"compilerOptions": {"module": "commonjs", "target": "ES2022", "outDir": "dist", "rootDir": "src", "strict": True, "experimentalDecorators": True, "emitDecoratorMetadata": True, "skipLibCheck": True}, "include": ["src"]}, indent=2) + "\n",
             "src/main.ts": "import 'reflect-metadata';\nimport { NestFactory } from '@nestjs/core';\nimport { AppModule } from './app.module';\n\nasync function bootstrap() {\n  const app = await NestFactory.create(AppModule);\n  await app.listen(Number(process.env.PORT) || 3000, '0.0.0.0');\n}\nbootstrap();\n",
             "src/app.module.ts": "import { Module } from '@nestjs/common';\nimport { AppController } from './app.controller';\n\n@Module({ controllers: [AppController] })\nexport class AppModule {}\n",
-            "src/app.controller.ts": "import { Controller, Get } from '@nestjs/common';\n\n@Controller()\nexport class AppController {\n  @Get('health')\n  health() {\n    return { status: 'ok' };\n  }\n\n  // o painel confere se o container novo devolve o commit esperado\n  @Get('version')\n  version() {\n    return { version: process.env.APP_VERSION || 'dev' };\n  }\n\n  @Get()\n  hello() {\n    return { message: 'Olá do NestJS no Terabits' };\n  }\n}\n",
+            "src/app.controller.ts": "import { Controller, Get } from '@nestjs/common';\n\n@Controller()\nexport class AppController {\n  @Get('health')\n  health() {\n    return { status: 'ok' };\n  }\n\n  // o painel confere se o container novo devolve o commit esperado\n  @Get('version')\n  version() {\n    return { version: process.env.APP_VERSION || 'dev' };\n  }\n\n  @Get()\n  hello() {\n    return { message: 'Olá do NestJS no OpsHub' };\n  }\n}\n",
             "src/app.controller.spec.ts": "import { AppController } from './app.controller';\n\ndescribe('AppController', () => {\n  const c = new AppController();\n  it('health responde ok', () => expect(c.health()).toEqual({ status: 'ok' }));\n  it('version usa APP_VERSION', () => {\n    process.env.APP_VERSION = 'abc1234';\n    expect(c.version()).toEqual({ version: 'abc1234' });\n  });\n});\n",
             "Dockerfile": _dockerfile_node("RUN npm run build && npm prune --omit=dev").replace('USER node', 'CMD ["node", "dist/main.js"]\nUSER node').replace('CMD ["node", "dist/main.js"]\nUSER node\nEXPOSE 3000', 'USER node\nEXPOSE 3000') + 'CMD ["node", "dist/main.js"]\n',
             ".dockerignore": IGNORE,
@@ -84,8 +84,8 @@ TEMPLATES = {
             "next.config.js": "/** @type {import('next').NextConfig} */\nmodule.exports = { output: 'standalone' };\n",
             "lib/health.js": "// separado do Next para poder ser testado sem subir o servidor\nfunction healthPayload(dbOk) {\n  return { status: dbOk ? 'ok' : 'degraded', db: dbOk };\n}\nmodule.exports = { healthPayload };\n",
             "lib/db.js": "const { Pool } = require('pg');\nlet pool;\nfunction getPool() {\n  if (!process.env.DATABASE_URL) return null;\n  pool = pool || new Pool({ connectionString: process.env.DATABASE_URL, max: 5 });\n  return pool;\n}\nmodule.exports = { getPool };\n",
-            "app/layout.js": "export const metadata = { title: 'App Terabits' };\nexport default function Layout({ children }) {\n  return (<html lang=\"pt-BR\"><body style={{ fontFamily: 'system-ui', margin: 32 }}>{children}</body></html>);\n}\n",
-            "app/page.js": "import { getPool } from '../lib/db';\n\nexport const dynamic = 'force-dynamic';\n\nexport default async function Home() {\n  const pool = getPool();\n  let count = null;\n  if (pool) {\n    await pool.query('CREATE TABLE IF NOT EXISTS visitas (id serial PRIMARY KEY, quando timestamptz DEFAULT now())');\n    await pool.query('INSERT INTO visitas DEFAULT VALUES');\n    count = (await pool.query('SELECT count(*)::int AS n FROM visitas')).rows[0].n;\n  }\n  return (<main><h1>Next.js + PostgreSQL no Terabits</h1><p>{count === null ? 'Sem banco ligado (defina DATABASE_URL).' : `Visitas registradas no banco: ${count}`}</p></main>);\n}\n",
+            "app/layout.js": "export const metadata = { title: 'App OpsHub' };\nexport default function Layout({ children }) {\n  return (<html lang=\"pt-BR\"><body style={{ fontFamily: 'system-ui', margin: 32 }}>{children}</body></html>);\n}\n",
+            "app/page.js": "import { getPool } from '../lib/db';\n\nexport const dynamic = 'force-dynamic';\n\nexport default async function Home() {\n  const pool = getPool();\n  let count = null;\n  if (pool) {\n    await pool.query('CREATE TABLE IF NOT EXISTS visitas (id serial PRIMARY KEY, quando timestamptz DEFAULT now())');\n    await pool.query('INSERT INTO visitas DEFAULT VALUES');\n    count = (await pool.query('SELECT count(*)::int AS n FROM visitas')).rows[0].n;\n  }\n  return (<main><h1>Next.js + PostgreSQL no OpsHub</h1><p>{count === null ? 'Sem banco ligado (defina DATABASE_URL).' : `Visitas registradas no banco: ${count}`}</p></main>);\n}\n",
             "app/api/health/route.js": "import { getPool } from '../../../lib/db';\nimport { healthPayload } from '../../../lib/health';\n\nexport const dynamic = 'force-dynamic';\n\nexport async function GET() {\n  const pool = getPool();\n  let ok = true;\n  if (pool) {\n    try { await pool.query('SELECT 1'); } catch { ok = false; }\n  }\n  return Response.json(healthPayload(ok), { status: ok ? 200 : 503 });\n}\n",
             "app/version/route.js": "export const dynamic = 'force-dynamic';\nexport function GET() {\n  return Response.json({ version: process.env.APP_VERSION || 'dev' });\n}\n",
             "test/health.test.js": "const test = require('node:test');\nconst assert = require('node:assert');\nconst { healthPayload } = require('../lib/health');\n\ntest('health ok', () => assert.deepStrictEqual(healthPayload(true), { status: 'ok', db: true }));\ntest('health degradado', () => assert.strictEqual(healthPayload(false).status, 'degraded'));\n",
@@ -143,8 +143,8 @@ def toml_for(t):
 def files_of(tid):
     t = TEMPLATES[tid]
     f = dict(t["files"])
-    f["terabits.toml"] = toml_for(t)
-    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Stack: {t['stack']}\n- Pipeline: veja `terabits.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] in ("web", "compose") else \
+    f["opshub.toml"] = toml_for(t)
+    f["README.md"] = f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Stack: {t['stack']}\n- Pipeline: veja `opshub.toml` (testes, segurança, deploy)\n- Variáveis de ambiente: cadastre no painel (aba Variáveis)\n- Endpoints: `/health` (health check) e `/version` (commit publicado)\n" if t["kind"] in ("web", "compose") else \
         f"# {t['name']}\n\nProjeto inicial criado pelo OpsHub.\n\n- Tipo: {t['kind']}\n- Comando: `{t.get('run_command','')}`\n" + (f"- Agendamento: `{t['schedule']}`\n" if t.get("schedule") else "")
     return f
 
@@ -248,10 +248,10 @@ class TemplatesMixin:
         gl = gitlab.GitLab(tok, host, self.github_transport)
         owner, repo = "/".join(parts[:-1]), parts[-1]
         if create:
-            st, data = gl.create_project(owner, repo, f"Criado pelo Terabits ({TEMPLATES[tid]['name']})")
+            st, data = gl.create_project(owner, repo, f"Criado pelo OpsHub ({TEMPLATES[tid]['name']})")
             if st not in (200, 201):
                 raise self.Error(f"não foi possível criar o projeto no GitLab: {data.get('message', st)}", 502)
-        st, data, _ = gl.push_files(owner, repo, files_of(tid), "main", f"Terabits: código inicial ({TEMPLATES[tid]['name']})")
+        st, data, _ = gl.push_files(owner, repo, files_of(tid), "main", f"OpsHub: código inicial ({TEMPLATES[tid]['name']})")
         if st not in (200, 201):
             raise self.Error(f"falha ao enviar os arquivos: {data.get('message', st)} (o projeto existe e está vazio?)", 502)
         return f"https://{host}/{owner}/{repo}.git", f"GitLab {owner}/{repo}"
@@ -269,13 +269,13 @@ class TemplatesMixin:
         if create:
             st0, who, _ = gh.whoami()
             who = who if st0 == 200 and isinstance(who, dict) else {}
-            payload = {"name": repo, "private": True, "auto_init": False, "description": f"Criado pelo Terabits ({TEMPLATES[tid]['name']})"}
+            payload = {"name": repo, "private": True, "auto_init": False, "description": f"Criado pelo OpsHub ({TEMPLATES[tid]['name']})"}
             path = "/user/repos" if (not who or who.get("login", "").lower() == owner.lower()) else f"/orgs/{owner}/repos"
             st, data, _ = gh.request("POST", path, payload)
             if st not in (200, 201):
                 raise self.Error(f"não foi possível criar o repositório: {data.get('message', st)}", 502)
         for name, text in files_of(tid).items():
-            st, data, _ = gh.request("PUT", f"/repos/{owner}/{repo}/contents/{name}", {"message": f"Terabits: {name}", "content": base64.b64encode(text.encode()).decode(), "branch": "main"})
+            st, data, _ = gh.request("PUT", f"/repos/{owner}/{repo}/contents/{name}", {"message": f"OpsHub: {name}", "content": base64.b64encode(text.encode()).decode(), "branch": "main"})
             if st not in (200, 201):
                 raise self.Error(f"falha ao enviar {name}: {data.get('message', st)} (o repositório existe e está vazio?)", 502)
         return f"https://github.com/{owner}/{repo}.git", f"GitHub {owner}/{repo}"

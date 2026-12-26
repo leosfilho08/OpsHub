@@ -42,6 +42,10 @@
 - name: Servidor de controle (OpsHub, HTTPS, monitoramento e backup)
   hosts: control
   become: true
+  pre_tasks:
+    - name: Nome das pastas e do serviço neste servidor
+      ansible.builtin.import_tasks: tasks/nome.yml
+      tags: [always]
   roles:
     - { role: panel, tags: [panel] }
     - { role: caddy, tags: [caddy], when: caddy_enabled | bool }
@@ -77,7 +81,7 @@
   become: false
   tags: [register]
   vars:
-    panel_known_hosts: "{{ panel_data_dir | default('/var/lib/terabits') }}/.ssh/known_hosts"
+    panel_known_hosts: "{{ panel_data_dir | default('/var/lib/' ~ (opshub_name | default('opshub'))) }}/.ssh/known_hosts"
   tasks:
     - name: Identidade de cada worker conhecida pelo painel (a chave veio pela conexão do Ansible, já verificada)
       ansible.builtin.known_hosts:
@@ -87,7 +91,7 @@
       loop: "{{ groups['workers'] | default([]) }}"
       when: hostvars[item].ansible_facts['ssh_host_key_ed25519_public'] is defined
       become: true
-      become_user: "{{ panel_user | default('terabits') }}"
+      become_user: "{{ panel_user | default(opshub_name | default('opshub')) }}"
     - name: Entrar no painel (senha do admin)
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/login"

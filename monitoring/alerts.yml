@@ -1,7 +1,7 @@
 # Cada regra diz, em português, o que houve (nome da regra, titulo e summary do aviso) e o que fazer (acao): é esse texto que aparece no painel e nos avisos.
 # origem: painel = o próprio painel já avisa disso. A regra aparece no Prometheus, mas não gera um segundo aviso.
 groups:
-  - name: terabits
+  - name: opshub
     rules:
       - alert: ErrosHTTP5xx
         expr: >-
@@ -38,10 +38,10 @@ groups:
           summary: "Restam {{ $value | humanizePercentage }} de espaço livre"
           acao: "Apague imagens que não usa em Containers; builds do Docker ocupam muito espaço"
 
-  - name: terabits-panel
+  - name: opshub-panel
     rules:
       - alert: PainelAppForaDoAr
-        expr: terabits_app_replicas_up == 0 and terabits_app_replicas_total > 0
+        expr: opshub_app_replicas_up == 0 and opshub_app_replicas_total > 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -50,7 +50,7 @@ groups:
           summary: "Nenhuma réplica responde"
           acao: "Veja o motivo em Monitoramento e os logs da aplicação"
       - alert: PainelAppDegradada
-        expr: terabits_app_replicas_up < terabits_app_replicas_total and terabits_app_replicas_up > 0
+        expr: opshub_app_replicas_up < opshub_app_replicas_total and opshub_app_replicas_up > 0
         for: 3m
         labels: { severity: warning, origem: painel }
         annotations:
@@ -59,7 +59,7 @@ groups:
           summary: "Parte das réplicas não responde"
           acao: "Veja os logs das réplicas que pararam"
       - alert: PainelServicoForaDoAr
-        expr: terabits_workload_up{type="catalogo"} == 0
+        expr: opshub_workload_up{type="catalogo"} == 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -68,7 +68,7 @@ groups:
           summary: "O container deste serviço do catálogo não está em execução"
           acao: "Ligue de novo em Catálogo, Instalados"
       - alert: PainelBancoParado
-        expr: terabits_database_up == 0
+        expr: opshub_database_up == 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -77,7 +77,7 @@ groups:
           summary: "O container do banco não está em execução"
           acao: "Ligue de novo em Bancos de dados"
       - alert: PainelBackupAtrasado
-        expr: terabits_database_backup_late == 1
+        expr: opshub_database_backup_late == 1
         for: 10m
         labels: { severity: warning, origem: painel }
         annotations:
@@ -86,7 +86,7 @@ groups:
           summary: "Passou mais de duas vezes o intervalo configurado sem um backup novo"
           acao: "Faça um backup agora em Bancos de dados e veja por que o automático falhou"
       - alert: PainelBackupFalhou
-        expr: terabits_backups_failed_24h > 0
+        expr: opshub_backups_failed_24h > 0
         labels: { severity: warning }
         annotations:
           nome: "Backup com falha"
@@ -94,7 +94,7 @@ groups:
           summary: "{{ $value }} backup(s) falharam nas últimas 24 horas"
           acao: "Abra Backups para ver o motivo de cada um"
       - alert: PainelServidorInacessivel
-        expr: terabits_server_up == 0
+        expr: opshub_server_up == 0
         for: 2m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -103,7 +103,7 @@ groups:
           summary: "O painel não consegue falar com o Docker desse servidor"
           acao: "Confira se a máquina está ligada e se o SSH responde"
       - alert: PainelDeployRecenteFalhou
-        expr: terabits_app_last_deploy_success == 0
+        expr: opshub_app_last_deploy_success == 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -112,10 +112,10 @@ groups:
           summary: "A versão anterior, se havia uma, continua no ar"
           acao: "Abra a aplicação e veja em que etapa o pipeline parou"
 
-  - name: terabits-seguranca
+  - name: opshub-seguranca
     rules:
       - alert: SegurancaAchadoCritico
-        expr: sum(terabits_findings{severity="critical"}) > 0
+        expr: sum(opshub_findings{severity="critical"}) > 0
         for: 2m
         labels: { severity: critical }
         annotations:
@@ -124,7 +124,7 @@ groups:
           summary: "{{ $value }} achado(s) crítico(s) sem correção"
           acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: SegurancaAchadoAlto
-        expr: sum(terabits_findings{severity="high"}) > 0
+        expr: sum(opshub_findings{severity="high"}) > 0
         for: 10m
         labels: { severity: warning }
         annotations:
@@ -133,7 +133,7 @@ groups:
           summary: "{{ $value }} achado(s) de severidade alta sem correção"
           acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: PortaDeAppSemResposta
-        expr: terabits_port_up == 0
+        expr: opshub_port_up == 0
         for: 2m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -142,7 +142,7 @@ groups:
           summary: "A porta {{ $labels.port }} da réplica {{ $labels.replica }} não responde"
           acao: "Veja os logs da aplicação e reinicie"
       - alert: VerificacoesParadas
-        expr: time() - terabits_checks_last_run_timestamp_seconds > 1800 and terabits_checks_last_run_timestamp_seconds > 0
+        expr: time() - opshub_checks_last_run_timestamp_seconds > 1800 and opshub_checks_last_run_timestamp_seconds > 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -151,10 +151,10 @@ groups:
           summary: "Não rodam há mais de 30 minutos"
           acao: "Reinicie o painel e abra Verificações"
 
-  - name: terabits-entrega
+  - name: opshub-entrega
     rules:
       - alert: GitHubCIFalhando
-        expr: terabits_github_last_ci_success == 0
+        expr: opshub_github_last_ci_success == 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -163,7 +163,7 @@ groups:
           summary: "O último workflow do GitHub Actions terminou com erro"
           acao: "Abra a aplicação, aba CI, e veja a etapa que falhou"
       - alert: AnsibleUltimaExecucaoFalhou
-        expr: terabits_ansible_last_run_success == 0
+        expr: opshub_ansible_last_run_success == 0
         for: 1m
         labels: { severity: critical }
         annotations:
@@ -172,7 +172,7 @@ groups:
           summary: "Pelo menos uma tarefa terminou com erro"
           acao: "Abra Ansible e veja a tarefa que falhou"
       - alert: AnsibleDrift
-        expr: terabits_ansible_drift_tasks > 0
+        expr: opshub_ansible_drift_tasks > 0
         for: 10m
         labels: { severity: warning }
         annotations:
@@ -181,7 +181,7 @@ groups:
           summary: "{{ $value }} mudança(s) pendente(s)"
           acao: "Abra Ansible, confira as mudanças e aplique"
       - alert: AnsibleSemExecucaoRecente
-        expr: terabits_ansible_last_run_timestamp_seconds > 0 and time() - terabits_ansible_last_run_timestamp_seconds > 14 * 86400
+        expr: opshub_ansible_last_run_timestamp_seconds > 0 and time() - opshub_ansible_last_run_timestamp_seconds > 14 * 86400
         labels: { severity: warning }
         annotations:
           nome: "Ansible sem rodar há mais de 14 dias"
@@ -189,7 +189,7 @@ groups:
           summary: "Os servidores podem ter saído da configuração definida"
           acao: "Abra Ansible e rode uma verificação"
       - alert: PrometheusSemPainel
-        expr: up{job="terabits-panel"} == 0
+        expr: up{job="opshub-panel"} == 0
         for: 2m
         labels: { severity: critical }
         annotations:

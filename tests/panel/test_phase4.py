@@ -162,7 +162,7 @@ def test_ci_state_matrix(panel, gh):
     st, msg = c.ci_state("o", "r", "abc")
     assert st == "failure" and "e2e" in msg
     gh.checks = []
-    gh.statuses = [{"context": "terabits/deploy", "state": "failure"}]           # o status do próprio painel é ignorado
+    gh.statuses = [{"context": "opshub/deploy", "state": "failure"}]           # o status do próprio painel é ignorado
     assert c.ci_state("o", "r", "abc")[0] == "none"
     gh.statuses = [{"context": "ci/jenkins", "state": "pending"}]
     assert c.ci_state("o", "r", "abc")[0] == "pending"
@@ -176,7 +176,7 @@ def test_deploy_reports_status_on_commit(panel, admin, repo, engine, gh):
     states = [p[1]["state"] for p in gh.posts]
     assert states == ["pending", "success"]
     assert {p[0] for p in gh.posts} == {d["commit_sha"]}
-    assert gh.posts[-1][1]["context"] == "terabits/deploy" and gh.posts[-1][1]["target_url"] == f"https://painel.exemplo.com/#/apps/{aid}/pipelines/{d['id']}"
+    assert gh.posts[-1][1]["context"] == "opshub/deploy" and gh.posts[-1][1]["target_url"] == f"https://painel.exemplo.com/#/apps/{aid}/pipelines/{d['id']}"
     assert f"#{d['id']}" in gh.posts[-1][1]["description"]
 
 
@@ -256,9 +256,9 @@ def test_ci_gate_without_ci_is_skipped_but_without_token_fails(panel, admin, rep
     assert d2["status"] == "failed" and "não está configurado" in next(s for s in d2["stages"] if s["name"] == "ci")["log"]
 
 
-def test_ci_gate_from_terabits_toml_and_rollback_skips_ci(panel, admin, repo, engine, gh):
+def test_ci_gate_from_opshub_toml_and_rollback_skips_ci(panel, admin, repo, engine, gh):
     gh.checks = [check("build")]
-    repo.commit("config", **{"terabits.toml": "[deploy]\nrequire_ci = true\n"})
+    repo.commit("config", **{"opshub.toml": "[deploy]\nrequire_ci = true\n"})
     aid = new_app(panel, admin, repo)
     d1 = deploy(panel, aid)
     assert "ci" in stages(d1) and panel.get_app(aid)["require_ci"] == 1
@@ -280,7 +280,7 @@ def test_refresh_metrics_alert_and_prometheus(panel, admin, repo, engine, gh, ho
     assert d["success_ratio"] == 0.5 and d["running"] == 1 and d["open_pulls"] == 2 and d["last"]["conclusion"] == "failure"
     assert f"github.ci:{aid}" in {a["key"] for a in panel.alerts()["active"]} and hook.events == ["alert.firing"]
     txt = panel.prometheus_text()
-    assert 'terabits_github_ci_success_ratio{app="demo-app"} 0.5' in txt and 'terabits_github_last_ci_success{app="demo-app"} 0' in txt and 'terabits_github_open_pulls{app="demo-app"} 2' in txt
+    assert 'opshub_github_ci_success_ratio{app="demo-app"} 0.5' in txt and 'opshub_github_last_ci_success{app="demo-app"} 0' in txt and 'opshub_github_open_pulls{app="demo-app"} 2' in txt
     gh.runs = [{"status": "completed", "conclusion": "success", "name": "CI"}]
     panel.github_tick()
     assert panel.alerts()["active"] == [] and hook.events[-1] == "alert.resolved"
@@ -358,12 +358,12 @@ def test_ansible_unmanaged_servers_and_metrics(panel, admin):
     panel.add_server(admin, "worker1", "10.0.0.5", "deploy")
     panel.add_server(admin, "worker2", "10.0.0.6", "deploy")
     txt0 = panel.prometheus_text()
-    assert "terabits_ansible_last_run_timestamp_seconds 0" in txt0 and "terabits_ansible_last_run_success " not in txt0
+    assert "opshub_ansible_last_run_timestamp_seconds 0" in txt0 and "opshub_ansible_last_run_success " not in txt0
     panel.ansible_report(admin, run_payload())
     o = panel.ansible_overview()
     assert o["unmanaged_servers"] == ["worker2"]
     txt = panel.prometheus_text()
-    assert "terabits_ansible_last_run_success 1" in txt and "terabits_ansible_changed_tasks 4" in txt and "terabits_ansible_runs_total 1" in txt
+    assert "opshub_ansible_last_run_success 1" in txt and "opshub_ansible_changed_tasks 4" in txt and "opshub_ansible_runs_total 1" in txt
 
 
 def test_ansible_http_with_api_token(panel, admin, http):
@@ -380,7 +380,7 @@ def test_ansible_callback_plugin_posts_summary(panel, admin, http, monkeypatch):
     import importlib.util
     from ansible import context
     from ansible.module_utils.common.collections import ImmutableDict
-    spec = importlib.util.spec_from_file_location("terabits_report", ROOT / "ansible/callback_plugins/terabits_report.py")
+    spec = importlib.util.spec_from_file_location("opshub_report", ROOT / "ansible/callback_plugins/opshub_report.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     tok = login(http)
@@ -424,7 +424,7 @@ def test_ansible_callback_plugin_posts_summary(panel, admin, http, monkeypatch):
 
 def test_ansible_cfg_enables_plugin():
     cfg = (ROOT / "ansible/ansible.cfg").read_text()
-    assert "callbacks_enabled = terabits_report" in cfg and (ROOT / "ansible/callback_plugins/terabits_report.py").exists()
+    assert "callbacks_enabled = opshub_report" in cfg and (ROOT / "ansible/callback_plugins/opshub_report.py").exists()
 
 
 # ================================================================== Verificações
@@ -612,9 +612,9 @@ def test_findings_metrics_and_sorting(panel, admin, repo, engine):
     order = [f["severity"] for f in fs]
     assert order == sorted(order, key=lambda s: ["critical", "high", "medium", "low", "info"].index(s))
     txt = panel.prometheus_text()
-    assert 'terabits_findings{severity="high",category="security"} 1' in txt and 'terabits_findings{severity="medium",category="ports"} 1' in txt
-    assert re.search(r'terabits_port_up\{app="demo-app",replica="0",port="\d+"\} 1', txt) and "terabits_checks_last_run_timestamp_seconds " in txt
-    assert not re.search(r"terabits_checks_last_run_timestamp_seconds 0\n", txt)
+    assert 'opshub_findings{severity="high",category="security"} 1' in txt and 'opshub_findings{severity="medium",category="ports"} 1' in txt
+    assert re.search(r'opshub_port_up\{app="demo-app",replica="0",port="\d+"\} 1', txt) and "opshub_checks_last_run_timestamp_seconds " in txt
+    assert not re.search(r"opshub_checks_last_run_timestamp_seconds 0\n", txt)
 
 
 def test_check_errors_do_not_crash_runner(panel, monkeypatch):
@@ -702,7 +702,7 @@ def test_export_import_keeps_require_ci(panel, admin, repo, engine):
 
 # ================================================================== arquivos de monitoramento
 def metric_names(text):
-    return set(re.findall(r"\bterabits_[a-z0-9_]+", text))
+    return set(re.findall(r"\bopshub_[a-z0-9_]+", text))
 
 
 def test_monitoring_files_are_consistent(panel, admin, repo, engine):
@@ -734,10 +734,10 @@ def test_every_metric_used_in_rules_and_dashboards_is_exposed(panel, admin, repo
     panel.listen_reader = lambda: []
     panel.run_checks()
     panel.sample_once()
-    exposed = {m for m in re.findall(r"^# TYPE (terabits_[a-z0-9_]+) ", panel.prometheus_text(), re.M)}
+    exposed = {m for m in re.findall(r"^# TYPE (opshub_[a-z0-9_]+) ", panel.prometheus_text(), re.M)}
     mon = ROOT / "monitoring"
     used = metric_names((mon / "alerts.yml").read_text())
-    for dash in (mon / "grafana/dashboards").glob("terabits-*.json"):
+    for dash in (mon / "grafana/dashboards").glob("opshub-*.json"):
         d = json.loads(dash.read_text())
         assert d["uid"] and d["panels"]
         used |= metric_names(" ".join(t["expr"] for p in d["panels"] for t in p["targets"]))

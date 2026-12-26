@@ -5,6 +5,12 @@
     fail_msg: "Defina a senha do admin (vault_panel_admin_password no vault, ou pela tela do OpsHub; mínimo 10 caracteres)."
   no_log: true
 
+- name: Saber de onde baixar o código
+  ansible.builtin.assert:
+    that: panel_repo_url | trim | length > 0
+    fail_msg: "Esta pasta não é um clone do git: defina panel_repo_url com o endereço https do repositório (na linha de comando, com -e)."
+    quiet: true
+
 - name: Pacotes (Python, Git, SSH client)
   ansible.builtin.apt:
     name: [python3, python3-cryptography, git, openssh-client]
@@ -77,14 +83,14 @@
 
 - name: Unit do systemd
   ansible.builtin.template:
-    src: terabits-panel.service.j2
-    dest: /etc/systemd/system/terabits-panel.service
+    src: panel.service.j2
+    dest: "/etc/systemd/system/{{ panel_service }}.service"
     mode: "0644"
   notify: Reiniciar o painel
 
 - name: Painel ativo no boot
   ansible.builtin.systemd:
-    name: terabits-panel
+    name: "{{ panel_service }}"
     enabled: true
     state: started
     daemon_reload: true

@@ -22,7 +22,7 @@ def render(entries, email=""):
     out = ["{"]
     if email:
         out.append(f"\temail {email}")
-    out += ["}", "", ":80 {", '\trespond "Terabits: nenhuma aplicação neste domínio" 404', "}", ""]
+    out += ["}", "", ":80 {", '\trespond "OpsHub: nenhuma aplicação neste domínio" 404', "}", ""]
     for e in entries:
         d = e["domain"]
         ups = [u for u in e["upstreams"] if UPSTREAM.match(u)]

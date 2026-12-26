@@ -1,11 +1,11 @@
-# Plataforma de Deploy e Automação de Infraestrutura — Terabits
+# OpsHub: plataforma de deploy e automação de infraestrutura
 
-[![Plataforma CI](https://github.com/leosfilho08/Terabits-software/actions/workflows/platform-ci.yml/badge.svg)](https://github.com/leosfilho08/Terabits-software/actions/workflows/platform-ci.yml)
-[![App CI/CD](https://github.com/leosfilho08/Terabits-software/actions/workflows/app-ci-cd.yml/badge.svg)](https://github.com/leosfilho08/Terabits-software/actions/workflows/app-ci-cd.yml)
+[![Plataforma CI](../../actions/workflows/platform-ci.yml/badge.svg)](../../actions/workflows/platform-ci.yml)
+[![App CI/CD](../../actions/workflows/app-ci-cd.yml/badge.svg)](../../actions/workflows/app-ci-cd.yml)
 
 **Projeto Integrador DevOps — Grupo 01** (Leonardo, Emerson, Halanna, Emanuella)
 
-O **OpsHub** (antigo Terabits Panel) é uma plataforma de deploy própria (no estilo Render/Vercel/Railway), open source, de baixo custo e portátil. **Tudo fica em um só painel**: deploy automático, rollback, backups, monitoramento, alertas, bancos de dados e configuração das aplicações.
+O **OpsHub** é uma plataforma de deploy própria (no estilo Render/Vercel/Railway), open source, de baixo custo e portátil. **Tudo fica em um só painel**: deploy automático, rollback, backups, monitoramento, alertas, bancos de dados e configuração das aplicações.
 
 | Área | O que o painel faz |
 |---|---|
@@ -13,7 +13,7 @@ O **OpsHub** (antigo Terabits Panel) é uma plataforma de deploy própria (no es
 | **Rollback** | Automático se algo falhar (volta todas as réplicas) e manual com um clique para qualquer versão anterior, sem rebuild |
 | **Backup** | Bancos (Postgres, MySQL, MariaDB, MongoDB, Redis), volumes das aplicações e o próprio painel; agendados, antes de cada deploy, com restauração protegida |
 | **Monitoramento** | Servidor, servidores remotos, réplicas, bancos, backups, deploys (DORA) e alertas numa tela só; métricas em `/metrics` para Prometheus + Grafana |
-| **Configuração** | Modelos por linguagem, `terabits.toml` no repositório, grupos de variáveis compartilhadas, volumes, comando de release, exportar/importar |
+| **Configuração** | Modelos por linguagem, `opshub.toml` no repositório, grupos de variáveis compartilhadas, volumes, comando de release, exportar/importar |
 | **Terminal e CLI** | Terminal web por aplicação (admin, 2FA, gravação, desligado por padrão), CLI `tb` e acesso por túnel SSH |
 | **Acesso e login** | Captcha (embutido ou Turnstile/hCaptcha/reCAPTCHA, adaptativo ou sempre), **entrar com o Google** (OIDC + PKCE), **esqueci minha senha** por e-mail com 2FA preservado, e-mail verificado e link de senha gerado pelo administrador (cap. 19 do manual) |
 | **DevSecOps (shift-left)** | Segredos (inclusive no histórico do Git), SAST e SCA **antes do build**, pré-verificação de imagens/registries, política Básico/Padrão/Estrito, exceções com validade, SBOM + atestado assinado conferido até o deploy, runtime endurecido, postura do host e rotação da chave mestra (cap. 14 do manual) |
@@ -29,7 +29,7 @@ Dependências do painel: **somente Python 3.10+, Docker e git** (nenhum pacote e
 make panel-demo   # conhecer a interface agora, sem Docker (dados de exemplo): http://127.0.0.1:8090
 make panel-check  # confere Docker e git
 make panel        # painel de verdade (peça a senha do admin ao subir)
-make test         # 341 testes do painel + testes da aplicação de exemplo (não precisam de Docker)
+make test         # testes do painel e da aplicação de exemplo (não precisam de Docker)
 ```
 
 Monitoramento completo: `make monitoring-up` (Prometheus + Grafana + cAdvisor, já ligados ao painel).

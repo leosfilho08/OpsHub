@@ -25,10 +25,10 @@ class AccountMixin:
             p = str(d["backup_copy_to"]).strip()
             if p:
                 if not os.path.isabs(p):
-                    raise self.Error("informe um caminho absoluto (ex.: /mnt/backup-externo/terabits)")
+                    raise self.Error("informe um caminho absoluto (ex.: /mnt/backup-externo/opshub)")
                 try:
                     os.makedirs(p, exist_ok=True)
-                    probe = os.path.join(p, ".terabits-write-test")
+                    probe = os.path.join(p, ".opshub-write-test")
                     open(probe, "w").write("ok")
                     os.unlink(probe)
                 except OSError as e:

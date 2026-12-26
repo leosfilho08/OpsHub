@@ -8,7 +8,7 @@ from panel.orgs import repo_host
 from panel.service import PanelError
 from test_clientaccess import PW, http, req, token  # noqa: F401  (http é uma fixture)
 
-COMMON = "terabits"
+COMMON = "opshub"
 
 
 def user(panel, name):

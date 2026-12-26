@@ -224,7 +224,7 @@ class CatalogInstallMixin:
                 self._inst_live[iid] = {"fraction": 0.0, "message": text, "unmeasured": True}
                 self._install_log(iid, text)
             self.service_move(svc, old, new, say)
-        result = {"kind": "service", "id": svc["id"], "generated": {}, "ports": [], "moved_from": svc["data_base"], "moved_to": f"{new['path']}/terabits/svc-{name}"}
+        result = {"kind": "service", "id": svc["id"], "generated": {}, "ports": [], "moved_from": svc["data_base"], "moved_to": self.db.one("SELECT data_base FROM services WHERE id=?", (svc["id"],))["data_base"]}
         self._install_step(iid, "check", "Conferindo se o container continua ligado")
         self._install_watch(iid, result)
         return result

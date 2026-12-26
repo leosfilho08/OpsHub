@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""tb — linha de comando da Plataforma Terabits (só biblioteca padrão do Python).
+"""tb — linha de comando do OpsHub (só biblioteca padrão do Python).
 
 Uso rápido:
   tb login http://127.0.0.1:8090          pede usuário/senha (e código 2FA, se houver) e guarda um token de API
@@ -14,11 +14,12 @@ Uso rápido:
   tb env <app>                            lista as variáveis (segredos aparecem mascarados)
   tb shell <app> [--replica N]            terminal dentro do container (admin; pede a senha de novo)
 
-O token fica em ~/.config/terabits/config.json (permissão 0600). Variáveis TB_URL e TB_TOKEN têm prioridade.
+O token fica em ~/.config/opshub/config.json (permissão 0600). Variáveis TB_URL e TB_TOKEN têm prioridade.
 Acesso remoto sem expor o painel: ssh -N -L 8090:127.0.0.1:8090 usuario@servidor  (veja docs/23).
 """
 import argparse
 import base64
+import contextlib
 import getpass
 import json
 import os
@@ -32,7 +33,9 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-CFG = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "terabits", "config.json")
+CFG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+CFG = os.path.join(CFG_DIR, "opshub", "config.json")
+OLD_CFG = os.path.join(CFG_DIR, "terabits", "config.json")      # nome anterior do projeto: quem já tinha entrado não precisa entrar de novo
 OK, BAD = "\033[32m✔\033[0m", "\033[31m✘\033[0m"
 
 
@@ -42,7 +45,7 @@ class CliError(Exception):
 
 def load():
     try:
-        with open(CFG) as f:
+        with open(CFG if os.path.exists(CFG) else OLD_CFG) as f:
             c = json.load(f)
     except (OSError, ValueError):
         c = {}
@@ -127,10 +130,9 @@ def cmd_logout(a):
         call("POST", "/api/logout", {})
     except CliError:
         pass
-    try:
-        os.remove(CFG)
-    except OSError:
-        pass
+    for path in (CFG, OLD_CFG):
+        with contextlib.suppress(OSError):
+            os.remove(path)
     print("Token removido deste computador.")
 
 
@@ -340,7 +342,7 @@ def cmd_shell(a):
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="tb", description="CLI da Plataforma Terabits")
+    p = argparse.ArgumentParser(prog="tb", description="CLI do OpsHub")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, *args, **kw):

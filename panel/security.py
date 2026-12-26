@@ -36,7 +36,7 @@ def token_hash(t: str) -> str:
 
 COMMON_PASSWORDS = frozenset("""password senha123 12345678 123456789 1234567890 qwertyuiop qwerty123 abc12345 admin123 admin1234 administrator
 password1 password123 passw0rd p@ssw0rd letmein123 welcome123 iloveyou1 mudar123 senha1234 brasil123 brasil2020 brasil2024 123mudar
-q1w2e3r4 1q2w3e4r 1q2w3e4r5t asdfghjkl zxcvbnm123 trocar123 teste1234 changeme1 changeme123 terabits1 opshub123""".split())
+q1w2e3r4 1q2w3e4r 1q2w3e4r5t asdfghjkl zxcvbnm123 trocar123 teste1234 changeme1 changeme123 opshub1 opshub123""".split())
 POLICY_DEFAULT = {"min_length": 10, "require_symbol": False, "block_common": True, "block_username": False}
 
 

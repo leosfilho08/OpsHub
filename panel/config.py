@@ -1,6 +1,8 @@
 import os
 from pathlib import Path
 
+from . import legacy
+
 
 class Config:
     def __init__(self, **over):
@@ -8,7 +10,8 @@ class Config:
         self.bind = over.get("bind") or os.environ.get("PANEL_BIND", "127.0.0.1")
         self.port = int(over.get("port") or os.environ.get("PANEL_PORT", "8090"))
         self.allow_local_repos = over.get("allow_local_repos", os.environ.get("PANEL_ALLOW_LOCAL_REPOS", "0") == "1")
-        self.network = over.get("network") or os.environ.get("PANEL_NETWORK", "terabits")
+        self.network_chosen = over.get("network") or os.environ.get("PANEL_NETWORK", "")
+        self.network = self.network_chosen or legacy.NAME
         self.temp_port_base = int(over.get("temp_port_base") or os.environ.get("PANEL_TEMP_PORT_BASE", "23000"))      # versão nova em teste (candidato, canário)
         self.port_base = int(over.get("port_base") or os.environ.get("PANEL_PORT_BASE", "13100"))
         self.poll_seconds = int(over.get("poll_seconds") or os.environ.get("PANEL_POLL_SECONDS", "60"))

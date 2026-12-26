@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 /**
  * Cria o servidor HTTP da aplicação.
  * - GET /          mensagem + versão
- * - GET /health    usado pelo health check do Terabits Panel e pelo smoke test do pipeline
+ * - GET /health    usado pelo health check do OpsHub e pelo smoke test do pipeline
  * - GET /version   versão da imagem publicada (APP_VERSION, injetada no build)
  * - GET /metrics   métricas no formato Prometheus
  *
@@ -12,7 +12,7 @@ import { createServer } from 'node:http';
  */
 export function createApp(env = process.env) {
   const version = env.APP_VERSION || 'dev';
-  const message = env.APP_MESSAGE || 'Olá da Terabits!';
+  const message = env.APP_MESSAGE || 'Olá do OpsHub!';
   const broken = String(env.BREAK).toLowerCase() === 'true';
   const startedAt = Date.now();
   const counters = new Map();

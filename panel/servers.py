@@ -2,7 +2,7 @@
 import re
 import time
 
-from . import proxy as proxymod
+from . import legacy, proxy as proxymod
 from .errors import PanelError
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -119,7 +119,7 @@ class ServersMixin:
         ctx = str(d.get("context", "")).strip()
         if not self.KUBE_CTX.match(ctx):
             raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)")
-        ns = str(d.get("namespace") or "terabits").strip()
+        ns = str(d.get("namespace") or legacy.NAME).strip()
         if not self.KUBE_NAME.match(ns):
             raise PanelError("namespace inválido")
         reg = str(d.get("registry", "")).strip().rstrip("/")

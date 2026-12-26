@@ -8,11 +8,10 @@ import shlex
 import subprocess
 import time
 
+from . import legacy
 from .enginelogs import LogPipeMixin
 
 NAME_RX = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
-MANAGED = "terabits"
-PULL_SECRET = "terabits-registry"
 
 
 def mem_k8s(s):
@@ -38,9 +37,10 @@ class KubeEngine(LogPipeMixin):
         self.server = server
         self.name = server["name"]
         self.context = server.get("kube_context") or ""
-        self.ns = server.get("kube_namespace") or "terabits"
+        self.ns = server.get("kube_namespace") or legacy.NAME
+        self.mark = server.get("kube_mark") or legacy.NAME        # prefixo dos rótulos do painel; o seletor de um Deployment não pode mudar depois de criado
         self.registry = (server.get("kube_registry") or "").strip().rstrip("/")
-        self.pull_secret = PULL_SECRET if self.registry else ""       # se o Secret não existir, o cluster tenta baixar sem login
+        self.pull_secret = f"{self.mark}-registry" if self.registry else ""       # se o Secret não existir, o cluster tenta baixar sem login
         self.ingress_class = server.get("kube_ingress_class") or ""
         self.load_mode = server.get("kube_load_mode") or ("registry" if self.registry else "none")
         self.issuer = server.get("kube_issuer") or ""
@@ -79,7 +79,7 @@ class KubeEngine(LogPipeMixin):
         return ok, ("acesso ao cluster e ao namespace confirmado" if ok else (out.strip()[-300:] or "sem permissão para criar deployments"))
 
     def ensure_network(self):
-        ns = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": self.ns, "labels": {"app.kubernetes.io/managed-by": MANAGED, "pod-security.kubernetes.io/enforce": "baseline"}}}
+        ns = {"apiVersion": "v1", "kind": "Namespace", "metadata": {"name": self.ns, "labels": {"app.kubernetes.io/managed-by": self.mark, "pod-security.kubernetes.io/enforce": "baseline"}}}
         self._run(["apply", "-f", "-"], input_=json.dumps(ns), namespaced=False)
 
     def ref(self, image):
@@ -116,7 +116,7 @@ class KubeEngine(LogPipeMixin):
     def set_pull_login(self, host, user, password):
         """Registry privado: o cluster também precisa do login para baixar a imagem. Fica num Secret do namespace."""
         cfg = json.dumps({"auths": {host: {"username": user, "password": password}}})
-        item = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": PULL_SECRET, "labels": {"app.kubernetes.io/managed-by": MANAGED}}, "type": "kubernetes.io/dockerconfigjson", "stringData": {".dockerconfigjson": cfg}}
+        item = {"apiVersion": "v1", "kind": "Secret", "metadata": {"name": f"{self.mark}-registry", "labels": {"app.kubernetes.io/managed-by": self.mark}}, "type": "kubernetes.io/dockerconfigjson", "stringData": {".dockerconfigjson": cfg}}
         rc, out = self._run(["apply", "-f", "-"], input_=json.dumps(item))
         return rc == 0, out.strip()[-300:].replace(password, "***")
 
@@ -125,8 +125,8 @@ class KubeEngine(LogPipeMixin):
         k8s = k8s or {}
         replicas = max(1, int(k8s.get("replicas", 1)))
         worker = not container_port
-        lbl = {"app.kubernetes.io/name": name, "app.kubernetes.io/managed-by": MANAGED, "terabits.workload": name, **{k: str(v) for k, v in (labels or {}).items() if re.fullmatch(r"[A-Za-z0-9._/-]{1,63}", k) and re.fullmatch(r"[A-Za-z0-9._-]{0,63}", str(v))}}
-        sel = {"terabits.workload": name}
+        lbl = {"app.kubernetes.io/name": name, "app.kubernetes.io/managed-by": self.mark, f"{self.mark}.workload": name, **{k: str(v) for k, v in (labels or {}).items() if re.fullmatch(r"[A-Za-z0-9._/-]{1,63}", k) and re.fullmatch(r"[A-Za-z0-9._-]{0,63}", str(v))}}
+        sel = {f"{self.mark}.workload": name}
         env_hash = hashlib.sha256(json.dumps(env, sort_keys=True).encode()).hexdigest()[:16]
         req_cpu, lim_cpu = cpu_request(cpus)
         mem = mem_k8s(memory)
@@ -153,10 +153,10 @@ class KubeEngine(LogPipeMixin):
         if vols:
             pod["volumes"] = vols
             c["volumeMounts"] = mounts
-        items.append({"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name, "labels": lbl, "annotations": {"terabits/replicas": str(replicas)}},
+        items.append({"apiVersion": "apps/v1", "kind": "Deployment", "metadata": {"name": name, "labels": lbl, "annotations": {f"{self.mark}/replicas": str(replicas)}},
                       "spec": {"replicas": replicas, "revisionHistoryLimit": 5, "progressDeadlineSeconds": int(k8s.get("deadline", 300)), "selector": {"matchLabels": sel},
                                "strategy": {"type": "RollingUpdate", "rollingUpdate": {"maxUnavailable": 0, "maxSurge": 1}},
-                               "template": {"metadata": {"labels": {**lbl}, "annotations": {"terabits/env-hash": env_hash}}, "spec": pod}}})
+                               "template": {"metadata": {"labels": {**lbl}, "annotations": {f"{self.mark}/env-hash": env_hash}}, "spec": pod}}})
         if not worker:
             items.append({"apiVersion": "v1", "kind": "Service", "metadata": {"name": name, "labels": lbl}, "spec": {"type": "ClusterIP", "selector": sel, "ports": [{"name": "http", "port": int(container_port), "targetPort": "http"}]}})
             if replicas > 1:
@@ -188,7 +188,7 @@ class KubeEngine(LogPipeMixin):
         return (200 if rc == 0 else 503), (out if rc == 0 else ""), (time.time() - t0) * 1000
 
     def stop(self, name):
-        self._run(["delete", "deployment,service,ingress,secret,poddisruptionbudget", "-l", f"terabits.workload={name}", "--ignore-not-found"], timeout=120)
+        self._run(["delete", "deployment,service,ingress,secret,poddisruptionbudget", "-l", f"{self.mark}.workload={name}", "--ignore-not-found"], timeout=120)
 
     def _deploy(self, name):
         return self._json(["get", "deployment", name])
@@ -202,13 +202,13 @@ class KubeEngine(LogPipeMixin):
         return "exited" if want == 0 else ("running" if got >= want else "restarting")
 
     def logs(self, name, tail=200):
-        rc, out = self._run(["logs", "-l", f"terabits.workload={name}", f"--tail={int(tail)}", "--prefix", "--max-log-requests=10"], timeout=60)
+        rc, out = self._run(["logs", "-l", f"{self.mark}.workload={name}", f"--tail={int(tail)}", "--prefix", "--max-log-requests=10"], timeout=60)
         return out[-20000:] if rc == 0 else f"(sem logs: {out.strip()[-200:]})"
 
     def log_lines(self, name, since=None, until=None, tail=None, seconds=15):
         """O kubectl não tem `--until`: quem lê descarta o que passar do período."""
         when = ["--since-time", time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(since))] if since else []
-        args = ["logs", "-l", f"terabits.workload={name}", "--timestamps", f"--tail={tail or -1}", "--max-log-requests=10", *when]
+        args = ["logs", "-l", f"{self.mark}.workload={name}", "--timestamps", f"--tail={tail or -1}", "--max-log-requests=10", *when]
         if not self.runner:
             return self._pipe_lines([*self._base(), "-n", self.ns, *args], seconds)
         rc, out = self._run(args)
@@ -219,7 +219,7 @@ class KubeEngine(LogPipeMixin):
 
     def resume(self, name):
         d = self._deploy(name)
-        n = (d or {}).get("metadata", {}).get("annotations", {}).get("terabits/replicas", "1")
+        n = (d or {}).get("metadata", {}).get("annotations", {}).get(f"{self.mark}/replicas", "1")
         self._run(["scale", f"deployment/{name}", f"--replicas={n}"])
 
     def restart(self, name):
@@ -230,7 +230,7 @@ class KubeEngine(LogPipeMixin):
         return rc == 0, out.strip()[-300:]
 
     def stats(self):
-        rc, out = self._run(["top", "pods", "-l", f"app.kubernetes.io/managed-by={MANAGED}", "--no-headers"], timeout=30)
+        rc, out = self._run(["top", "pods", "-l", f"app.kubernetes.io/managed-by={self.mark}", "--no-headers"], timeout=30)
         res = {}
         if rc != 0:
             return res
@@ -246,7 +246,7 @@ class KubeEngine(LogPipeMixin):
         return res
 
     def list_containers(self):
-        d = self._json(["get", "deployments", "-l", f"app.kubernetes.io/managed-by={MANAGED}"])
+        d = self._json(["get", "deployments", "-l", f"app.kubernetes.io/managed-by={self.mark}"])
         out = []
         for it in (d or {}).get("items", []):
             want, got = it["spec"].get("replicas", 0), it.get("status", {}).get("availableReplicas", 0) or 0
@@ -264,7 +264,7 @@ class KubeEngine(LogPipeMixin):
     def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         """Comando único (ex.: migração de banco) como Job, com as variáveis num Secret temporário."""
         jid = "tb-release-" + hashlib.sha1(str(time.time()).encode(), usedforsecurity=False).hexdigest()[:8]
-        lbl = {"app.kubernetes.io/managed-by": MANAGED, "terabits.release": jid}
+        lbl = {"app.kubernetes.io/managed-by": self.mark, f"{self.mark}.release": jid}
         items = [{"apiVersion": "v1", "kind": "Secret", "metadata": {"name": jid, "labels": lbl}, "stringData": {k: str(v) for k, v in env.items()}},
                  {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": jid, "labels": lbl},
                   "spec": {"backoffLimit": 0, "ttlSecondsAfterFinished": 300, "template": {"metadata": {"labels": lbl}, "spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
@@ -275,7 +275,7 @@ class KubeEngine(LogPipeMixin):
             return False, out
         rc, w = self._run(["wait", "--for=condition=complete", f"job/{jid}", f"--timeout={int(timeout)}s"], timeout=timeout + 30)
         _, logs = self._run(["logs", f"job/{jid}", "--tail=200"])
-        self._run(["delete", "job,secret", "-l", f"terabits.release={jid}", "--ignore-not-found"])
+        self._run(["delete", "job,secret", "-l", f"{self.mark}.release={jid}", "--ignore-not-found"])
         return rc == 0, (logs or w)[-1500:]
 
     def terminal_command(self, name):

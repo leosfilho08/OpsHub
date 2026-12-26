@@ -18,7 +18,7 @@ variable "region" {
 variable "name" {
   description = "Prefixo dos recursos"
   type        = string
-  default     = "terabits"
+  default     = "opshub"
 }
 
 variable "environment" {
@@ -49,7 +49,7 @@ variable "admin_cidr" {
 }
 
 variable "ssh_public_key" {
-  description = "Chave pública SSH do time (a privada correspondente fica no computador do painel (usuário terabits))"
+  description = "Chave pública SSH do time (a privada correspondente fica no computador do painel (usuário opshub))"
   type        = string
 }
 
@@ -60,7 +60,7 @@ variable "ami_id" {
 }
 
 variable "control_instance_type" {
-  description = "Servidor do Terabits Panel (mínimo recomendado: 2 vCPU / 4 GB)"
+  description = "Servidor do OpsHub (mínimo recomendado: 2 vCPU / 4 GB)"
   type        = string
   default     = "t3.medium"
 }

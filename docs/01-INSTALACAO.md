@@ -51,5 +51,5 @@ Para criar os servidores na AWS (ou em outra nuvem compatível) use OpenTofu/Ter
 ## 4. Primeiro deploy
 
 1. Entre no painel → **Aplicações → Nova aplicação**, escolha um modelo (Node, Python, Java, Go ou site estático) e informe o repositório.
-2. Coloque o `Dockerfile` e o `terabits.toml` sugeridos na raiz do repositório.
+2. Coloque o `Dockerfile` e o `opshub.toml` sugeridos na raiz do repositório.
 3. **Criar e publicar**. A partir daí cada commit na branch é publicado automaticamente.

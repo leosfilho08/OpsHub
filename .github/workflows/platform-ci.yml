@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: GRAFANA_ADMIN_PASSWORD=x docker compose -f monitoring/docker-compose.yml config -q
-      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/terabits-overview.json'))"
+      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opshub-overview.json'))"
       - name: promtool
         run: |
           docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v2.55.1 check rules /m/alerts.yml
@@ -63,7 +63,7 @@ jobs:
         working-directory: ansible
 
   panel:
-    name: Terabits Panel (testes)
+    name: OpsHub (testes)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

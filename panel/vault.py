@@ -12,6 +12,8 @@ import os
 import secrets
 from pathlib import Path
 
+from . import legacy
+
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except Exception:  # noqa: BLE001
@@ -38,8 +40,8 @@ class Vault:
         if len(key) != 32:
             raise VaultError("a chave mestra precisa ter 32 bytes (base64)")
         self.key = key
-        self._k_enc = hmac.new(key, b"terabits-enc", hashlib.sha256).digest()
-        self._k_mac = hmac.new(key, b"terabits-mac", hashlib.sha256).digest()
+        self._k_enc = hmac.new(key, legacy.VAULT_ENC, hashlib.sha256).digest()
+        self._k_mac = hmac.new(key, legacy.VAULT_MAC, hashlib.sha256).digest()
 
     # ---- chave
     @staticmethod
@@ -106,7 +108,7 @@ class Vault:
 
     # ---- assinatura de atestados (integridade entre build e deploy). Chave derivada: nunca usa a chave mestra diretamente
     def sign(self, data: bytes) -> str:
-        return _b64(hmac.new(hmac.new(self.key, b"terabits-attest", hashlib.sha256).digest(), data, hashlib.sha256).digest())
+        return _b64(hmac.new(hmac.new(self.key, legacy.VAULT_ATTEST, hashlib.sha256).digest(), data, hashlib.sha256).digest())
 
     def verify(self, data: bytes, sig: str) -> bool:
         return bool(sig) and hmac.compare_digest(self.sign(data), sig)

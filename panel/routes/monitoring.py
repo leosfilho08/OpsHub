@@ -44,7 +44,7 @@ def register(route, panel):
         import hmac
         if not tok or not (hmac.compare_digest(tok, panel.metrics_token()) or panel.auth(tok)):
             raise PanelError("não autenticado (use o token de métricas)", 401)
-        return (panel.prometheus_text(), "text/plain; version=0.0.4")
+        return (panel.prometheus_text(ctx.query.get("names") == "current"), "text/plain; version=0.0.4")
 
     @route("GET", "/api/monitoring", "viewer")
     def mon(ctx): return panel.monitoring_overview(min(float(ctx.query.get("hours", 6)), 72))

@@ -10,9 +10,10 @@ import re
 import shutil
 from pathlib import Path
 
+from . import legacy
+
 FILENAMES = ("compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml")
 DB_PORTS = {5432, 3306, 6379, 27017, 1433, 5672, 9200, 11211}
-MAIN_LABEL = "terabits.main"
 MAX_SERVICES = 15
 
 # opções repassadas como vieram: só mexem no próprio container
@@ -132,12 +133,12 @@ def one_shots(services):
 
 
 def pick_main(services, configured="", port=0):
-    """Qual serviço recebe as visitas? O escolhido na tela, o marcado com terabits.main, o único com porta ou o que usa a porta cadastrada."""
+    """Qual serviço recebe as visitas? O escolhido na tela, o marcado com opshub.main, o único com porta ou o que usa a porta cadastrada."""
     if configured:
         if configured not in services:
             raise ComposeError(f"o serviço principal «{configured}» não existe no compose (existem: {', '.join(services)})")
         return configured
-    marked = [n for n, s in services.items() if str((s.get("labels") or {}).get(MAIN_LABEL, "")).lower() == "true"]
+    marked = [n for n, s in services.items() if str(legacy.label(s.get("labels") or {}, "main") or "").lower() == "true"]
     if len(marked) == 1:
         return marked[0]
     if len(services) == 1:
@@ -282,7 +283,7 @@ class _Builder:
         # comando vazio de propósito (entrypoint: []) precisa continuar vazio
         out.update({k: [] for k in ("command", "entrypoint") if s.get(k) == []})
         out["container_name"] = container(self.slug, name, self.o["main"])
-        out["labels"] = {**{k: v for k, v in (s.get("labels") or {}).items() if not k.startswith(("com.docker.", "terabits."))}, "terabits.app": self.slug, "terabits.service": name}
+        out["labels"] = {**{k: v for k, v in (s.get("labels") or {}).items() if not k.startswith(("com.docker.", f"{legacy.NAME}.", f"{legacy.OLD}."))}, "opshub.app": self.slug, "opshub.service": name}
         env = {k: "" if v is None else str(v) for k, v in (s.get("environment") or {}).items()}
         esc = {k: str(v).replace("$", "$$") for k, v in self.o["env"].items()}
         if name in self.o["env_missing"]:      # pediu um .env que não está no repositório: recebe as variáveis cadastradas no painel

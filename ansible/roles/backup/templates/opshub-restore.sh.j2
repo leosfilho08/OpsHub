@@ -18,7 +18,7 @@ test "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = "ok" || { echo "o banco do p
 mv "$db" "$work$data/data/panel.db"
 
 echo "2/4 trocando os dados do painel"
-systemctl stop terabits-panel
+systemctl stop {{ panel_service }}
 old="$data.antes-$(date +%Y%m%d-%H%M%S)"
 mv "$data" "$old"
 mv "$work$data" "$data"
@@ -31,8 +31,8 @@ systemd-run --quiet --wait --pipe --collect -p User="{{ panel_user }}" -p Workin
 
 echo "4/4 ligando o painel"
 # o token das métricas também voltou do backup: o Prometheus passa a usar o mesmo (gravar por dentro mantém o arquivo montado no container)
-token="{{ monitoring_dir | default('/opt/terabits/monitoring') }}/panel.token"
+token="{{ monitoring_dir | default(panel_dir ~ '/monitoring') }}/panel.token"
 if [ -f "$token" ] && [ -f "$data/metrics.token" ]; then cat "$data/metrics.token" > "$token"; fi
-systemctl start terabits-panel
+systemctl start {{ panel_service }}
 echo "Pronto. Entre com o usuário e a senha de antes. Os dados que estavam nesta máquina ficaram em $old (apague quando não precisar)."
 exit "$rc"

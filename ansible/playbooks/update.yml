@@ -9,6 +9,9 @@
   vars_files:
     - ../roles/panel/defaults/main.yml
   tasks:
+    - name: Nome das pastas e do serviço neste servidor
+      ansible.builtin.import_tasks: tasks/nome.yml
+
     - name: Versão atual (commit)
       ansible.builtin.command: git -C {{ panel_dir }} rev-parse HEAD
       register: before
@@ -42,7 +45,7 @@
 
         - name: Reiniciar o painel
           ansible.builtin.systemd:
-            name: terabits-panel
+            name: "{{ panel_service }}"
             state: restarted
             daemon_reload: true
           when: upd.changed
@@ -83,7 +86,7 @@
           when: restore_db | default(false) | bool
         - name: Reiniciar na versão anterior
           ansible.builtin.systemd:
-            name: terabits-panel
+            name: "{{ panel_service }}"
             state: restarted
         - name: Informar a reversão
           ansible.builtin.fail:

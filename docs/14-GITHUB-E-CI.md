@@ -2,8 +2,8 @@
 
 ## Subir o projeto
 ```bash
-git init -b main && git add . && git commit -m "Plataforma Terabits"
-git remote add origin https://github.com/leosfilho08/Terabits-software.git
+git init -b main && git add . && git commit -m "OpsHub"
+git remote add origin <endereço do repositório>
 git push -u origin main
 ```
 Trabalho em grupo: branch por tarefa, Pull Request com revisão de outro integrante, CI verde antes do merge (veja [CONTRIBUTING.md](../CONTRIBUTING.md)).

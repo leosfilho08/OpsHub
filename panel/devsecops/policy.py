@@ -120,7 +120,7 @@ def normalize_policy(d, for_app=False):
 
 def resolve_policy(glob, app=None, repo_preset=None):
     """Política efetiva = preset + exceções explícitas do administrador. O preset da aplicação (se não for 'inherit') substitui o global.
-    O terabits.toml só pode ESCOLHER um preset mais rígido, nunca afrouxar."""
+    O opshub.toml só pode ESCOLHER um preset mais rígido, nunca afrouxar."""
     g = glob or normalize_policy({})
     preset = g["preset"] if not app or app["preset"] == "inherit" else app["preset"]
     notes = []
@@ -128,7 +128,7 @@ def resolve_policy(glob, app=None, repo_preset=None):
         if PRESET_ORDER.index(repo_preset) > PRESET_ORDER.index(preset):
             preset = repo_preset
         elif PRESET_ORDER.index(repo_preset) < PRESET_ORDER.index(preset):
-            notes.append(f"terabits.toml pede o preset '{repo_preset}', mais frouxo que '{preset}': ignorado (o repositório só pode endurecer a política)")
+            notes.append(f"opshub.toml pede o preset '{repo_preset}', mais frouxo que '{preset}': ignorado (o repositório só pode endurecer a política)")
     eff = dict(PRESETS[preset])
     eff.update(g["overrides"])
     if app:

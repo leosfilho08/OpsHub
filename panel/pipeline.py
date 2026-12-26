@@ -134,10 +134,13 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 self.db.x("DELETE FROM stages WHERE id=?", (r["id"],))
 
     def _apply_repo_config(self, cfg, log):
-        """terabits.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
+        """opshub.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
+        name = repoconfig.file_in(self.repo) or repoconfig.FILENAME
+        if name != repoconfig.FILENAME:
+            log(f"o arquivo {name} continua valendo; quando puder, renomeie para {repoconfig.FILENAME}")
         cfg, refused = self.p.split_locked(self.app, cfg)
         if refused:
-            log(f"⚠ {repoconfig.FILENAME}: ignorado o que é regra obrigatória da Pipeline padrão: " + ", ".join(refused))
+            log(f"⚠ {name}: ignorado o que é regra obrigatória da Pipeline padrão: " + ", ".join(refused))
         simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_") and not (self.app["environment"] and k in PRODUCTION_ONLY)}
         sec_repo = {}
         if cfg.get("_security_policy"):
@@ -146,12 +149,12 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             try:
                 sec_repo["runtime"] = ds.normalize_runtime(cfg["_runtime"])
             except ds.PolicyError as e:
-                raise StageFailed(f"{repoconfig.FILENAME} [runtime]: {e}")
+                raise StageFailed(f"{name} [runtime]: {e}")
         self.db.x("UPDATE apps SET sec_repo=? WHERE id=?", (json.dumps(sec_repo) if sec_repo else "", self.app["id"]))
         self.p.follow_refresh(self.app, log)
         if simple:
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
-            log(f"{repoconfig.FILENAME}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
+            log(f"{name}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
         self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
         steps = self.p.default_steps(self.app)
         if steps:                        # só neste deploy: não vira configuração da aplicação
@@ -161,8 +164,8 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         for n in self.policy.get("_notes", []):
             log("⚠ " + n)
         if sec_repo:
-            log(f"{repoconfig.FILENAME}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
-        self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # terabits.toml vence a tela
+            log(f"{name}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
+        self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # opshub.toml vence a tela
         self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref")), self.p.tests_after(self.app, self.dep["trigger"])))
         if self.extra:
             log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
@@ -205,7 +208,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         except self.p.Error as err:
             raise StageFailed(str(err)) from None
         ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
-                          labels={"terabits.app": self.slug, "terabits.deployment": str(self.id)},
+                          labels={"opshub.app": self.slug, "opshub.deployment": str(self.id)},
                           memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
                           command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, runtime=rt, **({"k8s": k8s} if k8s else {}))
         if not ok:

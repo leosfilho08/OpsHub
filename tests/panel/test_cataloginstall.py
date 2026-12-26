@@ -235,7 +235,7 @@ def test_temporary_folder_is_refused_for_new_locations():
     for path in ("/var/tmp", "/var/tmp/dados"):
         with pytest.raises(ValueError, match="temporária"):
             storage.validate_path(path)
-    assert storage.is_temporary("/var/tmp/terabits/svc-x") and not storage.is_temporary("/var/tmpdados")
+    assert storage.is_temporary("/var/tmp/opshub/svc-x") and not storage.is_temporary("/var/tmpdados")
 
 
 def test_move_copies_keeps_the_old_data_and_restarts_there(panel, admin, loc, disk, tmp_path, engine, monkeypatch):  # noqa: F811
@@ -244,8 +244,8 @@ def test_move_copies_keeps_the_old_data_and_restarts_there(panel, admin, loc, di
     other.mkdir()
     new = panel.storage_add(admin, {"name": "outro", "path": str(other), "allow_system_disk": True})
     sid = panel.catalog_install(admin, item_id(panel, "Valkey"), {"name": "cache1", "storage_id": loc})["id"]
-    folder = next(iter(os.listdir(f"{disk}/terabits/svc-cache1")))
-    with open(f"{disk}/terabits/svc-cache1/{folder}/dump.rdb", "w") as f:
+    folder = next(iter(os.listdir(f"{disk}/opshub/svc-cache1")))
+    with open(f"{disk}/opshub/svc-cache1/{folder}/dump.rdb", "w") as f:
         f.write("dados")
     engine.shared["fail_copy"] = True
     bad = wait(panel, admin, panel.service_move_start(admin, sid, new), "failed")
@@ -254,9 +254,9 @@ def test_move_copies_keeps_the_old_data_and_restarts_there(panel, admin, loc, di
     panel.install_retry(admin, bad["id"])
     done = wait(panel, admin, bad["id"], "done")
     svc = panel.services_list()[0]
-    assert svc["data_base"] == f"{other}/terabits/svc-cache1" == done["result"]["moved_to"] and svc["storage"]["name"] == "outro"
-    assert engine.dbs["tb-svc-cache1"]["mounts"][0][0] == f"{other}/terabits/svc-cache1/{folder}"
+    assert svc["data_base"] == f"{other}/opshub/svc-cache1" == done["result"]["moved_to"] and svc["storage"]["name"] == "outro"
+    assert engine.dbs["tb-svc-cache1"]["mounts"][0][0] == f"{other}/opshub/svc-cache1/{folder}"
     for base in (disk, other):
-        assert open(f"{base}/terabits/svc-cache1/{folder}/dump.rdb").read() == "dados"
+        assert open(f"{base}/opshub/svc-cache1/{folder}/dump.rdb").read() == "dados"
     with pytest.raises(PanelError):
         panel.service_move_start(admin, sid, new)                               # já está lá

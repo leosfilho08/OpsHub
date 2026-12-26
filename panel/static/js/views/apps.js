@@ -66,7 +66,7 @@ function importApp() {
 
 async function exportAll() {
   const x = await act(() => api('GET', '/api/export'));
-  if (x) saveJson(x, 'terabits-painel.json');
+  if (x) saveJson(x, 'opshub-painel.json');
 }
 
 const KIND = { web: 'Web', worker: 'Worker', cron: 'Agendada', compose: 'Compose' };
@@ -203,7 +203,7 @@ async function viewNewApp() {
     f.test_command.value = t.test_command;
     dock.hidden = tomlBox.hidden = false;
     dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile;
-    tomlBox.textContent = '# terabits.toml sugerido (na raiz do repositório)\n' + t.terabits_toml;
+    tomlBox.textContent = '# opshub.toml sugerido (na raiz do repositório)\n' + t.opshub_toml;
     toast('Porta, health check e testes preenchidos para ' + t.name);
   };
   const preset = () => {

@@ -1,6 +1,6 @@
 ---
 - name: Reiniciar o painel
   ansible.builtin.systemd:
-    name: terabits-panel
+    name: "{{ panel_service }}"
     state: restarted
     daemon_reload: true

@@ -12,7 +12,7 @@ import threading
 import time
 import urllib.parse
 
-from . import aws as awsmod
+from . import aws as awsmod, legacy
 from .db import ident
 from .aws import Aws, AwsError, Unsupported
 from .cutover import CutoverMixin
@@ -90,7 +90,7 @@ class MigrationMixin(CutoverMixin):
     def migration_settings(self):
         g = self.db.setting
         end = g("migration_endpoint") or os.environ.get("PANEL_AWS_ENDPOINT") or BUILTIN
-        return {"endpoint": end, "builtin": end == BUILTIN, "region": g("migration_region") or "sa-east-1", "prefix": g("migration_prefix") or "terabits"}
+        return {"endpoint": end, "builtin": end == BUILTIN, "region": g("migration_region") or "sa-east-1", "prefix": g("migration_prefix") or legacy.NAME}
 
     def migration_settings_set(self, actor, d):
         self.require(actor, "admin")
@@ -148,13 +148,13 @@ class MigrationMixin(CutoverMixin):
             return out
         out["connected"] = True
         tests = {
-            "s3": lambda: a.s3_list("terabits-probe-inexistente"),
-            "secretsmanager": lambda: a.secret_get("terabits-probe/inexistente"),
-            "ssm": lambda: a.param_get("/terabits-probe/inexistente"),
-            "logs": lambda: a.log_groups("/terabits-probe"),
-            "ecr": lambda: a.ecr_exists("terabits-probe-inexistente"),
-            "ecs": lambda: a.ecs("DescribeServices", {"cluster": "terabits-probe", "services": ["x"]}),
-            "rds": lambda: a.rds_describe("terabits-probe-inexistente"),
+            "s3": lambda: a.s3_list("opshub-probe-inexistente"),
+            "secretsmanager": lambda: a.secret_get("opshub-probe/inexistente"),
+            "ssm": lambda: a.param_get("/opshub-probe/inexistente"),
+            "logs": lambda: a.log_groups("/opshub-probe"),
+            "ecr": lambda: a.ecr_exists("opshub-probe-inexistente"),
+            "ecs": lambda: a.ecs("DescribeServices", {"cluster": "opshub-probe", "services": ["x"]}),
+            "rds": lambda: a.rds_describe("opshub-probe-inexistente"),
             "route53": lambda: a.r53_records("ZPROBEINEXISTENTE"),
         }
         for svc, fn in tests.items():
@@ -403,17 +403,17 @@ class MigrationMixin(CutoverMixin):
                 return f"maior que {p['max_mb']} MB: use 'aws s3 cp' (multipart) fora do painel", {}, "pulado"
             sha = _sha_file(f)
             key = f"{b['kind']}/{_safe(b['ref_name'])}/{b['file']}"
-            a.s3_put(p["bucket"], key, f.read_bytes(), {"sha256": sha, "origem": "terabits"})
+            a.s3_put(p["bucket"], key, f.read_bytes(), {"sha256": sha, "origem": "opshub"})
             return f"{key} · {f.stat().st_size} bytes · sha256 {sha[:12]}…", {"bucket": p["bucket"], "key": key}, "ok"
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
             values = self.runtime_env(p["app_id"])         # o que está num cofre externo vai com o valor de verdade
             sec = {k: values[k] for k in sec}
-            a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "terabits"})
+            a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "opshub"})
             return f"{len(sec)} variáveis ({', '.join(sorted(sec)[:6])}{'…' if len(sec) > 6 else ''})", {"secret": p["name"]}, "ok"
         if k == "secret_db":
             d = self.db.one("SELECT * FROM databases WHERE id=?", (p["db_id"],))
-            a.secret_put(p["name"], json.dumps({"engine": d["engine"], "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}, sort_keys=True), {"origem": "terabits"})
+            a.secret_put(p["name"], json.dumps({"engine": d["engine"], "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}, sort_keys=True), {"origem": "opshub"})
             return "usuário, senha e nome do banco", {"secret": p["name"]}, "ok"
         if k == "ssm_app":
             _, plain = self._app_env_split(p["app_id"])
@@ -431,7 +431,7 @@ class MigrationMixin(CutoverMixin):
                 if e.code not in ("DBInstanceNotFound", "DBInstanceNotFoundFault"):
                     raise
             pw = _secrets.token_urlsafe(24)
-            a.secret_put(p["secret"], json.dumps({"username": "tbadmin", "password": pw, "engine": p["engine"]}), {"origem": "terabits"})
+            a.secret_put(p["secret"], json.dumps({"username": "tbadmin", "password": pw, "engine": p["engine"]}), {"origem": "opshub"})
             a.rds_create(p["ident"], p["engine"], "tbadmin", pw)
             return f"instância {p['ident']} criada (cifrada, backup 7 dias); a senha mestra nova está em {p['secret']}. Falta restaurar os dados do dump", {"rds": p["ident"], "secret": p["secret"]}, "ok"
         if k == "ecs_cluster":

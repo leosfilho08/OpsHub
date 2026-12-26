@@ -1,16 +1,17 @@
-"""Lê terabits.toml na raiz do repositório: pipeline configurável como código."""
+"""Lê opshub.toml na raiz do repositório: pipeline configurável como código."""
 import json
 import re
 import tomllib
 from pathlib import Path
 
+from . import legacy
 from .rollout import DEFAULT as ROLLOUT_DEFAULT, normalize as _rollout
 
 IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,30}$")
 KNOWN = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
          "security": {"trivy", "trivy_block", "policy"}, "runtime": {"read_only", "tmpfs", "user", "network_isolation", "pids_limit"}, "deploy": {"approval", "backup", "require_ci"}, "release": {"command"}, "resources": {"memory", "cpus"}, "env": None}
-FILENAME = "terabits.toml"
+FILENAME = "opshub.toml"
 HEALTH = re.compile(r"^/[A-Za-z0-9._~/%-]*$")
 
 
@@ -23,12 +24,15 @@ def _relpath(v):
     return not (v.startswith("/") or ".." in Path(v).parts or "\n" in v)
 
 
+def file_in(repo: Path) -> str:
+    """Nome do arquivo de configuração que vale neste repositório ("" se não houver). O nome antigo só é lido quando o atual não existe."""
+    return next((n for n in (FILENAME, legacy.REPO_FILE) if (repo / n).exists()), "")
+
+
 def load(repo: Path) -> dict:
     """Devolve só o que o arquivo define (vazio se não existir). Levanta ConfigError com todos os problemas encontrados."""
-    f = repo / FILENAME
-    if not f.exists():
-        return {}
-    return parse_text(f.read_text())
+    name = file_in(repo)
+    return parse_text((repo / name).read_text(), name) if name else {}
 
 
 MAX_STAGES = 10
@@ -38,18 +42,18 @@ def rollout_value(key, value):
     return _rollout({key: value})[key]
 
 
-def read(text: str) -> dict:
+def read(text: str, name=FILENAME) -> dict:
     if len(text) > 20000:
         raise ConfigError("código da pipeline muito grande (máximo 20 mil caracteres)")
     try:
         return tomllib.loads(text)
     except tomllib.TOMLDecodeError as e:
-        raise ConfigError(f"{FILENAME} inválido: {e}") from None
+        raise ConfigError(f"{name} inválido: {e}") from None
 
 
-def parse_text(text: str) -> dict:
+def parse_text(text: str, name=FILENAME) -> dict:
     """Valida e converte o texto TOML da pipeline (do repositório ou editado na tela)."""
-    return parse_data(read(text))
+    return parse_data(read(text, name))
 
 
 def parse_data(data: dict) -> dict:
@@ -154,7 +158,7 @@ def parse_data(data: dict) -> dict:
 
 
 def normalize_stages(stages):
-    """Valida a lista de estágios extras (de terabits.toml ou da tela). Devolve (lista normalizada, erros)."""
+    """Valida a lista de estágios extras (de opshub.toml ou da tela). Devolve (lista normalizada, erros)."""
     errs = []
     if len(stages) > MAX_STAGES:
         errs.append(f"no máximo {MAX_STAGES} estágios extras")

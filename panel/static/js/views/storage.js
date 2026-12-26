@@ -160,7 +160,7 @@ export async function addPlace(after) {
       'div',
       {},
       field('Discos deste computador', pick),
-      field('Pasta', path, '', 'Caminho completo. Os dados ficam na subpasta terabits.'),
+      field('Pasta', path, '', 'Caminho completo. Os dados ficam na subpasta opshub.'),
       says,
       field('Nome', name, '', 'Como este local aparece na hora de instalar.'),
     ),

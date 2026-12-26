@@ -3,6 +3,7 @@ import os
 import shutil
 import time
 
+from . import legacy
 from .db import ident
 
 DEFAULT_THRESHOLDS = {"alert_cpu": 90, "alert_mem": 90, "alert_disk": 85}
@@ -288,7 +289,8 @@ class MonitorMixin:
         return {"ok": True, "processed": n}
 
     # ------------------------------------------------------------------ Prometheus
-    def prometheus_text(self):
+    def prometheus_text(self, current_only=False):
+        """Métricas do painel. Numa instalação antiga saem também com o nome anterior, a não ser que o Prometheus peça só as atuais (`current_only`)."""
         L = []
 
         def metric(name, typ, help_, rows):
@@ -298,19 +300,19 @@ class MonitorMixin:
                 lab = ",".join(f'{k}="{_prom_escape(v)}"' for k, v in labels.items())
                 L.append(f"{name}{{{lab}}} {val}" if lab else f"{name} {val}")
         deps = self.db.q("SELECT status, COUNT(*) n FROM deployments GROUP BY status")
-        metric("terabits_deployments_total", "counter", "Deploys por status", [({"status": r["status"]}, r["n"]) for r in deps])
-        metric("terabits_apps", "gauge", "Aplicações cadastradas", [({}, len(self.db.q("SELECT id FROM apps")))])
-        metric("terabits_pipelines_running", "gauge", "Pipelines em execução", [({}, len(self._running))])
-        metric("terabits_servers", "gauge", "Servidores cadastrados", [({}, len(self.db.q("SELECT id FROM servers")))])
-        metric("terabits_replicas", "gauge", "Réplicas desejadas (soma)", [({}, sum(a["replicas"] for a in self.db.q("SELECT replicas FROM apps")))])
+        metric("opshub_deployments_total", "counter", "Deploys por status", [({"status": r["status"]}, r["n"]) for r in deps])
+        metric("opshub_apps", "gauge", "Aplicações cadastradas", [({}, len(self.db.q("SELECT id FROM apps")))])
+        metric("opshub_pipelines_running", "gauge", "Pipelines em execução", [({}, len(self._running))])
+        metric("opshub_servers", "gauge", "Servidores cadastrados", [({}, len(self.db.q("SELECT id FROM servers")))])
+        metric("opshub_replicas", "gauge", "Réplicas desejadas (soma)", [({}, sum(a["replicas"] for a in self.db.q("SELECT replicas FROM apps")))])
         h = self.db.one("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 1")
         if h:
-            metric("terabits_host_cpu_percent", "gauge", "CPU do servidor do painel", [({}, h["cpu"])])
-            metric("terabits_host_load1", "gauge", "Carga média 1 min", [({}, h["load1"])])
-            metric("terabits_host_memory_used_bytes", "gauge", "Memória usada", [({}, int(h["mem_used_mb"] * 1048576))])
-            metric("terabits_host_memory_total_bytes", "gauge", "Memória total", [({}, int(h["mem_total_mb"] * 1048576))])
-            metric("terabits_host_disk_used_bytes", "gauge", "Disco usado", [({}, int(h["disk_used_gb"] * 2**30))])
-            metric("terabits_host_disk_total_bytes", "gauge", "Disco total", [({}, int(h["disk_total_gb"] * 2**30))])
+            metric("opshub_host_cpu_percent", "gauge", "CPU do servidor do painel", [({}, h["cpu"])])
+            metric("opshub_host_load1", "gauge", "Carga média 1 min", [({}, h["load1"])])
+            metric("opshub_host_memory_used_bytes", "gauge", "Memória usada", [({}, int(h["mem_used_mb"] * 1048576))])
+            metric("opshub_host_memory_total_bytes", "gauge", "Memória total", [({}, int(h["mem_total_mb"] * 1048576))])
+            metric("opshub_host_disk_used_bytes", "gauge", "Disco usado", [({}, int(h["disk_used_gb"] * 2**30))])
+            metric("opshub_host_disk_total_bytes", "gauge", "Disco total", [({}, int(h["disk_total_gb"] * 2**30))])
         rows = {"up": [], "total": [], "cpu": [], "mem": [], "lat": [], "ok": []}
         work = []
         for a in self.db.q("SELECT * FROM apps"):
@@ -323,14 +325,14 @@ class MonitorMixin:
             d = self.db.one("SELECT status FROM deployments WHERE app_id=? AND status IN ('success','failed') ORDER BY id DESC LIMIT 1", (a["id"],))
             if d:
                 rows["ok"].append((lab, 1 if d["status"] == "success" else 0))
-        metric("terabits_app_replicas_up", "gauge", "Réplicas saudáveis", rows["up"])
-        metric("terabits_app_replicas_total", "gauge", "Réplicas configuradas", rows["total"])
-        metric("terabits_app_cpu_percent", "gauge", "CPU somada das réplicas", rows["cpu"])
-        metric("terabits_app_memory_bytes", "gauge", "Memória somada das réplicas", rows["mem"])
-        metric("terabits_app_latency_seconds", "gauge", "Maior latência do health check", rows["lat"])
-        metric("terabits_app_last_deploy_success", "gauge", "1 se o último pipeline terminou com sucesso", rows["ok"])
+        metric("opshub_app_replicas_up", "gauge", "Réplicas saudáveis", rows["up"])
+        metric("opshub_app_replicas_total", "gauge", "Réplicas configuradas", rows["total"])
+        metric("opshub_app_cpu_percent", "gauge", "CPU somada das réplicas", rows["cpu"])
+        metric("opshub_app_memory_bytes", "gauge", "Memória somada das réplicas", rows["mem"])
+        metric("opshub_app_latency_seconds", "gauge", "Maior latência do health check", rows["lat"])
+        metric("opshub_app_last_deploy_success", "gauge", "1 se o último pipeline terminou com sucesso", rows["ok"])
         work += [({"app": s["name"], "type": "catalogo"}, last[0]["up"]) for s, last in self.services_now() if last]
-        metric("terabits_workload_up", "gauge", "1 se a aplicação ou o serviço do catálogo está no ar", work)
+        metric("opshub_workload_up", "gauge", "1 se a aplicação ou o serviço do catálogo está no ar", work)
         dbrows, bk, late = [], [], []
         for d in self.db.q("SELECT * FROM databases"):
             s = self.db.one("SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=? ORDER BY ts DESC LIMIT 1", (d["id"],))
@@ -338,31 +340,32 @@ class MonitorMixin:
                 dbrows.append(({"database": d["name"], "engine": d["engine"]}, s["up"]))
             bk.append(({"database": d["name"]}, int(d["last_backup_at"] or 0)))
             late.append(({"database": d["name"]}, 1 if self.backup_late(d) else 0))
-        metric("terabits_database_up", "gauge", "Banco em execução", dbrows)
-        metric("terabits_database_last_backup_timestamp_seconds", "gauge", "Momento do último backup (0 = nunca)", bk)
-        metric("terabits_database_backup_late", "gauge", "1 se o último backup passou de duas vezes o intervalo configurado", late)
-        metric("terabits_backups_failed_24h", "gauge", "Backups com falha nas últimas 24 h", [({}, len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (time.time() - 86400,))))])
-        metric("terabits_server_up", "gauge", "Servidor acessível por SSH/Docker", [({"server": s["name"]}, 1 if s["status"] == "online" else 0) for s in self.db.q("SELECT * FROM servers")])
+        metric("opshub_database_up", "gauge", "Banco em execução", dbrows)
+        metric("opshub_database_last_backup_timestamp_seconds", "gauge", "Momento do último backup (0 = nunca)", bk)
+        metric("opshub_database_backup_late", "gauge", "1 se o último backup passou de duas vezes o intervalo configurado", late)
+        metric("opshub_backups_failed_24h", "gauge", "Backups com falha nas últimas 24 h", [({}, len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (time.time() - 86400,))))])
+        metric("opshub_server_up", "gauge", "Servidor acessível por SSH/Docker", [({"server": s["name"]}, 1 if s["status"] == "online" else 0) for s in self.db.q("SELECT * FROM servers")])
         act = self.db.q("SELECT severity, COUNT(*) n FROM alerts WHERE resolved_at IS NULL GROUP BY severity")
-        metric("terabits_alerts_firing", "gauge", "Alertas ativos", [({"severity": r["severity"]}, r["n"]) for r in act] or [({"severity": "none"}, 0)])
+        metric("opshub_alerts_firing", "gauge", "Alertas ativos", [({"severity": r["severity"]}, r["n"]) for r in act] or [({"severity": "none"}, 0)])
         st = self.deploy_stats(30)
-        metric("terabits_deploys_per_day", "gauge", "Frequência de deploys (30 dias)", [({}, st["frequency_per_day"])])
+        metric("opshub_deploys_per_day", "gauge", "Frequência de deploys (30 dias)", [({}, st["frequency_per_day"])])
         fc, ports, last = self.checks_prometheus()
-        metric("terabits_findings", "gauge", "Achados abertos das verificações por severidade e categoria", [({"severity": s, "category": c}, n) for (s, c), n in sorted(fc.items())])
-        metric("terabits_port_up", "gauge", "Porta publicada da réplica aceita conexões", [({"app": a, "replica": str(i), "port": str(p)}, 1 if up else 0) for (a, i, p), up in sorted(ports.items())])
-        metric("terabits_checks_last_run_timestamp_seconds", "gauge", "Momento da última rodada de verificações", [({}, int(last))])
+        metric("opshub_findings", "gauge", "Achados abertos das verificações por severidade e categoria", [({"severity": s, "category": c}, n) for (s, c), n in sorted(fc.items())])
+        metric("opshub_port_up", "gauge", "Porta publicada da réplica aceita conexões", [({"app": a, "replica": str(i), "port": str(p)}, 1 if up else 0) for (a, i, p), up in sorted(ports.items())])
+        metric("opshub_checks_last_run_timestamp_seconds", "gauge", "Momento da última rodada de verificações", [({}, int(last))])
         gh = self.github_prometheus()
-        metric("terabits_github_ci_success_ratio", "gauge", "Proporção de workflows com sucesso (últimos 20)", gh["ratio"])
-        metric("terabits_github_last_ci_success", "gauge", "1 se o último workflow da branch passou", gh["ok"])
-        metric("terabits_github_open_pulls", "gauge", "Pull requests abertos", gh["pulls"])
+        metric("opshub_github_ci_success_ratio", "gauge", "Proporção de workflows com sucesso (últimos 20)", gh["ratio"])
+        metric("opshub_github_last_ci_success", "gauge", "1 se o último workflow da branch passou", gh["ok"])
+        metric("opshub_github_open_pulls", "gauge", "Pull requests abertos", gh["pulls"])
         an = self.ansible_prometheus()
-        metric("terabits_ansible_last_run_timestamp_seconds", "gauge", "Início da última execução real do Ansible (0 = nunca)", [({}, an["last_ts"])])
+        metric("opshub_ansible_last_run_timestamp_seconds", "gauge", "Início da última execução real do Ansible (0 = nunca)", [({}, an["last_ts"])])
         if an["last_ok"] is not None:
-            metric("terabits_ansible_last_run_success", "gauge", "1 se a última execução do Ansible não teve falhas", [({}, an["last_ok"])])
-        metric("terabits_ansible_changed_tasks", "gauge", "Tarefas alteradas na última execução", [({}, an["changed"])])
-        metric("terabits_ansible_drift_tasks", "gauge", "Mudanças pendentes indicadas pelo último --check", [({}, an["drift"])])
-        metric("terabits_ansible_runs_total", "counter", "Execuções do Ansible registradas", [({}, an["runs"])])
-        return "\n".join(L) + "\n"
+            metric("opshub_ansible_last_run_success", "gauge", "1 se a última execução do Ansible não teve falhas", [({}, an["last_ok"])])
+        metric("opshub_ansible_changed_tasks", "gauge", "Tarefas alteradas na última execução", [({}, an["changed"])])
+        metric("opshub_ansible_drift_tasks", "gauge", "Mudanças pendentes indicadas pelo último --check", [({}, an["drift"])])
+        metric("opshub_ansible_runs_total", "counter", "Execuções do Ansible registradas", [({}, an["runs"])])
+        text = "\n".join(L) + "\n"
+        return text if current_only or not legacy.is_old(self.db) else legacy.with_old_metrics(text)
 
     def metrics_token(self):
         import secrets as _s

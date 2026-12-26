@@ -53,7 +53,7 @@ SECTIONS = [
          F("docker_restart_on_change", "Reiniciar o Docker ao mudar a configuração", "bool", False, "Desligado: apenas recarrega. Ligar derruba containers sem live-restore.", danger=True)]},
     {"id": "painel", "title": "OpsHub (painel)", "icon": "panel", "tags": ["panel"],
      "desc": "De onde vem o código, em qual porta roda e como economiza recursos.", "fields": [
-         F("panel_repo_url", "Repositório do código", "text", "https://github.com/leosfilho08/Terabits-software.git", pattern=r"^https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/-]+$", patmsg="URL https do Git"),
+         F("panel_repo_url", "Repositório do código", "text", "", "Vazio = o mesmo repositório de onde este painel foi instalado.", pattern=r"^(https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/-]+)?$", patmsg="URL https do Git"),
          F("panel_repo_version", "Versão (tag ou commit)", "text", "develop", "Em produção fixe uma tag ou commit; uma branch muda a cada push.", pattern=r"^[A-Za-z0-9._/-]{1,100}$", patmsg="tag, branch ou commit"),
          F("panel_port", "Porta do painel", "int", 8090, min=1024, max=65535),
          F("panel_bind", "Endereço em que o painel escuta", "text", "127.0.0.1", "127.0.0.1 = só local (acesse por túnel SSH ou HTTPS/Caddy). 0.0.0.0 expõe na rede.", pattern=r"^(\d{1,3}\.){3}\d{1,3}$", patmsg="IPv4", danger_if="0.0.0.0"),
@@ -74,7 +74,7 @@ SECTIONS = [
          F("registry_enabled", "Instalar o registry", "bool", False),
          F("registry_bind", "Endereço de escuta", "text", "127.0.0.1", "127.0.0.1 = só neste servidor (recomendado). Para outros servidores use o proxy HTTPS ou túnel SSH.", pattern=r"^(\d{1,3}\.){3}\d{1,3}$", patmsg="IPv4, ex.: 127.0.0.1", requires=("registry_enabled", True)),
          F("registry_port", "Porta", "int", 5000, min=1024, max=65535, requires=("registry_enabled", True)),
-         F("registry_user", "Usuário", "text", "terabits", pattern=r"^[a-zA-Z0-9_.-]{3,32}$", patmsg="3 a 32 caracteres", requires=("registry_enabled", True))]},
+         F("registry_user", "Usuário", "text", "opshub", pattern=r"^[a-zA-Z0-9_.-]{3,32}$", patmsg="3 a 32 caracteres", requires=("registry_enabled", True))]},
     {"id": "backup", "title": "Backup externo", "icon": "archive", "tags": ["backup"],
      "desc": "Cópia cifrada (restic) dos dados do painel para fora do servidor, com teste mensal de restauração.", "fields": [
          F("backup_enabled", "Ativar backup externo", "bool", False),

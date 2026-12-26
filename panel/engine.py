@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 
+from . import legacy
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .dockersock import ContainerStats
@@ -29,7 +30,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
 
 
 class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
-    def __init__(self, network="terabits", host=None, name="local"):
+    def __init__(self, network=legacy.NAME, host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
         self.name = name
@@ -259,7 +260,7 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
     def ensure_net(self, name):
         rc, _ = self._run(["network", "inspect", name], timeout=15)
         if rc != 0:
-            rc, out = self._run(["network", "create", "--label", "terabits=1", name], timeout=30)
+            rc, out = self._run(["network", "create", "--label", f"{legacy.NAME}=1", name], timeout=30)
             return rc == 0, out.strip()[-200:]
         return True, ""
 
@@ -467,7 +468,7 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
         """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024", *self._log_args(),
-                "--security-opt", "no-new-privileges", "--label", "terabits.service=" + name]
+                "--security-opt", "no-new-privileges", "--label", "opshub.service=" + name]
         for hp, cp, proto in ports:
             args += ["-p", f"{bind}:{hp}:{cp}/{proto}"]
         for src, dst in mounts:
@@ -511,15 +512,15 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
         return self._helper(base, image, ["mkdir", "-p", *[f"/b/{r}" for r in rels]])
 
     def remove_dirs(self, base, rel, image=None):
-        if not re.match(r"^terabits/[a-z0-9-]+$", rel):
+        if not legacy.is_data_folder(rel):
             return False, "caminho recusado"
         return self._helper(base, image, ["rm", "-rf", f"/b/{rel}"])
 
     def copy_dir(self, base, dest, rel, image=None):
         """Copia <base>/<rel> para <dest>/<rel> com donos e permissões. Só aparece com o nome final quando a cópia terminou inteira."""
-        if not re.match(r"^terabits/svc-[a-z0-9-]+$", rel):
+        if not legacy.is_data_folder(rel, "svc-"):
             return False, "caminho recusado"
-        script = ('set -e; [ ! -e "/b/$1" ] || { echo "já existe uma pasta $1 no local novo" >&2; exit 9; }; mkdir -p /b/terabits; rm -rf "/b/$1.copiando"; '
+        script = ('set -e; [ ! -e "/b/$1" ] || { echo "já existe uma pasta $1 no local novo" >&2; exit 9; }; mkdir -p "$(dirname "/b/$1")"; rm -rf "/b/$1.copiando"; '
                   'cp -a "/a/$1" "/b/$1.copiando" || { rm -rf "/b/$1.copiando"; exit 1; }; mv "/b/$1.copiando" "/b/$1"')
         out = ""
         for img in (image, "alpine:3"):

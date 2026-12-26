@@ -12,11 +12,12 @@ import urllib.parse
 import urllib.request
 
 from .credentials import failure_kind
-from . import security
+from . import legacy, security
 from .words import count
 
 API = "https://api.github.com"
-CONTEXT = "terabits/deploy"
+CONTEXT = "opshub/deploy"
+OWN_CONTEXTS = (CONTEXT, legacy.COMMIT_STATUS)       # o que o próprio painel publica não conta como CI
 CACHE_TTL = 300
 
 
@@ -61,7 +62,7 @@ class GitHub:
         self.token, self.transport = token, transport or urllib_transport
 
     def request(self, method, path, payload=None):
-        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "terabits-panel",
+        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "opshub-panel",
                    "Authorization": f"Bearer {self.token}"}
         body = None
         if payload is not None:
@@ -91,7 +92,7 @@ class GitHub:
         if st1 == 200:
             checks = d1.get("check_runs", [])
         st2, d2, _ = self.request("GET", f"/repos/{owner}/{repo}/commits/{sha}/status")
-        statuses = [s for s in d2.get("statuses", []) if s.get("context") != CONTEXT] if st2 == 200 else []
+        statuses = [s for s in d2.get("statuses", []) if s.get("context") not in OWN_CONTEXTS] if st2 == 200 else []
         if st1 not in (200, 404) and st2 not in (200, 404):
             return "error", f"GitHub respondeu {st1 or st2}: {(d1 or d2).get('message', 'sem resposta')}"
         if not checks and not statuses:
@@ -112,7 +113,7 @@ class GitHub:
     def job_log(self, owner, repo, job_id):
         """(código, texto) do log de um job do Actions; 404 enquanto ele não termina."""
         st, text, _ = self.transport("GET", f"{API}/repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
-                                     {"Accept": "application/vnd.github+json", "User-Agent": "terabits-panel", "Authorization": f"Bearer {self.token}"}, None)
+                                     {"Accept": "application/vnd.github+json", "User-Agent": "opshub-panel", "Authorization": f"Bearer {self.token}"}, None)
         return st, text
 
     def open_pulls(self, owner, repo):
@@ -275,7 +276,7 @@ class GitHubMixin:
         base = self.db.setting("public_url")
         target = f"{base}/#/apps/{app['id']}/pipelines/{dep_id}" if base else ""
         try:
-            st, d, _ = client.set_status(owner, repo, sha, state, target, f"Terabits #{dep_id}: {description}")
+            st, d, _ = client.set_status(owner, repo, sha, state, target, f"OpsHub #{dep_id}: {description}")
         except Exception as e:  # noqa: BLE001
             st, d = 0, {"message": str(e)}
         if st not in (200, 201):

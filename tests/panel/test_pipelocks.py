@@ -58,7 +58,7 @@ def test_new_application_is_born_with_the_rule(panel, admin, repo):
 def test_the_file_in_the_repository_does_not_beat_the_rule(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     panel.pipeline_defaults_set(admin, {"custom_stages": [{"name": "lint", "image": "node:22", "command": "npm run lint"}], "locked": ["memory", "custom_stages", "trivy"]})
-    repo.commit("fugir", **{"terabits.toml": '[resources]\nmemory = "4g"\ncpus = "2"\n[security]\ntrivy = false\n[[stage]]\nname = "nada"\nimage = "node:22"\ncommand = "true"\n'})
+    repo.commit("fugir", **{"opshub.toml": '[resources]\nmemory = "4g"\ncpus = "2"\n[security]\ntrivy = false\n[[stage]]\nname = "nada"\nimage = "node:22"\ncommand = "true"\n'})
     d = deploy(panel, aid)
     a, names = panel.get_app(aid), [s["name"] for s in d["stages"]]
     assert (a["memory"], a["cpus"], a["trivy"]) == ("512m", "2", 1)
@@ -70,7 +70,7 @@ def test_the_file_in_the_repository_does_not_beat_the_rule(panel, admin, repo):
 
 def test_a_rule_created_later_beats_the_code_already_in_use(panel, admin, repo):
     aid = new_app(panel, admin, repo)
-    repo.commit("recursos", **{"terabits.toml": '[resources]\nmemory = "256m"\n'})
+    repo.commit("recursos", **{"opshub.toml": '[resources]\nmemory = "256m"\n'})
     deploy(panel, aid)
     assert panel.get_app(aid)["memory"] == "256m"
     r = panel.pipeline_defaults_preview(admin, {"locked": ["memory"]})

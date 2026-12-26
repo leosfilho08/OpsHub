@@ -50,7 +50,7 @@ def fixed_versions(vuln, name):
 
 
 def http_transport(method, url, body=None, timeout=15):
-    req = urllib.request.Request(security.http_only(url), data=json.dumps(body).encode() if body is not None else None, method=method, headers={"Content-Type": "application/json", "User-Agent": "TerabitsPanel/1.0"})
+    req = urllib.request.Request(security.http_only(url), data=json.dumps(body).encode() if body is not None else None, method=method, headers={"Content-Type": "application/json", "User-Agent": "OpsHub/1.0"})
     with urllib.request.urlopen(req, timeout=timeout) as r:     # noqa: S310 (host fixo: api.osv.dev)
         return json.loads(r.read(8_000_000).decode())
 

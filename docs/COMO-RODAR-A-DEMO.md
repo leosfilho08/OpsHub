@@ -5,7 +5,7 @@ Duas formas. A **demo** é para mostrar a interface sem instalar nada; o **paine
 ## A. Demo (dados de exemplo, Docker simulado)
 Precisa só de Python 3.10+ e git.
 ```bash
-git clone -b develop https://github.com/leosfilho08/Terabits-software.git && cd Terabits-software
+git clone -b develop <endereço do repositório> opshub && cd opshub      # o botão Code do GitHub copia o endereço
 PANEL_PORT=8099 python3 -m panel demo      # sem PANEL_PORT usa a 8090
 ```
 - Espere cerca de **1 minuto** (ele monta os dados de exemplo); depois abra `http://127.0.0.1:8099`.
@@ -24,7 +24,7 @@ Precisa de Ubuntu com Docker. Um comando instala tudo:
 ```bash
 ./scripts/install.sh            # ou: make install
 ```
-Depois: `http://127.0.0.1:8090` (senhas: `./scripts/terabits.sh password`). Grafana em `:3001`, Prometheus em `:9090`.
+Depois: `http://127.0.0.1:8090` (senhas: `./scripts/opshub.sh password`). Grafana em `:3001`, Prometheus em `:9090`.
 
 **Primeiro deploy real:** *Aplicações → Nova*, cole a URL do repositório, confira a **porta do container** (a mesma do `EXPOSE` do Dockerfile) e clique em **Deploy agora**.
 

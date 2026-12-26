@@ -61,8 +61,8 @@ const addCluster = () =>
     '/api/clusters',
     [
       ['Nome no painel', h('input', { placeholder: 'k8s-lab' }), 'name'],
-      ['Contexto do kubeconfig', h('input', { placeholder: 'kind-terabits' }), 'context', 'Para ver a lista: kubectl config get-contexts'],
-      ['Namespace', h('input', { value: 'terabits' }), 'namespace'],
+      ['Contexto do kubeconfig', h('input', { placeholder: 'kind-opshub' }), 'context', 'Para ver a lista: kubectl config get-contexts'],
+      ['Namespace', h('input', { value: 'opshub' }), 'namespace'],
       ['Registry de imagens', h('input', { placeholder: 'ghcr.io/empresa' }), 'registry', 'Deixe vazio para kind ou minikube local.'],
       ['Como enviar a imagem', sel(LOAD_MODES, ''), 'load_mode'],
       ['Classe do Ingress', h('input', { placeholder: 'nginx' }), 'ingress_class'],

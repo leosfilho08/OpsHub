@@ -23,9 +23,9 @@ const SITUATION = {
 const orDash = (value, text) => (value != null ? text(value) : muted('—'));
 
 const BOARDS = [
-  ['terabits-overview', 'Aplicações'],
-  ['terabits-panel', 'Operação'],
-  ['terabits-seguranca-entrega', 'Segurança e entregas'],
+  ['opshub-overview', 'Aplicações'],
+  ['opshub-panel', 'Operação'],
+  ['opshub-seguranca-entrega', 'Segurança e entregas'],
 ];
 
 /** Endereço do dashboard sem os menus do Grafana, no tema do painel. Se o cadastro já aponta para um dashboard, vale o cadastro. */
@@ -68,11 +68,7 @@ async function grafana() {
       ),
     h('div', { class: 'row between' }, segments('Dashboard', BOARDS, board, pick), ext(url, 'Abrir no Grafana', 'btn')),
     frame,
-    h(
-      'p',
-      { class: 'hint' },
-      linked('Se o Grafana pedir login, o usuário é admin e a senha aparece com `./scripts/terabits.sh password`.'),
-    ),
+    h('p', { class: 'hint' }, linked('Se o Grafana pedir login, o usuário é admin e a senha aparece com `./scripts/opshub.sh password`.')),
   );
 }
 

@@ -53,7 +53,7 @@ def create_repo(dest: Path, files: dict, message: str):
         f = dest / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=Terabits", "-c", "user.email=terabits@localhost", "commit", "-q", "-m", message]):
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=OpsHub", "-c", "user.email=opshub@localhost", "commit", "-q", "-m", message]):
         _run(args, cwd=dest)
 
 

@@ -14,6 +14,13 @@
     mode: preserve
   register: monitoring_files
 
+- name: Tirar os painéis do Grafana que mudaram de nome
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}/grafana/dashboards/{{ opshub_name }}-{{ item }}.json"
+    state: absent
+  loop: [overview, panel, seguranca-entrega]
+  when: opshub_name != 'opshub'
+
 - name: Gerar o token de métricas do painel (Prometheus e Alertmanager o usam)
   ansible.builtin.command: "python3 -m panel metrics-token {{ panel_data_dir }}/metrics.token"
   args:

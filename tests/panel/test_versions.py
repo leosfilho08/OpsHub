@@ -159,7 +159,7 @@ def test_pipeline_code_applied_when_repo_has_no_file(panel, admin, repo, engine)
 def test_repo_file_wins_over_panel_code(panel, admin, repo):
     aid = new_app(panel, admin, repo)
     panel.pipeline_code_set(admin, aid, PIPE)
-    repo.commit("config", **{"terabits.toml": '[test]\nimage = "python:3"\ncommand = "pytest"\n'})
+    repo.commit("config", **{"opshub.toml": '[test]\nimage = "python:3"\ncommand = "pytest"\n'})
     d = deploy(panel, aid)
     assert d["status"] == "success"
     assert panel.get_app(aid)["test_command"] == "pytest"

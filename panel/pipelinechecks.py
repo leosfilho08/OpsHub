@@ -25,7 +25,7 @@ class ChecksStages:
                 cfg = repoconfig.load(self.repo)
                 if not cfg and a["pipeline_toml"]:
                     cfg = repoconfig.parse_text(a["pipeline_toml"])
-                    log("usando o código da pipeline cadastrado no painel (o repositório não tem terabits.toml)")
+                    log("usando o código da pipeline cadastrado no painel (o repositório não tem opshub.toml)")
             except repoconfig.ConfigError as e:
                 raise StageFailed(str(e))
             self._apply_repo_config(cfg, log)

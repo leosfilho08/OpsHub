@@ -4,6 +4,7 @@ import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from . import legacy
 from .compose import DB_PORTS
 from .storage import is_temporary
 
@@ -134,7 +135,7 @@ class ServicesMixin:
     def _move_check(self, r, storage_id):
         self._service_free(r)
         old = self.db.one("SELECT * FROM storage_locations WHERE id=?", (r["storage_id"],)) if r["storage_id"] else None
-        if not old or r["data_base"] != f"{old['path']}/terabits/svc-{r['name']}":
+        if not old or not legacy.own_folder(old["path"], r["data_base"], f"svc-{r['name']}"):
             raise self.Error("este serviço não guarda dados num local cadastrado", 409)
         new = self.storage_check_for_install(int(storage_id or 0))
         if new["id"] == old["id"]:
@@ -145,7 +146,7 @@ class ServicesMixin:
 
     def service_move(self, r, old, new, say):
         """Copia os dados para outro local e religa o serviço lá. A cópia antiga NÃO é apagada; se algo falhar, ele volta para onde estava."""
-        rel = f"terabits/svc-{r['name']}"
+        rel = legacy.own_folder(old["path"], r["data_base"], f"svc-{r['name']}")
         mounts = [(new["path"] + src[len(old["path"]):] if src.startswith(r["data_base"] + "/") else src, dst) for src, dst in json.loads(r["mounts"] or "[]")]
         self.engine.container_action(r["container"], "stop")
         say("Copiando os dados")
@@ -178,8 +179,9 @@ class ServicesMixin:
         note = "dados preservados"
         if delete_data and r["data_base"] and r["storage_id"]:
             loc = self.db.one("SELECT * FROM storage_locations WHERE id=?", (r["storage_id"],))
-            if loc and r["data_base"] == f"{loc['path']}/terabits/svc-{r['name']}":
-                ok, out = self.engine.remove_dirs(loc["path"], f"terabits/svc-{r['name']}", r["image"])
+            rel = legacy.own_folder(loc["path"], r["data_base"], f"svc-{r['name']}") if loc else None
+            if rel:
+                ok, out = self.engine.remove_dirs(loc["path"], rel, r["image"])
                 if not ok:
                     raise self.Error(f"o serviço foi parado, mas não consegui apagar os dados: {out}", 500)
                 note = "dados APAGADOS do disco"

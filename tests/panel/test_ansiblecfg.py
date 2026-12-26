@@ -87,6 +87,8 @@ def _have_ansible(monkeypatch):
 def test_catalogo_bate_com_os_papeis():
     """Toda variável do catálogo existe nos papéis/group_vars e tem o mesmo valor padrão; nada é gravado com nome errado."""
     d = role_defaults()
+    assert d["registry_user"] == "{{ opshub_name }}" and "remote.origin.url" in d["panel_repo_url"]       # os dois dependem do servidor; o painel manda o valor
+    d.update(registry_user=d["opshub_name"], panel_repo_url="")
     miss = [k for k, f in A.FIELDS.items() if not f.get("panel_only") and k not in d]
     assert not miss, f"variáveis do catálogo sem equivalente no Ansible: {miss}"
     diff = {k: (f["default"], d[k]) for k, f in A.FIELDS.items() if k in d and not f.get("panel_only") and d[k] != f["default"] and k != "admin_cidr"}
@@ -239,7 +241,7 @@ def test_gerar_segredo_forte_devolve_uma_vez(panel, admin):
 
 # ------------------------------------------------------------------ arquivos gerados
 def test_preview_sem_segredos_e_sem_campos_so_do_painel(panel, admin):
-    ready(panel, admin, ssh_key_path="/var/lib/terabits/.ssh/id_ed25519", drift_every_days=7, caddy_domain="x.empresa.com", docker_log_max_size="20m")
+    ready(panel, admin, ssh_key_path="/var/lib/opshub/.ssh/id_ed25519", drift_every_days=7, caddy_domain="x.empresa.com", docker_log_max_size="20m")
     p = panel.ansible_preview(admin)
     assert 'admin_cidr: "198.51.100.7/32"' in p["vars_yaml"] and 'docker_log_max_size: "20m"' in p["vars_yaml"]
     assert "ssh_key_path" not in p["vars_yaml"] and "drift_every_days" not in p["vars_yaml"]
@@ -369,10 +371,10 @@ def test_sem_ansible_instalado_explica_como_instalar(panel, admin, monkeypatch):
 
 
 def test_inventario_do_ansible_tem_chave_e_politica_ssh(panel, admin):
-    ready(panel, admin, ssh_key_path="/var/lib/terabits/.ssh/id_ed25519", ssh_host_key_policy="yes")
+    ready(panel, admin, ssh_key_path="/var/lib/opshub/.ssh/id_ed25519", ssh_host_key_policy="yes")
     doc = panel._ans_inventory_doc(panel._ans_inventory(), panel._ans_values())
     assert doc["all"]["children"]["control"]["hosts"]["painel"]["ansible_host"] == "203.0.113.10"
-    assert doc["all"]["vars"]["ansible_ssh_private_key_file"] == "/var/lib/terabits/.ssh/id_ed25519"
+    assert doc["all"]["vars"]["ansible_ssh_private_key_file"] == "/var/lib/opshub/.ssh/id_ed25519"
     assert "StrictHostKeyChecking=yes" in doc["all"]["vars"]["ansible_ssh_common_args"] and "BatchMode=yes" in doc["all"]["vars"]["ansible_ssh_common_args"]
 
 

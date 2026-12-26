@@ -108,7 +108,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
             return {}
 
     def effective_policy(self, app=None):
-        """Política em vigor: global → aplicação → terabits.toml (que só pode endurecer)."""
+        """Política em vigor: global → aplicação → opshub.toml (que só pode endurecer)."""
         g = self.sec_policy_global()
         ap = self.sec_policy_app(app) if app else None
         rp = self._repo_policy(app) if app else {}

@@ -82,7 +82,7 @@ def fetch(url, limit, allow_private=False, timeout=60):
         raise CatalogError("use https (http só é aceito para fontes na rede interna)")
     _check_host(u.hostname, allow_private)
     opener = urllib.request.build_opener(_Guard(allow_private))
-    req = urllib.request.Request(url, headers={"User-Agent": "TerabitsPanel/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "OpsHub/1.0"})
     try:
         with opener.open(req, timeout=timeout) as r:
             if int(r.headers.get("Content-Length") or 0) > limit:

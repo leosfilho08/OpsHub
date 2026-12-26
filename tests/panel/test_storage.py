@@ -80,10 +80,10 @@ def test_database_is_created_on_chosen_disk(panel, admin, disk, engine):
     lid = add(panel, admin, disk)
     did = panel.create_database(admin, "pgdados", "postgres", storage_id=lid)
     db = next(d for d in panel.databases(admin) if d["id"] == did)
-    assert os.path.isdir(f"{disk['path']}/terabits/db-pgdados/data")               # a pasta foi criada no disco escolhido
+    assert os.path.isdir(f"{disk['path']}/opshub/db-pgdados/data")               # a pasta foi criada no disco escolhido
     assert db["storage"]["name"] == "ssd1" and db["data_path"].startswith(disk["path"])
     spec = engine.dbs[next(k for k in engine.dbs if "pgdados" in k)]
-    assert spec["volume"] == f"{disk['path']}/terabits/db-pgdados/data"            # volume = caminho absoluto (bind), não volume nomeado
+    assert spec["volume"] == f"{disk['path']}/opshub/db-pgdados/data"            # volume = caminho absoluto (bind), não volume nomeado
     # sem local escolhido continua usando volume nomeado (comportamento anterior)
     did2 = panel.create_database(admin, "pgpadrao", "postgres")
     assert not next(d for d in panel.databases(admin) if d["id"] == did2)["data_path"].startswith("/")
@@ -107,18 +107,18 @@ def test_remove_location_refused_while_in_use(panel, admin, disk):
     assert e.value.status == 409
     panel.delete_database(admin, did)
     panel.storage_remove(admin, lid)
-    assert os.path.isdir(f"{disk['path']}/terabits/db-pgdados")                    # remover o local não apaga arquivos
+    assert os.path.isdir(f"{disk['path']}/opshub/db-pgdados")                    # remover o local não apaga arquivos
 
 
 def test_delete_database_keeps_data_unless_asked(panel, admin, disk):
     lid = add(panel, admin, disk)
     did = panel.create_database(admin, "pgkeep", "postgres", storage_id=lid)
     panel.delete_database(admin, did)
-    assert os.path.isdir(f"{disk['path']}/terabits/db-pgkeep/data")                # padrão: dados preservados
+    assert os.path.isdir(f"{disk['path']}/opshub/db-pgkeep/data")                # padrão: dados preservados
     did = panel.create_database(admin, "pgwipe", "postgres", storage_id=lid)
     panel.delete_database(admin, did, delete_data=True)
-    assert not os.path.exists(f"{disk['path']}/terabits/db-pgwipe")
-    assert os.path.isdir(f"{disk['path']}/terabits/db-pgkeep")                     # só apagou o próprio banco
+    assert not os.path.exists(f"{disk['path']}/opshub/db-pgwipe")
+    assert os.path.isdir(f"{disk['path']}/opshub/db-pgkeep")                     # só apagou o próprio banco
     log = " ".join(a["detail"] for a in panel.audit_log() if a["action"].startswith("banco") or "database" in a["action"])
     assert "APAGADOS" in log or any("APAGADOS" in a["detail"] for a in panel.audit_log())
 
@@ -130,7 +130,7 @@ def test_recreate_uses_stored_image_and_mount(panel, admin, disk, engine):
     engine.dbs.pop(name)                                                             # container sumiu
     panel.database_action(admin, did, "start")
     assert engine.dbs[name]["image"] == "postgres:15-alpine"
-    assert engine.dbs[name]["volume"] == f"{disk['path']}/terabits/db-pgrec/data"
+    assert engine.dbs[name]["volume"] == f"{disk['path']}/opshub/db-pgrec/data"
 
 
 def test_ensure_dirs_failure_is_reported(panel, admin, disk, engine):

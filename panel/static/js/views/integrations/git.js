@@ -167,7 +167,7 @@ async function gitTab() {
         h(
           'ul',
           { class: 'mt3' },
-          h('li', {}, 'Cada pipeline publica o status “terabits/deploy” no commit.'),
+          h('li', {}, 'Cada pipeline publica o status “opshub/deploy” no commit.'),
           h('li', {}, 'Com “exigir CI”, o deploy só segue se os testes do commit passarem.'),
           h('li', {}, 'Voltar versão e mudar réplicas não esperam o CI.'),
         ),

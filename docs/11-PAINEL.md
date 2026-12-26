@@ -1,4 +1,4 @@
-# 11. Terabits Panel (versão 1)
+# 11. O painel (versão 1)
 
 Painel web próprio que centraliza o que o cliente pediu: **deploy automático desde o commit, pipeline visual como o GitLab,
 validações de segurança e acesso, monitoramento (Grafana embutido), bancos de dados vinculáveis e rollback em um clique**.
@@ -40,7 +40,7 @@ flowchart LR
 ## Arquitetura
 Um processo Python (`panel/`) com: SQLite (estado e auditoria), módulo `engine` (fala com o Docker pela CLI), `gitops` (git),
 `pipeline` (estágios), `service` (regras e perfis), `api` (HTTP + arquivos estáticos) e rotinas em segundo plano (coleta de métricas e
-verificação de commits). As variáveis chegam ao Docker por arquivo temporário (0600), nunca pela linha de comando. Os containers das aplicações rodam na rede Docker `terabits`, publicados em `127.0.0.1:131xx`, com
+verificação de commits). As variáveis chegam ao Docker por arquivo temporário (0600), nunca pela linha de comando. Os containers das aplicações rodam na rede Docker `opshub`, publicados em `127.0.0.1:131xx`, com
 `no-new-privileges`, capacidades mínimas e limites de CPU/memória.
 
 ## Verificado e não verificado

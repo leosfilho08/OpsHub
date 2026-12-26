@@ -129,7 +129,7 @@ export function policyForm(view, { app = false } = {}) {
   const body = h(
     'div',
     {},
-    field('Política', preset, '', 'O terabits.toml do repositório pode deixar esta política mais rígida, nunca mais frouxa.'),
+    field('Política', preset, '', 'O opshub.toml do repositório pode deixar esta política mais rígida, nunca mais frouxa.'),
     h('h3', { class: 'mt5' }, 'Verificações'),
     modes,
     h('div', { class: 'form mt4' }, limits),

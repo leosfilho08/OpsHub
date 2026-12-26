@@ -15,7 +15,7 @@ import time
 import urllib.parse
 import urllib.request
 
-from . import miniyaml
+from . import legacy, miniyaml
 from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
 from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
 
@@ -274,7 +274,7 @@ class CatalogMixin(CatalogArtMixin):
         missing = [e["name"] for e in item["env"] if not e.get("preset") and e["name"] not in env]
         loc = self.storage_check_for_install(int(storage_id)) if storage_id else None
         container = f"tb-svc-{name}"
-        base_rel = f"terabits/svc-{name}"
+        base_rel = legacy.data_folder(loc["path"], f"svc-{name}") if loc else f"{legacy.NAME}/svc-{name}"
         mounts, rels = [], []
         for i, v in enumerate(item["volumes"]):
             rel = f"{base_rel}/{i + 1}-{slug(v['container'])[:40] or 'dados'}"

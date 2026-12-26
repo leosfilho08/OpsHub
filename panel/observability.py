@@ -11,19 +11,20 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
-from . import security
+from . import legacy, security
 
 MON_DIR = Path(__file__).resolve().parent.parent / "monitoring"
 MAX_METRICS = 4 * 1024 * 1024
 METRIC_LINE = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*(\{.*\})?[ \t]+[-+]?(\d|\.\d|NaN|Inf)", re.M)
 KNOWN_SECONDS, RETRY_SECONDS, STACK_SECONDS = 600, 30, 10
 RETIRED_RULES = {"AplicacaoForaDoAr"}      # regras que saíram do alerts.yml: um alerta aberto por elas não teria mais quem o fechasse
-UP_COMMAND = "`./scripts/terabits.sh up`"
+UP_COMMAND = "`./scripts/opshub.sh up`"
 
+PANEL_JOBS = ("opshub-panel", legacy.METRICS_JOB)       # o segundo é o de um Prometheus que ainda não releu a configuração
 # job do prometheus.yml: (nome na tela, para que serve)
 JOBS = {
     "prometheus": ("Prometheus", "O próprio coletor"),
-    "terabits-panel": ("Painel OpsHub", "Aplicações, bancos, backups, servidores e deploys"),
+    **dict.fromkeys(PANEL_JOBS, ("Painel OpsHub", "Aplicações, bancos, backups, servidores e deploys")),
     "cadvisor": ("Containers", "CPU e memória de cada container"),
     "node": ("Servidor", "CPU, memória e disco da máquina"),
     "apps": ("Métricas próprias", "O que a aplicação publica em /metrics"),
@@ -56,7 +57,7 @@ def is_metrics(status, ctype, text):
 
 def explain_scrape(job, error):
     """(por que falhou, o que fazer) a partir do erro que o Prometheus devolve em inglês."""
-    e, panel = (error or "").lower(), job == "terabits-panel"
+    e, panel = (error or "").lower(), job in PANEL_JOBS
     if "401" in e or "403" in e:
         return "O token que o Prometheus usa não é o do painel.", f"Rode {UP_COMMAND} na pasta do projeto: ele grava o token de novo."
     if "no such file" in e or "credentials" in e or "permission denied" in e:
@@ -76,7 +77,7 @@ def explain_scrape(job, error):
         if job == "apps":
             return f"A aplicação respondeu {status[1]} em /metrics.", "Veja os logs da aplicação."
         return f"Respondeu com erro {status[1]}.", "Veja os logs desse container."
-    return "A leitura falhou: " + (error or "sem detalhe")[:200], "Veja os logs do Prometheus com `./scripts/terabits.sh logs prometheus`."
+    return "A leitura falhou: " + (error or "sem detalhe")[:200], "Veja os logs do Prometheus com `./scripts/opshub.sh logs prometheus`."
 
 
 def _timestamp(text):

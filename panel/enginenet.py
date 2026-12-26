@@ -1,6 +1,8 @@
 """Parte do motor Docker que lê e muda redes: quem está em cada uma, com que endereço, e que portas cada container usa."""
 import json
 
+from . import legacy
+
 
 def first_json(out):
     """O `docker inspect` de vários itens devolve o que achou e, se algum sumiu no caminho, um erro depois. Aproveita a lista."""
@@ -36,7 +38,7 @@ class NetworksCliMixin:
             labels = n.get("Labels") or {}
             res.append({"name": n.get("Name", ""), "driver": n.get("Driver", ""), "internal": bool(n.get("Internal")),
                         "subnets": [x["Subnet"] for x in (n.get("IPAM") or {}).get("Config") or [] if x.get("Subnet")],
-                        "project": labels.get("com.docker.compose.project", ""), "custom": labels.get("terabits.custom") == "1"})
+                        "project": labels.get("com.docker.compose.project", ""), "custom": legacy.label(labels, "custom") == "1"})
         return res
 
     def network_members(self):
@@ -62,5 +64,5 @@ class NetworksCliMixin:
         return rc == 0 or "already exists" in out, out.strip()[-200:]
 
     def create_network(self, name, internal=False, subnet=""):
-        rc, out = self._run(["network", "create", "--label", "terabits.custom=1", *(["--internal"] if internal else []), *(["--subnet", subnet] if subnet else []), name], timeout=30)
+        rc, out = self._run(["network", "create", "--label", "opshub.custom=1", *(["--internal"] if internal else []), *(["--subnet", subnet] if subnet else []), name], timeout=30)
         return rc == 0, out.strip()[-300:]

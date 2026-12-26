@@ -10,7 +10,7 @@ from panel.service import PanelError
 
 @pytest.fixture
 def cluster(panel, admin):
-    return panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-terabits", "namespace": "terabits", "load_mode": "none", "ingress_class": "nginx"})
+    return panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-opshub", "namespace": "opshub", "load_mode": "none", "ingress_class": "nginx"})
 
 
 def kube(panel):
@@ -22,11 +22,11 @@ def test_add_cluster_validation_and_listing(panel, admin):
                 {"name": "ok-name", "context": "c", "registry": "https://x"}, {"name": "ok-name", "context": "c", "load_mode": "registry"}, {"name": "ok-name", "context": "c", "load_mode": "rm -rf"}):
         with pytest.raises(PanelError):
             panel.add_cluster(admin, bad)
-    sid = panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-terabits", "load_mode": "none"})
+    sid = panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-opshub", "load_mode": "none"})
     row = next(s for s in panel.servers() if s["id"] == sid)
-    assert row["kind"] == "kubernetes" and row["status"] == "online" and row["kube_namespace"] == "terabits"
+    assert row["kind"] == "kubernetes" and row["status"] == "online" and row["kube_namespace"] == "opshub"
     with pytest.raises(PanelError):
-        panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-terabits"})
+        panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-opshub"})
     panel.create_user(admin, "dev9", "Senha-Dev-12345", "dev")
     dev = panel.auth(panel.login("dev9", "Senha-Dev-12345")[0])
     with pytest.raises(PanelError) as e:
@@ -44,7 +44,7 @@ def test_cluster_offline_when_no_permission(panel, admin):
 def test_manifests_are_hardened_and_secrets_stay_in_secret():
     srv = {"name": "c", "kube_context": "ctx", "kube_namespace": "ns", "kube_registry": "reg.exemplo.com/time", "kube_ingress_class": "nginx", "kube_issuer": "letsencrypt"}
     e = KubeEngine(srv)
-    m = e.manifests("tb-loja", "tb/loja:7-abc1234", {"DB_PASSWORD": "senha-super-secreta", "PORT": "3000"}, 3000, {"terabits.app": "loja"}, "512m", "0.5", [("tb-vol-loja-data", "/data")], None,
+    m = e.manifests("tb-loja", "tb/loja:7-abc1234", {"DB_PASSWORD": "senha-super-secreta", "PORT": "3000"}, 3000, {"opshub.app": "loja"}, "512m", "0.5", [("tb-vol-loja-data", "/data")], None,
                     {"replicas": 3, "health_path": "/health", "domain": "loja.exemplo.com.br"})
     by = {(i["kind"], i["metadata"]["name"]): i for i in m["items"]}
     dep = by[("Deployment", "tb-loja")]
@@ -62,9 +62,9 @@ def test_manifests_are_hardened_and_secrets_stay_in_secret():
     assert ing["spec"]["rules"][0]["host"] == "loja.exemplo.com.br" and ing["spec"]["tls"][0]["secretName"] == "tb-loja-tls" and ing["metadata"]["annotations"]["cert-manager.io/cluster-issuer"] == "letsencrypt"
     assert any(i["kind"] == "PersistentVolumeClaim" for i in m["items"])
     # o hash do ambiente muda quando uma variável muda (isso dispara o rollout)
-    h1 = dep["spec"]["template"]["metadata"]["annotations"]["terabits/env-hash"]
+    h1 = dep["spec"]["template"]["metadata"]["annotations"]["opshub/env-hash"]
     m2 = e.manifests("tb-loja", "tb/loja:7-abc1234", {"DB_PASSWORD": "outra", "PORT": "3000"}, 3000, {}, "512m", "0.5", [], None, {"replicas": 1})
-    assert next(i for i in m2["items"] if i["kind"] == "Deployment")["spec"]["template"]["metadata"]["annotations"]["terabits/env-hash"] != h1
+    assert next(i for i in m2["items"] if i["kind"] == "Deployment")["spec"]["template"]["metadata"]["annotations"]["opshub/env-hash"] != h1
     assert not any(i["kind"] in ("PodDisruptionBudget", "Ingress") for i in m2["items"])
 
 
@@ -197,10 +197,10 @@ def test_release_command_runs_as_job_in_cluster(panel, admin, repo, cluster):
 def test_private_registry_login_reaches_the_cluster_only_inside_a_secret(panel, admin, repo):
     """Sem o login, o cluster não consegue baixar a imagem que o próprio painel enviou."""
     panel.registry_add(admin, {"name": "time", "host": "reg.exemplo.com", "username": "robo", "password": "token-do-registry"})
-    sid = panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-terabits", "namespace": "terabits", "load_mode": "registry", "registry": "reg.exemplo.com/time"})
+    sid = panel.add_cluster(admin, {"name": "lab-k8s", "context": "kind-opshub", "namespace": "opshub", "load_mode": "registry", "registry": "reg.exemplo.com/time"})
     aid = new_app(panel, admin, repo, server_ids=[sid])
     assert deploy(panel, aid)["status"] == "success"
     k = kube(panel)
-    assert json.loads(k.secrets["terabits-registry"][".dockerconfigjson"])["auths"]["reg.exemplo.com"] == {"username": "robo", "password": "token-do-registry"}
+    assert json.loads(k.secrets["opshub-registry"][".dockerconfigjson"])["auths"]["reg.exemplo.com"] == {"username": "robo", "password": "token-do-registry"}
     assert not any("token-do-registry" in " ".join(args) for args, _ in k.calls)
-    assert k.deploys["tb-demo-app"]["manifest"]["spec"]["template"]["spec"]["imagePullSecrets"] == [{"name": "terabits-registry"}]
+    assert k.deploys["tb-demo-app"]["manifest"]["spec"]["template"]["spec"]["imagePullSecrets"] == [{"name": "opshub-registry"}]

@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .. import security
+from .. import legacy, security
 from .policy import finding
 
 # ----------------------------------------------------------------------------- arquivos do repositório
@@ -81,7 +81,7 @@ SAST_BY_EXT = {}
 for _rule in SAST_RULES:
     for _e in _rule["exts"]:
         SAST_BY_EXT.setdefault(_e, []).append(_rule)
-INLINE_IGNORE = re.compile(r"(nosec|nosemgrep|terabits-ignore|noqa:\s*S\d+|eslint-disable-line\s+security)", re.I)
+INLINE_IGNORE = re.compile(rf"(nosec|nosemgrep|({legacy.NAME}|{legacy.OLD})-ignore|noqa:\s*S\d+|eslint-disable-line\s+security)", re.I)
 
 
 def scan_sast(root: Path, allow_inline_ignore=True, max_findings=200):

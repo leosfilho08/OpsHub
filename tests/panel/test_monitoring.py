@@ -183,10 +183,10 @@ def test_prometheus_text_is_valid_and_complete(panel, admin, repo, engine):
     txt = panel.prometheus_text()
     for line in txt.splitlines():
         assert line.startswith("#") or PROM_LINE.match(line), line
-    for name in ("terabits_host_cpu_percent", "terabits_app_replicas_up", "terabits_app_replicas_total", "terabits_database_up", "terabits_database_last_backup_timestamp_seconds",
-                 "terabits_server_up", "terabits_alerts_firing", "terabits_deploys_per_day", "terabits_deployments_total", "terabits_app_last_deploy_success"):
+    for name in ("opshub_host_cpu_percent", "opshub_app_replicas_up", "opshub_app_replicas_total", "opshub_database_up", "opshub_database_last_backup_timestamp_seconds",
+                 "opshub_server_up", "opshub_alerts_firing", "opshub_deploys_per_day", "opshub_deployments_total", "opshub_app_last_deploy_success"):
         assert f"# TYPE {name} " in txt, name
-    assert 'terabits_app_replicas_up{app="loja-web"} 2' in txt and 'terabits_database_up{database="loja",engine="postgres"} 1' in txt
+    assert 'opshub_app_replicas_up{app="loja-web"} 2' in txt and 'opshub_database_up{database="loja",engine="postgres"} 1' in txt
 
 
 def test_prometheus_label_escaping(panel):
@@ -218,12 +218,12 @@ def test_metrics_token_stable_and_listener(panel):
 def test_grafana_dashboard_and_prometheus_files_valid():
     import pathlib
     root = pathlib.Path(__file__).resolve().parents[2] / "monitoring"
-    d = json.loads((root / "grafana/dashboards/terabits-panel.json").read_text())
-    assert d["uid"] == "terabits-panel" and len(d["panels"]) >= 10
+    d = json.loads((root / "grafana/dashboards/opshub-panel.json").read_text())
+    assert d["uid"] == "opshub-panel" and len(d["panels"]) >= 10
     exprs = " ".join(t["expr"] for p in d["panels"] for t in p["targets"])
-    for m in re.findall(r"terabits_[a-z0-9_]+", exprs):
+    for m in re.findall(r"opshub_[a-z0-9_]+", exprs):
         assert m  # nomes usados existem na lista da exposição
-    assert "terabits-panel" in (root / "prometheus.yml").read_text() and "PainelBancoParado" in (root / "alerts.yml").read_text()
+    assert "opshub-panel" in (root / "prometheus.yml").read_text() and "PainelBancoParado" in (root / "alerts.yml").read_text()
 
 
 def test_dashboard_metrics_exist_in_exposition(panel, admin, repo, engine):
@@ -235,8 +235,8 @@ def test_dashboard_metrics_exist_in_exposition(panel, admin, repo, engine):
     panel.add_server(admin, "srv-a", "127.0.0.1", "deploy")
     panel.sample_once()
     txt = panel.prometheus_text()
-    d = json.loads((pathlib.Path(__file__).resolve().parents[2] / "monitoring/grafana/dashboards/terabits-panel.json").read_text())
+    d = json.loads((pathlib.Path(__file__).resolve().parents[2] / "monitoring/grafana/dashboards/opshub-panel.json").read_text())
     for p in d["panels"]:
         for t in p["targets"]:
-            for m in re.findall(r"terabits_[a-z0-9_]+", t["expr"]):
+            for m in re.findall(r"opshub_[a-z0-9_]+", t["expr"]):
                 assert f"# TYPE {m} " in txt, f"{m} usada em '{p['title']}' não existe"

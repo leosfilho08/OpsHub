@@ -11,7 +11,7 @@ import tarfile
 from .engine_env import env_file
 
 TESTS_NET = "tb-testes"
-TEST_LABEL = "terabits.test"
+TEST_LABEL = "opshub.test"
 REPORT_DIR = "/tb-report"
 TIMED_OUT = 124
 APP_HOST = "aplicacao"          # «app» não serve: é um domínio .app, e os navegadores só o abrem por https

@@ -197,7 +197,7 @@ def scan_dependencies(root: Path):
 
 
 # ----------------------------------------------------------------------------- SBOM (CycloneDX 1.5)
-def build_sbom(components, name, version, tool="terabits-panel"):
+def build_sbom(components, name, version, tool="opshub-panel"):
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "metadata": {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tools": [{"name": tool}],
             "component": {"type": "application", "name": name, "version": version}},
             "components": [{"type": "library", "name": c["name"], "version": c["version"], "purl": c["purl"], "scope": "optional" if c.get("dev") else "required"} for c in components]}

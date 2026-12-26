@@ -196,7 +196,7 @@ def test_deploy_ok_e_falha_viram_notificacoes_com_link(panel, admin, repo, monke
     d = deploy(panel, aid)
     it = items(panel, admin)[0]
     assert it["event"] == "deploy.success" and it["severity"] == "success" and it["link"] == f"#/apps/{aid}/pipelines/{d['id']}" and it["app_name"] == "demo-app"
-    repo.commit("quebra", **{"terabits.toml": "[app]\nport = 99999\n"})
+    repo.commit("quebra", **{"opshub.toml": "[app]\nport = 99999\n"})
     d2 = deploy(panel, aid)
     assert d2["status"] == "failed"
     it = items(panel, admin)[0]
@@ -205,7 +205,7 @@ def test_deploy_ok_e_falha_viram_notificacoes_com_link(panel, admin, repo, monke
 
 
 def test_passou_com_avisos_pede_atencao(panel, admin, repo):
-    repo.commit("c", **{"terabits.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\nallow_failure=true\n'})
+    repo.commit("c", **{"opshub.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\nallow_failure=true\n'})
     d = deploy(panel, new_app(panel, admin, repo))
     assert d["status"] == "success"
     it = items(panel, admin)[0]

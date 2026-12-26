@@ -5,19 +5,19 @@ PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
 
 install:        ## Ubuntu: instala Docker e sobe TUDO (painel + Prometheus + Alertmanager + Grafana)
-	bash scripts/terabits.sh install
+	bash scripts/opshub.sh install
 
 up:             ## sobe tudo (painel como serviço + monitoramento)
-	bash scripts/terabits.sh up
+	bash scripts/opshub.sh up
 
 down:           ## desliga tudo
-	bash scripts/terabits.sh down
+	bash scripts/opshub.sh down
 
 status:         ## mostra o que está rodando
-	bash scripts/terabits.sh status
+	bash scripts/opshub.sh status
 
 logs:           ## logs do painel (make logs S=grafana para outro serviço)
-	bash scripts/terabits.sh logs $(S)
+	bash scripts/opshub.sh logs $(S)
 
 help:           ## lista os comandos
 	@grep -E '^[a-z-]+:.*##' Makefile | sed 's/:.*##/ —/'
@@ -94,7 +94,7 @@ lab-ansible-down: ## remove o servidor de teste do Ansible
 pipeline-local: ## lista/roda workflows com act (ex.: make pipeline-local ARGS="platform panel")
 	bash scripts/pipeline-local.sh $(or $(ARGS),list)
 
-test-panel:     ## testes do Terabits Panel em paralelo (usa Docker simulado; precisa só de git e pytest-xdist)
+test-panel:     ## testes do OpsHub em paralelo (usa Docker simulado; precisa só de git e pytest-xdist)
 	$(PY) -m pytest tests/panel -q -n auto -p no:cacheprovider
 
 test-ui:        ## fumaça de interface com navegador real (pip install playwright && playwright install chromium)
@@ -118,5 +118,5 @@ panel-demo:     ## abre o painel com dados de exemplo e Docker simulado: http://
 panel-check:    ## confere Docker e git para o painel de verdade
 	$(PY) -m panel check
 
-panel:          ## sobe o Terabits Panel (Docker real) em http://127.0.0.1:8090
+panel:          ## sobe o OpsHub (Docker real) em http://127.0.0.1:8090
 	PANEL_ALLOW_LOCAL_REPOS=1 PANEL_GRAFANA_URL=http://localhost:3001 PANEL_PROMETHEUS_URL=http://localhost:9090 PANEL_METRICS_BIND=0.0.0.0 PANEL_METRICS_PORT=9101 $(PY) -m panel

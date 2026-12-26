@@ -1,15 +1,14 @@
-# Terabits Panel — situação atual, melhorias entregues e o que falta
+# OpsHub: situação atual, melhorias entregues e o que falta
 
 > **Atualização 15/12/2026 (tarde) — Acesso e login:** captcha no login (embutido ou Turnstile/hCaptcha/reCAPTCHA; adaptativo ou sempre), **entrar com o Google** (OIDC + PKCE, vínculo por e-mail confirmado, criação opcional por domínio), **esqueci minha senha** por e-mail (link de uso único de 30 min, preserva o 2FA, encerra sessões), e-mail verificado por usuário, link de senha gerado pelo administrador e `python -m panel reset-password`. Capítulo 19 do manual. Falta validar com Google, provedores de captcha e SMTP reais.
 
-> **Atualização 15/12/2026 — DevSecOps (shift-left):** o pipeline ganhou os estágios **Pré-verificação** e **Análise do código** (segredos no código e no histórico do Git, SAST, SCA via OSV, tags mutáveis/registries), política Básico/Padrão/Estrito (global, por aplicação e `terabits.toml`, que só endurece), **exceções com validade**, registries privados com login isolado, **SBOM CycloneDX + atestado assinado** conferido até o deploy/rollback, runtime endurecido (rootfs somente leitura, seccomp, AppArmor, usuário, rede por app), auditoria de desvios com quarentena opcional, postura do host (CIS-lite) e **rotação da chave mestra**. Capítulo 14 do manual. Limites: SAST por regex; atestado interno (não é Sigstore); nada validado em Docker/OSV/GHCR reais.
+> **Atualização 15/12/2026 — DevSecOps (shift-left):** o pipeline ganhou os estágios **Pré-verificação** e **Análise do código** (segredos no código e no histórico do Git, SAST, SCA via OSV, tags mutáveis/registries), política Básico/Padrão/Estrito (global, por aplicação e `opshub.toml`, que só endurece), **exceções com validade**, registries privados com login isolado, **SBOM CycloneDX + atestado assinado** conferido até o deploy/rollback, runtime endurecido (rootfs somente leitura, seccomp, AppArmor, usuário, rede por app), auditoria de desvios com quarentena opcional, postura do host (CIS-lite) e **rotação da chave mestra**. Capítulo 14 do manual. Limites: SAST por regex; atestado interno (não é Sigstore); nada validado em Docker/OSV/GHCR reais.
 >
 > **Atualização 13/12/2026 (final da noite):** entregues também o **armazenamento (escolher o disco dos dados)** e o **catálogo de aplicações/bancos** (fontes Portainer e CasaOS/ZimaOS, revisão de segurança, instalação no disco escolhido) — capítulo 13 do manual. Falta: stacks de vários serviços (fase 3) e validação em Docker real.
 >
 > **Atualização 13/12/2026 (noite):** desde esta versão foram entregues o **terminal web por aplicação**, a **CLI `tb`** com acesso por túnel SSH, o **ambiente de migração para a AWS** (emulador/Floci) e o **Kubernetes como destino de deploy**. Veja `docs/23` e o `docs/MANUAL-DA-PLATAFORMA.md`. As pendências abaixo continuam valendo, com um acréscimo: validar o terminal, o Floci e o kind/cluster **reais** (roteiros nos capítulos 9, 11 e 12 do manual).
 
-Atualizado em 13/12/2026 (fim da Fase 5). Grupo 01 — Projeto Integrador Terabits.
-Repositório: https://github.com/leosfilho08/Terabits-software
+Atualizado em 13/12/2026 (fim da Fase 5). Grupo 01 — Projeto Integrador DevOps.
 
 > **Ressalva principal:** os 341 testes automáticos usam Docker, GitHub, SSH e OpenTofu **simulados**. A lógica, as telas e as regras de segurança estão testadas; a execução contra Docker, Ansible, Caddy/HTTPS, GitHub e OpenTofu **reais ainda não foi validada**. Esse é o item mais importante da lista de pendências.
 
@@ -22,7 +21,7 @@ Repositório: https://github.com/leosfilho08/Terabits-software
 | Aplicações | Cadastro, repositório Git, variáveis (com segredos mascarados e grupos compartilhados), réplicas, limites de CPU/memória, domínio | Aplicações |
 | Tipos de aplicação | Web, worker (sem porta) e cron (agenda, execução manual, histórico) | Aba *Tipo e estratégia* |
 | Pipeline | Fonte → testes → etapas personalizadas → build → segurança (Trivy) → CI do GitHub → aprovação → backup → release → candidato → deploy → smoke test, com rollback automático | Pipelines / Configurar pipeline |
-| Pipeline como código | `terabits.toml` no repositório **ou** edição pela tela | Configurar pipeline |
+| Pipeline como código | `opshub.toml` no repositório **ou** edição pela tela | Configurar pipeline |
 | Versões e rollback | Lista de versões com commit, voltar para qualquer uma com validações | Versões e rollback |
 | Estratégias de deploy | Rolling, canário (etapas de tráfego, erro e p95 máximos) e blue-green | Tipo e estratégia |
 | Containers | Todos os containers da máquina (inclusive de terceiros), ações e logs | Containers |

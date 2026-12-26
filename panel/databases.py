@@ -5,7 +5,7 @@ import re
 import secrets
 import time
 
-from . import dbengines
+from . import dbengines, legacy
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .errors import PanelError
 
@@ -20,7 +20,7 @@ class DatabasesMixin:
     IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 
     def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None):
-        """Cria o banco. Com `storage_id`, os dados ficam em <local>/terabits/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
+        """Cria o banco. Com `storage_id`, os dados ficam em <local>/opshub/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
             raise PanelError(f"motor inválido (use um destes: {ENGINE_NAMES})")
@@ -40,10 +40,11 @@ class DatabasesMixin:
         user, dbn = "app", name.replace("-", "_")
         container, volume, data_base = f"tb-db-{name}", f"tb-db-{name}", ""
         if loc:
-            ok, out = self.engine.ensure_dirs(loc["path"], [f"terabits/db-{name}/data"], image)
+            folder = legacy.data_folder(loc["path"], f"db-{name}")
+            ok, out = self.engine.ensure_dirs(loc["path"], [f"{folder}/data"], image)
             if not ok:
                 raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
-            data_base, volume = f"{loc['path']}/terabits/db-{name}", f"{loc['path']}/terabits/db-{name}/data"
+            data_base, volume = f"{loc['path']}/{folder}", f"{loc['path']}/{folder}/data"
         port = self.free_port("databases")
         env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn})
         did = self.db.x("INSERT INTO databases(name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -198,7 +199,7 @@ class DatabasesMixin:
         note = "dados preservados"
         if delete_data and d["data_base"] and d["storage_id"]:
             loc = self.db.one("SELECT * FROM storage_locations WHERE id=?", (d["storage_id"],))
-            rel = next((r for r in (f"terabits/db-{d['name']}", f"terabits/svc-{d['name']}") if loc and d["data_base"] == f"{loc['path']}/{r}"), None)
+            rel = legacy.own_folder(loc["path"], d["data_base"], f"db-{d['name']}", f"svc-{d['name']}") if loc else None
             if rel:
                 ok, out = self.engine.remove_dirs(loc["path"], rel, d["image"] or None)
                 if not ok:

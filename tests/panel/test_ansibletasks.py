@@ -337,5 +337,5 @@ def test_pastas_sao_do_usuario_da_imagem():
     from panel.engine import DockerEngine
     e, calls = DockerEngine.__new__(DockerEngine), []
     e._run = lambda args, **k: calls.append(args) or (0, "1001\n" if args[0] == "image" else "")
-    assert e.ensure_dirs("/dados", ["terabits/svc-x/1"], "img:1")[0]
-    assert calls[1][:5] == ["run", "--rm", "--user", "0", "--entrypoint"] and calls[1][-2:] == ["1001", "/b/terabits/svc-x/1"]
+    assert e.ensure_dirs("/dados", ["opshub/svc-x/1"], "img:1")[0]
+    assert calls[1][:5] == ["run", "--rm", "--user", "0", "--entrypoint"] and calls[1][-2:] == ["1001", "/b/opshub/svc-x/1"]

@@ -2,7 +2,7 @@
 import json
 import re
 
-from . import gitops
+from . import gitops, legacy
 from .secretvault import is_ref
 
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -35,7 +35,7 @@ def _toml(t):
 
 
 for _t in TEMPLATES:
-    _t["terabits_toml"] = _toml(_t)
+    _t["opshub_toml"] = _toml(_t)
 
 
 class AppConfigMixin:
@@ -118,7 +118,7 @@ class AppConfigMixin:
     def effective_env(self, app_id):
         """Variáveis como estão guardadas; as que moram num cofre externo continuam como referência (veja `runtime_env`).
 
-        Prioridade (menor → maior): grupos compartilhados < [env] do terabits.toml < variáveis da aplicação < URLs dos bancos."""
+        Prioridade (menor → maior): grupos compartilhados < [env] do opshub.toml < variáveis da aplicação < URLs dos bancos."""
         env = {}
         for r in self.db.q("SELECT v.key,v.value FROM app_env_groups x JOIN env_group_vars v ON v.group_id=x.group_id WHERE x.app_id=? ORDER BY x.group_id", (app_id,)):
             env[r["key"]] = r["value"]
@@ -139,7 +139,7 @@ class AppConfigMixin:
             src[r["key"]] = {"from": f"grupo {r['name']}", "secret": bool(r["secret"])}
         a = self.db.one("SELECT repo_env FROM apps WHERE id=?", (app_id,))
         for k in json.loads(a["repo_env"] or "{}"):
-            src[k] = {"from": "terabits.toml", "secret": False}
+            src[k] = {"from": "opshub.toml", "secret": False}
         for r in self.db.q("SELECT key,secret FROM envs WHERE app_id=?", (app_id,)):
             src[r["key"]] = {"from": "aplicação", "secret": bool(r["secret"])}
         for l in self.db.q("SELECT d.name, ad.env_name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,)):
@@ -184,7 +184,7 @@ class AppConfigMixin:
         self.require(actor, "dev")
         a = self.get_app(app_id)
         envs = self.db.q("SELECT key,value,secret FROM envs WHERE app_id=? ORDER BY key", (app_id,))
-        d = {"terabits_export": 1, "name": a["name"], "repo_url": gitops.redact_url(a["repo_url"]),
+        d = {"opshub_export": 1, "name": a["name"], "repo_url": gitops.redact_url(a["repo_url"]),
              **{k: a[k] for k in self.EXPORT_KEYS}, "tags": json.loads(a["tags"] or "[]"),
              "env": [{"key": e["key"], "value": None if e["secret"] else e["value"], "secret": bool(e["secret"])} for e in envs],
              "env_groups": [g["name"] for g in self.db.q("SELECT g.name FROM app_env_groups x JOIN env_groups g ON g.id=x.group_id WHERE x.app_id=? ORDER BY g.name", (app_id,))],
@@ -199,13 +199,13 @@ class AppConfigMixin:
         for g in self.db.q("SELECT * FROM env_groups ORDER BY name"):
             vs = self.db.q("SELECT key,value,secret FROM env_group_vars WHERE group_id=? ORDER BY key", (g["id"],))
             groups.append({"name": g["name"], "description": g["description"], "vars": [{"key": v["key"], "value": None if v["secret"] else v["value"], "secret": bool(v["secret"])} for v in vs]})
-        return {"terabits_export_all": 1, "apps": [self.export_app(actor, a["id"]) for a in self.db.q("SELECT id FROM apps ORDER BY name")], "env_groups": groups,
+        return {"opshub_export_all": 1, "apps": [self.export_app(actor, a["id"]) for a in self.db.q("SELECT id FROM apps ORDER BY name")], "env_groups": groups,
                 "servers": [{"name": s["name"], "host": s["host"], "ssh_user": s["ssh_user"], "ssh_port": s["ssh_port"]} for s in self.db.q("SELECT * FROM servers ORDER BY name")]}
 
     def import_app(self, actor, d, repo_url=None, name=None):
         """Cria uma aplicação a partir de um export. Segredos nunca viajam no arquivo: voltam como pendências a preencher."""
         self.require(actor, "dev")
-        if not isinstance(d, dict) or d.get("terabits_export") != 1:
+        if not isinstance(d, dict) or 1 not in (d.get(f"{who}_export") for who in (legacy.NAME, legacy.OLD)):
             raise self.Error("arquivo de exportação inválido")
         url = repo_url or d.get("repo_url", "")
         body = {"name": name or d.get("name", ""), "repo_url": url, **{k: d[k] for k in (*self.EXPORT_KEYS, "tags") if k in d and d[k] is not None}}

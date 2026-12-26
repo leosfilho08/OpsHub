@@ -120,13 +120,13 @@ def test_default_stages_and_approval_run_in_a_real_pipeline(panel, admin, repo):
 
 def test_toml_wins_and_the_default_comes_back_when_it_leaves(panel, admin, repo):
     aid = new_app(panel, admin, repo)
-    repo.commit("recursos", **{"terabits.toml": '[resources]\nmemory = "256m"\n'})
+    repo.commit("recursos", **{"opshub.toml": '[resources]\nmemory = "256m"\n'})
     deploy(panel, aid)
     assert panel.get_app(aid)["memory"] == "256m" and link(panel, aid)["from_code"] == ["memory"]
     assert panel.pipeline_defaults_preview(admin, {"memory": "1g"})["apps"] == []        # o arquivo vale mais: nada muda aqui
     panel.pipeline_defaults_set(admin, {"memory": "1g"})
     assert panel.get_app(aid)["memory"] == "256m"
-    repo.commit("sem arquivo", **{"terabits.toml": None})
+    repo.commit("sem arquivo", **{"opshub.toml": None})
     deploy(panel, aid)
     assert panel.get_app(aid)["memory"] == "1g" and link(panel, aid)["from_code"] == []
 

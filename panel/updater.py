@@ -49,10 +49,16 @@ class UpdaterMixin:
         b = out.strip()
         return b if rc == 0 and BRANCH_RX.match(b) and b != "HEAD" else ""
 
+    def own_repository(self):
+        """Endereço https de onde este painel foi baixado, sem a senha que estiver nele ("" se não for um clone)."""
+        rc, url = self._g("config", "--get", "remote.origin.url")
+        url = re.sub(r"^git@([^:/]+):", r"https://\1/", re.sub(r"//[^@/]+@", "//", url.strip()))
+        return url if rc == 0 and url.startswith("https://") else ""
+
     def update_status(self, actor):
         self.require(actor, "admin")
         if not (Path(self.update_root) / ".git").exists():
-            return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/terabits.sh update) ou baixando a nova versão."}
+            return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/opshub.sh update) ou baixando a nova versão."}
         rc, sha = self._g("rev-parse", "HEAD")
         branch = self._update_branch()
         rc2, dirty = self._g("status", "--porcelain")

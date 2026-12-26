@@ -208,7 +208,7 @@ const historyTable = items =>
 
 /** Pasta em outro disco ou na rede que recebe uma cópia de cada backup do painel. */
 function outsideCopy(policy) {
-  const dir = h('input', { value: policy.backup_copy_to || '', placeholder: '/mnt/backup-externo/terabits', class: 'mono' });
+  const dir = h('input', { value: policy.backup_copy_to || '', placeholder: '/mnt/backup-externo/opshub', class: 'mono' });
   return section(
     'Cópia fora deste servidor',
     'Cada backup do painel também vai para esta pasta. Ele tem segredos: escolha um lugar que só você acessa.',

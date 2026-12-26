@@ -1,6 +1,6 @@
-# Análise: o que a Terabits pediu × o que o painel entrega
+# Análise: o que o cliente pediu × o que o painel entrega
 
-Base: "Contexto do Projeto Integrador — Plataforma de Deploy e Automação de Infraestrutura da Terabits". Situação em 13/12/2026. Importante: **tudo foi testado com Docker, GitHub e SSH simulados (189 testes)**; ainda não foi validado em Docker real, Ansible real, Caddy/HTTPS real nem com GitHub real.
+Base: "Contexto do Projeto Integrador — Plataforma de Deploy e Automação de Infraestrutura". Situação em 13/12/2026. Importante: **tudo foi testado com Docker, GitHub e SSH simulados (189 testes)**; ainda não foi validado em Docker real, Ansible real, Caddy/HTTPS real nem com GitHub real.
 
 ## 1. Funcionalidades obrigatórias (seção 2 do documento)
 | Pedido | Situação | Onde |
@@ -37,14 +37,14 @@ Base: "Contexto do Projeto Integrador — Plataforma de Deploy e Automação de 
 1. **Registry (GHCR)**: enviar a imagem ao fim do build e implantar a partir dela; permite rollback em qualquer servidor e CI externo.
 2. **Segredos criptografados em repouso** (AES-GCM com chave mestra fora do banco) e, depois, cofre externo.
 3. **Docker Compose** como tipo de aplicação (vários serviços juntos).
-4. **Multi-cliente**: projetos/equipes com permissões isoladas, para hospedar clientes da Terabits.
+4. **Multi-cliente**: projetos/equipes com permissões isoladas, para hospedar os clientes da empresa.
 5. **Detecção automática da stack** (NestJS, Next.js, Spring Boot, Python): gerar o Dockerfile quando o repositório não tiver — é o "a plataforma identifica a aplicação" do item 3.
 6. **Validação em ambiente real** (Docker, Caddy/HTTPS, Ansible, Alertmanager) — pendente.
 7. K3s/Kubernetes: manter como fase futura; a arquitetura (motor de containers separado do painel) permite um segundo motor.
 
 ## 4. Diferenciais que já existem (além do pedido)
-- **Pipeline como código e pela tela** (`terabits.toml` ou aba Configurar pipeline), com etapas personalizadas.
-- **Portão de CI do GitHub** + status `terabits/deploy` no commit.
+- **Pipeline como código e pela tela** (`opshub.toml` ou aba Configurar pipeline), com etapas personalizadas.
+- **Portão de CI do GitHub** + status `opshub/deploy` no commit.
 - **Aprovação de administrador e backup automático** antes do deploy; rollback automático.
 - **Verificações contínuas** (portas, exposição, segredos no código, CVEs, força bruta) com alertas.
 - **Monitoramento do Ansible** (execuções, drift) e Alertmanager integrado.

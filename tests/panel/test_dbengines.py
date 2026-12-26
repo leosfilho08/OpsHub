@@ -25,11 +25,11 @@ def disk(panel, admin, tmp_path, monkeypatch):
 
 def old_install(panel, disk, name, image, env, mount, port, expose=0, command=None):
     """Deixa o banco de dados como o painel antigo deixava: um serviço genérico, com o container no ar."""
-    src = f"{disk['path']}/terabits/svc-{name}/1-dados"
+    src = f"{disk['path']}/opshub/svc-{name}/1-dados"
     os.makedirs(src)
     panel.engine.start_service(f"tb-svc-{name}", image, env, [(16001, port, "tcp")], [(src, mount)], command)
     sid = panel.db.x("INSERT INTO services(name,title,image,container,env,command,storage_id,data_base,mounts,status,source,item_key,expose,is_db,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                     (name, name, image, f"tb-svc-{name}", panel.db.seal(json.dumps(env)), json.dumps(command) if command else None, disk["id"], f"{disk['path']}/terabits/svc-{name}",
+                     (name, name, image, f"tb-svc-{name}", panel.db.seal(json.dumps(env)), json.dumps(command) if command else None, disk["id"], f"{disk['path']}/opshub/svc-{name}",
                       json.dumps([[src, mount]]), "running", "embutido", name, expose, 1, 1.0))
     panel.db.x("INSERT INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (sid, 16001, port, "tcp"))
     return sid
@@ -78,7 +78,7 @@ def test_databases_installed_before_are_adopted_without_touching_the_container(p
     assert again["env"] == env and again["cmd"] == ["--max-connections=50"] and again["bind"] == "0.0.0.0" and [tuple(m) for m in again["mounts"]] == [tuple(m) for m in before["mounts"]]
     assert len(reopen(p, engine).databases(adm)) == 1                                # abrir de novo não repete nada
     p.delete_database(adm, d["id"], delete_data=True)
-    assert not os.path.exists(f"{disk['path']}/terabits/svc-maria")
+    assert not os.path.exists(f"{disk['path']}/opshub/svc-maria")
 
 
 def test_what_cannot_be_recognized_stays_as_a_service(panel, admin, engine, disk):

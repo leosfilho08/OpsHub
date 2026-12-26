@@ -8,6 +8,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from . import legacy
 from .simulated_compose import SimulatedComposeMixin
 from .simulated_tests import SimulatedTestsMixin
 
@@ -180,7 +181,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
             return None
         rt = c.get("runtime") or {}
         base = {"image_id": (self.images.get(c.get("image")) or {}).get("id", ""), "image": c.get("image", ""), "privileged": False, "cap_add": ["NET_BIND_SERVICE"], "read_only": bool(rt.get("read_only")),
-                "network_mode": rt.get("network") or "terabits", "networks": sorted(self.container_networks(name)), "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
+                "network_mode": rt.get("network") or "opshub", "networks": sorted(self.container_networks(name)), "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
                 "restart_count": 0, "oom_killed": False, "running": self.cstate.get(name, "running") == "running"}
         base.update(self.shared.get("drift", {}).get(name, {}))
         return base
@@ -195,7 +196,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
 
     def _known_nets(self):
         used = set().union(*(self._nets().get((self.name, n), set()) for n in [*self.containers, *self.dbs, *self.ext])) if self.name else set()
-        return {"terabits", "bridge", *used, *self.shared.setdefault("networks", {})}
+        return {"opshub", "bridge", *used, *self.shared.setdefault("networks", {})}
 
     def list_networks(self):
         meta = self.shared.setdefault("net_meta", {})
@@ -230,12 +231,12 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
         if container in self.ext:
             return set(self._nets().setdefault((self.name, container), {"bridge"}))
         known = container in self.containers or container in self.dbs or (container == "tb-proxy" and self.shared["proxy"]["running"])
-        return set(self._nets().setdefault((self.name, container), {"terabits"})) if known else None
+        return set(self._nets().setdefault((self.name, container), {"opshub"})) if known else None
 
     def disconnect_net(self, net, container):
         if (net, container) in self.shared.get("fail_disconnect", ()):
             return False, "falha simulada"
-        self._nets().setdefault((self.name, container), {"terabits"}).discard(net)
+        self._nets().setdefault((self.name, container), {"opshub"}).discard(net)
         self.history.append(("net-disconnect", net, container))
         return True, ""
 
@@ -247,7 +248,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
     def connect_net(self, net, container, aliases=()):
         if (net, container) in self.shared.get("fail_connect", ()):
             return False, "falha simulada"
-        self._nets().setdefault((self.name, container), {"terabits"}).add(net)
+        self._nets().setdefault((self.name, container), {"opshub"}).add(net)
         self.shared.setdefault("networks", {}).setdefault(net, set()).add(container)
         self.history.append(("net-connect", net, container))
         return True, ""
@@ -283,7 +284,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
-        self._nets()[(self.name, name)] = {(runtime or {}).get("network") or "terabits", *((runtime or {}).get("extra_networks") or [])}
+        self._nets()[(self.name, name)] = {(runtime or {}).get("network") or "opshub", *((runtime or {}).get("extra_networks") or [])}
         self._create_volumes(volumes or [])
         meta = self.images.get(image)
         if meta is None:
@@ -327,7 +328,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
         if str(volume).startswith("/") and not os.path.isdir(volume):
             return False, f"invalid mount config for type \"bind\": bind source path does not exist: {volume}"      # como o Docker real com --mount
         self._create_volumes([(volume, mount_path)])
-        self._nets()[(self.name, name)] = {"terabits"}
+        self._nets()[(self.name, name)] = {"opshub"}
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path}
         return True, "ok"
 
@@ -336,7 +337,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
         self._create_volumes(mounts)
-        self._nets()[(self.name, name)] = {"terabits"}
+        self._nets()[(self.name, name)] = {"opshub"}
         self.cstate.pop(name, None)           # container novo nasce ligado, mesmo que o anterior estivesse parado
         p0 = ports[0] if ports else (0, 0, "tcp")
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": p0[0], "cport": p0[1], "bind": bind, "ports": list(ports), "mounts": list(mounts), "service": True}
@@ -360,7 +361,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
 
     def remove_dirs(self, base, rel, image=None):
         import shutil
-        if not re.match(r"^terabits/[a-z0-9-]+$", rel):
+        if not legacy.is_data_folder(rel):
             return False, "caminho recusado"
         self.history.append(("remove_dirs", base, rel))
         shutil.rmtree(os.path.join(base, rel), ignore_errors=True)
@@ -368,7 +369,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
 
     def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
         self.history.append(("release", image, command))
-        self.shared["release_network"] = (runtime or {}).get("network") or "terabits"
+        self.shared["release_network"] = (runtime or {}).get("network") or "opshub"
         if "exit 1" in command or command in self.release_fail:
             return False, f"$ {command}\nmigração falhou"
         return True, f"$ {command}\nmigração aplicada (DATABASE_URL={'definida' if 'DATABASE_URL' in env else 'ausente'})"
@@ -576,7 +577,7 @@ class SimulatedTofu:
             _P(st).write_text("" if destroy else '{"version":4,"resources":[{"type":"aws_vpc"}],"note":"' + "simulado " * 40 + '"}')
             on_line("Apply complete! (simulado — nada foi criado de verdade)")
         elif verb == "output":
-            on_line(_j.dumps({"worker_public_ips": {"value": ["203.0.113.11"], "type": ["list", "string"]}, "control_public_ip": {"value": "203.0.113.10", "type": "string"}, "alb_dns_name": {"value": "terabits-apps.simulado.example", "type": "string"}}))
+            on_line(_j.dumps({"worker_public_ips": {"value": ["203.0.113.11"], "type": ["list", "string"]}, "control_public_ip": {"value": "203.0.113.10", "type": "string"}, "alb_dns_name": {"value": "opshub-apps.simulado.example", "type": "string"}}))
         elif verb == "state":
             on_line("aws_vpc.main\naws_instance.control\naws_instance.worker[0]")
         return 0
@@ -601,7 +602,7 @@ class FakeKubectl:
 
     def __call__(self, argv, input_):
         a = list(argv[1:])
-        ns = "terabits"
+        ns = "opshub"
         for flag in ("--context", "-n"):
             if flag in a:
                 i = a.index(flag)
@@ -680,7 +681,7 @@ class FakeKubectl:
             self.secrets[name] = dict(it.get("stringData", {}))
         elif k == "Deployment":
             c = it["spec"]["template"]["spec"]["containers"][0]
-            self.deploys[name] = {"image": c["image"], "replicas": it["spec"]["replicas"], "manifest": it, "restarts": 0, "env_hash": it["spec"]["template"]["metadata"]["annotations"]["terabits/env-hash"]}
+            self.deploys[name] = {"image": c["image"], "replicas": it["spec"]["replicas"], "manifest": it, "restarts": 0, "env_hash": it["spec"]["template"]["metadata"]["annotations"]["opshub/env-hash"]}
             self.history.setdefault(name, []).append(c["image"])
         elif k == "Service":
             self.services[name] = it

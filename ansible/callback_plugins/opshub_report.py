@@ -1,4 +1,4 @@
-"""Plugin de callback do Ansible: envia o resultado de cada execução ao Terabits Panel (monitoramento do Ansible).
+"""Plugin de callback do Ansible: envia o resultado de cada execução ao OpsHub (monitoramento do Ansible).
 
 Ative com PANEL_URL e PANEL_TOKEN no ambiente (token de API de um usuário dev/admin do painel):
     export PANEL_URL=http://127.0.0.1:8090 PANEL_TOKEN=...
@@ -16,9 +16,9 @@ from ansible import context
 from ansible.plugins.callback import CallbackBase
 
 DOCUMENTATION = """
-    name: terabits_report
+    name: opshub_report
     type: notification
-    short_description: envia o resumo da execução ao Terabits Panel
+    short_description: envia o resumo da execução ao OpsHub
     description:
       - No fim do playbook envia hosts, contagens e falhas para POST /api/ansible/runs.
 """
@@ -27,7 +27,7 @@ DOCUMENTATION = """
 class CallbackModule(CallbackBase):
     CALLBACK_VERSION = 2.0
     CALLBACK_TYPE = "notification"
-    CALLBACK_NAME = "terabits_report"
+    CALLBACK_NAME = "opshub_report"
     CALLBACK_NEEDS_ENABLED = True
 
     def __init__(self, *a, **kw):
@@ -76,6 +76,6 @@ class CallbackModule(CallbackBase):
         req = urllib.request.Request(url + "/api/ansible/runs", data=body, method="POST", headers={"Content-Type": "application/json", "Authorization": f"Bearer {token}"})
         try:
             urllib.request.urlopen(req, timeout=10).read()
-            self._display.display("Terabits: resultado enviado ao painel", color="green")
+            self._display.display("OpsHub: resultado enviado ao painel", color="green")
         except Exception as e:  # noqa: BLE001
-            self._display.warning(f"Terabits: não foi possível enviar o resultado ao painel ({e})")
+            self._display.warning(f"OpsHub: não foi possível enviar o resultado ao painel ({e})")

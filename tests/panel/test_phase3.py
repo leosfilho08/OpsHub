@@ -272,9 +272,9 @@ def test_release_skipped_on_rollback(panel, admin, repo, engine):
     assert status_of(panel.deployment_view(rid))["release"] == "skipped" and len([h for h in engine.history if h[0] == "release"]) == n
 
 
-# ------------------------------------------------------------------ terabits.toml ampliado
+# ------------------------------------------------------------------ opshub.toml ampliado
 def test_toml_release_backup_env_resources(panel, admin, repo, engine):
-    repo.commit("c", **{"terabits.toml": '[deploy]\nbackup = true\n[release]\ncommand = "node migrate.js"\n[env]\nLOG_LEVEL = "debug"\nWORKERS = 4\nFEATURE_X = true\n[resources]\nmemory = "256m"\ncpus = "0.5"\n'})
+    repo.commit("c", **{"opshub.toml": '[deploy]\nbackup = true\n[release]\ncommand = "node migrate.js"\n[env]\nLOG_LEVEL = "debug"\nWORKERS = 4\nFEATURE_X = true\n[resources]\nmemory = "256m"\ncpus = "0.5"\n'})
     aid = new_app(panel, admin, repo)
     d = run(panel, aid)
     assert d["status"] == "success", d["note"]
@@ -291,7 +291,7 @@ def test_toml_release_backup_env_resources(panel, admin, repo, engine):
     ('[resources]\nmemory = "muito"', "memory"), ('[resources]\ncpus = "x"', "cpus"), ('[deploy]\nbackup = "sim"', "true ou false"),
 ])
 def test_toml_new_sections_rejected(tmp_path, body, msg):
-    (tmp_path / "terabits.toml").write_text(body)
+    (tmp_path / "opshub.toml").write_text(body)
     with pytest.raises(repoconfig.ConfigError) as e:
         repoconfig.load(tmp_path)
     assert msg in str(e.value)
@@ -299,7 +299,7 @@ def test_toml_new_sections_rejected(tmp_path, body, msg):
 
 # ------------------------------------------------------------------ grupos de variáveis e precedência
 def test_env_group_precedence_and_masking(panel, admin, repo, engine):
-    repo.commit("c", **{"terabits.toml": '[env]\nLEVEL = "do-toml"\nSO_TOML = "t"\n'})
+    repo.commit("c", **{"opshub.toml": '[env]\nLEVEL = "do-toml"\nSO_TOML = "t"\n'})
     gid = panel.create_env_group(admin, "comum", "variáveis de todas as apps")
     panel.set_group_vars(admin, gid, [{"key": "LEVEL", "value": "do-grupo", "secret": False}, {"key": "SMTP_PASS", "value": "segredo!", "secret": True}, {"key": "SO_GRUPO", "value": "g", "secret": False}])
     aid = new_app(panel, admin, repo)
@@ -309,7 +309,7 @@ def test_env_group_precedence_and_masking(panel, admin, repo, engine):
     env = engine.containers["tb-demo-app"]["env"]
     assert env["LEVEL"] == "do-toml" and env["SO_GRUPO"] == "da-app" and env["SMTP_PASS"] == "segredo!" and env["SO_TOML"] == "t"
     src = panel.env_sources(aid)
-    assert src["LEVEL"]["from"] == "terabits.toml" and src["SO_GRUPO"]["from"] == "aplicação" and src["SMTP_PASS"]["from"] == "grupo comum"
+    assert src["LEVEL"]["from"] == "opshub.toml" and src["SO_GRUPO"]["from"] == "aplicação" and src["SMTP_PASS"]["from"] == "grupo comum"
     g = panel.env_groups(admin)[0]
     assert {v["key"]: v["value"] for v in g["vars"]}["SMTP_PASS"] == "••••••••" and g["apps"][0]["name"] == "demo-app"
     assert {v["key"]: v["value"] for v in panel.env_groups(admin, reveal=True)[0]["vars"]}["SMTP_PASS"] == "segredo!"
@@ -347,7 +347,7 @@ def test_templates_are_consistent():
     for t in TEMPLATES:
         assert t["dockerfile"].startswith("FROM") and "HEALTHCHECK" in t["dockerfile"] + ("" if t["id"] != "go" else "HEALTHCHECK")
         with tempfile.TemporaryDirectory() as d:
-            (pathlib.Path(d) / "terabits.toml").write_text(t["terabits_toml"])
+            (pathlib.Path(d) / "opshub.toml").write_text(t["opshub_toml"])
             cfg = repoconfig.load(pathlib.Path(d))       # o exemplo de cada modelo precisa ser um arquivo válido
             assert cfg["container_port"] == t["container_port"] and cfg["backup_before_deploy"] == 1
 

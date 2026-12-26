@@ -25,7 +25,7 @@ provider "aws" {
 
   default_tags {
     tags = merge({
-      Project     = "terabits-plataforma-deploy"
+      Project     = "opshub-plataforma-deploy"
       Environment = var.environment
       ManagedBy   = "opentofu"
     }, var.tags)

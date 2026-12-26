@@ -3,7 +3,7 @@ import os
 import threading
 import time
 
-from . import security
+from . import legacy, security
 from .notify import Notifier
 from .appconfig import AppConfigMixin
 from .backups import BackupsMixin
@@ -90,6 +90,9 @@ class Panel(UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixi
         self.cfg = cfg or Config()
         self.cfg.ensure_dirs()
         self.db = DB(self.cfg.db_path)
+        legacy.remember(self.db)
+        if legacy.is_old(self.db) and not self.cfg.network_chosen:
+            self.cfg.network = legacy.OLD       # o Docker não renomeia uma rede, e os bancos e as aplicações se acham por ela
         self.engine = engine or DockerEngine(self.cfg.network)
         self.limiter = security.LoginLimiter()
         self._terminal_init()

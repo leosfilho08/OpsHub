@@ -245,6 +245,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
        AND NOT EXISTS (SELECT 1 FROM settings WHERE key='pipeline_window')""",
     "INSERT OR IGNORE INTO settings(key,value) VALUES('pipeline_window','1')",
     "ALTER TABLE apps ADD COLUMN tags TEXT DEFAULT '[]'",
+    "ALTER TABLE servers ADD COLUMN kube_mark TEXT DEFAULT ''",          # prefixo dos rótulos no cluster, quando não é o de hoje (o Kubernetes não deixa trocar)
 ]
 
 

@@ -11,7 +11,7 @@ def get_logger(dir_path, name):
     key = (str(dir_path), name)
     if key in _cache:
         return _cache[key]
-    lg = logging.getLogger(f"terabits.{name}.{len(_cache)}")
+    lg = logging.getLogger(f"opshub.{name}.{len(_cache)}")
     lg.setLevel(logging.INFO)
     lg.propagate = False
     try:

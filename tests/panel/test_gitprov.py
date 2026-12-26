@@ -179,13 +179,13 @@ def test_set_status_maps_states(panel, gl):
         c.set_status("grupo/sub", "proj", "abc123", state, "https://p/#/x", "ok")
         path, body = gl.posts[-1]
         assert path == "/projects/grupo%2Fsub%2Fproj/statuses/abc123"
-        assert body["state"] == want and body["name"] == "terabits/deploy" and body["target_url"] == "https://p/#/x"
+        assert body["state"] == want and body["name"] == "opshub/deploy" and body["target_url"] == "https://p/#/x"
 
 
 def test_ci_state_rules(gl):
     c = gitlab.GitLab(TOKEN, "gitlab.com", gl)
     assert c.ci_state("g", "p", "a")[0] == "none"
-    gl.statuses = [st("terabits/deploy", "failed")]                          # o status do próprio painel não conta
+    gl.statuses = [st("opshub/deploy", "failed")]                          # o status do próprio painel não conta
     assert c.ci_state("g", "p", "a")[0] == "none"
     gl.statuses = [st("test", "success"), st("lint", "running")]
     assert c.ci_state("g", "p", "a")[0] == "pending"

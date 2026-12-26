@@ -1,4 +1,4 @@
-# Manual da Plataforma Terabits
+# Manual do OpsHub
 
 **Para quem é:** todo o grupo (Leonardo, Emerson, Halanna, Emanuella) e qualquer pessoa que precise entender, usar ou apresentar a plataforma.
 **Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os capítulos 4 a 14 explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 15 é o roteiro de apresentação. O capítulo 16 diz com honestidade o que **não** foi validado.
@@ -49,12 +49,13 @@
 43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
 44. Horário para publicar e a fila
 45. Duplicar uma aplicação e etiquetas
+46. Mudança de nome: o que continua igual em quem já usa
 
 ---
 
 ## 1. O que é a plataforma (em linguagem simples)
 
-O cliente (Terabits) pediu uma **plataforma de deploy**: uma ferramenta onde você aponta um repositório do GitHub e ela **publica a aplicação sozinha** a cada alteração, no estilo Render, Vercel ou Railway, mas **open source, barata e portátil** (roda num servidor comum, sem depender de um provedor).
+O cliente pediu uma **plataforma de deploy**: uma ferramenta onde você aponta um repositório do GitHub e ela **publica a aplicação sozinha** a cada alteração, no estilo Render, Vercel ou Railway, mas **open source, barata e portátil** (roda num servidor comum, sem depender de um provedor).
 
 Analogia: pense em um **restaurante**. O código é a receita; o servidor é a cozinha. A plataforma é o **gerente de cozinha**: quando chega uma receita nova, ele (1) confere se a receita está completa, (2) prepara um prato de teste, (3) prova, (4) só então serve aos clientes e (5) se algo der errado, **volta para o prato anterior sem ninguém perceber**.
 
@@ -73,7 +74,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 ## 2. Visão geral e arquitetura
 
 ```
- Pessoa ──navegador──▶ ┌──────────────────────── Terabits Panel (1 processo Python) ───────────────────────┐
+ Pessoa ──navegador──▶ ┌──────────────────────────── OpsHub (1 processo Python) ───────────────────────────┐
  Pessoa ──CLI tb─────▶ │  API HTTP (JSON, token Bearer)      Página web (HTML+JS puro, sem build)          │
  GitHub ──webhook────▶ │  ┌────────────┐ ┌─────────────┐ ┌─────────────┐ ┌──────────┐ ┌────────────────┐   │
                        │  │ Pipeline   │ │ Segurança   │ │ Monitor /   │ │ Backups  │ │ Terminal web   │   │
@@ -137,7 +138,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
 | `devsecops/`, `secops.py`, `imagetrust.py`, `runtimesec.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
-| `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `terabits.toml` (pipeline como código). |
+| `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `opshub.toml` (pipeline como código). |
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
 | `pipedefaults.py` | Pipeline padrão: os ajustes que valem para todas as aplicações que seguem o padrão. |
@@ -190,7 +191,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 **Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Fazer deploy", `tb deploy`, rollback e escala.
 
-**Pipeline como código:** o arquivo `terabits.toml` na raiz do repositório define porta, health check, estratégia, comando de release etc. Também dá para editar tudo pela tela (aba *Configurar pipeline*).
+**Pipeline como código:** o arquivo `opshub.toml` na raiz do repositório define porta, health check, estratégia, comando de release etc. Também dá para editar tudo pela tela (aba *Configurar pipeline*).
 
 **Testes que cobrem:** `test_panel.py`, `test_phase2.py` a `test_phase6.py` (fluxo completo, falhas, aprovação, CI, canário, previews, workers).
 
@@ -264,7 +265,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 - **Dentro do painel:** CPU, memória, latência e disponibilidade por aplicação e por servidor, coletados a cada intervalo (`monitor.py`); métricas DORA; diagrama da plataforma.
 - **Prometheus + Grafana** (opcional, `make monitoring-up`): o painel expõe `/metrics` **protegido por token** (`make metrics-token`).
-- **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `terabits_workload_up`. A aplicação não precisa ter nada instalado.
+- **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `opshub_workload_up`. A aplicação não precisa ter nada instalado.
 - **Aplicações e serviços do catálogo são contados à parte,** com os mesmos nomes no painel e no Grafana: "Aplicações no ar" (o que sai dos seus repositórios) e "Serviços do catálogo no ar" (programas instalados pelo Catálogo, como o Jellyfin). A Visão geral lista os serviços com a situação e o botão Abrir. Serviço desligado de propósito não conta como fora do ar. Contas de organização não veem os serviços, que são da plataforma.
 - **Métricas próprias (opcional):** se a aplicação publica `/metrics`, o painel descobre sozinho e o Prometheus passa a ler, através do painel (`/sd/apps` e `/app-metrics/<aplicação>/<réplica>` na porta de métricas, com o mesmo token), porque ela escuta só em 127.0.0.1. É daí que saem requisições e erros 5xx por segundo. Não há endereço para editar no `prometheus.yml`. Em cluster ainda não funciona.
 - **Tela Monitoramento, aba Prometheus:** mostra o que é lido, o que falhou, por quê e o que fazer. Comece por ela quando um gráfico aparecer vazio (`observability.py`).
@@ -300,7 +301,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 ## 10. Acesso remoto (túnel SSH) e a CLI `tb`
 
 - **SSH:** o painel fica em `127.0.0.1`; a pessoa abre `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e usa `http://127.0.0.1:8090`. Decisão: **não** criamos um servidor SSH no painel (seria código de segurança novo e sem revisão); usamos o SSH que já existe, e o painel não guarda chave nenhuma.
-- **CLI `tb`** (`scripts/tb`, só Python padrão): `login`, `apps`, `status`, `deploy` (acompanha os estágios, código de saída 0/1), `rollback`, `scale`, `restart`, `logs`, `env`, `shell`. O `login` troca a senha por um **token de API de 90 dias** e encerra a sessão usada para entrar; o token fica em `~/.config/terabits/config.json` (0600). O `shell` fala o mesmo protocolo WebSocket do navegador (cliente mínimo escrito à mão, modo raw do terminal, redimensionamento por `SIGWINCH`).
+- **CLI `tb`** (`scripts/tb`, só Python padrão): `login`, `apps`, `status`, `deploy` (acompanha os estágios, código de saída 0/1), `rollback`, `scale`, `restart`, `logs`, `env`, `shell`. O `login` troca a senha por um **token de API de 90 dias** e encerra a sessão usada para entrar; o token fica em `~/.config/opshub/config.json` (0600). O `shell` fala o mesmo protocolo WebSocket do navegador (cliente mínimo escrito à mão, modo raw do terminal, redimensionamento por `SIGWINCH`).
 - **Testes:** `tests/panel/test_cli.py` (9) sobem o servidor HTTP real do painel com motor simulado e executam o `tb` como processo: login, token 0600, comandos, deploy acompanhado, deploy que falha, escala, rollback e shell.
 - Passo a passo de uso: `docs/23`.
 
@@ -363,7 +364,7 @@ Espere que **alguns serviços** apareçam como `nao_suportado` (emuladores gratu
 | Termo | Em uma frase | Equivalente na plataforma |
 |---|---|---|
 | **Cluster** | O conjunto de máquinas gerenciado pelo Kubernetes | Um item em *Servidores* do tipo Kubernetes |
-| **Namespace** | Uma "pasta" isolada dentro do cluster | `terabits` (configurável) |
+| **Namespace** | Uma "pasta" isolada dentro do cluster | `opshub` (configurável) |
 | **Pod** | A menor unidade: um ou mais containers juntos | Uma réplica da aplicação |
 | **Deployment** | "Quero N pods desta imagem" e o Kubernetes mantém e atualiza | A aplicação inteira, com suas réplicas |
 | **Service** | Endereço estável para os pods | O que o proxy/health check usa |
@@ -384,7 +385,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | Objeto | Detalhes |
 |---|---|
 | **Secret** `tb-loja-env` | Todas as variáveis de ambiente (`stringData`). O Deployment só **referencia** o Secret (`envFrom`): o valor nunca aparece no Deployment. |
-| **Deployment** `tb-loja` | 3 réplicas; `RollingUpdate` com `maxUnavailable: 0` e `maxSurge: 1` (nunca fica abaixo da capacidade); anotação `terabits/env-hash` (quando uma variável muda, o hash muda e o Kubernetes **reinicia os pods**, porque Secret sozinho não reinicia nada); sondas de *readiness* e *liveness* no `health_path`. |
+| **Deployment** `tb-loja` | 3 réplicas; `RollingUpdate` com `maxUnavailable: 0` e `maxSurge: 1` (nunca fica abaixo da capacidade); anotação `opshub/env-hash` (quando uma variável muda, o hash muda e o Kubernetes **reinicia os pods**, porque Secret sozinho não reinicia nada); sondas de *readiness* e *liveness* no `health_path`. |
 | **Endurecimento do container** | `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` com apenas `NET_BIND_SERVICE` de volta (permite portas abaixo de 1024), `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, `requests` e `limits` de CPU e memória. |
 | **Service** `tb-loja` | `ClusterIP` na porta do container. |
 | **PersistentVolumeClaim** | Um por volume, `ReadWriteOnce`, 1Gi. |
@@ -417,7 +418,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | **Logs** | `kubectl logs`. |
 | **Terminal web** | `kubectl exec -it deployment/<nome>` (mesmas travas do cap. 9). |
 | **Parar / retomar** | Escala para 0 e volta. |
-| **Excluir a aplicação** | Remove tudo com o rótulo `terabits.workload=<nome>` (Deployment, Service, Ingress, PDB, Secret). |
+| **Excluir a aplicação** | Remove tudo com o rótulo `opshub.workload=<nome>` (Deployment, Service, Ingress, PDB, Secret). |
 | **Mover entre Docker e cluster** | Ao trocar o destino, o painel **remove o workload antigo** (container local ou Deployment) no próximo deploy. |
 | **Bancos vinculados** | São containers da máquina do painel; **não são alcançáveis de dentro do cluster**. O log do deploy avisa; o caminho recomendado é apontar para um banco acessível (ex.: RDS, ver cap. 11). |
 
@@ -427,15 +428,15 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 ### 12.7 Laboratório real com `kind` (**ainda não executado**)
 Pré-requisitos: Docker, [kind](https://kind.sigs.k8s.io/) e `kubectl`.
 ```bash
-make k8s-lab-up        # cria o cluster "terabits" (kind + Ingress NGINX)
+make k8s-lab-up        # cria o cluster "opshub" (kind + Ingress NGINX)
 ```
 No painel: **Servidores → Adicionar cluster Kubernetes**
-- Nome `k8s-lab` · Contexto `kind-terabits` · Namespace `terabits`
+- Nome `k8s-lab` · Contexto `kind-opshub` · Namespace `opshub`
 - Como enviar a imagem: **kind load** · Classe do Ingress: `nginx`
 
 Depois: **Nova aplicação** (por exemplo o template de um clique) → em *Servidores* marque **só** `k8s-lab` → *Fazer deploy*. Conferir:
 ```bash
-kubectl --context kind-terabits -n terabits get deploy,po,svc,ing
+kubectl --context kind-opshub -n opshub get deploy,po,svc,ing
 curl -H "Host: <seu-dominio>" http://127.0.0.1:8081/health
 ```
 Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto do Ingress NGINX do site do kind; **confira a URL na versão que for usar**.
@@ -451,14 +452,14 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 ### 13.1 Locais de armazenamento (*Infraestrutura → Armazenamento*)
 - Um **local** é uma pasta num disco do computador do painel (ex.: `/mnt/ssd1`). O administrador cadastra; o painel confere o sistema de arquivos, o espaço livre e se o disco é diferente do disco do sistema.
 - **Pasta que não existe:** o painel cria. A tela diz antes o que vai acontecer com o caminho escrito.
-- **Pasta que precisa de permissão** (ex.: `/srv/terabits`): abre uma janela com o caminho, o disco e o pedido de autorização. O administrador confirma com a **senha do OpsHub**, e quem cria é o Docker, que já roda como root. O container usado enxerga só a pasta nova, sem rede, e a entrega ao usuário do painel. A senha do computador nunca é pedida nem guardada. Cinco senhas erradas travam por 10 minutos; criação e senha errada vão para a auditoria.
+- **Pasta que precisa de permissão** (ex.: `/srv/opshub`): abre uma janela com o caminho, o disco e o pedido de autorização. O administrador confirma com a **senha do OpsHub**, e quem cria é o Docker, que já roda como root. O container usado enxerga só a pasta nova, sem rede, e a entrega ao usuário do painel. A senha do computador nunca é pedida nem guardada. Cinco senhas erradas travam por 10 minutos; criação e senha errada vão para a auditoria.
 - Mesmo com autorização, nada é criado em pastas do sistema nem em `/var/lib`, `/var/log`, `/var/cache`, `/var/spool`, `/var/mail` e `/var/backups`. Atalhos (links) que levam a essas pastas também são recusados.
 - Se a pasta de um local já cadastrado sumir, o menu da linha oferece *Criar a pasta*. Se o que sumiu foi o disco, o painel recusa e pede para montá-lo.
 - Docker Desktop e Docker instalado por snap não enxergam todas as pastas do computador: nesse caso o painel avisa que a pasta não apareceu.
-- Os dados ficam em `<local>/terabits/db-<nome>/data` (bancos) e `<local>/terabits/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `terabits/`.
+- Os dados ficam em `<local>/opshub/db-<nome>/data` (bancos) e `<local>/opshub/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `opshub/`.
 - **Travas:** caminho absoluto sem caracteres perigosos; nunca `/`, `/etc`, `/usr`, `/var/lib/docker`…; NTFS, exFAT, FAT e CIFS são **recusados** (não guardam permissões Linux); no disco do sistema só com confirmação; **se o disco for desmontado, a instalação é recusada** em vez de gravar em silêncio no disco errado; um local em uso não pode ser removido.
 - Apenas discos **desta máquina**. Discos de outros servidores (NFS, SSH) ficam fora desta fase (NFS é aceito com aviso).
-- A criação das pastas e a limpeza são feitas por um container descartável (`mkdir`/`rm -rf` só em `terabits/<nome>`), sem o painel precisar ser root.
+- A criação das pastas e a limpeza são feitas por um container descartável (`mkdir`/`rm -rf` só em `opshub/<nome>`), sem o painel precisar ser root.
 
 ### 13.2 Bancos no disco escolhido
 Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. Sem escolher, continua o volume do Docker de antes. Ao recriar um container (reiniciar após sumir), o painel usa a **mesma imagem e a mesma pasta** gravadas. Remover um banco **preserva os dados**; apagar exige marcar “Apagar também os dados” (fica na auditoria).
@@ -482,7 +483,7 @@ A lista de uma loja só é baixada quando o administrador clica em **Atualizar**
 
 ### 13.4 Como o painel trata conteúdo de terceiros
 O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. Âncoras e aliases são aceitos com limite de cópias; tags são recusadas. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
-- Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/terabits/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
+- Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/opshub/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
 - **Senhas:** variáveis com nome de senha/segredo/token e valor vazio ou fraco (`casaos`, `password`, `admin`…) são **substituídas por senhas aleatórias**; elas aparecem **uma vez** ao instalar e depois só um administrador as revela (auditado). As variáveis ficam **cifradas** no banco do painel.
 - Redes: o serviço só abre portas em `127.0.0.1`; **“abrir para a rede”** é uma escolha explícita e fica na auditoria.
 - Downloads: bloqueio de SSRF (endereços de metadados `169.254.x.x` nunca; rede interna só se o administrador ligar), https obrigatório fora da rede interna, redirecionamentos conferidos de novo, limites de tamanho (JSON 8 MB, zip 400 MB, compose 2 MB).
@@ -515,8 +516,8 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 **Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 
 ### 13.6 Como testar de verdade (checklist)
-1. Cadastre `/srv/terabits` sem criar a pasta antes: deve pedir a sua senha do OpsHub e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
-2. Instale PostgreSQL nele e verifique `ls <local>/terabits/db-<nome>/data` e `docker inspect` (mount do tipo bind).
+1. Cadastre `/srv/opshub` sem criar a pasta antes: deve pedir a sua senha do OpsHub e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
+2. Instale PostgreSQL nele e verifique `ls <local>/opshub/db-<nome>/data` e `docker inspect` (mount do tipo bind).
 3. Desmonte o disco e tente instalar: deve recusar. Monte de novo.
 4. Atualize a fonte Portainer e a CasaOS (precisa de internet) e confira as contagens; instale um app simples (ex.: Vaultwarden) e acesse por túnel SSH em `127.0.0.1:<porta>`.
 5. Tente instalar Home Assistant (privilegiado): deve mostrar o motivo do bloqueio.
@@ -570,7 +571,7 @@ Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE
 | Exceção: validade máxima | 90 d | 90 d | **30 d** |
 
 - **Global** (tela *Regras de segurança → Política*) e **por aplicação** (aba *Aplicações*; “herdar” é o padrão). Só administrador altera; **afrouxar o preset global exige motivo** e fica na auditoria.
-- **No repositório**, `terabits.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
+- **No repositório**, `opshub.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
 - Cada verificação pode ser ajustada individualmente (desligado / avisa / bloqueia) por cima do preset.
 
 ### 14.4 Exceções formais (waivers)
@@ -595,7 +596,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
 3. Corrigiu? Faça novo deploy. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
 4. Imagens privadas: *Integrações, Docker Hub e registries → Novo registry → Testar*.
-5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `terabits.toml`.
+5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `opshub.toml`.
 6. *Postura e runtime*: confira o host e os desvios.
 
 ### 14.8 O que **não** está nesta versão (honestidade)
@@ -608,7 +609,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 
 ### 14.9 Trivy ligado por padrão
 - Toda imagem passa pelo Trivy, que roda em um container (`aquasec/trivy`, versão fixa). Não é preciso instalar nada no servidor.
-- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e o deploy segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `terabits.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
+- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e o deploy segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `opshub.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
 - A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
 
 ### 14.10 Gitleaks, Semgrep e assinatura de imagens
@@ -639,7 +640,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 
 ### 13.1 Roteiro de 5 minutos
 1. **Problema (30 s):** "Publicar uma aplicação à mão é lento e arriscado. O cliente quer algo como Render/Vercel, mas aberto e barato."
-2. **Solução (30 s):** "Construímos o Terabits Panel: aponta o repositório e ele publica sozinho, com testes, segurança e rollback."
+2. **Solução (30 s):** "Construímos o OpsHub: aponta o repositório e ele publica sozinho, com testes, segurança e rollback."
 3. **Demonstração (2 min):** `make panel-demo` → mostrar *Aplicações* → um deploy com os estágios → *Versões e rollback* → *Monitoramento*.
 4. **Diferenciais (1 min):** segurança (cofre, 2FA), terminal web com auditoria, migração para a AWS simulada, Kubernetes como destino.
 5. **Honestidade (1 min):** "Está validado por testes automáticos com simulação; o próximo passo é validar em Docker e cluster reais."
@@ -718,7 +719,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 **Perguntas frequentes**
 - *Esqueci a senha do admin:* outro administrador redefine em Usuários. Se for o único, rode no servidor `python -m panel reset-password USUARIO`, que mostra uma senha provisória.
 - *O terminal não abre:* política desligada, terminal desligado na aplicação, sem 2FA ativo, container parado ou painel atrás de um proxy que não repassa WebSocket.
-- *Aplicação não sobe no cluster:* `kubectl -n terabits describe pod ...` (ImagePullBackOff = imagem inacessível; veja `kube_load_mode`).
+- *Aplicação não sobe no cluster:* `kubectl -n opshub describe pod ...` (ImagePullBackOff = imagem inacessível; veja `kube_load_mode`).
 - *A migração AWS mostra `nao_suportado`:* o emulador não implementa aquele serviço; registre no relatório.
 
 ---
@@ -817,7 +818,7 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 
 | Recurso | GitHub | GitLab |
 |---|---|---|
-| Status do commit (`terabits/deploy`) | Commit status | `POST /projects/:id/statuses/:sha` |
+| Status do commit (`opshub/deploy`) | Commit status | `POST /projects/:id/statuses/:sha` |
 | Porta de qualidade "exigir CI" | check-runs + statuses | statuses do commit (jobs com `allow_failure` não reprovam; o status do próprio painel é ignorado) |
 | Métricas de CI | workflow runs | pipelines (os do tipo `external`, criados pelo próprio painel, são ignorados) |
 | Previews por PR | Pull requests | **Merge requests** (MR de fork é pulado, como no GitHub) |
@@ -851,7 +852,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 
 ### 20.4 Roteiro de validação no GitLab real
 1. *Integrações, GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
-2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e faça um deploy; confira o status `terabits/deploy` no commit, no GitLab.
+2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e faça um deploy; confira o status `opshub/deploy` no commit, no GitLab.
 3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
 4. Cadastre o webhook e dê um `git push`: o deploy deve começar na hora (`created_by = gitlab`).
 5. Abra um merge request com previews ligados; confira o ambiente e o comentário no MR.
@@ -1074,7 +1075,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 - **Testes de interface** (`tests/ui/`): sobem o painel de verdade em outra porta, entram com um navegador real (Chromium), visitam as páginas principais e falham se houver erro de JavaScript. Pulam sozinhos se Playwright/Chromium não estiverem instalados (`pip install -r requirements-dev.txt && playwright install chromium`).
 
 ### 26.2 Instalação em um comando
-`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): baixa o projeto (ou usa o clone atual), roda o instalador existente (`terabits.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `curl -fsSL …/scripts/install.sh | bash` e `make install-oneline`. Variáveis: `TERABITS_REPO`, `TERABITS_BRANCH`, `TERABITS_DIR`.
+`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): usa o clone atual (ou baixa o projeto, com `OPSHUB_REPO=<endereço do repositório>`), roda o instalador existente (`opshub.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `make install-oneline`. Variáveis: `OPSHUB_REPO`, `OPSHUB_BRANCH` (padrão `develop`) e `OPSHUB_DIR` (padrão `~/opshub`).
 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.
@@ -1135,7 +1136,7 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 - **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale no próximo deploy (o deploy automático vale na hora).
 - **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
 - **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. O que o código da aplicação define aparece travado no campo, com o aviso. Mexer em um ajuste faz valer só ali; *Seguir o padrão* desfaz.
-- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `terabits.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
+- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `opshub.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
 - **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
 - **Trava:** sem o cadeado, um desenvolvedor da equipe pode trocar o ajuste na própria aplicação. Com ele, ninguém troca (capítulo 41). As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
 
@@ -1148,7 +1149,7 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 | `POST /api/pipeline-defaults/follow` com `{"app_ids": [1], "dry_run": true}` | faz as aplicações seguirem tudo; com `dry_run`, só mostra (administrador) |
 | `PATCH /api/apps/{id}` com `{"pipeline_follow": {"memory": true}}` | liga ou desliga um ajuste em uma aplicação |
 
-Seções aceitas no código do padrão (as mesmas do `terabits.toml`, mais `auto`, `strategy` e `[rollout]`; `[app]`, `[build]`, `[env]`, `[runtime]` e `policy` são recusados, com a explicação de onde configurar):
+Seções aceitas no código do padrão (as mesmas do `opshub.toml`, mais `auto`, `strategy` e `[rollout]`; `[app]`, `[build]`, `[env]`, `[runtime]` e `policy` são recusados, com a explicação de onde configurar):
 
 ```toml
 [deploy]
@@ -1188,7 +1189,7 @@ command = "npm ci && npm run lint"
 ### 27.1 Como usar
 Em **Nova aplicação**, escolha *Docker Compose* em "Como o projeto roda" (ou o modelo **Site + Redis com Docker Compose**). O painel encontra `compose.yaml`, `compose.yml`, `docker-compose.yml` ou `docker-compose.yaml` na pasta do código.
 
-- **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `terabits.main: "true"`.
+- **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `opshub.main: "true"`.
 - **Variáveis:** as da aba *Variáveis* preenchem os `${NOMES}` do arquivo e chegam ao serviço principal. Um serviço com `env_file: .env` que não está no Git recebe essas mesmas variáveis.
 - **Migração de banco:** crie um serviço que roda e termina, e faça o principal esperar por ele com `condition: service_completed_successfully`.
 - **Volumes:** ficam entre deploys e entram nos backups. Uma pasta como `./dados`, que não está no Git, vira volume sozinha.
@@ -1216,7 +1217,7 @@ Roda neste computador, com uma cópia de cada serviço (sem réplicas, servidore
 ### 28.1 A ideia
 A variável deixa de guardar a senha e passa a guardar o **caminho** até ela: `cofre://<conexão>/<item>#<campo>`. O valor é lido na hora de publicar, reiniciar ou rodar uma tarefa. Trocar a senha vira: mudar no cofre e reiniciar a aplicação.
 
-A referência funciona na aba *Variáveis*, em *Variáveis comuns* e no `[env]` do `terabits.toml`.
+A referência funciona na aba *Variáveis*, em *Variáveis comuns* e no `[env]` do `opshub.toml`.
 
 ### 28.2 Quais cofres
 | Cofre | Como o painel entra | Grava? |
@@ -1237,7 +1238,7 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 ### 28.4 Segurança
 - O protocolo do Bitwarden é falado direto pelo painel (`panel/secretvault/`). A senha mestra não sai daqui: o servidor só recebe um derivado dela.
 - As credenciais da conexão ficam cifradas no banco do painel e nunca voltam para a tela. Mudar o endereço exige digitá-las de novo.
-- O administrador decide se desenvolvedores usam o cofre e em quais aplicações. A regra é conferida ao salvar **e** ao publicar, inclusive para grupos e `terabits.toml`.
+- O administrador decide se desenvolvedores usam o cofre e em quais aplicações. A regra é conferida ao salvar **e** ao publicar, inclusive para grupos e `opshub.toml`.
 - Use uma conta só para o painel, vendo apenas o necessário. Quem pode publicar uma aplicação consegue, pelo código dela, ler os segredos que ela recebe.
 
 ### 28.5 Quando algo dá errado
@@ -1267,7 +1268,7 @@ No GHCR o login é o usuário do GitHub com um token que tenha a permissão `wri
 - O login usado fica num arquivo temporário apagado no fim; não sobra credencial no Docker do servidor.
 
 ### 29.3 Kubernetes com registry privado
-Se o cluster usa um registry cadastrado com login, o painel cria o Secret `terabits-registry` no namespace e os pods passam a baixar a imagem com ele.
+Se o cluster usa um registry cadastrado com login, o painel cria o Secret `opshub-registry` no namespace e os pods passam a baixar a imagem com ele.
 
 ### 29.4 Servidores com versões diferentes do Docker
 O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a mesma imagem. Por isso a conferência de integridade compara também o **conteúdo** (camadas e configuração). Conteúdo diferente continua bloqueado.
@@ -1289,7 +1290,7 @@ O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, tr
    ```
 3. Entre no painel com o usuário e a senha de antes.
 
-Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/terabits.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
+Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/opshub.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
 
 ### 30.2 Sem o Ansible
 1. Pare o painel e copie a pasta de dados inteira da máquina antiga (`panel/data` ou o que estiver em `PANEL_DATA`), com o arquivo `master.key`. Se você só tem o backup do banco do painel, use `python -m panel restore-panel arquivo.sqlite.gz` e copie também `master.key`, `backups/` e `managed-repos/`.
@@ -1628,7 +1629,7 @@ A Pipeline padrão era um ponto de partida: qualquer pessoa da equipe podia troc
 | *Sempre desligado* | O mesmo, quando a opção está desligada: ninguém liga em uma aplicação só |
 
 - **Alcance:** vale também para quem não seguia o padrão. Antes de salvar, a tela mostra o que muda em cada aplicação. Prévias de Pull Request e aplicativos do catálogo ficam de fora; o ambiente de teste segue as regras da produção, porque é nele que a versão é construída.
-- **O código não escapa:** o que o `terabits.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado no deploy, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
+- **O código não escapa:** o que o `opshub.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado no deploy, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
 - **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios, no comando da pipeline ou na aba *Testes* (capítulo 43); sem eles, usa os do padrão. Se não houver nenhum dos dois, o deploy para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
 - **Etapas extras:** todas rodam as do padrão, e só elas.
 - **Destravar** não muda valor nenhum: cada aplicação volta a poder escolher.
@@ -1744,6 +1745,7 @@ Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e s
 **Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `static/js/views/app/window-field.js`, `static/js/views/app/publish.js` e `static/js/core/clock.js`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.
 
 ## 45. Duplicar uma aplicação e etiquetas
+46. Mudança de nome: o que continua igual em quem já usa
 
 **Duplicar** fica no menu de cada aplicação (na lista e em *Ações*, na página dela) e na busca do Ctrl+K. Serve para a aplicação parecida com outra: a do próximo cliente, a de outra branch ou a de outra pasta do mesmo repositório.
 
@@ -1763,3 +1765,30 @@ Aplicativos do Catálogo, ambientes de teste e prévias não são duplicados: in
 **Etiquetas** agrupam a lista de aplicações. *Mais ações → Etiquetas* marca as que já existem ou cria outra, até 8 por aplicação e 30 letras cada. Com etiquetas em uso, a lista ganha o filtro *Todas as etiquetas*, e a busca (na lista e no Ctrl+K) também procura por elas. "Loja" e "loja" são a mesma etiqueta: vale a grafia da primeira. O ambiente de teste mostra as etiquetas da produção, e elas vão no arquivo de exportação.
 
 **Código:** `panel/duplicate.py` e `static/js/views/app/duplicate.js`. **Testes:** `tests/panel/test_duplicate.py` e `tests/ui/test_smoke.py`.
+
+## 46. Mudança de nome: o que continua igual em quem já usa
+
+O projeto já teve outro nome e hoje é só **OpsHub**. Quem instala agora não encontra o nome antigo em lugar nenhum. Quem já tinha instalado atualiza como sempre (*Diagnóstico → Atualização do painel*) e não precisa fazer nada: nenhum dado, senha, endereço ou aplicação muda.
+
+**O que continua com o nome antigo numa instalação que já existia,** porque trocar exigiria parar tudo ou mudar dados de lugar:
+
+| Continua | Por quê |
+|---|---|
+| A rede do Docker das aplicações e dos bancos | O Docker não renomeia uma rede, e é por ela que a aplicação encontra o banco |
+| As pastas de bancos e serviços que já estão no disco | Os dados ficam onde estão; o que for instalado depois vai para a pasta `opshub/` do mesmo local |
+| O namespace e os rótulos nos clusters já cadastrados | O Kubernetes não deixa trocar o seletor de um Deployment; cluster cadastrado depois já usa o nome novo |
+| A pasta de configuração na sua conta e o serviço do systemd | O `./scripts/opshub.sh` reconhece os dois; veja o nome com `systemctl list-units '*-panel*'` |
+| Usuário, pastas e serviço de um servidor preparado pelo Ansible | O playbook percebe que o servidor é anterior e continua com os nomes de lá, sem criar um segundo painel |
+| Usuário do registry próprio e prefixo dos recursos do OpenTofu, se já estavam em uso | Trocar derrubaria os logins feitos e recriaria os servidores |
+
+**O que passou a aceitar os dois nomes:** o arquivo de configuração no repositório (vale o `opshub.toml`; o antigo só é lido quando ele não existe, e o log da etapa *Código* lembra de renomear), o arquivo de exportação de aplicações, os rótulos de containers e redes, o comentário que ignora um achado de segurança (`opshub-ignore`) e o login da CLI `tb`.
+
+**O que muda e pode pedir uma ação sua:**
+
+- **Terminal:** o comando agora é `./scripts/opshub.sh`. Se você atualizar pelo comando antigo, ele baixa a versão nova e para no fim, porque o arquivo mudou de nome; rode `./scripts/opshub.sh up` uma vez.
+- **GitHub e GitLab:** o status publicado no commit passou a se chamar `opshub/deploy`. Se uma regra de proteção da branch exige o status antigo, troque o nome nela.
+- **Grafana:** os três painéis mudaram de endereço e leem as métricas `opshub_*`, então o histórico deles recomeça no dia da atualização. O Prometheus que ainda não releu a configuração continua recebendo também os nomes antigos, e nenhum aviso para. Para ele usar só os novos, rode `./scripts/opshub.sh up`.
+- **Consultas próprias:** quem escreveu consultas ou alertas com as métricas antigas deve trocar o começo do nome por `opshub_`.
+- **Laboratório Kubernetes:** o cluster criado antes continua com o nome dele; para apagar, `K8S_LAB_NAME=<nome> scripts/k8s-lab.sh down` (`kind get clusters` mostra o nome).
+
+**Código:** `panel/legacy.py` é o único arquivo do painel que conhece o nome antigo; fora dele, só o `scripts/opshub.sh`, a CLI `tb` e duas tarefas do Ansible, todos para reconhecer uma instalação anterior. **Testes:** `tests/panel/test_legacy.py`, que também recusa o nome antigo em qualquer outro arquivo do repositório.

@@ -10,7 +10,7 @@ def stages(panel, dep):
 
 @pytest.fixture
 def ghcr(panel, admin):
-    panel.image_publish_set(admin, {"ref": "https://GHCR.io/Terabits/"})
+    panel.image_publish_set(admin, {"ref": "https://GHCR.io/OpsHub/"})
     panel.registry_add(admin, {"name": "ghcr", "host": "ghcr.io", "username": "u", "password": "tok"})
 
 
@@ -28,8 +28,8 @@ def test_version_is_pushed_before_deploy(panel, admin, repo, engine, ghcr):
     d = deploy(panel, new_app(panel, admin, repo))
     st = stages(panel, d)
     assert st["security"]["ord"] < st["publish"]["ord"] < st["deploy"]["ord"] and st["publish"]["status"] == "success"
-    assert d["published"] == 1 and list(engine.shared["registry"]) == ["ghcr.io/terabits/" + d["image"].removeprefix("tb/")]
-    assert panel.image_publish_get() == {"ref": "ghcr.io/terabits", "login": True}
+    assert d["published"] == 1 and list(engine.shared["registry"]) == ["ghcr.io/opshub/" + d["image"].removeprefix("tb/")]
+    assert panel.image_publish_get() == {"ref": "ghcr.io/opshub", "login": True}
 
 
 def test_registry_down_is_a_warning_not_a_failed_deploy(panel, admin, repo, engine, ghcr):

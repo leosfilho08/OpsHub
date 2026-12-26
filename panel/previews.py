@@ -196,8 +196,8 @@ class PreviewsMixin:
         if not gh or not d:
             return
         ok = d["status"] == "success"
-        text = (f"🔍 **Preview do Terabits**: {self.preview_url(p)}\nCommit `{(d['commit_sha'] or '')[:7]}`. Este ambiente some quando o PR fechar." if ok
-                else f"⚠️ **Preview do Terabits** falhou no commit `{(d['commit_sha'] or '')[:7]}`. Veja o pipeline #{did} no painel.")
+        text = (f"🔍 **Preview do OpsHub**: {self.preview_url(p)}\nCommit `{(d['commit_sha'] or '')[:7]}`. Este ambiente some quando o PR fechar." if ok
+                else f"⚠️ **Preview do OpsHub** falhou no commit `{(d['commit_sha'] or '')[:7]}`. Veja o pipeline #{did} no painel.")
         key = f"prcomment:{p['id']}"
         cid = self.db.setting(key)
         if cid and gh[0].edit_comment(gh[1], gh[2], cid, text, number=p["pr_number"]):

@@ -20,10 +20,11 @@ scrape_configs:
   - job_name: node                # CPU/memória/disco do servidor
     static_configs: [{ targets: ["node-exporter:9100"] }]
 
-  # Terabits Panel: métricas centralizadas (host, apps, réplicas, bancos, backups, alertas, deploys).
+  # OpsHub: métricas centralizadas (host, apps, réplicas, bancos, backups, alertas, deploys).
   # O token é gerado com:  make metrics-token  (grava monitoring/panel.token)
-  - job_name: terabits-panel
+  - job_name: opshub-panel
     metrics_path: /metrics
+    params: { names: [current] }   # só os nomes atuais das métricas
     authorization:
       type: Bearer
       credentials_file: /etc/prometheus/panel.token
@@ -31,7 +32,7 @@ scrape_configs:
       - targets: ["host.docker.internal:9101"]   # PANEL_METRICS_PORT; em servidor Linux use o IP da ponte do Docker (172.17.0.1)
 
   # Aplicações que publicam métricas próprias em /metrics. O painel descobre quais são e entrega a lista; não há nada para editar aqui.
-  # Quem não publica fica de fora sem erro: "no ar" vem de terabits_workload_up, que o painel mede para todas.
+  # Quem não publica fica de fora sem erro: "no ar" vem de opshub_workload_up, que o painel mede para todas.
   - job_name: apps
     authorization:
       type: Bearer

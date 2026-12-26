@@ -8,7 +8,19 @@ import socket
 import subprocess
 import threading
 import time
+from pathlib import Path
 from urllib.parse import urlsplit
+
+from . import legacy
+
+
+def own_service():
+    """Nome do serviço do systemd em que o painel está rodando (o de fábrica, se ele não roda como serviço)."""
+    try:
+        m = re.search(r"/system\.slice/([\w-]+-panel)\.service", Path("/proc/self/cgroup").read_text())
+    except OSError:
+        m = None
+    return m[1] if m else "opshub-panel"
 
 
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
@@ -35,7 +47,7 @@ RULES = [
      ["Cadastre um token em Integrações, GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
     ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
      "O OpsHub não consegue falar com o Docker desta máquina.",
-     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário do painel precisa estar no grupo docker: `sudo usermod -aG docker terabits` e reiniciar o serviço.", "O Diagnóstico mostra o que falta e o comando para corrigir."]),
+     ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário que roda o painel precisa estar no grupo docker: `sudo usermod -aG docker $USER` e reiniciar o serviço.", "O Diagnóstico mostra o que falta e o comando para corrigir."]),
     ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
     ("sast_sca", ("scan",), r"SCA |SAST |CVE-|GHSA-|bloquead[oa]s? pela política",
@@ -55,7 +67,7 @@ RULES = [
      "Não foi possível baixar uma imagem (nome errado, privada ou limite do Docker Hub).", ["Confira o nome e a tag da imagem no Dockerfile e nas etapas de teste.", "Se for privada, faça `docker login` na máquina do painel.", "Se for limite de downloads, use um espelho (mirror) ou faça login no Docker Hub."]),
     ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
      "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
-     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no terabits.toml, seção [test]) ajuste o campo `command`; o ajuste vale no próximo deploy."]),
+     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale no próximo deploy."]),
     ("npm_install", ("build", "test"), r"npm ERR!|npm error|ERESOLVE|Cannot find module|MODULE_NOT_FOUND",
      "Falha ao instalar ou encontrar dependências do Node.", ["Rode `npm ci` localmente e confira se package-lock.json está commitado.", "Em ERESOLVE, alinhe as versões conflitantes (ou use --legacy-peer-deps conscientemente).", "Em Cannot find module, confirme se a dependência está em dependencies e não só em devDependencies."]),
     ("pip_install", ("build", "test"), r"No matching distribution|Could not find a version that satisfies|ModuleNotFoundError|ImportError",
@@ -85,7 +97,7 @@ RULES = [
      "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (tela Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e faça um novo deploy; a produção não foi alterada."]),
     ("git_auth", ("source",), r"Authentication failed|could not read Username|Permission denied \(publickey\)|Repository not found|403|fatal: repository",
      "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (em Configurar, Geral, da aplicação).", "Token expirado? Gere outro no GitHub ou GitLab."]),
-    ("toml", ("source",), r"terabits\.toml|seção desconhecida|chave desconhecida", "O arquivo terabits.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
+    ("toml", ("source",), rf"({legacy.NAME}|{legacy.OLD})\.toml|seção desconhecida|chave desconhecida", "O arquivo opshub.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
     ("approval", ("approval",), r"rejeitado|tempo de aprovação", "O deploy não foi aprovado a tempo (ou foi rejeitado).", ["Peça a um administrador para aprovar em Pipelines, e refaça o deploy."]),
     ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja o disco em Monitoramento e reduza retenção de backups."]),
@@ -128,7 +140,7 @@ def _net_refine(text, cause, fixes):
     urls = {h.lower() for h in re.findall(r"https?://(?:[^@/\s']*@)?([A-Za-z0-9.-]+)", text)}
     if urls and bad not in urls:
         return (f"O Git tentou falar com “{shown}”, que não é o servidor do repositório ({', '.join(sorted(urls))}): esse nome quase certamente é um PROXY configurado nesta máquina, e ele não resolve.",
-                [f"Procure o proxy: `git config --global --get http.proxy`, `git config --system --get http.proxy` e `env | grep -i proxy`.", f"Se “{shown}” é um proxy antigo/errado, remova: `git config --global --unset http.proxy` e retire HTTP(S)_PROXY de /etc/environment e do serviço do painel (`systemctl edit terabits-panel`).",
+                [f"Procure o proxy: `git config --global --get http.proxy`, `git config --system --get http.proxy` e `env | grep -i proxy`.", f"Se “{shown}” é um proxy antigo/errado, remova: `git config --global --unset http.proxy` e retire HTTP(S)_PROXY de /etc/environment e do serviço do painel (`systemctl edit {own_service()}`).",
                  "Se o proxy é necessário na sua rede, use o endereço correto dele (ou o IP) e ponha o domínio do repositório em NO_PROXY.", "Use “Testar conexão do repositório” nesta página para confirmar o que está respondendo."])
     return cause.replace("um nome de rede (DNS)", f"o nome “{shown}” (DNS)"), fixes
 
@@ -331,7 +343,7 @@ class DiagnoseMixin:
         bad_proxy = [p for p in proxies if p["resolves"] is False]
         if bad_proxy:
             verdict = f"Há um proxy configurado cujo nome não resolve: {bad_proxy[0]['host']} ({bad_proxy[0]['source']}). É a causa mais provável."
-            advice = [f"Remova ou corrija: {bad_proxy[0]['source']}.", "Para o Git: `git config --global --unset http.proxy` (e https.proxy).", "Para o serviço do painel: `sudo systemctl edit terabits-panel` e tire HTTP(S)_PROXY; reinicie."]
+            advice = [f"Remova ou corrija: {bad_proxy[0]['source']}.", "Para o Git: `git config --global --unset http.proxy` (e https.proxy).", f"Para o serviço do painel: `sudo systemctl edit {own_service()}` e tire HTTP(S)_PROXY; reinicie."]
         elif not dns and net:
             verdict = "Há internet, mas o DNS desta máquina não resolve nomes."
             advice = ["Veja `resolvectl status` e `cat /etc/resolv.conf`; teste outro DNS (1.1.1.1 ou 8.8.8.8).", "Em WSL/VPN, o DNS costuma ser a causa: reinicie a rede ou ajuste /etc/wsl.conf."]
