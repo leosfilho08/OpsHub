@@ -1985,3 +1985,9 @@ O backup agendado guarda uma foto de tempos em tempos. Se alguém apaga uma tabe
 **O que mudou em toda restauração de PostgreSQL.** O backup agora entra em um banco novo, ao lado, e os nomes só são trocados quando tudo deu certo. Assim, um backup com defeito não deixa o banco pela metade, e uma tabela criada depois do backup não sobra. Durante a restauração, o banco ocupa o dobro do espaço.
 
 - **Para quem desenvolve:** `panel/pitr.py` (regras) e `panel/enginepitr.py` (WAL, `pg_basebackup` e `recovery_target_time`). Testes: `test_pitr.py`. Conferido com PostgreSQL 16 e 17 de verdade.
+
+### 47.11 Organização na lista de aplicações
+
+Em *Aplicações*, a coluna **Organização** diz de quem é cada aplicação, e o filtro **Todas as organizações** mostra só as de uma delas (ou as que não têm nenhuma). A busca também encontra pelo nome da organização. A coluna e o filtro só aparecem quando alguma aplicação pertence a uma organização. Um ambiente de teste ou uma prévia aparece com a organização da aplicação original.
+
+- **Para quem desenvolve:** `AppFacts.org` em `panel/appfacts.py`, lida de uma vez para a lista toda.

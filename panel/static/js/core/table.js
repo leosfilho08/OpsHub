@@ -52,7 +52,8 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
         filters.every(f => !st.f[f.id] || f.test(r, st.f[f.id])) &&
         (!words.length || (t => words.every(w => t.includes(w)))(plain(search(r)))),
     );
-    if (st.sort) {
+    if (st.sort && columns[st.sort[0]]?.sort) {
+      // uma coluna que só aparece às vezes muda a posição das outras
       const [i, dir] = st.sort;
       list = [...list].sort((a, b) => compare(columns[i].sort(a), columns[i].sort(b)) * (dir === 'asc' ? 1 : -1));
     }

@@ -867,6 +867,30 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
 
 
+def test_app_list_by_organization(page, panel_url):
+    """A coluna e o filtro só existem quando há aplicação de alguma organização."""
+    login(page, panel_url)
+    ids = [page.evaluate(API, ["POST", "/api/apps", {"name": n, "repo_url": "https://github.com/acme/loja.git"}])["id"] for n in ("nossa-api", "site-da-padaria")]
+    org = page.evaluate(API, ["POST", "/api/clients", {"name": "Padaria Alfa"}])["id"]
+    try:
+        page.goto(panel_url + "/#/apps")
+        page.get_by_role("link", name="nossa-api", exact=True).wait_for(timeout=10000)
+        assert not page.get_by_role("columnheader", name="Organização").count() and not page.get_by_label("Todas as organizações").count()
+        page.evaluate(API, ["PUT", f"/api/clients/{org}", {"apps": [ids[1]]}])
+        page.reload()
+        page.locator("#main tbody").get_by_role("link", name="Padaria Alfa").wait_for(timeout=10000)
+        pick = page.get_by_label("Todas as organizações")
+        pick.select_option("Padaria Alfa")
+        page.get_by_role("link", name="nossa-api", exact=True).wait_for(state="detached", timeout=5000)
+        pick.select_option(label="Sem organização")
+        page.get_by_role("link", name="nossa-api", exact=True).wait_for(timeout=5000)
+        assert not page.get_by_role("link", name="site-da-padaria", exact=True).count() and page.errors == []
+    finally:
+        for i in ids:
+            page.evaluate(API, ["DELETE", f"/api/apps/{i}"])
+        page.evaluate(API, ["DELETE", f"/api/clients/{org}"])
+
+
 def test_duplicate_and_filter_by_tag(page, panel_url):
     """Etiquetar pela lista, filtrar por etiqueta e duplicar com outra branch."""
     login(page, panel_url)

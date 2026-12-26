@@ -313,6 +313,7 @@ class AppsMixin:
         v["rollout"] = rolloutmod.normalize(json.loads(a["rollout"] or "{}"))
         v["custom_stages"] = json.loads(a["custom_stages"] or "[]")
         v["compose_services"] = json.loads(a["compose_services"] or "[]")
+        v["org"] = facts.org(a)
         v["volumes"] = facts.volumes(a)
         v["env_group_ids"] = facts.groups(a)
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]

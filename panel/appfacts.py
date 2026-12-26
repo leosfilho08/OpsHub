@@ -1,6 +1,8 @@
 """O que as telas mostram de cada aplicação e está em outras tabelas, lido de uma vez para a lista inteira.
 
 Uma consulta por assunto, em vez de uma dezena por aplicação: a lista, a Visão geral, a busca e o diagrama leem os mesmos fatos."""
+from .clientaccess import OWNER
+
 DEPLOY = "id,app_id,status,trigger,started_at,finished_at,commit_sha"
 SAMPLE = "cpu,mem_mb,healthy,latency_ms,ts,up,total"
 
@@ -35,6 +37,11 @@ class AppFacts:
         self._queue = single("SELECT app_id,trigger,sha,msg,actor,created_at FROM deploy_queue WHERE app_id IN (ids)")
         self._test_envs = {r["preview_of"]: r for r in rows("SELECT * FROM apps WHERE environment='test' AND preview_of IN (ids)")}
         self._parent_tags = {r["app_id"]: r["tags"] for r in rows("SELECT a.id app_id,p.tags FROM apps a JOIN apps p ON p.id=a.preview_of WHERE a.id IN (ids)")}
+        self._orgs = single(f"SELECT a.id app_id,c.id,c.name FROM apps a JOIN clients c ON c.id={OWNER} WHERE a.id IN (ids)")  # nosec B608: OWNER é constante
+
+    def org(self, a):
+        """A organização dona da aplicação, ou None quando é da equipe da plataforma. Ambiente de teste e prévia são da mesma da produção."""
+        return without_owner(self._orgs[a["id"]]) if a["id"] in self._orgs else None
 
     def volumes(self, a):
         return [{"name": v["name"], "path": v["path"], "volume": f"tb-vol-{a['slug']}-{v['name']}"} for v in self._volumes.get(a["id"], [])]

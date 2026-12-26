@@ -10,7 +10,7 @@
 .bits i.running{animation:pulse 1.4s ease-in-out infinite}
 .bits a{line-height:0;border-radius:3px}.bits a:hover i{outline:2px solid var(--text);outline-offset:1px}
 .appmsg{max-width:36ch}
-@media(min-width:701px) and (max-width:1440px){.appmsg{max-width:21ch}}
+@media(min-width:701px) and (max-width:1440px){.appmsg{max-width:20ch}}
 @media(min-width:701px) and (max-width:1240px){.appmsg{max-width:15ch}}
 .usage{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-variant-numeric:tabular-nums}.usage b{font-weight:500;color:var(--text)}
 

@@ -4,7 +4,7 @@ import { h } from '../core/dom.js';
 import { APP_STATE, LABEL, ago, sha7 } from '../core/format.js';
 import { stateIcon } from '../core/icons.js';
 import { go } from '../core/router.js';
-import { EXTRA, isClient, orgCanCreate, staff } from '../core/state.js';
+import { can, EXTRA, isClient, orgCanCreate, staff } from '../core/state.js';
 import { secret } from '../core/secret.js';
 import { dataTable } from '../core/table.js';
 import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, section, segments, toast } from '../core/ui.js';
@@ -71,6 +71,8 @@ async function exportAll() {
 
 const KIND = { web: 'Web', worker: 'Worker', cron: 'Agendada', compose: 'Compose' };
 const repoName = url => url.replace(/^\w+:\/\/(www\.)?/, '').replace(/\.git$/, '');
+const NO_ORG = '-';
+const orgOf = a => (a.org ? a.org.name : '');
 const GROUPS = [
   ['on', 'No ar', ['live', 'scheduled', 'checking']],
   ['bad', 'Com problema', ['down', 'failed']],
@@ -83,7 +85,9 @@ async function viewApps() {
     api('GET', '/api/apps'),
     isClient() ? null : api('GET', '/api/services/on-air').catch(() => null), // a lista de aplicações não depende disto
   ]);
-  const tags = [...new Set(apps.flatMap(a => a.tags))].sort((x, y) => x.localeCompare(y));
+  const names = list => [...new Set(list)].filter(Boolean).sort((x, y) => x.localeCompare(y));
+  const tags = names(apps.flatMap(a => a.tags)),
+    orgs = isClient() ? [] : names(apps.map(orgOf)); // quem é de uma organização só vê as dela
   const node = h(
     'div',
     {},
@@ -102,7 +106,7 @@ async function viewApps() {
     dataTable({
       key: 'apps',
       rows: apps,
-      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind], ...a.tags].join(' '),
+      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind], orgOf(a), ...a.tags].join(' '),
       placeholder: 'Buscar por nome, repositório, domínio ou etiqueta',
       order: [0, 'asc'],
       filters: [
@@ -117,6 +121,12 @@ async function viewApps() {
           label: 'Todos os tipos',
           options: Object.entries(KIND).filter(([k]) => apps.some(a => a.kind === k)),
           test: (a, v) => a.kind === v,
+        },
+        orgs.length > 0 && {
+          id: 'org',
+          label: 'Todas as organizações',
+          options: [...orgs.map(o => [o, o]), [NO_ORG, 'Sem organização']],
+          test: (a, v) => (v === NO_ORG ? !a.org : orgOf(a) === v || !orgs.includes(v)), // a organização filtrada pode ter saído da lista
         },
         tags.length > 0 && {
           id: 'tag',
@@ -135,6 +145,16 @@ async function viewApps() {
             h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
             tagList(a.tags),
           ],
+        },
+        orgs.length > 0 && {
+          name: 'Organização',
+          sort: orgOf,
+          cell: a =>
+            !a.org
+              ? h('span', { class: 'faint' }, '—')
+              : can('dev')
+                ? h('a', { class: 'quiet', href: '#/clients/' + a.org.id }, a.org.name)
+                : a.org.name,
         },
         {
           name: 'Situação',
@@ -168,7 +188,7 @@ async function viewApps() {
               : h('span', { class: 'faint' }, 'nenhum'),
         },
         { name: '', cls: 'act', cell: appActions },
-      ],
+      ].filter(Boolean),
       none: empty(
         'Nenhuma aplicação cadastrada',
         isClient() && !orgCanCreate()

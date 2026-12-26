@@ -43,6 +43,17 @@ def nets(engine, name):
     return engine.container_networks(name)
 
 
+def test_app_list_says_the_organization(panel, admin, orgs, repo):
+    mine, theirs = new_app(panel, admin, repo, name="da-equipe"), new_app(panel, admin, repo, name="da-alfa")
+    panel.client_update(admin, orgs[0], {"apps": [theirs]})
+    panel.test_env_create(admin, theirs, {"branch": "main"})
+    test = panel.db.one("SELECT id FROM apps WHERE preview_of=?", (theirs,))["id"]
+    seen = {a["id"]: a["org"] for a in panel.app_views(panel.visible_apps(admin), admin)}
+    assert seen[mine] is None and seen[theirs] == seen[test] == {"id": orgs[0], "name": "Alfa"}
+    boss = user(panel, "chefe")
+    assert [a["org"]["name"] for a in panel.app_views(panel.visible_apps(boss), boss)] == ["Alfa", "Alfa"]
+
+
 # ------------------------------------------------------------------ membros
 def test_manager_takes_care_of_own_members(panel, orgs, http):  # noqa: F811
     t = token(panel, "chefe")
