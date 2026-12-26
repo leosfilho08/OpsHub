@@ -137,6 +137,13 @@ class ChecksStages:
             return "warning" if warn else None
         self._stage("security", sec)
 
+    def _fresh_base(self):
+        """Alguém pediu a imagem base nova: vale só para esta publicação."""
+        fresh = self.db.one("SELECT fresh_base FROM apps WHERE id=?", (self.app["id"],))["fresh_base"]
+        if fresh:
+            self.db.x("UPDATE apps SET fresh_base=0 WHERE id=?", (self.app["id"],))
+        return bool(fresh)
+
     def _scan_cves(self, images, log, ready=()):
         """Procura CVEs nas imagens {nome: ref}. `ready`: as que vieram prontas, que só avisam. Devolve True se há algo a olhar."""
         a, warn, done = self.app, False, set()
@@ -155,6 +162,8 @@ class ChecksStages:
             if not ok and a["trivy_block"] and name not in ready:
                 raise StageFailed(f"vulnerabilidades CRITICAL encontradas ({name})")
             warn = warn or not ok
+            if not ok:
+                self._cves |= getattr(out, "origins", set()) or {"pacote"}
         if warn:
             log("a publicação segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia a publicação» em Configuração")
         return warn
@@ -219,6 +228,7 @@ class ChecksStages:
                 raise StageFailed(str(e)) from None
             refs, unresolved = ds.dockerfile_refs(df)
             hosts = {r["parsed"]["registry"] for r in refs}
+            fresh = self._fresh_base()
             with self.p.registry_scope(hosts=hosts) as (cfg, errs):
                 for e in errs:
                     raise StageFailed(e)
@@ -227,7 +237,7 @@ class ChecksStages:
                 pk = self.cfg.data_dir / "cosign.pub"
                 for r in refs:
                     try:
-                        why = self.p.ensure_base_image(r["ref"], cfg, log, engine=self.engine)
+                        why = self.p.ensure_base_image(r["ref"], cfg, log, engine=self.engine, fresh=fresh)
                     except self.p.Error as e:
                         raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {e}") from None
                     log(f"✔ imagem base {r['ref']}: {why}")

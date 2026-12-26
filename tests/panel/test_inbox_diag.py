@@ -1,4 +1,5 @@
 """Diagnóstico de erros do pipeline (rede/DNS/proxy…), repetição de falhas passageiras, teste de conexão e central de notificações."""
+import itertools
 import json
 import threading
 import time
@@ -6,7 +7,9 @@ import time
 import pytest
 
 from helpers import ADMIN_PW, new_app, deploy
-from panel import diagnose, gitops, inbox
+from panel import diagnose, gitops, inbox, problems
+from panel.imagescan import origins
+from panel.inbox import settle_problems
 from panel.service import PanelError
 
 CASE_PROXY = "✘ erro inesperado: GitError: fatal: unable to access 'https://***@github.com/leosfilho08/Calculadora-WebDeploy/': Could not resolve host: Rede10"
@@ -209,7 +212,75 @@ def test_passou_com_avisos_pede_atencao(panel, admin, repo):
     d = deploy(panel, new_app(panel, admin, repo))
     assert d["status"] == "success"
     it = items(panel, admin)[0]
-    assert it["event"] == "deploy.attention" and it["severity"] == "warning" and "com avisos" in it["title"] and "Precisa de atenção: lint" in it["body"]
+    assert it["event"] == "deploy.attention" and it["severity"] == "warning" and it["title"] == "A etapa lint deixou avisos" and it["link"].endswith(f"/pipelines/{d['id']}")
+
+
+# ------------------------------------------------------------------ um aviso por problema
+def problem(panel, app, code="imagem-base", body="openssl"):
+    panel.notifier.send("deploy.attention", "Publicação", "x", link=f"#/apps/{app}/pipelines/1", app_id=app, problems={code: (problems.title(code, code), body)})
+
+
+@pytest.fixture
+def two_apps(panel, admin, repo):
+    return new_app(panel, admin, repo), new_app(panel, admin, repo, name="outra-app")
+
+
+def test_mesmo_problema_em_varias_aplicacoes_e_um_aviso_so(panel, admin, dev, two_apps):
+    a, b = two_apps
+    for _ in range(3):
+        problem(panel, a)
+        problem(panel, b)
+    problem(panel, a, "pacote", "lodash")
+    assert panel.inbox_count(admin)["attention"] == 2
+    base = next(i for i in items(panel, admin) if i["problem"] == "imagem-base")
+    assert {e["app_name"]: e["count"] for e in base["each"]} == {"demo-app": 3, "outra-app": 3} and len(base["ids"]) == 2
+    panel.inbox_mark(admin, {"ids": base["ids"]})
+    problem(panel, a)
+    assert panel.inbox_count(admin)["attention"] == 1 and panel.inbox_count(dev)["attention"] == 2          # quem já leu não lê de novo
+    settle_problems(panel.db, a, keep={"pacote": 1})
+    left = [i for i in items(panel, admin) if not i["settled_at"]]
+    assert {(i["problem"], i["app_name"]) for i in left} == {("imagem-base", "outra-app"), ("pacote", "demo-app")}
+
+
+def test_organizacao_nao_ve_a_aplicacao_da_outra_no_mesmo_problema(panel, admin, two_apps):
+    a, b = two_apps
+    cid = panel.client_create(admin, {"name": "Padaria"})["id"]
+    panel.db.x("UPDATE apps SET client_id=? WHERE id=?", (cid, a))
+    problem(panel, a)
+    problem(panel, b)
+    [it] = items(panel, {"username": "cli", "role": "viewer", "client_id": cid})
+    assert it["app_name"] == "demo-app" and "each" not in it and "outra-app" not in str(it)
+
+
+def test_publicacoes_sem_ressalva_ficam_juntas_e_a_pagina_nao_repete(panel, admin, two_apps):
+    for n in range(4):
+        inbox.record(panel.db, "deploy.success", f"Publicação #{n}", app_id=two_apps[n % 2], problem="publicou:2026-12-26")
+        inbox.record(panel.db, "preview", f"p{n}")
+    p1 = panel.inbox_list(admin, limit=2)
+    p2 = panel.inbox_list(admin, limit=9, before=p1["items"][-1]["id"])
+    titles = [i["title"] for i in p1["items"] + p2["items"]]
+    assert titles == ["p3", "Publicação #3", "p2", "p1", "p0"] and p1["more"] and not p2["more"]
+
+
+def test_varredura_diz_se_a_falha_e_da_imagem_base():
+    vuln = {"VulnerabilityID": "CVE-1"}
+    out = lambda *rs: json.dumps({"Results": list(rs)})  # noqa: E731
+    system, npm = {"Class": "os-pkgs", "Vulnerabilities": [vuln]}, {"Class": "lang-pkgs", "Vulnerabilities": [{**vuln, "PkgPath": "usr/local/lib/node_modules/npm/node_modules/tar/package.json"}]}
+    own = {"Class": "lang-pkgs", "Vulnerabilities": [{**vuln, "PkgPath": "app/node_modules/lodash/package.json"}]}
+    assert origins(out(system, npm)) == {"base"} and origins(out(own)) == {"pacote"} and origins(out(system, own)) == {"base", "pacote"}
+    assert origins(out({"Class": "os-pkgs"})) == set()
+
+
+def test_atualizar_a_imagem_base_vale_para_uma_publicacao(panel, admin, repo, monkeypatch):
+    asked = []
+    real = panel.ensure_base_image
+    monkeypatch.setattr(panel, "ensure_base_image", lambda *a, fresh=False, **k: (asked.append(fresh), real(*a, fresh=fresh, **k))[1])
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+    panel.base_update(admin, aid)
+    panel.wait_idle(40)
+    deploy(panel, aid)
+    assert asked and [k for k, g in itertools.groupby(asked)] == [False, True, False]
 
 
 def test_leitura_por_usuario_filtros_e_contagem(panel, admin, dev):

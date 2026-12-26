@@ -1,8 +1,9 @@
 """Pipeline de publicação em estágios (como o GitLab): fonte → teste → build → segurança → candidato → deploy → smoke."""
 import json
 import time
+from datetime import datetime
 
-from . import devsecops as ds, diagnose, repoconfig, rollout
+from . import devsecops as ds, diagnose, inbox, problems, repoconfig, rollout
 from .db import ident
 from .environments import PRODUCTION_ONLY
 from .pipelinebase import CHECK_STAGES, http_get, promote_names, STAGE_LABELS, stage_names, StageFailed, wait_healthy
@@ -35,6 +36,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.scan_result = {}
         self.image_id = None
         self._env, self._env_marks = None, {}
+        self._cves = set()              # de onde vêm as falhas da imagem: "base" ou "pacote"
         self.policy = panel.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
@@ -98,13 +100,13 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         trig = self.dep["trigger"]
         warn = [STAGE_LABELS.get(r["name"], r["name"]) for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))]
         ev = "deploy.failed" if status == "failed" else ("rollback" if trig == "rollback" else ("deploy.attention" if warn else "deploy.success"))
-        what = {"rollback": "Rollback", "scale": "Escala", "promote": "Promoção"}.get(trig, "Deploy")
+        what = {"rollback": "Volta de versão", "scale": "Mudança de réplicas", "promote": "Promoção"}.get(trig, "Publicação")
         diag = getattr(self, "_diag", None)
         failed_stage = self.db.one("SELECT name FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (self.id,))
         extra = ""
         if diag and status == "failed":
             extra = f"\nCausa provável: {diag['cause']}\nSugestão: {diag['fix'][0]}"
-        verb = "falhou" if status == "failed" else ("concluído com avisos" if warn else "concluído")
+        verb = "falhou" if status == "failed" else ("concluída com avisos" if warn else "concluída")
         body = f"commit {self.sha7 or '-'} · gatilho {trig}"
         if self.app["environment"] and status == "success":
             body += "\nPublicado no ambiente de teste: confira e promova para a produção, na aba Ambientes."
@@ -114,8 +116,23 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             body += "\nPrecisa de atenção: " + ", ".join(warn) + " (passou, mas com ressalvas; veja o log do estágio)"
         about = f"deploy:{self.app['id']}"
         self.p.notifier.settled(about)          # vale o resultado mais novo: a falha de antes não pede mais nada
+        found = self._problems() if ev == "deploy.attention" else {}
+        if ev in ("deploy.attention", "deploy.success") and "build" in {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='success'", (self.id,))}:
+            inbox.settle_problems(self.db, self.app["id"], keep=found)
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
-                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
+                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found,
+                             problem=problems.FINE + datetime.now(self.p._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" else "")
+
+    def _problems(self):
+        """{código: (título, detalhes)} do que ficou com aviso nesta publicação."""
+        out = {}
+        for r in self.db.q("SELECT name, log FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,)):
+            codes = [r["name"]]
+            if r["name"] == "security" and self._cves:
+                codes = [problems.BASE] * ("base" in self._cves) + [problems.PACKAGE] * ("pacote" in self._cves) + ["security"] * ("⚠ Dockerfile" in (r["log"] or ""))
+            for code in codes:
+                out[code] = (problems.title(code, STAGE_LABELS.get(r["name"], r["name"])), problems.details(r["log"]))
+        return out
 
     def _where(self):
         return "no ambiente de teste" if self.app["environment"] else "em produção"

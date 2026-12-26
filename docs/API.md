@@ -140,6 +140,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PATCH /api/apps/{id}` | Desenvolvedor | sim |
 | `DELETE /api/apps/{id}` | Administrador | não |
 | `POST /api/apps/{id}/deploy` | Desenvolvedor | sim |
+| `POST /api/apps/{id}/base-update` | Desenvolvedor | sim |
 | `DELETE /api/apps/{id}/queue` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/queue/now` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/rollback` | Desenvolvedor | sim |

@@ -1096,6 +1096,8 @@ Toda notificação do sistema é gravada numa **caixa de entrada** do painel (me
 - O número no menu conta só o que **pede atenção** e ainda não foi lido: falha, alerta e aprovação (vermelho se houver falha). O que deu certo fica na lista, sem somar no número. Ele é atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
+- **Um aviso por problema:** a publicação que passou com avisos gera uma linha para cada problema, e o mesmo problema em outra aplicação entra na mesma linha. Publicar de novo com o mesmo problema não volta a contar para quem já leu. Quando a publicação nova não tem mais o problema, a linha fica "resolvido". Publicações sem ressalva do mesmo dia também ficam juntas. Quem é de uma organização vê só as próprias aplicações na lista.
+- **Atualizar imagem base:** as falhas que vêm do sistema da imagem base (e não dos pacotes do projeto) têm aviso próprio. O botão baixa a imagem mais nova e publica de novo as aplicações da lista. Se o Dockerfile pede uma versão fixa e antiga, é preciso trocar a versão nele.
 - Webhooks, e-mail, WhatsApp e Telegram ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
 
 ### 23.3 Segurança
@@ -2285,7 +2287,7 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 - **Auditoria:** cada registro em palavras. O código, como `login.ok`, está na dica, na busca e no arquivo exportado.
 - **Proteção:** "Resolver" abre a tela certa. O que só se muda no servidor vem com o passo a passo.
 - **Integrações, Docker Hub e registries:** em "Guardar as versões", o endereço, o login e o teste ficam juntos. O login novo é testado ao salvar.
-- **Notificações:** as do mesmo dia com a mesma ressalva viram uma só, que abre a lista. Falhas nunca são agrupadas.
+- **Notificações:** uma por problema, com a lista de aplicações (cap. 23.2). Falhas nunca são agrupadas.
 
 ### 49.4 No celular
 

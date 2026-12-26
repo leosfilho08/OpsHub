@@ -21,6 +21,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Variável que ainda não vale:** depois de mudar uma variável, um grupo ou um banco, a aplicação mostra quais ainda não chegaram ao container, com o botão Reiniciar. Dá para colar um arquivo `.env` inteiro e ver quem mudou o quê, sem os valores.
 - **Parar e Ligar** no menu Ações da aplicação. Parada de propósito não conta como queda, não gera aviso e não religa com um commit novo.
 - **"Publicar" em todas as telas,** no lugar de "deploy". Os comandos da CLI e o `opshub.toml` continuam iguais.
+- **Uma notificação por problema,** com a lista de aplicações em que ele aparece, no lugar de uma por publicação. O que vem da imagem base fica separado, com o botão "Atualizar imagem base". Quem já leu não lê de novo a cada publicação, e o aviso se resolve sozinho quando o problema some.
 - Acabou o alarme falso de "capacidades extras" com o Docker 29.
 - Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
 - Contas de organização não veem mais links para telas que não podem abrir.

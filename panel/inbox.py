@@ -26,7 +26,25 @@ def settle(db, about):
         db.x("UPDATE inbox SET settled_at=? WHERE about=? AND settled_at IS NULL AND severity IN ('critical','warning')", (time.time(), about))
 
 
-def record(db, event, title, body="", link="", severity="", app_id=None, min_role="", about=""):
+def settle_problems(db, app_id, keep=()):
+    """A publicação nova não tem mais estes problemas."""
+    marks = ",".join("?" * len(keep))
+    db.x(f"UPDATE inbox SET settled_at=? WHERE app_id=? AND event='deploy.attention' AND settled_at IS NULL AND problem NOT IN ({marks})", (time.time(), app_id, *keep))  # nosec B608: só interrogações
+
+
+def record_problem(db, event, problem, title, body, link, app_id):
+    """O mesmo problema na mesma aplicação continua sendo o mesmo aviso: quem já leu não lê de novo a cada publicação."""
+    try:
+        old = db.one("SELECT id, count FROM inbox WHERE problem=? AND app_id=? AND settled_at IS NULL ORDER BY id DESC LIMIT 1", (problem, app_id))
+        if old:
+            db.x("UPDATE inbox SET ts=?, count=?, body=?, link=? WHERE id=?", (time.time(), old["count"] + 1, diagnose.redact(body)[:1200], link, old["id"]))
+            return old["id"]
+    except Exception:  # noqa: BLE001
+        return None
+    return record(db, event, title, body, link, app_id=app_id, problem=problem)
+
+
+def record(db, event, title, body="", link="", severity="", app_id=None, min_role="", about="", problem=""):
     """Grava um item. Nunca levanta erro (notificar não pode derrubar uma publicação). Mesmo evento+título não lido em 10 min vira 'N vezes'."""
     try:
         sev0, role0 = EVENT_META.get(event, ("info", "viewer"))
@@ -45,12 +63,17 @@ def record(db, event, title, body="", link="", severity="", app_id=None, min_rol
             db.x("UPDATE inbox SET ts=?, count=?, body=?, link=?, settled_at=NULL WHERE id=?", (now, last["count"] + 1, body, link, last["id"]))
             db.x("DELETE FROM inbox_read WHERE inbox_id=?", (last["id"],))       # voltou a acontecer: volta a ser não lido
             return last["id"]
-        nid = db.x("INSERT INTO inbox(ts,event,severity,title,body,link,app_id,app_name,min_role,dedupe,about) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (now, event, sev, title, body, link, app_id, app_name, role, key, about))
+        nid = db.x("INSERT INTO inbox(ts,event,severity,title,body,link,app_id,app_name,min_role,dedupe,about,problem) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+                   (now, event, sev, title, body, link, app_id, app_name, role, key, about, problem))
         db.x("DELETE FROM inbox WHERE ts<? OR id NOT IN (SELECT id FROM inbox ORDER BY id DESC LIMIT ?)", (now - KEEP_DAYS * 86400, KEEP_ROWS))
         db.x("DELETE FROM inbox_read WHERE inbox_id NOT IN (SELECT id FROM inbox)")
         return nid
     except Exception:  # noqa: BLE001
         return None
+
+
+# um problema em aberto é uma linha só; depois de resolvido, vai para outra linha, que não pede nada
+GROUP = "CASE WHEN i.problem='' THEN 'n:'||i.id ELSE i.problem||(i.settled_at IS NULL) END"
 
 
 class InboxMixin:
@@ -70,7 +93,7 @@ class InboxMixin:
 
     def inbox_count(self, user):
         scope, args = self._inbox_scope(user)
-        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.settled_at IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
+        rows = self.db.q(f"SELECT i.severity, COUNT(DISTINCT {GROUP}) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.settled_at IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
         by = {r["severity"]: r["n"] for r in rows}
         critical, warning = by.get("critical", 0), by.get("warning", 0)
         return {"unread": sum(by.values()), "critical": critical, "warning": warning, "attention": critical + warning}
@@ -90,16 +113,27 @@ class InboxMixin:
             where.append("(i.title LIKE ? ESCAPE '\\' OR i.body LIKE ? ESCAPE '\\')")
             like = "%" + str(q)[:60].replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
             args += [like, like]
-        if before:
-            where.append("i.id<?")
-            args.append(int(before))
         limit = max(1, min(int(limit or 40), 100))
-        rows = self.db.q(f"SELECT i.*, (r.inbox_id IS NOT NULL) AS is_read FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE {' AND '.join(where)} ORDER BY i.id DESC LIMIT ?",
-                         (user["username"], *args, limit + 1))
-        more = len(rows) > limit
-        items = [{"id": r["id"], "ts": r["ts"], "event": r["event"], "severity": r["severity"], "title": r["title"], "body": r["body"], "link": r["link"], "app_id": r["app_id"], "app_name": r["app_name"],
-                  "count": r["count"], "read": bool(r["is_read"]), "settled_at": r["settled_at"]} for r in rows[:limit]]
-        return {"items": items, "more": more, "counts": self.inbox_count(user)}
+        # primeiro os grupos da página, pelo aviso mais novo de cada um; depois, os avisos deles
+        last = self.db.one("SELECT ts, id FROM inbox WHERE id=?", (int(before),)) if before else None
+        page = f"SELECT {GROUP} AS g, MAX(i.ts) AS last, MAX(i.id) AS top FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE {' AND '.join(where)} GROUP BY g HAVING (last, top) < (?, ?) ORDER BY last DESC, top DESC LIMIT ?"
+        groups = [r["g"] for r in self.db.q(page, (user["username"], *args, *((last["ts"], last["id"]) if last else (1 << 62, 0)), limit + 1))]
+        rows = self.db.q(f"""SELECT i.*, {GROUP} AS g, (r.inbox_id IS NOT NULL) AS is_read FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=?
+                             WHERE {' AND '.join(where)} AND g IN ({','.join('?' * len(groups[:limit]))}) ORDER BY i.ts DESC, i.id DESC""", (user["username"], *args, *groups[:limit]))
+        members = {}
+        for r in rows:
+            members.setdefault(r["g"], []).append(r)
+        return {"items": [self._inbox_item(members[g]) for g in groups[:limit]], "more": len(groups) > limit, "counts": self.inbox_count(user)}
+
+    @staticmethod
+    def _inbox_item(rows):
+        """Um aviso, com a data do mais novo. Os de mesmo problema levam em `each` a linha de cada publicação ou aplicação."""
+        top = rows[0]
+        item = {k: top[k] for k in ("ts", "event", "severity", "title", "body", "link", "app_id", "app_name", "count", "settled_at", "problem")}
+        item.update(id=top["id"], read=all(r["is_read"] for r in rows), ids=[r["id"] for r in rows if not r["is_read"]] or [r["id"] for r in rows])
+        if len(rows) > 1:
+            item["each"] = [{k: r[k] for k in ("id", "ts", "title", "body", "link", "app_id", "app_name", "count")} for r in rows]
+        return item
 
     def inbox_catch_up(self):
         """Na partida: acerta os avisos gravados antes de existir o assunto e os de uma publicação que terminou com o painel desligado."""

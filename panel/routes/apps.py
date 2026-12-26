@@ -43,6 +43,9 @@ def register(route, panel):
         body = ctx.body or {}
         return panel.request_deploy(ctx.user, int(id), direct=bool(body.get("direct")), now=bool(body.get("now")), queue=bool(body.get("queue")))
 
+    @route("POST", "/api/apps/{id}/base-update", "dev", client="app")
+    def base_update(ctx, id): return panel.base_update(ctx.user, int(id))
+
     @route("DELETE", "/api/apps/{id}/queue", "dev", client="app")
     def queue_cancel(ctx, id): return panel.queue_cancel(ctx.user, int(id))
 

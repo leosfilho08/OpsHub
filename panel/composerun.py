@@ -83,8 +83,9 @@ class ComposeRun(Run):
         with self.p.registry_scope(hosts={ds.parse_ref(r)["registry"] for r in refs}) as (cfg, errs):
             for e in errs:
                 raise StageFailed(e)
+            fresh = self._fresh_base()
             for ref, why in refs.items():
-                log(f"✔ imagem {ref} ({why}): {self._try(self.p.ensure_base_image, ref, cfg, log, engine=self.engine)}")
+                log(f"✔ imagem {ref} ({why}): {self._try(self.p.ensure_base_image, ref, cfg, log, engine=self.engine, fresh=fresh)}")
 
     def _dockerfile(self):
         b = self.plan["builds"].get(self.plan["main"]) or next(iter(self.plan["builds"].values()), None)

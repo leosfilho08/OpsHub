@@ -63,6 +63,14 @@ class DeployQueueMixin:
         opens = self._hold(actor, a, now, queue, trigger="direct" if direct else "manual", sha=sha or "")
         return {"queued": True, "opens_at": opens} if opens else {"deployment": self.start_deploy(actor["username"], app_id, sha=sha, direct=direct)}
 
+    def base_update(self, actor, app_id):
+        """Publica de novo baixando a imagem base mais nova. Fora do horário, espera na fila; com ambiente de teste, vai primeiro para ele."""
+        self.require(actor, "dev")
+        a = self.get_app(app_id)
+        target = self.test_env(app_id)["id"] if self.test_gate(a) else app_id
+        self.db.x("UPDATE apps SET fresh_base=1 WHERE id=?", (target,))
+        return self.request_deploy(actor, target, queue=True)
+
     def request_promotion(self, actor, app_id, *, backup_first=False, now=False, queue=False):
         self.require(actor, "dev")
         a, plan = self.get_app(app_id), self.promote_plan(app_id)

@@ -3,7 +3,7 @@ import os
 import shutil
 import time
 
-from . import legacy
+from . import inbox, legacy
 from .db import ident
 from .usagealerts import LIMITS
 
@@ -168,6 +168,8 @@ class MonitorMixin:
         for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*" if tests else "")):
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), r["id"]))
             self.notifier.settled(f"alert:{r['key']}")
+        if tests:                   # apagada: o que estava com aviso foi junto
+            inbox.settle_problems(self.db, app_id)
 
     @staticmethod
     def backup_late(d):

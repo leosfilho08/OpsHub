@@ -33,6 +33,29 @@ def summary(out):
     return "\n".join(["vulnerabilidades CRITICAL com correção disponível:", *seen[:SHOWN], *more]) if seen else "nenhuma vulnerabilidade CRITICAL com correção disponível"
 
 
+FROM_BASE = re.compile(r"(?:^|/)usr/(?:local/)?lib/node_modules/(?:npm|corepack|yarn)/")      # os pacotes do próprio npm vêm com a imagem do Node
+
+
+class Found(str):
+    """O resumo da varredura, que também sabe de onde vêm os achados."""
+    __slots__ = ("origins",)
+
+    def __new__(cls, text, origins=()):
+        self = super().__new__(cls, text)
+        self.origins = set(origins)
+        return self
+
+
+def origins(out):
+    """De onde vêm os achados: {"base"} para o sistema da imagem base, {"pacote"} para o que o projeto instala."""
+    try:
+        data = json.loads(out[out.index("{"):])
+    except ValueError:
+        return set()
+    return {"base" if r.get("Class") == "os-pkgs" or FROM_BASE.search(v.get("PkgPath") or "") else "pacote"
+            for r in data.get("Results") or [] for v in r.get("Vulnerabilities") or []}
+
+
 class ImageScanMixin:
     _scan_lock = threading.Lock()       # o Trivy não aceita duas varreduras usando a mesma pasta de cache
 
@@ -53,4 +76,4 @@ class ImageScanMixin:
                 out = again if rc in (0, FOUND) else out
         if rc not in (0, FOUND):
             return True, (out.strip().splitlines() or ["sem detalhes"])[-1][-400:], False
-        return rc == 0, summary(out), True
+        return rc == 0, Found(summary(out), origins(out)), True

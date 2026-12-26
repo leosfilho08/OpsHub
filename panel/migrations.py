@@ -25,12 +25,21 @@ def _columns(table, *columns):
     return run
 
 
+def _problems(conn):
+    _columns("inbox", "problem TEXT DEFAULT ''")(conn)
+    _columns("apps", "fresh_base INTEGER DEFAULT 0")(conn)
+    conn.execute("CREATE INDEX IF NOT EXISTS ix_inbox_problem ON inbox(problem, app_id)")
+    for nid, ts in conn.execute("SELECT id, ts FROM inbox WHERE event='deploy.success' AND problem=''").fetchall():
+        conn.execute("UPDATE inbox SET problem=? WHERE id=?", ("publicou:" + time.strftime("%Y-%m-%d", time.localtime(ts)), nid))
+
+
 STEPS = [           # (número, nome, lista de instruções SQL ou função que recebe a conexão)
     # repositório escolhido por alguém de uma organização e com token próprio: daqui em diante, só esse token vale (gitaccount.py)
     (2, "token próprio nos repositórios das organizações", [
         """UPDATE apps SET git_account=-1 WHERE client_id IS NOT NULL AND git_account=0 AND repo_url LIKE 'http%' AND git_token!='' AND EXISTS
            (SELECT 1 FROM audit x JOIN users u ON u.username=x.user WHERE x.action='app.criada' AND x.target=apps.name AND u.client_id=apps.client_id)"""]),
     (3, "variáveis que cada aplicação está usando e parada de propósito", _columns("apps", "env_applied TEXT DEFAULT ''", "stopped_at REAL")),
+    (4, "avisos juntos por problema", _problems),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

@@ -35,9 +35,13 @@ class Notifier:
                 "smtp_password": g("smtp_password"), "smtp_from": g("smtp_from"), "smtp_to": [x.strip() for x in g("smtp_to").split(",") if x.strip()],
                 "events": [x for x in (g("notify_events") or ",".join(EVENTS)).split(",") if x]}
 
-    def send(self, event, title, text="", actions=None, link="", severity="", app_id=None, about=""):
-        """about: do que o aviso trata. Quando isso se resolve, quem avisou chama settled(about)."""
-        inbox.record(self.db, event, title, text, link, severity, app_id, about=about)       # a caixa de entrada do painel sempre recebe, tenha canal externo ou não
+    def send(self, event, title, text="", actions=None, link="", severity="", app_id=None, about="", problem="", problems=None):
+        """about: do que o aviso trata. Quando isso se resolve, quem avisou chama settled(about).
+        problems: {código: (título, detalhes)}; na caixa de entrada cada um vira a sua própria linha (veja problems.py)."""
+        for code, (head, body) in (problems or {}).items():
+            inbox.record_problem(self.db, event, code, head, body, link, app_id)
+        if not problems:
+            inbox.record(self.db, event, title, text, link, severity, app_id, about=about, problem=problem)       # a caixa de entrada do painel sempre recebe, tenha canal externo ou não
         c = self.config()
         c["actions"] = actions or []
         if event != "test" and event not in c["events"]:

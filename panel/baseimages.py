@@ -133,13 +133,13 @@ class BaseImagesMixin:
         return self.registry_test(actor, r["id"])
 
     # ------------------------------------------------------------------ uso no pipeline
-    def ensure_base_image(self, ref, cfg, log, engine=None):
+    def ensure_base_image(self, ref, cfg, log, engine=None, fresh=False):
         """Garante a imagem `ref` disponível localmente. Devolve uma frase curta de como foi obtida; levanta self.Error com
-        a explicação quando não deu. Nunca tenta de novo um limite do Docker Hub no próprio Docker Hub (só piora)."""
+        a explicação quando não deu. `fresh`: consulta o registry mesmo com cópia local. Nunca tenta de novo um limite do Docker Hub no próprio Docker Hub (só piora)."""
         eng = engine or self.engine
         s = self.base_image_settings()
         local = eng.image_exists(ref)
-        if local and s["policy"] == "local_first":
+        if local and s["policy"] == "local_first" and not fresh:
             return "cópia local reaproveitada (sem consultar o registry)"
         p = ds.parse_ref(ref)
         hub = p["registry"] == "docker.io"

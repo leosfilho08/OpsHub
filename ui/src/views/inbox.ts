@@ -87,15 +87,53 @@ new MutationObserver(() => {
 }).observe(document.getElementById('app'), { childList: true });
 
 const setRead = async (it, read) => {
-  const c = await act(() => api('POST', '/api/inbox/read', { ids: [it.id], unread: !read }));
+  const c = await act(() => api('POST', '/api/inbox/read', { ids: it.ids, unread: !read }));
   if (c) setBadge(c);
 };
 
+const opened = new Set<string>(); // listas abertas continuam abertas quando a página se atualiza
+
+/** Título de vários avisos juntos: publicações sem ressalva do mesmo dia, ou o mesmo problema em várias aplicações. */
+const titleOf = (it, apps) =>
+  it.each && it.event === 'deploy.success'
+    ? `${count(it.each.length, 'publicação', 'publicações')} sem problemas`
+    : it.title + (apps.length > 1 ? `, em ${apps.length} aplicações` : '');
+
+/** Publica de novo, com a imagem base mais nova, cada aplicação que tem o problema. */
+async function updateBase(rows, reload) {
+  const names = rows.map(r => r.app_name).join(', ');
+  const yes = await ask(
+    `Atualizar a imagem base de ${names}? O painel baixa a mais nova e publica de novo. Quem tem ambiente de teste recebe primeiro lá, e fora do horário de publicar a versão espera na fila. Se o Dockerfile pede uma versão fixa e antiga, o aviso volta: troque a versão nele.`,
+    { ok: 'Atualizar e publicar' },
+  );
+  if (!yes) return;
+  const failed = [];
+  let queued = 0;
+  for (const r of rows) {
+    try {
+      if ((await api('POST', `/api/apps/${r.app_id}/base-update`)).queued) queued++;
+    } catch (e) {
+      failed.push(`${r.app_name}: ${e.message}`);
+    }
+  }
+  const started = rows.length - failed.length - queued;
+  const done = [
+    started && count(started, 'publicação iniciada', 'publicações iniciadas'),
+    queued && `${queued} na fila, à espera do horário`,
+    ...failed,
+  ].filter(Boolean);
+  toast(done.join('. '), failed.length > 0);
+  reload();
+}
+
 function inboxItem(it, reload) {
   const [, lab, ico] = SEV[it.severity] || SEV.info,
-    lk = safeLink(it.link),
-    quiet = it.read || it.settled_at;
-  const row = h(
+    rows = it.each || [it],
+    apps = [...new Set(rows.map(r => r.app_name).filter(Boolean))] as string[],
+    lk = !it.each && safeLink(it.link),
+    quiet = it.read || it.settled_at,
+    key = it.problem + (it.settled_at ? ':ok' : '');
+  return h(
     'div',
     { class: 'ix ix-' + (it.settled_at ? 'info' : it.severity) + (quiet ? ' read' : '') },
     h('span', { class: 'ixi', title: lab }, icon(ico), h('span', { class: 'sr-only' }, lab)),
@@ -105,18 +143,31 @@ function inboxItem(it, reload) {
       h(
         'div',
         { class: 'ixt' },
-        h('b', {}, it.title),
-        it.count > 1 && h('span', { class: 'badge b-skipped' }, it.count + '×'),
-        it.app_name && h('span', { class: 'badge b-info' }, it.app_name),
+        h('b', {}, titleOf(it, apps)),
+        !it.each && it.count > 1 && h('span', { class: 'badge b-skipped' }, it.count + '×'),
+        apps.length === 1 && h('span', { class: 'badge b-info' }, apps[0]),
         it.settled_at && h('span', { class: 'badge b-success', title: 'Resolvido em ' + when(it.settled_at) }, 'resolvido'),
         !quiet && h('span', { class: 'dot', title: 'não lida' }),
       ),
-      it.body && h('pre', { class: 'ixm' }, it.body),
-      h('div', { class: 'hint', title: when(it.ts) }, ago(it.ts)),
+      apps.length > 1 && h('p', { class: 'ixm' }, apps.join(', ')),
+      !it.each && it.body && h('pre', { class: 'ixm' }, it.body),
+      it.each &&
+        h(
+          'details',
+          {
+            class: 'more',
+            open: opened.has(key),
+            ontoggle: e => (e.currentTarget.open ? opened.add(key) : opened.delete(key)),
+          },
+          h('summary', {}, 'Ver cada uma', h('span', { class: 'sr-only' }, ': ' + it.title)),
+          h('ul', { class: 'ixeach' }, rows.map(eachRow)),
+        ),
+      h('div', { class: 'hint', title: when(it.ts) }, (it.each ? 'A mais recente, ' : '') + ago(it.ts)),
     ),
     h(
       'div',
       { class: 'ixf' },
+      it.problem === 'imagem-base' && !it.settled_at && can('dev') && btn('Atualizar imagem base', () => updateBase(rows, reload), 'sm'),
       lk && h('a', { class: 'btn sm', href: lk, onclick: () => void (!it.read && setRead(it, true)) }, 'Abrir'),
       iconBtn(
         it.read ? 'mail' : 'check',
@@ -126,77 +177,17 @@ function inboxItem(it, reload) {
       ),
     ),
   );
-  return row;
 }
 
-// ── avisos iguais do mesmo dia viram um só ──
-const reasonOf = it =>
-  it.event === 'deploy.attention' ? ((it.body || '').match(/^Precisa de atenção: (.+?)(?: \(passou.*)?$/m) || [])[1] : '';
-
-/** Junta as publicações do mesmo dia com a mesma ressalva. Falha nunca entra: cada uma continua na sua linha. */
-function grouped(items) {
-  const out = [],
-    open = new Map();
-  for (const it of items) {
-    const why = reasonOf(it),
-      key = why && `${dayLabel(it.ts)}|${why}`;
-    if (!key) out.push([it]);
-    else if (open.has(key)) open.get(key).push(it);
-    else {
-      open.set(key, [it]);
-      out.push(open.get(key));
-    }
-  }
-  return out;
-}
-
-const opened = new Set(); // grupos abertos continuam abertos quando a lista se atualiza
-
-function inboxGroup(list, reload) {
-  const why = reasonOf(list[0]),
-    fresh = list.filter(it => !it.read && !it.settled_at),
-    key = `${dayLabel(list[0].ts)}|${why}`,
-    apps = [...new Set(list.map(it => it.app_name).filter(Boolean))];
+function eachRow(r) {
+  const lk = safeLink(r.link),
+    name = r.app_name || r.title;
   return h(
-    'div',
-    { class: 'ix ix-warning' + (fresh.length ? '' : ' read') },
-    h('span', { class: 'ixi', title: 'atenção' }, icon('warn'), h('span', { class: 'sr-only' }, 'atenção')),
-    h(
-      'div',
-      { class: 'ixb' },
-      h(
-        'div',
-        { class: 'ixt' },
-        h('b', {}, `${count(list.length, 'publicação', 'publicações')} com a mesma ressalva: ${why}`),
-        fresh.length > 0 && h('span', { class: 'dot', title: 'não lida' }),
-      ),
-      h('p', { class: 'ixm' }, 'Tudo foi publicado, mas esta etapa terminou com avisos. ' + (apps.length ? `Em ${apps.join(', ')}.` : '')),
-      h(
-        'details',
-        {
-          class: 'more',
-          open: opened.has(key),
-          ontoggle: e => (e.currentTarget.open ? opened.add(key) : opened.delete(key)),
-        },
-        h('summary', {}, `Ver as ${list.length} publicações`, h('span', { class: 'sr-only' }, ' com a ressalva ' + why)),
-        list.map(it => inboxItem(it, reload)),
-      ),
-      h('div', { class: 'hint', title: when(list[0].ts) }, 'A mais recente, ' + ago(list[0].ts)),
-    ),
-    h(
-      'div',
-      { class: 'ixf' },
-      fresh.length > 0 &&
-        iconBtn(
-          'check',
-          'Marcar todas do grupo como lidas',
-          async () => {
-            const c = await act(() => api('POST', '/api/inbox/read', { ids: fresh.map(it => it.id), unread: false }));
-            if (c) reload();
-          },
-          'sm',
-        ),
-    ),
+    'li',
+    {},
+    lk ? h('a', { href: lk }, name) : h('b', {}, name),
+    h('span', { class: 'hint', title: when(r.ts) }, ago(r.ts)),
+    r.body && h('pre', { class: 'ixm' }, r.body),
   );
 }
 
@@ -227,15 +218,14 @@ EXTRA.views.inbox = async () => {
     fill(
       list,
       IS.items.length
-        ? grouped(IS.items).flatMap(list => {
-            const it = list[0];
+        ? IS.items.flatMap(it => {
             const dl = dayLabel(it.ts),
               out = [];
             if (dl !== day) {
               day = dl;
               out.push(h('div', { class: 'ixday' }, dl));
             }
-            out.push(list.length > 1 ? inboxGroup(list, load) : inboxItem(it, load));
+            out.push(inboxItem(it, load));
             return out;
           })
         : [

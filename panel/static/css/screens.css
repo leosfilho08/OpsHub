@@ -76,6 +76,7 @@
 .ixt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
 .ixt .dot{width:7px;height:7px;background:var(--acc-c)}
 .ixm{margin:2px 0 0;padding:0;max-height:200px;overflow:auto;border:0;background:none;color:var(--muted);font:inherit;font-size:var(--t-sm);white-space:pre-wrap;overflow-wrap:anywhere}
+.ixeach{display:grid;gap:8px;margin:8px 0 0;padding:0;list-style:none}.ixeach .hint{margin-left:8px}
 .ixf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
 /* ── Pipeline: etapas em colunas, trilha e log ── */
