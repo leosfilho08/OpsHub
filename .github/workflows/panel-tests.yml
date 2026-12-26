@@ -86,7 +86,8 @@ jobs:
       - name: Ansible — sintaxe e lint
         working-directory: ansible
         run: |
-          ansible-galaxy collection install -r requirements.yml
+          # o Galaxy sai do ar de vez em quando; o pacote ansible, do PyPI, traz as mesmas coleções e as verificações rodam iguais
+          ansible-galaxy collection install -r requirements.yml || pip install ansible
           ansible-playbook --syntax-check -i inventory/hosts.example.ini playbooks/site.yml
           ansible-lint --offline playbooks/site.yml
       - name: Segredos no repositório (Gitleaks)
