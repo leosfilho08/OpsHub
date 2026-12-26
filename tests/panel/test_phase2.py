@@ -318,7 +318,10 @@ def test_proxy_follows_deploys(panel, admin, repo, engine):
     assert run(panel, aid)["status"] == "success"
     cf = engine.shared["proxy"]["caddyfile"]
     assert "app.localhost {" in cf and cf.count("127.0.0.1:") == 2 and "email ops@exemplo.com.br" in cf
-    assert engine.shared["proxy"]["reloads"] >= 1
+    done = engine.shared["proxy"]["reloads"]
+    assert done >= 1
+    assert run(panel, aid)["status"] == "success"
+    assert engine.shared["proxy"]["reloads"] == done            # versão nova, mesmo endereço: recarregar só derrubaria conexões
     panel.update_app(admin, aid, {"domain": ""})
     assert "app.localhost" not in engine.shared["proxy"]["caddyfile"]
     assert panel.proxy_status()["enabled"] and not panel.proxy_status()["domains"]

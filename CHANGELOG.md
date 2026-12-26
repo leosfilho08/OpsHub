@@ -12,6 +12,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - Restaurar um PostgreSQL não deixa mais o banco pela metade quando o backup tem defeito, nem sobras de depois do backup.
 - A lista de aplicações mostra a organização de cada uma e filtra por ela.
 - As pessoas de uma organização acompanham os resultados dos testes das aplicações dela.
+- Publicar uma versão nova não recarrega mais o proxy sem necessidade. A recarga podia derrubar uma conexão, e a publicação com domínio termina 3 segundos antes.
+- Cada versão do OpsHub passa também por testes com Docker de verdade antes de sair.
 
 ## 2.1.0 (26/12/2026)
 

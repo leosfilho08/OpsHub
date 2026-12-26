@@ -201,9 +201,7 @@ class ReleaseStages:
         self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
         self._finish("success")
         self.p.prune_images(a["id"])
-        if a["domain"] and not worker and self.db.setting("proxy_enabled") == "1":
-            time.sleep(SETTLE_SECONDS)      # recarregar o proxy cancela quem ainda espera a réplica voltar
-        self.p.sync_proxy()
+        self.p.sync_proxy(settle=SETTLE_SECONDS if a["domain"] and not worker else 0)      # recarregar cancela quem ainda espera a réplica voltar
 
     def _deploy_k8s(self, pl, eng, image, log, worker):
         a = self.app

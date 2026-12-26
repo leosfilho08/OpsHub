@@ -238,13 +238,20 @@ class ServersMixin:
             out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "" if s["domain_port"] else "/alive"})
         return out
 
-    def sync_proxy(self, force=False):
+    _proxy_loaded = None        # o Caddyfile que o proxy está usando; None = não se sabe
+
+    def sync_proxy(self, force=False, reload=False, settle=0):
+        """Deixa o proxy igual aos domínios cadastrados. Só recarrega quando algo mudou: cada recarga do Caddy pode derrubar uma conexão
+        que acabou de chegar, e publicar uma versão nova não muda o arquivo. `reload`: recarrega mesmo assim, para
+        o proxy largar as conexões guardadas. `settle`: segundos a esperar antes de uma recarga."""
         if self.db.setting("proxy_enabled") != "1":
             return True, "proxy desativado"
         pdir = self.cfg.data_dir / "proxy"
         pdir.mkdir(parents=True, exist_ok=True)
         f = pdir / "Caddyfile"
-        f.write_text(proxymod.render(self.proxy_entries(), self.db.setting("proxy_email")))
+        text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"))
+        f.write_text(text)
+
         def join():
             self._connect(self.engine, "tb-proxy", self.proxy_networks())
         try:
@@ -255,8 +262,15 @@ class ServersMixin:
                     join()
                 if ok and force:
                     self.engine.reload_proxy()
+                self._proxy_loaded = text if ok else None
                 return ok, msg
             join()
-            return self.engine.reload_proxy()
+            if text == self._proxy_loaded and not reload:
+                return True, "nada mudou"
+            time.sleep(settle)
+            ok, msg = self.engine.reload_proxy()
+            self._proxy_loaded = text if ok else None
+            return ok, msg
         except Exception as e:  # noqa: BLE001
+            self._proxy_loaded = None
             return False, str(e)

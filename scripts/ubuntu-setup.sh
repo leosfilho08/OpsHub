@@ -4,7 +4,7 @@
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] && { echo "Rode como usuário normal (ele usa sudo quando precisa)."; exit 1; }
 . /etc/os-release; [ "$ID" = ubuntu ] || { echo "Este script é para Ubuntu."; exit 1; }
-ps -p 1 -o comm= | grep -q systemd || { echo "systemd inativo. No WSL: sudo sh -c 'printf \"[boot]\nsystemd=true\n\" > /etc/wsl.conf' e depois 'wsl --shutdown' no PowerShell."; exit 1; }
+[ "$(ps -p 1 -o comm=)" = systemd ] || { echo "systemd inativo. No WSL: sudo sh -c 'printf \"[boot]\nsystemd=true\n\" > /etc/wsl.conf' e depois 'wsl --shutdown' no PowerShell."; exit 1; }
 
 sudo apt-get update -y
 sudo apt-get install -y git make curl unzip jq openssl ca-certificates python3 python3-venv python3-pip python3-cryptography openssh-server

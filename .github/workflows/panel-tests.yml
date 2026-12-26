@@ -41,6 +41,24 @@ jobs:
       - run: playwright install --with-deps chromium
       - run: python -m pytest tests/ui -q -p no:cacheprovider
 
+  docker:
+    name: Docker de verdade (publicar, bancos, volumes, redes)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPSHUB_REAL_DOCKER: "1"       # sem Docker, falha em vez de pular
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pytest pytest-xdist cryptography
+      - name: Baixar as imagens antes, quatro por vez
+        run: |
+          { python -c "from panel.databases import DB_ENGINES as d; print(*[e['image'] for e in d.values()], sep='\n')"
+            printf '%s\n' busybox:1.36 alpine:3 alpine:3.20 caddy:2-alpine registry:2; } | sort -u | xargs -P 4 -I{} sh -c 'docker pull -q {} || docker pull -q {}'
+      - run: python -m pytest tests/docker -q -n 2 -p no:cacheprovider --durations=10
+
   qualidade:
     name: Qualidade e segurança do código
     permissions:
@@ -78,7 +96,7 @@ jobs:
 
   versao:
     name: Versão numerada
-    needs: [testes, interface, qualidade]      # só nasce versão do que passou em tudo
+    needs: [testes, interface, docker, qualidade]      # só nasce versão do que passou em tudo
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     permissions:
       contents: write                          # cria a etiqueta e a página da versão

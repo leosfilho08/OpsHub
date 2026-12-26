@@ -34,7 +34,7 @@ install_deps() {
   fi
   docker compose version >/dev/null 2>&1 || sudo apt-get install -y docker-compose-v2 || sudo apt-get install -y docker-compose-plugin
   sudo systemctl enable --now docker
-  id -nG "$USER" | grep -qw docker || { sudo usermod -aG docker "$USER"; say "Você entrou no grupo docker; usando sudo -g docker neste primeiro run"; NEED_RELOGIN=1; }
+  grep -qw docker <<<"$(id -nG "$USER")" || { sudo usermod -aG docker "$USER"; say "Você entrou no grupo docker; usando sudo -g docker neste primeiro run"; NEED_RELOGIN=1; }
 }
 
 docker_cmd() { if docker info >/dev/null 2>&1; then "$@"; else sudo "$@"; fi; }   # grupo docker só vale em novas sessões; até lá usa sudo

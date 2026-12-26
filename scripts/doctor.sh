@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Confere se a máquina está pronta para o laboratório. Não altera nada.
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/.." || exit 1
 export PATH="$PWD/.venv/bin:$PATH"
 FAIL=0
 ok()   { printf '  \033[32m✔\033[0m %s\n' "$*"; }

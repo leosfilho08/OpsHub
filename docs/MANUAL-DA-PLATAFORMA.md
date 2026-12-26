@@ -1999,3 +1999,20 @@ Quem é de uma organização agora tem a aba **Testes** nas aplicações dela, s
 - **O que continua só com a equipe:** cadastrar, mudar, rodar, cancelar e remover. O comando, a imagem, o repositório de testes e os nomes das variáveis nem são enviados ao navegador dessas pessoas. Um teste desligado não aparece.
 - **O log do teste** segue a regra do log da aplicação: na organização, só o perfil *Desenvolvedor* lê.
 - **Para quem desenvolve:** `FOR_ORGS` em `panel/apptests.py` diz o que é enviado. Um campo novo nasce escondido.
+
+### 47.13 Testes com Docker de verdade
+
+Os testes do painel usam um Docker imitado, que é rápido, mas aceita o que o de verdade recusaria. Agora, a cada envio para a `develop`, o GitHub também liga o painel num computador com Docker e confere:
+
+- **Publicar:** build, versão nova, versão ruim que não vai ao ar, volta de versão, variáveis, limites, volumes, tarefa agendada, Compose e o domínio trocando de versão com gente acessando.
+- **Dados:** backup, ensaio e restauração de PostgreSQL, MySQL, MariaDB, MongoDB e Redis, a volta ao minuto e as pastas de um serviço do Catálogo, com dono e permissões.
+- **Isolamento:** uma organização que não alcança a outra e um teste que não enxerga a aplicação.
+- **Motor:** registry, ações da tela *Containers*, consumo, redes e pastas.
+
+Uma versão numerada só sai quando estes testes também passam. As regras do Prometheus, a infraestrutura (OpenTofu) e os scripts, que só eram conferidos na `main`, agora são conferidos na `develop` quando mudam.
+
+**O que os testes já acharam.** O proxy recarregava em toda publicação, mesmo sem nada para mudar, e cada recarga podia derrubar uma conexão que acabava de chegar. Agora ele só recarrega quando um domínio muda, e a publicação com domínio ficou 3 segundos mais rápida.
+
+- **Para rodar no seu computador:** `python -m pytest tests/docker -n 2`. Tudo o que é criado tem um código sorteado no nome e some no fim. O teste do domínio é pulado se o proxy do OpsHub já estiver no ar.
+- **O que não entra:** servidores remotos por SSH, Kubernetes e a busca de falhas conhecidas, que dependem de outros computadores ou de sites de fora.
+- **Para quem desenvolve:** `tests/docker/` e o trabalho `docker` em `.github/workflows/panel-tests.yml`.

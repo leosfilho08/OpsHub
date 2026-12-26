@@ -23,7 +23,7 @@ else
   sudo dnf install -y moby-engine docker-compose
 fi
 sudo systemctl enable --now docker
-if ! id -nG "$USER" | grep -qw docker; then
+if ! grep -qw docker <<<"$(id -nG "$USER")"; then
   sudo usermod -aG docker "$USER"
   echo "IMPORTANTE: você entrou no grupo 'docker'. Faça logout/login (ou reinicie) antes de continuar."
 fi

@@ -9,7 +9,7 @@ need() { command -v "$1" >/dev/null || { echo "✘ falta '$1' — veja docs/24 (
 case "${1:-status}" in
   up)
     need docker; need kind; need kubectl
-    kind get clusters 2>/dev/null | grep -qx "$NAME" || kind create cluster --name "$NAME" --config lab/k8s/kind-config.yaml
+    grep -qx "$NAME" <<<"$(kind get clusters 2>/dev/null)" || kind create cluster --name "$NAME" --config lab/k8s/kind-config.yaml
     # Ingress NGINX no formato recomendado pela documentação do kind (confira a URL na versão que for usar)
     kubectl --context "kind-$NAME" apply -f https://kind.sigs.k8s.io/examples/ingress/deploy-ingress-nginx.yaml
     kubectl --context "kind-$NAME" -n ingress-nginx wait --for=condition=ready pod -l app.kubernetes.io/component=controller --timeout=180s

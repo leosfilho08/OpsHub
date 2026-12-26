@@ -1,9 +1,10 @@
-name: Plataforma — CI (painel, IaC, monitoramento)
+name: Plataforma — CI (IaC, monitoramento, scripts)
 
+# O painel tem o panel-tests.yml e o Ansible, o ansible-ci.yml. Aqui fica o resto, só quando algum destes arquivos muda.
 on:
   push:
-    branches: [main]
-    paths-ignore: ["docs/**", "**.md"]
+    branches: [main, develop]
+    paths: ["infra/**", "monitoring/**", "scripts/**", ".github/workflows/platform-ci.yml"]
   pull_request:
   workflow_dispatch:
 
@@ -47,30 +48,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: shellcheck infra/scripts/*.sh
-
-  ansible:
-    name: Ansible (sintaxe e lint)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install ansible ansible-lint
-      - run: |
-          cp inventory/hosts.example.ini inventory/hosts.ini
-          ansible-playbook playbooks/site.yml --syntax-check
-          ansible-lint playbooks roles
-        working-directory: ansible
-
-  panel:
-    name: OpsHub (testes)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - run: pip install pytest pytest-xdist pyyaml
-      - run: python -m pytest tests/panel -q -n auto -p no:cacheprovider
-      - uses: actions/setup-node@v4
-        with: { node-version: 22 }
-      - run: ./scripts/check-js.sh
+      - run: shellcheck -S warning -e SC1090 scripts/*.sh      # SC1090: o arquivo .env só existe depois da instalação

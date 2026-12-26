@@ -235,6 +235,7 @@ class OrgNetMixin:
                     if (id(eng), name) not in new:
                         new[(id(eng), name)] = (eng, name, self._container_networks_wanted(name))
                 before = self._apply_networks(list(new.values()))
+                self.sync_proxy(reload=True)        # as conexões guardadas apontam para o endereço da rede antiga, que não responde mais
                 end = time.time() + self.net_check_seconds
                 while (bad := up - self._healthy(up)) and time.time() < end:
                     time.sleep(0.5)
@@ -244,7 +245,7 @@ class OrgNetMixin:
                     raise self.Error(f"a rede voltou a ser como era: {names} parou de responder depois da mudança. Confira nos logs qual endereço ela não alcançou", 409)
             except Exception:
                 revert()
-                self.sync_proxy()
+                self.sync_proxy(reload=True)
                 raise
 
     def _container_networks_wanted(self, name):

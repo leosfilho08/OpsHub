@@ -9,7 +9,9 @@ git push -u origin main
 Trabalho em grupo: branch por tarefa, Pull Request com revisão de outro integrante, CI verde antes do merge (veja [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Workflows
-- **platform-ci.yml**: testes do painel (`pytest`), validação do OpenTofu, regras do Prometheus/Grafana, shellcheck e sintaxe/lint do Ansible.
+- **panel-tests.yml**: testes do painel, da interface e com Docker de verdade, segurança do código e a versão numerada.
+- **platform-ci.yml**: validação do OpenTofu, regras do Prometheus e do Grafana e scripts.
+- **ansible-ci.yml**: sintaxe, lint e idempotência do Ansible.
 - **app-ci-cd.yml** (aplicação de exemplo): testes → build → scan Trivy → imagem no GHCR → **deploy pelo painel** → verificação do resultado.
 
 ## Deploy pelo painel a partir do GitHub
