@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opshub.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
+- A troca da chave mestra não perde nada se a máquina desligar no meio. Quem guarda a chave em `PANEL_MASTER_KEY` troca com `python3 -m panel master-key --rotate`.
+
 ## 2.4.1 (26/12/2026)
 
 - **Logo nova,** uma nuvem em um traço só, do roxo ao azul, com o nome em letra própria. Fica legível na aba do navegador e no tema claro.

@@ -165,9 +165,7 @@ class AccountMixin:
             out.append({"area": area, "name": name, "ok": bool(ok), "hint": "" if ok else hint, "level": level, "go": "" if ok else go, "steps": [] if ok else list(steps)})
 
         # dados e segredos
-        left = 0
-        for t, c in [("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("apps", "git_token"), ("users", "totp_secret")]:
-            left += self.db.conn.execute(f"SELECT COUNT(*) FROM {t} WHERE {c}<>'' AND {c} NOT LIKE 'enc:%'").fetchone()[0]
+        left = len(self.db.not_aes()) if self.db.vault else 0
         add("Segredos", "Segredos cifrados em repouso (AES-256-GCM)", self.db.vault is not None and left == 0, "reinicie o painel para cifrar os valores restantes", "crit", steps=("No servidor do painel, rode `./scripts/opshub.sh restart`", "Ao ligar, o painel cifra o que faltava. Volte aqui e confira"))
         key_env = bool(os.environ.get("PANEL_MASTER_KEY"))
         add("Segredos", "Chave mestra fora do disco do painel (PANEL_MASTER_KEY)", key_env, "hoje a chave está em data/master.key, junto do banco. Guarde uma cópia fora desta máquina (gerenciador de senhas) e, idealmente, entregue-a por variável de ambiente",

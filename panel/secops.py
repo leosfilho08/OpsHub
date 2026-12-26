@@ -269,32 +269,31 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
     def rotate_master_key(self, actor):
         """Gera chave nova, recifra tudo numa transação e grava a nova chave (a antiga fica em backup 0600). Só com a chave em arquivo."""
         self.require(actor, "admin")
-        from .vault import Vault, VaultError
+        from .vault import NEXT_KEY, Vault, VaultError, write_key
         if not self.db.vault:
             raise self.Error("o painel está sem cofre")
         if self.db.key_source.startswith("env"):
-            raise self.Error("a chave vem da variável PANEL_MASTER_KEY: gere uma nova (python -m panel master-key --new), atualize a variável e use `python -m panel master-key --rotate-env` com a chave antiga e a nova", 409)
+            raise self.Error("a chave vem da variável PANEL_MASTER_KEY. Gere outra com `python3 -m panel master-key --new`, pare o painel, rode `PANEL_MASTER_KEY=atual PANEL_NEW_MASTER_KEY=nova python3 -m panel master-key --rotate` e troque a variável pela nova", 409)
+        kf, bak = self.cfg.data_dir / "master.key", self.cfg.data_dir / f"master.key.{int(time.time())}.bak"
         try:
             new = Vault.from_text(Vault.generate_key())
-            kf = self.cfg.data_dir / "master.key"
-            bak = self.cfg.data_dir / f"master.key.{int(time.time())}.bak"
             if kf.exists():
-                fd = os.open(bak, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                with os.fdopen(fd, "w") as f:
-                    f.write(kf.read_text())
-            n = self.db.rekey(new)
-            tmp = kf.with_suffix(".new")
-            fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-            with os.fdopen(fd, "w") as f:
-                f.write(new.text() + "\n")
-            os.replace(tmp, kf)
-        except VaultError as e:
-            raise self.Error(str(e)) from None
-        # atestados assinados com a chave antiga deixam de valer: reassina (o painel confia no próprio registro)
-        for r in self.db.q("SELECT id,payload FROM artifacts"):
-            self.db.x("UPDATE artifacts SET signature=? WHERE id=?", (self.db.vault.sign(r["payload"].encode()), r["id"]))
+                write_key(bak, kf.read_text())
+            # a chave nova vai para o disco antes de cifrar com ela: se a máquina cair no meio, o painel a encontra ao ligar (db.py)
+            write_key(kf.with_name(NEXT_KEY), new.text() + "\n")
+            n = self.rekey(new)
+            os.replace(kf.with_name(NEXT_KEY), kf)
+        except (VaultError, OSError) as e:
+            raise self.Error(f"a chave não foi trocada: {e}") from None
         self.db.audit(actor["username"], "seguranca.chave_mestra_rotacionada", "", f"{n} segredo(s) recifrado(s); backup da chave antiga: {bak.name}")
         return {"reencrypted": n, "backup": bak.name}
+
+    def rekey(self, new):
+        """Cifra tudo com a chave nova e assina de novo os atestados, que a chave antiga assinou (o painel confia no próprio registro)."""
+        n = self.db.rekey(new)
+        for r in self.db.q("SELECT id,payload FROM artifacts"):
+            self.db.x("UPDATE artifacts SET signature=? WHERE id=?", (self.db.vault.sign(r["payload"].encode()), r["id"]))
+        return n
 
     # ------------------------------------------------------------------ resumo para a tela
     def devsecops_overview(self, actor):

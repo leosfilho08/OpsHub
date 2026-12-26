@@ -1,7 +1,8 @@
 """Criptografia em repouso dos segredos guardados no SQLite (senhas de bancos, variáveis, tokens, chaves).
 
-- Algoritmo: AES-256-GCM (biblioteca `cryptography`). Sem ela, usa uma construção equivalente só com a biblioteca padrão
-  (fluxo HMAC-SHA256 em modo contador + etiqueta HMAC, "encrypt-then-MAC").
+- Algoritmo: AES-256-GCM (biblioteca `cryptography`, obrigatória). Sem ela, o painel não liga e diz o que instalar.
+- Versões até a 2.4.1 usavam outra cifra ("enc:s1:") quando a biblioteca faltava. O painel ainda a lê, para passar esses valores ao AES-GCM
+  na primeira vez que liga e para abrir backups antigos; nada mais é gravado com ela.
 - A chave mestra vem de PANEL_MASTER_KEY (base64 de 32 bytes) ou do arquivo data/master.key (permissão 0600), criado no primeiro uso.
 - Valores cifrados começam com "enc:". Quem lê o banco sem a chave (cópia do arquivo, backup, dump) vê apenas texto cifrado.
 """
@@ -20,11 +21,30 @@ except Exception:  # noqa: BLE001
     AESGCM = None
 
 WRONG_KEY = "não foi possível decifrar: a chave mestra não confere com a deste banco"
-P_AES, P_STD = "enc:v1:", "enc:s1:"
+P_AES, P_OLD = "enc:v1:", "enc:s1:"
+NEXT_KEY = "master.key.new"          # a chave que está entrando, enquanto a troca não termina
+MISSING = "falta a biblioteca de criptografia do Python, usada para guardar os segredos (AES-256-GCM). Instale com: sudo apt install -y python3-cryptography (no Fedora: sudo dnf install -y python3-cryptography)"
 
 
 class VaultError(Exception):
     pass
+
+
+def available() -> bool:
+    return AESGCM is not None
+
+
+def require_aes():
+    if not available():
+        raise VaultError(MISSING)
+
+
+def write_key(path: Path, text: str):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
 
 
 def _b64(b):
@@ -78,29 +98,24 @@ class Vault:
     # ---- uso
     @staticmethod
     def is_sealed(v) -> bool:
-        return isinstance(v, str) and v.startswith(("enc:v1:", "enc:s1:"))
+        return isinstance(v, str) and v.startswith((P_AES, P_OLD))
 
     def seal(self, text: str) -> str:
         if text is None or text == "" or self.is_sealed(text):
             return text
-        raw = text.encode()
-        nonce = os.urandom(12 if AESGCM else 16)
-        if AESGCM:
-            return P_AES + _b64(nonce + AESGCM(self.key).encrypt(nonce, raw, None))
-        ct = bytes(a ^ b for a, b in zip(raw, self._stream(nonce, len(raw))))
-        tag = hmac.new(self._k_mac, nonce + ct, hashlib.sha256).digest()
-        return P_STD + _b64(nonce + ct + tag)
+        require_aes()
+        nonce = os.urandom(12)
+        return P_AES + _b64(nonce + AESGCM(self.key).encrypt(nonce, text.encode(), None))
 
     def open(self, token: str) -> str:
         if not self.is_sealed(token):
             return token
         try:
             if token.startswith(P_AES):
-                if not AESGCM:
-                    raise VaultError("valor cifrado com AES-GCM, mas a biblioteca 'cryptography' não está instalada (apt install python3-cryptography)")
+                require_aes()
                 b = _unb64(token[len(P_AES):])
                 return AESGCM(self.key).decrypt(b[:12], b[12:], None).decode()
-            b = _unb64(token[len(P_STD):])
+            b = _unb64(token[len(P_OLD):])
             nonce, ct, tag = b[:16], b[16:-32], b[-32:]
             if not hmac.compare_digest(tag, hmac.new(self._k_mac, nonce + ct, hashlib.sha256).digest()):
                 raise VaultError(WRONG_KEY)

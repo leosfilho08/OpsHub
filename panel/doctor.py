@@ -7,6 +7,8 @@ import socket
 import subprocess
 import sys
 
+from . import vault
+
 # (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
 TOOLS = [
     ("git", "baixar o código dos repositórios", True, ["--version"], "sudo apt install -y git"),
@@ -60,6 +62,7 @@ class DoctorMixin:
 
         v = sys.version_info
         add("Sistema", "Python 3.10 ou mais novo", v >= (3, 10), f"{v.major}.{v.minor}.{v.micro}", "sudo apt install -y python3", True)
+        add("Sistema", "Biblioteca de criptografia (AES-256-GCM)", vault.available(), "", "sudo apt install -y python3-cryptography", True)
         for name, why, req, vcmd, fix in TOOLS:
             path = self.which_fn(name)
             if not path:

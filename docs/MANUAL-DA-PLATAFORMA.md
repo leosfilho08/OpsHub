@@ -98,7 +98,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 ### Escolhas de engenharia (e por quê)
 | Escolha | Por quê |
 |---|---|
-| **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography` para o cofre. |
+| **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography`, obrigatória, que cifra o cofre. |
 | **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
 | **Página web sem build** (módulos ES nativos em `static/js/`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
@@ -300,7 +300,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 | Camada | Como funciona | Arquivo |
 |---|---|---|
-| **Cofre** | AES-256-GCM para variáveis secretas, senhas de bancos, tokens (Git/GitHub), chaves de IA, SMTP, webhooks e variáveis de infraestrutura. Chave mestra em `PANEL_MASTER_KEY` ou `data/master.key` (0600). **Banco cifrado sem a chave não sobe** (não cria outra em silêncio). **Guarde uma cópia da chave fora do servidor.** | `vault.py` |
+| **Cofre** | AES-256-GCM para variáveis secretas, senhas de bancos, tokens (Git/GitHub), chaves de IA, SMTP, webhooks e variáveis de infraestrutura. Chave mestra em `PANEL_MASTER_KEY` ou `data/master.key` (0600). Sem a biblioteca `python3-cryptography` o painel não liga e diz o comando que falta (até a 2.4.1 ele usava outra cifra; o que foi gravado com ela passa sozinho para o AES-GCM na primeira partida). **Banco cifrado sem a chave não sobe** (não cria outra em silêncio). **Guarde uma cópia da chave fora do servidor.** | `vault.py` |
 | **Perfis** | `viewer` (só vê), `dev` (opera), `admin` (tudo). Ações perigosas (remover, revelar senha, terminal, migração) são só do admin. | `security.py` |
 | **Login** | Senha forte, bloqueio após falhas (por usuário + IP), erro genérico, **captcha** (embutido ou Turnstile/hCaptcha/reCAPTCHA), **entrar com o Google** e **esqueci minha senha** por e-mail (cap. 19). | `service.py`, `authx.py` |
 | **2FA (TOTP)** | Aplicativo autenticador, 10 códigos de recuperação, bloqueio de reuso do mesmo código. Política "exigir 2FA dos administradores". | `accounts.py` |

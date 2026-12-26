@@ -37,6 +37,14 @@ install_deps() {
   grep -qw docker <<<"$(id -nG "$USER")" || { sudo usermod -aG docker "$USER"; say "Você entrou no grupo docker; usando sudo -g docker neste primeiro run"; NEED_RELOGIN=1; }
 }
 
+# O painel não liga sem ela: é o que cifra os segredos guardados
+need_crypto() {
+  /usr/bin/python3 -c 'from cryptography.hazmat.primitives.ciphers.aead import AESGCM' 2>/dev/null && return 0
+  say "Instalando a biblioteca de criptografia do Python (python3-cryptography)"
+  if command -v apt-get >/dev/null; then sudo apt-get install -y python3-cryptography; else sudo dnf install -y python3-cryptography; fi \
+    || die "não consegui instalar o python3-cryptography; o painel que está no ar não foi alterado."
+}
+
 docker_cmd() { if docker info >/dev/null 2>&1; then "$@"; else sudo "$@"; fi; }   # grupo docker só vale em novas sessões; até lá usa sudo
 
 bridge_ip() {
@@ -101,6 +109,7 @@ wait_http() { for _ in $(seq 1 40); do curl -fsS "$1" >/dev/null 2>&1 && return 
 
 up() {
   [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
+  need_crypto
   say "Subindo o painel"
   sudo systemctl restart $UNIT
   wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/opshub.sh logs"
@@ -141,7 +150,7 @@ case "${1:-help}" in
     if ! docker info >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker && command -v sg >/dev/null; then sg docker -c "python3 -m panel doctor"; else python3 -m panel doctor; fi ;;
   password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
   update)
-    need_user; cd "$ROOT"
+    need_user; need_crypto; cd "$ROOT"
     b="$(git rev-parse --abbrev-ref HEAD)"
     [ "$b" != "HEAD" ] || die "esta pasta está em 'HEAD solto' (sem branch); rode: git checkout develop"
     say "Procurando versão nova em origin/$b"

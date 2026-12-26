@@ -6,6 +6,7 @@
    python -m panel next-version             -> diz para qual versão o `opshub.sh update` vai e o que muda nela
    python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
    python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
+   python -m panel master-key --rotate      -> com o painel parado, troca PANEL_MASTER_KEY por PANEL_NEW_MASTER_KEY e cifra tudo de novo
    python -m panel doctor                   -> confere se git, docker, ansible etc. estão instalados e diz como corrigir
    python -m panel email-otp off            -> desliga o código por e-mail no login (SMTP fora do ar e ninguém consegue entrar)
    python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
@@ -27,6 +28,7 @@ from .offsite import kit
 from .rebuild import restore_panel_file
 from .service import Panel
 from .updater import default_git
+from .vault import Vault, VaultError, available
 from .words import count
 
 
@@ -53,6 +55,25 @@ def first_access(p):
 
 
 def main(guard):
+    try:
+        return run(guard)
+    except VaultError as e:             # sem a chave ou sem a biblioteca: a causa já vem com o que fazer, sem precisar do rastro
+        guard.failed(e)
+        print(f"O painel não abriu: {e}", file=sys.stderr, flush=True)
+        return 1
+
+
+def rotate_env_key(cfg):
+    new = os.environ.get("PANEL_NEW_MASTER_KEY", "")
+    if not os.environ.get("PANEL_MASTER_KEY") or not new:
+        print("Pare o painel e rode: PANEL_MASTER_KEY=atual PANEL_NEW_MASTER_KEY=nova python3 -m panel master-key --rotate\n(com a chave em data/master.key, troque pela tela Segurança)")
+        return 1
+    n = Panel(cfg).rekey(Vault.from_text(new))
+    print(f"{count(n, 'segredo cifrado', 'segredos cifrados')} com a chave nova. Troque PANEL_MASTER_KEY pela nova antes de ligar o painel. Guarde a antiga: os backups feitos até agora só abrem com ela.")
+    return 0
+
+
+def run(guard):
     cfg = Config()
     if len(sys.argv) > 1 and sys.argv[1] == "demo":
         from .demo import main as demo
@@ -73,7 +94,8 @@ def main(guard):
         print("\n".join(releases.next_version(cfg, lambda *a: default_git(a), bootguard.ROOT)))
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "master-key":
-        from .vault import Vault
+        if "--rotate" in sys.argv:
+            return rotate_env_key(cfg)
         if "--new" in sys.argv:
             print(Vault.generate_key())
             return 0
@@ -86,6 +108,9 @@ def main(guard):
         print(f"(origem: {src}) Guarde esta chave fora desta máquina: sem ela, os backups do painel não podem ser lidos.", file=sys.stderr)
         return 0
     if len(sys.argv) > 1 and sys.argv[1] == "doctor":
+        if not available():             # sem ela nem o diagnóstico completo abre
+            print("[FALTA] Biblioteca de criptografia (AES-256-GCM)\n        corrigir: sudo apt install -y python3-cryptography")
+            return 1
         r = Panel(cfg).doctor()
         for i in r["items"]:
             print(f"[{'ok' if i['ok'] else ('FALTA' if i['required'] else 'opcional')}] {i['name']}" + (f" — {i['detail']}" if i["detail"] else "") + (f"\n        corrigir: {i['fix']}" if i["fix"] else ""))

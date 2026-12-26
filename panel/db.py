@@ -3,7 +3,7 @@ import threading
 import time
 from pathlib import Path
 
-from .vault import Vault, VaultError
+from .vault import NEXT_KEY, P_AES, Vault, VaultError, require_aes
 
 import re as _re
 _IDENT = _re.compile(r"^[a-z_][a-z0-9_]{0,40}$")
@@ -295,14 +295,36 @@ class DB:
                 except sqlite3.OperationalError:
                     pass  # coluna já existe
         self.vault, self.key_source = vault, ""
+        if vault is not None or str(path) != ":memory:":
+            require_aes()
         if self.vault is None and str(path) != ":memory:":
             has = self._has_sealed()
             self.vault, self.key_source = Vault.load(Path(path).parent, create=not has)
             if self.vault is None:
                 raise VaultError("o banco tem segredos cifrados, mas a chave mestra não foi encontrada. Restaure data/master.key ou defina PANEL_MASTER_KEY.")
+            self._finish_key_change(Path(path).parent)
         if self.vault:
             self._selfcheck()
             self.seal_existing()
+
+    def _finish_key_change(self, folder):
+        """A máquina caiu entre cifrar com a chave nova e guardá-la no lugar da antiga: a que abre o banco é a que vale."""
+        coming = folder / NEXT_KEY
+        if self.key_source != "arquivo" or not coming.exists():
+            return
+        try:
+            self._selfcheck()
+        except VaultError:
+            new = Vault.from_text(coming.read_text())
+            old, self.vault = self.vault, new
+            try:
+                self._selfcheck()
+            except VaultError:
+                self.vault = old
+                raise
+            coming.replace(folder / "master.key")
+        else:
+            coming.unlink()
 
     def _has_sealed(self):
         for t, c in SEALED_COLUMNS:
@@ -312,7 +334,7 @@ class DB:
 
     def _selfcheck(self):
         """Falha cedo (e com mensagem clara) se a chave não corresponder ao banco."""
-        for t, c in SEALED_COLUMNS:
+        for t, c in [*SEALED_COLUMNS, ("settings", "value")]:
             r = self.conn.execute(f"SELECT {c} FROM {t} WHERE {c} LIKE 'enc:%' LIMIT 1").fetchone()
             if r:
                 self.vault.open(r[0])
@@ -321,20 +343,28 @@ class DB:
     def seal(self, v):
         return self.vault.seal(v) if (self.vault and isinstance(v, str)) else v
 
+    def not_aes(self):
+        """[(tabela, coluna, rowid ou chave, valor como está no arquivo)] do que ainda não está em AES-GCM."""
+        out = []
+        for t, c in SEALED_COLUMNS:
+            out += [(t, c, i, v) for i, v in self.conn.execute(f"SELECT rowid, {c} FROM {t} WHERE {c}<>'' AND {c} NOT LIKE '{P_AES}%'")]  # nosec B608: nomes fixos
+        out += [("settings", "value", k, v) for k, v in self.conn.execute(f"SELECT key, value FROM settings WHERE value<>'' AND value NOT LIKE '{P_AES}%'") if k in SEALED_SETTINGS]  # nosec B608
+        return out
+
     def seal_existing(self):
-        """Cifra o que ainda estiver em texto puro (bancos criados antes da criptografia). Idempotente."""
-        n = 0
+        """Passa para AES-GCM o que estiver em texto puro ou na cifra das versões antigas, tudo ou nada. Idempotente."""
         with self.lock:
-            for t, c in SEALED_COLUMNS:
-                for rowid, val in self.conn.execute(f"SELECT rowid, {c} FROM {t} WHERE {c} IS NOT NULL AND {c}<>'' AND {c} NOT LIKE 'enc:%'").fetchall():
-                    self.conn.execute(f"UPDATE {t} SET {c}=? WHERE rowid=?", (self.vault.seal(val), rowid))
-                    n += 1
-            for key in SEALED_SETTINGS:
-                r = self.conn.execute("SELECT value FROM settings WHERE key=? AND value<>'' AND value NOT LIKE 'enc:%'", (key,)).fetchone()
-                if r:
-                    self.conn.execute("UPDATE settings SET value=? WHERE key=?", (self.vault.seal(r[0]), key))
-                    n += 1
-        return n
+            rows = self.not_aes()
+            if rows:
+                self.conn.execute("BEGIN IMMEDIATE")
+                try:
+                    for t, c, i, v in rows:
+                        self.conn.execute(f"UPDATE {t} SET {c}=? WHERE {'key' if t == 'settings' else 'rowid'}=?", (self.vault.seal(self.vault.open(v)), i))  # nosec B608: nomes fixos
+                    self.conn.execute("COMMIT")
+                except BaseException:
+                    self.conn.execute("ROLLBACK")
+                    raise
+        return len(rows)
 
     def rekey(self, new_vault):
         """Rotação da chave mestra: reabre tudo com a chave antiga e cifra de novo com a nova, numa única transação (tudo ou nada)."""

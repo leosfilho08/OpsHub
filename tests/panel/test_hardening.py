@@ -1,6 +1,10 @@
 """Robustez para uso profissional: segredos cifrados, 2FA, sessões, proxy/IP, TLS, limites, logs, backup externo, restauração."""
+import base64
 import gzip
+import hashlib
+import hmac
 import json
+import os
 import shutil
 import sqlite3
 import ssl
@@ -15,7 +19,7 @@ from pathlib import Path
 import pytest
 
 from helpers import ADMIN_PW, new_app
-from panel import api, security
+from panel import api, security, vault
 from panel.config import Config
 from panel.db import DB
 from panel.service import Panel
@@ -35,14 +39,79 @@ def test_vault_roundtrip_and_tamper(tmp_path):
         Vault(b"x" * 32).open(t)
 
 
-def test_vault_stdlib_fallback(monkeypatch):
-    from panel import vault
-    monkeypatch.setattr(vault, "AESGCM", None)
+def old_cipher(vault, text):
+    """Como as versões até a 2.4.1 cifravam quando faltava a biblioteca `cryptography`."""
+    nonce, raw = os.urandom(16), text.encode()
+    ct = bytes(a ^ b for a, b in zip(raw, vault._stream(nonce, len(raw))))
+    tag = hmac.new(vault._k_mac, nonce + ct, hashlib.sha256).digest()
+    return "enc:s1:" + base64.urlsafe_b64encode(nonce + ct + tag).decode().rstrip("=")
+
+
+def test_nothing_is_sealed_without_aes(monkeypatch, tmp_path):
     v = Vault(b"z" * 32)
-    t = v.seal("fallback ok")
-    assert t.startswith("enc:s1:") and v.open(t) == "fallback ok"
+    old = old_cipher(v, "segredo")
+    monkeypatch.setattr(vault, "AESGCM", None)
+    with pytest.raises(VaultError, match="python3-cryptography"):
+        v.seal("x")
+    with pytest.raises(VaultError, match="python3-cryptography"):
+        DB(tmp_path / "panel.db")
+    assert v.open(old) == "segredo"
     with pytest.raises(VaultError):
-        v.open(t[:-2] + "AA")
+        v.open(old[:-2] + "AA")
+
+
+def test_old_cipher_is_replaced_by_aes_on_start(panel, admin, repo, tmp_path):
+    app = new_app(panel, admin, repo)
+    panel.set_env(admin, app, [{"key": "K", "value": "valor-ç", "secret": True}])
+    panel.db.set_setting("smtp_password", "correio")
+    v, db = panel.db.vault, panel.db.conn
+    db.execute("UPDATE envs SET value=? WHERE key='K'", (old_cipher(v, "valor-ç"),))
+    db.execute("UPDATE settings SET value=? WHERE key='smtp_password'", (old_cipher(v, "correio"),))
+    aes = lambda: next(i for i in panel.readiness()["checks"] if "AES-256-GCM" in i["name"])["ok"]  # noqa: E731
+    assert not aes()                    # cifrado, mas não com AES: a prontidão não pode dizer que está certo
+    again = DB(panel.cfg.db_path)
+    assert again.not_aes() == [] and "enc:s1:" not in "\n".join(again.conn.iterdump())
+    assert again.one("SELECT value FROM envs WHERE key='K'")["value"] == "valor-ç" and again.setting("smtp_password") == "correio"
+    assert aes()
+
+
+def test_a_broken_value_stops_the_change_without_half_done(tmp_path):
+    db = DB(tmp_path / "panel.db")
+    db.set_setting("smtp_password", "ok")
+    db.conn.execute("INSERT INTO envs(app_id,key,value) VALUES(1,'BOM','em texto puro')")
+    db.conn.execute("INSERT INTO settings(key,value) VALUES('ai_key',?)", (old_cipher(Vault(b"x" * 32), "de outra chave"),))
+    with pytest.raises(VaultError):
+        db.seal_existing()
+    assert db.conn.execute("SELECT value FROM envs").fetchone()[0] == "em texto puro"
+
+
+@pytest.mark.parametrize("sealed", [True, False])
+def test_key_change_cut_in_the_middle(tmp_path, sealed):
+    """A máquina cai logo antes ou logo depois de cifrar tudo com a chave nova: nos dois casos o painel liga e lê os segredos."""
+    db = DB(tmp_path / "panel.db")
+    db.set_setting("smtp_password", "correio")
+    new = Vault.generate_key()
+    vault.write_key(tmp_path / vault.NEXT_KEY, new)
+    if sealed:
+        db.rekey(Vault.from_text(new))
+    db.conn.close()
+    assert DB(tmp_path / "panel.db").setting("smtp_password") == "correio"
+    assert not (tmp_path / vault.NEXT_KEY).exists() and ((tmp_path / "master.key").read_text() == new) is sealed
+
+
+def test_cli_explains_and_rotates_a_key_from_the_environment(tmp_path, monkeypatch, capsys):
+    from panel import bootguard, cli
+    old, new = Vault.generate_key(), Vault.generate_key()
+    monkeypatch.setenv("PANEL_DATA", str(tmp_path))
+    monkeypatch.setenv("PANEL_MASTER_KEY", old)
+    DB(tmp_path / "panel.db").set_setting("smtp_password", "correio")
+    monkeypatch.setattr("sys.argv", ["panel", "master-key", "--rotate"])
+    assert cli.main(bootguard.Guard()) == 1
+    monkeypatch.setenv("PANEL_NEW_MASTER_KEY", new)
+    assert cli.main(bootguard.Guard()) == 0
+    assert cli.main(bootguard.Guard()) == 1 and "chave mestra" in capsys.readouterr().err       # a antiga não abre mais
+    monkeypatch.setenv("PANEL_MASTER_KEY", new)
+    assert DB(tmp_path / "panel.db").setting("smtp_password") == "correio"
 
 
 def test_secrets_are_encrypted_in_sqlite_file(panel, admin, repo):
