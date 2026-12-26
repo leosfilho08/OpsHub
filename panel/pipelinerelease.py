@@ -10,7 +10,7 @@ from .stackbase import KEEP, KEEP_NAME
 class ReleaseStages:
     def _backup(self):
         def backup(log):
-            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes do deploy #{self.dep['id']}")
+            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes de publicar #{self.dep['id']}")
             if not made:
                 log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
                 return "skipped"
@@ -50,7 +50,7 @@ class ReleaseStages:
         def wait(log):
             self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
             self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
-            log("⏸ testes e segurança passaram; aguardando um administrador aprovar o deploy em produção")
+            log("⏸ testes e segurança passaram; aguardando um administrador aprovar a publicação em produção")
             end = time.time() + self.p.approval_timeout
             while time.time() < end and not self.p.stop_flag.is_set():
                 r = self.db.one("SELECT approval, approved_by FROM deployments WHERE id=?", (self.id,))
@@ -201,7 +201,7 @@ class ReleaseStages:
                 log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
         self._stage("smoke", smoke)
         self._after_tests(plc[0])
-        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
+        self._now_live()
         self._finish("success")
         self.p.prune_images(a["id"])
         self.p.sync_proxy(settle=SETTLE_SECONDS if a["domain"] and not worker else 0)      # recarregar cancela quem ainda espera a réplica voltar
@@ -253,7 +253,7 @@ class ReleaseStages:
             log(f"comando: {a['run_command']}")
         self._stage("deploy", deploy)
         self._stage("smoke", lambda log: (log("verificação: a imagem existe e o comando está definido"), None)[1] if self.engine.image_exists(image) and a["run_command"] else (_ for _ in ()).throw(StageFailed("imagem ausente ou comando vazio")))
-        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
+        self._now_live()
         self._finish("success")
         self.p.prune_images(a["id"])
 
@@ -279,6 +279,8 @@ class ReleaseStages:
                 restored += 1 if ok else 0
             else:
                 eng.stop(pl["name"])
+        if restored:
+            self._containers_changed()
         return restored, len(self.touched), note
 
     def _on_failure(self, why):
@@ -297,7 +299,7 @@ class ReleaseStages:
             restored, total, extra = self._restore()
             note += extra
             if self.prev and self.prev.get("image"):
-                note += f" · rollback automático para o deploy #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
+                note += f" · rollback automático para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
             else:
                 note += " · sem versão anterior; containers removidos"
         try:

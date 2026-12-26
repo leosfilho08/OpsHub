@@ -107,7 +107,7 @@ def test_overview_says_why(panel, admin, repo, engine):
     new_app(panel, admin, repo, name="rascunho")
     panel.sample_once()
     apps = {a["name"]: a for a in panel.monitoring_overview()["apps"]}
-    assert apps["demo-app"]["state"] == "ok" and apps["rascunho"]["state"] == "off" and "primeiro deploy" in apps["rascunho"]["why"]
+    assert apps["demo-app"]["state"] == "ok" and apps["rascunho"]["state"] == "off" and "primeira publicação" in apps["rascunho"]["why"]
     a, down = panel.db.one("SELECT * FROM apps WHERE id=?", (aid,)), {"up": 0, "total": 1}
     panel._health[aid]["codes"] = [404]
     assert "404" in panel.app_situation(a, down)[1] and "health check" in panel.app_situation(a, down)[1]

@@ -1,12 +1,57 @@
 /* Abas Variáveis e Bancos vinculados. */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
-import { engineName } from '../../core/format';
+import { codeField } from '../../core/editor';
+import { ago, count, engineName } from '../../core/format';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { dataTable } from '../../core/table';
-import { ask, btn, drawer, empty, field, item, menu, menuBtn, sel } from '../../core/ui';
+import { ask, btn, drawer, empty, field, item, menu, menuBtn, sel, toast } from '../../core/ui';
+import { actionName } from '../audit-names';
+import { parseEnv } from './env-file';
 import { checkRefs, moveToVault, usableVaults, varsTable } from '../vault-picker';
+
+/** Cola um arquivo .env inteiro. Nada é gravado aqui: as linhas entram na tabela para conferir e salvar. */
+function pasteFile(table) {
+  const file = codeField({ label: 'Conteúdo do arquivo .env', lang: 'shell', height: 260, hint: 'DATABASE_URL=postgres://…\nDEBUG=false' });
+  drawer('Colar um arquivo .env', 'As variáveis com o mesmo nome trocam de valor. As outras continuam como estão.', file.node, {
+    okLabel: 'Pôr na tabela',
+    onOk: () => {
+      const { vars, skipped } = parseEnv(file.read());
+      if (!vars.length) return (toast('Não achei nenhuma linha no formato NOME=valor', true), false);
+      const { added, changed } = table.merge(vars);
+      const said = [
+        added && count(added, 'nova', 'novas'),
+        changed && count(changed, 'trocada', 'trocadas'),
+        skipped && count(skipped, 'linha ignorada', 'linhas ignoradas'),
+      ];
+      toast(`${said.filter(Boolean).join(', ') || 'Tudo já estava igual'}. Confira e salve`);
+    },
+  });
+}
+
+async function showHistory(a) {
+  const rows = await act(() => api('GET', `/api/apps/${a.id}/env/history`));
+  if (!rows) return;
+  drawer(
+    'Histórico das variáveis',
+    'Quem mudou o quê. Os valores não ficam guardados.',
+    rows.length
+      ? h(
+          'ul',
+          { class: 'plain-list' },
+          rows.map(r =>
+            h(
+              'li',
+              { class: 'mb3' },
+              h('div', {}, h('b', {}, r.user), ` ${ago(r.at)}`),
+              h('div', { class: 'hint wrap' }, [actionName(r.action), r.about].filter(Boolean).join(' '), r.detail && `: ${r.detail}`),
+            ),
+          ),
+        )
+      : empty('Nenhuma mudança registrada'),
+  );
+}
 
 async function tabEnv(a) {
   const [rows, vaults] = await Promise.all([api('GET', `/api/apps/${a.id}/env`), usableVaults(a)]);
@@ -34,6 +79,8 @@ async function tabEnv(a) {
       can('dev') &&
         menuBtn(
           'Ações',
+          item('copy', 'Colar um arquivo .env', () => pasteFile(table)),
+          item('clock', 'Ver o histórico', () => showHistory(a)),
           can('admin') && item('eye', 'Mostrar segredos', reveal),
           writable.length > 0 && local.length > 0 && item('key', 'Mover para o cofre', () => moveToVault(a, writable, local, render)),
           rows.some(r => r.vault) && item('check', 'Testar segredos do cofre', () => checkRefs(a)),
@@ -79,7 +126,8 @@ async function tabDbs(a) {
     );
   };
   const unlink = async l => {
-    if (!(await ask(`Desvincular ${l.name}? A aplicação perde a variável ${l.env_name} no próximo deploy.`, { ok: 'Desvincular' }))) return;
+    if (!(await ask(`Desvincular ${l.name}? A aplicação perde a variável ${l.env_name} na próxima publicação.`, { ok: 'Desvincular' })))
+      return;
     if (await act(() => api('DELETE', `/api/apps/${a.id}/databases/${l.id}`), 'Desvinculado')) render();
   };
   const action = cls =>

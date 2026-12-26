@@ -94,7 +94,7 @@ class ObservabilityMixin:
 
     # ------------------------------------------------------------------ métricas próprias das aplicações
     def _metrics_apps(self):
-        return self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind NOT IN ('cron','worker') ORDER BY name")
+        return self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND stopped_at IS NULL AND kind NOT IN ('cron','worker') ORDER BY name")
 
     def _metrics_urls(self, a):
         """{réplica: endereço do /metrics}, só do que o painel alcança por HTTP direto (em cluster não há porta aberta)."""
@@ -102,7 +102,7 @@ class ObservabilityMixin:
                 if not pl.get("k8s") and not (pl["server"] and pl["server"]["status"] == "offline")}
 
     def app_metrics(self):
-        """[(aplicação, endereços, estado)] com estado 'yes', 'no', 'down' ou 'cluster'. A resposta vale 10 minutos ou até o próximo deploy,
+        """[(aplicação, endereços, estado)] com estado 'yes', 'no', 'down' ou 'cluster'. A resposta vale 10 minutos ou até a próxima publicação,
         para não encher de 404 o log de quem não publica métricas."""
         known, now = self.__dict__.setdefault("_app_metrics", {}), time.time()
 

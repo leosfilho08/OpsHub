@@ -135,7 +135,7 @@ function connect(n) {
       h(
         'p',
         { class: 'mt4' },
-        'Ele continua nas redes em que já está e não reinicia. Aplicações, bancos e serviços do painel continuam ligados mesmo depois de um novo deploy.',
+        'Ele continua nas redes em que já está e não reinicia. Aplicações, bancos e serviços do painel continuam ligados mesmo depois de uma nova publicação.',
       ),
       not.length > 0 &&
         h(

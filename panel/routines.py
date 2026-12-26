@@ -26,7 +26,7 @@ from .service import Panel, Visitor
 from .vault import Vault
 
 THERE = (
-    "start_deploy", "start_rollback", "start_scale", "start_promotion", "restart_app", "sync_proxy", "run_job", "restore_backup",
+    "start_deploy", "start_rollback", "start_scale", "start_promotion", "restart_app", "stop_app", "start_app", "sync_proxy", "run_job", "restore_backup",
     "_claim", "release", "start_test", "test_cancel", "ai_fix_start", "deps_start", "infra_action",
     "install_item", "install_start", "service_move_start", "install_cancel", "install_retry",
     "ansible_start", "ansible_cancel", "ansible_jobs", "ansible_tasks", "ansible_task_run", "ansible_file_save", "ansible_file_delete",

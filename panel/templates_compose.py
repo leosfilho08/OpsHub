@@ -1,4 +1,4 @@
-"""Projeto-modelo com Docker Compose: site + Redis + uma tarefa que roda a cada deploy."""
+"""Projeto-modelo com Docker Compose: site + Redis + uma tarefa que roda a cada publicação."""
 import json
 
 _SERVER = """const http = require('node:http');
@@ -79,7 +79,7 @@ services:
       preparar:
         condition: service_completed_successfully
 
-  # roda uma vez a cada deploy; use para as migrações do seu banco
+  # roda uma vez a cada publicação; use para as migrações do seu banco
   preparar:
     image: redis:7-alpine
     command: ["redis-cli", "-h", "redis", "SET", "titulo", "${TITULO:-Meu projeto no ar}"]
@@ -112,7 +112,7 @@ CMD ["node", "server.js"]
 
 TEMPLATE = {
     "name": "Site + Redis com Docker Compose", "stack": "Node 22 · Redis 7 · Docker Compose", "kind": "compose", "port": 3000, "health": "/health", "needs_db": None,
-    "desc": "Três serviços em um arquivo: o site, o Redis com os dados e uma tarefa que roda a cada deploy. Bom ponto de partida para quem já usa docker compose.",
+    "desc": "Três serviços em um arquivo: o site, o Redis com os dados e uma tarefa que roda a cada publicação. Bom ponto de partida para quem já usa docker compose.",
     "test_image": "node:22-alpine", "test_command": "cd web && node --test",
     "files": {
         "compose.yaml": _COMPOSE,

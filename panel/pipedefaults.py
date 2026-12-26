@@ -2,7 +2,7 @@
 
 As colunas de `apps` continuam dizendo o que cada aplicação usa, e o resto do painel lê só elas. `apps.pipeline_follow` guarda quais ajustes
 acompanham o padrão: mudar o padrão reescreve essas colunas, e mudar um ajuste na aplicação faz ele deixar de acompanhar.
-Testes e comando de release são diferentes: o padrão só entra na hora do deploy, em quem não tem os próprios, e nunca é gravado na aplicação.
+Testes e comando de release são diferentes: o padrão só entra na hora da publicação, em quem não tem os próprios, e nunca é gravado na aplicação.
 Prioridade (menor → maior): padrão < ajuste da aplicação < código da pipeline cadastrado no painel < opshub.toml do repositório < regra obrigatória.
 Regra obrigatória (`locked`): o ajuste é o do padrão em toda aplicação que pode segui-lo, e só muda aqui. Nos testes, cada uma pode ter os próprios; o que não pode é ficar sem.
 """
@@ -18,8 +18,8 @@ STEPS = {"tests": ("test_image", "test_command"), "release": ("release_command",
 BOOLS = ("auto_deploy", "trivy", "trivy_block", "require_ci", "require_approval", "backup_before_deploy")
 BUILTIN = {"auto_deploy": True, "deploy_window": "", "custom_stages": [], "trivy": True, "trivy_block": False, "require_ci": False, "require_approval": False, "backup_before_deploy": False,
            "test_image": "", "test_command": "", "release_command": "", "strategy": "rolling", "rollout": rollout.DEFAULT, "memory": "512m", "cpus": "1", "locked": []}
-LABELS = {"auto_deploy": "Deploy automático a cada commit", "deploy_window": "Horário para publicar", "tests": "Testes", "custom_stages": "Etapas extras", "trivy": "Procurar vulnerabilidades", "trivy_block": "Vulnerabilidade crítica bloqueia",
-          "require_ci": "Exigir CI verde", "require_approval": "Aprovação de um administrador", "backup_before_deploy": "Backup antes do deploy", "strategy": "Estratégia de deploy", "memory": "Memória", "cpus": "CPUs"}      # o que pode virar regra obrigatória
+LABELS = {"auto_deploy": "Publicar a cada commit", "deploy_window": "Horário para publicar", "tests": "Testes", "custom_stages": "Etapas extras", "trivy": "Procurar vulnerabilidades", "trivy_block": "Vulnerabilidade crítica bloqueia",
+          "require_ci": "Exigir CI verde", "require_approval": "Aprovação de um administrador", "backup_before_deploy": "Backup antes de publicar", "strategy": "Estratégia de publicação", "memory": "Memória", "cpus": "CPUs"}      # o que pode virar regra obrigatória
 SETTING, CODE = "pipeline_defaults", "pipeline_defaults_code"
 
 
@@ -54,7 +54,7 @@ class PipelineDefaultsMixin:
         return [k for k in GROUPS if k in chosen or k in must]
 
     def locks_for(self, app):
-        """Regras obrigatórias que valem neste deploy. O ambiente de teste segue as da produção, porque é nele que a versão é construída e testada."""
+        """Regras obrigatórias que valem nesta publicação. O ambiente de teste segue as da produção, porque é nele que a versão é construída e testada."""
         if app.get("environment") == "test":
             app = self.get_app(app["preview_of"])
         return self.pipeline_defaults()["locked"] if self.can_follow(app) else []
@@ -95,7 +95,7 @@ class PipelineDefaultsMixin:
         return self._value(self._default_columns(app, key, values), key)
 
     def _from_code(self, app, values):
-        """Ajustes que acompanham o padrão, mas que o opshub.toml (ou o código da pipeline) trocou no último deploy."""
+        """Ajustes que acompanham o padrão, mas que o opshub.toml (ou o código da pipeline) trocou na última publicação."""
         return [k for k in self.follows(app) if self._value(app, k) != self._default_value(app, k, values)]
 
     @staticmethod
@@ -105,11 +105,11 @@ class PipelineDefaultsMixin:
         return "" if own else values[STEPS[key][-1]]
 
     def default_steps(self, app):
-        """Testes e comando de release que valem neste deploy."""
+        """Testes e comando de release que valem nesta publicação."""
         values = self.pipeline_defaults()
         return {c: values[c] for key in STEPS if key in self.follows(app) and self._step(app, key, values) for c in STEPS[key]}
 
-    # ------------------------------------------------------------------ usado no cadastro, na edição e no deploy
+    # ------------------------------------------------------------------ usado no cadastro, na edição e na publicação
     def follow_on_create(self, v):
         """Aplicação nova acompanha tudo, menos o que já veio diferente. Recebe e completa as colunas validadas."""
         values, follow = self.pipeline_defaults(), []
@@ -248,7 +248,7 @@ class PipelineDefaultsMixin:
         return {"id": app["id"], "name": app["name"], "changes": changes, "needs_token": bool(lacks), "needs_tests": self._lacks_tests(app, values)}
 
     def _lacks_tests(self, app, values):
-        """Testes obrigatórios, e nem a aplicação nem o padrão têm um que barre: o próximo deploy dela para."""
+        """Testes obrigatórios, e nem a aplicação nem o padrão têm um que barre: a próxima publicação dela para."""
         return "tests" in values["locked"] and not (app["test_command"] or values["test_command"] or self.has_gate_test(app["id"]))
 
     def _defaults_plan(self, d):

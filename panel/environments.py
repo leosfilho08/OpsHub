@@ -1,7 +1,7 @@
 """Ambiente de teste: a versão nova vai primeiro para uma cópia da aplicação e, com um botão, a mesma imagem segue para a produção.
 
 O ambiente de teste é uma aplicação filha (`environment='test'`, `preview_of` = a de produção), com endereço, variáveis, bancos e volumes próprios.
-O pipeline é sempre o da produção: `test_env_follow` copia os ajustes antes de cada deploy, então não existem duas configurações para manter.
+O pipeline é sempre o da produção: `test_env_follow` copia os ajustes antes de cada publicação, então não existem duas configurações para manter.
 Enquanto ele existe, os pushes publicam no teste. Com `apps.test_gate` ligado, a produção só recebe o que foi promovido (ou o que um administrador publicar direto).
 """
 import json
@@ -12,7 +12,7 @@ from .pipedefaults import STEPS
 from .previews import BOT, DB_URL
 
 TEST = "test"
-# o que o teste copia da produção antes de cada deploy
+# o que o teste copia da produção antes de cada publicação
 FOLLOWED = ("repo_url", "git_token", "git_account", "context_dir", "dockerfile", "container_port", "health_path", "kind", "run_command", "test_image", "test_command", "custom_stages",
             "pipeline_toml", "trivy", "trivy_block", "sec_policy", "require_ci", "release_command", "auto_deploy")
 OWN = ("branch", "domain", "memory", "cpus")            # o que cada ambiente tem de seu
@@ -76,13 +76,13 @@ class EnvironmentsMixin:
         return {"id": t["id"], "gate": bool(a["test_gate"]), "waiting": bool(cur) and not self._in_production(a, cur)}
 
     def _in_production(self, a, test_dep_id):
-        """A produção está rodando a imagem deste deploy do teste? Vale também para uma volta de versão, que reusa a imagem."""
+        """A produção está rodando a imagem desta publicação do teste? Vale também para uma volta de versão, que reusa a imagem."""
         cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         return bool(cur and cur["image"] and self.db.one("SELECT 1 FROM deployments WHERE app_id=? AND promoted_from=? AND image=?", (a["id"], test_dep_id, cur["image"])))
 
     # ------------------------------------------------------------------ criar, ajustar e remover
     def test_env_create(self, actor, app_id, d):
-        """Cria a cópia e já publica nela. Devolve o id, o deploy iniciado e as variáveis que ficaram de fora."""
+        """Cria a cópia e já publica nela. Devolve o id, a publicação iniciada e as variáveis que ficaram de fora."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
         reason = self._test_env_refusal(a)
@@ -155,7 +155,7 @@ class EnvironmentsMixin:
         self.require(actor, "admin")
         a, t = self._env_pair(app_id)
         if t["id"] in self._running:
-            raise self.Error("há um deploy em andamento no ambiente de teste", 409)
+            raise self.Error("há uma publicação em andamento no ambiente de teste", 409)
         self._drop_copy(t)
         self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", ((t["last_seen_sha"] if t["branch"] == a["branch"] else "") or a["last_seen_sha"], app_id))
         self.db.audit(actor["username"], "ambiente.teste.removido", a["name"], t["name"])
@@ -183,7 +183,7 @@ class EnvironmentsMixin:
         self._write_app(t["id"], cols)
 
     def test_env_guard(self, a, fields):
-        """No ambiente de teste só muda o que é dele: o resto seria trocado de volta no próximo deploy."""
+        """No ambiente de teste só muda o que é dele: o resto seria trocado de volta na próxima publicação."""
         if a["environment"] and set(fields) - set(OWN):
             raise self.Error(f"o ambiente de teste usa a configuração de {self.get_app(a['preview_of'])['name']}; mude lá", 409)
 

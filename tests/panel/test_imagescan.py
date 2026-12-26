@@ -42,7 +42,7 @@ def test_on_by_default_warns_and_blocks_only_when_asked(panel, admin, engine, re
     did = deploy(panel, aid)["id"]
     assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "success"
     s = stage(panel, did)
-    assert s["status"] == "warning" and "CVE-1" in s["log"] and "o deploy segue" in s["log"]
+    assert s["status"] == "warning" and "CVE-1" in s["log"] and "a publicação segue" in s["log"]
     panel.update_app(admin, aid, {"trivy_block": True})
     did = deploy(panel, aid)["id"]
     assert panel.db.one("SELECT status FROM deployments WHERE id=?", (did,))["status"] == "failed" and stage(panel, did)["status"] == "failed"

@@ -12,7 +12,7 @@ KEYS = {("deploy", "auto"): "auto_deploy", ("deploy", "window"): "deploy_window"
 # ajuste → como ele se chama em [rules] locked
 RULES = {"auto_deploy": "deploy.auto", "deploy_window": "deploy.window", "tests": "test", "custom_stages": "stage", "trivy": "security.trivy", "trivy_block": "security.trivy_block", "require_ci": "deploy.require_ci",
          "require_approval": "deploy.approval", "backup_before_deploy": "deploy.backup", "strategy": "deploy.strategy", "memory": "resources.memory", "cpus": "resources.cpus"}
-ROLLOUT = {"steps": "% do tráfego em cada passo", "step_seconds": "segundos por passo", "probes": "requisições de teste por passo", "max_error_pct": "acima disso o deploy é cancelado",
+ROLLOUT = {"steps": "% do tráfego em cada passo", "step_seconds": "segundos por passo", "probes": "requisições de teste por passo", "max_error_pct": "acima disso a publicação é cancelada",
            "max_latency_ms": "latência máxima (p95)", "hold_seconds": "observação final"}
 ELSEWHERE = {"app": "a porta e o health check ficam em cada aplicação", "build": "a pasta e o Dockerfile ficam em cada aplicação", "env": "para variáveis usadas por várias aplicações, use Variáveis comuns",
              "runtime": "para valer em todas, use Regras de segurança"}
@@ -146,7 +146,7 @@ def write_defaults(v):
            row("backup", v["backup_before_deploy"], "bancos e volumes, antes de publicar"), row("strategy", v["strategy"], "rolling, canary ou bluegreen"), ""]
     if v["strategy"] != "rolling" or v["rollout"] != repoconfig.ROLLOUT_DEFAULT:
         out += ["[rollout]", *(row(k, v["rollout"][k], note) for k, note in ROLLOUT.items()), ""]
-    out += ["[security]", row("trivy", v["trivy"], "procurar vulnerabilidades na imagem"), row("trivy_block", v["trivy_block"], "vulnerabilidade crítica impede o deploy"), "",
+    out += ["[security]", row("trivy", v["trivy"], "procurar vulnerabilidades na imagem"), row("trivy_block", v["trivy_block"], "vulnerabilidade crítica impede a publicação"), "",
             "[resources]", row("memory", v["memory"], "por réplica"), row("cpus", v["cpus"]), ""]
     if v["test_command"]:
         out += ["# Vale só nas aplicações que não têm teste próprio.", "[test]", row("image", v["test_image"]), row("command", v["test_command"]), ""]

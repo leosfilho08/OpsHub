@@ -23,7 +23,7 @@ def release_id(image):
 
 class ComposeAppMixin:
     def check_compose_app(self, a):
-        """Combinações que não fazem sentido para Compose, avisadas ao salvar e não no meio do deploy."""
+        """Combinações que não fazem sentido para Compose, avisadas ao salvar e não no meio da publicação."""
         if a.get("server_ids"):
             raise self.Error("aplicação Docker Compose roda neste computador; remova os servidores escolhidos")
         if int(a.get("replicas") or 1) > 1:
@@ -107,7 +107,7 @@ class ComposeAppMixin:
         """Sobe a versão da imagem `image`. Só recria os serviços que mudaram. Devolve o plano aplicado."""
         meta = self.compose_meta(a, image)
         if not meta:
-            raise self.Error("os arquivos desta versão já foram removidos; faça um novo deploy", 410)
+            raise self.Error("os arquivos desta versão já foram removidos; publique de novo", 410)
         try:
             plan = self.compose_resolve(a, release_id(image), image, env, file=meta["file"], main=meta["main"], port=meta["port"])
         except compose.ComposeError as e:

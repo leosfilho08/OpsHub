@@ -90,7 +90,7 @@ class RebuildMixin:
             for v in self.volumes(a["id"]):
                 if v["volume"] not in volumes:
                     items.append(self._rebuild_item("volume", a["id"], f"{a['slug']}-{v['name']}", False, self._last_backup("volume", a["id"], f"{a['slug']}-{v['name']}")))
-            if self._app_absent(a):
+            if not a["stopped_at"] and self._app_absent(a):
                 items.append({"kind": "app", "ref_id": a["id"], "name": a["name"], "action": "publicar de novo o mesmo commit", "backup_at": None, "warning": ""})
         return items
 

@@ -21,7 +21,7 @@ function editOrigin(a) {
   named(inputs);
   drawer(
     'Repositório e porta',
-    'Vale a partir do próximo deploy.',
+    'Vale a partir da próxima publicação.',
     h(
       'div',
       {},
@@ -34,7 +34,7 @@ function editOrigin(a) {
           if (inputs[k].value.trim() !== String(a[k] ?? ''))
             body[k] = k === 'container_port' ? Number(inputs[k].value) : inputs[k].value.trim();
         if (!Object.keys(body).length) return true;
-        if (!(await act(() => api('PATCH', '/api/apps/' + a.id, body), 'Salvo. Vale a partir do próximo deploy'))) return false;
+        if (!(await act(() => api('PATCH', '/api/apps/' + a.id, body), 'Salvo. Vale a partir da próxima publicação'))) return false;
         render();
       },
     },

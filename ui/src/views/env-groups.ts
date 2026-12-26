@@ -24,7 +24,7 @@ async function edit(g) {
     h(
       'div',
       {},
-      h('p', { class: 'muted mb4' }, 'As aplicações que usam este grupo recebem a mudança no próximo deploy ou reinício.'),
+      h('p', { class: 'muted mb4' }, 'As aplicações que usam este grupo recebem a mudança na próxima publicação ou reinício.'),
       table.node,
       btn('Variável', table.add, 'sm mt3', { icon: 'plus' }),
     ),

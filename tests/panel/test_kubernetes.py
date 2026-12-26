@@ -1,4 +1,4 @@
-"""Kubernetes como destino de deploy (kubectl simulado): manifestos, pipeline, rollback, escala, previews de segurança, terminal e saída do cluster."""
+"""Kubernetes como destino de publicação (kubectl simulado): manifestos, pipeline, rollback, escala, previews de segurança, terminal e saída do cluster."""
 import json
 
 import pytest

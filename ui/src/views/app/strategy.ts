@@ -1,4 +1,4 @@
-/* Tipo da aplicação, estratégia de deploy, execuções de cron e previews de Pull Request. */
+/* Tipo da aplicação, estratégia de publicação, execuções de cron e previews de Pull Request. */
 import { fixBox } from './fix';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
@@ -55,7 +55,7 @@ EXTRA.handlers.deploy = async a => {
     { disabled: dis || std.locked('strategy'), probeOff: dis, probe: true, onChange: () => std.own('strategy') },
   );
   const webOnly = section(
-    'Estratégia de deploy',
+    'Estratégia de publicação',
     'Como a versão nova assume o lugar da antiga.',
     strat.node,
     std.line('strategy', v => strat.write({ strategy: v, rollout: a.pipeline.defaults.rollout })),
@@ -87,7 +87,7 @@ EXTRA.handlers.deploy = async a => {
     await confirmBreaks(
       force => api('PATCH', `/api/apps/${a.id}`, { ...b, force }),
       () => {
-        toast('Salvo. Vale a partir do próximo deploy');
+        toast('Salvo. Vale a partir da próxima publicação');
         render();
       },
       'Mudar mesmo assim',
@@ -106,7 +106,7 @@ EXTRA.handlers.deploy = async a => {
         h('p', { class: 'hint mt2' }, 'Nenhuma cadastrada. Elas ficam em ', h('a', { href: '#/clients' }, 'Organizações'), '.'),
     ),
     can('dev') &&
-      h('div', { class: 'savebar' }, h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'), btn('Salvar', save, 'pri')),
+      h('div', { class: 'savebar' }, h('span', { class: 'hint grow' }, 'Vale a partir da próxima publicação.'), btn('Salvar', save, 'pri')),
   );
   refresh();
   return { node };

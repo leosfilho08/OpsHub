@@ -129,7 +129,7 @@ export async function openCommit(a, sha) {
           c.parents.map(p => h('span', { class: 'sha mr2' }, p.slice(0, 7))),
         )
       : h('div', { class: 'muted mt2' }, 'Primeiro commit do histórico.'),
-    h('h3', { class: 'mt4 mb2' }, 'Deploys que levaram este commit'),
+    h('h3', { class: 'mt4 mb2' }, 'Publicações que levaram este commit'),
     c.deployments.length
       ? h(
           'div',

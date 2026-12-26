@@ -177,7 +177,7 @@ class ComposeRun(Run):
             log(f"✔ serviços: {msg}")
         self._stage("smoke", smoke)
         self._after_tests(pl)
-        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, a["id"]))
+        self._now_live()
         self._finish("success")
         self.p.sync_proxy()
 

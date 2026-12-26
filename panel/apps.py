@@ -206,7 +206,7 @@ class AppsMixin:
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
         cols["git_account"] = self.account_for(actor, v["repo_url"])
         cols.setdefault("auto_deploy", 1)
-        cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar o deploy por causa delas é escolha de cada aplicação
+        cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar a publicação por causa delas é escolha de cada aplicação
         cols.setdefault("trivy_block", 0)
         cols["webhook_secret"] = self.db.seal(cols["webhook_secret"])
         if cols.get("git_token"):
@@ -259,7 +259,7 @@ class AppsMixin:
         a = self.get_app(app_id)
         copies = self.db.q("SELECT * FROM apps WHERE preview_of=?", (app_id,))      # ambiente de teste e prévias saem junto
         if {app_id, *(c["id"] for c in copies)} & self._running:
-            raise PanelError("há um deploy em andamento", 409)
+            raise PanelError("há uma publicação em andamento", 409)
         for c in copies:
             self._drop_copy(c)
         act, stale = self.placements(a, persist=False)
@@ -333,11 +333,14 @@ class AppsMixin:
         v["running_pipeline"] = a["id"] in self._running
         v["current"], v["last_deployment"], v["sample"] = cur, last, s = facts.current(a), facts.last(a), facts.sample(a)
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
-                               last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
+                               last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None, stopped=bool(a["stopped_at"]))
+        v["stopped_at"] = a["stopped_at"]
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
         v["tags"] = json.loads(facts.tags(a) or "[]")
         v["publish_window"] = self.window_view(a, user, facts.queued(a)) if user else None
+        if full:
+            v["env_waiting"] = self.env_waiting(a)
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)
             v.update(uses_registry=bool(self.db.setting("image_publish_ref")), tests_before=bool(self.tests_for(a, "before")), tests_after=self.tests_after(a))
@@ -362,6 +365,7 @@ class AppsMixin:
         old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
         for it in items:
             self.check_env_ref(actor, str(it.get("value", "")), a, old.get(str(it.get("key", ""))))
+        new = {}
         for it in items:
             k = str(it.get("key", ""))
             if not ENVKEY.match(k):
@@ -370,11 +374,14 @@ class AppsMixin:
                 raise PanelError(f"o valor de {k} não pode ter quebra de linha")
             if str(it.get("value", "")) == "••••••••":
                 continue  # não alterado na interface
+            new[k] = str(it.get("value", ""))
             self.db.x("INSERT INTO envs(app_id,key,value,secret,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(app_id,key) DO UPDATE SET value=excluded.value, secret=excluded.secret, updated_at=excluded.updated_at",
                       (app_id, k, self.db.seal(str(it.get("value", ""))), 1 if it.get("secret", True) else 0, time.time()))
         for k in delete:
             self.db.x("DELETE FROM envs WHERE app_id=? AND key=?", (app_id, k))
-        self.db.audit(actor["username"], "env.alterada", str(app_id), ",".join([i["key"] for i in items] + [f"-{k}" for k in delete]))
+        said = self.env_diff(old, new, delete)
+        if said:
+            self.db.audit(actor["username"], "env.alterada", str(app_id), said)
 
     def version_env(self, dep):
         return {"APP_VERSION": (dep.get("commit_sha") or "")[:7] or "dev"}

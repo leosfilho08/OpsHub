@@ -23,7 +23,7 @@ SECTIONS = [
          F("admin_cidr", "IP/rede do administrador (SSH)", "cidr", "", "Seu IP/32 ou a faixa da VPN. É o único lugar de onde o SSH é aceito. Obrigatório.", required=True, placeholder="203.0.113.7/32"),
          F("allow_open_ssh", "Permitir SSH aberto ao mundo", "bool", False, "Só para laboratório. Em produção deixe desligado.", danger=True),
          F("timezone", "Fuso horário dos servidores", "text", "America/Recife", pattern=r"^[A-Za-z_]+(/[A-Za-z0-9_+-]+){0,2}$", patmsg="ex.: America/Recife"),
-         F("deploy_user", "Usuário de deploy nos workers", "text", "deploy", "Usuário que o painel usa por SSH para rodar o Docker.", pattern=USER_RX.pattern, patmsg="minúsculas, números, - e _"),
+         F("deploy_user", "Usuário de publicação nos workers", "text", "deploy", "Usuário que o painel usa por SSH para rodar o Docker.", pattern=USER_RX.pattern, patmsg="minúsculas, números, - e _"),
          F("common_public_ports", "Portas públicas (TCP)", "list", ["80", "443"], "Uma por linha. Aceita faixa 8000:8100.", item=PORT_RX.pattern, itemmsg="porta ou faixa, ex.: 443 ou 8000:8100", max_items=30)]},
     {"id": "seguranca", "title": "Segurança dos servidores", "icon": "shield", "tags": ["common"],
      "desc": "Endurecimento do SSH, bloqueio de tentativas, atualizações automáticas e auditoria.", "fields": [
@@ -85,7 +85,7 @@ SECTIONS = [
          F("backup_keep_monthly", "Guardar mensais", "int", 6, min=0, max=120, requires=("backup_enabled", True)),
          F("backup_verify", "Testar a restauração todo mês", "bool", True, "Restaura o banco do painel numa pasta temporária e confere a integridade.", requires=("backup_enabled", True))]},
     {"id": "kubernetes", "title": "Kubernetes (k3s)", "icon": "cluster", "tags": ["k3s"],
-     "desc": "Cluster Kubernetes leve como destino de deploy. Defina os servidores na aba Servidores.", "fields": [
+     "desc": "Cluster Kubernetes leve como destino de publicação. Defina os servidores na aba Servidores.", "fields": [
          F("k3s_enabled", "Instalar o k3s", "bool", False),
          F("k3s_version", "Versão do k3s", "text", "", "Vazio = canal estável. Ex.: v1.31.4+k3s1", pattern=r"^(v\d+\.\d+\.\d+\+k3s\d+)?$", patmsg="ex.: v1.31.4+k3s1", requires=("k3s_enabled", True)),
          F("k3s_disable_traefik", "Desligar o Traefik embutido", "bool", True, "O OpsHub publica as aplicações pelo próprio proxy.", requires=("k3s_enabled", True))]},

@@ -120,13 +120,13 @@ function volumesSection(a) {
     act(
       () =>
         api('PUT', `/api/apps/${a.id}/volumes`, { volumes: [...rows.children].map((t: any) => t.read()).filter(x => x.name || x.path) }),
-      'Volumes salvos. Valem no próximo deploy',
+      'Volumes salvos. Valem na próxima publicação',
     );
   return section(
     'Volumes',
     compose
       ? 'Vêm do arquivo do Compose e entram nos backups. Para mudar, edite o arquivo no repositório.'
-      : 'Pastas que sobrevivem aos deploys e entram nos backups. Cada servidor tem o seu.',
+      : 'Pastas que sobrevivem às publicações e entram nos backups. Cada servidor tem o seu.',
     edit || a.volumes.length ? table(['Nome', 'Caminho no container', ''], rows) : h('p', { class: 'muted' }, 'Nenhum volume.'),
     edit &&
       h(
@@ -173,7 +173,7 @@ function repoSection(a) {
       h(
         'div',
         { class: 'mt3 mb5' },
-        btn('Salvar endereço', () => patch({ repo_url: repo.value.trim() }, 'Endereço salvo. Vale no próximo deploy')),
+        btn('Salvar endereço', () => patch({ repo_url: repo.value.trim() }, 'Endereço salvo. Vale na próxima publicação')),
       ),
     credential({
       name: 'Token do Git',
@@ -236,7 +236,7 @@ async function tabConfig(a) {
         'details',
         { class: 'adv' },
         h('summary', {}, 'Exemplo de opshub.toml'),
-        h('p', { class: 'hint' }, 'Na raiz do repositório, este arquivo vale mais do que a tela a cada deploy.'),
+        h('p', { class: 'hint' }, 'Na raiz do repositório, este arquivo vale mais do que a tela a cada publicação.'),
         h('pre', { class: 'log' }, TOML),
       ),
     ),

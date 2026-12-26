@@ -1,4 +1,4 @@
-/* Estratégia de deploy e troca gradual de tráfego: os mesmos campos na aplicação e na Pipeline padrão. */
+/* Estratégia de publicação e troca gradual de tráfego: os mesmos campos na aplicação e na Pipeline padrão. */
 import { h } from '../../core/dom';
 import { field, sel } from '../../core/ui';
 
@@ -11,7 +11,7 @@ const STRATEGY_INFO = {
   rolling: 'O mais simples, e usa menos recursos.',
   canary:
     'Mede erros e latência a cada etapa e só então publica. Com domínio e proxy ligados o tráfego é dividido de verdade; sem eles, o painel testa a versão nova direto e registra isso.',
-  bluegreen: 'Sobe a versão nova ao lado, valida e troca. Usa o dobro de recursos durante o deploy.',
+  bluegreen: 'Sobe a versão nova ao lado, valida e troca. Usa o dobro de recursos durante a publicação.',
 };
 
 /** Devolve { node, read(), write(valor) }. `probe` mostra o caminho testado, que é de cada aplicação. */
@@ -44,7 +44,7 @@ function strategyFields(
     input('steps', 'Etapas de tráfego (%)', '10,50 leva 10%, depois 50% e então tudo.', 'text'),
     input('step_seconds', 'Segundos por etapa'),
     input('probes', 'Requisições de teste por etapa'),
-    input('max_error_pct', 'Erro máximo (%)', 'Acima disso o deploy é cancelado.'),
+    input('max_error_pct', 'Erro máximo (%)', 'Acima disso a publicação é cancelada.'),
     input('max_latency_ms', 'Latência máxima p95 (ms)'),
     input('hold_seconds', 'Observação final (s)'),
     probe && input('probe_path', 'Caminho testado', 'Só desta aplicação. Vazio usa o health check.', 'text'),

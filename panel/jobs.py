@@ -179,9 +179,9 @@ class JobsMixin:
             raise self.Error("esta aplicação não é um cron job", 409)
         cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if not cur or not cur["image"]:
-            raise self.Error("publique o cron job antes de executar (faça um deploy)", 409)
+            raise self.Error("publique o cron job antes de executar (publique)", 409)
         if not self.engine.image_exists(cur["image"]):
-            raise self.Error("a imagem foi removida; faça um novo deploy", 410)
+            raise self.Error("a imagem foi removida; publique de novo", 410)
         with self._mu:
             if ("job", app_id) in self._running:
                 raise self.Error("este job já está em execução", 409)
@@ -218,7 +218,7 @@ class JobsMixin:
         if last is None:
             last = self._cron_last = {}
         fired = []
-        for a in self.db.q("SELECT * FROM apps WHERE kind='cron' AND schedule!='' AND current_deployment_id IS NOT NULL"):
+        for a in self.db.q("SELECT * FROM apps WHERE kind='cron' AND schedule!='' AND current_deployment_id IS NOT NULL AND stopped_at IS NULL"):
             if last.get(a["id"]) == t:
                 continue
             try:

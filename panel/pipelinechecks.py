@@ -111,7 +111,7 @@ class ChecksStages:
                 ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7, **self._build_env(df, log)}, config=cfg, cache_ref=cache)
                 if ok and cache:
                     pok, pout = self.engine.push_cache(image, cache, config=cfg)
-                    log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (o deploy segue): " + pout)
+                    log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (a publicação segue): " + pout)
             log(out)
             if not ok:
                 raise StageFailed("build falhou")
@@ -149,21 +149,21 @@ class ChecksStages:
             done.add(ref)
             ok, out, ran = self.engine.scan_image(ref)
             if not ran:
-                log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({out}); o deploy segue")
+                log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({out}); a publicação segue")
                 return True         # a causa é do Trivy ou da rede: tentar nas outras imagens daria no mesmo
             log(f"{'✔' if ok else '⚠'} {name}: {out}")
             if not ok and a["trivy_block"] and name not in ready:
                 raise StageFailed(f"vulnerabilidades CRITICAL encontradas ({name})")
             warn = warn or not ok
         if warn:
-            log("o deploy segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia o deploy» em Configuração")
+            log("a publicação segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia a publicação» em Configuração")
         return warn
 
     def _publish(self):
         def publish(log):
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
             if not self.p.image_publish(self.p._images_of(self.app, dep), self.engine, log):
-                log("o deploy segue com a imagem que está no computador; confira o login em Integrações, Docker Hub e registries")
+                log("a publicação segue com a imagem que está no computador; confira o login em Integrações, Docker Hub e registries")
                 return "warning"
             self.db.x("UPDATE deployments SET published=1 WHERE id=?", (self.id,))
         self._stage("publish", publish)
@@ -195,7 +195,7 @@ class ChecksStages:
                 ok, ver = eng.available()
                 if not ok:
                     raise StageFailed(f"o Docker/cluster de {pl['where']} não está acessível ({ver or 'sem resposta'}); nada foi construído")
-            log(f"✔ {len(act)} destino(s) de deploy acessível(is)")
+            log(f"✔ {len(act)} destino(s) de publicação acessível(is)")
             self._values(log)
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()

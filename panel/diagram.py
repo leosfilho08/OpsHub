@@ -119,7 +119,7 @@ class DiagramMixin:
         ]
 
     def _app_detail(self, a, last):
-        d = {"Tipo": {"web": "Aplicação web", "worker": "Worker (sem porta)", "cron": "Cron job", "compose": "Docker Compose"}.get(a["kind"], a["kind"]), "Branch": a["branch"], "Estratégia de deploy": {"rolling": "Rolling (padrão)", "canary": "Canário", "bluegreen": "Blue-green"}.get(a["strategy"], a["strategy"]),
+        d = {"Tipo": {"web": "Aplicação web", "worker": "Worker (sem porta)", "cron": "Cron job", "compose": "Docker Compose"}.get(a["kind"], a["kind"]), "Branch": a["branch"], "Estratégia de publicação": {"rolling": "Rolling (padrão)", "canary": "Canário", "bluegreen": "Blue-green"}.get(a["strategy"], a["strategy"]),
              "Memória / CPU": f"{a['memory']} / {a['cpus']}"}
         if a["kind"] in ("web", "compose"):
             d["Porta do container"] = a["container_port"]

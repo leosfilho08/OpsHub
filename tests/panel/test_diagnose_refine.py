@@ -1,4 +1,4 @@
-"""Diagnóstico específico para as falhas reais vistas na máquina do Léo (logs copiados de deploys de verdade)."""
+"""Diagnóstico específico para as falhas reais vistas na máquina do Léo (logs copiados de publicações de verdade)."""
 import pytest
 
 from panel import diagnose

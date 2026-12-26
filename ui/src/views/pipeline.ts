@@ -17,12 +17,12 @@ import { DEFAULT_WORDS } from './app/toml-words';
 import { windowField } from './app/window-field';
 
 const SWITCHES = {
-  auto_deploy: ['Deploy automático a cada commit', 'O painel consulta os repositórios a cada minuto, ou na hora com o webhook.'],
+  auto_deploy: ['Publicar a cada commit', 'O painel consulta os repositórios a cada minuto, ou na hora com o webhook.'],
   trivy: ['Procurar vulnerabilidades na imagem (Trivy)', 'Mostra as críticas que já têm correção.'],
-  trivy_block: ['Vulnerabilidade crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'],
+  trivy_block: ['Vulnerabilidade crítica bloqueia a publicação', 'Desligado, o pipeline avisa e segue.'],
   require_ci: ['Exigir CI verde', 'Vale nas aplicações do GitHub e do GitLab, e precisa do token. Nas outras, não muda nada.'],
   require_approval: ['Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'],
-  backup_before_deploy: ['Backup antes do deploy', 'Bancos vinculados e volumes.'],
+  backup_before_deploy: ['Backup antes de publicar', 'Bancos vinculados e volumes.'],
 };
 
 const PLURAL = ['aplicação', 'aplicações'];
@@ -48,14 +48,15 @@ const impactList = apps =>
               ),
             )
           : !a.needs_tests && h('div', { class: 'hint' }, 'Nenhum valor muda agora. Passa a acompanhar o padrão.'),
-        a.needs_tests && h('div', { class: 'hint' }, mark('warn', 'Não tem testes: o próximo deploy dela vai parar até alguém cadastrar.')),
+        a.needs_tests &&
+          h('div', { class: 'hint' }, mark('warn', 'Não tem testes: a próxima publicação dela vai parar até alguém cadastrar.')),
         a.needs_token &&
           h(
             'div',
             { class: 'hint' },
             mark(
               'warn',
-              'Sem token do GitHub ou GitLab, os próximos deploys vão falhar na etapa CI. Cadastre em Integrações, GitHub e GitLab.',
+              'Sem token do GitHub ou GitLab, as próximas publicações vão falhar na etapa CI. Cadastre em Integrações, GitHub e GitLab.',
             ),
           ),
       ),
@@ -161,7 +162,7 @@ function settingsForm(v, off, onChange) {
       field('Comando de release', T.release_command, 'mt4', 'Roda antes de publicar, nas aplicações que não têm comando próprio.'),
     ),
     section(
-      'Estratégia de deploy',
+      'Estratégia de publicação',
       'Como a versão nova assume o lugar da antiga. Só vale para aplicações web.',
       strategy.node,
       h('div', { class: 'ruled mt3' }, h('span'), lock('strategy')),
@@ -270,7 +271,7 @@ function configTab(d, startInCode) {
   const store = async data => {
     const r = await act(() => api('PUT', '/api/pipeline-defaults', data));
     if (!r) return false;
-    toast(r.apps ? `Padrão salvo. Muda em ${count(r.apps, ...PLURAL)} no próximo deploy` : 'Padrão salvo. Nenhuma aplicação mudou');
+    toast(r.apps ? `Padrão salvo. Muda em ${count(r.apps, ...PLURAL)} na próxima publicação` : 'Padrão salvo. Nenhuma aplicação mudou');
     render();
     return true;
   };
@@ -289,7 +290,7 @@ function configTab(d, startInCode) {
       h(
         'div',
         {},
-        h('p', { class: 'muted' }, 'Vale a partir do próximo deploy de cada uma. As outras continuam como estão.'),
+        h('p', { class: 'muted' }, 'Vale a partir da próxima publicação de cada uma. As outras continuam como estão.'),
         impactList(plan.apps),
       ),
       () => store(data),
@@ -315,7 +316,7 @@ function configTab(d, startInCode) {
         alertBox(
           'info',
           'Nenhuma aplicação segue o padrão ainda',
-          'As que já existiam ficaram como estavam, para nenhum deploy mudar sem você saber. As novas já nascem seguindo.',
+          'As que já existiam ficaram como estavam, para nenhuma publicação mudar sem você saber. As novas já nascem seguindo.',
           h('a', { class: 'btn sm', href: '#/pipeline/aplicacoes' }, 'Escolher aplicações'),
         ),
       ),
@@ -355,11 +356,11 @@ async function followAll(apps) {
     h(
       'div',
       {},
-      h('p', { class: 'muted' }, 'Os ajustes próprios destas aplicações dão lugar ao padrão, a partir do próximo deploy.'),
+      h('p', { class: 'muted' }, 'Os ajustes próprios destas aplicações dão lugar ao padrão, a partir da próxima publicação.'),
       impactList(plan.apps),
     ),
     async () => {
-      if (!(await act(() => api('POST', '/api/pipeline-defaults/follow', { app_ids }), 'Pronto. Vale a partir do próximo deploy')))
+      if (!(await act(() => api('POST', '/api/pipeline-defaults/follow', { app_ids }), 'Pronto. Vale a partir da próxima publicação')))
         return false;
       render();
     },

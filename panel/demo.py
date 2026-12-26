@@ -1,4 +1,4 @@
-"""Modo demonstração: Docker simulado + repositório de exemplo + histórico de deploys, para conhecer a interface sem Docker."""
+"""Modo demonstração: Docker simulado + repositório de exemplo + histórico de publicações, para conhecer a interface sem Docker."""
 import json
 import os
 import subprocess

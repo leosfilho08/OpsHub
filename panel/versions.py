@@ -21,7 +21,7 @@ class VersionsMixin:
         return out
 
     def migrations_after(self, app_id, dep_id):
-        """Deploys que rodaram o comando de release (migração do banco) depois da versão `dep_id`, do mais antigo ao mais novo."""
+        """Publicações que rodaram o comando de release (migração do banco) depois da versão `dep_id`, do mais antigo ao mais novo."""
         rows = self.db.q("SELECT d.id FROM deployments d JOIN stages s ON s.deployment_id=d.id WHERE d.app_id=? AND d.id>? AND d.status='success' AND d.trigger NOT IN ('rollback','scale') AND s.name='release' AND s.status='success' ORDER BY d.id", (app_id, dep_id))
         return [r["id"] for r in rows]
 
@@ -43,10 +43,10 @@ class VersionsMixin:
         elif t["published"]:
             add("ok", "Imagem guardada no registry", "Ela será baixada de volta antes do rollback.")
         else:
-            add("fail", "A imagem desta versão foi removida", "Use \"Deploy deste commit\" para reconstruir com testes e validações.")
+            add("fail", "A imagem desta versão foi removida", "Use \"Publicação deste commit\" para reconstruir com testes e validações.")
         if a["kind"] == "compose":
             miss = self.compose_missing(a, t["image"], published=t["published"])
-            add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Deploy deste commit\" para reconstruir." if miss else "")
+            add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Publicação deste commit\" para reconstruir." if miss else "")
         st = self._stage_status(t["id"])
         tst = st.get("test")
         add({"success": "ok", "warning": "ok"}.get(tst, "warn"), "Testes passaram quando foi publicada" if tst in ("success", "warning") else "Esta versão foi publicada sem testes",

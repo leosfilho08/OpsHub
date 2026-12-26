@@ -57,7 +57,7 @@ class AutoFixMixin:
             return True
 
     def _read_code(self, a):
-        """(porta, health check, achou a porta?) lidos do clone que o deploy acabou de usar."""
+        """(porta, health check, achou a porta?) lidos do clone que a publicação acabou de usar."""
         root = (self.cfg.repos_dir / a["slug"]).resolve()
         folder = (root / a["context_dir"]).resolve()
         if not folder.is_dir() or not folder.is_relative_to(root):
@@ -98,7 +98,7 @@ class AutoFixMixin:
         return self.get_app(a["preview_of"]) if a["environment"] and field not in ("branch", "memory") else a
 
     def fix_for(self, actor, d):
-        """A sugestão de um deploy que falhou, se ainda vale e se esta pessoa pode aplicá-la."""
+        """A sugestão de uma publicação que falhou, se ainda vale e se esta pessoa pode aplicá-la."""
         fix = (d.get("diagnosis") or {}).get("action")
         if not fix or not actor or actor["role"] not in ("dev", "admin"):
             return None

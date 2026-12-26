@@ -170,7 +170,7 @@ const deploys = (d, backups) =>
   h(
     'section',
     { class: 'mt5' },
-    h('h2', { class: 'mb3' }, 'Deploys em 14 dias'),
+    h('h2', { class: 'mb3' }, 'Publicações em 14 dias'),
     bars(d.per_day),
     h('div', { class: 'row mt2 hint' }, mark('ok', 'sucesso'), mark('bad', 'falha')),
     h(
@@ -207,7 +207,7 @@ async function central(hours) {
         up + waiting < fixed.length ? 'warn' : up ? 'ok' : '',
       ],
       servicesKpi(m.services),
-      ['Deploys por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
+      ['Publicações por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
       [
         'Pipeline médio',
         d.avg_pipeline_s ? num(d.avg_pipeline_s) + ' s' : '—',

@@ -41,7 +41,7 @@ EXTRA.hookCard = (a, details) => {
   };
   paint();
   return section(
-    'Deploy na hora do commit',
+    'Publicar na hora do commit',
     'Sem webhook, o painel consulta o repositório a cada minuto. Com ele, publica na hora; o painel precisa abrir pela internet.',
     box,
   );

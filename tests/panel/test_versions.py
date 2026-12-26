@@ -1,4 +1,4 @@
-"""Central de versões/rollback, deploy de um commit específico, validação sem deploy e código da pipeline."""
+"""Central de versões/rollback, deploy de um commit específico, validação sem publicar e código da pipeline."""
 import pytest
 
 from helpers import deploy, new_app

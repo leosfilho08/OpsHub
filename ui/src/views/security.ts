@@ -10,9 +10,9 @@ import { dataTable } from '../core/table';
 import { badge, btn, empty, field, head, kpis, mark, modal, section } from '../core/ui';
 
 const PIPELINE = [
-  ['Segredos no código', 'Chaves AWS, chaves privadas, tokens e senhas fixas. Bloqueia o deploy.'],
+  ['Segredos no código', 'Chaves AWS, chaves privadas, tokens e senhas fixas. Bloqueia a publicação.'],
   ['Dockerfile', 'Usuário sem privilégio, HEALTHCHECK e imagem base com versão fixa. Só avisa.'],
-  ['Vulnerabilidades críticas na imagem', 'Com o Trivy, opcional por aplicação. Bloqueia o deploy.'],
+  ['Vulnerabilidades críticas na imagem', 'Com o Trivy, opcional por aplicação. Bloqueia a publicação.'],
   ['Versão nova saudável', 'Testada antes de tocar na produção, com volta automática se o teste final falhar.'],
 ];
 

@@ -35,7 +35,7 @@ class TestStages:
         return self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (self.id,))["commit_sha"] or ""
 
     def _run_cases(self, tests, place, log):
-        """Roda os testes e barra o deploy se um dos que barram falhar. «warning» quando só falhou o que avisa."""
+        """Roda os testes e barra a publicação se um dos que barram falhar. «warning» quando só falhou o que avisa."""
         if not tests:
             return None
         log(f"{len(tests)} teste(s) da aba Testes:" if len(tests) > 1 else "1 teste da aba Testes:")

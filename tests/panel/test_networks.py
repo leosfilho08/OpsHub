@@ -107,7 +107,7 @@ def test_app_keeps_its_networks_after_a_new_deploy(panel, admin, repo, engine):
     repo.commit("dois")
     assert deploy(panel, aid)["status"] == "success"
     assert engine.container_networks("tb-demo-app") == {"opshub", "parceiros"}
-    engine.shared["networks"].pop("parceiros")                  # alguém apagou pelo terminal: volta no próximo deploy
+    engine.shared["networks"].pop("parceiros")                  # alguém apagou pelo terminal: volta na próxima publicação
     engine._nets()[("local", "tb-demo-app")].discard("parceiros")
     assert net(panel, "opshub") and panel.extra_networks("app", aid) == ["parceiros"]
     panel.delete_app(admin, aid)

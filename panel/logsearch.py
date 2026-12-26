@@ -1,4 +1,4 @@
-"""Busca nos logs de todas as aplicações, bancos e serviços de uma vez, e o que sobra dos containers trocados por um deploy.
+"""Busca nos logs de todas as aplicações, bancos e serviços de uma vez, e o que sobra dos containers trocados por uma publicação.
 
 Nada é indexado: a busca lê os logs na hora, em paralelo, com limite de tempo por container. Assim o painel não gasta disco nem memória quando ninguém procura.
 O Docker apaga o log junto com o container, então as últimas linhas da versão que sai são guardadas em `logs/apps/` por alguns dias.
@@ -188,7 +188,7 @@ class LogSearchMixin:
                     yield at, text
 
     def keep_logs(self, a, container, eng):
-        """Guarda as últimas linhas de um container que vai ser trocado. Nunca atrapalha o deploy."""
+        """Guarda as últimas linhas de um container que vai ser trocado. Nunca atrapalha a publicação."""
         try:
             if getattr(eng, "kind", "docker") == "kubernetes" or eng.status(container) == "absent":
                 return

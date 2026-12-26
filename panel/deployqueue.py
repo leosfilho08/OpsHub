@@ -72,6 +72,8 @@ class DeployQueueMixin:
     def auto_deploy(self, source, app_id, trigger, sha="", msg=""):
         """Commit novo: publica, ou deixa na fila se for fora do horário ou se já houver uma publicação em andamento."""
         a = self.get_app(app_id)
+        if a["stopped_at"]:
+            return None                 # parada de propósito: o commit é visto pela leitura da branch depois que alguém ligar
         state = self.window_state(a)
         if app_id in self._running or state and not state["open"]:
             self._enqueue(a, trigger=trigger, actor=source, sha="", seen=sha, msg=msg)

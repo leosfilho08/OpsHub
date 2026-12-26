@@ -7,7 +7,7 @@
 </picture>
 </h1>
 
-**Plataforma de deploy e automação de infraestrutura, em um só painel**
+**Plataforma de publicação e automação de infraestrutura, em um só painel**
 
 [![Plataforma CI](../../actions/workflows/platform-ci.yml/badge.svg)](../../actions/workflows/platform-ci.yml)
 [![App CI/CD](../../actions/workflows/app-ci-cd.yml/badge.svg)](../../actions/workflows/app-ci-cd.yml)

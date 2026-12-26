@@ -1,4 +1,4 @@
-/* Versões, Commits: linha do tempo, detalhe com diff e commits de cada deploy. */
+/* Versões, Commits: linha do tempo, detalhe com diff e commits de cada publicação. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { ago, count, sha7 } from '../../core/format';
@@ -122,7 +122,7 @@ EXTRA.handlers.commits = async a => {
   }
   if (none)
     return {
-      node: empty('Nenhum commit guardado ainda', 'No primeiro deploy, o painel lê o repositório e guarda quem fez o quê.', sync),
+      node: empty('Nenhum commit guardado ainda', 'Na primeira publicação, o painel lê o repositório e guarda quem fez o quê.', sync),
     };
   const filt = st.q || st.author || st.deployment;
   const list = h('div', {});
@@ -230,7 +230,7 @@ EXTRA.handlers.commits = async a => {
           h(
             'div',
             { class: 'muted mb2' },
-            'Mostrando só os commits do deploy ',
+            'Mostrando só os commits da publicação ',
             h('a', { href: `#/apps/${a.id}/pipelines/${st.deployment}` }, '#' + st.deployment),
             '.',
           ),
@@ -248,14 +248,14 @@ const prevExtras = EXTRA.pipelineExtras;
 EXTRA.pipelineExtras = (d, a) => {
   const base = prevExtras ? prevExtras(d, a) : null;
   if (!d || !d.commit_sha) return base;
-  const box = h('div', { class: 'card mb3' }, h('h3', {}, 'Commits deste deploy'), h('div', { class: 'muted' }, 'Carregando…'));
+  const box = h('div', { class: 'card mb3' }, h('h3', {}, 'Commits desta publicação'), h('div', { class: 'muted' }, 'Carregando…'));
   api('GET', `/api/deployments/${d.id}/history`)
     .then(r => {
       if (!r.total)
         return fill(
           box,
-          h('h3', {}, 'Commits deste deploy'),
-          h('div', { class: 'muted' }, 'Nenhum commit novo desde o deploy anterior (mesmo código).'),
+          h('h3', {}, 'Commits desta publicação'),
+          h('div', { class: 'muted' }, 'Nenhum commit novo desde a publicação anterior (mesmo código).'),
           r.head_url && ext(safeUrl(r.head_url), 'ver o commit ' + sha7(r.head)),
         );
       fill(
@@ -263,7 +263,7 @@ EXTRA.pipelineExtras = (d, a) => {
         h(
           'div',
           { class: 'row' },
-          h('h3', { class: 'm0' }, `${r.total} ${r.total === 1 ? 'commit' : 'commits'} neste deploy`),
+          h('h3', { class: 'm0' }, `${r.total} ${r.total === 1 ? 'commit' : 'commits'} nesta publicação`),
           h('span', { class: 'right' }, stat(r)),
         ),
         h(

@@ -1,4 +1,4 @@
-"""Deploy canário e blue-green: a versão nova recebe tráfego aos poucos (ou de uma vez, com a antiga de reserva),
+"""Publicação canário e blue-green: a versão nova recebe tráfego aos poucos (ou de uma vez, com a antiga de reserva),
 é medida (erros e latência) e só então substitui a antiga. Se piorar, a produção continua na versão anterior."""
 import json
 import time
@@ -101,7 +101,7 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
 
     def body(log):
         if not run.prev or not run.prev.get("image"):
-            log("primeiro deploy: não há versão anterior para comparar; seguindo para o deploy normal")
+            log("primeiro deploy: não há versão anterior para comparar; seguindo para a publicação normal")
             return "skipped"
         proxied = bool(a["domain"]) and p.db.setting("proxy_enabled") == "1"
         log(("tráfego dividido pelo proxy (Caddy)" if proxied else "sem domínio/proxy ativo: a divisão de tráfego não é aplicada, mas a versão nova é medida por sondagem direta") + f" · estratégia {strat}")
@@ -150,5 +150,5 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
                 e, _ = probe(http_get, news[0][1], a["health_path"], "127.0.0.1", 3, 1)
                 if e >= 2:
                     raise StageFailed("a versão verde começou a falhar durante a espera; tráfego devolvido à versão antiga")
-        log("✔ versão nova aprovada pelas métricas; seguindo para a troca definitiva (a versão antiga só sai depois do deploy)")
+        log("✔ versão nova aprovada pelas métricas; seguindo para a troca definitiva (a versão antiga só sai depois da publicação)")
     run._stage(stage, body)

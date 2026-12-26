@@ -5,6 +5,7 @@ import { fill, h } from '../core/dom';
 import { can, staff } from '../core/state';
 import { badge, empty, field, iconBtn, mark, modal, sel } from '../core/ui';
 import { edited } from '../core/unsaved';
+import { parseEnv } from './app/env-file';
 
 const isRef = v => String(v || '').startsWith('cofre://');
 
@@ -97,20 +98,29 @@ function pickSecret(vaults, onPick) {
 function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   const body = h('tbody'),
     removed = [];
-  const add = (key = '', value = '', secret = true) => {
-    const name = h('input', { value: key, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
-      val = h('input', { value, placeholder: 'valor', class: 'mono', 'aria-label': `Valor de ${key || 'nova variável'}` }),
+  const add = (key = '', value = '', secret = true, named = key) => {
+    const name = h('input', { value: named, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
+      val = h('input', { value, placeholder: 'valor', class: 'mono', 'aria-label': `Valor de ${named || 'nova variável'}` }),
       sec = h('input', {
         type: 'checkbox',
         checked: secret !== false,
         class: 'w-auto',
-        'aria-label': `${key || 'Nova variável'} é segredo`,
+        'aria-label': `${named || 'Nova variável'} é segredo`,
         title: 'Segredo: aparece mascarado',
       }),
       where = h('div', { class: 'hint ref' });
     const show = () => fill(where, isRef(val.value) && [badge('success', 'no cofre'), ' ', refLabel(val.value)]);
     val.oninput = show;
     show();
+    // colar várias linhas no nome é colar um arquivo .env
+    name.addEventListener('paste', e => {
+      const text = e.clipboardData.getData('text'),
+        { vars } = parseEnv(text);
+      if (!/\n|=/.test(text) || !vars.length) return;
+      e.preventDefault();
+      if (!name.value) tr.remove();
+      merge(vars);
+    });
     const tr: any = h(
       'tr',
       {},
@@ -133,17 +143,35 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
                   show();
                 }),
               ),
-            iconBtn('trash', `Remover ${key || 'esta variável'}`, () => {
+            iconBtn('trash', `Remover ${named || 'esta variável'}`, () => {
               if (key) (removed.push(key), edited(body));
               tr.remove();
             }),
           ),
       ),
     );
+    tr.write = value => {
+      val.value = value;
+      show();
+    };
     tr.read = () => ({ key: name.value.trim(), value: val.value, secret: sec.checked });
     body.append(tr);
   };
   const current = () => [...body.children].map((tr: any) => tr.read()).filter(r => r.key);
+  // valores que chegam de um arquivo: troca os que já existem e acrescenta os novos
+  const SECRET = /PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|SENHA|_UR[LI]$|DSN/i;
+  const merge = vars => {
+    const rows = new Map([...body.children].map((tr: any) => [tr.read().key, tr]));
+    let added = 0,
+      changed = 0;
+    for (const { key, value } of vars) {
+      const tr: any = rows.get(key);
+      if (!tr) (add('', value, SECRET.test(key), key), added++);
+      else if (tr.read().value !== value) (tr.write(value), changed++);
+    }
+    if (added || changed) edited(body);
+    return { added, changed };
+  };
   const load = list => {
     body.replaceChildren();
     list.forEach(r => add(r.key, r.value, r.secret));
@@ -151,6 +179,7 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   load(rows);
   return {
     add: () => add(),
+    merge,
     load,
     rows: current,
     changes: () => ({ set: current(), delete: removed.filter(k => !current().some(r => r.key === k)) }),

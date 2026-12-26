@@ -19,7 +19,7 @@ from .crypt import CryptError, Sealed, unseal
 from .stores import SUFFIX, Folder, S3, Server, StoreError
 
 SETTING = "offsite"
-SENT = ("manual", "schedule")          # os feitos sozinhos antes de um deploy ficam só aqui
+SENT = ("manual", "schedule")          # os feitos sozinhos antes de uma publicação ficam só aqui
 FOLDER_PARTS = ("managed-repos", "infra", "infra-workspaces", "brand", "sboms", "cosign.pub")      # o que o banco do painel não guarda
 HEAVY = (".terraform", "__pycache__")
 MAX_KEEP, MIN_PASSPHRASE = 365, 12

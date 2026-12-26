@@ -9,7 +9,7 @@ import { sayWindow } from './window-field';
 // nome de cada ajuste e como dizer o valor dele
 const onOff = v => (v ? 'ligado' : 'desligado');
 const NAMES = {
-  auto_deploy: ['Deploy automático a cada commit', onOff],
+  auto_deploy: ['Publicar a cada commit', onOff],
   deploy_window: ['Horário para publicar', sayWindow],
   tests: ['Testes', v => v || 'nenhum'],
   custom_stages: ['Etapas extras', v => (v.length ? v.map(x => x.name).join(', ') : 'nenhuma')],
@@ -17,10 +17,10 @@ const NAMES = {
   trivy_block: ['Vulnerabilidade crítica bloqueia', onOff],
   require_ci: ['Exigir CI verde', onOff],
   require_approval: ['Aprovação de um administrador', onOff],
-  backup_before_deploy: ['Backup antes do deploy', onOff],
+  backup_before_deploy: ['Backup antes de publicar', onOff],
   release: ['Comando de release', v => v || 'nenhum'],
   strategy: [
-    'Estratégia de deploy',
+    'Estratégia de publicação',
     v => (STRATEGIES.find(s => s[0] === (v.strategy || v)) || ['', String(v)])[1].split(/[:(]/)[0].trim().toLowerCase(),
   ],
   memory: ['Memória', String],
@@ -66,7 +66,7 @@ function inheritance(a, canEdit, fixed = new Set()) {
         line,
         rule(
           'Obrigatório ter testes. ',
-          std ? ['Usa o da Pipeline padrão: ', h('code', {}, std), '.'] : 'Sem um comando aqui, o próximo deploy para.',
+          std ? ['Usa o da Pipeline padrão: ', h('code', {}, std), '.'] : 'Sem um comando aqui, a próxima publicação para.',
         ),
       );
     }

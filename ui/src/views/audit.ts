@@ -39,7 +39,7 @@ const AREAS = {
   cliente: 'Clientes (antigo)',
   cofre: 'Cofres',
   convite: 'Convites',
-  deploy: 'Deploys',
+  deploy: 'Publicações',
   env: 'Variáveis',
   grupo_env: 'Grupos de variáveis',
   ia: 'Assistente de IA',

@@ -204,7 +204,7 @@ def run(guard):
             threading.Thread(target=p.rebuild_alert, daemon=True).start()
     print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
-    print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas os deploys vão falhar)'}")
+    print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas as publicações vão falhar)'}")
     first_access(p)
     def stop(*_):
         print("\nencerrando...")

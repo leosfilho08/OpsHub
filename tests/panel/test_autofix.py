@@ -10,7 +10,7 @@ APP = {"package.json": '{"scripts":{"start":"node server.js"}}', "server.js": "a
 
 
 def fake_failure(panel, aid, matched, cause="", stage="candidate", trigger="manual"):
-    """Um deploy que falhou com este diagnóstico, já com a sugestão calculada."""
+    """Uma publicação que falhou com este diagnóstico, já com a sugestão calculada."""
     import json
     did = panel.db.x("INSERT INTO deployments(app_id,trigger,status,started_at,finished_at,created_by,commit_sha) VALUES(?,?,'failed',1,2,'t','abc')", (aid, trigger))
     d = panel.db.one("SELECT * FROM deployments WHERE id=?", (did,))

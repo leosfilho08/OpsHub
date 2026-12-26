@@ -203,9 +203,7 @@ async function live(a, page) {
         next(
           `#/apps/${a.id}/pipelines`,
           'Publicar uma mudança',
-          a.auto_deploy
-            ? 'Envie um commit para a branch ' + a.branch + '. O painel publica sozinho.'
-            : 'Abra a aplicação e use Deploy agora.',
+          a.auto_deploy ? 'Envie um commit para a branch ' + a.branch + '. O painel publica sozinho.' : 'Abra a aplicação e use Publicar.',
         ),
       next(
         `#/apps/${a.id}/versions`,

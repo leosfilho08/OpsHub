@@ -23,7 +23,7 @@ def file_sha(path):
 
 AUTO_TRIGGERS = ("pre-deploy", "pre-rollback", "pre-restore")  # feitos sozinhos antes de uma mudança
 MOMENT = "pitr"  # o estado de um minuto escolhido no passado (pitr.py): não conta como o último backup do banco
-KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada deploy ocuparia mais disco para sempre
+KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada publicação ocuparia mais disco para sempre
 
 
 class BackupsMixin:
@@ -147,7 +147,7 @@ class BackupsMixin:
         return rows
 
     def backup_app_data(self, a, trigger, user, log=lambda m: None, why=""):
-        """Bancos vinculados + volumes da aplicação (antes de um deploy ou rollback). Falha de qualquer um aborta.
+        """Bancos vinculados + volumes da aplicação (antes de uma publicação ou rollback). Falha de qualquer um aborta.
         `why` aparece na lista de backups, para saber qual deles restaurar."""
         n = 0
 

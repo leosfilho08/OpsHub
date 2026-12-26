@@ -79,7 +79,7 @@ class ChecksMixin:
                 F(f"port.conflict:{sid}:{port}", "ports", "critical", f"Porta {port} usada por mais de um serviço", ", ".join(who), "mude a porta de um deles; dois serviços na mesma porta impedem o segundo de iniciar")
         # réplicas esperadas respondendo
         state = {}
-        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind NOT IN ('worker','cron')"):       # esses dois não abrem porta
+        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND stopped_at IS NULL AND kind NOT IN ('worker','cron')"):       # esses dois não abrem porta
             act, _ = self.placements(a, persist=False)
             for pl in act:
                 if pl.get("k8s") or pl["server"] and pl["server"]["status"] == "offline":        # no cluster a porta é do Service, não de uma máquina
@@ -88,7 +88,7 @@ class ChecksMixin:
                 state[(a["name"], pl["idx"], pl["port"])] = up
                 if not up:
                     F(f"port.down:{a['id']}:{pl['idx']}", "ports", "high", f"Porta {pl['port']} de {a['name']} (réplica {pl['idx']}) não aceita conexões",
-                      f"{pl['name']} em {pl['where']} deveria estar escutando em {pl['host']}:{pl['port']}", "veja os logs do container e reinicie a aplicação; se a porta foi ocupada por outro processo, faça um novo deploy")
+                      f"{pl['name']} em {pl['where']} deveria estar escutando em {pl['host']}:{pl['port']}", "veja os logs do container e reinicie a aplicação; se a porta foi ocupada por outro processo, publique de novo")
         self._port_state = state
         for d in dbs:
             known.add(d["port"])
@@ -108,7 +108,7 @@ class ChecksMixin:
                   "bancos devem escutar só em 127.0.0.1; recrie o banco pelo painel (ele usa 127.0.0.1) e confira o firewall")
             elif p["name"] in managed_local:
                 F(f"port.exposed:{p['name']}", "ports", "high", f"{p['name']} exposto à rede na porta {p['host_port']}", f"publicado em {p['ip']}; réplicas locais devem usar 127.0.0.1 (o acesso externo passa pelo proxy)",
-                  "faça um novo deploy; se persistir, outro processo recriou o container manualmente")
+                  "publique de novo; se persistir, outro processo recriou o container manualmente")
         # portas inesperadas abertas para a rede (só Linux)
         try:
             listening = self.listen_reader()
@@ -128,24 +128,24 @@ class ChecksMixin:
             if not a["trivy"]:
                 F(f"app.trivy:{a['id']}", "apps", "low", f"{n}: varredura de vulnerabilidades desligada", "o pipeline não procura CVEs na imagem", "ative o Trivy nas configurações da aplicação")
             if a["domain"] and a["replicas"] < 2:
-                F(f"app.single:{a['id']}", "apps", "low", f"{n}: publicada em {a['domain']} com uma única réplica", "um deploy ou falha deixa o site fora do ar", "use 2 ou mais réplicas (rolling update sem interrupção)")
+                F(f"app.single:{a['id']}", "apps", "low", f"{n}: publicada em {a['domain']} com uma única réplica", "uma publicação ou falha deixa o site fora do ar", "use 2 ou mais réplicas (rolling update sem interrupção)")
             if a["domain"] and not self.proxy_status()["enabled"]:
                 F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Rede, Domínios")
             cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
             if cur and cur["finished_at"] and now - cur["finished_at"] > 90 * 86400:
-                F(f"app.old:{a['id']}", "apps", "low", f"{n}: imagem em produção sem atualização há {int((now - cur['finished_at']) / 86400)} dias", "pacotes da imagem base acumulam correções de segurança", "faça um novo deploy para reconstruir a imagem")
+                F(f"app.old:{a['id']}", "apps", "low", f"{n}: imagem em produção sem atualização há {int((now - cur['finished_at']) / 86400)} dias", "pacotes da imagem base acumulam correções de segurança", "publique de novo para reconstruir a imagem")
             last = self.db.one("SELECT id, status, note FROM deployments WHERE app_id=? AND status IN ('success','failed') AND trigger NOT IN ('rollback','scale') ORDER BY id DESC LIMIT 1", (a["id"],))
             if last:
                 sec = self.db.one("SELECT status, log FROM stages WHERE deployment_id=? AND name='security'", (last["id"],))
                 if sec and sec["status"] == "failed" and "vulnerabilidades" in (last["note"] or "") + sec["log"]:
-                    F(f"app.vuln:{a['id']}", "security", "high", f"{n}: deploy #{last['id']} bloqueado por vulnerabilidade crítica", "o Trivy encontrou CVEs CRITICAL com correção disponível", "atualize a imagem base/dependências e faça novo deploy")
+                    F(f"app.vuln:{a['id']}", "security", "high", f"{n}: publicação #{last['id']} bloqueada por vulnerabilidade crítica", "o Trivy encontrou CVEs CRITICAL com correção disponível", "atualize a imagem base/dependências e publique de novo")
                 scn = self.db.one("SELECT status, log FROM stages WHERE deployment_id=? AND name='scan'", (last["id"],))
                 if scn and scn["status"] == "failed" and "segredo" in scn["log"]:
-                    F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (deploy #{last['id']} bloqueado)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
+                    F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (publicação #{last['id']} bloqueada)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
                 if scn and scn["status"] == "failed" and re.search(r"SCA|SAST|CVE-|GHSA-", scn["log"]):
-                    F(f"app.scan:{a['id']}", "supply", "high", f"{n}: deploy #{last['id']} bloqueado pela análise do código/dependências", "veja o estágio 'Análise do código' do pipeline", "corrija o achado ou peça uma exceção com validade a um administrador")
+                    F(f"app.scan:{a['id']}", "supply", "high", f"{n}: publicação #{last['id']} bloqueada pela análise do código/dependências", "veja o estágio 'Análise do código' do pipeline", "corrija o achado ou peça uma exceção com validade a um administrador")
                 if sec and sec["status"] == "failed" and "segredo" in sec["log"]:
-                    F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (deploy #{last['id']} bloqueado)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
+                    F(f"app.secret:{a['id']}", "security", "critical", f"{n}: possível segredo no código (publicação #{last['id']} bloqueada)", "uma chave/senha parece estar versionada no repositório", "remova do histórico, troque a credencial e use variáveis de ambiente")
                 if sec and sec["log"]:
                     if "roda como root" in sec["log"]:
                         F(f"app.root:{a['id']}", "security", "medium", f"{n}: container roda como root", "o Dockerfile não define USER não-root", "adicione USER com um usuário sem privilégios")
@@ -153,7 +153,7 @@ class ChecksMixin:
                         F(f"app.latest:{a['id']}", "security", "low", f"{n}: imagem base sem versão fixa", "builds deixam de ser reproduzíveis e podem trazer mudanças inesperadas", "fixe a tag (ex.: node:22-alpine)")
             sc = self.db.one("SELECT * FROM scans WHERE app_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
             if sc and sc["ran"] and not sc["ok"]:
-                F(f"app.vuln.live:{a['id']}", "security", "high", f"{n}: nova vulnerabilidade crítica na imagem em produção", (sc["summary"] or "")[:200], "novas CVEs surgem com o tempo: reconstrua a imagem com a base atualizada (novo deploy)")
+                F(f"app.vuln.live:{a['id']}", "security", "high", f"{n}: nova vulnerabilidade crítica na imagem em produção", (sc["summary"] or "")[:200], "novas CVEs surgem com o tempo: reconstrua a imagem com a base atualizada (nova publicação)")
             if a["auto_deploy"]:
                 try:
                     wh = self.github_check_webhook(a)

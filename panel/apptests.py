@@ -491,7 +491,7 @@ class AppTestsMixin:
         """Dispara os testes cujo minuto chegou, uma vez por minuto."""
         t = (now or datetime.now(self._tz())).replace(second=0, microsecond=0)
         stamp, fired = t.strftime("%Y-%m-%d %H:%M"), []
-        for row in self.db.q("SELECT id,app_id,schedule FROM app_tests WHERE schedule!='' AND enabled=1 AND last_fire!=?", (stamp,)):
+        for row in self.db.q("SELECT id,app_id,schedule FROM app_tests WHERE schedule!='' AND enabled=1 AND last_fire!=? AND app_id NOT IN (SELECT id FROM apps WHERE stopped_at IS NOT NULL)", (stamp,)):
             with contextlib.suppress(jobs.CronError):
                 if jobs.matches(jobs.parse(row["schedule"]), t):
                     self.db.x("UPDATE app_tests SET last_fire=? WHERE id=?", (stamp, row["id"]))

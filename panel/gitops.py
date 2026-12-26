@@ -72,7 +72,7 @@ def _usable(dest: Path) -> bool:
 def _run(args, cwd=None, timeout=180, env=None, folder=None):
     """`folder`: o comando mexe com código de fora e roda num container que só enxerga esta pasta (toolbox.py)."""
     if cwd is not None and (Path(cwd) / ".git").exists() and not untouched(Path(cwd)):
-        raise GitError("a cópia local do repositório foi alterada por fora; o próximo deploy baixa o código de novo")
+        raise GitError("a cópia local do repositório foi alterada por fora; a próxima publicação baixa o código de novo")
     try:
         p = box.git([*SAFE, *args], env or {}, folder, timeout) if box and folder else None
         p = p or subprocess.run(["git", *SAFE, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or _env())
@@ -357,7 +357,7 @@ def commit_patch(dest: Path, sha: str, max_bytes=200_000, max_lines=4000) -> dic
     if not SHA_RE.match(sha or ""):
         raise GitError("sha inválido")
     if not (dest / ".git").exists():
-        raise GitError("clone local indisponível (faça um deploy ou sincronize o histórico)")
+        raise GitError("clone local indisponível (publique ou sincronize o histórico)")
     out = _run(["show", "--no-color", "--no-renames", "--format=", "--patch", "--stat=120", sha, "--"], cwd=dest, timeout=60)
     lines = out.splitlines()
     truncated = len(lines) > max_lines or len(out) > max_bytes

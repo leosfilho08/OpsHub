@@ -12,8 +12,8 @@ Espere cerca de 1 minuto e abra `http://127.0.0.1:8099`. Usuário `admin`, senha
 
 **Roteiro de 5 minutos para apresentar**
 1. *Visão geral* e *Diagrama*: o mapa da plataforma.
-2. *Aplicações, api-pedidos, Pipelines*: um deploy com todas as etapas.
-3. Abra o deploy que **falhou** ("Quebra o health check"): a produção continuou na versão antiga, e o painel explica a causa.
+2. *Aplicações, api-pedidos, Pipelines*: uma publicação com todas as etapas.
+3. Abra a publicação que **falhou** ("Quebra o health check"): a produção continuou na versão antiga, e o painel explica a causa.
 4. *Versões*: voltar para uma versão anterior com um clique.
 5. *Monitoramento* e *Backups*.
 

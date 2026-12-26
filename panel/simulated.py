@@ -384,6 +384,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
 
     def halt(self, name):
         self.history.append(("halt", name))
+        self.cstate[name] = "exited"
         return True, "ok"
 
     def volume_users(self, volume):
@@ -395,6 +396,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
 
     def resume(self, name):
         self.history.append(("resume", name))
+        self.cstate.pop(name, None)
         return True, "ok"
 
     def restart(self, name):
@@ -524,6 +526,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
 
     def stop(self, name):
         c = self.containers.pop(name, None)
+        self.cstate.pop(name, None)
         self.shared.get("logs", {}).pop(name, None)        # como no Docker: o log vai embora com o container
         if c:
             if c["server"]:

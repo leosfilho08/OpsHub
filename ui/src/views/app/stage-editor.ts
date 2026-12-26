@@ -96,7 +96,7 @@ function stageEditor(initial, { disabled, onChange }) {
               onChange();
             },
           }),
-          'Pode falhar sem barrar o deploy',
+          'Pode falhar sem barrar a publicação',
         ),
         !disabled &&
           h(

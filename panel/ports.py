@@ -8,7 +8,7 @@ from .checks import _is_public
 from .notifyconfig import local_address
 
 # faixa de cada tipo de coisa que o painel cria: (nome para ler, tamanho mínimo)
-RANGES = {"apps": ("Aplicações", 20), "databases": ("Bancos de dados", 20), "services": ("Instalados pelo catálogo", 20), "test": ("Versões em teste durante um deploy", 100)}
+RANGES = {"apps": ("Aplicações", 20), "databases": ("Bancos de dados", 20), "services": ("Instalados pelo catálogo", 20), "test": ("Versões em teste durante uma publicação", 100)}
 KNOWN = {22: "SSH, o acesso remoto ao servidor", 25: "servidor de e-mail", 53: "DNS, que traduz nomes em endereços", 80: "um servidor de páginas (HTTP)", 111: "RPC, usado por pastas em rede (NFS)", 139: "compartilhamento de arquivos (Samba)",
          443: "um servidor de páginas (HTTPS)", 445: "compartilhamento de arquivos (Samba)", 631: "impressoras (CUPS)", 1716: "KDE Connect ou GSConnect, que ligam o celular", 2049: "pastas em rede (NFS)",
          3000: "um programa em desenvolvimento ou o Grafana", 3306: "MySQL ou MariaDB", 3389: "área de trabalho remota", 5432: "PostgreSQL", 5900: "área de trabalho remota (VNC)", 6379: "Redis",

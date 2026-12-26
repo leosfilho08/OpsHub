@@ -82,7 +82,7 @@ export async function duplicateApp(a) {
     `Do mesmo tipo de ${plan.databases.join(', ')}. Desligado, a cópia nasce sem banco.`,
     true,
   );
-  const [deployRow, deploy] = toggle('Publicar em seguida', 'Desligado, você revisa a cópia antes do primeiro deploy.', false);
+  const [deployRow, deploy] = toggle('Publicar em seguida', 'Desligado, você revisa a cópia antes da primeira publicação.', false);
   const stays = ['as versões publicadas', plan.domain && `o domínio ${plan.domain}`, plan.volumes && 'os arquivos dos volumes'].filter(
     Boolean,
   );

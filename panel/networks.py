@@ -1,7 +1,7 @@
 """Redes do Docker na tela Rede: o que é cada uma, quem está nela, criar, remover, ligar e desligar containers.
 
 As redes que o painel cuida (a comum, as de organização e as de aplicação) aparecem, mas só mudam pelas telas donas delas.
-Uma ligação feita aqui em algo do painel fica guardada em `network_links`: o container novo de cada deploy entra de novo na rede."""
+Uma ligação feita aqui em algo do painel fica guardada em `network_links`: o container novo de cada publicação entra de novo na rede."""
 import ipaddress
 import re
 

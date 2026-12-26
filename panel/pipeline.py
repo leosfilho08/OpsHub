@@ -1,4 +1,4 @@
-"""Pipeline de deploy em estágios (como o GitLab): fonte → teste → build → segurança → candidato → deploy → smoke."""
+"""Pipeline de publicação em estágios (como o GitLab): fonte → teste → build → segurança → candidato → deploy → smoke."""
 import json
 import time
 
@@ -13,7 +13,7 @@ from .pipelinetests import TestStages
 from .workqueue import Postponed
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
-ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de um deploy (uma aprovação pode demorar horas)
+ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de uma publicação (uma aprovação pode demorar horas)
 BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
 
 
@@ -30,11 +30,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.sha7 = (self.dep["commit_sha"] or "")[:7]
         self.extra = json.loads(self.app["custom_stages"] or "[]")
         self.rollout_names = []   # containers temporários do canário/blue-green
-        self.touched = []       # réplicas alteradas por este deploy (para restaurar em caso de falha)
+        self.touched = []       # réplicas alteradas por esta publicação (para restaurar em caso de falha)
         self.stale = []
         self.scan_result = {}
         self.image_id = None
-        self._env = None
+        self._env, self._env_marks = None, {}
         self.policy = panel.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
@@ -88,7 +88,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self._stage(name, lambda log: (log(why), "skipped")[1])
 
     def _finish(self, status, note=""):
-        if self.dep["trigger"] == "check":      # validação sem deploy: status próprio, sem status no GitHub nem notificação
+        if self.dep["trigger"] == "check":      # validação sem publicar: status próprio, sem status no GitHub nem notificação
             status = "checked" if status in ("success", "checked") else "check_failed"
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
             return
@@ -187,11 +187,22 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         """Variáveis com os segredos do cofre externo já lidos. Ficam na memória deste deploy: assim a volta para a versão anterior não depende do cofre."""
         if not self._env or time.time() - self._env[0] > ENV_SECONDS:
             try:
+                self._env_marks = self.p.env_marks(self.app["id"])
                 self._env = (time.time(), self.p.runtime_env(self.app["id"], log))
             except self.p.Error as e:
                 if not self._env:
                     raise StageFailed(str(e)) from None
         return dict(self._env[1])
+
+    def _now_live(self):
+        """Esta publicação passa a ser a que está no ar."""
+        self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, self.app["id"]))
+        self._containers_changed()
+
+    def _containers_changed(self):
+        """Os containers acabaram de ser recriados com as variáveis desta publicação, então a aplicação está ligada."""
+        self.p.env_applied(self.app["id"], self._env_marks)
+        self.p.app_running_again(self.app["id"])
 
     def _k8s_pl(self):
         act, _ = self.p.placements(self.app, persist=False)
@@ -236,7 +247,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 image = self._before_release(self._promote() if self.dep["trigger"] == "promote" else self._source_to_security())
             if self.dep["trigger"] == "check":
                 for st in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='pending'", (self.id,)):
-                    self._skip(st["name"], "validação sem deploy: a produção não é alterada")
+                    self._skip(st["name"], "validação sem publicar: a produção não é alterada")
                 self._finish("checked", "validação concluída (testes e segurança); nada foi publicado")
                 return
             self._candidate(image)

@@ -23,7 +23,7 @@ export const actionsOf = n => {
     );
   if (n.kind === 'app') {
     if (can('dev') && n.app_type !== 'cron') {
-      A.push(btn(n.test ? 'Publicar no teste' : 'Deploy agora', () => send(n.test || n.ref, 'deploy'), 'sm pri'));
+      A.push(btn(n.test ? 'Publicar no teste' : 'Publicar', () => send(n.test || n.ref, 'deploy'), 'sm pri'));
       if (n.last) P('Reiniciar', `/api/apps/${n.ref}/restart`, undefined, 'Reiniciado');
     }
     if (can('dev') && n.app_type === 'cron') P('Executar agora', `/api/apps/${n.ref}/jobs/run`, undefined, 'Execução iniciada');
@@ -65,7 +65,7 @@ export const quickConfig = n => {
       field('Porta do container', (f.container_port = h('input', { type: 'number', value: c.container_port }))),
       field('Health check', (f.health_path = h('input', { value: c.health_path }))),
       field(
-        'Estratégia de deploy',
+        'Estratégia de publicação',
         (f.strategy = sel(
           [
             ['rolling', 'Rolling (padrão)'],
@@ -77,7 +77,7 @@ export const quickConfig = n => {
       ),
     );
   } else if (c.kind === 'cron') rows.push(field('Agenda (cron)', (f.schedule = h('input', { value: c.schedule || '', class: 'mono' }))));
-  const [al, ai] = chk('Deploy automático a cada commit', c.auto_deploy);
+  const [al, ai] = chk('Publicar a cada commit', c.auto_deploy);
   return h(
     'div',
     { class: 'mp-sec' },
@@ -89,7 +89,7 @@ export const quickConfig = n => {
       async () => {
         const b = { auto_deploy: ai.checked };
         for (const [k, e] of Object.entries(f)) b[k] = k === 'container_port' ? Number(e.value) : e.value;
-        if (await act(() => api('PATCH', `/api/apps/${n.ref}`, b), 'Salvo. Vale no próximo deploy')) render();
+        if (await act(() => api('PATCH', `/api/apps/${n.ref}`, b), 'Salvo. Vale na próxima publicação')) render();
       },
       'pri sm',
     ),
@@ -124,9 +124,12 @@ export const linksOf = (n, nodes, pick) => {
         btn(
           'Desvincular',
           async () => {
-            const sure = await ask(`Desvincular ${db.label} de ${app.label}? A aplicação perde a variável ${l.text} no próximo deploy.`, {
-              ok: 'Desvincular',
-            });
+            const sure = await ask(
+              `Desvincular ${db.label} de ${app.label}? A aplicação perde a variável ${l.text} na próxima publicação.`,
+              {
+                ok: 'Desvincular',
+              },
+            );
             if (sure && (await act(() => api('DELETE', `/api/apps/${app.ref}/databases/${db.ref}`), 'Desvinculado'))) render();
           },
           'sm',
@@ -154,7 +157,7 @@ export const linksOf = (n, nodes, pick) => {
             if (!choice.value) return invalid(choice, 'Escolha um banco');
             const ok = await act(
               () => api('POST', `/api/apps/${n.ref}/databases`, { database_id: Number(choice.value) }),
-              'Banco vinculado. Faça um deploy para a aplicação receber o endereço',
+              'Banco vinculado. Publique para a aplicação receber o endereço',
             );
             if (ok) render();
           },

@@ -133,7 +133,7 @@ class RuntimeSecMixin:
                 if pol["runtime"]["read_only"] and not info["read_only"]:
                     f.append(("rw-root", "medium", "rootfs gravável, mas a política exige somente leitura", "reaplique (reinicie) a aplicação"))
                 if art and art["image_id"] and info["image_id"] and info["image_id"] != art["image_id"]:
-                    f.append(("image-drift", "critical", "a imagem em execução não é a imagem atestada no deploy", "possível troca de imagem fora do painel"))
+                    f.append(("image-drift", "critical", "a imagem em execução não é a imagem atestada na publicação", "possível troca de imagem fora do painel"))
                 if info["oom_killed"]:
                     f.append(("oom", "medium", "container foi encerrado por falta de memória (OOM)", "aumente o limite de memória ou corrija o vazamento"))
                 if info["restart_count"] >= 5:

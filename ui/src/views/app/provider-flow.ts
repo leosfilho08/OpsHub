@@ -43,7 +43,7 @@ function overall(runs) {
   return runs.some(r => isBusy(r.status)) ? 'running' : has('failed') ? 'failed' : has('success') ? 'success' : 'cancelled';
 }
 
-/** [estado, frase] que explica, para este deploy, o que uma pipeline tem a ver com a outra */
+/** [estado, frase] que explica, para esta publicação, o que uma pipeline tem a ver com a outra */
 function relation(d, ci, jobs) {
   if (!ci.available || !ci.runs.length) return null;
   const who = providerName(ci.provider),
@@ -54,37 +54,41 @@ function relation(d, ci, jobs) {
     doing = now.length ? `: ${now.slice(0, 3).join(', ')}${now.length > 3 ? ` e mais ${now.length - 3}` : ''}` : '';
   const ended = { success: 'passou', failed: 'falhou', cancelled: 'foi cancelado' }[state];
   if (['rollback', 'scale', 'promote'].includes(d.trigger))
-    return ['skipped', `Este deploy reaproveita uma versão já pronta, por isso não depende do ${who}.`];
+    return ['skipped', `Esta publicação reaproveita uma versão já pronta, por isso não depende do ${who}.`];
   if (d.trigger === 'check') return ['skipped', `As duas conferem o mesmo commit. Esta validação do OpsHub não publica nada.`];
   if (gate) {
-    if (gate.status === 'running') return ['waiting', `O deploy está esperando o ${who} terminar${doing}.`];
-    if (gate.status === 'success') return ['success', `O ${who} passou e liberou o deploy.`];
+    if (gate.status === 'running') return ['waiting', `A publicação está esperando o ${who} terminar${doing}.`];
+    if (gate.status === 'success') return ['success', `O ${who} passou e liberou a publicação.`];
     if (gate.status === 'failed')
       return state === 'failed' || state === 'cancelled'
-        ? ['failed', `O ${who} ${ended}, por isso o deploy parou e a produção não mudou.`]
-        : ['failed', `O deploy parou na espera do ${who}, e a produção não mudou. O log da etapa CI mostra o motivo.`];
+        ? ['failed', `O ${who} ${ended}, por isso a publicação parou e a produção não mudou.`]
+        : ['failed', `A publicação parou na espera do ${who}, e a produção não mudou. O log da etapa CI mostra o motivo.`];
     if (gate.status === 'skipped')
-      return ['skipped', `O deploy não encontrou o ${who} deste commit na hora de conferir e seguiu sem esperar.`];
-    if (!going) return ['skipped', `O deploy parou antes de chegar à etapa que espera o ${who}.`];
-    if (state === 'failed') return ['failed', `O ${who} falhou. O deploy vai parar na etapa CI, sem mudar a produção.`];
-    if (state === 'success') return ['success', `O ${who} já passou. O deploy não vai precisar esperar.`];
-    return ['running', `As duas rodam juntas agora. Antes de publicar, o deploy vai esperar o ${who} terminar${doing}.`];
+      return ['skipped', `A publicação não encontrou o ${who} deste commit na hora de conferir e seguiu sem esperar.`];
+    if (!going) return ['skipped', `A publicação parou antes de chegar à etapa que espera o ${who}.`];
+    if (state === 'failed') return ['failed', `O ${who} falhou. A publicação vai parar na etapa CI, sem mudar a produção.`];
+    if (state === 'success') return ['success', `O ${who} já passou. A publicação não vai precisar esperar.`];
+    return ['running', `As duas rodam juntas agora. Antes de trocar a versão, a publicação vai esperar o ${who} terminar${doing}.`];
   }
   if (state === 'running')
     return going
-      ? ['running', `As duas rodam ao mesmo tempo, e o deploy não espera o ${who}: ele pode publicar antes de os testes de lá terminarem.`]
+      ? [
+          'running',
+          `As duas rodam ao mesmo tempo, e a publicação não espera o ${who}: ele pode publicar antes de os testes de lá terminarem.`,
+        ]
       : d.status === 'success'
-        ? ['warning', `O deploy já publicou sem esperar o ${who}, que ainda está rodando${doing}.`]
-        : ['running', `O deploy terminou sem publicar. O ${who} ainda está rodando${doing}.`];
+        ? ['warning', `A versão já foi ao ar sem esperar o ${who}, que ainda está rodando${doing}.`]
+        : ['running', `A publicação terminou sem trocar a versão. O ${who} ainda está rodando${doing}.`];
   if (state === 'failed' || state === 'cancelled') {
-    if (going) return ['warning', `O ${who} ${ended}, mas o deploy segue, porque não está configurado para esperar.`];
-    if (d.status === 'success') return ['warning', `O ${who} ${ended}, mas esta versão foi publicada, porque o deploy não espera por ele.`];
-    return ['failed', `As duas pipelines não passaram: o ${who} ${ended} e o deploy não publicou.`];
+    if (going) return ['warning', `O ${who} ${ended}, mas a publicação segue, porque não está configurada para esperar.`];
+    if (d.status === 'success')
+      return ['warning', `O ${who} ${ended}, mas esta versão foi publicada, porque a publicação não espera por ele.`];
+    return ['failed', `As duas pipelines não passaram: o ${who} ${ended} e nada foi publicado.`];
   }
-  if (going) return ['success', `O ${who} já passou. O deploy segue por conta própria.`];
+  if (going) return ['success', `O ${who} já passou. A publicação segue por conta própria.`];
   return d.status === 'success'
     ? ['success', `As duas pipelines deste commit passaram.`]
-    : ['failed', `O ${who} passou, mas o deploy do OpsHub não publicou esta versão.`];
+    : ['failed', `O ${who} passou, mas o OpsHub não publicou esta versão.`];
 }
 
 const setupHelp = a =>
@@ -110,7 +114,7 @@ const setupHelp = a =>
 function gateToggle(a) {
   const [label, input] = toggle(
     'Esperar o CI antes de publicar',
-    'Ligado, o deploy só troca a produção depois que os testes do GitHub ou do GitLab passarem. Vale a partir do próximo deploy.',
+    'Ligado, a publicação só troca a produção depois que os testes do GitHub ou do GitLab passarem. Vale a partir da próxima publicação.',
     a.require_ci,
     {
       disabled: !staff('dev'),
@@ -118,7 +122,7 @@ function gateToggle(a) {
         const on = input.checked;
         const r = await act(
           () => api('PATCH', '/api/apps/' + a.id, { require_ci: on }),
-          on ? 'O próximo deploy vai esperar o CI' : 'O próximo deploy não vai esperar o CI',
+          on ? 'A próxima publicação vai esperar o CI' : 'A próxima publicação não vai esperar o CI',
         );
         if (r) a.require_ci = on;
         else input.checked = !on;

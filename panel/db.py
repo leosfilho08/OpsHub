@@ -238,7 +238,7 @@ MIGRATIONS = [  # também congelada: o que veio depois do formato inicial, antes
     "ALTER TABLE clients ADD COLUMN net_isolated INTEGER DEFAULT 0",     # quem já existia continua na rede comum até alguém separar
     "ALTER TABLE clients ADD COLUMN max_apps INTEGER DEFAULT 0",         # quantas aplicações a própria organização pode cadastrar
     "ALTER TABLE services ADD COLUMN client_id INTEGER",
-    "ALTER TABLE apps ADD COLUMN pipeline_follow TEXT DEFAULT ''",      # quem já existia não segue o padrão até alguém ligar: nenhum deploy muda ao atualizar
+    "ALTER TABLE apps ADD COLUMN pipeline_follow TEXT DEFAULT ''",      # quem já existia não segue o padrão até alguém ligar: nenhuma publicação muda ao atualizar
     "ALTER TABLE services ADD COLUMN domain_port INTEGER DEFAULT 0",     # porta do container que atende o domínio (0: o cofre de segredos)
     "ALTER TABLE catalog_items ADD COLUMN summary TEXT DEFAULT ''",      # frase em português (ou a da loja) mostrada no catálogo
     "ALTER TABLE catalog_items ADD COLUMN find TEXT DEFAULT ''",         # texto da busca, sem acento
@@ -275,7 +275,7 @@ MIGRATIONS = [  # também congelada: o que veio depois do formato inicial, antes
 
 
 # colunas cujo conteúdo é cifrado em repouso (a leitura decifra sozinha em q/one; a escrita usa db.seal)
-SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value"), ("ansible_repos", "token"), ("ansible_repos", "vault_password"), ("ansible_tasks", "vars"), ("app_tests", "token")]
+SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_installs", "payload"), ("catalog_installs", "result"), ("envs", "value"), ("env_group_vars", "value"), ("databases", "db_password"), ("databases", "origin"), ("apps", "git_token"), ("apps", "webhook_secret"), ("apps", "env_applied"), ("infra_workspaces", "vars"), ("users", "totp_secret"), ("secret_vaults", "secrets"), ("vault_copies", "value"), ("ansible_repos", "token"), ("ansible_repos", "vault_password"), ("ansible_tasks", "vars"), ("app_tests", "token")]
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "tg_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets", "offsite_secret", "offsite_passphrase", "heartbeat_url"}
 
 

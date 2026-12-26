@@ -41,7 +41,7 @@ export function dockerHubSections() {
         onSave: saveToken,
         onTest: test,
         onRemove: logout,
-        removeText: 'Remover o login do Docker Hub? Os próximos deploys voltam a baixar sem login, com limite por IP.',
+        removeText: 'Remover o login do Docker Hub? As próximas publicações voltam a baixar sem login, com limite por IP.',
       }),
       !d.login && h('p', { class: 'hint mt3' }, 'Crie em Docker Hub, Account settings, Personal access tokens, só com leitura.'),
     );
@@ -85,7 +85,7 @@ export function dockerHubSections() {
   paint().catch(e => fill(login, h('p', { class: 'muted' }, e.message)));
   const loginSection = section(
     'Docker Hub',
-    'Sem login são 100 downloads a cada 6 horas por IP. Vários deploys seguidos esgotam isso e o pipeline falha.',
+    'Sem login são 100 downloads a cada 6 horas por IP. Várias publicações seguidas esgotam isso e o pipeline falha.',
     login,
   );
   loginSection.id = 'dockerhub-card';
@@ -114,7 +114,7 @@ EXTRA.pipelineExtras = (d, a) => {
       alertBox(
         'warn',
         'Limite de downloads do Docker Hub',
-        'Configure o login ou o espelho e faça o deploy de novo.',
+        'Configure o login ou o espelho e publique de novo.',
         h('a', { class: 'btn sm', href: '#/integrations/registries', onclick: focus }, 'Configurar Docker Hub'),
       ),
     ),

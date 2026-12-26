@@ -115,7 +115,7 @@ def apply_answer(answer, sent, existing, folder):
 
 class AiFixMixin:
     def ai_fix_ready(self, actor, d):
-        """Dá para pedir a correção deste deploy? Serve para a tela mostrar o botão."""
+        """Dá para pedir a correção desta publicação? Serve para a tela mostrar o botão."""
         if not actor or actor["role"] not in ("dev", "admin") or actor.get("client_id") is not None or self.db.setting("ai_fix") != "1":
             return False
         if d["status"] not in ("failed", "check_failed") or d["trigger"] == "rollback" or not d["commit_sha"] or self.db.setting("ai_provider") in ("", "none", None):

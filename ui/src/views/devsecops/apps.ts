@@ -76,7 +76,7 @@ export async function tabApps() {
         cell: ({ last }) =>
           last
             ? [
-                h('span', { class: 'block' }, `Deploy #${last.deployment_id}, ${count(last.components, 'componente', 'componentes')}`),
+                h('span', { class: 'block' }, `Publicação #${last.deployment_id}, ${count(last.components, 'componente', 'componentes')}`),
                 h('span', { class: 'hint' }, `${last.signed ? 'assinado' : 'sem assinatura'}, ${ago(last.created_at)}`),
               ]
             : h('span', { class: 'muted' }, 'nenhum ainda'),

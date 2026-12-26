@@ -140,6 +140,8 @@ class ClientsMixin:
 
     # ------------------------------------------------------------------ status público
     def _app_state(self, a):
+        if a["stopped_at"]:
+            return "none"
         if a["kind"] == "cron":
             last = self.db.one("SELECT status FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
             return "none" if not last else ("up" if last["status"] == "success" else "degraded")

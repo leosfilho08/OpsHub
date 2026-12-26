@@ -139,7 +139,7 @@ function settings(a, d) {
     ),
     section(
       'Ajustes do teste',
-      'Valem a partir do próximo deploy no teste.',
+      'Valem a partir da próxima publicação no teste.',
       h('div', { class: 'form' }, fields(f)),
       d.test.database &&
         h(

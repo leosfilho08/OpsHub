@@ -27,7 +27,7 @@ def _toml(t):
     out = ["[app]", f"port = {t['container_port']}", f'health_path = "{t["health_path"]}"', ""]
     if t["test_command"]:
         out += ["[test]", f'image = "{t["test_image"]}"', f'command = "{t["test_command"]}"', ""]
-    out += ["[security]", "trivy = true", "trivy_block = false   # true: CVE crítica com correção impede o deploy", "", "[deploy]", "backup = true       # backup dos bancos vinculados antes de cada deploy", "approval = false", ""]
+    out += ["[security]", "trivy = true", "trivy_block = false   # true: CVE crítica com correção impede a publicação", "", "[deploy]", "backup = true       # backup dos bancos vinculados antes de cada publicação", "approval = false", ""]
     if t["release_command"]:
         out += ["[release]", f'command = "{t["release_command"]}"   # roda na imagem nova antes de trocar a produção', ""]
     out += ["[env]            # variáveis NÃO secretas, versionadas junto com o código", 'LOG_LEVEL = "info"', "", "[resources]", 'memory = "512m"', 'cpus = "1"']

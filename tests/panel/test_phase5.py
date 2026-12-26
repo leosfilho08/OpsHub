@@ -108,7 +108,7 @@ def test_whatsapp_and_webhook_delivery(panel, admin):
     panel.notifier.sync = True
     panel.notifier.opener = lambda req: calls.append((req.full_url, json.loads(req.data), dict(req.headers)))
     panel.notify_configure(admin, {"webhook": "https://hooks.slack.com/services/T/B/x\nhttps://exemplo.com/h", "whatsapp": {"phone_id": "1234567", "token": "EAAB-token", "to": "5581999990000"}})
-    panel.notifier.send("deploy.success", "Deploy ok", "texto", actions=[{"label": "Voltar", "url": "https://p/#/action/y"}])
+    panel.notifier.send("deploy.success", "Publicação ok", "texto", actions=[{"label": "Voltar", "url": "https://p/#/action/y"}])
     urls = [c[0] for c in calls]
     assert "https://hooks.slack.com/services/T/B/x" in urls and "https://exemplo.com/h" in urls and "https://graph.facebook.com/v20.0/1234567/messages" in urls
     wa = [c for c in calls if "graph.facebook" in c[0]][0]
@@ -188,7 +188,7 @@ def test_cron_app_validation_and_run(panel, admin, repo, engine):
         new_app(panel, admin, repo, name="job-x", kind="cron", schedule="* * *", run_command="echo")
     aid = new_app(panel, admin, repo, name="relatorio", kind="cron", schedule="* * * * *", run_command="python gerar.py")
     with pytest.raises(PanelError):
-        panel.run_job(aid, "manual")                                                          # ainda sem deploy
+        panel.run_job(aid, "manual")                                                          # ainda sem publicar
     d = deploy(panel, aid)
     st = stages(d)
     assert d["status"] == "success" and st["candidate"] == "skipped" and st["deploy"] == "success" and st["smoke"] == "success"

@@ -120,7 +120,7 @@ class HookWizardMixin:
             self.db.audit(actor["username"], "webhook.criar_falhou", a["name"], f"HTTP {code}")
             raise self.Error(f"o {self.git_label(a)} recusou a criação do webhook (HTTP {code}){hint}. {msg}".strip(), 502)
         self.db.audit(actor["username"], "webhook.criado", a["name"], client.kind)
-        return {"ok": True, "created": True, "message": "Webhook criado. Faça um commit na branch do deploy para testar."}
+        return {"ok": True, "created": True, "message": "Webhook criado. Faça um commit na branch da publicação para testar."}
 
     def webhook_remove(self, actor, app_id):
         self.require(actor, "admin")

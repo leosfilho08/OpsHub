@@ -93,7 +93,7 @@ def test_schedule_waits_a_day_then_once_a_month_one_at_a_time(panel, admin, engi
     panel.db.x("UPDATE backups SET created_at=created_at-?", (2 * DAY,))
     panel._running.add(1)
     panel.restore_test_tick()
-    assert not panel._restoring                                       # há um deploy em andamento
+    assert not panel._restoring                                       # há uma publicação em andamento
     panel._running.clear()
     for n in (1, 2, 2):
         panel.restore_test_tick()

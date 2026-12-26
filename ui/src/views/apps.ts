@@ -75,6 +75,7 @@ const GROUPS = [
   ['on', 'No ar', ['live', 'scheduled', 'checking']],
   ['bad', 'Com problema', ['down', 'failed']],
   ['busy', 'Em andamento', ['running', 'waiting']],
+  ['off', 'Paradas', ['stopped']],
   ['new', 'Não publicadas', ['new']],
 ];
 

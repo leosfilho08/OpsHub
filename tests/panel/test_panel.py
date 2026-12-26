@@ -244,7 +244,7 @@ def test_polling_deploys_new_commits_only(panel, admin, repo):
     d = panel.db.q("SELECT status, trigger FROM deployments")
     assert d == [{"status": "success", "trigger": "poll"}]
     panel.poll_once()
-    assert len(panel.db.q("SELECT id FROM deployments")) == 1       # nada novo, nada de deploy
+    assert len(panel.db.q("SELECT id FROM deployments")) == 1       # nada novo, nada de publicação
 
 
 # ------------------------------------------------------------------ métricas, commits, visão geral

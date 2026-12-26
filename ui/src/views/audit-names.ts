@@ -40,6 +40,8 @@ const NAMES = {
   'app.exportada': 'Exportou a configuração da aplicação',
   'app.importada': 'Importou uma aplicação',
   'app.reiniciada': 'Reiniciou a aplicação',
+  'app.ligada': 'Ligou a aplicação',
+  'app.parada': 'Parou a aplicação',
   'app.removida': 'Removeu a aplicação',
   'armazenamento.adicionado': 'Cadastrou um local de armazenamento',
   'armazenamento.autorizacao_falhou': 'Errou a senha ao autorizar uma pasta',

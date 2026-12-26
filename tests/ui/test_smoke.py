@@ -708,7 +708,7 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
     git.locator(".node").first.wait_for(timeout=5000)
     assert git.locator(".col .nm").all_inner_texts() == ["Lint", "Testes", "Imagem"] and ops.locator(".node").count() == 4
     assert git.bounding_box()["y"] < ops.bounding_box()["y"] < page.locator("pre.log").bounding_box()["y"]
-    assert "O deploy está esperando o GitHub Actions terminar: Testes." in page.locator(".pl-rel").inner_text()
+    assert "A publicação está esperando o GitHub Actions terminar: Testes." in page.locator(".pl-rel").inner_text()
     log = page.locator("pre.log")
     assert log.inner_text() == "log de CI (GitHub/GitLab)"
     git.get_by_role("button", name="Lint").click()
@@ -740,7 +740,7 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     page.goto(panel_url + "/#/pipeline")
     step = page.locator(".flow [data-stage=backup]")
     assert "desligada" in step.inner_text() and "pendente" not in page.locator(".flow").inner_text()      # nada está rodando aqui
-    page.get_by_text("Backup antes do deploy").click()
+    page.get_by_text("Backup antes de publicar").click()
     assert "ligada" in step.inner_text() and "desligada" not in step.inner_text()
     page.get_by_role("button", name="Salvar padrão").click()
     dialog = page.locator("[role=dialog]")
@@ -751,15 +751,15 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     # na aplicação: mexer solta só aquele ajuste, e dá para voltar
     page.goto(f"{panel_url}/#/apps/{aid}/flow")
     page.wait_for_selector("text=Todos os ajustes desta página seguem o padrão", timeout=5000)
-    page.get_by_text("Backup antes do deploy").click()
-    back = page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy")
+    page.get_by_text("Backup antes de publicar").click()
+    back = page.get_by_role("button", name="Seguir o padrão em Backup antes de publicar")
     back.wait_for(timeout=5000)
     page.get_by_role("button", name="Salvar pipeline").click()
     page.wait_for_selector("text=11 de 12 ajustes seguem o padrão", timeout=5000)
     page.goto(panel_url + "/#/pipeline/aplicacoes")
     page.wait_for_selector(".badge:has-text('segue em parte')", timeout=5000)
     page.goto(f"{panel_url}/#/apps/{aid}/flow")
-    page.get_by_role("button", name="Seguir o padrão em Backup antes do deploy").click()
+    page.get_by_role("button", name="Seguir o padrão em Backup antes de publicar").click()
     page.get_by_role("button", name="Salvar pipeline").click()
     page.wait_for_selector("text=Pipeline salvo", timeout=5000)
     assert page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
@@ -865,7 +865,7 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.route(f"**/api/apps/{aid}", app_route)
         page.goto(f"{panel_url}/#/apps/{aid}")
         page.get_by_text("Ainda não foi publicada").wait_for(timeout=5000)
-        page.locator("header").get_by_role("button", name="Deploy agora").click()
+        page.locator("header").get_by_role("button", name="Publicar").click()
         dialog = page.locator(".modal")
         dialog.get_by_text("Sai seg 28/12 às 08:00").wait_for(timeout=5000)
         assert "segunda a sexta, das 08:00 às 18:00" in dialog.inner_text()
@@ -1013,7 +1013,7 @@ def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
         assert lock.inner_text() == "Opcional"
         lock.click()
         assert lock.inner_text() == "Sempre desligado" and lock.get_attribute("aria-pressed") == "true"
-        page.get_by_text("Vulnerabilidade crítica bloqueia o deploy").click()
+        page.get_by_text("Vulnerabilidade crítica bloqueia a publicação").click()
         assert lock.inner_text() == "Obrigatório"
         page.get_by_role("button", name="Salvar padrão").click()
         dialog = page.locator("[role=dialog]")
@@ -1058,8 +1058,8 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.wait_for_selector("text=Padrão salvo", timeout=5000)
         assert page.evaluate(API, ["GET", "/api/pipeline-defaults", None])["code"].startswith("# do time")
         page.get_by_role("button", name="Formulário").click()
-        page.get_by_role("checkbox", name="Backup antes do deploy").wait_for(state="attached", timeout=5000)
-        assert page.get_by_role("checkbox", name="Backup antes do deploy").is_checked()
+        page.get_by_role("checkbox", name="Backup antes de publicar").wait_for(state="attached", timeout=5000)
+        assert page.get_by_role("checkbox", name="Backup antes de publicar").is_checked()
         # na aplicação: o que o código define aparece travado no campo, e salvar os campos não mexe nele
         page.evaluate(API, ["PUT", f"/api/apps/{aid}/pipeline-code", {"code": '[resources]\nmemory = "300m"\n'}])
         page.goto(f"{panel_url}/#/apps/{aid}/flow")
@@ -1388,7 +1388,7 @@ def test_ci_panel_says_why_it_did_not_open_and_ignores_the_waiting_time(page, pa
 
 
 def test_pipeline_says_when_the_image_did_not_reach_the_registry(page, panel_url):
-    """A etapa Registry só avisa, e o deploy termina com sucesso: a página precisa dizer que a imagem ficou só no servidor."""
+    """A etapa Registry só avisa, e a publicação termina com sucesso: a página precisa dizer que a imagem ficou só no servidor."""
     now = time.time()
 
     def stage(name, label, status):
@@ -1481,4 +1481,39 @@ def test_the_backup_of_a_removed_database_asks_where_to_restore(page, panel_url)
     box.wait_for(state="detached", timeout=5000)
     assert calls == [{"confirm": "estoque", "target": 9}]
     assert "Crie um banco Redis" in choose("cache").inner_text()
+    assert page.errors == []
+
+
+def test_variables_that_do_not_count_yet_and_a_pasted_env_file(page, panel_url):
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-variaveis", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}/env")
+        page.locator("#main .menu.named summary").filter(has_text="Ações").last.click()
+        page.get_by_text("Colar um arquivo .env").click()
+        page.locator("[role=dialog] .cm-content").fill('# banco\nDATABASE_URL="postgres://u:p@h/db"\nexport COR=#fff # azul\nisto não é variável\n')
+        page.get_by_role("button", name="Pôr na tabela").click()
+        page.wait_for_selector("text=2 novas, 1 linha ignorada", timeout=5000)
+        assert page.get_by_label("Valor de DATABASE_URL").input_value() == "postgres://u:p@h/db" and page.get_by_label("Valor de COR").input_value() == "#fff"
+        assert page.get_by_label("DATABASE_URL é segredo").is_checked() and not page.get_by_label("COR é segredo").is_checked()
+        page.get_by_role("button", name="Salvar", exact=True).click()
+        page.wait_for_selector("text=Variáveis salvas", timeout=5000)
+        page.locator("#main .menu.named summary").filter(has_text="Ações").last.click()
+        page.get_by_text("Ver o histórico").click()
+        page.locator("[role=dialog]").get_by_text("criou DATABASE_URL, COR").wait_for(timeout=5000)
+        page.keyboard.press("Escape")
+        # publicada, com uma variável esperando; depois, parada
+        real = page.evaluate(API, ["GET", f"/api/apps/{aid}", None])
+        live = {**real, "state": "live", "current": {"id": 1, "commit_sha": "a" * 40, "commit_msg": "x", "finished_at": 1}, "env_waiting": ["COR"]}
+        shown = [live]
+        page.route(f"**/api/apps/{aid}", lambda r: r.fulfill(**as_json(shown[0])))
+        page.goto(f"{panel_url}/#/apps/{aid}/versions")
+        page.wait_for_selector("text=Uma variável mudou e ainda não vale", timeout=5000)
+        shown[0] = {**live, "state": "stopped", "stopped_at": 1, "env_waiting": []}
+        page.goto(f"{panel_url}/#/apps/{aid}/env")
+        page.wait_for_selector("text=Parada de propósito", timeout=5000)
+        assert page.get_by_role("button", name="Ligar", exact=True).count() >= 1
+    finally:
+        page.unroute(f"**/api/apps/{aid}")
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []

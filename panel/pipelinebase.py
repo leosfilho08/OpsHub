@@ -6,7 +6,7 @@ import urllib.request
 
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
 MISSING_SECONDS = 20      # quanto tempo a rota do health check pode responder 404 antes de o painel desistir
-CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
+CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem publicar
 STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "publish": "Registry",
                 "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "promote": "Versão do teste"}
 

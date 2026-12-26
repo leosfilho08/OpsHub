@@ -28,7 +28,7 @@ class RestoringMixin:
         """Para as aplicações e, por último, quem usa o volume. Entrega a lista dos que não voltaram, preenchida na saída."""
         lost, stopped = [], []
         with contextlib.ExitStack() as held:
-            for a in apps:           # nenhum deploy ou reinício pode religar a aplicação no meio
+            for a in apps:           # nenhuma publicação ou reinício pode religar a aplicação no meio
                 held.enter_context(self._restart_slot(a["id"]))
                 self._claim(a["id"])
                 held.callback(self.release, a["id"])

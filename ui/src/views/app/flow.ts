@@ -130,7 +130,7 @@ async function tabFlow(a) {
     if (!fixed.has('container_port')) b.container_port = Number(f.container_port.value);
     for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'])
       if (!fixed.has(k)) b[k] = f[k].checked;
-    if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salvo. Vale a partir do próximo deploy')) {
+    if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salvo. Vale a partir da próxima publicação')) {
       render();
       return true;
     }
@@ -158,7 +158,7 @@ async function tabFlow(a) {
     return L.join('\n');
   };
   const workflow = () =>
-    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O OpsHub espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "opshub/deploy" depois do deploy.`;
+    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O OpsHub espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "opshub/deploy" depois da publicação.`;
   const show = (title, text) =>
     modal(
       title,
@@ -201,14 +201,18 @@ async function tabFlow(a) {
   const saveCode = async () => {
     const r = await editor.check();
     if (!r || !r.ok) return toast('Corrija os erros antes de salvar', true);
-    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: editor.read() }), 'Código salvo. Vale no próximo deploy'))
+    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: editor.read() }), 'Código salvo. Vale na próxima publicação'))
       render();
   };
   const codeSection = section(
     'Como código',
     'A pipeline desta aplicação escrita em TOML. Os comandos rodam em containers neste servidor. Para voltar aos campos, apague o código e salve.',
     pc.repo_overrides &&
-      h('div', { class: 'mb4' }, alertBox('warn', 'O repositório tem um opshub.toml', 'Ele vale mais do que este código a cada deploy.')),
+      h(
+        'div',
+        { class: 'mb4' },
+        alertBox('warn', 'O repositório tem um opshub.toml', 'Ele vale mais do que este código a cada publicação.'),
+      ),
     editor.node,
     !dis && h('div', { class: 'row mt3' }, btn('Salvar código', saveCode), btn('Gerar a partir do formulário', generate, 'ghost')),
   );
@@ -254,7 +258,7 @@ async function tabFlow(a) {
         'Código',
         'De onde vem e quando o pipeline começa.',
         h('div', { class: 'form' }, field('Branch', f.branch), own('Pasta do código', 'context_dir')),
-        sw('auto_deploy', 'Deploy automático a cada commit', 'O painel consulta o repositório a cada minuto, ou na hora com o webhook.'),
+        sw('auto_deploy', 'Publicar a cada commit', 'O painel consulta o repositório a cada minuto, ou na hora com o webhook.'),
         h('div', { class: 'mt4' }, hours.node, std.line('deploy_window', hours.write)),
       ),
       section(
@@ -275,7 +279,7 @@ async function tabFlow(a) {
         'Segredos no código sempre bloqueiam.',
         !compose && own('Dockerfile', 'dockerfile'),
         sw('trivy', 'Procurar vulnerabilidades na imagem (Trivy)', 'Mostra as críticas que já têm correção.'),
-        sw('trivy_block', 'Vulnerabilidade crítica bloqueia o deploy', 'Desligado, o pipeline avisa e segue.'),
+        sw('trivy_block', 'Vulnerabilidade crítica bloqueia a publicação', 'Desligado, o pipeline avisa e segue.'),
       ),
       section(
         'Liberação',
@@ -291,7 +295,7 @@ async function tabFlow(a) {
         ),
         !ghOn && isGh && h('p', {}, h('a', { href: '#/integrations/codigo' }, 'Configurar GitHub e GitLab')),
         sw('require_approval', 'Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'),
-        sw('backup_before_deploy', 'Backup antes do deploy', 'Bancos vinculados e volumes.'),
+        sw('backup_before_deploy', 'Backup antes de publicar', 'Bancos vinculados e volumes.'),
         !compose && own('Comando de release', 'release_command', 'mt4', 'Roda antes de publicar, por exemplo a migração do banco.'),
         !compose && !fixed.has('release_command') && std.step('release', () => f.release_command.value.trim(), draw),
       ),
@@ -312,7 +316,7 @@ async function tabFlow(a) {
         h(
           'div',
           { class: 'savebar' },
-          h('span', { class: 'hint grow' }, 'Vale a partir do próximo deploy.'),
+          h('span', { class: 'hint grow' }, 'Vale a partir da próxima publicação.'),
           btn('Salvar e testar sem publicar', () => start('check', 'Validação iniciada'), 'ghost'),
           btn('Salvar e publicar', async () => (await save()) && publish(await api('GET', '/api/apps/' + a.id))),
           btn('Salvar pipeline', save, 'pri'),

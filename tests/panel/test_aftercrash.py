@@ -53,7 +53,7 @@ def test_replaced_or_missing_copies_go_back_and_the_others_stay(panel, admin, re
     monkeypatch.setattr(engine, "start", lambda name, *a, **k: (started.append(name), start(name, *a, **k))[1])
     d = reopen().deployment_view(did)
     assert started == names[:2] and all(engine.inspect_runtime(n)["image"] == image for n in names)
-    assert d["status"] == "failed" and f"rollback automático para o deploy #{good['id']} (2/2 réplicas ok)" in d["note"]
+    assert d["status"] == "failed" and f"rollback automático para a publicação #{good['id']} (2/2 réplicas ok)" in d["note"]
 
 
 def test_leftover_candidate_is_removed_and_a_waiting_approval_expires(panel, admin, repo, engine, reopen):

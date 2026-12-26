@@ -1,4 +1,4 @@
-"""GitLab ao lado do GitHub + histórico de commits (quem fez o quê) capturado a cada deploy."""
+"""GitLab ao lado do GitHub + histórico de commits (quem fez o quê) capturado a cada publicação."""
 import hashlib
 import hmac
 import json
@@ -337,7 +337,7 @@ def test_history_captured_on_deploy_with_authors_and_stats(panel, admin, repo, e
     assert h["total"] == 2 and h["items"][0]["subject"] == "adiciona rota de saude" and h["items"][0]["author"] == "Bruno"
     assert {a["name"] for a in h["authors"]} == {"Ana", "Bruno"}
     assert next(a for a in h["authors"] if a["name"] == "Bruno")["commits"] == 1
-    # 2º deploy: só os commits novos, ligados ao deploy certo
+    # 2º deploy: só os commits novos, ligados à publicação certo
     c2 = commit_as(repo, "Carla", "corrige bug", **{"app.js": "console.log(3)\n"})
     c3 = commit_as(repo, "Bruno", "ajusta docs", **{"README.md": "# oi\n"})
     d2 = deploy(panel, aid)
@@ -421,7 +421,7 @@ def test_history_sync_without_deploy(panel, admin, repo, engine):
     with pytest.raises(PanelError, match="clone local"):
         panel.history_sync(admin, aid)
     deploy(panel, aid)
-    n = commit_as(repo, "Eva", "commit sem deploy", **{"q.txt": "q"})
+    n = commit_as(repo, "Eva", "commit sem publicar", **{"q.txt": "q"})
     r = panel.history_sync(admin, aid)
     assert r["added"] == 1 and panel.history_list(aid, admin)["items"][0]["sha"] == n
     assert panel.history_list(aid, admin)["items"][0]["deployments"] == []   # ainda não foi implantado

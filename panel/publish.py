@@ -1,5 +1,5 @@
-"""Publicação das imagens num registry (GHCR ou próprio): cada versão aprovada na segurança é enviada antes do deploy.
-Se a cópia local for apagada, o rollback busca a imagem de volta. O registry fora do ar vira aviso, e não derruba o deploy."""
+"""Publicação das imagens num registry (GHCR ou próprio): cada versão aprovada na segurança é enviada antes de publicar.
+Se a cópia local for apagada, o rollback busca a imagem de volta. O registry fora do ar vira aviso, e não derruba a publicação."""
 from .usage import CACHE_RX
 
 LOCAL = "tb/"           # prefixo das imagens construídas pelo painel

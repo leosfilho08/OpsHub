@@ -100,7 +100,9 @@ class MonitorMixin:
     def app_situation(self, a, last):
         """(estado, frase) do que está acontecendo com a aplicação agora, para quem lê a tela."""
         if a["current_deployment_id"] is None:
-            return "off", "Ainda não foi publicada. Faça o primeiro deploy."
+            return "off", "Ainda não foi publicada. Faça a primeira publicação."
+        if a["stopped_at"]:
+            return "off", "Parada de propósito. Use Ligar para voltar ao ar."
         if a["kind"] == "cron":
             return "off", "Tarefa agendada: roda no horário marcado e termina."
         if not last:
@@ -161,9 +163,9 @@ class MonitorMixin:
             self.notifier.settled(f"alert:{key}")
             self.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
 
-    def drop_app_alerts(self, app_id):
-        """A aplicação foi apagada: os alertas dela saem da tela sem mandar um "resolvido", que daria a entender que ela voltou."""
-        for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*")):
+    def drop_app_alerts(self, app_id, tests=True):
+        """A aplicação foi apagada ou parada de propósito: os alertas dela saem da tela sem mandar um "resolvido", que daria a entender que ela voltou."""
+        for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*" if tests else "")):
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), r["id"]))
             self.notifier.settled(f"alert:{r['key']}")
 
@@ -321,7 +323,7 @@ class MonitorMixin:
                 lab = ",".join(f'{k}="{_prom_escape(v)}"' for k, v in labels.items())
                 L.append(f"{name}{{{lab}}} {val}" if lab else f"{name} {val}")
         deps = self.db.q("SELECT status, COUNT(*) n FROM deployments GROUP BY status")
-        metric("opshub_deployments_total", "counter", "Deploys por status", [({"status": r["status"]}, r["n"]) for r in deps])
+        metric("opshub_deployments_total", "counter", "Publicações por status", [({"status": r["status"]}, r["n"]) for r in deps])
         metric("opshub_apps", "gauge", "Aplicações cadastradas", [({}, len(self.db.q("SELECT id FROM apps")))])
         metric("opshub_pipelines_running", "gauge", "Pipelines em execução", [({}, len(self._running))])
         metric("opshub_servers", "gauge", "Servidores cadastrados", [({}, len(self.db.q("SELECT id FROM servers")))])
@@ -339,7 +341,7 @@ class MonitorMixin:
         for a in self.db.q("SELECT * FROM apps"):
             s = self.db.one("SELECT * FROM samples WHERE app_id=? ORDER BY ts DESC LIMIT 1", (a["id"],))
             lab = {"app": a["name"]}
-            if s and a["current_deployment_id"] is not None and a["kind"] != "cron":
+            if s and a["current_deployment_id"] is not None and a["kind"] != "cron" and not a["stopped_at"]:
                 work.append(({"app": a["name"], "type": "aplicacao"}, 1 if s["up"] else 0))
                 rows["up"].append((lab, s["up"])); rows["total"].append((lab, s["total"])); rows["cpu"].append((lab, s["cpu"]))
                 rows["mem"].append((lab, int(s["mem_mb"] * 1048576))); rows["lat"].append((lab, round(s["latency_ms"] / 1000, 4)))
@@ -369,7 +371,7 @@ class MonitorMixin:
         act = self.db.q("SELECT severity, COUNT(*) n FROM alerts WHERE resolved_at IS NULL GROUP BY severity")
         metric("opshub_alerts_firing", "gauge", "Alertas ativos", [({"severity": r["severity"]}, r["n"]) for r in act] or [({"severity": "none"}, 0)])
         st = self.deploy_stats(30)
-        metric("opshub_deploys_per_day", "gauge", "Frequência de deploys (30 dias)", [({}, st["frequency_per_day"])])
+        metric("opshub_deploys_per_day", "gauge", "Frequência de publicações (30 dias)", [({}, st["frequency_per_day"])])
         fc, ports, last = self.checks_prometheus()
         metric("opshub_findings", "gauge", "Achados abertos das verificações por severidade e categoria", [({"severity": s, "category": c}, n) for (s, c), n in sorted(fc.items())])
         metric("opshub_port_up", "gauge", "Porta publicada da réplica aceita conexões", [({"app": a, "replica": str(i), "port": str(p)}, 1 if up else 0) for (a, i, p), up in sorted(ports.items())])

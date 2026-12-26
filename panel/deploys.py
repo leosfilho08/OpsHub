@@ -105,12 +105,12 @@ class DeploysMixin:
         if t["id"] == a["current_deployment_id"]:
             raise PanelError("esta já é a versão em produção")
         if not self.image_restore(a, t) or not self.engine.image_exists(t["image"]):
-            raise PanelError("a imagem dessa versão foi removida; faça um novo deploy daquele commit", 410)
+            raise PanelError("a imagem dessa versão foi removida; publique de novo daquele commit", 410)
         plan = self.rollback_plan(app_id, t["id"])
         if not plan["safe"]:
             raise PanelError("rollback bloqueado: " + "; ".join(c["title"] for c in plan["checks"] if c["level"] == "fail"), 409)
         if backup_first:
-            self.backup_app_data(a, "pre-rollback", actor["username"], why=f"antes de voltar para o deploy #{t['id']}")
+            self.backup_app_data(a, "pre-rollback", actor["username"], why=f"antes de voltar para a publicação #{t['id']}")
         self._claim(app_id)
         try:
             did = self._new_deployment(a, "rollback", actor["username"], self._stages_for(a, "rollback"), sha=t["commit_sha"], msg=t["commit_msg"],
@@ -144,7 +144,7 @@ class DeploysMixin:
         cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if not cur:
             raise PanelError("a aplicação ainda não foi publicada", 409)
-        env = {**self.runtime_env(app_id), **self.version_env(cur)}
+        marks, env = self.env_marks(app_id), {**self.runtime_env(app_id), **self.version_env(cur)}
         env.setdefault("PORT", str(a["container_port"]))
         act, _ = self.placements(a, persist=False)
         fails = []
@@ -169,9 +169,11 @@ class DeploysMixin:
         self.db.audit(actor["username"], "app.reiniciada", a["name"], "ok" if not fails else "; ".join(fails))
         if fails:
             raise PanelError("falha ao reiniciar: " + "; ".join(fails), 502)
+        self.env_applied(app_id, marks)
+        self.app_running_again(app_id)
 
     def start_scale(self, actor, app_id, replicas=None, server_ids=None):
-        """Muda réplicas/servidores e reaplica a versão atual (sem rebuild), registrado como um deploy."""
+        """Muda réplicas/servidores e reaplica a versão atual (sem rebuild), registrado como uma publicação."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
         change = {}
@@ -188,9 +190,9 @@ class DeploysMixin:
         cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         self.db.audit(actor["username"], "app.escala", a["name"], f"réplicas={a['replicas']} servidores={a['server_ids'] or 'local'}")
         if not cur:
-            return None  # ainda sem versão publicada: vale a partir do primeiro deploy
+            return None  # ainda sem versão publicada: vale a partir da primeira publicação
         if not self.image_restore(a, cur) or not self.engine.image_exists(cur["image"]):
-            raise PanelError("a imagem atual foi removida; faça um novo deploy", 410)
+            raise PanelError("a imagem atual foi removida; publique de novo", 410)
         self._claim(app_id)
         try:
             did = self._new_deployment(a, "scale", actor["username"], self._stages_for(a, "scale"), sha=cur["commit_sha"], msg=cur["commit_msg"],
@@ -205,9 +207,9 @@ class DeploysMixin:
         self.require(actor, "admin")
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
-            raise PanelError("deploy não encontrado", 404)
+            raise PanelError("publicação não encontrada", 404)
         if d["approval"] != "pending":
-            raise PanelError("este deploy não está aguardando aprovação", 409)
+            raise PanelError("esta publicação não está aguardando aprovação", 409)
         self.db.x("UPDATE deployments SET approval=?, approved_by=? WHERE id=?", ("approved" if approve else "rejected", actor["username"], dep_id))
         self.db.audit(actor["username"], "deploy.aprovado" if approve else "deploy.rejeitado", f"#{dep_id}")
 
@@ -224,7 +226,7 @@ class DeploysMixin:
     def deployment_view(self, dep_id):
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
-            raise PanelError("deploy não encontrado", 404)
+            raise PanelError("publicação não encontrada", 404)
         d["stages"] = self.db.q("SELECT id,ord,name,status,started_at,finished_at,log FROM stages WHERE deployment_id=? ORDER BY ord", (dep_id,))
         d["rollout"] = self.rollout_view(dep_id)
         d["diagnosis"] = json.loads(d["diagnosis"]) if d.get("diagnosis") else (self.diagnosis_for(dep_id) if d["status"] in ("failed", "check_failed") else None)

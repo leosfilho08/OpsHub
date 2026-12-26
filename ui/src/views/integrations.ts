@@ -15,7 +15,7 @@ import { registriesTab } from './integrations/registries';
 
 // [id, nome, para que serve, só administrador?, conteúdo]
 const TABS = [
-  ['codigo', 'GitHub e GitLab', 'Status no commit, CI antes do deploy e prévias', false, gitTab],
+  ['codigo', 'GitHub e GitLab', 'Status no commit, CI antes de publicar e prévias', false, gitTab],
   ['registries', 'Docker Hub e registries', 'Baixar imagens sem limite e guardar as versões publicadas', true, registriesTab],
   ['canais', 'Canais de aviso', 'Slack, Teams, Discord, WhatsApp, Telegram e e-mail', true, channelsTab],
   ['google', 'Login com o Google', 'Entrar no painel com a conta Google', true, googleTab],

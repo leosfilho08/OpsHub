@@ -15,11 +15,22 @@ import time
 from pathlib import Path
 
 BASE = 1
+def _columns(table, *columns):
+    """Passo que cria colunas. A que já existe fica como está: o banco pode ter passado por uma versão mais nova e voltado."""
+    def run(conn):
+        have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+        for column in columns:
+            if column.split()[0] not in have:
+                conn.execute(f"ALTER TABLE {table} ADD COLUMN {column}")
+    return run
+
+
 STEPS = [           # (número, nome, lista de instruções SQL ou função que recebe a conexão)
     # repositório escolhido por alguém de uma organização e com token próprio: daqui em diante, só esse token vale (gitaccount.py)
     (2, "token próprio nos repositórios das organizações", [
         """UPDATE apps SET git_account=-1 WHERE client_id IS NOT NULL AND git_account=0 AND repo_url LIKE 'http%' AND git_token!='' AND EXISTS
            (SELECT 1 FROM audit x JOIN users u ON u.username=x.user WHERE x.action='app.criada' AND x.target=apps.name AND u.client_id=apps.client_id)"""]),
+    (3, "variáveis que cada aplicação está usando e parada de propósito", _columns("apps", "env_applied TEXT DEFAULT ''", "stopped_at REAL")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

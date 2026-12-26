@@ -40,7 +40,8 @@ function publishSection(c, list) {
     const host = hostOf(),
       old = known(),
       isNew = host && !old && (user.value || password.value);
-    if (!(await act(() => api('POST', '/api/image-publish', { ref: ref.value }), isNew ? null : 'Salvo: vale no próximo deploy'))) return;
+    if (!(await act(() => api('POST', '/api/image-publish', { ref: ref.value }), isNew ? null : 'Salvo: vale na próxima publicação')))
+      return;
     if (old && user.value.trim() !== old.username) await act(() => api('PATCH', path(old), { username: user.value }));
     if (isNew) {
       const body = { name: host.replace(/[^\w.-]/g, ' '), host, username: user.value, password: password.value };
@@ -52,7 +53,7 @@ function publishSection(c, list) {
   };
   return section(
     'Guardar as versões',
-    'Cada versão aprovada vai para um registry antes do deploy. Se a imagem sumir deste computador, voltar versão busca lá.',
+    'Cada versão aprovada vai para um registry antes de publicar. Se a imagem sumir deste computador, voltar versão busca lá.',
     h(
       'p',
       {},

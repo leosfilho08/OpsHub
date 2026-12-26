@@ -172,7 +172,7 @@ function usage(c) {
           { name: 'Memória média', sort: a => a.avg_mem_mb, cell: a => Math.round(a.avg_mem_mb) + ' MB' },
           { name: 'CPU-horas', sort: a => a.cpu_hours, cell: a => String(a.cpu_hours) },
           { name: 'GB-horas', sort: a => a.gb_hours, cell: a => String(a.gb_hours) },
-          { name: 'Deploys', sort: a => a.deploys, cell: a => String(a.deploys) },
+          { name: 'Publicações', sort: a => a.deploys, cell: a => String(a.deploys) },
         ],
       }),
       h(

@@ -1,4 +1,4 @@
-"""Publicação das versões num registry: estágio próprio, falha que não derruba o deploy e rollback buscando a imagem de volta."""
+"""Publicação das versões num registry: estágio próprio, falha que não derruba a publicação e rollback buscando a imagem de volta."""
 import pytest
 
 from helpers import deploy, new_app

@@ -37,7 +37,7 @@ const MODE_KEYS = [
   ['dockerfile', 'Boas práticas do Dockerfile', 'curl | sh, ADD de URL, segredo em ENV'],
   ['tags', 'Imagem base com tag mutável', 'latest, main ou sem tag'],
   ['pin_digest', 'Imagem base sem digest', 'Fixar @sha256 deixa o build reproduzível'],
-  ['attest', 'Integridade do build ao deploy', 'Compara a imagem a publicar com a atestada no build'],
+  ['attest', 'Integridade do build à publicação', 'Compara a imagem a publicar com a atestada no build'],
   [
     'verify_signatures',
     'Assinatura das imagens base (cosign)',

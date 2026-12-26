@@ -32,7 +32,7 @@ EXTRA.handlers.services = async a => {
     dis = !staff('dev'),
     opts = composeFields(a, dis);
   const save = async () => {
-    if (await act(() => api('PATCH', `/api/apps/${a.id}`, opts.values()), 'Salvo. Vale a partir do próximo deploy')) render();
+    if (await act(() => api('PATCH', `/api/apps/${a.id}`, opts.values()), 'Salvo. Vale a partir da próxima publicação')) render();
   };
   const node = h(
     'div',
@@ -46,10 +46,10 @@ EXTRA.handlers.services = async a => {
         { name: 'Situação', sort: describe, cell: s => badge(STATUS[s.status], describe(s)) },
         {
           name: 'Papel',
-          cell: s => (s.main ? 'Recebe as visitas' : s.once ? 'Roda uma vez a cada deploy' : 'Apoio, só na rede interna'),
+          cell: s => (s.main ? 'Recebe as visitas' : s.once ? 'Roda uma vez a cada publicação' : 'Apoio, só na rede interna'),
         },
       ],
-      none: empty('Nenhum serviço ainda', 'Eles aparecem depois do primeiro deploy.'),
+      none: empty('Nenhum serviço ainda', 'Eles aparecem depois da primeira publicação.'),
     }),
     h(
       'div',
@@ -69,7 +69,7 @@ EXTRA.handlers.services = async a => {
           [
             'As variáveis cadastradas aqui preenchem os ${NOMES} do compose e chegam ao serviço principal.',
             'Só o serviço principal fica acessível de fora. Os outros conversam entre si pelo nome.',
-            'Os volumes guardam os dados entre deploys e entram nos backups.',
+            'Os volumes guardam os dados entre publicações e entram nos backups.',
             'Se a versão nova falhar, a anterior volta sozinha.',
             'Privilégios, pastas e rede do servidor são recusados, com o motivo no log.',
           ].map(x => h('li', {}, x)),

@@ -61,7 +61,7 @@ export async function tabWaivers() {
     ],
     none: empty(
       'Nenhuma exceção',
-      'Quando um achado bloquear um deploy e o risco for aceito, crie uma aqui, com prazo.',
+      'Quando um achado bloquear uma publicação e o risco for aceito, crie uma aqui, com prazo.',
       create && create(),
     ),
     columns: [

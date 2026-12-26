@@ -18,7 +18,7 @@ const origin = d =>
     ? 'rollback' + (d.rollback_of ? ' para #' + d.rollback_of : '')
     : {
         scale: 'escala',
-        check: 'validação, sem deploy',
+        check: 'validação, sem publicar',
         manual: 'manual',
         webhook: 'commit (webhook)',
         poll: 'commit',
@@ -76,7 +76,7 @@ async function tabPipelines(a, parts) {
           ),
       },
     ],
-    none: empty('Nenhum pipeline ainda', 'O primeiro começa quando você clicar em "Deploy agora" ou enviar um commit.'),
+    none: empty('Nenhum pipeline ainda', 'O primeiro começa quando você clicar em "Publicar" ou enviar um commit.'),
   });
   const busy = deps.some(d => ['running', 'queued', 'waiting'].includes(d.status));
   return {
@@ -162,11 +162,11 @@ async function pipelineDetail(a, did) {
         'Aguardando aprovação',
         'Testes e segurança passaram. Nada mudou em produção ainda. ' +
           (can('admin') ? 'Aprove para publicar este commit.' : 'Um administrador precisa aprovar para publicar.'),
-        can('admin') && btn('Rejeitar', () => decide('reject', 'Deploy rejeitado'), 'sm dan'),
-        can('admin') && btn('Aprovar e publicar', () => decide('approve', 'Deploy aprovado'), 'sm pri'),
+        can('admin') && btn('Rejeitar', () => decide('reject', 'Publicação rejeitada'), 'sm dan'),
+        can('admin') && btn('Aprovar e publicar', () => decide('approve', 'Publicação aprovada'), 'sm pri'),
       ),
     );
-  // a etapa Registry só avisa (não derruba o deploy), e o selo "sucesso" sozinho escondia a falha
+  // a etapa Registry só avisa (não derruba a publicação), e o selo "sucesso" sozinho escondia a falha
   const unsent =
     d.stages.some(s => s.name === 'publish' && s.status === 'warning') &&
     h(

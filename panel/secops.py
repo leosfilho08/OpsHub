@@ -3,7 +3,7 @@ endurecimento de runtime, auditoria de desvios, postura do host e rotação da c
 
 Honestidade sobre os limites:
 - O atestado é uma assinatura HMAC interna (chave derivada da chave mestra). Prova que ESTE painel produziu aquele artefato e que ele não mudou
-  entre o build e o deploy; NÃO é uma assinatura verificável por terceiros (Sigstore/cosign). Para isso há a verificação opcional com cosign.
+  entre o build e a publicação; NÃO é uma assinatura verificável por terceiros (Sigstore/cosign). Para isso há a verificação opcional com cosign.
 - A varredura de código embutida é por padrões. Ferramentas externas (Trivy/Gitleaks/Semgrep) somam quando instaladas.
 """
 import fnmatch
@@ -38,7 +38,7 @@ def policy_note(pol, data, before=None):
 
 
 class OsvCache:
-    """Cache em SQLite das respostas da base OSV (7 dias): evita repetir consultas a cada deploy."""
+    """Cache em SQLite das respostas da base OSV (7 dias): evita repetir consultas a cada publicação."""
     def __init__(self, db):
         self.db = db
 

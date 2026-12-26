@@ -135,7 +135,7 @@ class Toolbox:
         try:
             self.ready(GIT_IMAGE)
         except ToolError:
-            return None                 # sem a imagem, o deploy não pode parar: valem as proteções de gitops.py
+            return None                 # sem a imagem, a publicação não pode parar: valem as proteções de gitops.py
         # os hooks e os filtros da máquina não existem lá dentro, e o usuário também não
         cmd, box, name = self.command(GIT_IMAGE, [*rules, *args], {"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", **lent}, write=[folder], cwd=folder, network=network)
         try:

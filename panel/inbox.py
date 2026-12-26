@@ -27,7 +27,7 @@ def settle(db, about):
 
 
 def record(db, event, title, body="", link="", severity="", app_id=None, min_role="", about=""):
-    """Grava um item. Nunca levanta erro (notificar não pode derrubar um deploy). Mesmo evento+título não lido em 10 min vira 'N vezes'."""
+    """Grava um item. Nunca levanta erro (notificar não pode derrubar uma publicação). Mesmo evento+título não lido em 10 min vira 'N vezes'."""
     try:
         sev0, role0 = EVENT_META.get(event, ("info", "viewer"))
         sev = severity if severity in SEVERITIES else sev0
@@ -102,7 +102,7 @@ class InboxMixin:
         return {"items": items, "more": more, "counts": self.inbox_count(user)}
 
     def inbox_catch_up(self):
-        """Na partida: acerta os avisos gravados antes de existir o assunto e os de um deploy que terminou com o painel desligado."""
+        """Na partida: acerta os avisos gravados antes de existir o assunto e os de uma publicação que terminou com o painel desligado."""
         for r in self.db.q("SELECT id, event, title, link, about FROM inbox WHERE settled_at IS NULL AND severity IN ('critical','warning')"):
             deploy = re.search(r"/pipelines/(\d+)$", r["link"] or "")
             if r["event"] == "approval" and deploy:

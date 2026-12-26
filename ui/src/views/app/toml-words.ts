@@ -7,7 +7,7 @@ const SHARED = {
     approval: ['esperar um administrador aprovar', YES],
     backup: ['bancos e volumes, antes de publicar', YES],
   },
-  security: { trivy: ['procurar vulnerabilidades na imagem', YES], trivy_block: ['vulnerabilidade crítica impede o deploy', YES] },
+  security: { trivy: ['procurar vulnerabilidades na imagem', YES], trivy_block: ['vulnerabilidade crítica impede a publicação', YES] },
   test: {
     image: [
       'imagem em que os testes rodam',
@@ -57,7 +57,7 @@ const DEFAULT_WORDS = {
     steps: ['% do tráfego em cada passo', ['[10, 50]']],
     step_seconds: ['segundos por passo', ['30']],
     probes: ['requisições de teste por passo', ['20']],
-    max_error_pct: ['acima disso o deploy é cancelado', ['5']],
+    max_error_pct: ['acima disso a publicação é cancelada', ['5']],
     max_latency_ms: ['latência máxima (p95)', ['1500']],
     hold_seconds: ['observação final', ['30']],
   },

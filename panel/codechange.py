@@ -93,7 +93,7 @@ def open_change(client, owner, repo, base, branch, files, title, body, modes=Non
 
 @contextlib.contextmanager
 def tree_of(dest, sha):
-    """Os arquivos de um commit numa pasta temporária: a do deploy não é tocada."""
+    """Os arquivos de um commit numa pasta temporária: a da publicação não é tocada."""
     with tempfile.TemporaryDirectory(prefix="tb-mudanca-", ignore_cleanup_errors=True) as tmp, contextlib.closing(gitops.pack(dest, sha, "r")) as tar:
         tar.seek(0)
         with tarfile.open(fileobj=tar) as t:

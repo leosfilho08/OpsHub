@@ -65,7 +65,7 @@ class DuplicateMixin:
         return self.db.q("SELECT d.name, d.engine, d.container, x.env_name FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=? ORDER BY d.name", (app_id,))
 
     def duplicate_app(self, actor, app_id, d):
-        """Cria a cópia. Devolve o id, as variáveis que ficaram de fora, os avisos e o primeiro deploy, se foi pedido."""
+        """Cria a cópia. Devolve o id, as variáveis que ficaram de fora, os avisos e a primeira publicação, se foi pedido."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
         if self._duplicate_refusal(a):

@@ -363,7 +363,7 @@ def test_new_result_replaces_the_old_failure(panel, admin, repo, engine):
     aid = new_app(panel, admin, repo)
     other = new_app(panel, admin, repo, name="outra")
     for app in (aid, other):
-        panel.notifier.send("deploy.failed", f"Deploy de {app} falhou", app_id=app, about=f"deploy:{app}")
+        panel.notifier.send("deploy.failed", f"Publicação de {app} falhou", app_id=app, about=f"deploy:{app}")
     assert attention(panel, admin) == 2
     deploy(panel, aid)
     assert attention(panel, admin) == 1                                    # a falha da outra aplicação continua pedindo atenção

@@ -12,7 +12,7 @@ const RESULT = { success: ['success', 'passou'], warning: ['warning', 'com aviso
 const COMMIT = {
   deployed: ['info', 'já publicado'],
   validated: ['info', 'validado, não publicado'],
-  failed: ['failed', 'deploy falhou'],
+  failed: ['failed', 'publicação falhou'],
   never: ['skipped', 'nunca publicado'],
 };
 const onAir = a => (inTest(a) ? 'no teste agora' : 'em produção');

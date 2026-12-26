@@ -14,7 +14,7 @@ import { restoreTestSection, testCell, testNow, testsOf } from './backups-test';
 const TRIGGER = {
   manual: 'Manual',
   schedule: 'Agendado',
-  'pre-deploy': 'Antes do deploy',
+  'pre-deploy': 'Antes de publicar',
   'pre-rollback': 'Antes de voltar versão',
   'pre-restore': 'Antes de restaurar',
   offsite: 'Trazido de fora',
@@ -41,7 +41,7 @@ function editPolicy(current, name, url) {
         'Quantos guardar',
         keep,
         '',
-        'Os mais antigos são apagados. Dos feitos antes de deploy, de voltar versão e de restaurar, ficam os 20 mais recentes.',
+        'Os mais antigos são apagados. Dos feitos antes de publicar, de voltar versão e de restaurar, ficam os 20 mais recentes.',
       ),
     ),
     {

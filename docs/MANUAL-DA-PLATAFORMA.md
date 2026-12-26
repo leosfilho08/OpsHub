@@ -12,7 +12,7 @@
 1. O que é a plataforma (em linguagem simples)
 2. Visão geral e arquitetura
 3. Mapa do código: o que cada arquivo faz
-4. O caminho de um deploy, passo a passo
+4. O caminho de uma publicação, passo a passo
 5. Rollback, versões e estratégias de publicação
 6. Dados: bancos, backups e variáveis
 7. Segurança (cofre, 2FA, sessões, endurecimento)
@@ -20,7 +20,7 @@
 9. Terminal web por aplicação
 10. Acesso remoto (túnel SSH) e a CLI `tb`
 11. Migração para a AWS (ambiente de simulação)
-12. Kubernetes como destino de deploy
+12. Kubernetes como destino de publicação
 13. Armazenamento e catálogo de aplicações
 14. DevSecOps: segurança antes do build (shift-left)
 15. Como explicar para outras pessoas
@@ -28,7 +28,7 @@
 17. Glossário e perguntas frequentes
 18. Comandos de bolso
 19. Acesso e login: captcha, entrada com Google e recuperação de senha
-20. GitHub e GitLab, e o histórico de commits de cada deploy
+20. GitHub e GitLab, e o histórico de commits de cada publicação
 21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
@@ -62,7 +62,7 @@
 
 ## 1. O que é a plataforma (em linguagem simples)
 
-O cliente pediu uma **plataforma de deploy**: uma ferramenta onde você aponta um repositório do GitHub e ela **publica a aplicação sozinha** a cada alteração, no estilo Render, Vercel ou Railway, mas **open source, barata e portátil** (roda num servidor comum, sem depender de um provedor).
+O cliente pediu uma **plataforma de publicação**: uma ferramenta onde você aponta um repositório do GitHub e ela **publica a aplicação sozinha** a cada alteração, no estilo Render, Vercel ou Railway, mas **open source, barata e portátil** (roda num servidor comum, sem depender de um provedor).
 
 Analogia: pense em um **restaurante**. O código é a receita; o servidor é a cozinha. A plataforma é o **gerente de cozinha**: quando chega uma receita nova, ele (1) confere se a receita está completa, (2) prepara um prato de teste, (3) prova, (4) só então serve aos clientes e (5) se algo der errado, **volta para o prato anterior sem ninguém perceber**.
 
@@ -130,7 +130,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
 | `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
-| `pipeline.py`, `pipelinechecks.py`, `pipelinerelease.py`, `pipelinebase.py` | O deploy em **estágios** (cap. 4): a sequência; os estágios que só validam; os que mudam a produção e voltam atrás; as peças comuns. |
+| `pipeline.py`, `pipelinechecks.py`, `pipelinerelease.py`, `pipelinebase.py` | A publicação em **estágios** (cap. 4): a sequência; os estágios que só validam; os que mudam a produção e voltam atrás; as peças comuns. |
 | `stackdetect.py` | Reconhece Node.js, Python, Java, Go e sites estáticos e **gera o Dockerfile** quando o repositório não tem um. |
 | `appstate.py` | A situação de cada aplicação em uma palavra (no ar, fora do ar, agendada, aguardando aprovação…): fonte única para todas as telas. |
 | `ui/src/` | A interface em TypeScript: `main.ts` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; `make ui` compila para `panel/static/app/`; as telas com abas têm uma pasta com o mesmo nome e um arquivo por aba, como `views/ansible/` e `views/devsecops/`; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
@@ -173,7 +173,7 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 
 ---
 
-## 4. O caminho de um deploy, passo a passo
+## 4. O caminho de uma publicação, passo a passo
 
 Arquivo: `pipeline.py`. A tela mostra os estágios como no GitLab, cada um com status, tempo e log.
 
@@ -184,7 +184,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 | Estágio | O que faz | Por que existe |
 |---|---|---|
-| **Código** | Clona/atualiza o repositório no branch escolhido e anota o commit. | Reprodutibilidade: cada deploy sabe exatamente qual commit publicou. |
+| **Código** | Clona/atualiza o repositório no branch escolhido e anota o commit. | Reprodutibilidade: cada publicação sabe exatamente qual commit publicou. |
 | **Pré-verificação** | Falha cedo: Docker de cada destino, Dockerfile, **disponibilidade e login das imagens do `FROM`**, sintaxe do comando de release, variáveis do `.env.example`, espaço em disco (cap. 14.1). | Erros de ambiente aparecem antes do build, não no meio. |
 | **Análise do código** | **Segredos no código e no histórico do Git, SAST, SCA (OSV), tags mutáveis**, avaliados pela política (avisa/bloqueia) e pelas exceções com validade (cap. 14.2–14.4). | Segurança **antes** do build (shift-left). |
 | **Testes** | Roda os testes cadastrados na aba *Testes* (cap. 43) e o comando de teste da pipeline, cada um num container isolado. | Não publicar o que não passa nos testes. |
@@ -193,12 +193,12 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 | **CI** | Espera o resultado do GitHub Actions no commit. | Usar o CI existente como porta de qualidade. |
 | **Aprovação** | Pausa até um administrador aprovar (o link da notificação só **abre uma tela de confirmação**, nunca executa sozinho). | Controle humano em aplicações críticas. |
 | **Backup / Release** | Faz backup dos bancos vinculados; roda o comando de *release* (ex.: migrações). | Mudança de banco com rede de segurança. |
-| **Candidato** | **Confere a integridade do artefato** e sobe a nova versão **numa porta à parte, sem tirar a antiga do ar**, e espera o health check. Se falhar: **a produção nem foi tocada**. | O ponto-chave de segurança do deploy. |
+| **Candidato** | **Confere a integridade do artefato** e sobe a nova versão **numa porta à parte, sem tirar a antiga do ar**, e espera o health check. Se falhar: **a produção nem foi tocada**. | O ponto-chave de segurança da publicação. |
 | **Deploy** | Troca as réplicas uma a uma (ou canário/blue-green). | Zero ou mínimo de indisponibilidade. |
 | **Smoke** | Confere `/health` e `/version` (que deve devolver o commit publicado) em cada réplica. Se falhar: **rollback automático**. | Garantir que a versão no ar é a que pensamos. |
 | **Testes depois de publicar** | Roda os testes marcados para esse momento (cap. 43). Se um que barra falhar: **rollback automático**. | Conferir o caminho que a pessoa usa, com a versão já no ar. |
 
-**Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Fazer deploy", `tb deploy`, rollback e escala.
+**Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Publicar", `tb deploy`, rollback e escala.
 
 **Pipeline como código:** o arquivo `opshub.toml` na raiz do repositório vale mais que a tela. Também dá para editar tudo em *Configurar, Pipeline*, por formulário ou por código. Tudo o que o arquivo aceita, e todo campo é opcional:
 
@@ -272,7 +272,7 @@ Um erro no arquivo para a publicação na etapa *Código*, com a lista do que co
 - **Restaurar:** o estado atual vai antes para outro backup.
   - Volume: todos os containers que o usam param antes da troca dos arquivos e voltam depois, o banco primeiro. Se a troca falha, os dados de antes voltam.
   - MongoDB, MySQL e MariaDB vinculados: as aplicações saem do ar durante a restauração e voltam sozinhas, porque uma gravação no meio a deixaria incompleta. Com PostgreSQL e Redis, elas continuam no ar.
-  - Durante um deploy ou reinício da aplicação, a restauração é recusada.
+  - Durante uma publicação ou reinício da aplicação, a restauração é recusada.
   - Se o banco do backup foi removido, escolha outro do mesmo tipo. Um backup de MongoDB ou MariaDB com mais de um banco só entra em um com o nome do original.
   - Código: `panel/restoring.py`. Testes: `tests/panel/test_restoring.py` e `tests/docker/test_data.py`.
 - **Volumes:** persistem dados entre versões. No Kubernetes viram `PersistentVolumeClaim` (cap. 12).
@@ -284,11 +284,11 @@ Conferido com Docker e PostgreSQL de verdade, em uma aplicação que roda a migr
 |---|---|
 | Criou uma coluna | Funciona, e nenhum dado se perde |
 | Renomeou uma coluna que a versão antiga usa | A versão antiga não passa na verificação; a nova continua no ar |
-| A migração falhou no meio | O deploy para antes da troca; a versão no ar e os dados não mudam (a migração do teste usava uma transação) |
+| A migração falhou no meio | A publicação para antes da troca; a versão no ar e os dados não mudam (a migração do teste usava uma transação) |
 
-Para voltar no segundo caso, restaure o backup *antes do deploy* na tela **Backups** e faça o rollback logo depois. Entre um e outro a versão nova dá erro, e o que foi gravado depois do backup se perde (o painel guarda antes uma cópia do banco atual). O diagnóstico do rollback que falhou já indica qual backup usar.
+Para voltar no segundo caso, restaure o backup *antes de publicar* na tela **Backups** e faça o rollback logo depois. Entre um e outro a versão nova dá erro, e o que foi gravado depois do backup se perde (o painel guarda antes uma cópia do banco atual). O diagnóstico do rollback que falhou já indica qual backup usar.
 
-Os backups automáticos (antes de deploy, de rollback e de restauração) são limitados: ao fazer um novo antes de um deploy ou rollback, ficam os **20 mais recentes** de cada banco ou volume. Os manuais e os agendados seguem a regra própria.
+Os backups automáticos (antes de publicar, de rollback e de restauração) são limitados: ao fazer um novo antes de uma publicação ou rollback, ficam os **20 mais recentes** de cada banco ou volume. Os manuais e os agendados seguem a regra própria.
 
 ### 6.2 MariaDB e MongoDB
 Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração protegida, URL, vínculo e reconstrução em máquina nova.
@@ -452,9 +452,9 @@ Espere que **alguns serviços** apareçam como `nao_suportado` (emuladores gratu
 
 ---
 
-## 12. Kubernetes como destino de deploy
+## 12. Kubernetes como destino de publicação
 
-**Pergunta do grupo:** com o painel atual, dá para migrar para Kubernetes? **Resposta: sim, como um *segundo destino de deploy*, ao lado do Docker.** Uma aplicação escolhe onde roda; o pipeline (código, testes, build, segurança, candidato, smoke) é o **mesmo**; só os estágios de "subir" e "verificar" trocam de motor.
+**Pergunta do grupo:** com o painel atual, dá para migrar para Kubernetes? **Resposta: sim, como um *segundo destino de publicação*, ao lado do Docker.** Uma aplicação escolhe onde roda; o pipeline (código, testes, build, segurança, candidato, smoke) é o **mesmo**; só os estágios de "subir" e "verificar" trocam de motor.
 
 ### 12.1 Conceitos de Kubernetes que a equipe precisa saber
 | Termo | Em uma frase | Equivalente na plataforma |
@@ -491,7 +491,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 
 **Como os manifestos são enviados:** um único JSON `List` pela **entrada padrão** do `kubectl apply -f -`. Segredos **nunca** vão para arquivo em disco nem para a linha de comando (um teste confere que o valor de uma variável secreta não aparece em nenhuma chamada do `kubectl`).
 
-### 12.4 O deploy em cluster, estágio por estágio
+### 12.4 A publicação em cluster, estágio por estágio
 1. **Código → Segurança:** idênticos ao Docker (a imagem é construída na máquina do painel).
 2. **Candidato:** continua rodando **localmente** como portão de qualidade. Se a imagem não ficar saudável, **o cluster nem é tocado** (há teste).
 3. **Envio da imagem** (`receive_image`), conforme `kube_load_mode`:
@@ -506,7 +506,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | Recurso | Comportamento |
 |---|---|
 | **Rollback** | Reaplica a imagem anterior (a etiqueta continua existindo); há também `rollout undo` (`rollback_native`). |
-| **Escala** | Muda `replicas` do Deployment (um deploy do tipo "escala"). |
+| **Escala** | Muda `replicas` do Deployment (uma publicação do tipo "escala"). |
 | **Variáveis** | Atualizam o Secret e o `env-hash` → reinício progressivo. |
 | **Domínio / HTTPS** | Pelo **Ingress** (e cert-manager). Em cluster, a aplicação é **ignorada** no Caddy do painel. |
 | **Estratégias** | Só `rolling`. `canary` e `bluegreen` são ignorados (o log avisa). |
@@ -515,8 +515,8 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | **Terminal web** | `kubectl exec -it deployment/<nome>` (mesmas travas do cap. 9). |
 | **Parar / retomar** | Escala para 0 e volta. |
 | **Excluir a aplicação** | Remove tudo com o rótulo `opshub.workload=<nome>` (Deployment, Service, Ingress, PDB, Secret). |
-| **Mover entre Docker e cluster** | Ao trocar o destino, o painel **remove o workload antigo** (container local ou Deployment) no próximo deploy. |
-| **Bancos vinculados** | São containers da máquina do painel; **não são alcançáveis de dentro do cluster**. O log do deploy avisa; o caminho recomendado é apontar para um banco acessível (ex.: RDS, ver cap. 11). |
+| **Mover entre Docker e cluster** | Ao trocar o destino, o painel **remove o workload antigo** (container local ou Deployment) na próxima publicação. |
+| **Bancos vinculados** | São containers da máquina do painel; **não são alcançáveis de dentro do cluster**. O log da publicação avisa; o caminho recomendado é apontar para um banco acessível (ex.: RDS, ver cap. 11). |
 
 ### 12.6 Testes
 `tests/panel/test_kubernetes.py` (13), com um `kubectl` simulado (`FakeKubectl`): validação do cadastro e permissões, cluster offline sem permissão, manifestos endurecidos e segredos fora do Deployment, workers, conversão de unidades, deploy completo com 3 réplicas + Ingress + PDB, variável nova muda o hash, escala, monitoramento, rollback, imagem quebrada barrada antes do cluster, rollout que falha mantendo a versão anterior, recusa de misturar cluster com servidores, mover entre Docker e cluster nos dois sentidos, exclusão, terminal e Job de release.
@@ -530,7 +530,7 @@ No painel: **Servidores → Adicionar cluster Kubernetes**
 - Nome `k8s-lab` · Contexto `kind-opshub` · Namespace `opshub`
 - Como enviar a imagem: **kind load** · Classe do Ingress: `nginx`
 
-Depois: **Nova aplicação** (por exemplo o template de um clique) → em *Servidores* marque **só** `k8s-lab` → *Fazer deploy*. Conferir:
+Depois: **Nova aplicação** (por exemplo o template de um clique) → em *Servidores* marque **só** `k8s-lab` → *Publicar*. Conferir:
 ```bash
 kubectl --context kind-opshub -n opshub get deploy,po,svc,ing
 curl -H "Host: <seu-dominio>" http://127.0.0.1:8081/health
@@ -609,7 +609,7 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 
 PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrado (backup agendado, URL de conexão, vínculo com aplicações, página *Bancos de dados*). Os demais bancos (MariaDB, MongoDB, Valkey…) instalam como **serviço genérico**: rodam e guardam no disco escolhido, mas **sem backup automático nem injeção de URL** do painel (a conexão é manual). Em *Instalados*: iniciar, parar, reiniciar, logs, variáveis e remover (dados preservados, a menos que marcado).
 
-**Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com deploy, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
+**Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com publicação, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 
 ### 13.6 Como testar de verdade (checklist)
 1. Cadastre `/srv/opshub` sem criar a pasta antes: deve pedir a sua senha do OpsHub e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
@@ -625,7 +625,7 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 
 ## 14. DevSecOps: segurança antes do build (shift-left)
 
-**Ideia central:** antes desta versão, a segurança só olhava a imagem **já construída** (shift-right). Agora o pipeline falha cedo: dois estágios novos rodam logo depois do código e **antes** de qualquer build, e o que foi construído é **atestado e conferido** até o deploy.
+**Ideia central:** antes desta versão, a segurança só olhava a imagem **já construída** (shift-right). Agora o pipeline falha cedo: dois estágios novos rodam logo depois do código e **antes** de qualquer build, e o que foi construído é **atestado e conferido** até a publicação.
 
 ```
 Código → Pré-verificação → Análise do código → Testes → Build → Segurança → … → Candidato → Deploy → Smoke
@@ -676,7 +676,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 ### 14.5 Cadeia de suprimentos
 - **Registries privados** (*Integrações, Docker Hub e registries*): senha cifrada no cofre; no pipeline o painel cria uma pasta `DOCKER_CONFIG` **temporária (0700)**, faz o login com a senha pela **entrada padrão** (nunca na linha de comando, nunca no `docker login` global) e apaga a pasta ao terminar. O botão *Testar* valida o login.
 - **SBOM CycloneDX 1.5** a cada build (componentes dos lockfiles; sem lockfile, os da própria imagem, lidos pelo Trivy). Download na tela e em `GET /api/deployments/{id}/sbom`.
-- **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, do deploy (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
+- **Atestado e integridade build → deploy:** no build o painel registra o **ID real da imagem**, o commit e o hash do SBOM e **assina** (HMAC derivado da chave mestra). Antes do release, do candidato, da publicação (e **de novo no servidor remoto**, depois do envio), do reinício e do rollback ele confere assinatura, campos, SBOM e o ID da imagem no motor. Imagem trocada no servidor ou registro adulterado → **bloqueia** (modo padrão). Rollback automático e manual para uma imagem adulterada também são barrados.
   - ⚠ **Limite:** é uma assinatura **interna** (prova que *este painel* produziu o artefato). **Não é Sigstore/cosign** e terceiros não conseguem verificá-la. Deploys feitos antes deste recurso aparecem como “sem atestado” (só avisa).
 - **Verificação de assinatura das imagens base** com `cosign` (chave pública): opcional, modos aviso/bloqueio (cap. 14.10).
 
@@ -690,7 +690,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 ### 14.7 Como usar (roteiro de 10 minutos)
 1. *Regras de segurança → Política*: deixe **Padrão** (ou **Estrito** nos projetos críticos).
 2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
-3. Corrigiu? Faça novo deploy. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
+3. Corrigiu? Publique de novo. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
 4. Imagens privadas: *Integrações, Docker Hub e registries → Novo registry → Testar*.
 5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `opshub.toml`.
 6. *Postura e runtime*: confira o host e os desvios.
@@ -705,7 +705,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 
 ### 14.9 Trivy ligado por padrão
 - Toda imagem passa pelo Trivy, que roda em um container (`aquasec/trivy`, versão fixa). Não é preciso instalar nada no servidor.
-- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e o deploy segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `opshub.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
+- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e a publicação segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `opshub.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
 - A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
 
 ### 14.10 Gitleaks, Semgrep e assinatura de imagens
@@ -724,7 +724,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 3. Copie a `cosign.pub` para a pasta de dados do painel (`data/cosign.pub`).
 4. Em *Regras de segurança → Política*, mude **Assinatura das imagens base** para *avisa* ou *bloqueia*.
 
-- Em *bloqueia*, só passa a imagem conferida. Imagem sem assinatura, assinada com outra chave, falta da `cosign.pub` ou do programa `cosign`: tudo isso para o deploy antes do build, e a versão no ar não muda.
+- Em *bloqueia*, só passa a imagem conferida. Imagem sem assinatura, assinada com outra chave, falta da `cosign.pub` ou do programa `cosign`: tudo isso para a publicação antes do build, e a versão no ar não muda.
 - Todas as imagens do `FROM` precisam da assinatura, inclusive as oficiais. O caminho comum é ter cópias assinadas no seu registry.
 - O painel confere o conteúdo que vai ser usado (`@sha256`), não só o nome da imagem, e usa o login cadastrado em *Integrações, Docker Hub e registries*.
 - Assinaturas feitas com `--tlog-upload=false`, sem o registro público Rekor, são aceitas; o log informa qual foi o caso.
@@ -737,7 +737,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 ### 13.1 Roteiro de 5 minutos
 1. **Problema (30 s):** "Publicar uma aplicação à mão é lento e arriscado. O cliente quer algo como Render/Vercel, mas aberto e barato."
 2. **Solução (30 s):** "Construímos o OpsHub: aponta o repositório e ele publica sozinho, com testes, segurança e rollback."
-3. **Demonstração (2 min):** `make panel-demo` → mostrar *Aplicações* → um deploy com os estágios → *Versões e rollback* → *Monitoramento*.
+3. **Demonstração (2 min):** `make panel-demo` → mostrar *Aplicações* → uma publicação com os estágios → *Versões e rollback* → *Monitoramento*.
 4. **Diferenciais (1 min):** segurança (cofre, 2FA), terminal web com auditoria, migração para a AWS simulada, Kubernetes como destino.
 5. **Honestidade (1 min):** "Publicar, copiar e restaurar são testados com Docker de verdade a cada mudança. Ainda faltam um domínio público com HTTPS e uma revisão de segurança independente."
 
@@ -811,7 +811,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 - **Pipeline:** sequência de estágios de verificação e publicação.
 - **Imagem / container:** pacote imutável da aplicação / sua execução.
 - **Réplica:** cópia da aplicação rodando em paralelo. **Health check:** URL que responde "estou bem".
-- **Smoke test:** verificação rápida após o deploy. **Candidato:** versão nova rodando à parte antes da troca.
+- **Smoke test:** verificação rápida após a publicação. **Candidato:** versão nova rodando à parte antes da troca.
 - **Canário / blue-green:** estratégias graduais ou com versão de reserva.
 - **Motor:** a camada que executa containers (Docker, Kubernetes ou simulado).
 - **SigV4:** assinatura de requisições da AWS. **Floci:** emulador gratuito da AWS (porta 4566).
@@ -913,7 +913,7 @@ Quem entra:
 
 **Sessão em cookie HttpOnly (atualizado no cap. 26.6).** O navegador do painel agora guarda a sessão num cookie `HttpOnly` + `SameSite=Strict` (e `Secure` quando o acesso é por HTTPS), com token anti-CSRF; a API e a CLI continuam usando `Authorization: Bearer`.
 
-## 20. GitHub e GitLab, e o histórico de commits de cada deploy
+## 20. GitHub e GitLab, e o histórico de commits de cada publicação
 
 ### 20.1 Dois provedores, o mesmo comportamento
 Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab próprio). O painel reconhece o provedor pelo endereço do repositório (`https://…`, `git@…`, subgrupos como `grupo/sub/projeto`) e usa a mesma lógica para os dois:
@@ -935,12 +935,12 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 **Webhook do GitLab:** *Settings → Webhooks* do projeto → URL `https://SEU-PAINEL/api/webhooks/gitlab/ID`, *Secret token* = o segredo mostrado em *Configuração da aplicação*, eventos Push, Merge request e Pipeline. Se faltar, o painel continua consultando o repositório a cada minuto.
 
 ### 20.2 Histórico de commits (quem fez o quê)
-A cada deploy, logo depois de clonar o repositório, o painel registra os commits **novos desde o deploy anterior** (na primeira vez, até 1000 commits da branch): autor, e-mail, data, mensagem completa, arquivos alterados e linhas adicionadas/removidas. Cada deploy fica ligado aos seus commits. Isso nunca derruba um deploy (se der erro, o log do estágio "source" avisa).
+A cada publicação, logo depois de clonar o repositório, o painel registra os commits **novos desde a publicação anterior** (na primeira vez, até 1000 commits da branch): autor, e-mail, data, mensagem completa, arquivos alterados e linhas adicionadas/removidas. Cada deploy fica ligado aos seus commits. Isso nunca derruba uma publicação (se der erro, o log do estágio "source" avisa).
 
 Onde ver:
-- **Aplicação → Versões → Commits**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por deploy, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
-- **Pipelines**: cada deploy mostra "N commits" e, dentro dele, os commits e autores que entraram.
-- **Atualizar histórico** (papel dev): busca o remoto e importa commits sem fazer deploy; os que ainda não foram implantados aparecem como "sem deploy".
+- **Aplicação → Versões → Commits**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por publicação, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
+- **Pipelines**: cada publicação mostra "N commits" e, dentro dele, os commits e autores que entraram.
+- **Atualizar histórico** (papel dev): busca o remoto e importa commits sem publicar; os que ainda não foram implantados aparecem como "sem publicar".
 
 Quem pode o quê: *viewer* vê o histórico com e-mails **mascarados**; o **diff completo** exige *dev* ou *admin*. Trechos que parecem segredo (tokens, senhas, chaves) são trocados por `[REMOVIDO]`/`[TOKEN-…]` em mensagens e diffs. Se o histórico for reescrito (force-push), o painel reimporta a branch.
 
@@ -950,13 +950,13 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 - **Nada foi testado contra um GitLab real**: os testes usam um servidor de mentira que imita a API v4 (formatos, estados e erros). Antes de confiar, rode o roteiro abaixo.
 - Clonar repositório **privado** exige o token Git da própria aplicação (o do GitLab global serve para a API, não para o `git clone`). Use token de acesso pessoal/de projeto, não *deploy token*.
 - O diff vem do clone local do painel; se o clone foi apagado, o detalhe mostra os arquivos mas avisa que o diff não está disponível.
-- Commits anteriores ao primeiro deploy além do limite de 1000 não são importados (use *Atualizar histórico*).
+- Commits anteriores à primeira publicação além do limite de 1000 não são importados (use *Atualizar histórico*).
 
 ### 20.4 Roteiro de validação no GitLab real
 1. *Integrações, GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
-2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e faça um deploy; confira o status `opshub/deploy` no commit, no GitLab.
+2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e publique; confira o status `opshub/deploy` no commit, no GitLab.
 3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
-4. Cadastre o webhook e dê um `git push`: o deploy deve começar na hora (`created_by = gitlab`).
+4. Cadastre o webhook e dê um `git push`: a publicação deve começar na hora (`created_by = gitlab`).
 5. Abra um merge request com previews ligados; confira o ambiente e o comentário no MR.
 6. Versões, Commits: confira autores, arquivos e o diff do último commit.
 
@@ -965,7 +965,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 ### 20.5 CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI)
 
 Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada pipeline do OpsHub, o CI daquele commit aparece desenhado por inteiro (seção 26.10).
-- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; o deploy continua sendo da pipeline do OpsHub.
+- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; a publicação continua sendo da pipeline do OpsHub.
 - Para ver o CI e as etapas do OpsHub juntos no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
 - **Quando o quadro não abre,** ele diz o motivo e onde resolver: conta não cadastrada, token recusado (401), token sem permissão (403), repositório não encontrado (404), limite de consultas, site fora do ar ou servidor sem internet. Um GitLab próprio precisa estar no campo *GitLab próprio*, em Integrações, GitHub e GitLab. O quadro do OpsHub continua funcionando em todos os casos.
 - **Tempo da execução:** soma só os períodos com job rodando. A espera por um job manual fica de fora.
@@ -1154,7 +1154,7 @@ Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/star
 
 A leitura (`POST /api/repo/inspect`, em `panel/firststeps.py`) baixa só o último commit numa pasta temporária, apagada no fim. Nada do repositório é executado, atalhos para fora dele são ignorados e valores de segredos do `.env.example` não são copiados. Limites: a porta e o health check são deduzidos do código; quando não aparecem, valem 3000 e `/`, e a tela pede para conferir.
 
-O cartão *Primeiros passos* da *Visão geral* tem 7 itens calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, endereço do painel, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo. Quem é de um cliente vê só os itens das próprias aplicações.
+O cartão *Primeiros passos* da *Visão geral* tem 7 itens calculados do estado real (Docker, primeira aplicação, primeira publicação com sucesso, avisos, endereço do painel, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo. Quem é de um cliente vê só os itens das próprias aplicações.
 
 ### 25.4 O que ainda falta para ser usado em produção (lista honesta)
 1. **Validar em ambiente real.** Boa parte já foi feita, e a tabela do cap. 16.1 diz o que ainda falta: domínio público com HTTPS, servidores separados por SSH e os serviços de fora com contas de verdade.
@@ -1197,7 +1197,7 @@ Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditori
 
 ### 26.5 Registry próprio, cache de build e consumo
 - **Papel Ansible `registry`** (tela do Ansible → *Registry de imagens*): Docker Distribution com senha (bcrypt), escutando só em `127.0.0.1` por padrão, container sem privilégios e sistema de arquivos somente leitura.
-- **Cache de build** (Integrações, Docker Hub e registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba o deploy** (só aparece um aviso no log).
+- **Cache de build** (Integrações, Docker Hub e registries): informe o endereço base (ex.: `127.0.0.1:5000/cache`) e cadastre o registry com usuário/senha. O build usa `--cache-from` e publica a imagem como cache ao final. **Falha no cache nunca derruba a publicação** (só aparece um aviso no log).
 - **Consumo e limites** (aba *Métricas* da aplicação): média e pico de CPU/memória × limites configurados, em 1, 7 ou 30 dias, com dicas ("o pico chegou perto do limite", "limite folgado demais") e custo estimado quando a aplicação pertence a um cliente com preços. Os limites mudam na aba *Configuração*.
 
 ### 26.6 Sessão em cookie HttpOnly e proteção CSRF
@@ -1223,11 +1223,11 @@ Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hash
 No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mesmo desenho de etapas ligadas: primeiro a do repositório (**GitHub Actions** ou **GitLab CI**), depois a do **OpsHub**. As duas atualizam sozinhas a cada 4 s enquanto algo estiver rodando.
 
 - **Uma cor e um ícone para cada uma:** o bloco do GitHub ou do GitLab tem fundo azul-petróleo, e o do OpsHub usa a cor da marca. O quadro do log repete a cor da pipeline da etapa clicada.
-- **A frase no alto** diz como uma depende da outra naquele momento, por exemplo "O deploy está esperando o GitHub Actions terminar: Testes" ou "O GitHub Actions falhou, mas esta versão foi publicada, porque o deploy não espera por ele".
+- **A frase no alto** diz como uma depende da outra naquele momento, por exemplo "A publicação está esperando o GitHub Actions terminar: Testes" ou "O GitHub Actions falhou, mas esta versão foi publicada, porque a publicação não espera por ele".
 - **Todos os jobs aparecem.** No GitHub, a ordem vem do `needs` do arquivo do workflow naquele commit, e os jobs que ainda não começaram entram como pendentes. No GitLab, as colunas são os estágios. Se o arquivo do workflow não puder ser lido (falta a permissão de leitura de *Contents* no token, ou é uma análise automática do GitHub), os jobs aparecem numa coluna só, com aviso.
-- **Clique em qualquer etapa**, das duas, para ver embaixo os passos, o log e de quais jobs ela depende. O GitHub só entrega o log quando o job termina; o GitLab entrega também durante a execução. Os commits do deploy vêm logo depois.
+- **Clique em qualquer etapa**, das duas, para ver embaixo os passos, o log e de quais jobs ela depende. O GitHub só entrega o log quando o job termina; o GitLab entrega também durante a execução. Os commits da publicação vêm logo depois.
 - Se o commit tem mais de um workflow, cada um tem o seu desenho (até 6). De um workflow refeito, vale a execução mais nova.
-- **Esperar o CI antes de publicar:** chave no fim do bloco do OpsHub (papel *dev* ou superior). Ligada, os próximos deploys ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
+- **Esperar o CI antes de publicar:** chave no fim do bloco do OpsHub (papel *dev* ou superior). Ligada, as próximas publicações ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
 - **Repositório local:** no lugar da pipeline do provedor aparecem os passos para ligar a aplicação a um repositório no GitHub. O painel não faz esse vínculo sozinho.
 - Segurança: só leitura, com os mesmos cuidados da seção 20.5. O log passa pelo removedor de segredos e mostra só o final (200 mil caracteres). O GitHub entrega o log por outro servidor, e o token não vai junto.
 - Validação: `tests/panel/test_ciview.py`, `test_sidebyside.py` e `tests/ui`. O desenho foi conferido com as APIs reais do GitHub (este repositório, com log) e do GitLab (projeto público, sem log, que exige token).
@@ -1238,12 +1238,12 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 - **Formulário ou código:** o seletor no topo troca entre os campos e o editor (`#/pipeline/codigo`). Os dois mostram a mesma configuração, e o que foi mudado em um vai para o outro. O código é TOML, conferido enquanto você digita: cada erro diz a linha, e clicar leva até ela. *Inserir exemplo* traz etapas prontas. O que não estiver escrito volta ao valor de fábrica. Os comentários ficam guardados até alguém mudar um ajuste pelo formulário.
 - **O desenho das etapas** diz o que cada uma faz na próxima publicação: *sempre roda*, *ligada*, *desligada* ou, no caso dos testes, *se houver teste*. Muda na hora conforme você mexe nas opções, e é o mesmo em *Configurar, Pipeline* de cada aplicação.
 - **Testes e comando de release** do padrão são uma reserva: só rodam nas aplicações que seguem e não têm o próprio comando, e nunca são gravados nelas.
-- **O que tem padrão:** testes, comando de release, deploy automático, etapas extras (até 10), Trivy (procurar e bloquear), exigir CI, aprovação, backup antes do deploy, estratégia de deploy (com a troca gradual), memória e CPUs.
+- **O que tem padrão:** testes, comando de release, publicação automática, etapas extras (até 10), Trivy (procurar e bloquear), exigir CI, aprovação, backup antes de publicar, estratégia de publicação (com a troca gradual), memória e CPUs.
 - **O que fica em cada aplicação:** branch, pasta, Dockerfile, porta, health check e o caminho testado no canário.
-- **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale no próximo deploy (o deploy automático vale na hora).
+- **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale na próxima publicação (o publicação automática vale na hora).
 - **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
 - **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. O que o código da aplicação define aparece travado no campo, com o aviso. Mexer em um ajuste faz valer só ali; *Seguir o padrão* desfaz.
-- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `opshub.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele no deploy seguinte.
+- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `opshub.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele na publicação seguinte.
 - **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
 - **Trava:** sem o cadeado, um desenvolvedor da equipe pode trocar o ajuste na própria aplicação. Com ele, ninguém troca (capítulo 41). As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
 
@@ -1299,12 +1299,12 @@ Em **Nova aplicação**, escolha *Docker Compose* em "Como o projeto roda" (ou o
 - **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `opshub.main: "true"`.
 - **Variáveis:** as da aba *Variáveis* preenchem os `${NOMES}` do arquivo e chegam ao serviço principal. Um serviço com `env_file: .env` que não está no Git recebe essas mesmas variáveis.
 - **Migração de banco:** crie um serviço que roda e termina, e faça o principal esperar por ele com `condition: service_completed_successfully`.
-- **Volumes:** ficam entre deploys e entram nos backups. Uma pasta como `./dados`, que não está no Git, vira volume sozinha.
+- **Volumes:** ficam entre publicações e entram nos backups. Uma pasta como `./dados`, que não está no Git, vira volume sozinha.
 
-### 27.2 O que acontece em um deploy
+### 27.2 O que acontece em uma publicação
 1. O repositório é copiado para `data/compose/<aplicação>/<deploy>/` e o `docker compose config` resolve o arquivo. As variáveis do próprio painel **não** ficam visíveis para ele.
 2. O painel monta um arquivo novo só com o que é aceito (`compose.py`). Todos os problemas aparecem de uma vez, antes de construir.
-3. As imagens são construídas com a etiqueta do deploy e o `up` recria **só os serviços que mudaram**: um banco sem mudança nem reinicia.
+3. As imagens são construídas com a etiqueta da publicação e o `up` recria **só os serviços que mudaram**: um banco sem mudança nem reinicia.
 4. O painel espera cada serviço ficar como deveria e confere o endereço de saúde. Se algo falhar, **a versão anterior volta sozinha**, mas uma migração já aplicada no banco não é desfeita.
 
 As 5 últimas versões ficam guardadas para rollback. Nenhum segredo é gravado nessas pastas.
@@ -1349,7 +1349,7 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 - Use uma conta só para o painel, vendo apenas o necessário. Quem pode publicar uma aplicação consegue, pelo código dela, ler os segredos que ela recebe.
 
 ### 28.5 Quando algo dá errado
-- **Item ou campo não existe:** o deploy para na pré-verificação, diz qual variável e a produção não muda.
+- **Item ou campo não existe:** a publicação para na pré-verificação, diz qual variável e a produção não muda.
 - **Cofre fora do ar:** o painel usa a última cópia cifrada dos segredos já usados, avisa no log e abre um alerta. A cópia pode ser desligada por cofre; sem ela, publicar e reiniciar falham até o cofre voltar.
 - **Valor com várias linhas** (ex.: chave PEM): variável de ambiente não aceita; guarde em base64.
 
@@ -1369,7 +1369,7 @@ No GHCR o login é o usuário do GitHub com um token que tenha a permissão `wri
 
 ### 29.2 O que acontece
 - Depois da etapa **Segurança**, a pipeline ganha a etapa **Registry**. Só vai para lá o que passou pelos testes e pela análise.
-- Se o envio falhar, o deploy **continua** e a etapa fica com aviso: um registry fora do ar não pode impedir uma correção urgente.
+- Se o envio falhar, a publicação **continua** e a etapa fica com aviso: um registry fora do ar não pode impedir uma correção urgente.
 - No rollback ou ao aumentar réplicas, se a imagem não está mais aqui, o painel baixa do registry e confere se é a mesma antes de usar.
 - No Docker Compose, a imagem de cada serviço construído pelo projeto é enviada.
 - O login usado fica num arquivo temporário apagado no fim; não sobra credencial no Docker do servidor.
@@ -1453,7 +1453,7 @@ Com a rede separada, os containers da organização ficam em `tb-org-<número>`.
 - **Aviso antes:** o painel procura nas variáveis quem usa quem e lista o que deixaria de funcionar.
 - **A troca é feita com tudo no ar:** primeiro liga a rede nova, depois desliga a antiga e confere a saúde. Se algo não responder, desfaz sozinho. Nada é reiniciado, mas pode haver uma oscilação de menos de um segundo.
 - Mudar uma aplicação de organização leva os containers para a rede certa. Com um pipeline em andamento ou esperando aprovação, o painel pede para tentar depois.
-- Se a rede da organização não puder ser criada, a aplicação não sobe na rede comum: o deploy falha e avisa.
+- Se a rede da organização não puder ser criada, a aplicação não sobe na rede comum: a publicação falha e avisa.
 
 **Limites:**
 - A separação vale para o Docker. No Kubernetes as aplicações ainda não são separadas.
@@ -1527,7 +1527,7 @@ A tela *Diagrama* se organiza sozinha: não é preciso arrastar nem dar zoom, e 
 
 - **Filtros:** *Com problema* deixa só o que precisa de atenção; a busca procura pelo nome.
 - **Detalhes:** clicar em um item (ou Tab e Enter) destaca as ligações dele e abre o painel com ações, ligações e configuração rápida. Esc fecha e volta para o item.
-- **Vincular um banco:** abra a aplicação no painel, escolha o banco e clique em *Vincular banco*. A variável de conexão é criada na hora e entra em uso no próximo deploy. *Desvincular* desfaz.
+- **Vincular um banco:** abra a aplicação no painel, escolha o banco e clique em *Vincular banco*. A variável de conexão é criada na hora e entra em uso na próxima publicação. *Desvincular* desfaz.
 - **Outros itens:** infraestrutura, monitoramento e containers que não são do painel ficam em uma lista fechada no fim.
 - **Sem espaço para as colunas** (celular ou texto ampliado), elas viram blocos um embaixo do outro, e cada item diz por escrito a que está ligado.
 - O estado de cada aplicação é o mesmo das outras telas (`app_view` em `panel/apps.py`), para o diagrama nunca dizer algo diferente.
@@ -1664,7 +1664,7 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 **Regras**
 
 - *Só publicar em produção o que passou pelo teste* vem ligada. Com ela, publicar direto na produção é recusado, e só um administrador pode fazer isso, pelo menu *Ações*, numa urgência. Desligar a regra também é só do administrador.
-- O teste usa sempre o pipeline da produção: os ajustes são copiados antes de cada deploy. Só branch, endereço, memória e CPU são dele. Aprovação, backup e troca gradual não valem no teste.
+- O teste usa sempre o pipeline da produção: os ajustes são copiados antes de cada publicação. Só branch, endereço, memória e CPU são dele. Aprovação, backup e troca gradual não valem no teste.
 - As exceções de segurança da aplicação também valem na cópia.
 - Com uma branch para cada ambiente (por exemplo, `develop` no teste) e a regra desligada, cada um segue a própria branch.
 - Variáveis que apontam para um banco não são copiadas. As outras são, inclusive chaves de pagamento e de e-mail: troque pelas de teste do provedor.
@@ -1674,7 +1674,7 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 
 **Limites:** o teste roda sempre neste computador, mesmo quando a produção está em outro servidor ou no Kubernetes.
 
-**Testado com Docker real:** criar o teste, push que publica só nele, promoção em 4 segundos com a mesma imagem nos dois, recusa do deploy direto, volta de versão, nova promoção e remoção. Os servidores remotos e o Kubernetes foram conferidos só com simulação.
+**Testado com Docker real:** criar o teste, push que publica só nele, promoção em 4 segundos com a mesma imagem nos dois, recusa da publicação direto, volta de versão, nova promoção e remoção. Os servidores remotos e o Kubernetes foram conferidos só com simulação.
 
 **Código:** `panel/environments.py`, `panel/pipelinepromote.py` e `ui/src/views/app/environments.ts`. **Testes:** `tests/panel/test_environments.py`.
 
@@ -1697,11 +1697,11 @@ A tela mostra as 500 linhas mais novas e quantas foram encontradas em cada lugar
 
 **Quem vê:** desenvolvedores e administradores da equipe. Log de serviço do catálogo é só para administradores, como na tela dele. Pessoas de organizações clientes continuam vendo só o log das próprias aplicações.
 
-**Limite de tamanho no disco.** Por padrão, o Docker guarda o log inteiro para sempre, e um container que escreve muito enche o disco. Os containers criados pelo painel agora guardam no máximo 3 arquivos de 20 MB. Vale a partir do próximo deploy ou reinício de cada um; no Docker Compose, os serviços são recriados uma vez no próximo deploy. Para mudar o tamanho, use a variável `PANEL_LOG_MAX` (por exemplo, `50m`); vazia, vale o que estiver no `daemon.json`.
+**Limite de tamanho no disco.** Por padrão, o Docker guarda o log inteiro para sempre, e um container que escreve muito enche o disco. Os containers criados pelo painel agora guardam no máximo 3 arquivos de 20 MB. Vale a partir da próxima publicação ou reinício de cada um; no Docker Compose, os serviços são recriados uma vez na próxima publicação. Para mudar o tamanho, use a variável `PANEL_LOG_MAX` (por exemplo, `50m`); vazia, vale o que estiver no `daemon.json`.
 
 **Consumo.** Nada é indexado nem fica rodando: a busca lê os logs na hora, em paralelo, por até 15 segundos por container. Medido com Docker real: 500 mil linhas em 1,5 segundo, com o painel em 54 MB de memória.
 
-**Testado com Docker real:** busca em duas aplicações e em um PostgreSQL, versão anterior depois de um deploy e de um reinício, limite de tamanho e remoção. Servidores remotos e Kubernetes foram conferidos só com simulação; no Kubernetes, a versão anterior não é guardada.
+**Testado com Docker real:** busca em duas aplicações e em um PostgreSQL, versão anterior depois de uma publicação e de um reinício, limite de tamanho e remoção. Servidores remotos e Kubernetes foram conferidos só com simulação; no Kubernetes, a versão anterior não é guardada.
 
 **Código:** `panel/logsearch.py`, `panel/enginelogs.py` e `ui/src/views/monitoring/logs.ts`. **Testes:** `tests/panel/test_logsearch.py`.
 
@@ -1744,8 +1744,8 @@ A Pipeline padrão era um ponto de partida: qualquer pessoa da equipe podia troc
 | *Sempre desligado* | O mesmo, quando a opção está desligada: ninguém liga em uma aplicação só |
 
 - **Alcance:** vale também para quem não seguia o padrão. Antes de salvar, a tela mostra o que muda em cada aplicação. Prévias de Pull Request e aplicativos do catálogo ficam de fora; o ambiente de teste segue as regras da produção, porque é nele que a versão é construída.
-- **O código não escapa:** o que o `opshub.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado no deploy, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
-- **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios, no comando da pipeline ou na aba *Testes* (capítulo 43); sem eles, usa os do padrão. Se não houver nenhum dos dois, o deploy para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
+- **O código não escapa:** o que o `opshub.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado na publicação, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
+- **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios, no comando da pipeline ou na aba *Testes* (capítulo 43); sem eles, usa os do padrão. Se não houver nenhum dos dois, a publicação para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
 - **Etapas extras:** todas rodam as do padrão, e só elas.
 - **Destravar** não muda valor nenhum: cada aplicação volta a poder escolher.
 - **Não tem cadeado:** o comando de release, que depende de cada aplicação. E não há exceção para uma aplicação só: se uma precisa ser diferente, o ajuste fica opcional.
@@ -1826,7 +1826,7 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 - *Abrir no navegador* baixa uma imagem de cerca de 1 GB na primeira vez.
 - Submódulos do Git não entram na cópia. O painel guarda os últimos 30 resultados de cada teste.
 
-As etapas extras da pipeline (`[[stage]]`) continuam trabalhando na pasta do deploy, porque podem criar arquivos que o build usa, e também passaram a rodar sem privilégios, com limite de memória e fora da rede das aplicações. O token do repositório não fica mais guardado na cópia do código.
+As etapas extras da pipeline (`[[stage]]`) continuam trabalhando na pasta da publicação, porque podem criar arquivos que o build usa, e também passaram a rodar sem privilégios, com limite de memória e fora da rede das aplicações. O token do repositório não fica mais guardado na cópia do código.
 
 **Código:** `panel/apptests.py` (cadastro, execução e agenda), `panel/enginetests.py` (o container isolado), `panel/testkinds.py` (prontos), `panel/testdetect.py` (achar no repositório), `panel/testreport.py` (casos), `panel/pipelinetests.py` (pipeline) e `ui/src/views/app/tests.ts` e `test-form.js`. **Testes:** `tests/panel/test_apptests.py` e `tests/ui/test_smoke.py`.
 
@@ -1960,7 +1960,7 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 - **Sai cifrado.** Os arquivos são fechados neste servidor (AES-256-GCM) com a *senha da cópia*. Quem guarda não consegue ler. O botão **Gerar** cria uma senha forte.
 - **Folha de recuperação:** um texto com o endereço, as chaves e a senha. Guarde fora do servidor. Com ela, uma máquina nova volta com um comando (cap. 30.1). Sem ela, as cópias não abrem.
 - **Testa antes de salvar:** o painel grava, lê e apaga um arquivo pequeno. Se falhar, diz o motivo e não salva.
-- **O que vai:** o backup mais recente de cada item, logo depois que ele termina. Os feitos sozinhos antes de um deploy ficam só aqui. Se a rede cair, na volta sobe só o último de cada item.
+- **O que vai:** o backup mais recente de cada item, logo depois que ele termina. Os feitos sozinhos antes de uma publicação ficam só aqui. Se a rede cair, na volta sobe só o último de cada item.
 - **O que fica lá:** as últimas 14 cópias de cada item (dá para mudar). Apagar um backup aqui não apaga a cópia de fora.
 - **Trazer de volta:** em *Ver cópias*, o botão **Trazer** baixa o arquivo para o histórico. De lá ele é restaurado como qualquer outro.
 - Se um envio falha, aparece um alerta e o painel tenta de novo sozinho, em 10 min, 30 min, 2 h e depois a cada 6 h.
@@ -1987,7 +1987,7 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 | Volume e serviço | lê o arquivo até o último byte |
 | Painel | abre a cópia do banco, confere a integridade e se a chave mestra abre os segredos |
 
-- **Nada do que está no ar é tocado.** Um item por vez, e nunca durante um deploy. O primeiro teste de um item espera um dia.
+- **Nada do que está no ar é tocado.** Um item por vez, e nunca durante uma publicação. O primeiro teste de um item espera um dia.
 - Se a cópia fora do servidor está ligada, o arquivo testado é o de lá. Assim a senha da cópia também é conferida.
 - Se um backup não volta, ou volta vazio com o banco cheio, aparece um alerta crítico com o motivo. O alerta some quando um teste passa.
 - *Testar restauração*, no menu de cada item, faz o teste na hora.
@@ -2231,7 +2231,7 @@ Dentro da pasta do projeto, depois de um `tb login`:
 tb up                          # mostra o que vai fazer, pergunta e publica
 tb up --yes --env-file .env    # sem perguntas, com as variáveis do arquivo
 tb up --push                   # envia antes os commits que faltam
-tb fix 42                      # aplica a correção pronta do deploy 42 e publica de novo
+tb fix 42                      # aplica a correção pronta da publicação 42 e publica de novo
 ```
 
 - Na primeira vez, cadastra tudo como no guia. Nas seguintes, publica as aplicações daquele repositório, branch e pasta.
@@ -2440,7 +2440,7 @@ foi testado e o que ainda depende de você.
 - `hosts: localhost` em um playbook seu é o container. Para configurar a própria máquina do painel, cadastre-a na lista de servidores do Ansible.
 - A imagem do Ansible é montada na primeira execução: leva de 1 a 3 minutos e ocupa cerca de 1 GB de disco. A do Git ocupa 0,14 GB.
 - Cada publicação leva cerca de 1 segundo a mais.
-- Se a imagem do Git não puder ser baixada, o deploy segue com o Git da máquina e as proteções acima. O Ansible e o OpenTofu param e dizem o motivo.
+- Se a imagem do Git não puder ser baixada, a publicação segue com o Git da máquina e as proteções acima. O Ansible e o OpenTofu param e dizem o motivo.
 - O Ansible e o OpenTofu usam a rede da máquina, porque o servidor a configurar pode estar atrás dela. Eles alcançam o que só atende em `127.0.0.1`.
 - `PANEL_TOOLS_ISOLATED=0` desliga tudo isto.
 

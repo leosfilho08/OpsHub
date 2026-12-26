@@ -1,6 +1,6 @@
 """Parte do motor que roda testes: container descartável, com limites, sem privilégios e numa rede separada das aplicações.
 
-São dois jeitos. `run_tests` trabalha na pasta do código do deploy, porque uma etapa pode criar arquivos que o build usa. `run_isolated`
+São dois jeitos. `run_tests` trabalha na pasta do código da publicação, porque uma etapa pode criar arquivos que o build usa. `run_isolated`
 recebe uma cópia do código e nunca enxerga a pasta do painel: é o que roda os testes cadastrados na aba Testes."""
 import contextlib
 import io
@@ -63,7 +63,7 @@ class TestRunsMixin:
         return TESTS_NET
 
     def run_tests(self, image, command, mount, workdir, name="", timeout=1200):
-        """Comando na pasta do código do deploy. Fica com até 3/4 da memória e cede o processador às aplicações."""
+        """Comando na pasta do código da publicação. Fica com até 3/4 da memória e cede o processador às aplicações."""
         limit = ["--memory", str(host_memory() * 3 // 4)] if host_memory() else []
         # o git do painel roda depois nesta pasta: quem escreve no .git escolhe comandos que ele executaria aqui fora
         history = ["-v", f"{mount}/.git:/src/.git:ro,z"] if os.path.isdir(f"{mount}/.git") else []

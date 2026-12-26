@@ -40,7 +40,7 @@ def test_diagnosis_explains_directory_argument_not_missing_dependency():
 
 
 def test_version_route_answers_with_the_published_commit():
-    """O smoke test compara /version com o commit: um valor fixo no modelo derruba todo deploy dele."""
+    """O smoke test compara /version com o commit: um valor fixo no modelo derruba toda publicação dele."""
     for tid, t in T.TEMPLATES.items():
         files = T.files_of(tid)
         if any("/version" in text or name.startswith("app/version") for name, text in files.items() if name != "README.md"):

@@ -57,6 +57,16 @@ def register(route, panel):
         panel.restart_app(ctx.user, int(id))
         return {"ok": True}
 
+    @route("POST", "/api/apps/{id}/stop", "dev", client="app")
+    def stop(ctx, id):
+        panel.stop_app(ctx.user, int(id))
+        return {"ok": True}
+
+    @route("POST", "/api/apps/{id}/start", "dev", client="app")
+    def start(ctx, id):
+        panel.start_app(ctx.user, int(id))
+        return {"ok": True}
+
     @route("GET", "/api/apps/{id}/services", "viewer", client="app")
     def services(ctx, id): return panel.compose_status(int(id))
 
@@ -111,6 +121,9 @@ def register(route, panel):
     def env_put(ctx, id):
         panel.set_env(ctx.user, int(id), ctx.body.get("set", []), ctx.body.get("delete", []))
         return {"ok": True}
+
+    @route("GET", "/api/apps/{id}/env/history", "viewer", client="app")
+    def env_history(ctx, id): return panel.env_history(ctx.user, int(id))
 
     @route("GET", "/api/apps/{id}/logs", "dev", client="app")
     def logs(ctx, id): return {"logs": panel.app_logs(int(id))}

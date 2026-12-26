@@ -1,8 +1,8 @@
-"""Histórico de commits do repositório: capturado a cada deploy (estágio "source") e navegável por app, por deploy e por commit.
+"""Histórico de commits do repositório: capturado a cada publicação (estágio "source") e navegável por app, por publicação e por commit.
 
 Guarda quem fez o quê (autor, data, mensagem, arquivos e linhas alteradas) no banco do painel. O diff completo é lido sob demanda
 do clone local e só para quem é "dev" ou mais; e-mails de autores ficam mascarados para "viewer". Trechos que parecem segredo são
-removidos de mensagens e diffs. Capturar o histórico nunca derruba um deploy.
+removidos de mensagens e diffs. Capturar o histórico nunca derruba uma publicação.
 """
 import json
 import re
@@ -11,7 +11,7 @@ import time
 from . import diagnose, gitops, security
 
 INITIAL_LIMIT = 1000        # primeira importação: até N commits da branch
-RANGE_LIMIT = 500           # commits novos por deploy (se um deploy trouxer mais, o resto fica de fora e é avisado)
+RANGE_LIMIT = 500           # commits novos por publicação (se uma publicação trouxer mais, o resto fica de fora e é avisado)
 SYNC_MAX = 5000
 BODY_MAX = 4000
 
@@ -46,7 +46,7 @@ class HistoryMixin:
         return len(rows)
 
     def history_capture(self, app, dep_id, sha, log=lambda m: None):
-        """Chamado pelo pipeline depois do clone: importa os commits novos e liga-os a este deploy. Nunca levanta exceção."""
+        """Chamado pelo pipeline depois do clone: importa os commits novos e liga-os a esta publicação. Nunca levanta exceção."""
         try:
             dest = self._repo_dir(app)
             prev = self.db.one("SELECT commit_sha FROM deployments WHERE app_id=? AND id<? AND commit_sha IS NOT NULL AND commit_sha<>'' ORDER BY id DESC LIMIT 1", (app["id"], dep_id))
@@ -55,7 +55,7 @@ class HistoryMixin:
                 rows, first = [], False
             else:
                 since = last if last and gitops.is_ancestor(dest, last, sha) else None
-                first = since is None             # primeiro deploy ou história reescrita (force-push): importa a branch
+                first = since is None             # primeira publicação ou história reescrita (force-push): importa a branch
                 rows = gitops.history(dest, sha, since=since, limit=INITIAL_LIMIT if first else RANGE_LIMIT)
             self._history_store(app["id"], rows)
             self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (dep_id,))
@@ -63,24 +63,24 @@ class HistoryMixin:
                 self.db.x("INSERT OR IGNORE INTO deployment_commits(deployment_id,sha,ord) VALUES(?,?,?)", (dep_id, c["sha"], i))
             authors = sorted({c["author_name"] for c in rows})
             if not rows:
-                log("histórico: nenhum commit novo desde o último deploy")
+                log("histórico: nenhum commit novo desde a última publicação")
             elif first:
                 log(f"histórico: {len(rows)} commit(s) importado(s) (primeira importação desta aplicação)")
             else:
-                log(f"histórico: {len(rows)} commit(s) novo(s) neste deploy por {', '.join(authors[:5])}{'…' if len(authors) > 5 else ''}")
+                log(f"histórico: {len(rows)} commit(s) novo(s) nesta publicação por {', '.join(authors[:5])}{'…' if len(authors) > 5 else ''}")
             return len(rows)
         except Exception as e:  # noqa: BLE001
             log(f"aviso: não foi possível registrar o histórico de commits ({str(e)[:120]})")
             return 0
 
     def history_sync(self, actor, app_id, limit=INITIAL_LIMIT):
-        """Atualiza o histórico sem fazer deploy: busca o remoto (fetch) e importa até `limit` commits da branch."""
+        """Atualiza o histórico sem publicar: busca o remoto (fetch) e importa até `limit` commits da branch."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
         dest = self._repo_dir(a)
         limit = max(1, min(int(limit or INITIAL_LIMIT), SYNC_MAX))
         if not (dest / ".git").exists():
-            raise self.Error("ainda não há clone local desta aplicação: faça um deploy primeiro", 409)
+            raise self.Error("ainda não há clone local desta aplicação: publique primeiro", 409)
         gitops.refresh(self.repo_of(a), self.clone_token(a), dest)
         rev = f"origin/{a['branch']}"
         try:
@@ -182,7 +182,7 @@ class HistoryMixin:
     def deployment_history(self, dep_id, user=None):
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
-            raise self.Error("deploy não encontrado", 404)
+            raise self.Error("publicação não encontrada", 404)
         a = self.get_app(d["app_id"])
         rows = self.db.q("SELECT c.* FROM deployment_commits dc JOIN commits c ON c.sha=dc.sha AND c.app_id=? WHERE dc.deployment_id=? ORDER BY dc.ord", (a["id"], dep_id))
         items = [self._commit_view(r, a, user) for r in rows]

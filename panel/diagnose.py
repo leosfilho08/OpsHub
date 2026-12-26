@@ -31,8 +31,8 @@ RULES = [
      "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go, .NET, PHP, Ruby, Rust, C, C++, programas prontos para Linux e sites estáticos).",
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se a linguagem é outra, um administrador pode cadastrá-la em Pipeline padrão, Linguagens, e publicar de novo.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
-     "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e deploys seguidos esgotam esse limite.",
-     ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
+     "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e publicações seguidas esgotam esse limite.",
+     ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nas próximas publicações; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça a publicação."]),
     ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
      "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
      ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
@@ -41,12 +41,12 @@ RULES = [
      ["Confira a data e hora da máquina do painel (certificado “vencido” costuma ser relógio errado): `timedatectl`.", "Em rede de empresa/escola com inspeção de HTTPS, instale o certificado da rede: `sudo cp ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.", "Nunca desligue a verificação (`sslVerify=false`): isso abre a porta para interceptação."]),
     ("net_timeout", None, r"Connection timed out|Operation timed out|timed out after|Failed to connect to [\w.-]+ port|Network is unreachable|No route to host|i/o timeout|Connection reset by peer|early EOF|RPC failed|The requested URL returned error: 5\d\d|TLS handshake timeout|HTTP/2 stream .* not closed cleanly",
      "A conexão com o servidor (Git, registry ou internet) demorou demais ou foi interrompida.",
-     ["Costuma ser instabilidade passageira: refaça o deploy. O OpsHub já tenta de novo sozinho na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
+     ["Costuma ser instabilidade passageira: refaça a publicação. O OpsHub já tenta de novo sozinho na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
     ("git_branch", ("source",), r"Remote branch .* not found|couldn't find remote ref|fatal: invalid reference|--detach does not take a path argument|pathspec .* did not match|origin/[\w./-]+' is not a commit|unknown revision",
      "A branch (ou commit) configurada não existe no repositório.",
-     ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se o deploy é de um commit específico, confira se ele não foi apagado por um force-push."]),
+     ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se a publicação é de um commit específico, confira se ele não foi apagado por um force-push."]),
     ("git_rate", ("source", "ci"), r"rate limit|API rate|429|secondary rate", "O GitHub/GitLab limitou as requisições (rate limit).",
-     ["Cadastre um token em Integrações, GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite vários deploys simultâneos do mesmo repositório."]),
+     ["Cadastre um token em Integrações, GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite várias publicações simultâneos do mesmo repositório."]),
     ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
      "O OpsHub não consegue falar com o Docker desta máquina.",
      ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário que roda o painel precisa estar no grupo docker: `sudo usermod -aG docker $USER` e reiniciar o serviço.", "O Diagnóstico mostra o que falta e o comando para corrigir."]),
@@ -60,16 +60,16 @@ RULES = [
      "Um teste da aba Testes, marcado para barrar a publicação, não passou.", ["Abra a aba Testes da aplicação e veja o caso que falhou, com a mensagem e o log.", "Se o teste estiver errado, corrija e rode só ele pelo botão Rodar, sem publicar.",
       "Se a falha não deve segurar uma publicação, mude o teste para «Só avisar»."]),
     ("integrity", ("candidate", "deploy"), r"integridade do artefato violada",
-     "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode um novo deploy (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: faça novo deploy."]),
+     "A imagem a publicar não é a que foi construída e atestada neste pipeline.", ["Não publique: alguém pode ter trocado a imagem no servidor ou alterado o registro do painel.", "Rode uma nova publicação (rebuild) e confira a Auditoria.", "Se você rotacionou a chave mestra fora do painel, atestados antigos não validam: publique de novo."]),
     ("cve", ("security",), r"CRITICAL|vulnerabilidades? CRITICAL", "A imagem tem vulnerabilidade crítica conhecida (Trivy).",
-     ["Atualize a imagem base (ex.: node:22-alpine mais recente) e as dependências.", "Rode `trivy image <imagem>` para ver qual pacote é o culpado.", "Se for falso positivo, desligue «CVE crítica bloqueia o deploy» só nesta aplicação: ela continua sendo avisada."]),
+     ["Atualize a imagem base (ex.: node:22-alpine mais recente) e as dependências.", "Rode `trivy image <imagem>` para ver qual pacote é o culpado.", "Se for falso positivo, desligue «CVE crítica bloqueia a publicação» só nesta aplicação: ela continua sendo avisada."]),
     ("dockerfile_copy", ("build",), r"COPY failed|file not found in build context|failed to compute cache key.*not found|no such file or directory.*COPY",
      "O Dockerfile copia um arquivo que não existe no contexto de build.", ["Confira o nome do arquivo e o caminho (maiúsculas/minúsculas importam).", "Veja se o arquivo não está no .dockerignore.", "Confira \"Pasta do código\" (context_dir) na configuração da pipeline."]),
     ("image_pull", ("build", "candidate", "deploy", "test"), r"pull access denied|manifest unknown|repository does not exist|toomanyrequests|not found: manifest",
      "Não foi possível baixar uma imagem (nome errado, privada ou limite do Docker Hub).", ["Confira o nome e a tag da imagem no Dockerfile e nas etapas de teste.", "Se for privada, faça `docker login` na máquina do painel.", "Se for limite de downloads, use um espelho (mirror) ou faça login no Docker Hub."]),
     ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
      "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
-     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale no próximo deploy."]),
+     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale na próxima publicação."]),
     ("lang_version", None, r"Composer detected issues in your platform|Your Composer dependencies require a PHP version|requires a different Python|Unsupported engine|EBADENGINE.*\n.*npm (?:ERR|error)|The engine \"node\" is incompatible|PHP Parse error: |syntax error, unexpected (?:token|identifier)|requires go >= ",
      "A versão da linguagem na imagem não é a que o projeto pede.",
      ["Diga a versão no projeto e publique de novo: `.nvmrc` (Node), `.python-version` (Python) ou `php` em `require` no composer.json (PHP).", "Com Dockerfile próprio, troque a versão na linha FROM."]),
@@ -111,12 +111,12 @@ RULES = [
     ("missing_env", ("candidate", "deploy", "smoke", "release"), r"(is not set|is required|não definid[ao]|undefined variable|Missing required (env|environment)|KeyError: '[A-Z_]+')",
      "Falta uma variável de ambiente obrigatória.", ["Cadastre a variável na aba Variáveis e bancos (ou em Variáveis comuns).", "Compare com o .env.example do repositório."]),
     ("migration", ("release",), r"migra[cç][aã]o falhou|migration|relation .* already exists|duplicate column|Dirty database",
-     "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (tela Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e faça um novo deploy; a produção não foi alterada."]),
+     "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (tela Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e publique de novo; a produção não foi alterada."]),
     ("git_auth", ("source",), r"Authentication failed|could not read Username|Permission denied \(publickey\)|Repository not found|403|fatal: repository",
      "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (em Configurar, Geral, da aplicação).", "Token expirado? Gere outro no GitHub ou GitLab."]),
     ("toml", ("source",), rf"({legacy.NAME}|{legacy.OLD})\.toml|seção desconhecida|chave desconhecida", "O arquivo opshub.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
-    ("approval", ("approval",), r"rejeitado|tempo de aprovação", "O deploy não foi aprovado a tempo (ou foi rejeitado).", ["Peça a um administrador para aprovar em Pipelines, e refaça o deploy."]),
+    ("approval", ("approval",), r"rejeitado|tempo de aprovação", "A publicação não foi aprovada a tempo (ou foi rejeitada).", ["Peça a um administrador para aprovar em Pipelines, e refaça a publicação."]),
     ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja o disco em Monitoramento e reduza retenção de backups."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
     ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar, Tipo e estratégia."]),
@@ -235,7 +235,7 @@ def refine(r, preflight_log="", scan_log=""):
         exp = ", ".join(x.strip() for x in exp.split(",") if x.strip())
         r.update(matched="wrong_port", category="configuração", confidence="alta",
                  cause=f"A porta está errada: a aplicação está configurada na porta {cfg}, mas o Dockerfile dela expõe a porta {exp}. O painel tentou falar na {cfg} e ninguém respondeu.",
-                 fix=[f"Em Configurar, Pipeline, Publicação, troque a porta do container de {cfg} para {exp.split(',')[0]} e clique em Deploy agora."] + [f for f in r["fix"] if "porta do container" not in f])
+                 fix=[f"Em Configurar, Pipeline, Publicação, troque a porta do container de {cfg} para {exp.split(',')[0]} e clique em Publicar."] + [f for f in r["fix"] if "porta do container" not in f])
         r["summary"] = f"{STAGE_LABEL.get(r.get('stage'), 'Pipeline')} falhou: porta configurada ({cfg}) diferente da porta do Dockerfile ({exp})"
         r.setdefault("evidence", []).insert(0, f"Pré-verificação já avisou: porta configurada {cfg}, Dockerfile expõe {exp}")
     if m == "secret_in_code":
@@ -243,7 +243,7 @@ def refine(r, preflight_log="", scan_log=""):
         hist = _HISTORY_FOUND.search(scan_log or "")
         if hit:
             what, where = hit.groups()
-            r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia o deploy para a senha não ir parar em produção."
+            r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia a publicação para a senha não ir parar em produção."
             fixes = [f"Abra {where.split(':')[0]}" + (f" na linha {where.split(':')[1]}" if ":" in where else "") + " e troque o valor fixo por uma variável de ambiente."]
             if where.split(":")[0].startswith(("test", "tests", "spec")) or "/test" in where:
                 fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em Regras de segurança, Exceções.")
@@ -380,15 +380,15 @@ class DiagnoseMixin:
             verdict = f"O nome resolve, mas a porta {port} de {host} não abre (firewall, bloqueio ou serviço fora do ar)."
             advice = ["Teste de outra rede; verifique o status do GitHub/GitLab.", "Firewalls de saída precisam liberar a porta " + str(port) + "."]
         else:
-            verdict = "A rede está normal agora. A falha foi passageira ou já foi corrigida: refaça o deploy."
-            advice = ["Clique em “Deploy agora” para tentar de novo."]
+            verdict = "A rede está normal agora. A falha foi passageira ou já foi corrigida: refaça a publicação."
+            advice = ["Clique em “Publicar” para tentar de novo."]
         self.db.audit(actor["username"], "diagnostico.rede", a["name"], verdict[:200])
         return {"host": host, "port": port, "steps": steps, "proxies": proxies, "verdict": verdict, "advice": advice}
 
     def diagnosis_for(self, dep_id, refresh=False):
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
-            raise self.Error("deploy não encontrado", 404)
+            raise self.Error("publicação não encontrada", 404)
         if d["status"] not in ("failed", "check_failed"):
             return None
         if d["diagnosis"] and not refresh:
@@ -403,13 +403,13 @@ class DiagnoseMixin:
         if not later:
             return r
         cause = "A versão antiga não funcionou com o banco atual: ele foi alterado por uma migração depois dela. A versão nova continua no ar."
-        # pelo horário do deploy, e não pela anotação: backups feitos por versões antigas do painel não têm anotação
+        # pelo horário da publicação, e não pela anotação: backups feitos por versões antigas do painel não têm anotação
         saved = self.db.one("SELECT b.created_at FROM backups b JOIN app_databases ad ON ad.database_id=b.ref_id AND ad.app_id=? JOIN deployments m ON m.id=? "
                             "WHERE b.kind='database' AND b.status='ok' AND b.trigger='pre-deploy' AND b.created_at BETWEEN m.started_at AND m.finished_at ORDER BY b.id LIMIT 1", (d["app_id"], later[0]))
-        fix = [f"Na tela Backups, restaure o backup do banco feito antes do deploy #{later[0]} ({time.strftime('%d/%m às %H:%M', time.localtime(saved['created_at']))}) e volte a versão logo em seguida. O que foi gravado depois dele se perde; o painel guarda antes uma cópia do banco atual." if saved
-               else "Não há backup do banco de antes dessa migração. Ligue \"backup antes do deploy\" para ter um nas próximas vezes.",
+        fix = [f"Na tela Backups, restaure o backup do banco feito antes de publicar #{later[0]} ({time.strftime('%d/%m às %H:%M', time.localtime(saved['created_at']))}) e volte a versão logo em seguida. O que foi gravado depois dele se perde; o painel guarda antes uma cópia do banco atual." if saved
+               else "Não há backup do banco de antes dessa migração. Ligue \"backup antes de publicar\" para ter um nas próximas vezes.",
                "Ou corrija o problema na versão nova e publique de novo: assim nenhum dado se perde.",
-               "Para as próximas: primeiro crie a coluna nova e só apague ou renomeie a antiga em um deploy seguinte. Assim o rollback continua funcionando."]
+               "Para as próximas: primeiro crie a coluna nova e só apague ou renomeie a antiga em uma publicação seguinte. Assim o rollback continua funcionando."]
         return {**r, "matched": "rollback_db", "cause": cause, "fix": fix, "category": "banco de dados", "confidence": "média", "summary": f"{STAGE_LABEL.get(stage, stage)} falhou: {cause}"[:300]}
 
     def _compute_diagnosis(self, d):
@@ -456,7 +456,7 @@ class DiagnoseMixin:
         log = redact("\n".join(_lines(st["log"] if st else "")[-60:]))[-5000:]
         prompt = (f"Estágio que falhou: {diag['stage'] or '?'}\nHipótese das regras: {diag['cause']}\nLog (segredos removidos):\n{log}\n\n"
                   "Explique em português, em até 8 linhas, a causa mais provável e os passos exatos para corrigir.")
-        out = self.ai_complete("Você é um engenheiro DevOps que diagnostica falhas de pipeline de deploy. Seja direto e prático. Nunca peça segredos.", prompt)
+        out = self.ai_complete("Você é um engenheiro DevOps que diagnostica falhas de pipeline de publicação. Seja direto e prático. Nunca peça segredos.", prompt)
         diag["ai"] = {"text": out, "model": self.ai_active()["model"], "redacted": True}
         self.db.x("UPDATE deployments SET diagnosis=? WHERE id=?", (json.dumps(diag), dep_id))
         self.db.audit(actor["username"], "ia.diagnostico", f"#{dep_id}", self.db.setting("ai_provider"))

@@ -64,7 +64,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "$PAINEL/api/deployments/$ID"
 | 429 | pedidos demais; espere os segundos de `Retry-After` |
 | 500 | erro do painel, com uma referência para procurar em `panel.log` |
 
-Todo erro traz o motivo em português: `{"error": "já existe um deploy em andamento"}`.
+Todo erro traz o motivo em português: `{"error": "já existe uma publicação em andamento"}`.
 
 - São 1500 pedidos por minuto por token e 120 por endereço, sem login. Webhooks têm o próprio limite, de 600.
 - Segredos voltam mascarados. Revelar um pede perfil de administrador e fica na *Auditoria*.
@@ -144,6 +144,8 @@ Todo erro traz o motivo em português: `{"error": "já existe um deploy em andam
 | `POST /api/apps/{id}/queue/now` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/rollback` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/restart` | Desenvolvedor | sim |
+| `POST /api/apps/{id}/stop` | Desenvolvedor | sim |
+| `POST /api/apps/{id}/start` | Desenvolvedor | sim |
 | `GET /api/apps/{id}/services` | Só leitura | sim |
 | `POST /api/apps/{id}/scale` | Desenvolvedor | não |
 | `POST /api/deployments/{id}/approve` | Administrador | não |
@@ -159,6 +161,7 @@ Todo erro traz o motivo em português: `{"error": "já existe um deploy em andam
 | `PUT /api/apps/{id}/dependencies` | Desenvolvedor | não |
 | `GET /api/apps/{id}/env` | Só leitura | sim |
 | `PUT /api/apps/{id}/env` | Desenvolvedor | sim |
+| `GET /api/apps/{id}/env/history` | Só leitura | sim |
 | `GET /api/apps/{id}/logs` | Desenvolvedor | sim |
 | `GET /api/apps/{id}/domain-check` | Desenvolvedor | não |
 | `GET /api/apps/{id}/versions` | Só leitura | sim |

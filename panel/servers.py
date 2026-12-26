@@ -111,7 +111,7 @@ class ServersMixin:
     KUBE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
     def add_cluster(self, actor, d):
-        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de deploy."""
+        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de publicação."""
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not SLUG.match(name):

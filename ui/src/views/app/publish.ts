@@ -13,7 +13,7 @@ const testFirst = a => !!(a.test_env && a.test_env.gate);
 const inTest = a => a.environment === 'test';
 /** Onde a versão nova desta aplicação é publicada. */
 const publishId = a => (testFirst(a) ? a.test_env.id : a.id);
-const publishLabel = a => (testFirst(a) || inTest(a) ? 'Publicar no teste' : 'Deploy agora');
+const publishLabel = a => (testFirst(a) || inTest(a) ? 'Publicar no teste' : 'Publicar');
 
 /** Fora do horário de publicar: a fila ou agora. Devolve a escolha, ou null se a pessoa desistir. */
 const chooseMoment = w =>

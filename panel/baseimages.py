@@ -1,7 +1,7 @@
 """Imagens base do Dockerfile sem esbarrar no limite de downloads do Docker Hub.
 
 O Docker Hub limita downloads anônimos por IP (100 a cada 6 horas; com conta gratuita, 200 por conta). Cada deploy
-consultava o Docker Hub de novo pela mesma imagem base, então vários deploys seguidos esgotavam o limite
+consultava o Docker Hub de novo pela mesma imagem base, então várias publicações seguidas esgotavam o limite
 ("toomanyrequests"). Aqui:
   1. reaproveitamos a cópia local (o build do Docker usa a imagem local sem consultar o registry);
   2. baixamos uma vez, com login no Docker Hub se configurado e novas tentativas em erros passageiros de rede;

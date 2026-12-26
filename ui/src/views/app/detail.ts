@@ -1,8 +1,8 @@
 /* Página de uma aplicação: cabeçalho, estado e a aba escolhida (a lista delas está em sections.js). */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
-import { APP_STATE, hasUrl, sha7 } from '../../core/format';
-import { go } from '../../core/router';
+import { APP_STATE, ago, hasUrl, sha7 } from '../../core/format';
+import { go, render } from '../../core/router';
 import { EXTRA, can, isClient, isManager, staff } from '../../core/state';
 import { icon } from '../../core/icons';
 import { alertBox, ask, btn, crumbs, ext, head, item, menuBtn } from '../../core/ui';
@@ -19,6 +19,47 @@ import { hasTerminal, pickTab, sectionsNav } from './sections';
 import { tabSummary } from './summary';
 import { tabTests } from './tests';
 import { tabVersions } from './versions';
+
+/** Publicação mexendo nos containers agora. Parada à espera de aprovação, ela não atrapalha. */
+const working = a => a.running_pipeline && !(a.awaiting_approval && a.awaiting_approval.length);
+
+async function restart(a) {
+  if (await act(() => api('POST', `/api/apps/${a.id}/restart`), 'Aplicação reiniciada')) render();
+}
+
+async function start(a) {
+  if (await act(() => api('POST', `/api/apps/${a.id}/start`), 'Aplicação ligada')) render();
+}
+
+async function stop(a) {
+  const what =
+    a.kind === 'cron'
+      ? 'Ela deixa de rodar nos horários marcados.'
+      : 'Ninguém consegue abrir enquanto ela estiver parada, e commits novos não publicam.';
+  if (!(await ask(`Parar ${a.name}? ${what} Nada é apagado, e o painel não trata como queda.`, { ok: 'Parar' }))) return;
+  if (await act(() => api('POST', `/api/apps/${a.id}/stop`), 'Aplicação parada')) render();
+}
+
+/** O que está diferente do normal e se resolve com um clique: parada de propósito ou variável salva que ainda não vale. */
+function runningNotice(a) {
+  const button = (label, run) => can('dev') && btn(label, run, 'sm', { disabled: working(a) });
+  if (a.stopped_at)
+    return alertBox(
+      'info',
+      'Parada de propósito',
+      `Parou ${ago(a.stopped_at)}. Os dados e as variáveis continuam guardados.`,
+      button('Ligar', () => start(a)),
+    );
+  const names = a.env_waiting || [];
+  if (!names.length) return null;
+  const shown = names.slice(0, 4).join(', ') + (names.length > 4 ? ` e mais ${names.length - 4}` : '');
+  return alertBox(
+    'warn',
+    names.length === 1 ? 'Uma variável mudou e ainda não vale' : `${names.length} variáveis mudaram e ainda não valem`,
+    `${shown}. A aplicação recebe as variáveis quando liga.`,
+    button('Reiniciar', () => restart(a)),
+  );
+}
 
 async function viewApp(parts) {
   const id = parts[1],
@@ -37,7 +78,9 @@ async function viewApp(parts) {
       { class: 'facts' },
       h('span', {}, h('span', { class: 'dot ' + dot }), ' ', phrase),
       a.current && h('span', {}, 'versão ', h('span', { class: 'mono' }, sha7(a.current.commit_sha))),
-      a.replicas > 1 && h('span', {}, (a.sample && a.sample.total ? a.sample.up : '?') + '/' + a.replicas + ' réplicas saudáveis'),
+      a.replicas > 1 &&
+        !a.stopped_at &&
+        h('span', {}, (a.sample && a.sample.total ? a.sample.up : '?') + '/' + a.replicas + ' réplicas saudáveis'),
       a.compose_services.length > 0 && h('a', { href: `#/apps/${id}/services` }, a.compose_services.length + ' serviços'),
       h('span', { class: 'mark', title: a.repo_url }, icon('branch'), h('span', {}, a.branch)),
       parent
@@ -55,9 +98,13 @@ async function viewApp(parts) {
         item('play', publishLabel(a), () => publish(a), { disabled: a.running_pipeline && !testFirst(a), cls: 'phone-only' }),
       can('dev') &&
         a.kind !== 'cron' &&
-        item('refresh', 'Reiniciar', () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado'), {
-          disabled: a.running_pipeline || !a.current,
-        }),
+        !a.stopped_at &&
+        item('refresh', 'Reiniciar', () => restart(a), { disabled: working(a) || !a.current }),
+      can('dev') &&
+        a.current &&
+        (a.stopped_at
+          ? item('play', 'Ligar', () => start(a), { disabled: working(a) })
+          : item('power', 'Parar', () => stop(a), { disabled: working(a) })),
       can('dev') && a.current && item('undo', 'Voltar uma versão', null, { href: `#/apps/${id}/versions` }),
       /^https?:/.test(a.repo_url) && item('branch', 'Abrir o repositório', null, { href: a.repo_url.replace(/\.git$/, '') }),
       isManager() && !a.preview_of && item('edit', 'Repositório e porta', () => editOrigin(a)),
@@ -89,7 +136,7 @@ async function viewApp(parts) {
           { class: 'mb4' },
           alertBox(
             'warn',
-            'Deploy aguardando aprovação',
+            'Publicação aguardando aprovação',
             can('admin') ? 'Testes e segurança passaram. Revise para publicar.' : 'Somente um administrador pode aprovar.',
             h('a', { class: 'btn sm', href: `#/apps/${id}/pipelines/${pending}` }, 'Abrir pipeline #' + pending),
           ),
@@ -116,6 +163,7 @@ async function viewApp(parts) {
       crumbs(['#/apps', 'Aplicações'], [null, a.name]),
       header,
       waiting,
+      runningNotice(a) && h('div', { class: 'mb4' }, runningNotice(a)),
       queueNotice(a) && h('div', { class: 'mb4' }, queueNotice(a)),
       parent && testBanner(a, parent),
       sectionsNav(a, tab),

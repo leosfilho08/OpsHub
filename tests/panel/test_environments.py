@@ -107,12 +107,12 @@ def test_pushes_go_to_the_test_environment(panel, admin, repo):
     assert panel.db.one("SELECT commit_sha FROM deployments ORDER BY id DESC LIMIT 1")["commit_sha"] == sha
     assert panel.db.one("SELECT app_id FROM deployments ORDER BY id DESC LIMIT 1")["app_id"] == tid
     assert panel.get_app(aid)["last_seen_sha"] != sha
-    # desligar o deploy automático na produção vale para o teste
+    # desligar a publicação automática na produção vale para o teste
     panel.update_app(admin, aid, {"auto_deploy": False})
     repo.commit("mais uma", y="3")
     n = panel.db.one("SELECT COUNT(*) n FROM deployments")["n"]
     panel.poll_once()
-    assert "desativado" in push(panel, aid)["msg"]
+    assert "desligada" in push(panel, aid)["msg"]
     assert panel.db.one("SELECT COUNT(*) n FROM deployments")["n"] == n
 
 

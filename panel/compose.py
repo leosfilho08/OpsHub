@@ -231,7 +231,7 @@ class _Builder:
         if not src.exists() or (src.is_dir() and all(x.name in (".gitkeep", ".gitignore", ".keep") for x in src.iterdir())):
             key = src.relative_to(self.root) if self.root in src.parents else src.name
             vol = self.volume(key, dst)
-            self.note(f"serviço {name}: {src.name} não vem no repositório, então virou o volume «{vol}» (os dados ficam guardados entre deploys)")
+            self.note(f"serviço {name}: {src.name} não vem no repositório, então virou o volume «{vol}» (os dados ficam guardados entre publicações)")
             return {"type": "volume", "source": vol, "target": dst}
         self.note(f"serviço {name}: {src.name} do repositório montado em {dst} só para leitura")
         return {"type": "bind", "source": self.frozen(src), "target": dst, "read_only": True}

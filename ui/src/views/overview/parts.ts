@@ -134,7 +134,8 @@ function pendingList(todo, max = 5) {
 /** Os números, cada um com a frase que explica o que ele quer dizer. */
 function numbers(ov, apps, todo) {
   const d = ov.dora,
-    always = apps.filter(a => a.kind !== 'cron'),
+    always = apps.filter(a => a.kind !== 'cron' && a.state !== 'stopped'),
+    stopped = apps.filter(a => a.state === 'stopped').length,
     published = always.filter(a => a.current),
     live = published.filter(a => a.state !== 'down' && a.sample && a.sample.healthy).length,
     never = always.length - published.length,
@@ -151,6 +152,7 @@ function numbers(ov, apps, todo) {
         silent > 0 && `${silent} sem resposta`,
         checking > 0 && `${checking} verificando`,
         never > 0 && count(never, 'nunca publicada', 'nunca publicadas'),
+        stopped > 0 && count(stopped, 'parada', 'paradas'),
       ]) || (live ? 'todas respondendo' : 'nenhuma publicada'),
       silent > 0 ? 'warn' : live ? 'ok' : '',
       '#/apps',

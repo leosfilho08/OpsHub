@@ -79,7 +79,7 @@ function appActions(a, menuOnly = false) {
     !menuOnly && main,
     menu(
       'Mais ações de ' + a.name,
-      deploy && item('play', 'Deploy agora', deploy, { disabled: busy }),
+      deploy && item('play', 'Publicar', deploy, { disabled: busy }),
       failed && url && item('external', 'Abrir aplicação', null, { href: url }),
       item('logs', 'Ver logs', null, { href: `#/apps/${a.id}/logs` }),
       item('history', 'Versões e rollback', null, { href: `#/apps/${a.id}/versions` }),
@@ -93,7 +93,7 @@ function appActions(a, menuOnly = false) {
 }
 
 // quem está no ar primeiro; o que falhou já aparece em "Precisa de você"
-const ORDER = ['live', 'scheduled', 'checking', 'running', 'waiting', 'down', 'failed', 'new'];
+const ORDER = ['live', 'scheduled', 'checking', 'running', 'waiting', 'down', 'failed', 'stopped', 'new'];
 const byState = a => ORDER.indexOf(a.state);
 const metric = (label, value) => h('span', {}, label, ' ', h('b', {}, value));
 

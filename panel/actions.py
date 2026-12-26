@@ -74,7 +74,7 @@ class ActionsMixin:
         if used:
             why = "este link já foi usado"
         elif d["a"] in ("approve", "reject") and dep["approval"] != "pending":
-            why = "este deploy não está mais aguardando aprovação"
+            why = "esta publicação não está mais aguardando aprovação"
         elif self.require_role_ok(actor, NEEDS[d["a"]]) is False:
             why = f"seu perfil não pode executar esta ação (precisa de {NEEDS[d['a']]})"
         info = {"action": d["a"], "label": LABEL[d["a"]], "app": a["name"], "app_id": a["id"], "deployment": dep["id"], "commit": (dep["commit_sha"] or "")[:7], "message": dep["commit_msg"], "can": why is None, "reason": why}
@@ -107,6 +107,6 @@ class ActionsMixin:
         self.db.audit(actor["username"], "acao.por_link", f"{info['app']}#{info['deployment']}", d["a"])
         if d["a"] in ("approve", "reject"):
             self.approve_deployment(actor, d["dep"], d["a"] == "approve")
-            return {"ok": True, "message": "Deploy aprovado" if d["a"] == "approve" else "Deploy rejeitado", "app_id": d["app"], "deployment": d["dep"]}
+            return {"ok": True, "message": "Publicação aprovada" if d["a"] == "approve" else "Publicação rejeitada", "app_id": d["app"], "deployment": d["dep"]}
         did = self.start_rollback(actor, d["app"], info.get("target"))
         return {"ok": True, "message": "Rollback iniciado", "app_id": d["app"], "deployment": did}

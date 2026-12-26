@@ -1,4 +1,4 @@
-/* Integrações, GitHub e GitLab: tokens, status no commit e CI antes do deploy. */
+/* Integrações, GitHub e GitLab: tokens, status no commit e CI antes de publicar. */
 import { act, api } from '../../core/api';
 import { credential, credentialState } from '../../core/credential';
 import { h } from '../../core/dom';
@@ -118,7 +118,7 @@ const appsTable = apps =>
           r.is_git &&
           menu(
             'Ações de ' + r.app,
-            item('shield', r.require_ci ? 'Não exigir CI no deploy' : 'Exigir CI no deploy', () => toggleCi(r)),
+            item('shield', r.require_ci ? 'Não exigir CI para publicar' : 'Exigir CI para publicar', () => toggleCi(r)),
           ),
       },
     ],
@@ -189,7 +189,7 @@ async function gitTab() {
           'ul',
           { class: 'mt3' },
           h('li', {}, 'Cada pipeline publica o status “opshub/deploy” no commit.'),
-          h('li', {}, 'Com “exigir CI”, o deploy só segue se os testes do commit passarem.'),
+          h('li', {}, 'Com “exigir CI”, a publicação só segue se os testes do commit passarem.'),
           h('li', {}, 'Voltar versão e mudar réplicas não esperam o CI.'),
         ),
       ),

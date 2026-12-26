@@ -112,7 +112,8 @@ const APP_STATE = {
   checking: ['info', 'verificando', 3],
   live: ['success', 'no ar', 4],
   scheduled: ['success', 'agendada', 5],
-  new: ['skipped', 'não publicada', 6],
+  stopped: ['skipped', 'parada', 6],
+  new: ['skipped', 'não publicada', 7],
 };
 
 /** Tem endereço para abrir no navegador? (worker e cron não têm) */

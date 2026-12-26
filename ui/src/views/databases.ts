@@ -148,7 +148,9 @@ function linkTo(d, apps) {
 }
 
 async function unlink(d, l) {
-  if (await ask(`Desvincular ${d.name} de ${l.name}? A aplicação perde a variável de conexão no próximo deploy.`, { ok: 'Desvincular' }))
+  if (
+    await ask(`Desvincular ${d.name} de ${l.name}? A aplicação perde a variável de conexão na próxima publicação.`, { ok: 'Desvincular' })
+  )
     then(() => api('DELETE', `/api/apps/${l.id}/databases/${d.id}`), 'Desvinculado');
 }
 

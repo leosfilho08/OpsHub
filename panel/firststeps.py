@@ -1,4 +1,4 @@
-"""Primeiro acesso guiado: o que falta para o primeiro deploy e a leitura do repositório antes de cadastrar.
+"""Primeiro acesso guiado: o que falta para a primeira publicação e a leitura do repositório antes de cadastrar.
 
 onboarding: o andamento sai do estado real do painel (nada é marcado à mão), sempre só com as aplicações que a pessoa pode ver.
 repo_inspect: baixa o repositório numa pasta temporária e sugere branch, pasta, porta, health check e variáveis. Só lê arquivos:

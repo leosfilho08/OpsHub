@@ -18,7 +18,7 @@ KEEP_DAYS = {"samples": 1, "ctr_samples": 1, "host_samples": 7}
 DELETE_ROWS = 20_000        # por vez: apagar milhões de linhas de uma vez deixaria as telas esperando
 # Quem publica sozinho a cada push. O ambiente de teste obedece ao ajuste da produção e, enquanto recebe os pushes dela, ela fica de fora.
 AUTO_DEPLOYED = """SELECT a.* FROM apps a LEFT JOIN apps p ON p.id=a.preview_of AND a.environment='test'
-    WHERE COALESCE(p.auto_deploy, a.auto_deploy)=1
+    WHERE COALESCE(p.auto_deploy, a.auto_deploy)=1 AND a.stopped_at IS NULL
       AND NOT EXISTS (SELECT 1 FROM apps t WHERE t.preview_of=a.id AND t.environment='test' AND (a.test_gate=1 OR t.branch=a.branch))"""
 
 
@@ -54,7 +54,7 @@ class BackgroundMixin:
         if not target:
             return {"ok": True, "msg": "branch diferente; ignorado"}
         if not a["auto_deploy"]:
-            return {"ok": True, "msg": "deploy automático desativado"}
+            return {"ok": True, "msg": "publicação automática desligada"}
         commit = payload.get("head_commit") or (payload.get("commits") or [{}])[-1]
         did = self.auto_deploy(provider, target["id"], "webhook", str(payload.get("after") or "")[:40], str((commit or {}).get("message") or "").split("\n")[0])
         return {"ok": True, "deployment": did} if did else {"ok": True, "msg": "na fila: publica quando chegar a vez"}
@@ -97,7 +97,7 @@ class BackgroundMixin:
     def sample_once(self):
         now = time.time()
         samples, containers, local_placements, on_air = [], [], [], []
-        apps = [(a, self.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'")]
+        apps = [(a, self.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron' AND stopped_at IS NULL")]
         stats_by, answers = self._ask_all(apps)
         for a, act in apps:
             up, cpu, mem, lat = 0, 0.0, 0.0, 0.0

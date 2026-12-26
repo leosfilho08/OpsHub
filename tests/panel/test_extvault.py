@@ -1,4 +1,4 @@
-"""Cofres externos: criptografia do Bitwarden, permissões, uso no deploy e o cofre hospedado pelo painel."""
+"""Cofres externos: criptografia do Bitwarden, permissões, uso na publicação e o cofre hospedado pelo painel."""
 import http.server
 import json
 import threading

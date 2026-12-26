@@ -211,7 +211,7 @@ class ImageTrustMixin:
         self.require(actor, "viewer")
         r = self.db.one("SELECT sbom_file FROM artifacts WHERE deployment_id=?", (dep_id,))
         if not r or not r["sbom_file"]:
-            raise self.Error("este deploy não tem SBOM", 404)
+            raise self.Error("esta publicação não tem SBOM", 404)
         p = self.cfg.data_dir / "sboms" / r["sbom_file"]
         if not p.exists():
             raise self.Error("arquivo do SBOM não encontrado", 404)
