@@ -68,6 +68,6 @@ O painel instalado roda **direto da pasta do repositório** (serviço `opshub-pa
 5. Painel não sobe depois de atualizar → *Voltar à versão anterior* (se a tela abrir) ou `git reset --hard <commit anterior>` e `./scripts/opshub.sh restart`.
 
 ## 6. Para quem desenvolve o projeto
-`make test-panel` (paralelo) · `make test-ui` (navegador) · `python -m pytest tests/docker -n 2` (Docker de verdade) · `make check-js` · `make security-scan` · `make ci-local`.
+`make test-panel` (paralelo) · `make test-ui` (navegador) · `python -m pytest tests/docker -n 2` (Docker de verdade) · `make check-ui` · `make security-scan` · `make ci-local`.
 
 Para chamar o OpsHub de outro programa, veja a [API](API.md).

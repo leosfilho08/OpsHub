@@ -9,6 +9,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 ## Próxima versão
 
 - **Servidor web em FastAPI,** no lugar do que vinha com o Python. Telas, endereços e a CLI continuam iguais. As bibliotecas novas são instaladas sozinhas na primeira partida, na pasta de dados e sem sudo. O servidor precisa alcançar `pypi.org`; sem isso, a atualização para e a versão atual continua no ar.
+- **Telas em TypeScript,** com os tipos conferidos a cada envio. O painel vem com as telas já compiladas: a primeira visita baixa a metade do que baixava (227 KB no lugar de 418) em 2 pedidos no lugar de 173. Nada novo para instalar.
 - **Descrição da API** no formato OpenAPI, em `/api/openapi.json`, para ferramentas como o Postman.
 - **A versão da linguagem é a que o projeto pede:** o painel lê `.nvmrc`, `engines`, `.python-version`, `requires-python`, `composer.json` e `composer.lock`. Antes, era sempre Node 22, Python 3.12 e PHP 8.3, e um Laravel novo não subia.
 - **Streamlit, Gradio e Dash** sobem sozinhos, sem Dockerfile.

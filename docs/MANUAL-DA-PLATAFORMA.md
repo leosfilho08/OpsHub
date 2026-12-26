@@ -105,7 +105,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 |---|---|
 | **FastAPI no servidor web** (com uvicorn) | Padrão de mercado: rotas declaradas, descrição da API gerada sozinha e um servidor mantido por muita gente. As versões e as somas ficam fixas em `panel/requirements.txt`, e o painel as instala sozinho na primeira partida (`panel/libs.py`), sem sudo e sem mexer no Python do sistema. O resto do código usa a biblioteca padrão, mais a `python3-cryptography`, que cifra o cofre. |
 | **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
-| **Página web sem build** (módulos ES nativos em `static/js/`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
+| **Telas em TypeScript, sem framework** (`ui/`) | Os tipos pegam erro antes de a tela abrir. O esbuild junta tudo em um arquivo só (`panel/static/app/`), que vai pronto no repositório: quem instala o painel não precisa de Node, e a primeira visita faz 2 pedidos em vez de 170. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
 | **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker. Os testes com Docker de verdade conferem se a imitação não mente (47.13). |
 | **Cookie HttpOnly no navegador, token na API** | O JavaScript da página não lê a sessão, e um cabeçalho próprio impede que outro site faça pedidos em nome da pessoa (CSRF). A API e a CLI usam token. |
@@ -132,18 +132,18 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipeline.py`, `pipelinechecks.py`, `pipelinerelease.py`, `pipelinebase.py` | O deploy em **estágios** (cap. 4): a sequência; os estágios que só validam; os que mudam a produção e voltam atrás; as peças comuns. |
 | `stackdetect.py` | Reconhece Node.js, Python, Java, Go e sites estáticos e **gera o Dockerfile** quando o repositório não tem um. |
 | `appstate.py` | A situação de cada aplicação em uma palavra (no ar, fora do ar, agendada, aguardando aprovação…): fonte única para todas as telas. |
-| `static/js/` | A interface em módulos ES: `main.js` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; as telas com abas têm uma pasta com o mesmo nome e um arquivo por aba, como `views/ansible/` e `views/devsecops/`; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
+| `ui/src/` | A interface em TypeScript: `main.ts` (entrada), `core/` (API, componentes, rotas, gráficos, acessibilidade) e `views/` (uma tela por arquivo; `make ui` compila para `panel/static/app/`; as telas com abas têm uma pasta com o mesmo nome e um arquivo por aba, como `views/ansible/` e `views/devsecops/`; `views/app/` são as abas da aplicação e `views/settings/` os cartões de Configurações). |
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
-| `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
+| `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `ui/src/views/login.ts` e `access.ts` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `releases.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md`, `docs/INSTALACAO.md`, `docs/API.md` | Guia curto, instalação e API. A lista de rotas da API sai do código (`apidoc.py`) |
 | `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
-| `static/css/`, `static/js/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
-| `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `ansiblerepos.py` (playbooks de repositórios Git), `ansibletasks.py` (modelos, agenda e sequências), `static/js/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `static/js/views/inbox.js` |
+| `static/css/`, `ui/src/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
+| `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `ansiblerepos.py` (playbooks de repositórios Git), `ansibletasks.py` (modelos, agenda e sequências), `ui/src/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `ui/src/views/inbox.ts` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
-| `gitlab.py`, `github.py`, `history.py`, `static/js/views/app/history.js` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
+| `gitlab.py`, `github.py`, `history.py`, `ui/src/views/app/history.ts` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
 | `devsecops/`, `secops.py`, `imagetrust.py`, `runtimesec.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
 | `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `opshub.toml` (pipeline como código). |
@@ -631,7 +631,7 @@ Código → Pré-verificação → Análise do código → Testes → Build → 
            (falhar cedo)       (shift-left)               (atesta)               (confere a integridade)
 ```
 
-Arquivos: `devsecops/` (scanners, política e SBOM — funções puras, um assunto por arquivo), `secops.py` (política e exceções), `imagetrust.py` (registries e atestados), `runtimesec.py` (seccomp, runtime e host), `static/js/views/devsecops/` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
+Arquivos: `devsecops/` (scanners, política e SBOM — funções puras, um assunto por arquivo), `secops.py` (política e exceções), `imagetrust.py` (registries e atestados), `runtimesec.py` (seccomp, runtime e host), `ui/src/views/devsecops/` (tela **DevSecOps**), testes em `tests/panel/test_devsecops.py` e `test_supplychain.py`.
 
 ### 14.1 Pré-verificação (estágio `preflight`)
 Descobre antes do build o que antes só aparecia no meio do pipeline:
@@ -844,7 +844,7 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 
 ## 19. Acesso e login: captcha, entrada com Google e recuperação de senha
 
-**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (captcha, sessão e configuração), `googlelogin.py`, `recovery.py`, `captcha.py` (imagem do captcha embutido), `static/js/views/login.js` e `access.js` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
+**O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (captcha, sessão e configuração), `googlelogin.py`, `recovery.py`, `captcha.py` (imagem do captcha embutido), `ui/src/views/login.ts` e `access.ts` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
 
 ### 19.1 Captcha
 | Modo | Quando aparece |
@@ -1174,7 +1174,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 ### 26.1 CI do próprio projeto e testes em paralelo
 - `.github/workflows/panel-tests.yml` (e `.gitlab-ci.yml`, equivalente) roda em todo push/PR: **pytest em paralelo** (`-n auto`), **fumaça de interface com Playwright**, checagem de sintaxe do JavaScript, **bandit** (severidade média/alta), `yamllint`, `ansible-playbook --syntax-check`, `ansible-lint` e **Gitleaks**.
 - A suíte em paralelo cai de ~6,5 min para ~3,3 min em 2 núcleos. Cada worker usa uma faixa própria de portas (`tests/panel/conftest.py`), senão os testes disputavam as mesmas portas.
-- Localmente: `make test-panel` (paralelo), `make test-ui`, `make check-js`, `make security-scan` e `make ci-local` (tudo isso junto). Dependências de desenvolvimento em `requirements-dev.txt`.
+- Localmente: `make test-panel` (paralelo), `make test-ui`, `make check-ui`, `make security-scan` e `make ci-local` (tudo isso junto). Dependências de desenvolvimento em `requirements-dev.txt`.
 - **Testes de interface** (`tests/ui/`): sobem o painel de verdade em outra porta, entram com um navegador real (Chromium), visitam as páginas principais e falham se houver erro de JavaScript. Pulam sozinhos se Playwright/Chromium não estiverem instalados (`pip install -r requirements-dev.txt && playwright install chromium`).
 
 ### 26.2 Instalação em um comando
@@ -1286,7 +1286,7 @@ image = "node:22-alpine"
 command = "npm ci && npm run lint"
 ```
 
-**Código:** `panel/pipedefaults.py`, `panel/pipecode.py`, `static/js/views/app/code-editor.js`, `static/js/views/pipeline.js` e `static/js/views/app/inherit.js`. **Testes:** `tests/panel/test_pipedefaults.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/pipedefaults.py`, `panel/pipecode.py`, `ui/src/views/app/code-editor.ts`, `ui/src/views/pipeline.ts` e `ui/src/views/app/inherit.ts`. **Testes:** `tests/panel/test_pipedefaults.py` e `tests/ui/test_smoke.py`.
 
 ---
 
@@ -1483,8 +1483,8 @@ O menu da sua conta, no rodapé da barra lateral, abre a tela. Tudo muda na hora
 | Dicas | ligar ou desligar, tamanho e tempo para aparecer. Também aparecem com a tecla Tab, e Esc fecha |
 | Teclado e movimento | marca de foco mais forte, botões maiores, sem animações |
 
-- As escolhas ficam na **conta** (coluna `users.prefs`, `panel/prefs.py`) e valem em qualquer computador. O navegador guarda uma cópia para aplicar antes de a tela aparecer (`static/boot.js`).
-- Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `static/js/core/prefs.js` e o visual em `static/css/a11y.css`. Um teste confere se as duas listas são iguais.
+- As escolhas ficam na **conta** (coluna `users.prefs`, `panel/prefs.py`) e valem em qualquer computador. O navegador guarda uma cópia para aplicar antes de a tela aparecer (`ui/src/boot.ts`).
+- Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `ui/src/core/prefs.ts` e o visual em `static/css/a11y.css`. Um teste confere se as duas listas são iguais.
 
 ### 32.2 Avisos
 Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp**, **Telegram** (cap. 47.4) e **E-mail**. Cada um tem a sua situação (desligado, falta testar, funcionando, com erro), o seu botão de salvar e o seu **Enviar teste**, que espera a resposta do serviço e mostra o motivo quando não chega.
@@ -1507,7 +1507,7 @@ Cada provedor (Google Gemini, Anthropic Claude e OpenAI ou compatível) guarda a
 A chave tem perto de 40 caracteres ou mais e começa com `AIza` ou `AQ.` (formato novo).
 
 **Por que dava "chave inválida" com tudo preenchido:** o campo era do tipo senha, e o navegador colocava nele a senha salva do painel. O valor errado era gravado por cima da chave. Agora:
-- campos de chave e token (`static/js/core/secret.js`) não são campos de senha, então o navegador não os preenche; o botão *Mostrar* deixa conferir;
+- campos de chave e token (`ui/src/core/secret.ts`) não são campos de senha, então o navegador não os preenche; o botão *Mostrar* deixa conferir;
 - um valor que não parece chave é recusado e **não é enviado** ao Google; se já havia um salvo, a tela pede para colar de novo;
 - se uma chave nova é recusada, a anterior, que funcionava, volta;
 - a chave de um provedor nunca é enviada para outro.
@@ -1531,7 +1531,7 @@ A tela *Diagrama* se organiza sozinha: não é preciso arrastar nem dar zoom, e 
 - **Sem espaço para as colunas** (celular ou texto ampliado), elas viram blocos um embaixo do outro, e cada item diz por escrito a que está ligado.
 - O estado de cada aplicação é o mesmo das outras telas (`app_view` em `panel/apps.py`), para o diagrama nunca dizer algo diferente.
 
-**Código:** dados em `panel/diagram.py`; desenho em `static/js/views/diagram.js` e `views/diagram/{map,node}.js`; visual em `static/diagram.css`. **Testes:** `tests/panel/test_docker_host.py` e `tests/ui/test_smoke.py`.
+**Código:** dados em `panel/diagram.py`; desenho em `ui/src/views/diagram.ts` e `views/diagram/{map,node}.ts`; visual em `static/diagram.css`. **Testes:** `tests/panel/test_docker_host.py` e `tests/ui/test_smoke.py`.
 
 ---
 
@@ -1556,7 +1556,7 @@ A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando 
 | `GET /api/audit/retention?days=365` | quantos registros sairiam agora |
 | `PUT /api/audit/retention` com `{"days": 365, "confirm": true}` | muda o prazo; `0` guarda tudo |
 
-**Código:** `panel/auditlog.py` e `static/js/views/audit.js`. **Testes:** `tests/panel/test_auditlog.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/auditlog.py` e `ui/src/views/audit.ts`. **Testes:** `tests/panel/test_auditlog.py` e `tests/ui/test_smoke.py`.
 
 ---
 
@@ -1573,7 +1573,7 @@ A tela *Auditoria* é só para administradores e mostra quem fez o quê, quando 
 
 **Limites:** com um formulário aberto o atalho não faz nada, para não perder o que foi digitado; dentro do terminal web, Ctrl+K é do próprio terminal. O texto dos logs e da auditoria não entra na busca.
 
-**Código:** `panel/search.py`, `static/js/core/palette.js` e `static/js/views/search.js`. **Testes:** `tests/panel/test_search.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/search.py`, `ui/src/core/palette.ts` e `ui/src/views/search.ts`. **Testes:** `tests/panel/test_search.py` e `tests/ui/test_smoke.py`.
 
 ---
 
@@ -1608,7 +1608,7 @@ A aba *Domínios* também guarda o **endereço do painel**, usado nos links de e
 
 **Testado com Docker real** (29.10): atualização a partir de dados da versão anterior sem recriar containers, ligar e desligar com pedidos em andamento, comunicação pelo nome, deploy novo mantendo a rede, porta em disputa, troca de porta de um serviço e do proxy, e domínios `.localhost` com HTTPS. Falta testar com um domínio público.
 
-**Código:** `panel/networks.py`, `panel/ports.py`, `panel/enginenet.py` e `static/js/views/network/`. **Testes:** `tests/panel/test_networks.py`.
+**Código:** `panel/networks.py`, `panel/ports.py`, `panel/enginenet.py` e `ui/src/views/network/`. **Testes:** `tests/panel/test_networks.py`.
 
 ---
 
@@ -1633,7 +1633,7 @@ Outros ajustes também foram para perto do que mudam:
 
 Os endereços antigos (`#/github`, `#/settings/ia`, `#/settings/plataforma` e `#/devsecops/registries`) levam à aba nova. Quem não administra vê só *GitHub e GitLab* e *Grafana e Prometheus*, sem as credenciais.
 
-**Código:** `static/js/views/integrations.js` e a pasta `static/js/views/integrations/`; os endereços que mudaram estão em `MOVED`, em `core/router.js`. **Testes:** `tests/panel/test_places.py` e `tests/ui/test_smoke.py`.
+**Código:** `ui/src/views/integrations.ts` e a pasta `ui/src/views/integrations/`; os endereços que mudaram estão em `MOVED`, em `core/router.ts`. **Testes:** `tests/panel/test_places.py` e `tests/ui/test_smoke.py`.
 
 ---
 
@@ -1675,7 +1675,7 @@ Depois disso valem as regras da produção: registry, CI, aprovação, backup, r
 
 **Testado com Docker real:** criar o teste, push que publica só nele, promoção em 4 segundos com a mesma imagem nos dois, recusa do deploy direto, volta de versão, nova promoção e remoção. Os servidores remotos e o Kubernetes foram conferidos só com simulação.
 
-**Código:** `panel/environments.py`, `panel/pipelinepromote.py` e `static/js/views/app/environments.js`. **Testes:** `tests/panel/test_environments.py`.
+**Código:** `panel/environments.py`, `panel/pipelinepromote.py` e `ui/src/views/app/environments.ts`. **Testes:** `tests/panel/test_environments.py`.
 
 ---
 
@@ -1702,7 +1702,7 @@ A tela mostra as 500 linhas mais novas e quantas foram encontradas em cada lugar
 
 **Testado com Docker real:** busca em duas aplicações e em um PostgreSQL, versão anterior depois de um deploy e de um reinício, limite de tamanho e remoção. Servidores remotos e Kubernetes foram conferidos só com simulação; no Kubernetes, a versão anterior não é guardada.
 
-**Código:** `panel/logsearch.py`, `panel/enginelogs.py` e `static/js/views/monitoring/logs.js`. **Testes:** `tests/panel/test_logsearch.py`.
+**Código:** `panel/logsearch.py`, `panel/enginelogs.py` e `ui/src/views/monitoring/logs.ts`. **Testes:** `tests/panel/test_logsearch.py`.
 
 ---
 
@@ -1728,7 +1728,7 @@ Pessoas de organizações clientes veem o mesmo Resumo, sem os bancos, as abas q
 
 A aba *Versões* também ficou mais rápida: antes, cada abertura baixava as novidades do repositório antes de mostrar a lista. Agora só *Commits* procura novidades, sem segurar a tela.
 
-**Código:** `static/js/views/app/sections.js` (a lista das abas), `summary.js` e `app_summary` em `panel/insights.py`. **Testes:** `tests/panel/test_appsummary.py`.
+**Código:** `ui/src/views/app/sections.ts` (a lista das abas), `summary.ts` e `app_summary` em `panel/insights.py`. **Testes:** `tests/panel/test_appsummary.py`.
 
 ---
 
@@ -1785,7 +1785,7 @@ Atalhos: Ctrl+F busca, Ctrl+espaço sugere, Ctrl+S salva, Ctrl+Z desfaz, Tab rec
 
 Para mudar o editor ou atualizar a versão: edite `scripts/editor/` e rode `scripts/build-editor.sh` (precisa do Node só nessa hora; o arquivo pronto fica no repositório).
 
-**Código:** `static/js/core/editor.js`, `scripts/editor/editor.js`, `static/js/views/app/toml-words.js`, `static/js/views/ansible/files.js` e `panel/ansiblefiles.py`. **Testes:** `tests/panel/test_ansiblefiles.py` e `tests/ui/test_smoke.py`.
+**Código:** `ui/src/core/editor.ts`, `scripts/editor/editor.js`, `ui/src/views/app/toml-words.ts`, `ui/src/views/ansible/files.ts` e `panel/ansiblefiles.py`. **Testes:** `tests/panel/test_ansiblefiles.py` e `tests/ui/test_smoke.py`.
 
 ## 43. Testes de cada aplicação: do repositório, de outro repositório ou prontos
 
@@ -1827,7 +1827,7 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 
 As etapas extras da pipeline (`[[stage]]`) continuam trabalhando na pasta do deploy, porque podem criar arquivos que o build usa, e também passaram a rodar sem privilégios, com limite de memória e fora da rede das aplicações. O token do repositório não fica mais guardado na cópia do código.
 
-**Código:** `panel/apptests.py` (cadastro, execução e agenda), `panel/enginetests.py` (o container isolado), `panel/testkinds.py` (prontos), `panel/testdetect.py` (achar no repositório), `panel/testreport.py` (casos), `panel/pipelinetests.py` (pipeline) e `static/js/views/app/tests.js` e `test-form.js`. **Testes:** `tests/panel/test_apptests.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/apptests.py` (cadastro, execução e agenda), `panel/enginetests.py` (o container isolado), `panel/testkinds.py` (prontos), `panel/testdetect.py` (achar no repositório), `panel/testreport.py` (casos), `panel/pipelinetests.py` (pipeline) e `ui/src/views/app/tests.ts` e `test-form.js`. **Testes:** `tests/panel/test_apptests.py` e `tests/ui/test_smoke.py`.
 
 ## 44. Horário para publicar e a fila
 
@@ -1856,7 +1856,7 @@ Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e s
 
 **Pela linha de comando:** `tb deploy <app> --fila` ou `--agora`. **Pela API:** `POST /api/apps/{id}/deploy` com `{"queue": true}` ou `{"now": true}`; sem nenhum dos dois, fora do horário a resposta é 409 com a próxima abertura.
 
-**Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `static/js/views/app/window-field.js`, `static/js/views/app/publish.js` e `static/js/core/clock.js`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `ui/src/views/app/window-field.ts`, `ui/src/views/app/publish.ts` e `ui/src/core/clock.ts`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.
 
 ## 45. Duplicar uma aplicação e etiquetas
 
@@ -1877,7 +1877,7 @@ Aplicativos do Catálogo, ambientes de teste e prévias não são duplicados: in
 
 **Etiquetas** agrupam a lista de aplicações. *Mais ações → Etiquetas* marca as que já existem ou cria outra, até 8 por aplicação e 30 letras cada. Com etiquetas em uso, a lista ganha o filtro *Todas as etiquetas*, e a busca (na lista e no Ctrl+K) também procura por elas. "Loja" e "loja" são a mesma etiqueta: vale a grafia da primeira. O ambiente de teste mostra as etiquetas da produção, e elas vão no arquivo de exportação.
 
-**Código:** `panel/duplicate.py` e `static/js/views/app/duplicate.js`. **Testes:** `tests/panel/test_duplicate.py` e `tests/ui/test_smoke.py`.
+**Código:** `panel/duplicate.py` e `ui/src/views/app/duplicate.ts`. **Testes:** `tests/panel/test_duplicate.py` e `tests/ui/test_smoke.py`.
 
 ## 46. Mudança de nome: o que continua igual em quem já usa
 
@@ -1918,7 +1918,7 @@ Atualização que volta sozinha: cap. 26.3. Versões do monitoramento: cap. 8.
 - Voltar o campo ao valor de antes, salvar ou apagar o próprio item não pergunta. Buscas e filtros também não.
 - A atualização automática da tela não apaga mais o que está sendo preenchido.
 - O Ansible continua guardando o rascunho ao trocar de tela; ali só fechar a aba pergunta.
-- **Para quem desenvolve** (`core/unsaved.js`): todo `btn('Salvar…')` já liga a proteção nos campos ao redor. Se o botão tem outro nome, passe `{ 'data-save': true }`. O que não é um campo comum (lista que perde uma linha, por exemplo) chama `edited(elemento)`. Tela que guarda o próprio rascunho usa `data-free` e `keepsDraft()`.
+- **Para quem desenvolve** (`core/unsaved.ts`): todo `btn('Salvar…')` já liga a proteção nos campos ao redor. Se o botão tem outro nome, passe `{ 'data-save': true }`. O que não é um campo comum (lista que perde uma linha, por exemplo) chama `edited(elemento)`. Tela que guarda o próprio rascunho usa `data-free` e `keepsDraft()`.
 
 ### 47.2 Diagrama em telas de notebook
 
@@ -1944,7 +1944,7 @@ Em *Integrações, Canais de aviso, Telegram*. Funciona como o WhatsApp, o e-mai
 - Use um bot só para o OpsHub. Um bot que já responde por outro programa não mostra as conversas; nesse caso, informe o número da conversa à mão.
 - Quando uma pessoa bloqueia o bot, as outras continuam recebendo e a tela diz quem falhou.
 - O token fica cifrado no banco e nunca volta para a tela.
-- **Para quem desenvolve:** `panel/telegram.py` fala com a Bot API; `panel/notifyconfig.py` guarda; a tela é `views/integrations/telegram.js`.
+- **Para quem desenvolve:** `panel/telegram.py` fala com a Bot API; `panel/notifyconfig.py` guarda; a tela é `views/integrations/telegram.ts`.
 
 ### 47.5 Cópia dos backups fora do servidor
 
@@ -2063,7 +2063,7 @@ Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele pa
 
 O primeiro número muda quando algo deixa de ser compatível, o segundo quando entra função nova e o terceiro quando é só correção. O que ainda não vai sair pode ficar em `## Próxima versão`.
 
-- **Para quem desenvolve:** `panel/releases.py`, `views/updates.js` e o job `versao` de `panel-tests.yml`. Testes: `test_releases.py`, com repositórios git de verdade.
+- **Para quem desenvolve:** `panel/releases.py`, `views/updates.ts` e o job `versao` de `panel-tests.yml`. Testes: `test_releases.py`, com repositórios git de verdade.
 
 ### 47.10 Voltar o PostgreSQL a um minuto exato
 
@@ -2298,13 +2298,13 @@ Cada aplicação mostra nome, situação e ações; "Detalhes" abre o resto. Na 
 
 | Parte | Arquivo |
 |---|---|
-| Erro no campo | `panel/static/js/core/form.js` |
-| Endereços sem tela e falta de conexão | `panel/static/js/core/router.js` |
-| Nomes da auditoria | `panel/static/js/views/audit-names.js`, `panel/auditlog.py` |
-| Botão "Resolver" | `panel/static/js/core/check-line.js`, `panel/accounts.py` |
-| Linha curta no celular | `panel/static/js/core/table.js` |
+| Erro no campo | `ui/src/core/form.ts` |
+| Endereços sem tela e falta de conexão | `ui/src/core/router.ts` |
+| Nomes da auditoria | `ui/src/views/audit-names.ts`, `panel/auditlog.py` |
+| Botão "Resolver" | `ui/src/core/check-line.ts`, `panel/accounts.py` |
+| Linha curta no celular | `ui/src/core/table.ts` |
 
-Ação nova gravada na auditoria precisa de um nome em `audit-names.js`: `test_auditlog.py` confere. Testes: `test_uxreport.py`, `test_auditlog.py` e `tests/ui/test_smoke.py`.
+Ação nova gravada na auditoria precisa de um nome em `audit-names.ts`: `test_auditlog.py` confere. Testes: `test_uxreport.py`, `test_auditlog.py` e `tests/ui/test_smoke.py`.
 
 ## 50. Limites, carga e recuperação
 

@@ -3,22 +3,22 @@ import re
 from pathlib import Path
 
 PANEL = Path(__file__).resolve().parents[2] / "panel"
-JS = PANEL / "static" / "js"
-PLACES = re.findall(r"^  '([^']+)': \['(#/[^']+)'", (JS / "core/places.js").read_text(encoding="utf-8"), re.M)
+JS = PANEL.parent / "ui/src"
+PLACES = re.findall(r"^  '([^']+)': \['(#/[^']+)'", (JS / "core/places.ts").read_text(encoding="utf-8"), re.M)
 
 
 def sources():
     yield from PANEL.rglob("*.py")
-    yield from JS.rglob("*.js")
+    yield from JS.rglob("*.ts")
 
 
 def test_every_place_has_a_real_address():
-    menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.js").read_text(encoding="utf-8")))
-    settings = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/settings.js").read_text(encoding="utf-8"), re.M))
-    devsecops = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/devsecops.js").read_text(encoding="utf-8"), re.M))
-    catalog = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/catalog.js").read_text(encoding="utf-8"), re.M))
-    network = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/network.js").read_text(encoding="utf-8"), re.M))
-    integrations = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/integrations.js").read_text(encoding="utf-8"), re.M))
+    menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.ts").read_text(encoding="utf-8")))
+    settings = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/settings.ts").read_text(encoding="utf-8"), re.M))
+    devsecops = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/devsecops.ts").read_text(encoding="utf-8"), re.M))
+    catalog = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/catalog.ts").read_text(encoding="utf-8"), re.M))
+    network = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/network.ts").read_text(encoding="utf-8"), re.M))
+    integrations = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/integrations.ts").read_text(encoding="utf-8"), re.M))
     assert len(PLACES) > 10
     for name, address in PLACES:
         root, _, tab = address[2:].partition("/")
@@ -29,11 +29,11 @@ def test_every_place_has_a_real_address():
 
 def test_moved_screens_still_open():
     """Endereço que mudou de lugar leva a um que existe, para nenhum link antigo quebrar."""
-    router = (JS / "core/router.js").read_text(encoding="utf-8")
+    router = (JS / "core/router.ts").read_text(encoding="utf-8")
     moved = dict(re.findall(r"^  '(#/[^']+)': '(#/[^']+)',", router, re.M))
     known = {address for _, address in PLACES} | {"#/integrations"}
     assert len(moved) >= 4 and set(moved.values()) <= known
-    screens = "".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.js"))
+    screens = "".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.ts"))
     assert not [old for old in moved if f"href: '{old}'" in screens or f"['{old}'," in screens]
 
 

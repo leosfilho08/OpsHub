@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-LAYOUT = (Path(__file__).parents[2] / "panel/static/js/core/layout.js").read_text(encoding="utf-8")
+LAYOUT = (Path(__file__).parents[2] / "ui/src/core/layout.ts").read_text(encoding="utf-8")
 
 
 def _block(start, end):

@@ -58,10 +58,9 @@ class Assets:
         return (a, FOREVER if m and m.group(1) == self.version else REVALIDATE) if a else (None, None)
 
     def index(self, head=""):
-        """Página inicial. Os módulos vão anunciados de uma vez: sem isso o navegador descobre um nível de `import` por viagem de rede."""
+        """Página inicial, com os endereços desta versão e a marca no cabeçalho."""
         self._refresh()
         base = f"/v/{self.version}/"
         html = self.files["index.html"].body.decode()
         html = re.sub(r'(<link rel="stylesheet" href=|<script (?:type="module" )?src=)"/', rf'\1"{base}', html)
-        preload = "\n".join(f'<link rel="modulepreload" href="{base}{n}">' for n in self.files if n.startswith("js/"))
-        return html.replace("<!--BRAND-->", head).replace("</head>", preload + "\n</head>")
+        return html.replace("<!--BRAND-->", head)

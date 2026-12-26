@@ -14,7 +14,7 @@ from pathlib import Path
 
 SECONDS = 60
 MUTED = ("notify_webhook", "smtp_host", "wa_token", "tg_token")
-PAGES = ("/healthz", "/", "/static/js/main.js")
+PAGES = ("/healthz", "/", "/app/main.js")
 
 
 def can_rehearse(root):

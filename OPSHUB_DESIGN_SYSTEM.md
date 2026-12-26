@@ -9,9 +9,11 @@ Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela
 - **Linhas e espaço em vez de caixas.** Um cartão só existe quando agrupa algo que precisa ser lido junto. Listas usam tabela; ajustes usam seção.
 - **Uma ação principal por tela e no máximo uma ação visível por linha.** O resto vai para o menu de reticências.
 - **Azul é interação.** Verde, âmbar e vermelho só dizem estado, e sempre com texto ou ícone junto.
-- **Sem emojis nem símbolos de texto como ícone.** Todos os ícones saem de `js/core/icons.js`.
+- **Sem emojis nem símbolos de texto como ícone.** Todos os ícones saem de `ui/src/core/icons.ts`.
 
 ## 2. Arquivos
+
+As telas são escritas em TypeScript, em `ui/src/`. `make ui` compila para `panel/static/app/`, que também vai no commit; `make ui-watch` recompila a cada arquivo salvo e `make check-ui` confere os tipos.
 
 | Arquivo | O que tem |
 |---|---|
@@ -21,11 +23,11 @@ Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela
 | `css/components.css` | Componentes usados em mais de uma tela |
 | `css/screens.css`, `catalog.css`, `diagram.css` | Peças que só existem em uma tela |
 | `css/a11y.css` | Opções de acessibilidade da pessoa. Carregada por último |
-| `js/core/ui.js` | Componentes simples e janelas |
-| `js/core/table.js` | Tabela com busca, filtros, ordem e páginas |
-| `js/core/credential.js`, `secret.js` | Credencial cadastrada e campo de chave |
-| `js/core/palette.js`, `views/search.js` | Busca rápida: a janela e o que ela encontra |
-| `js/core/icons.js`, `charts.js`, `layout.js` | Ícones, gráficos e a moldura do painel |
+| `ui/src/core/ui.ts` | Componentes simples e janelas |
+| `ui/src/core/table.ts` | Tabela com busca, filtros, ordem e páginas |
+| `ui/src/core/credential.ts`, `secret.ts` | Credencial cadastrada e campo de chave |
+| `ui/src/core/palette.ts`, `views/search.ts` | Busca rápida: a janela e o que ela encontra |
+| `ui/src/core/icons.ts`, `charts.ts`, `layout.ts` | Ícones, gráficos e a moldura do painel |
 
 Sem framework, sem etapa de build e sem dependência nova. A única adição é a fonte Inter, servida pelo próprio painel (licença OFL em `fonts/`).
 
@@ -73,21 +75,21 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Lista com linha curta no celular | `dataTable({ brief: linha => [chave, nome] })` e `brief: true` na coluna da situação: o resto abre em "Detalhes" |
 | Coluna que some entre 901 e 1400 px | `cls: 'wide-only'` na coluna, com a informação repetida em um `.narrow-only` |
 | Ação só do celular ou só do computador | `phone-only` e `desk-only`: no celular, o cabeçalho tem uma ação principal e o menu "Ações" |
-| Faixa que rola para o lado | `edges(el)`, de `core/edges.js`: a borda some aos poucos onde há mais. `tabsNav` já usa |
-| Erro de um campo | `invalid(campo, mensagem)` e `named({ nome: campo })`, de `core/form.js`: texto embaixo e foco no campo. O servidor manda `extra={"field": ...}` |
-| Item de verificação com "Resolver" | `checkLine(c)`, de `core/check-line.js`: `go` leva à tela, `steps` abre o passo a passo |
+| Faixa que rola para o lado | `edges(el)`, de `core/edges.ts`: a borda some aos poucos onde há mais. `tabsNav` já usa |
+| Erro de um campo | `invalid(campo, mensagem)` e `named({ nome: campo })`, de `core/form.ts`: texto embaixo e foco no campo. O servidor manda `extra={"field": ...}` |
+| Item de verificação com "Resolver" | `checkLine(c)`, de `core/check-line.ts`: `go` leva à tela, `steps` abre o passo a passo |
 | Resultado de uma publicação | `resultBadge(d)`: "sucesso com avisos" em amarelo |
 | Etapas em miniatura | `chainMenu(nome, etapas, endereço)`: o toque mostra nome e resultado |
 | Mais ações no cabeçalho | `menuBtn(texto, item(…), …)`: botão com nome e seta, nunca só os três pontos |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
-| Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.js`: o mesmo para OpsHub, GitHub e GitLab |
-| Código que a pessoa edita (TOML da pipeline) | `codeEditor(texto, opções)`, em `views/app/code-editor.js`: usa o `codeField` e acrescenta a conferência, com a lista de erros acima do editor |
-| Código (TOML, YAML, JSON, shell) | `codeField({ value, label, lang, suggest, onChange })`, em `core/editor.js`. Nunca um `textarea` solto: o editor só é baixado quando aparece, e vira caixa de texto se faltar |
-| Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar. Regra obrigatória: campo desligado (`std.locked(chave)`), ícone `lock` e o link para mudar em todas |
+| Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.ts`: o mesmo para OpsHub, GitHub e GitLab |
+| Código que a pessoa edita (TOML da pipeline) | `codeEditor(texto, opções)`, em `views/app/code-editor.ts`: usa o `codeField` e acrescenta a conferência, com a lista de erros acima do editor |
+| Código (TOML, YAML, JSON, shell) | `codeField({ value, label, lang, suggest, onChange })`, em `core/editor.ts`. Nunca um `textarea` solto: o editor só é baixado quando aparece, e vira caixa de texto se faltar |
+| Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.ts`: a linha embaixo do campo diz se segue e oferece voltar. Regra obrigatória: campo desligado (`std.locked(chave)`), ícone `lock` e o link para mudar em todas |
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Logo do OpsHub | Símbolo em `img/opshub.svg`; nome em `img/opshub-nome.svg`, pintado com a cor do texto (`.bn.word`); ícone da aba em `img/opshub-64.png`. O degradê é só da logo: botões e links usam `--acc` |
-| Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.js`: letra enquanto não há imagem e fundo que contrasta com o logo |
+| Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.ts`: letra enquanto não há imagem e fundo que contrasta com o logo |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
 | Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |
@@ -123,20 +125,20 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
-- Cada ajuste fica em um lugar só, perto do que ele muda. Conta ou serviço de fora do OpsHub entra em Integrações, com a situação na lista da aba Todas. Tela que muda de endereço ganha uma linha em `MOVED`, em `core/router.js`, para os links antigos continuarem abrindo.
-- No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.js`): ela vira a dica e também é encontrada pela busca rápida.
-- O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.js`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
+- Cada ajuste fica em um lugar só, perto do que ele muda. Conta ou serviço de fora do OpsHub entra em Integrações, com a situação na lista da aba Todas. Tela que muda de endereço ganha uma linha em `MOVED`, em `core/router.ts`, para os links antigos continuarem abrindo.
+- No menu, cada seção é um bloco com moldura, e nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.ts`): ela vira a dica e também é encontrada pela busca rápida.
+- O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.ts`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" no lugar de "pipeline" quando o texto é para qualquer pessoa.
-- Campo de horário leva ao lado o `clockLine()` de `core/clock.js`, com a hora do painel e o fuso. Toda publicação passa por `send()` ou `publish()` de `views/app/publish.js`, que perguntam o que fazer fora do horário.
-- Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.js`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
-- "Publicar" passa sempre por `publish()`, em `views/app/publish.js`: ele sabe se a versão vai primeiro para o ambiente de teste. Nenhuma tela chama `/deploy` direto, a não ser no primeiro deploy.
+- Campo de horário leva ao lado o `clockLine()` de `core/clock.ts`, com a hora do painel e o fuso. Toda publicação passa por `send()` ou `publish()` de `views/app/publish.ts`, que perguntam o que fazer fora do horário.
+- Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.ts`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.
+- "Publicar" passa sempre por `publish()`, em `views/app/publish.ts`: ele sabe se a versão vai primeiro para o ambiente de teste. Nenhuma tela chama `/deploy` direto, a não ser no primeiro deploy.
 - Ação que apaga algo fica por último no menu, depois de uma linha e em vermelho. A confirmação diz o que some e o que continua guardado.
 - Aplicação e serviço do catálogo nunca entram na mesma conta. Os nomes são sempre "Aplicações no ar" e "Serviços do catálogo no ar", no painel e no Grafana, e os números dos serviços saem de `catalog/on-air.js`.
 - Tela vazia: só a mensagem e o próximo passo. O botão principal do cabeçalho não aparece repetido.
 
 ## 5. Celular e acessibilidade
 
-- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Notificações e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com o botão da busca rápida, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Notificações e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com o botão da busca rápida, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.ts`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
 - Barra de rolagem fina e sem setas em toda a interface (`--scroll`), já aplicada em `base.css`. No menu lateral ela só aparece com o mouse em cima ou enquanto ele rola; parado, a borda esmaecida mostra que há mais itens. No alto contraste fica sempre à vista.
 - Alvos de toque de 44 px ou mais em tela de toque.
 - Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `Ctrl+K` (`⌘K` no Mac) ou `/` abre a busca rápida.

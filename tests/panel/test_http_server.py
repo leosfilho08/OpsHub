@@ -45,7 +45,7 @@ def raw(server, data):
 def test_one_connection_serves_many_requests(conn):
     conn.connect()
     sock = conn.sock
-    for path, status in (("/", 200), ("/js/main.js", 200), ("/healthz", 200), ("/api/apps", 401), ("/api/nada", 404), ("/api/webhooks/github/1", 404)):
+    for path, status in (("/", 200), ("/app/main.js", 200), ("/healthz", 200), ("/api/apps", 401), ("/api/nada", 404), ("/api/webhooks/github/1", 404)):
         assert ask(conn, "GET", path)[0].status == status and conn.sock is sock, path
     assert ask(conn, "POST", "/api/login", '{"username":"admin","password":"%s"}' % ADMIN_PW)[0].status == 200 and conn.sock is sock
 
@@ -58,7 +58,7 @@ def test_unread_body_never_becomes_a_second_request(server, headers):
 
 
 def test_csrf_refusal_and_body_on_get_close_the_connection(server):
-    for first in ("POST /api/apps HTTP/1.1\r\nCookie: tb_session=" + "a" * 43 + "\r\n", "GET /js/main.js HTTP/1.1\r\n"):
+    for first in ("POST /api/apps HTTP/1.1\r\nCookie: tb_session=" + "a" * 43 + "\r\n", "GET /app/main.js HTTP/1.1\r\n"):
         out = raw(server, f"{first}Host: x\r\nContent-Length: 40\r\n\r\nGET /healthz HTTP/1.1\r\nHost: x\r\n\r\n1234567890".encode())
         assert out.count(b"HTTP/1.1 ") == 1, first
 
@@ -66,13 +66,13 @@ def test_csrf_refusal_and_body_on_get_close_the_connection(server):
 def test_interface_is_versioned_and_cached_forever(conn):
     r, html = ask(conn, "GET", "/")
     html = html.decode()
-    main = re.search(r'src="(/v/[0-9a-f]{12}/js/main\.js)"', html).group(1)
-    assert r.getheader("Cache-Control") == "no-cache" and html.count("modulepreload") > 50 and 'href="/css/tokens.css"' not in html
+    main = re.search(r'src="(/v/[0-9a-f]{12}/app/main\.js)"', html).group(1)
+    assert r.getheader("Cache-Control") == "no-cache" and 'href="/css/tokens.css"' not in html
     r, body = ask(conn, "GET", main)
-    assert r.status == 200 and "immutable" in r.getheader("Cache-Control") and b"import" in body
-    r, _ = ask(conn, "GET", "/v/000000000000/js/main.js")          # página antiga aberta durante uma atualização: funciona, mas não fica guardada
+    assert r.status == 200 and "immutable" in r.getheader("Cache-Control")
+    r, _ = ask(conn, "GET", "/v/000000000000/app/main.js")          # página antiga aberta durante uma atualização: funciona, mas não fica guardada
     assert r.status == 200 and "immutable" not in r.getheader("Cache-Control")
-    for bad in ("/v/000000000000/../../../etc/passwd", "/../api.py", "/js/%2e%2e/%2e%2e/api.py"):
+    for bad in ("/v/000000000000/../../../etc/passwd", "/../api.py", "/app/%2e%2e/%2e%2e/api.py"):
         assert b"<!doctype html>" in ask(conn, "GET", bad)[1]
 
 

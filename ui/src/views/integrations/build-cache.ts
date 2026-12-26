@@ -1,0 +1,26 @@
+/* Cache de build guardado em um registry. */
+import { act, api } from '../../core/api';
+import { h } from '../../core/dom';
+import { can } from '../../core/state';
+import { btn, field, section } from '../../core/ui';
+
+export async function buildCacheSection() {
+  const c = await api('GET', '/api/build-cache').catch(() => null);
+  if (!c) return null;
+  const ref = h('input', { value: c.ref || '', placeholder: '127.0.0.1:5000/cache', disabled: !can('admin') });
+  const save = async () => {
+    const r = await act(() => api('POST', '/api/build-cache', { ref: ref.value }), 'Salvo');
+    if (r) ref.value = r.ref;
+  };
+  return section(
+    'Cache de build',
+    'Reaproveita as camadas do build anterior. Builds repetidos ficam bem mais rápidos.',
+    field(
+      'Endereço base',
+      ref,
+      '',
+      'O registry precisa estar cadastrado nesta página. Vazio desliga. Para ter um próprio, ligue “Registry de imagens” no Ansible.',
+    ),
+    can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
+  );
+}

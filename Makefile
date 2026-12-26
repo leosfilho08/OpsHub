@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: test-load install up down status logs panel panel-demo panel-check test-panel test-ui check-js security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
+.PHONY: test-load install up down status logs panel panel-demo panel-check test-panel test-ui ui ui-watch check-ui security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -103,14 +103,20 @@ test-panel:     ## testes do OpsHub em paralelo (usa Docker simulado; precisa s�
 test-ui:        ## fumaça de interface com navegador real (pip install playwright && playwright install chromium)
 	$(PY) -m pytest tests/ui -q -p no:cacheprovider
 
-check-js:       ## confere a sintaxe do JavaScript do painel
-	./scripts/check-js.sh
+ui:             ## compila as telas (TypeScript, em ui/) para panel/static/app
+	cd ui && npm ci --no-audit --no-fund && npm run build
+
+ui-watch:       ## recompila as telas a cada arquivo salvo
+	cd ui && npm run watch
+
+check-ui:       ## confere os tipos das telas e se o compilado está em dia
+	./scripts/check-ui.sh
 
 security-scan:  ## revisão interna de segurança do código (bandit, severidade média ou alta)
 	$(PY) -m bandit -q -r panel -c bandit.yaml -ll
 
 ci-local:       ## o mesmo que o CI roda: JS, bandit e testes
-	./scripts/check-js.sh && $(MAKE) security-scan && $(MAKE) test-panel
+	./scripts/check-ui.sh && $(MAKE) security-scan && $(MAKE) test-panel
 
 install-oneline: ## instalação completa em um comando (Ubuntu/Debian)
 	./scripts/install.sh

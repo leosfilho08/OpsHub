@@ -8,7 +8,7 @@ import pytest
 from helpers import new_app
 from test_clientaccess import http, req, token, two  # noqa: F401  (fixtures)
 
-JS = Path(__file__).resolve().parents[2] / "panel" / "static" / "js"
+JS = Path(__file__).resolve().parents[2] / "ui" / "src"
 
 
 def names(rows, key="name"):
@@ -54,13 +54,13 @@ def test_containers_and_catalog(panel, admin):
 
 
 def test_every_shortcut_points_to_a_real_place():
-    text = (JS / "views/search.js").read_text(encoding="utf-8")
-    block = text[text.index("const SPOTS = ["):text.index("const APP_TABS")]
+    text = (JS / "views/search.ts").read_text(encoding="utf-8")
+    block = text[text.index("const SPOTS"):text.index("const APP_TABS")]
     spots = re.findall(r"'(#/[^']+)',\s*'([^']+)',\s*'[^']*',\s*'[^']*',\s*(?:\(\) => .+?|\w+),?\s*(?:'([^']+)',?\s*)?\]", block)
     assert len(spots) == block.count("'#/") > 35
-    menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.js").read_text(encoding="utf-8")))
-    files = {"settings": "views/settings.js", "devsecops": "views/devsecops.js", "catalog": "views/catalog.js", "monitoring": "views/monitoring.js", "pipeline": "views/pipeline.js", "ansible": "views/ansible/common.js", "network": "views/network.js", "integrations": "views/integrations.js"}
-    views = "\n".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.js") if p.name != "search.js")
+    menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.ts").read_text(encoding="utf-8")))
+    files = {"settings": "views/settings.ts", "devsecops": "views/devsecops.ts", "catalog": "views/catalog.ts", "monitoring": "views/monitoring.ts", "pipeline": "views/pipeline.ts", "ansible": "views/ansible/common.ts", "network": "views/network.ts", "integrations": "views/integrations.ts"}
+    views = "\n".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.ts") if p.name != "search.ts")
     for address, name, title in spots:
         root, _, tab = address[2:].partition("/")
         assert "#/" + root in menu, name
@@ -69,6 +69,6 @@ def test_every_shortcut_points_to_a_real_place():
             assert f"['{tab}', '" in source or f"'{address}'" in source, name
         if title:
             assert f"'{title}'" in views, title
-    detail = (JS / "views/app/sections.js").read_text(encoding="utf-8")
+    detail = (JS / "views/app/sections.ts").read_text(encoding="utf-8")
     for tab in re.findall(r"^  \['([a-z]+)', '", text[text.index("const APP_TABS"):text.index("const CONTAINER")], re.M):
         assert f"['{tab}', '" in detail or f"'{tab}'" in detail, tab

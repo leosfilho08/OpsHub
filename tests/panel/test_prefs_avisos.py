@@ -12,7 +12,7 @@ from panel import prefs
 from panel.notify import EVENTS, GROUPS, ICON, explain
 from panel.service import PanelError
 
-JS = Path(__file__).resolve().parents[2] / "panel/static/js"
+JS = Path(__file__).resolve().parents[2] / "ui/src"
 SLACK, DISCORD = "https://hooks.slack.com/services/T/B/abcd", "https://discord.com/api/webhooks/1/wxyz"
 GOOD_KEY, OTHER_KEY = "AIzaSy" + "a" * 33, "AQ." + "b" * 50
 
@@ -31,14 +31,14 @@ def test_prefs_follow_the_person_and_are_validated(panel, admin):
 
 
 def test_screen_and_server_know_the_same_options():
-    src = (JS / "core/prefs.js").read_text()
+    src = (JS / "core/prefs.ts").read_text()
     defaults = dict(re.findall(r"^  (\w+): '([^']+)',$", src.split("const DEFAULTS = {")[1].split("};")[0], re.M))
     assert set(defaults) == set(prefs.OPTIONS) and all(v in prefs.OPTIONS[k] for k, v in defaults.items())
 
 
 def test_keys_of_other_services_are_never_password_fields():
-    """Campo de senha é preenchido sozinho pelo navegador com a senha do painel; chave e token usam core/secret.js."""
-    loose = [f"{p.name}:{n}" for p in JS.rglob("*.js") for n, line in enumerate(p.read_text().splitlines(), 1)
+    """Campo de senha é preenchido sozinho pelo navegador com a senha do painel; chave e token usam core/secret.ts."""
+    loose = [f"{p.name}:{n}" for p in JS.rglob("*.ts") for n, line in enumerate(p.read_text().splitlines(), 1)
              if "type: 'password'" in line and "current-password" not in line and "new-password" not in line]
     assert loose == []
 

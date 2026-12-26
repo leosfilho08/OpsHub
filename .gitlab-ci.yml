@@ -11,9 +11,9 @@ qualidade:
   stage: quality
   image: python:3.12
   before_script:
-    - apt-get update -qq && apt-get install -y -qq nodejs >/dev/null
+    - apt-get update -qq && apt-get install -y -qq nodejs npm >/dev/null
     - pip install bandit yamllint ansible-core ansible-lint
   script:
-    - ./scripts/check-js.sh
+    - ./scripts/check-ui.sh
     - bandit -q -r panel -c bandit.yaml -ll
     - cd ansible && ansible-playbook --syntax-check -i inventory/hosts.example.ini playbooks/site.yml && ansible-lint --offline playbooks/site.yml

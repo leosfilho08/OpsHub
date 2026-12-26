@@ -82,7 +82,7 @@ def test_applications_and_catalog_services_are_counted_apart_with_the_same_numbe
 def test_grafana_counts_each_kind_under_the_name_used_by_the_panel():
     d = json.loads((MON / "grafana/dashboards/opshub-overview.json").read_text())
     expr = {p["title"]: p["targets"][0]["expr"] for p in d["panels"] if p.get("targets")}
-    js = "".join((MON.parent / "panel/static/js/views" / f).read_text() for f in ("monitoring.js", "catalog/on-air.js"))
+    js = "".join((MON.parent / "ui/src/views" / f).read_text() for f in ("monitoring.ts", "catalog/on-air.ts"))
     for title, kind in (("Aplicações no ar", "aplicacao"), ("Serviços do catálogo no ar", "catalogo")):
         assert f'type="{kind}"' in expr[title] and f"'{title}'" in js
 
@@ -303,7 +303,7 @@ def test_no_fixed_application_address():
 
 
 def test_dashboards_explain_every_panel_and_empty_state():
-    boards = (MON.parent / "panel/static/js/views/monitoring.js").read_text()
+    boards = (MON.parent / "ui/src/views/monitoring.ts").read_text()
     for f in (MON / "grafana/dashboards").glob("*.json"):
         d = json.loads(f.read_text())
         assert f"'{d['uid']}'" in boards

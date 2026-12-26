@@ -63,12 +63,25 @@ def browser():
         b.close()
 
 
+@pytest.hookimpl(wrapper=True)
+def pytest_runtest_makereport(item, call):
+    report = yield
+    pg = item.funcargs.get("page")
+    if call.when == "call" and report.failed and pg:            # o que ajuda a entender uma falha que só acontece de vez em quando
+        waiting = [r.method + " " + r.url for r in pg.waiting]
+        report.sections.append(("página", f"{pg.url}\nerros: {pg.errors}\npedidos sem resposta: {waiting}\ntexto: {pg.locator('body').inner_text(timeout=2000)[:600]}"))
+    return report
+
+
 @pytest.fixture
 def page(browser, panel_url):
     ctx = browser.new_context(viewport={"width": 1280, "height": 800})
     pg = ctx.new_page()
-    pg.errors = []
+    pg.errors, pg.waiting = [], []
     pg.on("pageerror", lambda e: pg.errors.append("js: " + str(e)))
     pg.on("console", lambda m: pg.errors.append("console: " + m.text) if m.type == "error" and "401" not in m.text else None)
+    pg.on("request", lambda r: pg.waiting.append(r))
+    for end in ("requestfinished", "requestfailed"):
+        pg.on(end, lambda r: pg.waiting.remove(r) if r in pg.waiting else None)
     yield pg
     ctx.close()

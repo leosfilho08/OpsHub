@@ -1,5 +1,5 @@
 /* Editor de código do painel (CodeMirror 6). Compilado por scripts/build-editor.sh em panel/static/vendor/editor.js e aberto só quando uma tela
-   de código aparece. Quem usa é panel/static/js/core/editor.js; as cores vêm das variáveis de panel/static/css/tokens.css. */
+   de código aparece. Quem usa é ui/src/core/editor.ts; as cores vêm das variáveis de panel/static/css/tokens.css. */
 import { autocompletion, closeBrackets, closeBracketsKeymap, completionKeymap } from '@codemirror/autocomplete';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { bracketMatching, foldGutter, foldKeymap, foldService, HighlightStyle, indentOnInput, indentUnit, StreamLanguage, syntaxHighlighting } from '@codemirror/language';

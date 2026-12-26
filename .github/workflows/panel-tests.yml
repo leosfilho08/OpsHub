@@ -90,8 +90,8 @@ jobs:
         with:
           node-version: "22"
       - run: pip install bandit yamllint ansible-core ansible-lint
-      - name: JavaScript do painel compila
-        run: ./scripts/check-js.sh
+      - name: Telas: tipos, formatação e compilado em dia
+        run: ./scripts/check-ui.sh
       - name: Bandit (apenas severidade média ou alta)
         run: bandit -q -r panel -c bandit.yaml -ll
       - name: yamllint

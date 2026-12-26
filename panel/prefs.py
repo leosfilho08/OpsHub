@@ -1,5 +1,5 @@
 """Preferências de exibição e acessibilidade de cada pessoa. Ficam na conta para valer em qualquer computador;
-o navegador guarda uma cópia para aplicar antes de a tela aparecer (static/js/core/prefs.js)."""
+o navegador guarda uma cópia para aplicar antes de a tela aparecer (ui/src/core/prefs.ts)."""
 import json
 
 HOVER = ("none", "soft", "strong", "outline")

@@ -28,8 +28,12 @@ def add_user(url, name, password, role):
 
 # chama a API do painel já com a sessão da página aberta
 API = """async ([method, path, body]) => {
-    const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-    return api(method, path, body || undefined);
+    const ask = (method, path, body, more) => fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-TB-Client': 'web', ...more }, body: body ? JSON.stringify(body) : undefined });
+    const { csrf } = await (await ask('GET', '/api/me')).json();
+    const answer = await ask(method, path, body, { 'X-TB-CSRF': csrf });
+    const data = await answer.json();
+    if (!answer.ok) throw new Error(data.error);
+    return data;
 }"""
 
 
@@ -1035,8 +1039,8 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.get_by_text("Aprovação de um administrador").click()
         page.get_by_role("button", name="Código", exact=True).click()
         area = page.locator(".cm-content[aria-label='Código da pipeline padrão']")
-        area.wait_for(timeout=5000)
-        assert "approval = true" in area.inner_text() and page.url.endswith("#/pipeline/codigo")       # o que foi mudado no formulário veio junto
+        page.wait_for_url("**/#/pipeline/codigo", timeout=5000)
+        assert "approval = true" in area.inner_text()                          # o que foi mudado no formulário veio junto
         area.fill("# do time\n[deploy]\napproval = sim\n")
         page.get_by_role("button", name="Linha 3").click()
         assert page.locator(".cm-lint-marker-error").count() == 1 and page.locator(".cm-activeLineGutter", has_text="3").count() == 1
@@ -1076,10 +1080,7 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
 
 def test_version_goes_from_test_to_production(page, panel_url):
     login(page, panel_url)
-    aid = page.evaluate("""async () => {
-        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-        return (await api('POST', '/api/apps', { name: 'vai-ao-teste', repo_url: 'https://github.com/acme/loja.git' })).id;
-    }""")
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "vai-ao-teste", "repo_url": "https://github.com/acme/loja.git"}])["id"]
     # sem ambiente de teste, a aba oferece criar um
     page.goto(f"{panel_url}/#/apps/{aid}/environments")
     page.get_by_role("button", name="Criar e publicar no teste").wait_for(timeout=5000)
@@ -1144,11 +1145,7 @@ def test_usage_warnings_of_one_application(page, panel_url):
 
 def test_application_opens_on_the_summary(page, panel_url):
     login(page, panel_url)
-    call = """async args => {
-        const { api } = await import(performance.getEntriesByType('resource').find(r => r.name.includes('core/api.js')).name);
-        return api(...args);
-    }"""
-    aid = page.evaluate(call, ["POST", "/api/apps", {"name": "resumida", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "resumida", "repo_url": "https://github.com/acme/loja.git"}])["id"]
     tabs = page.get_by_role("navigation", name="Seções da aplicação")
     try:
         page.goto(f"{panel_url}/#/apps/{aid}")
@@ -1171,7 +1168,7 @@ def test_application_opens_on_the_summary(page, panel_url):
         page.wait_for_selector(".deps", timeout=5000)
         assert page.errors == []
     finally:
-        page.evaluate(call, ["DELETE", f"/api/apps/{aid}", None])
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
 
 
 def test_one_search_looks_into_every_log(page, panel_url):

@@ -40,7 +40,7 @@ def test_links_point_to_something(page):
 
 def test_nothing_mentions_the_old_numbered_documents():
     files = subprocess.run(["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\n")
-    kept = [f for f in files if f.endswith((".md", ".py", ".sh", ".ps1", ".js", ".yml", ".yaml", "Dockerfile", "Makefile", "/tb")) and "historico/" not in f and "fixtures/" not in f and (ROOT / f).is_file()]
+    kept = [f for f in files if f.endswith((".md", ".py", ".sh", ".ps1", ".js", ".ts", ".yml", ".yaml", "Dockerfile", "Makefile", "/tb")) and "historico/" not in f and "fixtures/" not in f and (ROOT / f).is_file()]
     assert [f for f in kept if re.search(r"docs/\d\d\b", (ROOT / f).read_text(encoding="utf-8"))] == []
 
 

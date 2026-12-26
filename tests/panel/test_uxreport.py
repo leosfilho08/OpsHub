@@ -28,7 +28,7 @@ def test_o_erro_diz_o_campo(panel, admin):
 def test_todo_item_pendente_diz_onde_se_resolve(panel):
     pending = [c for c in panel.readiness()["checks"] + panel.security_overview()["checks"] if not c["ok"]]
     assert pending and not [c["name"] for c in pending if not c.get("go") and not c.get("steps")]
-    screens = set(re.findall(r"'(#/[a-z]*)'", (ROOT / "panel/static/js/core/layout.js").read_text()))
+    screens = set(re.findall(r"'(#/[a-z]*)'", (ROOT / "ui/src/core/layout.ts").read_text()))
     assert not [c["go"] for c in pending if c.get("go") and "/".join(c["go"].split("/")[:2]) not in screens]
 
 

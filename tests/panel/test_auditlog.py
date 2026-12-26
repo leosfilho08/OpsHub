@@ -126,7 +126,7 @@ def test_busca_pelas_palavras_da_tela(trail):
 
 def test_toda_acao_gravada_tem_nome_na_tela():
     root = Path(__file__).parents[2] / "panel"
-    names = (root / "static/js/views/audit-names.js").read_text()
+    names = (root.parent / "ui/src/views/audit-names.ts").read_text()
     known = set(re.findall(r"^  '([\w.\-]+)':", names, re.M))
     used = set()
     for f in root.rglob("*.py"):
@@ -134,4 +134,4 @@ def test_toda_acao_gravada_tem_nome_na_tela():
             used |= set(re.findall(r"""(?<![\w{])["']([a-z0-9_]+(?:\.[a-z0-9_\-]+)+)["']""", call.split(", ", 1)[-1][:160]))
     areas = {"acao", "app", "login"} | {k.split(".")[0] for k in known}
     missing = {u for u in used if u.split(".")[0] in areas} - known - {"docker.io"}
-    assert len(used) > 150 and not missing, f"sem nome em audit-names.js: {sorted(missing)}"
+    assert len(used) > 150 and not missing, f"sem nome em audit-names.ts: {sorted(missing)}"

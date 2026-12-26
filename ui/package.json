@@ -1,0 +1,17 @@
+{
+  "name": "opshub-ui",
+  "private": true,
+  "description": "Telas do OpsHub em TypeScript. O resultado compilado fica em panel/static/app, e quem instala o painel não precisa de Node.",
+  "type": "module",
+  "scripts": {
+    "check": "tsc -p .",
+    "build": "node build.mjs",
+    "watch": "node build.mjs --watch",
+    "format": "prettier --write src"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "prettier": "3.6.2",
+    "typescript": "5.9.3"
+  }
+}

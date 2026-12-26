@@ -256,8 +256,8 @@ def test_whoever_followed_everything_gets_the_new_steps_once(panel, admin, repo)
 
 
 def test_editor_suggests_only_what_the_panel_accepts():
-    """As palavras do editor (toml-words.js) são as mesmas que o leitor aceita."""
-    js = (Path(__file__).resolve().parents[2] / "panel/static/js/views/app/toml-words.js").read_text()
+    """As palavras do editor (toml-words.ts) são as mesmas que o leitor aceita."""
+    js = (Path(__file__).resolve().parents[2] / "ui/src/views/app/toml-words.ts").read_text()
     suggested = set(re.findall(r"\b(\w+): \[\s*'", js))
     accepted = {k for keys in repoconfig.KNOWN.values() for k in keys or ()} | {k for _, k in pipecode.KEYS} | set(pipecode.ROLLOUT) | {"locked", "name", "image", "command", "allow_failure"}
     assert suggested == accepted
