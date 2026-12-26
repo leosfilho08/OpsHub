@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.3.1 (26/12/2026)
 
 - O quadro do GitHub e do GitLab diz **por que não abriu**: token recusado, sem permissão, repositório não encontrado, limite de consultas ou site fora do ar.
 - Um GitLab próprio que não foi cadastrado agora recebe a explicação de como cadastrar.
