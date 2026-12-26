@@ -19,6 +19,9 @@ def register(route, panel):
     def notif_test(ctx):
         return panel.notify_test(ctx.user, str((ctx.body or {}).get("channel", "")))
 
+    @route("POST", "/api/notifications/telegram/chats", "admin")
+    def notif_telegram_chats(ctx): return panel.telegram_chats(ctx.user)
+
     @route("GET", "/api/apps/{id}/usage", "viewer", client="app")
     def app_usage(ctx, id): return panel.app_usage(int(id), int(ctx.query.get("days", 7) or 7))
 

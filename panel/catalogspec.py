@@ -277,7 +277,7 @@ def portainer_stack(t, spec, get):
     return finish(spec)
 
 
-def normalize_portainer(t, source_label, get=None):
+def normalize_portainer(t, get=None):
     title = str(t.get("title") or t.get("name") or "").strip()
     spec = dict(title=title, description=str(t.get("description") or "")[:600], category=", ".join(str(c) for c in (t.get("categories") or []))[:120], logo=str(t.get("logo") or "")[:300],
                 image=str(t.get("image") or "").strip(), warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
@@ -397,7 +397,7 @@ def parse_portainer(data, limit=MAX_ITEMS, get=None):
     for t in data[:limit]:
         if not isinstance(t, dict):
             continue
-        spec = normalize_portainer(t, "portainer", get)
+        spec = normalize_portainer(t, get)
         if not spec["title"]:
             continue
         key = slug(spec["title"])

@@ -7,7 +7,7 @@ DEFAULT = {"steps": [10, 50], "step_seconds": 30, "probes": 20, "max_error_pct":
 LIMITS = {"step_seconds": (0, 3600), "probes": (3, 500), "max_error_pct": (0, 100), "max_latency_ms": (10, 60000), "hold_seconds": (0, 3600)}
 
 
-def normalize(d, strict=True):
+def normalize(d):
     """Valida o JSON de configuração do rollout e devolve com os padrões preenchidos."""
     d = d or {}
     if not isinstance(d, dict):

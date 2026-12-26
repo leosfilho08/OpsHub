@@ -294,6 +294,7 @@ pre.log{margin:0;max-height:440px;padding:14px 16px;overflow:auto;border:1px sol
 .cred-k{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
 .cred-k>svg{width:18px;height:18px;color:var(--muted)}
 .cred-k .mono{letter-spacing:.04em}
+.cred-k .grow{flex:1 1 200px}
 .cred-k .hint{flex:1 1 180px}
 
 /* ── linha de item: ícone, texto e ação ── */

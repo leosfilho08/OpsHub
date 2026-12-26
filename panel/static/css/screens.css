@@ -221,6 +221,7 @@ iframe.graf{width:100%;height:70vh;min-height:420px;border:1px solid var(--line)
 .hooks{list-style:none;margin:8px 0;padding:0}
 .hooks li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
 .hooks li:first-child{border-top:0}
+.it-b .hooks{margin:-8px 0}
 .hooks .mono{overflow-wrap:anywhere;flex:1 1 160px}
 .evs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:18px 28px;margin-top:12px}
 .evs fieldset{border:0;margin:0;padding:0;min-width:0}

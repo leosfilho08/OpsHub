@@ -92,8 +92,6 @@ class InfraRunMixin:
                     raise self.Error("faltam variáveis obrigatórias: " + ", ".join(missing))
             if action == "apply" and plan_ref["inputs_hash"] != self._build_inputs(w)[2]:
                 raise self.Error("as variáveis mudaram depois do plan. Gere um novo plan para revisar", 409)
-            if action == "init" and False:
-                pass
             rid = self.db.x("INSERT INTO infra_runs(workspace_id,action,status,started_at,created_by,summary,log) VALUES(?,?,?,?,?,?,?)",
                             (wid, action, "running", time.time(), actor["username"], "{}", ""))
         except Exception:
@@ -178,7 +176,7 @@ class InfraRunMixin:
                     self.db.x("UPDATE infra_runs SET plan_hash=? WHERE id=?", (hashlib.sha256(out.read_bytes()).hexdigest(), rid))
                 elif rc == 0:
                     summary = {"add": 0, "change": 0, "destroy": 0, "changes": [], "mode": "apply", "inputs_hash": ihash, "no_changes": True}
-                self._prune_plans(sdir, rid)
+                self._prune_plans(sdir)
             elif action == "apply":
                 rc = run(["apply", "-input=false", "-no-color", "-auto-approve", state, plan_ref["file"]])
                 if rc == 0:
@@ -205,7 +203,7 @@ class InfraRunMixin:
         if action == "apply" and status == "success":
             self.db.x("DELETE FROM settings WHERE key=?", (f"infra_out:{wid}",))
 
-    def _prune_plans(self, sdir, keep_id):
+    def _prune_plans(self, sdir):
         plans = sorted(sdir.glob("plan-*.tfplan"), key=lambda p: p.stat().st_mtime, reverse=True)
         for p in plans[5:]:
             p.unlink(missing_ok=True)

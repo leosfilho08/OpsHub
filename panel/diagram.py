@@ -105,7 +105,7 @@ class DiagramMixin:
         smp = db.one("SELECT MAX(ts) t FROM host_samples")["t"]
         ansible = db.one("SELECT status,started_at FROM ansible_runs ORDER BY id DESC LIMIT 1")
         ws = db.one("SELECT COUNT(*) n FROM infra_workspaces")["n"]
-        notif = bool(db.setting("notify_webhook") or db.setting("wa_phone_id") or (db.setting("smtp_host") and db.setting("smtp_to")))
+        notif = bool(db.setting("notify_webhook") or db.setting("wa_phone_id") or db.setting("tg_token") or (db.setting("smtp_host") and db.setting("smtp_to")))
         ok_engine = self.engine.available()[0]
         px = bool(db.setting("proxy_enabled") == "1" or any(a["domain"] for a in apps))
         return [

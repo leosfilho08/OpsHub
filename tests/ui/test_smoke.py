@@ -142,6 +142,30 @@ def test_alert_channels_page_opens_each_channel(page, panel_url):
     assert page.errors == []
 
 
+def test_telegram_channel_finds_who_receives(page, panel_url):
+    login(page, panel_url)
+    saved = []
+    tg = {"bot": "avisos_bot", "has_token": True, "ready": False, "to": [], "credential": {"saved": True, "hint": "…_xyz", "updated_at": 1, "last_test": None, "history": []}}
+
+    def settings(route):
+        if route.request.method == "PUT":
+            saved.append(route.request.post_data_json["telegram"])
+            tg.update(ready=True, to=[saved[-1]["add"]])
+            return route.fulfill(json={"ok": True})
+        real = route.fetch().json()
+        return route.fulfill(json={**real, "telegram": tg})
+    page.route("**/api/notifications", settings)
+    page.route("**/api/notifications/telegram/chats", lambda r: r.fulfill(json={"bot": "avisos_bot", "chats": [{"id": "-1001", "name": "Equipe de TI", "kind": "grupo"}]}))
+    page.goto(panel_url + "/#/integrations/canais")
+    page.locator("#canal-telegram summary").first.click()
+    page.get_by_role("button", name="Procurar conversas").click()
+    page.get_by_role("button", name="Avisar aqui").click()
+    page.get_by_role("button", name="Parar de avisar Equipe de TI").wait_for(timeout=5000)
+    assert saved == [{"add": {"id": "-1001", "name": "Equipe de TI", "kind": "grupo"}}]
+    assert page.locator("#canal-telegram .badge").first.inner_text() == "pronto, falta testar"
+    assert page.errors == []
+
+
 def test_diagram_organizes_items_and_opens_details_by_keyboard(page, panel_url):
     login(page, panel_url)
     graph = {"integrations": [], "edges": [{"id": "e1", "from": "proxy", "to": "app:1", "kind": "http", "label": "loja.exemplo", "removable": False},

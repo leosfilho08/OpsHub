@@ -17,7 +17,7 @@ import { registriesTab } from './integrations/registries.js';
 const TABS = [
   ['codigo', 'GitHub e GitLab', 'Status no commit, CI antes do deploy e prévias', false, gitTab],
   ['registries', 'Docker Hub e registries', 'Baixar imagens sem limite e guardar as versões publicadas', true, registriesTab],
-  ['canais', 'Canais de aviso', 'Slack, Teams, Discord, WhatsApp e e-mail', true, channelsTab],
+  ['canais', 'Canais de aviso', 'Slack, Teams, Discord, WhatsApp, Telegram e e-mail', true, channelsTab],
   ['google', 'Login com o Google', 'Entrar no painel com a conta Google', true, googleTab],
   ['ia', 'Assistente de IA', 'Explica por que uma publicação falhou', true, aiTab],
   ['monitoramento', 'Grafana e Prometheus', 'De onde vêm os gráficos e as métricas', false, monitoringTab],
@@ -55,6 +55,7 @@ const STATE = {
     const on = [
         ...new Set(nt.webhooks.map(w => w.label)),
         nt.whatsapp.ready && 'WhatsApp',
+        nt.telegram.ready && 'Telegram',
         nt.smtp_host && (nt.smtp_to ? 'E-mail' : 'E-mail só para senha e código de acesso'),
       ].filter(Boolean),
       failed = Object.values(nt.last || {}).some(l => l && !l.ok);

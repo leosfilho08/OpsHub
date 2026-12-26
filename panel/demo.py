@@ -38,7 +38,7 @@ def seed(p: Panel, repo: Path):
     p.link_database(admin, aid, db)
     p.set_env(admin, aid, [{"key": "LOG_LEVEL", "value": "info", "secret": False}, {"key": "JWT_SECRET", "value": "demo-segredo", "secret": True}])
 
-    def run(trigger_msg=None):
+    def run():
         did = p.start_deploy("demo", aid)
         p.wait_idle(60, paused_ok=True)
         return did
@@ -167,7 +167,7 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     p.wait_idle(60, paused_ok=True)
     api_id = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     site_id = p.db.one("SELECT id FROM apps WHERE name='site-institucional'")["id"]
-    for name, tags in (("api-pedidos", ["Loja", "Backend"]), ("site-institucional", ["Colégio Exemplo"]), ("fila-emails", ["Colégio Exemplo", "Backend"])):
+    for name, tags in (("api-pedidos", ["Loja", "Backend"]), ("site-institucional", ["Colégio Exemplo"]), ("fila-emails", ["Backend"])):
         p.db.x("UPDATE apps SET tags=? WHERE name=?", (json.dumps(p.clean_tags(tags), ensure_ascii=False), name))
     c = p.client_create(admin, {"name": "Colégio Exemplo", "title": "Colégio Exemplo · Serviços digitais", "price_cpu_h": 0.12, "price_gb_h": 0.05, "price_backup_gb": 0.4, "max_apps": 5, "separated": False})
     p.client_update(admin, c["id"], {"apps": [api_id, site_id, cron["app_id"]]})

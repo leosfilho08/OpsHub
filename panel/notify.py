@@ -1,4 +1,4 @@
-"""Notificações: Slack, Teams, Discord ou webhook próprio, WhatsApp (Cloud API da Meta) e e-mail por SMTP."""
+"""Notificações: Slack, Teams, Discord ou webhook próprio, WhatsApp (Cloud API da Meta), Telegram (bot próprio) e e-mail por SMTP."""
 import json
 import smtplib
 import socket
@@ -9,7 +9,7 @@ import urllib.error
 import urllib.request
 from email.message import EmailMessage
 
-from . import inbox
+from . import inbox, telegram
 
 # Eventos agrupados do jeito que a tela mostra: (id, título, [(código, nome)])
 GROUPS = [
@@ -21,7 +21,7 @@ GROUPS = [
 ]
 EVENTS = tuple(code for _, _, items in GROUPS for code, _ in items)
 KINDS = {"slack": "Slack", "teams": "Microsoft Teams", "discord": "Discord", "generic": "Webhook"}
-CHANNELS = ("webhook", "whatsapp", "email")
+CHANNELS = ("webhook", "whatsapp", "telegram", "email")
 ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "test.failed": "🧪", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱", "deploy.attention": "⚠️", "ansible.failed": "🛠️", "check.attention": "🔎"}
 
 
@@ -42,8 +42,7 @@ class Notifier:
         c["actions"] = actions or []
         if event != "test" and event not in c["events"]:
             return
-        wa = self.whatsapp()
-        if not (c["webhook"] or (c["smtp_host"] and c["smtp_to"]) or wa["ready"]):
+        if not (c["webhook"] or (c["smtp_host"] and c["smtp_to"]) or self.whatsapp()["ready"] or self.telegram()["ready"]):
             return
         job = lambda: self._deliver(c, event, title, text)  # noqa: E731
         if self.sync:
@@ -71,6 +70,15 @@ class Notifier:
         g = self.db.setting
         to = [x.strip() for x in g("wa_to").replace(";", ",").split(",") if x.strip().isdigit()]
         return {"phone_id": g("wa_phone_id"), "token": g("wa_token"), "to": to, "ready": bool(g("wa_phone_id") and g("wa_token") and to)}
+
+    def telegram(self):
+        g = self.db.setting
+        to = json.loads(g("tg_to") or "[]")
+        return {"token": g("tg_token"), "bot": g("tg_bot"), "to": to, "ready": bool(g("tg_token") and to)}
+
+    def _telegram_moved(self, old, new):
+        to = [{**t, "id": new} if t["id"] == old else t for t in self.telegram()["to"]]
+        self.db.set_setting("tg_to", json.dumps(to, ensure_ascii=False))
 
     def payload(self, url, event, title, text, actions):
         """Monta o corpo certo para cada serviço; botões de ação viram links que abrem uma confirmação no painel."""
@@ -107,6 +115,11 @@ class Notifier:
             for to in wa["to"]:
                 body = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"preview_url": False, "body": "\n".join(lines)[:3800]}}
                 yield "whatsapp", to, lambda body=body: self._post(f"https://graph.facebook.com/v20.0/{wa['phone_id']}/messages", body, {"Authorization": f"Bearer {wa['token']}"})
+        tg = self.telegram()
+        if tg["ready"]:
+            body = telegram.message(msg, text, actions)
+            for to in tg["to"]:
+                yield "telegram", to["name"] or to["id"], lambda to=to["id"]: telegram.send(self.opener, tg["token"], to, body, self._telegram_moved)
         if c["smtp_host"] and c["smtp_to"]:
             yield "email", ", ".join(c["smtp_to"]), lambda: self._mail_or_raise(c["smtp_to"], title, f"{title}\n\n{text}\n", c)
 
@@ -121,7 +134,7 @@ class Notifier:
                 err = ""
             except Exception as e:  # noqa: BLE001
                 err = explain(e, channel)
-                for secret in (*c["webhook"].split(), self.whatsapp()["token"], c["smtp_password"]):
+                for secret in (*c["webhook"].split(), self.whatsapp()["token"], self.telegram()["token"], c["smtp_password"]):
                     err = err.replace(secret, "••••") if secret else err
                 self.db.audit("sistema", "notificacao.falhou", channel, err[:200])
             out.append({"channel": channel, "target": target, "ok": not err, "detail": err or "entregue"})

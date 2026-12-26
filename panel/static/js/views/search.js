@@ -62,6 +62,7 @@ const SPOTS = [
   ],
   ['#/integrations/registries', 'Cache de build', 'Integrações, Docker Hub e registries', 'camadas rapido', admin, 'Cache de build'],
   ['#/integrations/canais', 'Canais de aviso', 'Integrações', 'notificacoes alertas slack teams discord webhook', admin],
+  ['#/integrations/canais', 'Telegram', 'Integrações, Canais de aviso', 'bot botfather mensagem celular', admin, 'Canais'],
   ['#/integrations/canais', 'WhatsApp', 'Integrações, Canais de aviso', 'meta mensagem celular', admin, 'Canais'],
   ['#/integrations/canais', 'E-mail', 'Integrações, Canais de aviso', 'smtp gmail servidor email', admin, 'Canais'],
   ['#/settings/avisos', 'O que avisar', 'Configurações, Avisos', 'eventos escolher avisos notificacoes', admin, 'O que avisar'],

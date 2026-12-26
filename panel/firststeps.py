@@ -203,7 +203,7 @@ class FirstStepsMixin:
         g = self.db.setting
         two_factor = self.db.one("SELECT 1 FROM users WHERE role='admin' AND disabled=0 AND totp_enabled=1")
         return [
-            ("notify", "Receber avisos (e-mail ou webhook)", g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id"), "#/integrations/canais", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
+            ("notify", "Receber avisos (e-mail ou webhook)", g("smtp_host") or g("notify_webhook") or g("notify_urls") or g("wa_phone_id") or g("tg_token"), "#/integrations/canais", "Assim você sabe quando um pipeline falha sem precisar abrir o painel."),
             ("url", "Definir o endereço do painel", g("public_url"), "#/network/dominios", "Usada nos links de e-mails, no login com Google e nos webhooks."),
             ("backup", "Fazer o primeiro backup do painel", float(g("panel_last_backup") or 0), "#/backups", "Sem backup, perder o disco significa perder usuários, segredos e configurações."),
             ("2fa", "Ativar a verificação em duas etapas do administrador", two_factor, "#/settings/conta", "É a proteção mais importante da conta que pode publicar containers."),

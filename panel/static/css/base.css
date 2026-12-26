@@ -18,7 +18,7 @@ b,strong{font-weight:600}
 a{color:var(--link);text-decoration:none}
 a:hover{text-decoration:underline;text-underline-offset:3px}
 td>a:not([class]),td b>a{color:var(--text);font-weight:500}
-.card p a:not([class]),.card li a:not([class]),.card .kv a:not([class]),.hint a:not([class]){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
+#main p a:is(:not([class]),.ext),.card li a:not([class]),.card .kv a:not([class]),:is(.hint,.howto) a:is(:not([class]),.ext){text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px}
 code,.mono{font-family:var(--mono);font-size:.92em;font-variant-numeric:tabular-nums}
 code{padding:1px 5px;border-radius:var(--r-s);background:var(--neutral-bg);overflow-wrap:anywhere}
 hr{border:0;border-top:1px solid var(--line);margin:16px 0}

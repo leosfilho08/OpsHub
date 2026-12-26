@@ -147,7 +147,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
 | `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
-| `monitor.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
+| `monitor.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
 | `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
@@ -994,7 +994,7 @@ Toda notificação do sistema é gravada numa **caixa de entrada** do painel (me
 - O número no menu conta só o que **pede atenção** e ainda não foi lido: falha, alerta e aprovação (vermelho se houver falha). O que deu certo fica na lista, sem somar no número. Ele é atualizado a cada 45 s, **pausado com a aba escondida**.
 - Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
-- Webhooks, e-mail e WhatsApp ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
+- Webhooks, e-mail, WhatsApp e Telegram ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
 
 ### 23.3 Segurança
 - Todo texto passa pelo mesmo removedor de segredos do diagnóstico (tokens, senhas, chaves) **antes de gravar**; o título e o corpo têm tamanho máximo.
@@ -1378,7 +1378,7 @@ O menu da sua conta, no rodapé da barra lateral, abre a tela. Tudo muda na hora
 - Para criar uma opção nova: `OPTIONS` em `panel/prefs.py`, `DEFAULTS` em `static/js/core/prefs.js` e o visual em `static/css/a11y.css`. Um teste confere se as duas listas são iguais.
 
 ### 32.2 Avisos
-Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp** e **E-mail**. Cada um tem a sua situação (desligado, falta testar, funcionando, com erro), o seu botão de salvar e o seu **Enviar teste**, que espera a resposta do serviço e mostra o motivo quando não chega.
+Um bloco por canal: **Slack, Teams ou Discord**, **WhatsApp**, **Telegram** (cap. 47.4) e **E-mail**. Cada um tem a sua situação (desligado, falta testar, funcionando, com erro), o seu botão de salvar e o seu **Enviar teste**, que espera a resposta do serviço e mostra o motivo quando não chega.
 
 - **WhatsApp:** a Meta só entrega texto livre até 24 horas depois da última mensagem que a pessoa mandou para o número.
 - **Gmail e Outlook:** pedem uma "senha de app". A porta 465 já começa cifrada; a 587 usa STARTTLS.
@@ -1390,7 +1390,7 @@ Cada provedor (Google Gemini, Anthropic Claude e OpenAI ou compatível) guarda a
 - Depois de salva, a chave não volta para a tela: aparecem só os últimos caracteres, a data da última troca e o resultado do último teste.
 - **Testar**, **Substituir**, **Alterar modelo** e **Remover** são ações separadas. Trocar a chave não pede os outros dados de novo.
 - Erro 503 ou de limite de uso é tratado como problema temporário do provedor: a chave continua salva. Só você remove.
-- A mesma regra vale para GitHub, GitLab, Docker Hub, registries, e-mail, WhatsApp, captcha e login com Google.
+- A mesma regra vale para GitHub, GitLab, Docker Hub, registries, e-mail, WhatsApp, Telegram, captcha e login com Google.
 
 1. Abra o [Google AI Studio](https://aistudio.google.com/app/apikey), clique em criar chave e copie com o botão.
 2. Cole em *Integrações, Assistente de IA* e clique em **Salvar e testar**.
@@ -1511,7 +1511,7 @@ Fica em *Administração, Integrações*. A primeira aba lista todas as contas c
 |---|---|---|
 | GitHub e GitLab | tokens, GitLab próprio e o CI de cada aplicação | menu Projetos |
 | Docker Hub e registries | login do Docker Hub, espelhos, registries privados, onde guardar as versões e o cache de build | Configurações e Regras de segurança |
-| Canais de aviso | Slack, Teams, Discord, WhatsApp e e-mail | Configurações |
+| Canais de aviso | Slack, Teams, Discord, WhatsApp, Telegram e e-mail | Configurações |
 | Login com o Google | credenciais e domínios permitidos | Acesso e login, que mantém um atalho |
 | Assistente de IA | chave e modelo de cada provedor | Configurações |
 | Grafana e Prometheus | os endereços que o painel consulta | Configurações |
@@ -1820,3 +1820,19 @@ O desenho com as três colunas aparece inteiro em qualquer largura. Quando não 
 - O número do menu conta só o que ainda pede alguém. O aviso sai da conta quando o assunto se resolve: aprovação decidida, alerta que passou, publicação ou backup seguinte que deu certo, aplicação removida.
 - O aviso continua na lista, com a marca **resolvido**, e volta a contar se o problema voltar.
 - **Para quem desenvolve:** `notifier.send(..., about="backup:…")` diz do que o aviso trata, e `notifier.settled("backup:…")` o tira da conta.
+
+### 47.4 Avisos pelo Telegram
+
+Em *Integrações, Canais de aviso, Telegram*. Funciona como o WhatsApp, o e-mail e o Slack: recebe os avisos escolhidos em *Configurações, Avisos*, tem o próprio salvar e o próprio teste. É grátis.
+
+1. No Telegram, abra o **@BotFather**, envie `/newbot`, escolha o nome e copie o token.
+2. Cole o token no OpsHub e salve. O painel confere o token na hora e mostra o nome do bot.
+3. Quem vai receber abre o bot e toca em **Iniciar**. Em um **grupo**, coloque o bot nele e envie `/start`. Em um **canal**, coloque o bot como administrador e publique uma mensagem.
+4. Clique em **Procurar conversas**, escolha quem recebe e envie um teste.
+
+- O Telegram não deixa um bot começar a conversa: sem o passo 3, a mensagem não chega. A procura mostra só quem escreveu nas últimas 24 horas; quem já está na lista continua recebendo.
+- *Aprovar* e *Voltar versão* chegam como botões e abrem a confirmação no painel, com login. Se o endereço do painel for `localhost`, o Telegram recusa o botão e o link vai escrito na mensagem.
+- Use um bot só para o OpsHub. Um bot que já responde por outro programa não mostra as conversas; nesse caso, informe o número da conversa à mão.
+- Quando uma pessoa bloqueia o bot, as outras continuam recebendo e a tela diz quem falhou.
+- O token fica cifrado no banco e nunca volta para a tela.
+- **Para quem desenvolve:** `panel/telegram.py` fala com a Bot API; `panel/notifyconfig.py` guarda; a tela é `views/integrations/telegram.js`.

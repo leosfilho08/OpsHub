@@ -208,7 +208,7 @@ function create({ value, lang, label, readOnly, hint, suggest, onChange, onSave 
         EditorState.readOnly.of(!!readOnly),
         hint ? placeholder(hint) : [],
         bad.of(attrs(false)),
-        EditorView.contentAttributes.of({ 'aria-label': label, autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
+        EditorView.contentAttributes.of({ 'aria-label': label, tabindex: '0', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false' }),
         keymap.of([
           { key: 'Mod-s', preventDefault: true, run: () => (onSave && onSave(), true) },
           ...closeBracketsKeymap,

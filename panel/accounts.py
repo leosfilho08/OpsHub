@@ -188,7 +188,7 @@ class AccountMixin:
         # operação
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit")
-        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp ou e-mail)", bool(g("notify_webhook") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso")
+        add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp, Telegram ou e-mail)", bool(g("notify_webhook") or g("tg_token") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso")
         add("Operação", "Monitoramento externo do painel (/readyz)", now - float(g("readyz_seen") or 0) < 900, "aponte seu monitor (Uptime Kuma, etc.) para /readyz")
         apps = self.db.q("SELECT trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação")

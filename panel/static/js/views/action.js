@@ -1,4 +1,4 @@
-/* Confirmação de ações abertas por link (Slack, Teams, WhatsApp). */
+/* Confirmação de ações abertas por link (Slack, Teams, WhatsApp, Telegram). */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { EXTRA } from '../core/state.js';

@@ -1,4 +1,4 @@
-/* Integrações, Canais de aviso: um bloco por canal (Slack/Teams/Discord, WhatsApp, e-mail), cada um com a sua situação, o seu salvar e o seu teste. */
+/* Integrações, Canais de aviso: um bloco por canal (Slack/Teams/Discord, WhatsApp, Telegram, e-mail), cada um com a sua situação, o seu salvar e o seu teste. */
 import { act, api } from '../../core/api.js';
 import { credential } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
@@ -7,6 +7,7 @@ import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { alertBox, ask, badge, btn, ext, field, iconBtn, section, toast } from '../../core/ui.js';
+import { telegramBlock } from './telegram.js';
 
 const put = (body, msg) => act(() => api('PUT', '/api/notifications', body), msg);
 
@@ -209,6 +210,22 @@ function whatsappChannel(nt) {
   );
 }
 
+function telegramChannel(nt) {
+  const tg = nt.telegram;
+  return channel(
+    'telegram',
+    'send',
+    'Telegram',
+    tg.ready
+      ? 'Para ' + tg.to.map(t => t.name).join(', ')
+      : tg.has_token
+        ? 'Falta escolher quem recebe'
+        : 'Por um bot da sua equipe, sem custo',
+    { ready: tg.ready, last: nt.last.telegram, tested: tg.credential.last_test },
+    () => telegramBlock(tg, { put, onTest: tg.ready && retest('telegram') }),
+  );
+}
+
 const MAIL = [
   ['Gmail', 'smtp.gmail.com', 587],
   ['Outlook / Microsoft 365', 'smtp.office365.com', 587],
@@ -320,7 +337,7 @@ export async function channelsTab() {
         '.',
       ],
       !nt.public_url && h('div', { class: 'mb4' }, noAddress()),
-      h('div', { class: 'items' }, chatChannel(nt), whatsappChannel(nt), mailChannel(nt)),
+      h('div', { class: 'items' }, chatChannel(nt), whatsappChannel(nt), telegramChannel(nt), mailChannel(nt)),
     ),
   );
 }
