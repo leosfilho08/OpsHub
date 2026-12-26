@@ -91,6 +91,22 @@ def ready_command(d):
                 "mariadb": _MARIA + 'exec "$(command -v mariadb-admin || command -v mysqladmin)" -h127.0.0.1 -uroot ping', "mongo": _MONGO_READY}[d["engine"]])
 
 
+_MONGO_COUNT = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD, a = db.getSiblingDB("admin");
+if (p) a.auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p);
+a.adminCommand({listDatabases: 1}).databases.map(d => d.name).filter(n => !["admin", "config", "local"].includes(n)).reduce((t, n) => t + db.getSiblingDB(n).getCollectionNames().length, 0)' '''
+_SQL_COUNT = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('information_schema','performance_schema','mysql','sys','pg_catalog')"
+CONTENT = {"postgres": ("tabela", "tabelas"), "mysql": ("tabela", "tabelas"), "mariadb": ("tabela", "tabelas"), "mongo": ("coleção", "coleções"), "redis": ("chave", "chaves")}
+
+
+def count_command(d):
+    """Quantas tabelas, coleções ou chaves há no banco. A resposta é só o número."""
+    if d["engine"] == "postgres":
+        return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-Atc", _SQL_COUNT]
+    if d["engine"] == "redis":
+        return ["redis-cli", "DBSIZE"]
+    return _sh({"mysql": f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "{_SQL_COUNT}"', "mariadb": _MARIA + f'exec "$(command -v mariadb || command -v mysql)" -uroot -N -B -e "{_SQL_COUNT}"', "mongo": _MONGO_COUNT}[d["engine"]])
+
+
 def recognize(image, env):
     """Um serviço de loja que é MariaDB ou MongoDB: devolve motor, usuário, senha e banco, ou None quando falta a senha do administrador."""
     repo = image.split("@")[0].rsplit("/", 1)[-1].split(":")[0].lower()

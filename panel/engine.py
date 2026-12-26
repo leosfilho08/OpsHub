@@ -13,6 +13,7 @@ from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
 from .dockersock import ContainerStats
 from .engine_env import env_file
+from .enginecopies import CopiesMixin
 from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
 from .enginetests import TestRunsMixin
@@ -29,7 +30,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Integrações, Docker Hub e registries"))
 
 
-class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
+class DockerEngine(CopiesMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
     def __init__(self, network=legacy.NAME, host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -407,42 +408,6 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
     def cp_to(self, container, src, path):
         rc, out = self._run(["cp", str(src), f"{container}:{path}"], timeout=600)
         return rc == 0, out.strip()[-500:]
-
-    def backup_volume(self, volume, dest_dir, filename):
-        """Congela por instantes quem usa o volume: sem isso, um banco gravando no meio da cópia deixaria um backup que não abre."""
-        rc, ids = self._run(["ps", "-q", "--filter", f"volume={volume}", "--filter", "status=running"], timeout=30)
-        users = ids.split() if rc == 0 else []
-        try:
-            if users:
-                self._run(["pause", *users], timeout=60)
-            return self._volume_tar(["-v", f"{volume}:/data:ro"], ["tar", "czf", "-", "-C", "/data", "."], stdout=os.path.join(dest_dir, filename))
-        finally:
-            for c in users:      # um por um: se um deles já não existe, os outros voltam do mesmo jeito
-                self._run(["unpause", c], timeout=60)
-
-    def _volume_tar(self, mounts, cmd, stdin=None, stdout=None, timeout=3600):
-        """O conteúdo passa pela entrada/saída do container: o arquivo do backup é sempre do usuário do painel, que pode não ser o root."""
-        if not self.image_exists("alpine:3.20"):
-            self._run(["pull", "-q", "alpine:3.20"], timeout=300)
-        with contextlib.ExitStack() as files:
-            src = files.enter_context(open(stdin, "rb")) if stdin else subprocess.DEVNULL
-            dst = files.enter_context(open(stdout, "wb")) if stdout else subprocess.DEVNULL
-            try:
-                r = subprocess.run(["docker", "run", "--rm", "-i", "--network", "none", *mounts, "--entrypoint", cmd[0], "alpine:3.20", *cmd[1:]],
-                                   stdin=src, stdout=dst, stderr=subprocess.PIPE, env=self._env(), timeout=timeout)
-            except (OSError, subprocess.TimeoutExpired) as e:
-                return False, str(e)
-        return r.returncode == 0, r.stderr.decode(errors="ignore").strip()[-500:]
-
-    def volumes_with(self, prefix):
-        rc, out = self._run(["volume", "ls", "-q", "--filter", f"name=^{prefix}"], timeout=30)
-        return [v for v in out.split() if v.startswith(prefix)] if rc == 0 else []
-
-    def remove_volume(self, volume):
-        self._run(["volume", "rm", "-f", volume], timeout=60)
-
-    def restore_volume(self, volume, src_dir, filename):
-        return self._volume_tar(["-v", f"{volume}:/data"], ["sh", "-c", "find /data -mindepth 1 -delete && tar xzf - -C /data"], stdin=os.path.join(src_dir, filename))
 
     def image_exists(self, image):
         rc, _ = self._run(["image", "inspect", image], timeout=15)

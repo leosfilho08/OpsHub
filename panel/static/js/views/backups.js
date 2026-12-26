@@ -8,6 +8,8 @@ import { dataTable } from '../core/table.js';
 import { ask, badge, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
 import { offsiteSection } from './backups-offsite.js';
 import { rebuildSection } from './backups-rebuild.js';
+import { serviceBackup } from './backups-service.js';
+import { restoreTestSection, testCell, testNow, testsOf } from './backups-test.js';
 
 const TRIGGER = {
   manual: 'Manual',
@@ -17,7 +19,7 @@ const TRIGGER = {
   'pre-restore': 'Antes de restaurar',
   offsite: 'Trazido de fora',
 };
-const KIND = { database: 'Banco', volume: 'Volume', service: 'Cofre', panel: 'Painel' };
+const KIND = { database: 'Banco', volume: 'Volume', service: 'Serviço', panel: 'Painel' };
 
 const run = async (call, msg) => {
   if (await act(call, msg)) render();
@@ -75,6 +77,7 @@ function restore(b) {
 function sources(o) {
   const dbs = o.databases.map(d => ({
     kind: 'database',
+    id: d.id,
     name: d.name,
     detail: engineName(d.engine),
     href: '#/databases',
@@ -88,6 +91,7 @@ function sources(o) {
     .filter(a => a.volumes.length)
     .map(a => ({
       kind: 'volume',
+      id: a.id,
       name: a.name,
       detail: a.volumes.map(v => v.path).join(', '),
       href: `#/apps/${a.id}`,
@@ -106,7 +110,30 @@ function sources(o) {
     last: o.panel.last || 0,
     backup: can('admin') && (() => run(() => api('POST', '/api/backups/panel'), 'Backup do painel criado')),
   };
-  return [panel, ...dbs, ...volumes];
+  const services = o.services.map(s => ({
+    kind: 'service',
+    id: s.id,
+    name: s.name,
+    detail: s.copied.join(', ') + (s.left_out.length ? ` · sem ${s.left_out.join(', ')}` : ''),
+    href: '#/catalog/installed',
+    schedule: schedule(s),
+    on: !!s.every_h,
+    last: s.last || 0,
+    backup: can('admin') && (() => run(() => api('POST', `/api/services/${s.id}/backup`), 'Backup criado')),
+    policy: can('admin') && (() => serviceBackup(s)),
+    policyLabel: 'Escolher pastas e agenda',
+  }));
+  const vault = o.vault && {
+    kind: 'service',
+    id: o.vault.id,
+    name: o.vault.name,
+    detail: 'cofre de segredos',
+    href: '#/vaults',
+    schedule: schedule(o.vault),
+    on: true,
+    last: o.vault.last || 0,
+  };
+  return [panel, ...dbs, ...volumes, ...services, vault].filter(Boolean).map(s => ({ ...s, tests: testsOf(o.restore, s.kind, s.id) }));
 }
 
 const sourcesTable = o =>
@@ -133,13 +160,19 @@ const sourcesTable = o =>
           s.last ? ago(s.last) : s.last === null ? h('span', { class: 'muted' }, 'veja no histórico') : badge('warning', 'nunca'),
       },
       {
+        name: 'Teste de restauração',
+        sort: s => (s.tests.length ? Number(s.tests.every(t => t.ok)) + 1 : 0),
+        cell: s => testCell(s.tests),
+      },
+      {
         name: '',
         cls: 'act',
         cell: s =>
           menu(
             'Ações de ' + s.name,
             s.backup && item('download', 'Fazer backup agora', s.backup),
-            s.policy && item('clock', 'Mudar agenda', s.policy),
+            s.policy && item('clock', s.policyLabel || 'Mudar agenda', s.policy),
+            can('admin') && s.last !== 0 && item('check', 'Testar restauração', () => testNow({ kind: s.kind, ref_id: s.id || null })),
           ),
       },
     ],
@@ -223,7 +256,7 @@ async function viewBackups() {
   const node = h(
     'div',
     {},
-    head('Backups', 'Cópias dos bancos, dos volumes das aplicações e do próprio painel'),
+    head('Backups', 'Cópias dos bancos, dos volumes das aplicações, dos serviços do catálogo e do próprio painel'),
     rebuildSection(rb),
     kpis('Resumo dos backups', [
       ['Em disco', bytes(o.total_bytes)],
@@ -237,11 +270,11 @@ async function viewBackups() {
       ['Falhas no histórico', failed, null, failed ? 'bad' : ''],
     ]),
     sourcesTable(o),
-    h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume é copiado, quem usa ele para por alguns instantes.'),
-    outside && h('div', { class: 'sections mb6' }, offsiteSection(outside)),
+    h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume ou um serviço é copiado, quem usa ele para por alguns instantes.'),
+    outside && h('div', { class: 'sections mb6' }, offsiteSection(outside), restoreTestSection(o.restore)),
     historyTable(r.items),
   );
-  return (rb && rb.running) || (outside && outside.running) ? { node, poll: true, every: 3000 } : { node };
+  return (rb && rb.running) || (outside && outside.running) || o.restore.running ? { node, poll: true, every: 3000 } : { node };
 }
 
 export { viewBackups };

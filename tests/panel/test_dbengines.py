@@ -6,21 +6,11 @@ import re
 import pytest
 from helpers import ADMIN_PW
 
-from panel import dbengines, storage
+from panel import dbengines
 from panel.config import Config
 from panel.service import Panel
 
 DAY = 86400
-
-
-@pytest.fixture
-def disk(panel, admin, tmp_path, monkeypatch):
-    path, mounts = tmp_path / "ssd", tmp_path / "mounts"
-    path.mkdir()
-    mounts.write_text(f"/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 {path} ext4 rw 0 0\n")
-    monkeypatch.setattr(storage, "PROC_MOUNTS", str(mounts))
-    monkeypatch.setattr(storage, "FORBIDDEN", tuple(f for f in storage.FORBIDDEN if f != "/tmp"))
-    return {"path": str(path), "id": panel.storage_add(admin, {"name": "ssd1", "path": str(path)})}
 
 
 def old_install(panel, disk, name, image, env, mount, port, expose=0, command=None):

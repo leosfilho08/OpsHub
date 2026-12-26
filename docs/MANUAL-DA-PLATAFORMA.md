@@ -146,7 +146,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
-| `backups.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
+| `backups.py`, `servicebackup.py`, `restoretest.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
 | `monitor.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
@@ -1290,7 +1290,7 @@ O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, tr
 Vale para quem ligou a **Cópia fora deste servidor** (cap. 47.5) e guardou a folha.
 
 1. Instale o OpsHub na máquina nova e pare o painel (`sudo systemctl stop opshub-panel`, ou Ctrl+C se ele roda no terminal).
-2. Leve a folha para a máquina e rode, na pasta do OpsHub e com o mesmo usuário e a mesma `PANEL_DATA` do painel: `python3 -m panel offsite-restore folha-de-recuperacao.txt`. O comando traz o banco do painel, a chave mestra, os repositórios próprios e o último backup de cada banco e volume.
+2. Leve a folha para a máquina e rode, na pasta do OpsHub e com o mesmo usuário e a mesma `PANEL_DATA` do painel: `python3 -m panel offsite-restore folha-de-recuperacao.txt`. O comando traz o banco do painel, a chave mestra, os repositórios próprios e o último backup de cada banco, volume e serviço.
 3. Ligue o painel, entre com o usuário e a senha de antes e clique em **Reconstruir nesta máquina**, em *Backups*.
 4. Apague a folha da máquina.
 
@@ -1313,7 +1313,7 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ops
 - **O que já existe não é tocado.** Container presente fica como está, e volume presente nunca é sobrescrito. Pode rodar de novo sem medo.
 - Um arquivo de backup com checksum diferente é recusado, e a aplicação que depende dele não é publicada com dados vazios.
 - Enquanto faltar um volume que tem backup, publicar aquela aplicação é recusado. Sem essa trava, ela subiria com o volume vazio e pareceria pronta.
-- Dados guardados em **outro disco** (cap. 13.1) não entram no backup do painel. Monte o disco ou copie a pasta; o item aparece como *precisa de você*.
+- Dados guardados em **outro disco** (cap. 13.1): monte um disco no mesmo caminho antes de reconstruir. Se as pastas de um serviço não vieram junto, o painel cria e põe nelas o último backup (cap. 47.6). Sem o disco, o item aparece como *precisa de você*.
 - Sem a chave mestra (`master.key`), os segredos não abrem. Guarde uma cópia fora do servidor.
 - Aplicações com aprovação obrigatória esperam a sua aprovação.
 
@@ -1847,7 +1847,7 @@ Em *Integrações, Canais de aviso, Telegram*. Funciona como o WhatsApp, o e-mai
 
 ### 47.5 Cópia dos backups fora do servidor
 
-Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel podia ir para outra pasta. Agora vão **todos**: bancos, volumes, cofre e painel.
+Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel podia ir para outra pasta. Agora vão **todos**: bancos, volumes, serviços, cofre e painel.
 
 | Lugar | O que precisa |
 |---|---|
@@ -1865,3 +1865,31 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 - A cópia antiga (só o painel, sem cifra, em uma pasta) continua funcionando para quem já usava. A tela mostra e oferece desligar.
 - Na nuvem, crie uma chave só para isto, com acesso só a este bucket. Use uma pasta diferente para cada OpsHub.
 - **Para quem desenvolve:** `panel/offsite/` (`crypt.py` a cifra, `stores.py` os lugares, `kit.py` a folha e o comando). Um lugar novo precisa só de `put`, `get`, `files` e `delete`.
+
+### 47.6 Backup dos serviços do Catálogo e teste de restauração
+
+**Serviços do Catálogo.** Um programa instalado pelo Catálogo (Jellyfin, Valkey e outros) guarda dados em pastas. Agora elas são copiadas a cada 24 horas, e ficam as 3 últimas cópias. Tudo aparece em *Backups, O que é copiado*, e volta pelo histórico como qualquer outro backup.
+
+- **Escolher o que copiar:** no menu do serviço, *Escolher pastas e agenda* mostra cada pasta com o tamanho. Deixe de fora filmes, músicas e fotos que já têm cópia em outro lugar.
+- **Sem escolha,** ficam de fora só as pastas que o programa refaz sozinho: `cache`, `tmp`, `logs` e `transcode`.
+- **Não enche o disco:** se os dados passam de 5 GB e ninguém escolheu as pastas, a cópia automática não é feita e um aviso pede a escolha. Nenhuma cópia começa se for deixar menos de 1 GB livre.
+- O serviço fica parado enquanto é copiado, para o arquivo sair inteiro. Serviço desligado não é copiado.
+- **Restaurar** troca só as pastas que estão na cópia. Antes, o estado atual vai para outro backup.
+- Os bancos instalados pelo Catálogo continuam em *Bancos de dados* (cap. 6.2), e o cofre mantém o backup próprio (cap. 28).
+
+**Teste de restauração.** Uma cópia só vale se ela volta. Todo mês (ou toda semana, ou nunca: *Backups, Teste de restauração*) o painel abre o último backup de cada item:
+
+| Item | O que o teste faz |
+|---|---|
+| Banco | cria um banco temporário e isolado, restaura nele, conta tabelas, coleções ou chaves e apaga tudo |
+| Volume e serviço | lê o arquivo até o último byte |
+| Painel | abre a cópia do banco, confere a integridade e se a chave mestra abre os segredos |
+
+- **Nada do que está no ar é tocado.** Um item por vez, e nunca durante um deploy. O primeiro teste de um item espera um dia.
+- Se a cópia fora do servidor está ligada, o arquivo testado é o de lá. Assim a senha da cópia também é conferida.
+- Se um backup não volta, ou volta vazio com o banco cheio, aparece um alerta crítico com o motivo. O alerta some quando um teste passa.
+- *Testar restauração*, no menu de cada item, faz o teste na hora.
+
+**Teste feito em 26/12/2026 com Docker real:** PostgreSQL 16, MySQL 8.4, MariaDB 11, MongoDB 7 e Redis 7 restaurados no banco temporário em 2 a 9 segundos cada; um serviço com três pastas voltou com o mesmo conteúdo, donos e permissões, na mesma máquina e em um disco vazio.
+
+- **Para quem desenvolve:** `panel/servicebackup.py`, `panel/restoretest.py` e `panel/enginecopies.py` (o que roda no Docker). Um banco novo precisa de `count_command` em `panel/dbengines.py`. Testes: `test_servicebackup.py` e `test_restoretest.py`.

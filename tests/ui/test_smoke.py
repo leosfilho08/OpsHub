@@ -164,6 +164,44 @@ def test_offsite_copy_is_turned_on_and_offers_the_recovery_sheet(page, panel_url
     assert page.errors == []
 
 
+def test_service_folders_are_chosen_and_restore_tests_are_shown(page, panel_url):
+    login(page, panel_url)
+    calls = []
+    svc = {"id": 7, "name": "filmes", "title": "Jellyfin", "every_h": 24, "keep": 3, "last": 1, "copied": ["/config", "/media"], "left_out": ["/cache"]}
+    tests = [{"kind": "service", "ref_id": 7, "name": "filmes", "ok": 0, "detail": "o arquivo foi alterado", "outside": 1, "at": 1}]
+
+    def overview(route):
+        real = route.fetch().json()
+        real["overview"].update(services=[svc], restore={"every_d": 30, "running": "", "total": 2, "items": tests})
+        route.fulfill(json=real)
+
+    def answer(route):
+        if route.request.method != "GET":
+            calls.append((route.request.method, route.request.url.split("/api/")[1], route.request.post_data_json))
+            return route.fulfill(json={"ok": True})
+        route.fulfill(json={"every_h": 24, "keep": 3, "chosen": False, "free": 9e9, "folders": [{"path": "/config", "size": 2048, "copy": True, "remade": False}, {"path": "/media", "size": 4e9, "copy": True, "remade": False},
+                                                                                                {"path": "/cache", "size": 100, "copy": False, "remade": True}]})
+    page.route("**/api/backups", overview)
+    page.route("**/api/services/7/backup", answer)
+    page.route("**/api/backups/test**", answer)
+    page.route("**/api/backups/test/policy", answer)
+    page.goto(panel_url + "/#/backups")
+    row = page.get_by_role("row", name="filmes")
+    assert "não restaura" in row.inner_text() and "sem /cache" in row.inner_text()
+    page.locator("summary[aria-label='Ações de filmes']").click()
+    page.locator(".menu[open]").get_by_text("Escolher pastas e agenda").click()
+    drawer = page.locator(".drawer")
+    drawer.get_by_label("/media").uncheck()
+    assert "Escolhido: 2 KB" in drawer.inner_text()
+    drawer.get_by_role("button", name="Salvar").click()
+    drawer.wait_for(state="detached", timeout=5000)
+    page.get_by_label("De quanto em quanto tempo testar").select_option("7")
+    page.get_by_role("button", name="Testar todos agora").click()
+    page.wait_for_timeout(300)
+    assert calls == [("PUT", "services/7/backup", {"every_h": 24, "keep": 3, "skip": ["/media", "/cache"]}), ("PUT", "backups/test/policy", {"every_d": 7}), ("POST", "backups/test", {})]
+    assert page.errors == []
+
+
 def test_telegram_channel_finds_who_receives(page, panel_url):
     login(page, panel_url)
     saved = []

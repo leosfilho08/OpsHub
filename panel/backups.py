@@ -240,8 +240,13 @@ class BackupsMixin:
                         "count": len(self.db.q("SELECT id FROM backups WHERE kind='database' AND ref_id=? AND status='ok'", (d["id"],)))})
         apps = [{"id": a["id"], "name": a["name"], "volumes": self.volumes(a["id"]), "before_deploy": bool(a["backup_before_deploy"])} for a in self.db.q("SELECT * FROM apps ORDER BY name")]
         total = (self.db.one("SELECT COALESCE(SUM(size),0) s FROM backups WHERE status='ok'") or {"s": 0})["s"]
-        return {"databases": dbs, "apps": apps, "volumes": self.volume_backup_policy(), "panel": {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24),
-                                                         "keep": int(self.db.setting("panel_backup_keep") or 7)}, "total_bytes": total}
+        services = []
+        for s in self.services_with_data():
+            last, folders = self._last_backup("service", s["id"]), self._service_folders(s)
+            services.append({"id": s["id"], "name": s["name"], "title": s["title"], "every_h": s["backup_every_h"], "keep": s["backup_keep"], "last": last["created_at"] if last else None,
+                             "copied": [dst for _, dst, copy in folders if copy], "left_out": [dst for _, dst, copy in folders if not copy]})
+        panel = {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24), "keep": int(self.db.setting("panel_backup_keep") or 7)}
+        return {"databases": dbs, "apps": apps, "services": services, "vault": self.vault_backup_row(), "volumes": self.volume_backup_policy(), "panel": panel, "total_bytes": total, "restore": self.restore_test_view()}
 
     def backup_file(self, actor, bid):
         self.require(actor, "admin")
@@ -368,6 +373,7 @@ class BackupsMixin:
                 self.prune_backups("database", d["id"], d["backup_keep"])
                 self.db.x("UPDATE databases SET last_backup_at=? WHERE id=?", (time.time(), d["id"]))  # evita insistir a cada minuto se falhar
         self.backup_volumes_tick(now)
+        self.services_backup_tick(now)
         every = int(self.db.setting("panel_backup_every_h") or 24)
         if every > 0 and now - float(self.db.setting("panel_last_backup") or 0) >= every * 3600:
             self.backup_panel()

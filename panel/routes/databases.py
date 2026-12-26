@@ -91,6 +91,25 @@ def register(route, panel):
         panel.set_volume_backup_policy(ctx.user, ctx.body.get("every_h"), ctx.body.get("keep"))
         return {"ok": True}
 
+    @route("POST", "/api/backups/test", "admin")
+    def restore_test(ctx): return panel.restore_test_now(ctx.user, ctx.body or {})
+
+    @route("PUT", "/api/backups/test/policy", "admin")
+    def restore_test_policy(ctx):
+        panel.restore_test_policy(ctx.user, ctx.body.get("every_d"))
+        return {"ok": True}
+
+    @route("GET", "/api/services/{id}/backup", "admin")
+    def service_backup_view(ctx, id): return panel.service_backup_view(ctx.user, int(id))
+
+    @route("PUT", "/api/services/{id}/backup", "admin")
+    def service_backup_policy(ctx, id):
+        panel.service_backup_policy(ctx.user, int(id), ctx.body)
+        return {"ok": True}
+
+    @route("POST", "/api/services/{id}/backup", "admin")
+    def service_backup_now(ctx, id): return panel.backup_service_now(ctx.user, int(id))
+
     @route("GET", "/api/offsite", "admin")
     def offsite_get(ctx): return panel.offsite_view(ctx.user)
 

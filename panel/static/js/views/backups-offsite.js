@@ -217,7 +217,7 @@ export function offsiteSection(o) {
       `Ela leva só o backup do painel, sem cifra, para ${o.old_folder}.`,
       btn('Desligar a antiga', dropOld, 'sm'),
     );
-  const about = 'O último backup de cada banco, volume e do próprio painel vai cifrado para outro lugar.';
+  const about = 'O último backup de cada banco, volume, serviço e do próprio painel vai cifrado para outro lugar.';
   if (!o.on)
     return section(
       'Cópia fora deste servidor',

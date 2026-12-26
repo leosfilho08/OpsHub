@@ -143,7 +143,7 @@ class HostedVaultMixin:
             self.db.audit(actor["username"], "cofre.senha_revelada", v["name"])
             return {"email": json.loads(v["config"])["email"], "password": json.loads(v["secrets"])["password"]}
         elif action == "backup":
-            row = self.backup_service(s, "manual", actor["username"])
+            row = self.backup_vault(s, "manual", actor["username"])
             if row["status"] != "ok":
                 raise self.Error(f"backup falhou: {row['note']}", 500)
         elif action == "update":
@@ -155,7 +155,7 @@ class HostedVaultMixin:
     def _hosted_update(self, actor, v, s):
         """Troca a imagem pela versão que este painel conhece. Antes, faz backup; se a nova não responder, volta para a anterior com os dados de antes."""
         self.image_policy_gate(IMAGE)
-        safety = self.backup_service(s, "manual", actor["username"])
+        safety = self.backup_vault(s, "manual", actor["username"])
         if safety["status"] != "ok":
             raise self.Error(f"não atualizei: o backup de segurança falhou ({safety['note']})", 500)
         self.db.x("UPDATE services SET image=? WHERE id=?", (IMAGE, s["id"]))
@@ -185,7 +185,13 @@ class HostedVaultMixin:
         self.db.x("DELETE FROM services WHERE id=?", (s["id"],))
 
     # ------------------------------------------------------------------ backup
-    def backup_service(self, s, trigger, user):
+    def vault_backup_row(self):
+        """O cofre na lista da tela Backups; None quando não há um hospedado aqui."""
+        s = self.db.one("SELECT * FROM services WHERE item_key=?", (ITEM_KEY,))
+        last = self._last_backup("service", s["id"]) if s else None
+        return {"id": s["id"], "name": s["name"], "every_h": BACKUP_EVERY // 3600, "keep": BACKUP_KEEP, "last": last["created_at"] if last else None} if s else None
+
+    def backup_vault(self, s, trigger, user):
         """Pede ao Vaultwarden uma cópia consistente do banco dele e guarda o volume inteiro. O conteúdo continua cifrado com a senha mestra."""
         bid, path = self._slot("service", s["id"], s["name"], trigger, user, "tar.gz")
         self.engine.exec(s["container"], ["sh", "-c", "rm -f /data/db_*.sqlite3; /vaultwarden backup"], timeout=120)
@@ -194,12 +200,9 @@ class HostedVaultMixin:
         self.prune_backups("service", s["id"], BACKUP_KEEP)
         return row
 
-    def restore_service(self, r, user):
+    def restore_vault(self, r, s, user):
         """Volta os dados do cofre para um backup. Antes, guarda o estado atual."""
-        s = self.db.one("SELECT * FROM services WHERE id=? AND item_key=?", (r["ref_id"], ITEM_KEY))
-        if not s:
-            raise self.Error("o cofre deste backup não existe mais", 404)
-        safety = self.backup_service(s, "pre-restore", user)
+        safety = self.backup_vault(s, "pre-restore", user)
         if safety["status"] != "ok":
             raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
         self.engine.stop(s["container"])
@@ -215,5 +218,5 @@ class HostedVaultMixin:
         for s in self.db.q("SELECT * FROM services WHERE item_key=? AND status='running'", (ITEM_KEY,)):
             last = self.db.one("SELECT created_at FROM backups WHERE kind='service' AND ref_id=? AND trigger='schedule' ORDER BY id DESC LIMIT 1", (s["id"],))
             if not last or time.time() - last["created_at"] >= BACKUP_EVERY:
-                self.backup_service(s, "schedule", "sistema")
+                self.backup_vault(s, "schedule", "sistema")
         self.prune_vault_copies()

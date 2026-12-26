@@ -293,8 +293,8 @@ class RebuildMixin:
             self.database_action({"username": user, "role": "admin"}, did, "stop")
         return f"restaurado de {backup['file']}" if path else "criado vazio: não havia backup" if fresh else "recriado com os dados do disco"
 
-    def _wait_db(self, d):
-        end = time.time() + self.rebuild_db_timeout
+    def _wait_db(self, d, timeout=0):
+        end = time.time() + (timeout or self.rebuild_db_timeout)
         while time.time() < end:
             ok, out = self.engine.exec(d["container"], dbengines.ready_command(d), timeout=20)
             if ok:
@@ -304,8 +304,13 @@ class RebuildMixin:
 
     def _rebuild_service(self, sid, name, user):
         s = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
-        self._rebuild_disk(s["data_base"])
         backup, volumes = self._last_backup("service", sid), set(self.engine.volumes_with("tb-"))
+        if s["data_base"] and not Path(s["data_base"]).is_dir() and backup:
+            self._checked_file(backup)
+            if self.rebuild_service_folders(s, backup):
+                self.service_action({"username": user, "role": "admin"}, sid, "start")
+                return f"restaurado de {backup['file']}"
+        self._rebuild_disk(s["data_base"])
         named = [m[0] for m in self._service_mounts(s) if not m[0].startswith("/")]
         fresh = bool(named) and named[0] not in volumes
         if fresh and backup:

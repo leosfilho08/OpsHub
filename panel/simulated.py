@@ -24,6 +24,7 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
         self.history = self.shared["history"]   # (acao, nome/imagem), compartilhado entre os servidores simulados
         self.cstate, self.ext, self.limits = {}, {}, {}   # estado forçado, containers de terceiros, limites
         self.fail_start_names = set()
+        self.trials = set()
         self.db_data, self.volumes, self.release_fail = {}, {}, set()   # dados simulados de bancos/volumes; comandos de release que falham           # testes: nomes de container que falham ao iniciar
 
     def for_server(self, server):
@@ -422,6 +423,54 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
             f.write(self.volumes.get(volume, "").encode())
         self.history.append(("vol-backup", volume))
         return True, ""
+
+    # as pastas dos serviços existem de verdade (ensure_dirs), então a cópia também é de verdade
+    def folder_sizes(self, mounts, timeout=120):
+        from pathlib import Path
+        return {dst: self.shared.get("folder_size") or sum(f.stat().st_size for f in Path(src).rglob("*") if f.is_file()) for src, dst in mounts}
+
+    def backup_folders(self, container, mounts, path):
+        import io
+        import json
+        import tarfile
+        from .enginecopies import LIST, inside
+        names = json.dumps([dst for _, dst in mounts]).encode()
+        with tarfile.open(path, "w:gz") as tar:
+            info = tarfile.TarInfo(LIST)
+            info.size = len(names)
+            tar.addfile(info, io.BytesIO(names))
+            for src, dst in mounts:
+                tar.add(src, inside(dst))
+        self.history.append(("folders-backup", container))
+        return True, ""
+
+    def restore_folders(self, mounts, path):
+        import shutil
+        import tarfile
+        from pathlib import Path
+        from .enginecopies import inside
+        with tarfile.open(path) as tar:
+            for src, dst in mounts:
+                for old in Path(src).iterdir():
+                    shutil.rmtree(old) if old.is_dir() else old.unlink()
+                folder = inside(dst) + "/"
+                for m in tar.getmembers():
+                    if m.name.startswith(folder):
+                        m.name = m.name[len(folder):]
+                        tar.extract(m, src)
+        self.history.append(("folders-restore", len(mounts)))
+        return True, ""
+
+    def start_trial(self, name, image, env, command=None):
+        if self.shared.get("fail_trial"):
+            return False, "no space left on device"
+        self.trials.add(name)
+        self.history.append(("trial", name, image))
+        return True, "ok"
+
+    def drop_trial(self, name=""):
+        self.trials.discard(name)
+        self.db_data.pop(name, None)
 
     def _create_volumes(self, mounts):
         """Como o Docker: o volume nomeado que ainda não existe nasce vazio."""

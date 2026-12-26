@@ -59,3 +59,13 @@ def admin(panel):
     return panel.auth(panel.login("admin", ADMIN_PW)[0])
 
 
+@pytest.fixture
+def disk(panel, admin, tmp_path, monkeypatch):
+    """Um local de armazenamento cadastrado, em um 'disco' à parte do sistema."""
+    from panel import storage
+    path, mounts = tmp_path / "ssd", tmp_path / "mounts"
+    path.mkdir()
+    mounts.write_text(f"/dev/sda1 / ext4 rw 0 0\n/dev/sdb1 {path} ext4 rw 0 0\n")
+    monkeypatch.setattr(storage, "PROC_MOUNTS", str(mounts))
+    monkeypatch.setattr(storage, "FORBIDDEN", tuple(f for f in storage.FORBIDDEN if f != "/tmp"))
+    return {"path": str(path), "id": panel.storage_add(admin, {"name": "ssd1", "path": str(path)})}
