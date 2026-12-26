@@ -41,7 +41,7 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 | **Monitoramento** | **Catálogo** |
 | ![Monitoramento da máquina e das aplicações](docs/img/monitoramento.png) | ![Catálogo de aplicativos e bancos prontos](docs/img/catalogo.png) |
 
-As imagens são da versão 2.4.0, com dados de exemplo.
+As imagens são da versão 2.4.1, com dados de exemplo.
 
 ## Instalar na sua máquina
 

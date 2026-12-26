@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.4.1 (26/12/2026)
 
 - **Logo nova,** uma nuvem em um traço só, do roxo ao azul, com o nome em letra própria. Fica legível na aba do navegador e no tema claro.
 - **README novo,** com imagens das telas e o passo a passo para instalar no Ubuntu, no Debian, no Fedora e no Windows.
