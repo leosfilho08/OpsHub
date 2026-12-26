@@ -3,6 +3,7 @@ import json
 import re
 import time
 
+from .appfacts import AppFacts
 from .dbengines import engine_label
 
 
@@ -21,18 +22,23 @@ class DiagramMixin:
         nodes += servers + self._diagram_infra(edges, servers) + self._diagram_containers(live)
         # relações para o painel lateral: quem está ligado a quem (nos dois sentidos)
         label = {n["id"]: n["label"] for n in nodes}
+        links = {n["id"]: [] for n in nodes}
+        for e in edges:
+            for here, there, way in ((e["from"], e["to"], "out"), (e["to"], e["from"], "in")):
+                if here in links and (way == "out" or here != there):
+                    links[here].append({"id": there, "label": label.get(there, ""), "kind": e["kind"], "dir": way, "text": e["label"]})
         for n in nodes:
-            n["links"] = [{"id": other, "label": label.get(other, ""), "kind": e["kind"], "dir": "out" if e["from"] == n["id"] else "in", "text": e["label"]}
-                          for e in edges for other in [e["to"] if e["from"] == n["id"] else e["from"]] if n["id"] in (e["from"], e["to"])]
+            n["links"] = links[n["id"]]
         return {"nodes": nodes, "edges": edges, "integrations": self.integration_status()}
 
     def _diagram_apps(self, server_names):
         nodes, edges = [], []
         viewer = {"id": 0, "username": "sistema", "role": "viewer"}
-        for a in self.db.q("SELECT * FROM apps ORDER BY name"):
+        apps = self.db.q("SELECT * FROM apps ORDER BY name")
+        facts = AppFacts(self.db, apps)
+        for a in apps:
             aid = f"app:{a['id']}"
-            reps = self.db.q("SELECT * FROM replicas WHERE app_id=? ORDER BY idx", (a["id"],))
-            last = self.db.one("SELECT id,status,commit_sha FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
+            reps, last, test = facts.replicas(a), facts.last(a), facts.test_env(a)
             count = len(reps) or a["replicas"]
             sub = {"cron": f"agendada: {a['schedule'] or 'sem horário'}", "worker": "1 processo em segundo plano" if count == 1 else f"{count} processos em segundo plano",
                    "compose": f"{len(json.loads(a['compose_services'] or '[]'))} serviços do Compose"}.get(a["kind"], "1 cópia" if count == 1 else f"{count} cópias")
@@ -47,8 +53,8 @@ class DiagramMixin:
                 where.append({"id": to, "label": server_names.get(to, "servidor removido"), "count": n})
                 if to in server_names:
                     edges.append({"id": f"{aid}>{to}", "from": aid, "to": to, "kind": "runs", "label": "1 cópia" if n == 1 else f"{n} cópias", "removable": False})
-            nodes.append({"id": aid, "kind": "app", "ref": a["id"], "label": a["name"], "sub": sub, "status": self.app_view(a, viewer, full=False)["state"], "app_type": a["kind"],
-                          "parent": f"app:{a['preview_of']}" if a["preview_of"] else None, "environment": a["environment"], "test": self.test_env(a["id"])["id"] if self.test_gate(a) else None, "domain": a["domain"], "servers": where, "repo": self._repo_name(a["repo_url"]), "branch": a["branch"],
+            nodes.append({"id": aid, "kind": "app", "ref": a["id"], "label": a["name"], "sub": sub, "status": self.app_view(a, viewer, full=False, facts=facts)["state"], "app_type": a["kind"],
+                          "parent": f"app:{a['preview_of']}" if a["preview_of"] else None, "environment": a["environment"], "test": test["id"] if test and a["test_gate"] else None, "domain": a["domain"], "servers": where, "repo": self._repo_name(a["repo_url"]), "branch": a["branch"],
                           "detail": self._app_detail(a, last), "last": last and {"id": last["id"], "status": last["status"], "sha": (last["commit_sha"] or "")[:7]},
                           "cfg": {k: a[k] for k in ("domain", "container_port", "health_path", "strategy", "kind", "schedule")} | {"auto_deploy": bool(a["auto_deploy"])}})
         return nodes, edges
@@ -96,7 +102,7 @@ class DiagramMixin:
         now = time.time()
         gh = bool(db.setting("github_token") or db.setting("gitlab_token"))
         apps = db.q("SELECT id,repo_url,domain FROM apps WHERE preview_of IS NULL")
-        smp = db.one("SELECT MAX(ts) t FROM samples")["t"]
+        smp = db.one("SELECT MAX(ts) t FROM host_samples")["t"]
         ansible = db.one("SELECT status,started_at FROM ansible_runs ORDER BY id DESC LIMIT 1")
         ws = db.one("SELECT COUNT(*) n FROM infra_workspaces")["n"]
         notif = bool(db.setting("notify_webhook") or db.setting("wa_phone_id") or (db.setting("smtp_host") and db.setting("smtp_to")))

@@ -1,5 +1,6 @@
 """Motor de containers. DockerEngine usa a CLI do Docker; os testes usam um motor simulado com a mesma interface."""
 import contextlib
+import http.client
 import json
 import os
 import re
@@ -9,6 +10,7 @@ import subprocess
 
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
+from .dockersock import ContainerStats
 from .engine_env import env_file
 from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
@@ -32,6 +34,7 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
         self.name = name
         self._views = {}
+        self._stats = None        # ContainerStats, descoberto no primeiro uso
 
     def for_server(self, server):
         """Motor apontado para outro servidor (Docker via SSH). server=None devolve o local."""
@@ -599,7 +602,24 @@ class DockerEngine(DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScan
         m, c, r = (out.strip().split("|") + ["", "", ""])[:3]
         return {"memory_mb": round(int(m or 0) / 1048576), "cpus": round(int(c or 0) / 1e9, 2), "restart": r}
 
+    def _direct_stats(self):
+        """Leitura pelo socket do Docker local, ou None quando ele não está ao alcance (outro contexto, sem permissão, Docker antigo)."""
+        if self.host:
+            return None
+        if self._stats is None:
+            rc, out = self._run(["context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], timeout=15)
+            path = out.strip().removeprefix("unix://") if rc == 0 and out.startswith("unix://") else ""
+            self._stats = ContainerStats(path) if path else False
+        try:
+            return self._stats.read() if self._stats else None
+        except (OSError, ValueError, KeyError, http.client.HTTPException):
+            return None
+
     def stats(self):
+        """{container: (CPU em % de um núcleo, memória em MB)} do que está rodando."""
+        direct = self._direct_stats()
+        if direct is not None:
+            return direct
         rc, out = self._run(["stats", "--no-stream", "--format", "{{json .}}"], timeout=30)
         res = {}
         if rc != 0:

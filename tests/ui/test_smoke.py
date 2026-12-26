@@ -341,7 +341,8 @@ def test_similar_screens_share_a_menu_item_as_tabs(page, panel_url):
     assert current.first.inner_text().strip() == "Proteção"
     tabs.get_by_role("link", name="Verificações automáticas").click()
     page.wait_for_selector("h1:has-text('Verificações automáticas')")
-    assert tabs.locator("[aria-current=page]").inner_text() == "Verificações automáticas" and current.first.inner_text().strip() == "Proteção"
+    tabs.locator("[aria-current=page]", has_text="Verificações automáticas").wait_for(timeout=5000)       # a marca entra logo depois do título
+    assert current.first.inner_text().strip() == "Proteção"
     page.goto(panel_url + "/#/doctor")
     page.wait_for_selector("h1:has-text('Diagnóstico')")
     assert current.first.inner_text().strip() == "Configurações"

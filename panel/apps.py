@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from . import gitops, jobs as jobsmod, proxy as proxymod, publishwindow, repoconfig, rollout as rolloutmod, security
+from .appfacts import AppFacts
 from .appstate import app_state
 from .db import ident
 from .engine import port_free
@@ -291,44 +292,44 @@ class AppsMixin:
         """Quanto esperar a aplicação responder. Aplicativos de loja criam banco e tabelas na primeira vez."""
         return max(self.health_timeout, 300) if a.get("store_item") else self.health_timeout
 
-    def _app_url(self, a):
+    @staticmethod
+    def _app_url(a, replicas):
         """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
-        srv = self.db.one("SELECT s.host,s.kind FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND r.idx=0", (a["id"],))
-        if srv and srv["kind"] == "kubernetes":
-            return ""
-        return f"http://{srv['host'] if srv else '127.0.0.1'}:{a['host_port']}"
+        first = next((r for r in replicas if r["idx"] == 0), None) or {}
+        return "" if first.get("kind") == "kubernetes" else f"http://{first.get('host') or '127.0.0.1'}:{a['host_port']}"
 
-    def app_view(self, a, user=None, full=True):
+    def app_views(self, apps, user=None):
+        """A lista inteira com os fatos lidos de uma vez."""
+        facts = AppFacts(self.db, apps)
+        return [self.app_view(a, user, full=False, facts=facts) for a in apps]
+
+    def app_view(self, a, user=None, full=True, facts=None):
+        facts = facts or AppFacts(self.db, [a])
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
                                "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "deploy_window", "memory", "cpus", "current_deployment_id", "last_seen_sha",
                                "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "kind", "schedule", "run_command", "compose_file", "compose_service", "store_item", "strategy", "client_id", "preview_of", "pr_number", "pr_title", "previews_enabled")}
         v["rollout"] = rolloutmod.normalize(json.loads(a["rollout"] or "{}"))
         v["custom_stages"] = json.loads(a["custom_stages"] or "[]")
         v["compose_services"] = json.loads(a["compose_services"] or "[]")
-        v["volumes"] = self.volumes(a["id"])
-        v["env_group_ids"] = self.app_env_groups(a["id"])
+        v["volumes"] = facts.volumes(a)
+        v["env_group_ids"] = facts.groups(a)
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]
         v["repo_url"] = gitops.redact_url(a["repo_url"])
         v["has_git_token"] = bool(a["git_token"])
-        v["url"] = self._app_url(a)
+        replicas = facts.replicas(a)
+        v["url"] = self._app_url(a, replicas)
         if a["domain"]:
             v["domain_url"] = f"https://{a['domain']}"
-        v["replica_list"] = [{"idx": r["idx"], "server": (self.db.one("SELECT name FROM servers WHERE id=?", (r["server_id"],)) or {"name": "local"})["name"] if r["server_id"] else "local",
-                              "port": r["host_port"]} for r in self.db.q("SELECT * FROM replicas WHERE app_id=? ORDER BY idx", (a["id"],))]
-        v["awaiting_approval"] = [r["id"] for r in self.db.q("SELECT id FROM deployments WHERE app_id=? AND approval='pending'", (a["id"],))]
+        v["replica_list"] = [{"idx": r["idx"], "server": r["name"] or "local", "port": r["host_port"]} for r in replicas]
+        v["awaiting_approval"] = facts.waiting(a)
         v["running_pipeline"] = a["id"] in self._running
-        cur = self.db.one("SELECT id,commit_sha,commit_msg,status,finished_at,image FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
-        v["current"] = cur
-        last = self.db.one("SELECT id,status,trigger,started_at,finished_at,commit_sha FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 1", (a["id"],))
-        v["last_deployment"] = last
-        s = self.db.one("SELECT cpu,mem_mb,healthy,latency_ms,ts,up,total FROM samples WHERE app_id=? ORDER BY ts DESC LIMIT 1", (a["id"],))
-        v["sample"] = s
+        v["current"], v["last_deployment"], v["sample"] = cur, last, s = facts.current(a), facts.last(a), facts.sample(a)
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None)
         v["environment"] = a["environment"]
-        v["test_env"] = None if a["preview_of"] else self.test_env_link(a)
-        v["tags"] = self.app_tags(a)
-        v["publish_window"] = self.window_view(a, user) if user else None
+        v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
+        v["tags"] = json.loads(facts.tags(a) or "[]")
+        v["publish_window"] = self.window_view(a, user, facts.queued(a)) if user else None
         if full and user and user.get("client_id") is None:
             v["pipeline"] = self.pipeline_link(a)
             v.update(uses_registry=bool(self.db.setting("image_publish_ref")), tests_before=bool(self.tests_for(a, "before")), tests_after=self.tests_after(a))

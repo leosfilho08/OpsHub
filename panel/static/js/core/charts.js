@@ -72,7 +72,7 @@ function chartAt(points, key, o, W) {
 }
 
 function spark(points, key, color) {
-  const line = chartAt(points.slice(-40), key, { color }, 600).pop(); // só a linha, sem eixos nem área; pode esticar à vontade
+  const line = chartAt(points, key, { color }, 600).pop(); // só a linha, sem eixos nem área; pode esticar à vontade
   const c = svg('svg', { class: 'spark', viewBox: `0 0 600 ${H}`, preserveAspectRatio: 'none' });
   c.append(line);
   return c;

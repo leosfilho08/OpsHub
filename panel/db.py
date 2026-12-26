@@ -77,6 +77,7 @@ CREATE INDEX IF NOT EXISTS ix_backups ON backups(kind,ref_id,id);
 CREATE TABLE IF NOT EXISTS host_samples(ts REAL, cpu REAL, load1 REAL, mem_used_mb REAL, mem_total_mb REAL, disk_used_gb REAL, disk_total_gb REAL);
 CREATE TABLE IF NOT EXISTS ctr_samples(ts REAL, kind TEXT, ref_id INTEGER, name TEXT, server TEXT, cpu REAL, mem_mb REAL, up INTEGER);
 CREATE INDEX IF NOT EXISTS ix_ctr ON ctr_samples(kind,ref_id,ts);
+CREATE INDEX IF NOT EXISTS ix_host ON host_samples(ts);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL, severity TEXT, title TEXT, detail TEXT, since REAL, resolved_at REAL);
 CREATE INDEX IF NOT EXISTS ix_alerts ON alerts(key,resolved_at);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT, updated_at REAL);

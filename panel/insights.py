@@ -4,6 +4,13 @@ import time
 from . import diagnose, gitops
 
 
+APP_SERIES = "ROUND(AVG(cpu),2) cpu,ROUND(AVG(mem_mb),1) mem_mb,MIN(healthy) healthy"
+# na aba Métricas cada ponto guarda o pior momento do intervalo (um pico não some) e quantas leituras deram certo
+METRIC_SERIES = """ROUND(MAX(cpu),2) cpu,ROUND(MAX(mem_mb),1) mem_mb,MIN(healthy) healthy,ROUND(MAX(latency_ms),1) latency_ms,
+                   MIN(up) up,MAX(total) total,SUM(healthy) ok,COUNT(*) n"""
+METRIC_POINTS = 240
+
+
 class InsightsMixin:
     def commits(self, app_id):
         a = self.get_app(app_id)
@@ -19,15 +26,15 @@ class InsightsMixin:
 
     def metrics(self, app_id, hours=6):
         self.get_app(app_id)
-        return self.db.q("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts", (app_id, time.time() - hours * 3600))
+        return self._series("samples", METRIC_SERIES, "app_id=? AND ts>?", (app_id, time.time() - hours * 3600), hours, METRIC_POINTS)
 
     def overview(self, actor):
-        apps = [self.app_view(a, actor, full=False) for a in self.visible_apps(actor)]
+        apps, recent = self.app_views(self.visible_apps(actor), actor), {}
+        for d in self.db.q("SELECT d.app_id,d.id,d.status FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):
+            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"]})
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
-            last = self.db.q("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 8", (a["id"],))
-            a["recent"] = [{"id": d["id"], "status": d["status"]} for d in reversed(last)]
+            a["recent"] = recent.get(a["id"], [])
             a.update(self.app_trouble(a))
-            a["cpu_hour"] = self.db.q("SELECT MIN(ts) ts, ROUND(AVG(cpu),2) cpu FROM samples WHERE app_id=? AND ts>? GROUP BY CAST(ts/90 AS INT) ORDER BY MAX(ts)", (a["id"], time.time() - 3600)) if a["current"] else []
         since = time.time() - 30 * 86400
         deps = self.db.q("SELECT app_id,status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
         dbs = "SELECT id FROM databases"
@@ -60,7 +67,7 @@ class InsightsMixin:
         state, why = self.app_situation(a, last)
         return {**self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.deployments(app_id, 5),
                 "uptime_24h": self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (app_id, now - 86400))["v"],
-                "series": self._series("samples", "MIN(healthy) healthy", "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
+                "series": self._series("samples", APP_SERIES, "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
                 "databases": self._summary_databases(app_id) if actor.get("client_id") is None else [], "volumes": len(view["volumes"])}
 
     def _summary_databases(self, app_id):

@@ -34,7 +34,8 @@ def read_host(path="/"):
         return None
 
 
-CHART_POINTS = 80           # pontos por gráfico pequeno do Monitoramento
+CHART_POINTS = 80           # pontos por gráfico do resumo da aplicação
+SPARK_POINTS = 40           # e pela linha pequena de cada aplicação no Monitoramento
 HISTORY_SECONDS = 15
 
 
@@ -185,11 +186,11 @@ class MonitorMixin:
         return {"active": active, "recent": recent, "thresholds": self.thresholds()}
 
     # ------------------------------------------------------------------ painel central
-    def _series(self, table, extra, where, args, hours):
-        """No máximo CHART_POINTS pontos, resumidos pelo próprio SQLite; com poucas amostras, todas elas."""
-        many = self.db.one(f"SELECT COUNT(*) n FROM {ident(table)} WHERE {where}", args)["n"] > CHART_POINTS
-        width = hours * 3600 / CHART_POINTS if many else 0.001
-        return self.db.q(f"SELECT ROUND(MAX(ts),1) ts,ROUND(AVG(cpu),2) cpu,ROUND(AVG(mem_mb),1) mem_mb,{extra} FROM {ident(table)} WHERE {where} GROUP BY CAST(ts/? AS INT) ORDER BY 1", (*args, width))
+    def _series(self, table, columns, where, args, hours, points=CHART_POINTS):
+        """No máximo `points` pontos, resumidos pelo próprio SQLite; com poucas amostras, todas elas."""
+        many = self.db.one(f"SELECT COUNT(*) n FROM {ident(table)} WHERE {where}", args)["n"] > points
+        width = hours * 3600 / points if many else 0.001
+        return self.db.q(f"SELECT ROUND(MAX(ts),1) ts,{columns} FROM {ident(table)} WHERE {where} GROUP BY CAST(ts/? AS INT) ORDER BY 1", (*args, width))
 
     def _app_history(self, hours, now):
         """{app: (última amostra, % no ar em 24 h, pontos do gráfico)}. O SQLite resume; antes, milhares de linhas vinham para o Python a cada
@@ -203,7 +204,7 @@ class MonitorMixin:
             args = (a["id"], since)
             last = self.db.one("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts DESC LIMIT 1", args)
             up = self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (a["id"], now - 86400))["v"]
-            series = self._series("samples", "MIN(healthy) healthy,ROUND(MAX(latency_ms),1) latency_ms,MIN(up) up,MAX(total) total", "app_id=? AND ts>?", args, hours) if last else []
+            series = self._series("samples", "ROUND(AVG(cpu),2) cpu", "app_id=? AND ts>?", args, hours, SPARK_POINTS) if last else []
             out[a["id"]] = (last, up, series)
         self._history = (key, out)
         return out
@@ -231,10 +232,9 @@ class MonitorMixin:
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             last = self.db.one("SELECT cpu,mem_mb,up FROM ctr_samples WHERE kind='db' AND ref_id=? AND ts>? ORDER BY ts DESC LIMIT 1", (d["id"], since))
-            s = self._series("ctr_samples", "MIN(up) up", "kind='db' AND ref_id=? AND ts>?", (d["id"], since), hours)
             lb = self.db.one("SELECT created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' ORDER BY id DESC LIMIT 1", (d["id"],))
             dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "up": last["up"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
-                        "last_backup": lb, "series": s})
+                        "last_backup": lb})
         out.update(servers=servers, apps=apps, services=services, databases=dbs, alerts=self.alerts(10), deploys=self.deploy_stats(14), proxy=self.proxy_status(),
                    backups={"total_bytes": self.backup_overview()["total_bytes"], "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
         return out
@@ -251,11 +251,13 @@ class MonitorMixin:
                 per_day[k]["ok" if r["status"] == "success" else "failed"] += 1
         real = [r for r in rows if r["trigger"] not in ("rollback", "scale")]
         failed = [r for r in real if r["status"] == "failed"]
-        mttr = []
-        for f in failed:   # tempo até o próximo sucesso da mesma app
-            nxt = next((r for r in rows if r["app_id"] == f["app_id"] and r["id"] > f["id"] and r["status"] == "success"), None)
-            if nxt and nxt["finished_at"] and f["finished_at"]:
-                mttr.append(nxt["finished_at"] - f["finished_at"])
+        mttr, next_ok = [], {}
+        for r in reversed(rows):   # tempo entre a falha e o próximo sucesso da mesma aplicação
+            nxt = next_ok.get(r["app_id"])
+            if r["status"] == "success":
+                next_ok[r["app_id"]] = r
+            elif r["trigger"] not in ("rollback", "scale") and nxt and nxt["finished_at"] and r["finished_at"]:
+                mttr.append(nxt["finished_at"] - r["finished_at"])
         dur = [r["finished_at"] - r["started_at"] for r in rows if r["finished_at"]]
         return {"per_day": [{"day": k, **v} for k, v in per_day.items()], "total": len(real), "frequency_per_day": round(len(real) / days, 2),
                 "failure_rate": round(100 * len(failed) / len(real)) if real else None, "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None,

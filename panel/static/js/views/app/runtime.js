@@ -22,7 +22,8 @@ async function tabMetrics(a) {
     },
     [1, 6, 24].map(v => h('option', { value: v, selected: v === hrs }, 'últimas ' + v + ' h')),
   );
-  const up = m.length ? Math.round((m.filter(x => x.healthy).length / m.length) * 1000) / 10 : null;
+  const total = key => m.reduce((sum, p) => sum + p[key], 0);
+  const up = m.length ? Math.round((total('ok') / total('n')) * 1000) / 10 : null;
   const node = h(
     'div',
     {},
@@ -30,7 +31,13 @@ async function tabMetrics(a) {
       'div',
       { class: 'row mb4' },
       sel,
-      h('span', { class: 'muted' }, 'Disponibilidade no período: ', h('b', {}, up == null ? '—' : up + '%'), ' (coleta a cada ~15 s)'),
+      h(
+        'span',
+        { class: 'muted' },
+        'Disponibilidade no período: ',
+        h('b', {}, up == null ? '—' : up + '%'),
+        '. Leitura a cada 15 s; em períodos longos, cada ponto é o pico do intervalo.',
+      ),
     ),
     EXTRA.usageCard && keep('usage:' + a.id, () => EXTRA.usageCard(a)),
     h(

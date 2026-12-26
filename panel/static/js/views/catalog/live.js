@@ -12,20 +12,22 @@ const live = i => i.status === 'queued' || i.status === 'running';
 let list = [];
 let timer = null;
 let hidden = false; // a pessoa recolheu a caixinha; a próxima instalação traz de volta
-const listeners = new Set();
+const watchers = new Set();
 
 export const installs = () => list;
 export const activeFor = itemId => list.find(i => i.item_id === itemId && live(i));
 
-// Chama `fn` a cada novidade enquanto `el` estiver na tela.
+// Fica na lista quem está na tela ou ainda vai entrar nela (nasceu no desenho atual); o resto saiu junto com a tela anterior.
+const alive = w => w.el.isConnected || w.drawing === S.seq;
+
+function eachWatcher(fn) {
+  for (const w of watchers) alive(w) ? fn(w) : watchers.delete(w);
+}
+
+/** Chama `fn` a cada novidade enquanto `el` estiver na tela. */
 export function watch(el, fn) {
-  let seen = false;
-  const one = () => {
-    if (el.isConnected) seen = true;
-    else if (seen) return listeners.delete(one);
-    fn();
-  };
-  listeners.add(one);
+  eachWatcher(() => {});
+  watchers.add({ el, fn, drawing: S.seq });
   fn();
 }
 
@@ -88,7 +90,7 @@ async function refresh() {
     if (i.status === 'done') toast(`${i.title}: ${i.kind === 'move' ? 'dados no local novo' : 'instalado'}`);
     if (i.status === 'failed') toast(`${i.title}: não deu certo`, true);
   }
-  listeners.forEach(fn => fn());
+  eachWatcher(w => w.fn());
   drawDock();
   if (ended.length && /^#\/(catalog\/installed|databases)/.test(location.hash) && !document.querySelector('.modal')) render();
   if (list.some(live)) timer = setTimeout(refresh, document.hidden ? 4000 : 1000);

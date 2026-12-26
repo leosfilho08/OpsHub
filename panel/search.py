@@ -11,7 +11,7 @@ class SearchMixin:
     def search_index(self, user):
         """O que está no banco: rápido, porque a janela espera por isto."""
         level = security.ROLES[user["role"]]
-        views = [self.app_view(a, user, full=False) for a in self.visible_apps(user)]
+        views = self.app_views(self.visible_apps(user), user)
         ids = [v["id"] for v in views]
         marks = ",".join("?" * len(ids)) or "NULL"
         keys = {}

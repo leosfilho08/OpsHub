@@ -4,6 +4,7 @@ import urllib.error
 import urllib.request
 
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
+MISSING_SECONDS = 20      # quanto tempo a rota do health check pode responder 404 antes de o painel desistir
 CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem deploy
 STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "publish": "Registry",
                 "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "promote": "Versão do teste"}
@@ -36,15 +37,17 @@ def http_get(port, path, timeout=3, host="127.0.0.1"):
 
 
 def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <= st < 400):
-    end, last, missing = time.time() + seconds, 0, 0
-    while time.time() < end:
+    """Pergunta de 0,2 em 0,2 s nos primeiros 5 s, porque a maioria das aplicações sobe logo, e depois uma vez por segundo."""
+    start, last, missing = time.time(), 0, 0
+    while time.time() < start + seconds:
         last, _, _ = http_get(port, path, host=host)
         if ok(last):
             return True
-        missing = missing + 1 if last == 404 else 0
-        if missing >= 20:      # está no ar e responde "não existe": esperar mais não cria a rota
+        if missing >= MISSING_SECONDS:      # está no ar e responde "não existe": esperar mais não cria a rota
             break
-        time.sleep(1)
+        pause = 0.2 if time.time() - start < 5 else 1
+        missing = missing + pause if last == 404 else 0
+        time.sleep(pause)
     if last == 404:
         log(f"a aplicação está no ar, mas não tem a rota {path} (404). Em Configuração, troque o caminho do health check por um que exista, como /")
         return False

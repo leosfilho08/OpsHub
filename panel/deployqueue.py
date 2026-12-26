@@ -7,6 +7,7 @@ import time
 from datetime import datetime
 
 from . import publishwindow
+from .appfacts import AppFacts
 from .errors import PanelError
 
 QUEUE_SECONDS = 20
@@ -25,9 +26,8 @@ class DeployQueueMixin:
         at = datetime.fromtimestamp(ts, self._tz())
         return f"{publishwindow.DAYS[at.weekday()]} {at:%d/%m às %H:%M}"
 
-    def window_view(self, app, user):
-        """O que a página da aplicação mostra: horário, fila e se esta pessoa pode publicar fora de hora."""
-        row = self.db.one("SELECT trigger, sha, msg, actor, created_at FROM deploy_queue WHERE app_id=?", (app["id"],))
+    def window_view(self, app, user, row):
+        """O que a página da aplicação mostra: horário, fila (`row`, o que espera) e se esta pessoa pode publicar fora de hora."""
         state = self.window_state(app)
         if not row and not state:
             return None
@@ -51,7 +51,7 @@ class DeployQueueMixin:
         if queue:
             self._enqueue(app, actor=actor["username"], **what)
             return state["opens_at"]
-        raise PanelError(f"fora do horário de publicar ({app['deploy_window']}): abre {self._clock(state['opens_at'])}. Deixe na fila (queue, ou tb deploy --fila) ou publique agora mesmo (now, ou tb deploy --agora)", 409, {"window": self.window_view(app, actor)})
+        raise PanelError(f"fora do horário de publicar ({app['deploy_window']}): abre {self._clock(state['opens_at'])}. Deixe na fila (queue, ou tb deploy --fila) ou publique agora mesmo (now, ou tb deploy --agora)", 409, {"window": self.window_view(app, actor, AppFacts(self.db, [app]).queued(app))})
 
     # ------------------------------------------------------------------ pedir uma publicação
     def request_deploy(self, actor, app_id, *, sha=None, direct=False, now=False, queue=False):

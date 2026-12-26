@@ -47,12 +47,6 @@ class DuplicateMixin:
             raise PanelError(f"no máximo {MAX_TAGS} etiquetas por aplicação")
         return sorted(out.values(), key=str.casefold)
 
-    def app_tags(self, app):
-        """O ambiente de teste e as prévias aparecem junto da aplicação de origem."""
-        if app["preview_of"]:
-            app = self.db.one("SELECT tags FROM apps WHERE id=?", (app["preview_of"],)) or app
-        return json.loads(app["tags"] or "[]")
-
     # ------------------------------------------------------------------ duplicar
     @staticmethod
     def _duplicate_refusal(app):

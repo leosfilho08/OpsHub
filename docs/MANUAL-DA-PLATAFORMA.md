@@ -907,6 +907,20 @@ Estado e planos do OpenTofu/Terraform (`*.tfstate*`, `*.tfplan`, `.terraform/`),
 
 Como: `assets.py` serve a interface com endereço versionado, que o navegador guarda; a conexão é reaproveitada; o SQLite resume as medidas antes de mandar; a coleta usa uma leitura do Docker por ciclo. Medido com o motor simulado, numa máquina de 4 núcleos: em outra os números mudam.
 
+**Segunda rodada (26/12/2026).** Medida com 60 aplicações, 2 dias de amostras e 40 publicações em cada uma; as duas primeiras linhas, com Docker de verdade:
+
+| O que mudou | Antes | Depois |
+|---|---|---|
+| Publicar uma versão pequena (Python, com teste e Trivy) | 6,8 s | 5,2 s |
+| Ler o consumo dos containers | 2,0 s | 0,03 s |
+| Responder a Visão geral | 40 ms, 790 consultas ao banco | 16 ms, 21 consultas |
+| Responder a lista de aplicações | 19 ms, 663 consultas | 8 ms, 13 consultas |
+| Responder o Diagrama | 48 ms | 9 ms |
+| Tamanho das métricas de 24 h de uma aplicação | 699 KB | 25 KB |
+| Tamanho do Monitoramento | 468 KB | 105 KB |
+
+Como: a espera pela saúde pergunta a cada 0,2 s nos primeiros 5 s, em vez de uma vez por segundo; `dockersock.py` lê o consumo pelo socket do Docker e compara com a leitura anterior (servidor remoto, outro contexto ou Docker anterior ao 20.10 continuam pelo `docker stats`); `appfacts.py` busca de uma vez o que a lista mostra de cada aplicação; os gráficos chegam resumidos, e na aba *Métricas* cada ponto guarda o pico do intervalo.
+
 ## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 
 > **O que rodou de verdade (24/12/2026):** `site.yml` completo em dois servidores Ubuntu 24.04 (containers com systemd e SSH): do zero em cerca de 2 minutos, com painel, monitoramento, registry, backup `restic` e um servidor de aplicação já cadastrado e recebendo deploy. Também rodaram a segunda execução, o `update.yml` e a restauração em máquina nova (cap. 30). **Não rodaram:** `caddy`, `k3s`, `auditd`, o endurecimento de `sysctl` e uma VM de nuvem.

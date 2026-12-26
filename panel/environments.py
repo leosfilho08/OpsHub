@@ -69,9 +69,8 @@ class EnvironmentsMixin:
         r = self.db.one("SELECT d.engine FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=? ORDER BY d.id LIMIT 1", (app_id,))
         return r["engine"] if r else ""
 
-    def test_env_link(self, a):
-        """Resumo para a página da aplicação: o ambiente de teste dela e se há versão testada esperando."""
-        t = self.test_env(a["id"])
+    def test_env_link(self, a, t):
+        """Resumo para a página da aplicação: o ambiente de teste dela (`t`) e se há versão testada esperando."""
         if not t:
             return None
         cur = t["current_deployment_id"]

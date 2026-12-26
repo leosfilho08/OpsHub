@@ -70,7 +70,7 @@ def test_missing_health_route_fails_early_and_says_so(monkeypatch):
     monkeypatch.setattr(pipelinebase, "http_get", lambda *a, **k: (404, "", 1))
     monkeypatch.setattr(pipelinebase.time, "sleep", waited.append)
     assert not pipelinebase.wait_healthy(1, "/health", 300, said.append)
-    assert len(waited) < 20 and "não tem a rota /health" in said[0]
+    assert sum(waited) < 25 and "não tem a rota /health" in said[0]
 
 
 def test_sbom_comes_from_the_image_when_there_is_no_lockfile(panel, admin, repo, engine, monkeypatch):

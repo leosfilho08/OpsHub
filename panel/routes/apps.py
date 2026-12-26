@@ -3,7 +3,7 @@
 
 def register(route, panel):
     @route("GET", "/api/apps", "viewer", client="list")
-    def apps(ctx): return [panel.app_view(a, ctx.user, full=False) for a in panel.visible_apps(ctx.user)]
+    def apps(ctx): return panel.app_views(panel.visible_apps(ctx.user), ctx.user)
 
     @route("POST", "/api/apps", "dev")
     def create_app(ctx):
