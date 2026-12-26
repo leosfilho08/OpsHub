@@ -9,6 +9,7 @@ from .apps import SLUG
 from .errors import PanelError
 from .firststeps import FRONT_KEY
 from .previews import BOT
+from .stackbase import KEEP, KEEP_NAME
 from .stackdetect import PUBLIC_ENV
 
 MAX_PARTS, AT_ONCE, MAX_TESTS = 12, 2, 10
@@ -17,7 +18,7 @@ FIELDS = ("context_dir", "kind", "container_port", "health_path", "release_comma
 
 class ProjectSetupMixin:
     def project_create(self, actor, d):
-        """{repo_url, branch, git_token, tag, parts: [...], deploy}. Cada parte: os campos da aplicação, `tests`, `block_tests`, `backup` e `env`,
+        """{repo_url, branch, git_token, tag, parts: [...], deploy}. Cada parte: os campos da aplicação, `tests`, `block_tests`, `backup`, `keep` (guardar a pasta do banco em arquivo) e `env`,
         em que cada linha tem um `value`, um `database` (tipo do banco a criar) ou um `uses` (nome de outra parte)."""
         self.require(actor, "dev")
         if actor.get("client_id") is not None:
@@ -37,6 +38,8 @@ class ProjectSetupMixin:
                 made[name] = self.create_app(actor, {**base, **{k: part[k] for k in FIELDS if part.get(k) not in (None, "")}, "name": name, "tags": tags,
                                                      **({"backup_before_deploy": True} if part.get("backup") else {})})
             for name, part in zip(names, parts):
+                if part.get("keep"):
+                    self.set_volumes(actor, made[name], [{"name": KEEP_NAME, "path": KEEP}])
                 self._part_env(actor, made, name, part, databases, tags, notes)
                 for t in list(part.get("tests") or [])[:MAX_TESTS]:
                     self.test_save(actor, made[name], {**{k: t.get(k) for k in ("name", "image", "command", "dir")}, "source": "app", "moment": "before", "blocking": bool(part.get("block_tests"))})

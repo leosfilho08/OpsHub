@@ -395,6 +395,15 @@ def test_runtime_audit_detects_drift_and_quarantines(panel, admin, repo, engine)
     assert any(a["action"] == "runtime.quarentena" for a in panel.db.q("SELECT action FROM audit"))
 
 
+@pytest.mark.parametrize("cap", ["NET_BIND_SERVICE", "CAP_NET_BIND_SERVICE"])
+def test_capability_given_by_the_panel_is_not_an_alarm(panel, admin, repo, engine, cap):
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+    name = panel.placements(panel.get_app(aid), persist=False)[0][0]["name"]
+    engine.shared["drift"] = {name: {"cap_add": [cap]}}
+    assert panel.runtime_audit(apply_response=False) == []
+
+
 def test_runtime_audit_detects_image_swap(panel, admin, repo, engine):
     aid = new_app(panel, admin, repo)
     deploy(panel, aid)

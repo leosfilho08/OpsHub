@@ -55,7 +55,7 @@ def test_node_project_is_read_without_asking_anything(panel, admin, tmp_path):
     assert o["test"] == {"image": "node:22-alpine", "command": "npm install && npm test"}
     env = {e["key"]: e for e in o["env"]}
     assert set(env) == {"LOG_LEVEL", "JWT_SECRET", "DATABASE_URL"}
-    assert env["LOG_LEVEL"]["value"] == "info" and env["JWT_SECRET"] == {"key": "JWT_SECRET", "value": "", "secret": True, "database": ""}
+    assert env["LOG_LEVEL"]["value"] == "info" and env["JWT_SECRET"]["value"] == "" and env["JWT_SECRET"]["secret"] and env["JWT_SECRET"]["make"] == "chave"
     assert env["DATABASE_URL"]["database"] == "postgres" and env["DATABASE_URL"]["value"] == ""
 
 

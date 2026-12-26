@@ -8,6 +8,16 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **A versão da linguagem é a que o projeto pede:** o painel lê `.nvmrc`, `engines`, `.python-version`, `requires-python`, `composer.json` e `composer.lock`. Antes, era sempre Node 22, Python 3.12 e PHP 8.3, e um Laravel novo não subia.
+- **Streamlit, Gradio e Dash** sobem sozinhos, sem Dockerfile.
+- **Robôs e programas sem página** são reconhecidos, e o guia oferece "Programa em segundo plano".
+- **Django e Laravel com o banco em arquivo (SQLite):** o guia guarda o arquivo fora da imagem, então os dados continuam depois de cada publicação. O CSS do admin do Django também aparece.
+- **Variáveis no guia:** as que pedem atenção ficam abertas e as que já servem ficam recolhidas. As chaves são criadas na hora, e o modo de teste do projeto troca para produção.
+- **Quando a publicação falha,** a tela mostra as últimas linhas que a aplicação escreveu, com o erro em destaque, e diz o nome da variável que falta. O diagnóstico conhece mais cinco causas.
+- **Aba Logs nova:** hora local, cor para avisos e erros, filtro por tipo e por palavra, e botão de pausar. Cabe no celular.
+- Acabou o alarme falso de "capacidades extras" com o Docker 29.
+- Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
+- Contas de organização não veem mais links para telas que não podem abrir.
 - **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opshub.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
 - A troca da chave mestra não perde nada se a máquina desligar no meio. Quem guarda a chave em `PANEL_MASTER_KEY` troca com `python3 -m panel master-key --rotate`.
 - **Se o painel cair no meio de uma publicação,** ela vira falha com o motivo e a versão anterior volta sozinha. Antes, ficava "em andamento" para sempre, e a aplicação podia continuar fora do ar.

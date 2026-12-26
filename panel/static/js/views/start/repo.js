@@ -5,7 +5,7 @@ import { invalid, named } from '../../core/form.js';
 import { go } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can, isClient } from '../../core/state.js';
-import { alertBox, btn, field, sel, segments, skeleton, toast } from '../../core/ui.js';
+import { alertBox, btn, field, sel, skeleton, toast } from '../../core/ui.js';
 import { partForm } from './part.js';
 import { repoPicker } from './repos.js';
 
@@ -143,28 +143,13 @@ function repoStep(page) {
       found(r),
       h('div', { class: 'mt4' }, part.nameField),
       wherePicker(r),
-      r.compose &&
-        r.kind === 'web' &&
-        !isClient() &&
-        h(
-          'div',
-          { class: 'mt4' },
-          segments(
-            'Como o projeto roda',
-            [
-              ['web', 'Só a aplicação'],
-              ['compose', 'Tudo do Docker Compose'],
-            ],
-            r.kind,
-            part.setKind,
-          ),
-        ),
+      part.kindField,
       part.vars &&
         h(
           'div',
           { class: 'mt6' },
           h('h2', {}, 'Variáveis que o projeto pede'),
-          h('p', { class: 'hint' }, 'Vieram do projeto. O que ficar vazio não é cadastrado; dá para preencher depois.'),
+          h('p', { class: 'hint' }, 'Vieram do projeto. O que ficar vazio não é cadastrado, e dá para preencher depois.'),
           part.vars,
         ),
       part.extras,
@@ -233,6 +218,7 @@ function repoStep(page) {
             h('span', { class: 'muted' }, nameOf(r.parts[i])),
           ),
           h('div', { class: 'mt3' }, p.nameField),
+          p.kindField,
           p.vars && h('details', { class: 'adv', open: true }, h('summary', {}, 'Variáveis'), p.vars),
           p.extras,
           p.ports,

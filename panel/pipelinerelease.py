@@ -4,6 +4,7 @@ import time
 
 from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
 from .proxy import SETTLE_SECONDS
+from .stackbase import KEEP, KEEP_NAME
 
 
 class ReleaseStages:
@@ -81,8 +82,10 @@ class ReleaseStages:
         def cand(log):
             self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
+            # O banco em arquivo que o guia guardou: sem ele a candidata subiria sem as tabelas que o Release acabou de criar. O SQLite aceita dois processos
+            file_db = [m for m in self.p.volume_mounts(a["id"]) if m == (f"tb-vol-{self.slug}-{KEEP_NAME}", KEEP)]
             with self.p.temp_port() as port:
-                self._start(name, image, port, log)
+                self._start(name, image, port, log, volumes=file_db)
             log(f"candidato iniciado em 127.0.0.1:{port}; aguardando health check {a['health_path']}")
             try:
                 if not wait_healthy(port, a["health_path"], self.p.health_timeout, log):

@@ -5,7 +5,7 @@ import { named } from '../../core/form.js';
 import { APP_STATE, ago, count, sha7 } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
-import { EXTRA, can, staff } from '../../core/state.js';
+import { EXTRA, can, isClient, staff } from '../../core/state.js';
 import { alertBox, ask, badge, btn, empty, ext, field, item, mark, menuBtn, section, sel, toast, toggle } from '../../core/ui.js';
 import { changesList, promote, publish } from './publish.js';
 
@@ -142,7 +142,13 @@ function settings(a, d) {
       'Valem a partir do próximo deploy no teste.',
       h('div', { class: 'form' }, fields(f)),
       d.test.database &&
-        h('p', { class: 'hint mt3' }, 'Banco próprio: ', h('a', { class: 'ul', href: '#/databases' }, d.test.database), '.'),
+        h(
+          'p',
+          { class: 'hint mt3' },
+          'Banco próprio: ',
+          isClient() ? d.test.database : h('a', { class: 'ul', href: '#/databases' }, d.test.database),
+          '.',
+        ),
     ),
     !dis &&
       h(

@@ -14,6 +14,11 @@ class Stack:
     name: str        # como aparece para as pessoas
     reason: str      # arquivo que levou à conclusão
     dockerfile: str
+    keeps: str = ""   # arquivo de banco que a imagem guarda em KEEP: só sobrevive à próxima publicação se a pasta for um volume
+    web: bool = True  # falso: nada no código atende pedidos pela rede
+
+
+KEEP, KEEP_NAME = "/data", "dados"
 
 
 class Project:
@@ -30,11 +35,11 @@ class Project:
     def first(self, *names):
         return next((n for n in names if self.has(n)), None)
 
-    def read(self, name):
+    def read(self, name, limit=MAX_READ):
         if not self.has(name):
             return ""
         with open(self.root / name, "rb") as f:
-            return f.read(MAX_READ).decode("utf-8", "ignore")
+            return f.read(limit).decode("utf-8", "ignore")
 
     def footer(self, user, probe, cmd):
         """Final comum a todas as imagens: versão, porta, usuário sem privilégios, health check e comando."""

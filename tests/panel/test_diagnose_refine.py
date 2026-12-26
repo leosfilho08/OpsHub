@@ -1,4 +1,6 @@
 """Diagnóstico específico para as falhas reais vistas na máquina do Léo (logs copiados de deploys de verdade)."""
+import pytest
+
 from panel import diagnose
 
 PF_PORT = "✔ Dockerfile Dockerfile encontrado\n⚠ a porta configurada (3000) não está no EXPOSE do Dockerfile (8080); se o health check falhar, confira a porta"
@@ -44,3 +46,23 @@ def test_app_web_normal_sem_aviso_nao_e_alterado():
 def test_erro_interno_nao_e_porta_errada():
     r = diagnose.analyze("candidate", "health check / não ficou saudável em 45s (último status: 500)\n✘ candidato não ficou saudável; produção NÃO foi alterada")
     assert r["matched"] == "app_5xx" and "porta" not in r["cause"]
+
+
+@pytest.mark.parametrize("line,rule", [
+    ("KeyError: 'CHAVE_DA_LOJA'", "missing_env"),
+    ("sqlite3.OperationalError: unable to open database file", "file_db"),
+    ("Illuminate\\Encryption\\MissingAppKeyException: No application encryption key has been specified.", "laravel_key"),
+    ("ModuleNotFoundError: No module named 'cv2'", "py_missing_main"),
+    ("Your Composer dependencies require a PHP version \">= 8.4.0\". You are running 8.3.1.", "lang_version"),
+    ("Warning: to view this Streamlit app on a browser, run it with: streamlit run app.py", "streamlit"),
+])
+def test_a_causa_do_log_vale_mais_que_nao_respondeu(line, rule):
+    assert diagnose.analyze("candidate", line + "\n" + CAND_WEB)["matched"] == rule
+
+
+def test_variavel_que_falta_aparece_pelo_nome():
+    assert "CHAVE_DA_LOJA" in diagnose.analyze("candidate", "KeyError: 'CHAVE_DA_LOJA'\n" + CAND_WEB)["cause"]
+
+
+def test_erro_desconhecido_mostra_a_linha():
+    assert "deu ruim" in diagnose.analyze("candidate", "Error: deu ruim na partida")["cause"]

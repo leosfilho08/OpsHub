@@ -3,7 +3,8 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { ago, count, safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
-import { EXTRA, S, can } from '../core/state.js';
+import { linked } from '../core/places.js';
+import { EXTRA, S, can, isClient } from '../core/state.js';
 import { ask, btn, empty, head, iconBtn, segments, toast } from '../core/ui.js';
 
 const when = ts => (ts ? new Date(ts * 1000).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—');
@@ -322,11 +323,11 @@ EXTRA.views.inbox = async () => {
     h(
       'p',
       { class: 'hint mt5' },
-      'Senhas e tokens são retirados do texto. Para receber por e-mail, WhatsApp, Telegram ou webhook, ligue um canal em ',
-      h('a', { href: '#/integrations/canais' }, 'Integrações, Canais de aviso'),
-      ' e escolha o que receber em ',
-      h('a', { href: '#/settings/avisos' }, 'Configurações, Avisos'),
-      '.',
+      'Senhas e tokens são retirados do texto. ',
+      !isClient() &&
+        linked(
+          'Para receber por e-mail, WhatsApp, Telegram ou webhook, ligue um canal em Integrações, Canais de aviso e escolha o que receber em Configurações, Avisos.',
+        ),
     ),
   );
   return { node, poll: true, every: 30000 };

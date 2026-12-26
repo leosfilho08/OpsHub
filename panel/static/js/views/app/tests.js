@@ -257,8 +257,7 @@ const pipelineTest = (a, d) => {
         'A pipeline também roda ',
         h('span', { class: 'mono' }, d.pipeline.command),
         ' em toda publicação. ',
-        h('a', { class: 'ul', href: `#/apps/${a.id}/flow` }, 'Configurar na pipeline'),
-        '.',
+        !isClient() && [h('a', { class: 'ul', href: `#/apps/${a.id}/flow` }, 'Configurar na pipeline'), '.'],
       )
     : d.required &&
         !d.tests.some(t => t.enabled && t.blocking && t.moment === 'before') &&

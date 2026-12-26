@@ -6,7 +6,8 @@ import json
 import re
 import struct
 
-from .stackbase import Project, Stack
+from . import langversions
+from .stackbase import KEEP, Project, Stack
 
 SKIP = {"node_modules", "vendor", "target", "bin", "obj", "dist", "build", "packages", "__pycache__", "tests", "test"}
 MAX_SEEN = 400                      # arquivos olhados por projeto: um repositório enorme não segura a publicação
@@ -80,10 +81,10 @@ def detect_php(p: Project):
     composer, laravel = p.has("composer.json"), p.has("artisan")
     code = p.read("composer.json") + p.read(".env.example") + p.read("composer.lock")
     pg = re.search(r"pgsql|postgres", code, re.I)
-    ver = _rx(r'"php"\s*:\s*"[^"\d]*(8\.[0-4])', p.read("composer.json"), "8.3")
+    ver = langversions.php(p)
     stages = after = ""
     if composer:
-        stages += ("FROM composer:2 AS deps\nWORKDIR /app\nCOPY composer.json composer.lock* ./\nRUN composer install --no-dev --no-interaction --no-scripts --no-autoloader --ignore-platform-reqs\n"
+        stages += (f"FROM composer:2 AS deps\nWORKDIR /app\nCOPY composer.json composer.lock* ./\nRUN composer config platform.php {ver}.99 && composer install --no-dev --no-interaction --no-scripts --no-autoloader --ignore-platform-req='ext-*' --ignore-platform-req='lib-*'\n"
                    "COPY . .\nRUN composer dump-autoload --optimize --no-dev --no-scripts --ignore-platform-reqs\n\n")
         after += "COPY --from=deps /app/vendor ./vendor\n"
     try:
@@ -91,17 +92,20 @@ def detect_php(p: Project):
     except (ValueError, AttributeError):
         scripts = {}
     if laravel and "build" in scripts:
-        stages += f"FROM node:22-alpine AS assets\nWORKDIR /app\nCOPY . .\nRUN {'npm ci' if p.has('package-lock.json') else 'npm install'} && npm run build\n\n"
+        stages += f"FROM node:{langversions.node(p)}-alpine AS assets\nWORKDIR /app\nCOPY . .\nRUN {'npm ci' if p.has('package-lock.json') else 'npm install'} && npm run build\n\n"
         after += "COPY --from=assets /app/public/build ./public/build\n"
     if laravel:
         after += "RUN mkdir -p storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache && chown -R www-data storage bootstrap/cache\n"
+    keeps = "database/database.sqlite" if laravel and re.search(r"(?m)^\s*DB_CONNECTION\s*=\s*[\"']?sqlite", p.read(".env.example")) else ""
+    if keeps:
+        after += f"RUN mkdir -p {KEEP} && touch {KEEP}/database.sqlite && rm -f {keeps} && ln -s {KEEP}/database.sqlite {keeps} && chown -R www-data {KEEP}\n"
     libs = f"RUN {APT.format('libpq-dev')}\n" if pg else ""
     root = "/var/www/html" + ("" if pub == "." else "/" + pub)
     return Stack("php", "Laravel" if laravel else "PHP (Apache)", "composer.json" if composer else ("index.php" if pub == "." else f"{pub}/index.php"),
                  f"{stages}FROM php:{ver}-apache\n{libs}RUN docker-php-ext-install -j\"$(nproc)\" opcache mysqli pdo_mysql{' pdo_pgsql pgsql' if pg else ''}\n"
                  f"RUN a2enmod rewrite && sed -ri 's/^Listen 80$/Listen {p.port}/' /etc/apache2/ports.conf && sed -ri 's!:80>!:{p.port}>!; s!DocumentRoot .*!DocumentRoot {root}!' /etc/apache2/sites-available/000-default.conf "
                  f"&& printf '<Directory /var/www/>\\nAllowOverride All\\n</Directory>\\nServerName localhost\\n' > /etc/apache2/conf-enabled/opshub.conf\nWORKDIR /var/www/html\nCOPY . .\n{after}"
-                 + p.footer("www-data", f"curl -fsS -o /dev/null http://127.0.0.1:{p.port}{p.health} || exit 1", ["apache2-foreground"]))
+                 + p.footer("www-data", f"curl -fsS -o /dev/null http://127.0.0.1:{p.port}{p.health} || exit 1", ["apache2-foreground"]), keeps=keeps)
 
 
 # ----------------------------------------------------------------------------- Ruby

@@ -52,7 +52,7 @@ def test_reading_turns_on_tests_migration_and_the_database_the_schema_asks_for(p
     r = inspect(panel, admin, make(tmp_path, {k.removeprefix("back/"): v for k, v in API.items()}))
     assert [t["command"].split(" && ")[0] for t in r["tests"]] == ["npm install"] and r["tests"][0]["dir"] == "."
     assert r["migration"]["command"] == "npx prisma migrate deploy" and not r["migration"]["own_image"]
-    assert r["env"][0] == {"key": "DATABASE_URL", "value": "", "secret": True, "database": "postgres"}
+    assert {k: r["env"][0][k] for k in ("key", "value", "secret", "database", "main")} == {"key": "DATABASE_URL", "value": "", "secret": True, "database": "postgres", "main": True}
     assert r["parts"] == []
 
 
@@ -145,3 +145,19 @@ def test_own_dockerfile_without_the_arg_is_warned(panel, admin, repo):
     log = panel.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='build'", (did,))["log"]
     assert "NEXT_PUBLIC_API" in log and "ARG" in log
     assert json.loads(panel.get_app(aid)["tags"] or "[]") == []
+
+
+def test_file_database_is_kept_and_the_candidate_sees_it(panel, admin, engine, tmp_path, monkeypatch):
+    """O Release cria as tabelas na pasta guardada; sem ela, a versão em teste subiria sem tabela nenhuma."""
+    seen, real = [], type(engine).start
+    monkeypatch.setattr(type(engine), "start", lambda self, name, *a, **k: seen.append((name, k.get("volumes"))) or real(self, name, *a, **k))
+    settings = "DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}\n"
+    repo = make(tmp_path, {"manage.py": "os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'loja.settings')\n", "loja/settings.py": settings, "requirements.txt": "django\n"})
+    got = panel.repo_inspect(admin, {"repo_url": str(repo.path)})
+    assert got["stack"]["name"] == "Django" and "db.sqlite3" in str(got)
+    r = panel.project_create(admin, {"repo_url": str(repo.path), "branch": "main", "deploy": True, "parts": [{"name": "loja", "context": ".", "kind": "web", "container_port": 3000, "health_path": "/", "keep": True}]})
+    assert panel.wait_idle(40)
+    slug = r["apps"][0]["name"]
+    mounts = {name: volumes for name, volumes in seen if slug in name}
+    assert mounts and all(v == [(f"tb-vol-{slug}-dados", "/data")] for v in mounts.values()), mounts
+    assert any("cand" in n for n in mounts)

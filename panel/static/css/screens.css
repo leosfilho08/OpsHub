@@ -116,8 +116,11 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .steps-menu li{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:var(--t-sm)}
 .steps-menu li svg{display:block}
 @media(pointer:coarse),(max-width:900px){.steps-menu>summary{min-height:44px}.steps-menu .chain i{height:10px}}
-.chain.runs a{display:block;width:10px;height:14px;border-radius:2px;background:var(--bit-empty)}
-.chain.runs a.success{background:var(--green)}.chain.runs a.failed{background:var(--red)}.chain.runs a.running{background:var(--blue)}
+/* o alvo do clique tem 24 px; o quadradinho desenhado dentro dele é menor */
+.chain.runs{gap:0}
+.chain.runs a{display:grid;place-items:center;width:24px;height:24px;margin-inline:-5px;border-radius:2px}
+.chain.runs a::before{content:"";width:10px;height:14px;border-radius:2px;background:var(--bit-empty)}
+.chain.runs a.success::before{background:var(--green)}.chain.runs a.failed::before{background:var(--red)}.chain.runs a.running::before{background:var(--blue)}
 .chain.runs a:is(:hover,:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
 .page-row{flex-wrap:nowrap}.page-row>input:first-child{flex:0 1 220px}.page-row>input+input{flex:1}@media(max-width:700px){.page-row{flex-wrap:wrap}.page-row>input:first-child{flex:1}.page-row>input+input{order:1;flex-basis:100%}.run-head>.grow{flex-basis:100%}}
 .chain i.running{background:var(--blue);animation:pulse 1.4s ease-in-out infinite}
@@ -296,6 +299,10 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .log-rows>div{padding:1px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .log-rows>.here{background:color-mix(in srgb,var(--term-fg) 16%,transparent)}
 .log-at{margin-right:12px;opacity:.65}
+.log-rows.tall{max-height:max(320px,calc(100vh - 330px))}
+.log-rows>.bad{background:color-mix(in srgb,#ff5c5c 16%,transparent);box-shadow:inset 3px 0 #ff5c5c}
+.log-rows>.warn{background:color-mix(in srgb,#f5b83d 12%,transparent);box-shadow:inset 3px 0 #f5b83d}
+.log-bar .search{flex:0 1 240px}
 @media(max-width:700px){.log-find>select{flex:1 1 140px}}
 
 /* Resumo da aplicação: últimas publicações */

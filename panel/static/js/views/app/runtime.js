@@ -5,7 +5,8 @@ import { h } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
 import { keep, render } from '../../core/router.js';
 import { EXTRA, can, isClient } from '../../core/state.js';
-import { btn, copy, empty } from '../../core/ui.js';
+import { logView } from '../../core/logview.js';
+import { btn, copy, empty, item, menuBtn, segments } from '../../core/ui.js';
 
 async function tabMetrics(a) {
   const hrs = Number(sessionStorage.getItem('tb_hours') || 6),
@@ -54,42 +55,79 @@ async function tabMetrics(a) {
 
 async function tabLogs(a) {
   if (!can('dev')) return { node: empty('Sem acesso aos logs', 'Só desenvolvedores e administradores veem os logs.') };
-  const r = await api('GET', `/api/apps/${a.id}/logs`);
-  const pre = h('pre', { class: 'log tall', tabindex: 0, 'aria-label': 'Logs de ' + a.name }, r.logs || '(vazio)'),
-    node = h(
+  const view = logView('Logs de ' + a.name, { cls: 'tall', empty: 'A aplicação ainda não escreveu nada.' }),
+    word = h('input', { type: 'search', placeholder: 'Filtrar por palavra', 'aria-label': 'Filtrar por palavra' });
+  let level = 'all',
+    paused = false;
+  const apply = () => view.show(level, word.value.trim());
+  word.oninput = apply;
+  const levels = segments(
+    'Quais linhas mostrar',
+    [
+      ['all', 'Tudo'],
+      ['warn', 'Avisos e erros'],
+      ['bad', 'Só erros'],
+    ],
+    level,
+    v => {
+      level = v;
+      apply();
+    },
+  );
+  const say = h('p', { class: 'hint mt2', role: 'status' });
+  const pause = btn(
+    'Pausar',
+    () => {
+      paused = !paused;
+      pause.lastChild.textContent = paused ? 'Continuar' : 'Pausar';
+      pause.setAttribute('aria-pressed', String(paused));
+      note();
+      if (!paused) load();
+    },
+    'sm',
+  );
+  const note = () => {
+    say.textContent = paused
+      ? 'Parado nesta leitura. As linhas novas aparecem ao continuar.'
+      : `Hora deste computador. Atualiza a cada 3 segundos; role até o fim para acompanhar.`;
+  };
+  const load = async () => view.set((await api('GET', `/api/apps/${a.id}/logs`)).logs || '');
+  await load();
+  note();
+  const node = h(
       'div',
       {},
       h(
         'div',
-        { class: 'dt-bar' },
-        h('p', { class: 'hint m0 grow' }, 'Atualiza a cada 3 segundos. Role até o fim para acompanhar.'),
-        !isClient() && h('a', { class: 'btn sm', href: '#/monitoring/logs/' + a.id }, icon('search'), 'Buscar'),
-        btn('Copiar', () => copy(pre.textContent), 'sm', { icon: 'copy' }),
-        btn('Baixar', () => saveText(`${a.name}.log`, pre.textContent), 'sm', { icon: 'download' }),
+        { class: 'dt-bar log-bar' },
+        levels,
+        h('div', { class: 'search' }, icon('search'), word),
+        h('span', { class: 'grow' }),
+        pause,
+        menuBtn(
+          'Mais',
+          !isClient() && item('search', 'Buscar nos logs de dias anteriores', null, { href: '#/monitoring/logs/' + a.id }),
+          item('copy', 'Copiar o que está na tela', () => copy(view.text())),
+          item('download', 'Baixar o que está na tela', () => saveText(`${a.name}.log`, view.text())),
+        ),
       ),
-      pre,
+      view.node,
+      say,
     ),
     hash = location.hash;
-  // Atualiza só o texto, sem redesenhar a aba: mantém a rolagem (e acompanha o fim quando você já está no fim).
+  // Atualiza só as linhas, sem redesenhar a aba: mantém a rolagem (e acompanha o fim quando você já está no fim).
   const tick = async () => {
     if (!document.body.contains(node) || location.hash !== hash) return;
-    if (!document.hidden && !window.getSelection().toString()) {
+    if (!paused && !document.hidden && !window.getSelection().toString())
       try {
-        const x = await api('GET', `/api/apps/${a.id}/logs`),
-          txt = x.logs || '(vazio)';
-        if (pre.textContent !== txt) {
-          const end = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 24,
-            top = pre.scrollTop;
-          pre.textContent = txt;
-          pre.scrollTop = end ? pre.scrollHeight : top;
-        }
+        await load();
       } catch {
         /* tenta de novo no próximo ciclo */
       }
-    }
     setTimeout(tick, 3000);
   };
   setTimeout(tick, 3000);
+  setTimeout(view.toEnd);
   return { node, live: true };
 }
 

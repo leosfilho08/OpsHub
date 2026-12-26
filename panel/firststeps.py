@@ -11,16 +11,13 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import compose, gitops, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
+from . import compose, envguide, gitops, langversions, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
 from .apps import ENVKEY, SLUG
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "test", "tests", "__tests__", "spec", "docs", "coverage", "venv", "__pycache__"}
 SOURCE = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".go", ".java", ".kt", ".rb", ".php", ".cs"}
-MAX_FILES, MAX_READ, MAX_FOLDERS, MAX_ENV = 400, 128 * 1024, 12, 40
+MAX_FILES, MAX_READ, MAX_FOLDERS = 400, 128 * 1024, 12
 ENV_FILES = (".env.example", ".env.sample", ".env.template", ".env.dist", "env.example")
-SECRET_NAME = re.compile(r"PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|SENHA|_URL$|_URI$|DSN", re.I)
-OWN_ENV = {"PORT", "APP_VERSION", "NODE_ENV", "HOSTNAME"}        # quem define é o painel ou a imagem
-DB_SCHEMES = (("postgres", "postgres"), ("mysql", "mysql"), ("mariadb", "mariadb"), ("mongodb", "mongo"), ("redis", "redis"))
 HEALTH_ROUTE = re.compile(r"""['"`](/(?:api/)?health(?:z|check)?)/?['"`]""")
 HEALTH_NEST = re.compile(r"""@Get\(\s*['"`]/?(health(?:z|check)?)['"`]""")
 LISTEN = (re.compile(r"\.listen\(\s*(\d{2,5})\b"), re.compile(r"""(?:process\.env\.PORT|getenv\(["']PORT["']\))[^\n;]{0,12}?(?:\|\||\?\?)\s*["']?(\d{2,5})"""),
@@ -124,18 +121,19 @@ def guess_runtime(root, folder, dockerfile):
 
 
 def env_example(root, folder):
-    """Variáveis que o projeto declara no .env.example. Valor de segredo não vem junto: o do exemplo nunca serve."""
+    """Variáveis que o projeto declara no .env.example."""
     text = next((t for f in ENV_FILES if (t := _text(root, folder / f))), "")
-    out = {}
-    for ln in text.splitlines():
-        m = re.match(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$", ln)
-        if not m or m.group(1) in OWN_ENV or not ENVKEY.match(m.group(1)) or len(out) >= MAX_ENV:
-            continue
-        key, value = m.group(1), re.sub(r"\s+#.*$", "", m.group(2)).strip().strip("\"'")[:300]
-        secret = bool(SECRET_NAME.search(key))
-        db = next((engine for scheme, engine in DB_SCHEMES if value.startswith(scheme)), "") if key in ("DATABASE_URL", "MONGODB_URI", "REDIS_URL") else ""
-        out[key] = {"key": key, "value": "" if secret else value, "secret": secret, "database": db}
-    return list(out.values())
+    return envguide.read(text, ENVKEY.match, laravel=(folder / "artisan").is_file())
+
+
+# Bibliotecas que gravam o banco num arquivo dentro da aplicação
+FILE_DB = re.compile(r"""["'](?:better-sqlite3|sqlite3|sqlite)["']\s*:|provider\s*=\s*"sqlite"|sqlite:///|\bsqlite3\.connect\(|jdbc:sqlite:""")
+
+
+def file_database(root, folder):
+    """O projeto guarda dados num arquivo SQLite? Só diz que sim quando a pista está no código ou nas dependências."""
+    names = ("package.json", "prisma/schema.prisma", ".env.example", "src/main/resources/application.properties", "app.py", "main.py", "config.py", "database.py", "app/database.py", "app/__init__.py", "src/main.py")
+    return any(FILE_DB.search(_text(root, folder / n)) for n in names)
 
 
 def node_tests(root, folder):
@@ -146,7 +144,7 @@ def node_tests(root, folder):
     if not isinstance(test, str) or "no test specified" in test:
         return None
     lock = (folder / "package-lock.json").is_file()
-    return {"image": "node:22-alpine", "command": f"{'npm ci' if lock else 'npm install'} && npm test"}
+    return {"image": f"node:{langversions.node(stackdetect.Project(folder, 0, '/', False))}-alpine", "command": f"{'npm ci' if lock else 'npm install'} && npm test"}
 
 
 def read_folder(root, folder, recipes=()):
@@ -162,9 +160,10 @@ def read_folder(root, folder, recipes=()):
         pass
     if not (dockerfile or stack or has_compose):
         return None
-    kind = "web" if dockerfile or stack else "compose"
+    kind = "compose" if not (dockerfile or stack) else "web" if not stack or stack.web else "worker"
     # na imagem gerada pelo painel a aplicação recebe PORT, e o site estático usa a porta que o painel escolher
     return {"kind": kind, "compose": has_compose, "dockerfile": bool(dockerfile), "stack": {"id": stack.id, "name": stack.name, "reason": stack.reason} if stack else None,
+            "keeps": stack.keeps if stack else "", "file_db": bool(stack and stack.keeps) or file_database(root, folder),
             "container_port": port, "port_found": sure or bool(stack), "health_path": health, "test": node_tests(root, folder), "env": env_example(root, folder)}
 
 
@@ -178,13 +177,15 @@ def read_setup(root, folder, info):
     rel = "" if folder == root else folder.relative_to(root).as_posix() + "/"
     tests = [{**t, "dir": (rel + t["dir"]).removesuffix("/.") if rel else t["dir"]} for t in testdetect.detect(folder)]
     migration = None if info["kind"] == "compose" else migratedetect.detect(folder)
+    if not migration and info.get("keeps") and info["stack"]["name"] == "Django":      # com a pasta guardada, o banco em arquivo continua existindo depois do Release
+        migration = {"tool": "Django", "reason": "manage.py", "command": "python manage.py migrate --noinput", "at_start": False, "engine": "", "env": "", "own_image": False}
     env = info["env"]
     if migration and migration["env"] and migration["engine"]:
         row = next((e for e in env if e["key"] == migration["env"]), None)
         if row:
             row["database"] = row["database"] or migration["engine"]
         else:
-            env.insert(0, {"key": migration["env"], "value": "", "secret": True, "database": migration["engine"]})
+            env.insert(0, {**envguide.describe(migration["env"], ""), "database": migration["engine"], "main": True, "note": ""})
     return {**info, "env": env, "tests": tests, "migration": migration}
 
 
@@ -313,4 +314,4 @@ class FirstStepsMixin:
             link_parts(parts)
         toml = _text(root, root / (repoconfig.file_in(root) or repoconfig.FILENAME))
         return {"context_dir": Path(wanted).as_posix(), "folders": folders, "parts": parts if len(parts) > 1 else [], "found": bool(info), "why_not": None if info or folders else stackdetect.why_not(folder), "has_config": bool(toml), **(info or {"kind": "web", "compose": False, "dockerfile": False, "stack": None,
-                "container_port": 3000, "port_found": False, "health_path": "/", "test": None, "env": [], "tests": [], "migration": None})}
+                "container_port": 3000, "port_found": False, "health_path": "/", "keeps": "", "file_db": False, "test": None, "env": [], "tests": [], "migration": None})}

@@ -6,6 +6,7 @@ import json
 import re
 from pathlib import Path
 
+from . import langversions
 from .stackdetect import Project
 from .words import count
 
@@ -58,7 +59,7 @@ def node(p: Project):
             run = f"npx vitest run --reporter=default --reporter=junit --outputFile.junit={JUNIT}"
         elif script.strip() == "node --test":
             run = f"node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination={JUNIT}"
-        out.append(_suggest("Testes do Node.js", "node:22-alpine", f"{install} && {run}", f"script test do package.json: {script[:60]}"))
+        out.append(_suggest("Testes do Node.js", f"node:{langversions.node(p)}-alpine", f"{install} && {run}", f"script test do package.json: {script[:60]}"))
     return out
 
 
@@ -66,10 +67,10 @@ def python(p: Project):
     tests = [f for d in ("tests", "test", ".") for f in (p.root / d).glob("test_*.py") if f.is_file()]
     marker = p.first("pytest.ini", "conftest.py", "tests/conftest.py") or ("tests" if tests else "")
     if p.has("manage.py") and not marker:
-        return [_suggest("Testes do Django", "python:3.12-slim", f"{_pip(p)}python manage.py test", "manage.py")]
+        return [_suggest("Testes do Django", f"python:{langversions.python(p)}-slim", f"{_pip(p)}python manage.py test", "manage.py")]
     if not marker and "[tool.pytest" not in p.read("pyproject.toml"):
         return []
-    return [_suggest("pytest", "python:3.12-slim", f"{_pip(p, 'pytest')}python -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
+    return [_suggest("pytest", f"python:{langversions.python(p)}-slim", f"{_pip(p, 'pytest')}python -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
 
 
 def _pip(p, *extra):

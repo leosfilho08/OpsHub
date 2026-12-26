@@ -52,6 +52,11 @@
 45. Duplicar uma aplicação e etiquetas
 46. Mudança de nome: o que continua igual em quem já usa
 47. Revisão de 26/12: o que mudou
+48. Menos trabalho para quem desenvolve
+49. Telas mais claras
+50. Limites, carga e recuperação
+51. Revisão de segurança
+52. Projetos reconhecidos, versão da linguagem e logs
 
 ---
 
@@ -2432,3 +2437,42 @@ foi testado e o que ainda depende de você.
 - Um endereço vindo de organização é um `gitops.Public`. Use `panel.repo_of(app)` em todo comando do Git que fala com o servidor.
 - Falta uma revisão feita por alguém de fora (capítulo 16).
 - Quem acessa o Docker manda no computador: o usuário que roda o painel tem esse poder, então proteja a conta de administrador com verificação em duas etapas.
+
+## 52. Projetos reconhecidos, versão da linguagem e logs
+
+### A versão da linguagem
+
+Sem Dockerfile, o OpsHub monta a imagem com a versão que o projeto pede:
+
+| Linguagem | Onde o painel lê, nesta ordem | Sem pedido |
+|---|---|---|
+| Node.js | `.nvmrc`, `.node-version`, `engines` do `package.json` | 22 |
+| Python | `.python-version`, `runtime.txt`, `Pipfile`, `requires-python` do `pyproject.toml` | 3.12 |
+| PHP | `composer.json` e todos os pacotes do `composer.lock` | 8.3 |
+| Java | `pom.xml` ou `build.gradle` | 21 (25 para quem pede acima de 21) |
+
+As regras estão em `panel/langversions.py`. O mesmo arquivo guarda até quando cada imagem padrão recebe correções. O teste
+`test_no_default_image_is_about_to_stop_receiving_fixes` falha 45 dias antes da primeira data: é a hora de subir a versão.
+
+### Projetos em Python
+
+`panel/stackpython.py` reconhece Django, Flask, FastAPI, Streamlit, Gradio e Dash, cada um com o comando que ele precisa. Se nada no código
+atende pedidos pela rede, como num robô do Telegram, o guia já marca **Programa em segundo plano**. A pessoa pode trocar.
+
+### Banco em arquivo (SQLite)
+
+Uma imagem nova começa sempre do zero, e um arquivo gravado dentro dela some na publicação seguinte. Para Django e Laravel com SQLite, a
+imagem aponta o arquivo para `/data`, e o guia liga **Guardar o banco entre as publicações**, que cria a pasta guardada `dados` nesse
+caminho. A versão nova é testada com a mesma pasta, porque precisa das tabelas que a atualização do banco acabou de criar. Para muitas pessoas
+gravando ao mesmo tempo, prefira o PostgreSQL.
+
+### Variáveis no guia
+
+O guia lê o `.env.example`. Ficam abertas só as que pedem atenção: chaves (criadas na hora), o modo de execução (`local` vira `production`),
+o `DEBUG` (desligado), endereços do computador de quem programa e valores vazios. As outras ficam recolhidas. O valor de um segredo que
+estiver no exemplo nunca vai para a tela. As regras estão em `panel/envguide.py`.
+
+### Logs
+
+A aba Logs mostra a hora do computador de quem lê, colore avisos e erros e filtra por tipo ou por palavra. **Pausar** segura a tela para
+ler com calma. Quando uma publicação falha, a tela da publicação mostra as últimas linhas da aplicação, sem precisar abrir outra página.

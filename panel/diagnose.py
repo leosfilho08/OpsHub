@@ -70,6 +70,9 @@ RULES = [
     ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
      "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
      ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale no próximo deploy."]),
+    ("lang_version", None, r"Composer detected issues in your platform|Your Composer dependencies require a PHP version|requires a different Python|Unsupported engine|EBADENGINE.*\n.*npm (?:ERR|error)|The engine \"node\" is incompatible|PHP Parse error: |syntax error, unexpected (?:token|identifier)|requires go >= ",
+     "A versão da linguagem na imagem não é a que o projeto pede.",
+     ["Diga a versão no projeto e publique de novo: `.nvmrc` (Node), `.python-version` (Python) ou `php` em `require` no composer.json (PHP).", "Com Dockerfile próprio, troque a versão na linha FROM."]),
     ("npm_install", ("build", "test"), r"npm ERR!|npm error|ERESOLVE|Cannot find module|MODULE_NOT_FOUND",
      "Falha ao instalar ou encontrar dependências do Node.", ["Rode `npm ci` localmente e confira se package-lock.json está commitado.", "Em ERESOLVE, alinhe as versões conflitantes (ou use --legacy-peer-deps conscientemente).", "Em Cannot find module, confirme se a dependência está em dependencies e não só em devDependencies."]),
     ("pip_install", ("build", "test"), r"No matching distribution|Could not find a version that satisfies|ModuleNotFoundError|ImportError",
@@ -89,6 +92,18 @@ RULES = [
      "A aplicação subiu, mas o caminho do health check não existe nela.", ["Em Configuração, troque o caminho do health check por um que exista (/ serve para a maioria dos sites).", "Ou crie a rota na aplicação, respondendo 200 (ex.: GET /health)."]),
     ("app_5xx", ("candidate", "deploy", "smoke"), r"último status: 5\d\d",
      "A aplicação subiu e respondeu, mas com erro interno (5xx).", ["Veja os logs do container no final deste estágio: a causa costuma estar ali.", "Confira se o banco, as variáveis e as tabelas que ela usa existem.", "Se o caminho do health check consulta o banco, um banco fora do ar também dá esse erro."]),
+    ("streamlit", ("candidate", "deploy", "smoke"), r"streamlit run |missing ScriptRunContext",
+     "Este é um projeto Streamlit, e ele não liga com `python arquivo.py`.",
+     ["Sem Dockerfile no repositório, o OpsHub monta o Streamlit sozinho: publique de novo.", "Com Dockerfile próprio, troque o CMD por: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0"]),
+    ("file_db", ("candidate", "deploy", "smoke", "release"), r"unable to open database file|attempt to write a readonly database|SQLITE_(?:CANTOPEN|READONLY)",
+     "O projeto guarda os dados em um arquivo (SQLite), e o container não consegue gravar nele.",
+     ["Para dados que não podem sumir, crie um banco PostgreSQL e vincule em Variáveis e bancos.", "Para continuar com o arquivo, crie uma pasta guardada em Configurar, Geral, e aponte o projeto para ela."]),
+    ("laravel_key", ("candidate", "deploy", "smoke", "release"), r"No application encryption key has been specified|MissingAppKeyException|Unsupported cipher or incorrect key length",
+     "Falta a APP_KEY do Laravel, a chave que protege as sessões.",
+     ["Na aba Variáveis, cadastre APP_KEY como segredo. Para criar uma: `php artisan key:generate --show`.", "Reinicie a aplicação depois de salvar."]),
+    ("py_missing_main", ("candidate", "deploy", "smoke"), r"ModuleNotFoundError: No module named '([\w.]+)'",
+     "O programa usa uma biblioteca que não foi instalada.",
+     ["Acrescente a biblioteca ao requirements.txt e envie o commit. O nome dela está no log acima.", "Confira se o nome do pacote é o mesmo do import: `import cv2` pede `opencv-python-headless`, por exemplo."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",
@@ -111,6 +126,7 @@ META = {"not_linux": ("tecnologia", False), "no_dockerfile": ("configuração", 
         "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
         "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "test_cmd_path": ("testes", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
         "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_5xx": ("aplicação", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
+        "streamlit": ("configuração", False), "file_db": ("banco de dados", False), "lang_version": ("configuração", False), "laravel_key": ("configuração", False), "py_missing_main": ("aplicação", False),
         "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
         "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
@@ -153,6 +169,9 @@ def _lines(text):
     return [ln for ln in (text or "").splitlines() if ln.strip()]
 
 
+_ENV_NAME = re.compile(r"KeyError: '([A-Z][A-Z0-9_]+)'|\b([A-Z][A-Z0-9]*_[A-Z0-9_]+)\b[\"'`]? (?:is not set|is required|não definid[ao])")
+
+
 def analyze(stage, log, note=""):
     """Devolve {matched, stage, cause, fix[], evidence[], confidence, source:'rules'}; matched=None quando nenhuma regra serviu."""
     text = (log or "") + "\n" + (note or "")
@@ -166,7 +185,7 @@ def analyze(stage, log, note=""):
         if not m:
             continue
         score = 2 if (not stages or stage in stages) else 1
-        if best is None or score > best[0]:
+        if best is None or score > best[0] or score == best[0] and best[1] == "wrong_port":      # «não respondeu» é a consequência; qualquer causa que o log mostre vale mais
             best = (score, rid, cause, fixes, m)
         if score == 2 and rid not in ("wrong_port",):
             break
@@ -175,6 +194,8 @@ def analyze(stage, log, note=""):
         _, rid, cause, fixes, m = best
         if rid == "net_dns":
             cause, fixes = _net_refine(text, cause, fixes)
+        if rid == "missing_env" and (name := _ENV_NAME.search(text)):
+            cause, fixes = f"O projeto pede a variável {name[1] or name[2]}, e ela não foi cadastrada.", [f"Cadastre {name[1] or name[2]} em Variáveis e bancos e publique de novo.", *fixes[1:]]
         pat = re.compile(RULES[[r[0] for r in RULES].index(rid)][2], re.I)
         ev = [redact(ln.strip())[:240] for ln in ev_src if pat.search(ln)][:4] or [redact(ln.strip())[:240] for ln in ev_src[-3:]]
         cat, transient = META.get(rid, ("outro", False))
@@ -182,7 +203,7 @@ def analyze(stage, log, note=""):
                 "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou: {cause}"[:300], "first_error": first_error(log)}
     return {"matched": None, "stage": stage, "category": "outro", "transient": False, "first_error": first_error(log),
             "summary": f"{STAGE_LABEL.get(stage, stage or 'Pipeline')} falhou" + (f": {first_error(log)}" if first_error(log) else "; não encontrei a linha do erro no log."),
-            "cause": "Não reconheci este erro automaticamente; a linha que parece ser a causa está em destaque abaixo.", "evidence": [redact(ln.strip())[:240] for ln in ev_src[-TAIL // 8:]],
+            "cause": "Não reconheci este erro." + (f" A linha que parece ser a causa: {first_error(log)}" if first_error(log) else ""), "evidence": [redact(ln.strip())[:240] for ln in ev_src[-TAIL // 8:]],
             "fix": ["Leia as últimas linhas do estágio que falhou: a causa quase sempre está na primeira linha de erro.", "Rode o mesmo comando localmente (mesma imagem) para reproduzir.", "Se tiver IA configurada em Integrações, Assistente de IA, peça ajuda lá."], "confidence": "baixa", "source": "rules"}
 
 

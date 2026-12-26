@@ -8,7 +8,7 @@ import json
 import re
 from pathlib import Path
 
-from . import stackmore, stackrecipes
+from . import langversions, stackmore, stackpython, stackrecipes
 from .stackbase import Project, Stack
 
 # Variáveis que as ferramentas de frontend leem no build e gravam nos arquivos do site: por natureza são públicas
@@ -22,8 +22,14 @@ def _nginx(p: Project, copy):
     health = f"  location = {p.health} {{ access_log off; return 200 \"ok\"; }}\n" if p.health != "/" else ""
     conf = f"server {{\n  listen {p.port};\n  root /usr/share/nginx/html;\n{health}  location / {{ try_files $uri $uri/ /index.html; }}\n}}\n"
     lines = "".join(f"    {json.dumps(line)} \\\n" for line in conf.splitlines()).replace("$", "\\$")
-    return (f"FROM nginxinc/nginx-unprivileged:1.27-alpine\nUSER 0\nRUN printf '%s\\n' \\\n{lines}    > /etc/nginx/conf.d/default.conf\n"
+    return (f"FROM {langversions.NGINX}\nUSER 0\nRUN printf '%s\\n' \\\n{lines}    > /etc/nginx/conf.d/default.conf\n"
             f"{copy}\n" + p.footer("101", p.wget, ["nginx", "-g", "daemon off;"]))
+
+
+NODE_MAINS = ("server.js", "index.js", "app.js", "src/server.js", "src/index.js", "src/app.js")
+# quem atende pedidos pela rede no Node; sem nenhum deles nem `.listen(`, o programa roda em segundo plano
+SERVES = {"express", "fastify", "koa", "@hapi/hapi", "next", "nuxt", "@nestjs/core", "hono", "restify", "polka", "h3", "micro", "serve", "http-server", "vite", "@sveltejs/kit", "astro", "@remix-run/node", "socket.io", "ws", "json-server", "strapi", "@strapi/strapi"}
+LISTENS = re.compile(r"\.listen\(|createServer\(|\bserve\(")
 
 
 def detect_node(p: Project):
@@ -44,9 +50,10 @@ def detect_node(p: Project):
         install, run = ("npm ci" if p.has("package-lock.json") else "npm install"), "npm run"
     build = f"RUN {run} build\n" if "build" in scripts else ""
     public = "".join(f"ARG {k}\nENV {k}=${k}\n" for k in p.public) if build else ""        # depois do install: trocar um valor não refaz os downloads
-    base = f"FROM node:22-alpine AS build\nWORKDIR /app\nCOPY . .\nRUN {install}\n{public}{build}"
+    image = f"node:{langversions.node(p)}-alpine"
+    base = f"FROM {image} AS build\nWORKDIR /app\nCOPY . .\nRUN {install}\n{public}{build}"
     main = pkg.get("main") if isinstance(pkg.get("main"), str) and p.has(pkg["main"]) else None
-    entry = main or p.first("server.js", "index.js", "app.js", "src/server.js", "src/index.js", "src/app.js")
+    entry = main or p.first(*NODE_MAINS)
     site = next((d for d in ("vite", "react-scripts", "@vue/cli-service") if d in deps), None)
     if build and site and ("start" not in scripts or site == "react-scripts"):      # só gera arquivos: não há servidor para rodar
         out = "build" if site == "react-scripts" else "dist"
@@ -59,65 +66,29 @@ def detect_node(p: Project):
         cmd = ["node", entry]
     else:
         return None
+    serves = bool(SERVES & set(deps)) or any(LISTENS.search(p.read(f)) for f in {entry, *(f for f in NODE_MAINS if p.has(f))} if f)
     name = "Next.js" if "next" in deps else "NestJS" if "@nestjs/core" in deps else "Node.js"
     return Stack("node", name, "package.json",
-                 f"{base}\nFROM node:22-alpine\nWORKDIR /app\nENV NODE_ENV=production\nCOPY --from=build --chown=node:node /app ./\n" + p.footer("node", p.wget, cmd))
-
-
-_PY_APP = r"(?m)^(\w+)(?:\s*:\s*\w+)?\s*=\s*(?:\w+\.)?%s\("
-
-
-def detect_python(p: Project):
-    marker = p.first("requirements.txt", "pyproject.toml", "manage.py", "main.py", "app.py")
-    if not marker:
-        return None
-    install, server, cmd = [], "", None
-    if p.has("requirements.txt"):
-        install.append("RUN pip install --no-cache-dir -r requirements.txt")
-    elif p.has("pyproject.toml") and re.search(r"(?m)^\[(project|build-system)\]", p.read("pyproject.toml")):
-        install.append("RUN pip install --no-cache-dir .")
-    name = "Python"
-    if p.has("manage.py"):
-        name = "Django"
-        m = re.search(r"DJANGO_SETTINGS_MODULE['\"]\s*,\s*['\"]([\w.]+)\.settings", p.read("manage.py"))
-        if m:
-            server, cmd = "gunicorn", ["gunicorn", f"{m.group(1)}.wsgi:application", "--bind", f"0.0.0.0:{p.port}"]
-    files = [f for f in ("main.py", "app.py", "server.py", "wsgi.py", "app/main.py", "src/main.py") if p.has(f)]
-    for f in files if cmd is None else ():
-        src, mod = p.read(f), f[:-3].replace("/", ".")
-        if m := re.search(_PY_APP % "FastAPI", src):
-            name, server, cmd = "FastAPI", "uvicorn", ["uvicorn", f"{mod}:{m.group(1)}", "--host", "0.0.0.0", "--port", str(p.port)]
-        elif m := re.search(_PY_APP % "Flask", src):
-            name, server, cmd = "Flask", "gunicorn", ["gunicorn", f"{mod}:{m.group(1)}", "--bind", f"0.0.0.0:{p.port}"]
-        if cmd:
-            break
-    if cmd is None:
-        if not files:
-            return None
-        cmd = ["python", files[0]]
-    if server:
-        install.append(f"RUN pip install --no-cache-dir {server}")
-    probe = f"python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:{p.port}{p.health}', timeout=3)\" || exit 1"
-    return Stack("python", name, marker, "FROM python:3.12-slim\nWORKDIR /app\nENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1\nCOPY . .\n" + "".join(i + "\n" for i in install)
-                 + "RUN useradd --uid 10001 --create-home app\n" + p.footer("10001", probe, cmd))
+                 f"{base}\nFROM {image}\nWORKDIR /app\nENV NODE_ENV=production\nCOPY --from=build --chown=node:node /app ./\n" + p.footer("node", p.wget, cmd), web=serves or not entry)
 
 
 def detect_java(p: Project):
     marker = p.first("pom.xml", "build.gradle", "build.gradle.kts")
     if not marker:
         return None
+    jdk = langversions.java(p, marker)
     if marker == "pom.xml":
-        build = "FROM maven:3.9-eclipse-temurin-21 AS build\nWORKDIR /src\nCOPY . .\nRUN mvn -B -q package -DskipTests\n"
+        build = f"FROM maven:3.9-eclipse-temurin-{jdk} AS build\nWORKDIR /src\nCOPY . .\nRUN mvn -B -q package -DskipTests\n"
         jars = "target"
     else:
-        build = "FROM gradle:8-jdk21 AS build\nWORKDIR /src\nCOPY . .\nRUN gradle --no-daemon -q assemble\n"
+        build = f"FROM gradle:{'9' if jdk == '25' else '8'}-jdk{jdk} AS build\nWORKDIR /src\nCOPY . .\nRUN gradle --no-daemon -q assemble\n"
         jars = "build/libs"
     # o "-plain.jar"/"original-" não é executável; sobra o jar com tudo dentro
     build += f"RUN cp \"$(ls -S {jars}/*.jar | grep -v -e '-plain.jar$' -e '/original-' | head -n 1)\" /app.jar\n"
     spring = "spring-boot" in p.read(marker) or "springframework.boot" in p.read(marker)
     cmd = ["java", "-jar", "app.jar"] + ([f"--server.port={p.port}"] if spring and p.web else [])
     return Stack("java", "Java (Spring Boot)" if spring else "Java", marker,
-                 f"{build}\nFROM eclipse-temurin:21-jre-alpine\nWORKDIR /app\nCOPY --from=build /app.jar app.jar\nRUN adduser -D -u 10001 app\n" + p.footer("10001", p.wget, cmd))
+                 f"{build}\nFROM eclipse-temurin:{jdk}-jre-alpine\nWORKDIR /app\nCOPY --from=build /app.jar app.jar\nRUN adduser -D -u 10001 app\n" + p.footer("10001", p.wget, cmd))
 
 
 def detect_go(p: Project):
@@ -132,7 +103,7 @@ def detect_go(p: Project):
             return None
         target = f"./cmd/{cmds[0]}"
     return Stack("go", "Go", "go.mod", f"FROM golang:{ver}-alpine AS build\nWORKDIR /src\nCOPY . .\nRUN go mod download && CGO_ENABLED=0 go build -o /out/app {target}\n\n"
-                 "FROM alpine:3.20\nRUN adduser -D -u 10001 app\nCOPY --from=build /out/app /app\n" + p.footer("10001", p.wget, ["/app"]))
+                 f"FROM {langversions.ALPINE}\nRUN adduser -D -u 10001 app\nCOPY --from=build /out/app /app\n" + p.footer("10001", p.wget, ["/app"]))
 
 
 def detect_static(p: Project):
@@ -145,10 +116,10 @@ def detect_static(p: Project):
     return None
 
 
-DETECTORS = (*stackmore.FIRST, detect_node, detect_python, detect_java, detect_go, *stackmore.LAST, detect_static)
+DETECTORS = (*stackmore.FIRST, detect_node, stackpython.detect_python, detect_java, detect_go, *stackmore.LAST, detect_static)
 # Nome e arquivos que levam a cada tecnologia, para as telas
 KNOWN = [{"name": n, "files": f} for n, f in (
-    ("Node.js, NestJS e Next.js", "package.json"), ("Python, Django, Flask e FastAPI", "requirements.txt, pyproject.toml ou manage.py"), ("Java e Spring Boot", "pom.xml ou build.gradle"), ("Go", "go.mod"),
+    ("Node.js, NestJS e Next.js", "package.json"), ("Python, Django, Flask, FastAPI, Streamlit, Gradio e Dash", "requirements.txt, pyproject.toml ou manage.py"), ("Java e Spring Boot", "pom.xml ou build.gradle"), ("Go", "go.mod"),
     ("C# e outros .NET", ".csproj, .fsproj ou .vbproj"), ("PHP e Laravel", "index.php ou public/index.php"), ("Ruby e Rails", "Gemfile"), ("Rust", "Cargo.toml"), ("C e C++", "CMakeLists.txt, Makefile ou arquivos .c e .cpp"),
     ("Delphi e outros programas já compilados para Linux", "o programa gerado, como em Linux64/Release"), ("Site estático", "index.html"))]
 

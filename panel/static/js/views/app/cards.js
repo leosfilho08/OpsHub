@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { invalid, named } from '../../core/form.js';
 import { num, pct } from '../../core/format.js';
 import { linked } from '../../core/places.js';
-import { EXTRA, can } from '../../core/state.js';
+import { EXTRA, can, isClient } from '../../core/state.js';
 import { alertBox, badge, btn, drawer, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
 import { domainReport } from '../domain-check.js';
 
@@ -189,9 +189,9 @@ EXTRA.usageCard = a => {
       h(
         'p',
         { class: 'hint' },
-        'Os limites mudam em ',
-        h('a', { href: `#/apps/${a.id}/flow` }, 'Configurar, Pipeline'),
-        ' e valem no próximo deploy.',
+        isClient()
+          ? 'Para mudar os limites, fale com a equipe da plataforma.'
+          : ['Os limites mudam em ', h('a', { href: `#/apps/${a.id}/flow` }, 'Configurar, Pipeline'), ' e valem na próxima publicação.'],
       ),
     );
   };

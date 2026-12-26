@@ -17,7 +17,6 @@ const CLIENT = new Set([
   'env',
   'jobs',
   'environments',
-  'previews',
 ]);
 
 const hasEnvironments = a => ['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item;

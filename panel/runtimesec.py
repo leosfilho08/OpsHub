@@ -118,7 +118,7 @@ class RuntimeSecMixin:
                 f = []
                 if info["privileged"]:
                     f.append(("privileged", "critical", "container PRIVILEGIADO", "dá ao container quase o mesmo poder do host"))
-                extra_caps = [c for c in info["cap_add"] if c not in ("NET_BIND_SERVICE",)]
+                extra_caps = [c for c in (x.upper().removeprefix("CAP_") for x in info["cap_add"]) if c != "NET_BIND_SERVICE"]      # o Docker 29 devolve o nome com CAP_ na frente
                 if extra_caps:
                     f.append(("caps", "high", f"capacidades extras: {', '.join(extra_caps)}", "o painel sobe containers só com NET_BIND_SERVICE"))
                 if any(m.rstrip("/").endswith("docker.sock") for m in info["mounts"]):

@@ -8,6 +8,7 @@ import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can, staff } from '../../core/state.js';
 import { fixBox } from '../app/fix.js';
+import { appTail, logView } from '../../core/logview.js';
 import { alertBox, btn, copy, field, iconBtn, stepList } from '../../core/ui.js';
 
 const SAY = {
@@ -84,6 +85,16 @@ function running(a, d, page) {
   return node;
 }
 
+/** O que a aplicação escreveu antes de falhar: quase sempre a causa está aqui. */
+function lastWords(a, stage) {
+  if (!stage || !stage.log) return null;
+  const tail = appTail(stage.log);
+  if (!tail.text) return null;
+  const view = logView('Últimas linhas do log de ' + a.name);
+  view.set(tail.text);
+  return [h('h2', { class: 'mt5 mb2' }, tail.own ? 'O que a aplicação escreveu' : 'Fim do log desta etapa'), view.node];
+}
+
 function failed(a, d, page) {
   const g = d.diagnosis || {},
     stage = d.stages.find(s => s.status === 'failed'),
@@ -109,7 +120,7 @@ function failed(a, d, page) {
     a.current ? 'A versão anterior continua no ar.' : 'Nada foi perdido. Corrija e tente de novo.',
     alertBox('bad', 'Parou em: ' + (stage ? SAY[stage.name] || stage.label : 'início'), g.cause || d.note),
     fixBox(d, () => render()),
-    !g.matched && g.first_error && h('pre', { class: 'log mt3' }, g.first_error),
+    lastWords(a, stage),
     g.fix &&
       g.fix.length > 0 && [
         h('h2', { class: 'mt5 mb2' }, 'O que fazer'),
