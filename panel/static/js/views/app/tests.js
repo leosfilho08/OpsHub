@@ -1,10 +1,11 @@
-/* Aba Testes: a lista com o último resultado de cada teste, e a página de um resultado com os casos e o log. */
+/* Aba Testes: a lista com o último resultado de cada teste, e a página de um resultado com os casos e o log.
+   Quem é de uma organização acompanha os resultados; o servidor não envia a ela como o teste é feito. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { ago, count, dur, num, sha7, when } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { go, render } from '../../core/router.js';
-import { can, staff } from '../../core/state.js';
+import { isClient, staff } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, divider, empty, item, mark, menu, toast } from '../../core/ui.js';
 import { chooseTest, testForm } from './test-form.js';
@@ -74,7 +75,7 @@ const about = t =>
 
 const testRow = (a, t) => {
   const locked = t.locked && !staff('admin'),
-    can_edit = can('dev') && !locked;
+    can_edit = staff('dev') && !locked;
   return menu(
     'Mais ações de ' + t.name,
     can_edit && item('edit', 'Editar', null, { href: `#/apps/${a.id}/tests/${t.id}` }),
@@ -96,9 +97,9 @@ const testsTable = (a, d) =>
     key: 'tests:' + a.id,
     title: 'Testes desta aplicação',
     rows: d.tests,
-    search: t => `${t.name} ${t.command} ${t.kind_name} ${t.repo_url}`,
+    search: t => [t.name, t.command, t.kind_name, t.repo_url].filter(Boolean).join(' '),
     placeholder: 'Buscar teste',
-    rowCls: t => (t.enabled ? '' : 'off'),
+    rowCls: t => (t.enabled === false ? 'off' : ''),
     columns: [
       {
         name: 'Teste',
@@ -109,9 +110,11 @@ const testsTable = (a, d) =>
             {},
             h('b', {}, t.name),
             t.locked && [' ', h('span', { title: 'Só um administrador muda' }, badge('info', 'obrigatório'))],
-            !t.enabled && [' ', badge('skipped', 'desligado')],
+            t.enabled === false && [' ', badge('skipped', 'desligado')],
           ),
-          h('div', { class: 'hint' + (t.source === 'ready' ? '' : ' mono') }, about(t)),
+          isClient()
+            ? h('div', { class: 'hint' }, t.kind_name || 'Teste do código')
+            : h('div', { class: 'hint' + (t.source === 'ready' ? '' : ' mono') }, about(t)),
           t.source === 'git' && h('div', { class: 'hint' }, 'de ', t.repo_url.replace(/^https?:\/\//, '').replace(/\.git$/, '')),
         ],
       },
@@ -149,19 +152,19 @@ const testsTable = (a, d) =>
               ]
             : h('span', { class: 'muted' }, 'Ainda não rodou'),
       },
-      {
+      !isClient() && {
         name: '',
         cls: 'r',
         cell: t =>
           h(
             'div',
             { class: 'row end nw' },
-            can('dev') &&
+            staff('dev') &&
               btn('Rodar', () => start(a, t), 'sm', { icon: 'play', disabled: active(t.last), 'aria-label': 'Rodar ' + t.name }),
             testRow(a, t),
           ),
       },
-    ],
+    ].filter(Boolean),
   });
 
 async function runAll(a) {
@@ -173,9 +176,19 @@ async function runAll(a) {
 }
 
 function listPage(a, d) {
-  const on = d.tests.filter(t => t.enabled),
+  const on = d.tests.filter(t => t.enabled !== false),
     bad = on.filter(t => t.last && ['failed', 'error'].includes(t.last.status));
   const add = h('a', { class: 'btn pri', href: `#/apps/${a.id}/tests/novo` }, icon('plus'), 'Novo teste');
+  if (!d.tests.length && isClient())
+    return h(
+      'div',
+      {},
+      empty(
+        'Nenhum teste nesta aplicação',
+        'A equipe que administra a plataforma cadastra os testes. Quando houver um, o resultado de cada publicação aparece aqui.',
+      ),
+      pipelineTest(a, d),
+    );
   if (!d.tests.length)
     return h(
       'div',
@@ -184,7 +197,7 @@ function listPage(a, d) {
       empty(
         'Nenhum teste cadastrado ainda',
         'Traga os testes que o repositório já tem, os de outro repositório, ou use um pronto, como conferir se as páginas abrem. Eles rodam antes ou depois de publicar e podem barrar uma versão ruim.',
-        can('dev') && add,
+        staff('dev') && add,
       ),
     );
   return h(
@@ -197,11 +210,15 @@ function listPage(a, d) {
         ? mark('bad', `${count(bad.length, 'teste não passou', 'testes não passaram')} na última vez`)
         : mark(
             on.some(t => t.last) ? 'ok' : 'info',
-            on.some(t => t.last) ? 'Tudo passou na última vez' : 'Rode os testes para ver o primeiro resultado',
+            on.some(t => t.last)
+              ? 'Tudo passou na última vez'
+              : isClient()
+                ? 'O primeiro resultado aparece quando os testes rodarem'
+                : 'Rode os testes para ver o primeiro resultado',
           ),
       h('span', { class: 'grow' }),
-      can('dev') && btn('Rodar todos', () => runAll(a), '', { icon: 'play', disabled: !on.length || on.some(t => active(t.last)) }),
-      can('dev') && add,
+      staff('dev') && btn('Rodar todos', () => runAll(a), '', { icon: 'play', disabled: !on.length || on.some(t => active(t.last)) }),
+      staff('dev') && add,
     ),
     testsTable(a, d),
     pipelineTest(a, d),
@@ -209,8 +226,19 @@ function listPage(a, d) {
 }
 
 /** O comando de teste que já mora na configuração da pipeline: continua valendo e aparece aqui para ninguém o procurar. */
-const pipelineTest = (a, d) =>
-  d.pipeline.command
+const pipelineTest = (a, d) => {
+  if (isClient())
+    return (
+      d.pipeline_tests &&
+      h(
+        'p',
+        { class: 'hint mt4 mb4' },
+        'A pipeline também roda os testes do código em toda publicação. ',
+        h('a', { class: 'ul', href: `#/apps/${a.id}/pipelines` }, 'Ver as pipelines'),
+        '.',
+      )
+    );
+  return d.pipeline.command
     ? h(
         'p',
         { class: 'hint mt4 mb4' },
@@ -221,16 +249,17 @@ const pipelineTest = (a, d) =>
         '.',
       )
     : d.required &&
-      !d.tests.some(t => t.enabled && t.blocking && t.moment === 'before') &&
-      h(
-        'div',
-        { class: 'mb4 mt4' },
-        alertBox(
-          'warn',
-          'Esta aplicação precisa de um teste',
-          'A Pipeline padrão exige um teste que barre antes de publicar. Sem ele, a próxima publicação para.',
-        ),
-      );
+        !d.tests.some(t => t.enabled && t.blocking && t.moment === 'before') &&
+        h(
+          'div',
+          { class: 'mb4 mt4' },
+          alertBox(
+            'warn',
+            'Esta aplicação precisa de um teste',
+            'A Pipeline padrão exige um teste que barre antes de publicar. Sem ele, a próxima publicação para.',
+          ),
+        );
+};
 
 /* ------------------------------------------------------------------ resultado */
 const casesTable = r =>
@@ -307,13 +336,13 @@ async function resultPage(a, id) {
           ],
         ),
       ),
-      live && can('dev') && btn('Cancelar', cancel, 'dan'),
+      live && staff('dev') && btn('Cancelar', cancel, 'dan'),
       !live &&
-        can('dev') &&
+        staff('dev') &&
         t &&
         !(t.locked && !staff('admin')) &&
         h('a', { class: 'btn', href: `#/apps/${a.id}/tests/${t.id}` }, icon('edit'), 'Editar'),
-      !live && can('dev') && t && btn('Rodar de novo', () => start(a, t), 'pri', { icon: 'play' }),
+      !live && staff('dev') && t && btn('Rodar de novo', () => start(a, t), 'pri', { icon: 'play' }),
     ),
     !live &&
       ['failed', 'error'].includes(r.status) &&
@@ -331,7 +360,9 @@ async function resultPage(a, id) {
         h('h2', { class: 'mb2' }, 'Log'),
         h('pre', { class: 'log tall', tabindex: '0', 'aria-label': 'Log do teste' }, r.log),
       ),
+    r.log === null && h('p', { class: 'hint mt6' }, 'O log do teste aparece para quem tem o perfil Desenvolvedor na organização.'),
     live &&
+      r.log !== null &&
       !r.log &&
       h(
         'p',
@@ -348,8 +379,8 @@ async function tabTests(a, parts) {
   if (parts[3] === 'resultado') return resultPage(a, Number(parts[4]) || 0);
   const d = await api('GET', `/api/apps/${a.id}/tests`);
   const t = d.tests.find(x => String(x.id) === parts[3]);
-  if (can('dev') && parts[3] === 'novo') return { node: parts[4] ? testForm(a, d, null, parts[4]) : chooseTest(a, d), live: true };
-  if (can('dev') && t && !(t.locked && !staff('admin')))
+  if (staff('dev') && parts[3] === 'novo') return { node: parts[4] ? testForm(a, d, null, parts[4]) : chooseTest(a, d), live: true };
+  if (staff('dev') && t && !(t.locked && !staff('admin')))
     return { node: testForm(a, d, t, t.source === 'ready' ? t.kind : t.source, () => remove(a, t)), live: true };
   return { node: listPage(a, d), poll: d.tests.some(x => active(x.last)) };
 }

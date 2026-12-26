@@ -11,6 +11,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Voltar o PostgreSQL a um minuto exato,** dentro de um prazo de 3 a 30 dias.
 - Restaurar um PostgreSQL não deixa mais o banco pela metade quando o backup tem defeito, nem sobras de depois do backup.
 - A lista de aplicações mostra a organização de cada uma e filtra por ela.
+- As pessoas de uma organização acompanham os resultados dos testes das aplicações dela.
 
 ## 2.1.0 (26/12/2026)
 

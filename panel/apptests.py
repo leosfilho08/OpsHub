@@ -32,6 +32,7 @@ IMAGE = re.compile(r"^[a-z0-9][A-Za-z0-9._/:@-]{0,199}$")
 BRANCH = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._/-]{0,79}$")
 FOLDER = re.compile(r"^[A-Za-z0-9._@ -]+(/[A-Za-z0-9._@ -]+)*$")
 VARIABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,99}$")
+FOR_ORGS = ("id", "name", "kind_name", "moment", "schedule_text", "blocking", "last", "history")      # o resultado, nunca como o teste é feito
 EXIT_NOTES = {TIMED_OUT: "passou do tempo máximo", -9: "faltou memória: aumente o limite do teste", 126: "o comando existe, mas não pode ser executado", 127: "comando não encontrado nesta imagem"}
 
 
@@ -95,8 +96,9 @@ class AppTestsMixin:
                    kind_name=testkinds.NAMES.get(t["kind"], ""), last=self._run_public(runs[0]) if runs else None, history=[self._run_public(r) for r in runs])
         return out
 
-    def tests_overview(self, app_id):
-        """Tudo o que a aba Testes mostra, inclusive o teste que já mora na configuração da pipeline."""
+    def tests_overview(self, app_id, user=None):
+        """Tudo o que a aba Testes mostra, inclusive o teste que já mora na configuração da pipeline.
+        Quem é de uma organização acompanha os resultados dos testes ligados; o comando, o repositório e as variáveis ficam com a equipe."""
         a = self.get_app(app_id)
         if a["preview_of"]:
             raise self.Error("uma cópia usa os testes da aplicação original", 409)
@@ -104,16 +106,21 @@ class AppTestsMixin:
         for r in self.db.q("""SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY test_id ORDER BY id DESC) AS pos FROM test_runs WHERE app_id=?) WHERE pos<=? ORDER BY id DESC""", (app_id, HISTORY)):
             runs.setdefault(r["test_id"], []).append(r)
         steps = {**a, **self.default_steps(a)}
-        return {"tests": [self._test_public(t, runs.get(t["id"], [])) for t in self.db.q("SELECT * FROM app_tests WHERE app_id=? ORDER BY id", (app_id,))],
+        tests = [self._test_public(t, runs.get(t["id"], [])) for t in self.db.q("SELECT * FROM app_tests WHERE app_id=? ORDER BY id", (app_id,))]
+        if (user or {}).get("client_id") is not None:
+            return {"tests": [{k: t[k] for k in FOR_ORGS} for t in tests if t["enabled"]], "pipeline_tests": bool(steps["test_command"])}
+        return {"tests": tests,
                 "pipeline": {"image": steps["test_image"] or "", "command": steps["test_command"] or ""}, "required": "tests" in self.locks_for(a), "has_page": a["kind"] in ("web", "compose"),
                 "candidate": a["kind"] == "web", "test_env": bool(self.test_env(app_id)), "published": bool(a["current_deployment_id"]), "variables": sorted(self.effective_env(app_id)), "domain": a["domain"] or ""}
 
-    def test_run_view(self, app_id, run_id):
+    def test_run_view(self, app_id, run_id, user=None):
+        """Um resultado com os casos e o log. Numa organização, o log do teste segue a regra do log da aplicação: só o perfil dev lê."""
         r = self.db.one("SELECT r.*, t.name FROM test_runs r JOIN app_tests t ON t.id=r.test_id WHERE r.id=? AND r.app_id=?", (run_id, app_id))
         if not r:
             raise self.Error("execução não encontrada", 404)
-        text = r["log"]
-        if r["status"] == "running":
+        user = user or {}
+        text = r["log"] if user.get("client_id") is None or user["role"] == "dev" else None
+        if r["status"] == "running" and text is not None:
             with contextlib.suppress(Exception):         # o container pode ainda não existir
                 text = self.engine.test_log(self._test_box(run_id), 400) or text
         return {**self._run_public(r), "name": r["name"], "test_id": r["test_id"], "cases": json.loads(r["cases"]), "log": text}

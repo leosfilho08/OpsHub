@@ -156,8 +156,8 @@ def register(route, panel):
     @route("POST", "/api/cron/preview", "viewer")
     def cron_prev(ctx): return panel.cron_preview(str((ctx.body or {}).get("expr", "")))
 
-    @route("GET", "/api/apps/{id}/tests", "viewer")
-    def tests_list(ctx, id): return panel.tests_overview(int(id))
+    @route("GET", "/api/apps/{id}/tests", "viewer", client="app")
+    def tests_list(ctx, id): return panel.tests_overview(int(id), ctx.user)
 
     @route("POST", "/api/apps/{id}/tests", "dev")
     def tests_create(ctx, id): return {"id": panel.test_save(ctx.user, int(id), ctx.body or {})}
@@ -179,8 +179,8 @@ def register(route, panel):
     @route("POST", "/api/apps/{id}/tests/{tid}/run", "dev")
     def tests_run(ctx, id, tid): return {"run": panel.start_test(ctx.user["username"], int(id), int(tid))}
 
-    @route("GET", "/api/apps/{id}/test-runs/{rid}", "viewer")
-    def tests_result(ctx, id, rid): return panel.test_run_view(int(id), int(rid))
+    @route("GET", "/api/apps/{id}/test-runs/{rid}", "viewer", client="app")
+    def tests_result(ctx, id, rid): return panel.test_run_view(int(id), int(rid), ctx.user)
 
     @route("POST", "/api/apps/{id}/test-runs/{rid}/cancel", "dev")
     def tests_cancel(ctx, id, rid):

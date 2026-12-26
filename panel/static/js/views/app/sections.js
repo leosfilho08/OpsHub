@@ -4,12 +4,13 @@ import { can, isClient } from '../../core/state.js';
 import { tabsNav } from '../../core/ui.js';
 import { inTest } from './publish.js';
 
-// Quem é de uma organização acompanha, publica e edita as próprias variáveis; a configuração fica com a equipe
+// Quem é de uma organização acompanha, publica e edita as próprias variáveis; a configuração (e o cadastro dos testes) fica com a equipe
 const CLIENT = new Set([
   'summary',
   'pipelines',
   'versions',
   'commits',
+  'tests',
   'services',
   'logs',
   'metrics',
@@ -20,7 +21,7 @@ const CLIENT = new Set([
 ]);
 
 const hasEnvironments = a => ['web', 'worker'].includes(a.kind) && !a.preview_of && !a.store_item;
-const hasTests = a => !isClient() && !a.preview_of && !a.store_item; // as cópias usam os testes da original
+const hasTests = a => !a.preview_of && !a.store_item; // as cópias usam os testes da original
 const hasTerminal = a => can('admin') && !isClient() && a.kind !== 'cron';
 
 /** [nome na barra, [[aba, nome dentro da seção], …]]. null é um separador. O endereço de cada aba nunca muda. */

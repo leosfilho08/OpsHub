@@ -168,3 +168,27 @@ def test_client_code_cannot_reach_a_vault_nobody_released(panel, admin, two):
     with pytest.raises(PanelError) as e:
         panel.set_env(two["alfa"]["user"], app["id"], [{"key": "S", "value": "cofre://x/item#campo"}])
     assert e.value.status == 403
+
+
+def test_organization_follows_the_test_results_without_seeing_how_they_are_made(panel, admin, two, http, engine):
+    mine, other = two["alfa"]["app"], two["beta"]["app"]
+    base = {"source": "app", "image": "python:3.12-slim", "command": "pytest --token interno", "moment": "manual"}
+    tid = panel.test_save(admin, mine, {"name": "Unidade", **base})
+    panel.test_save(admin, mine, {"name": "Rascunho", **base, "enabled": False})
+    theirs = panel.test_save(admin, other, {"name": "Da outra", **base})
+    run, foreign = panel.start_test("admin", mine, tid), panel.start_test("admin", other, theirs)
+    assert panel.wait_idle(30)
+    panel.create_user(admin, "ver-alfa", PW, "viewer", client_id=two["alfa"]["cid"])
+    dev, viewer = token(panel, "dev-alfa"), token(panel, "ver-alfa")
+
+    code, seen = req(http, "GET", f"/api/apps/{mine}/tests", tok=viewer)
+    assert code == 200 and [t["name"] for t in seen["tests"]] == ["Unidade"]                     # o desligado é assunto da equipe
+    assert seen["tests"][0]["last"]["id"] == run and seen["tests"][0]["last"]["status"] == "passed"
+    assert "interno" not in json.dumps(seen) and not {"command", "repo_url", "env_keys", "image"} & set(seen["tests"][0]) and "variables" not in seen
+    path = f"/api/apps/{mine}/test-runs/{run}"
+    assert req(http, "GET", path, tok=viewer)[1]["log"] is None and "pytest" in req(http, "GET", path, tok=dev)[1]["log"]   # como no log da aplicação
+    assert req(http, "GET", f"/api/apps/{other}/tests", tok=dev)[0] == 404
+    assert req(http, "GET", f"/api/apps/{mine}/test-runs/{foreign}", tok=dev)[0] == 404          # nem trocando o número do resultado
+    for method, path, body in (("POST", "tests", base), ("PUT", f"tests/{tid}", {"enabled": False}), ("DELETE", f"tests/{tid}", None), ("POST", "tests/run", {}),
+                               ("POST", f"tests/{tid}/run", {}), ("POST", f"test-runs/{run}/cancel", {}), ("POST", "tests/found", {})):
+        assert req(http, method, f"/api/apps/{mine}/{path}", body, tok=dev)[0] == 403, path

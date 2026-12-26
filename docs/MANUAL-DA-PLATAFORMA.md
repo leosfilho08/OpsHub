@@ -1333,8 +1333,8 @@ Cada conta é da **equipe da plataforma** (vê tudo, conforme o perfil) ou de **
 
 | Papel na organização | O que faz |
 |---|---|
-| Só leitura | Acompanha aplicações, pipelines e logs |
-| Desenvolvedor | Publica, volta versões e edita variáveis |
+| Só leitura | Acompanha aplicações, pipelines e resultados dos testes |
+| Desenvolvedor | Publica, volta versões, edita variáveis e lê os logs |
 | Responsável | O mesmo, e cuida das pessoas; se houver limite de aplicações, também cadastra as dela |
 
 - O Responsável usa *Minha organização* para adicionar pessoas, mudar papéis e desativar contas. Ninguém digita a senha de outra pessoa: o painel gera um link de uso único. Ele não muda a própria conta, para a organização não ficar sem ninguém por engano.
@@ -1623,7 +1623,7 @@ A página abre no *Resumo*, que responde o que se quer saber primeiro sem procur
 
 O *Terminal* foi para o menu *Ações*, porque é usado de vez em quando e só por administradores. Os endereços de todas as abas continuam os mesmos: favoritos e links antigos funcionam.
 
-Pessoas de organizações clientes veem o mesmo Resumo, sem os bancos, e as abas que já viam.
+Pessoas de organizações clientes veem o mesmo Resumo, sem os bancos, as abas que já viam e os resultados dos testes (47.12).
 
 A aba *Versões* também ficou mais rápida: antes, cada abertura baixava as novidades do repositório antes de mostrar a lista. Agora só *Commits* procura novidades, sem segurar a tela.
 
@@ -1991,3 +1991,11 @@ O backup agendado guarda uma foto de tempos em tempos. Se alguém apaga uma tabe
 Em *Aplicações*, a coluna **Organização** diz de quem é cada aplicação, e o filtro **Todas as organizações** mostra só as de uma delas (ou as que não têm nenhuma). A busca também encontra pelo nome da organização. A coluna e o filtro só aparecem quando alguma aplicação pertence a uma organização. Um ambiente de teste ou uma prévia aparece com a organização da aplicação original.
 
 - **Para quem desenvolve:** `AppFacts.org` em `panel/appfacts.py`, lida de uma vez para a lista toda.
+
+### 47.12 Testes visíveis para as organizações
+
+Quem é de uma organização agora tem a aba **Testes** nas aplicações dela, só para acompanhar: quais testes existem, quando rodam, se passaram, cada caso com o motivo da falha e os últimos resultados.
+
+- **O que continua só com a equipe:** cadastrar, mudar, rodar, cancelar e remover. O comando, a imagem, o repositório de testes e os nomes das variáveis nem são enviados ao navegador dessas pessoas. Um teste desligado não aparece.
+- **O log do teste** segue a regra do log da aplicação: na organização, só o perfil *Desenvolvedor* lê.
+- **Para quem desenvolve:** `FOR_ORGS` em `panel/apptests.py` diz o que é enviado. Um campo novo nasce escondido.

@@ -1176,3 +1176,38 @@ def test_storage_has_its_own_page_and_says_what_will_happen_to_the_folder(page, 
     folder.fill("/etc/opshub")
     page.wait_for_selector(".drawer >> text=/etc é pasta do sistema", timeout=5000)
     assert page.errors == []
+
+
+def test_organization_follows_the_tests_without_changing_them(page, panel_url):
+    """Quem é de uma organização vê os resultados e os casos; cadastrar, rodar e o comando do teste ficam com a equipe."""
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "loja-da-turma", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    org = page.evaluate(API, ["POST", "/api/clients", {"name": "Turma B", "apps": [aid]}])["id"]
+    page.evaluate(API, ["PUT", f"/api/clients/{org}", {"apps": [aid]}])
+    page.evaluate(API, ["POST", "/api/users", {"username": "ana.turma", "password": ADMIN_PW, "role": "dev", "client_id": org}])
+    page.evaluate(API, ["POST", f"/api/apps/{aid}/tests", {"name": "Unidade", "source": "app", "image": "node:22-alpine", "command": "npm run segredo", "moment": "before"}])
+    try:
+        other = page.context.browser.new_context()
+        ana, errors = other.new_page(), []
+        ana.on("pageerror", lambda e: errors.append(str(e)))
+        login(ana, panel_url, "ana.turma")
+        ana.goto(f"{panel_url}/#/apps/{aid}/tests")
+        ana.locator("#main tbody").get_by_text("Unidade", exact=True).wait_for(timeout=10000)
+        assert ana.get_by_text("O primeiro resultado aparece quando os testes rodarem").is_visible() and not ana.get_by_text("npm run segredo").count()
+        assert not ana.get_by_role("link", name="Novo teste").count() and not ana.get_by_role("button", name="Rodar").count()
+
+        run = {"id": 7, "status": "failed", "place": "", "deployment_id": None, "sha": "a" * 40, "trigger": "schedule", "actor": "", "started_at": 1e9, "finished_at": 1e9 + 4, "seconds": 4, "total": 2, "failed": 1, "skipped": 0, "note": ""}
+        test = {**ana.evaluate(API, ["GET", f"/api/apps/{aid}/tests"])["tests"][0], "last": run, "history": [run]}
+        cases = [{"name": "soma o carrinho", "status": "passed", "ms": 12, "message": ""}, {"name": "aplica o cupom", "status": "failed", "ms": 30, "message": "esperava 90"}]
+        ana.route(f"**/api/apps/{aid}/tests", lambda r: r.fulfill(**as_json({"tests": [test], "pipeline_tests": True})))
+        ana.route(f"**/api/apps/{aid}/test-runs/7", lambda r: r.fulfill(**as_json({**run, "name": "Unidade", "test_id": test["id"], "cases": cases, "log": None})))
+        ana.reload()
+        ana.locator("#main tbody").get_by_role("link", name="falhou").click()
+        ana.get_by_text("esperava 90").wait_for(timeout=10000)
+        assert ana.get_by_text("O log do teste aparece para quem").is_visible() and not ana.get_by_role("button", name="Rodar de novo").count()
+        assert not ana.get_by_role("link", name="Editar").count() and errors == []
+        other.close()
+    finally:
+        page.evaluate(API, ["PATCH", "/api/users/ana.turma", {"client_id": None, "disabled": True}])
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
+        page.evaluate(API, ["DELETE", f"/api/clients/{org}"])
