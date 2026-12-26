@@ -274,6 +274,7 @@ class AppsMixin:
             self.db.x("DELETE FROM rollout_steps WHERE deployment_id=?", (d["id"],))
             self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (d["id"],))
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
+        self.db.x("DELETE FROM tokens WHERE app_id=?", (app_id,))          # o número da aplicação pode ser de outra amanhã
         self._dequeue(app_id)
         self._forget_tests(self.db.q("SELECT id,app_id FROM app_tests WHERE app_id=?", (app_id,)))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))

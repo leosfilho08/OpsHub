@@ -2,9 +2,11 @@
 import { api } from '../../core/api';
 import { h } from '../../core/dom';
 import { ago, count } from '../../core/format';
+import { S } from '../../core/state';
 import { linked } from '../../core/places';
 import { dataTable } from '../../core/table';
 import { alertBox, badge, empty } from '../../core/ui';
+import { powerCard } from './power';
 import { versions } from './versions';
 
 const STATE = {
@@ -123,12 +125,7 @@ function summary({ programs: list, scrapes: reads, rules: all }) {
       count(failing.length, 'leitura com falha', 'leituras com falha'),
       `Os gráficos que dependem de ${failing.map(f => f.name).join(', ')} ficam vazios até isso ser resolvido. O motivo e a correção estão na lista.`,
     );
-  if (!reads)
-    return alertBox(
-      'info',
-      'O Prometheus não está ligado ao painel',
-      'Ele é opcional. Para ligar, rode `make monitoring-up` na pasta do projeto.',
-    );
+  if (!reads) return alertBox('info', 'O Prometheus não está ligado ao painel', 'Informe o endereço em Integrações, Grafana e Prometheus.');
   return alertBox(
     'ok',
     'O Prometheus está lendo tudo',
@@ -139,6 +136,8 @@ function summary({ programs: list, scrapes: reads, rules: all }) {
 }
 
 async function prometheus() {
+  const power = await powerCard(S.settings.prometheus_url);
+  if (power) return power;
   const [stack, news] = await Promise.all([api('GET', '/api/monitoring/stack'), versions()]);
   return h(
     'div',

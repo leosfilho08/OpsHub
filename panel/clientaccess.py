@@ -24,7 +24,9 @@ APP_OF = {
 class ClientAccessMixin:
     def visible_apps(self, user):
         """As aplicações que a pessoa pode ver, em ordem de nome."""
-        cid = (user or {}).get("client_id")
+        cid, only = (user or {}).get("client_id"), (user or {}).get("token_app")
+        if only:                        # token que só publica uma aplicação
+            return [a for a in self.visible_apps({"client_id": cid}) if a["id"] == only]
         if cid is None:
             return self.db.q("SELECT * FROM apps ORDER BY name")
         return self.db.q(f"SELECT a.* FROM apps a WHERE {OWNER}=? ORDER BY a.name", (cid,))  # nosec B608: OWNER é constante
@@ -41,11 +43,15 @@ class ClientAccessMixin:
             return
         if mark not in APP_OF:
             raise self.Error("esta área é só da equipe que administra a plataforma", 403)
-        ref = params.get("id", "")
-        row = self.db.one(APP_OF[mark], (int(ref),)) if ref.isascii() and ref.isdigit() else None
-        app = row and self.db.one(f"SELECT 1 FROM apps a WHERE a.id=? AND {OWNER}=?", (row["app_id"], cid))  # nosec B608: OWNER é constante
+        app_id = self.app_of(mark, params.get("id", ""))
+        app = app_id and self.db.one(f"SELECT 1 FROM apps a WHERE a.id=? AND {OWNER}=?", (app_id, cid))  # nosec B608: OWNER é constante
         if not app:
             raise self.Error("não encontrado", 404)       # igual ao que não existe: não revela o que há em outros clientes
+
+    def app_of(self, mark, ref):
+        """A aplicação de que o {id} do caminho trata, ou None."""
+        row = self.db.one(APP_OF[mark], (int(ref),)) if ref.isascii() and ref.isdigit() else None
+        return row and int(row["app_id"])
 
     def user_client(self, value, role):
         """Valida a organização escolhida para um usuário ou convite. Vazio = pessoa da equipe, sem restrição."""

@@ -39,7 +39,7 @@ const SPOTS: any[][] = [
     'Verificação em duas etapas',
   ],
   ['#/settings/conta', 'Sessões abertas', 'Minha conta', 'dispositivos conectados encerrar', () => true, 'Sessões abertas'],
-  ['#/settings/conta', 'Token de API', 'Minha conta', 'chave integracao pipeline externo', () => can('dev'), 'Token de API'],
+  ['#/settings/conta', 'Tokens de API', 'Minha conta', 'chave token integracao pipeline externo', () => can('dev'), 'Tokens de API'],
   ['#/settings/conta', 'Aparência', 'Minha conta', 'tema claro escuro automatico cor', () => true, 'Aparência'],
   ['#/settings/acessibilidade', 'Acessibilidade', 'Configurações', 'tamanho texto fonte contraste mouse animacao dicas zoom', () => true],
   ['#/network', 'Portas', 'Rede', 'aberta exposta conflito firewall em uso localhost', team],

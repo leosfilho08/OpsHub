@@ -121,7 +121,7 @@ make panel                    # liga o painel e mostra a senha do admin
 
 > No Fedora e no Windows, o painel funciona enquanto o terminal do `make panel` estiver aberto, e `Ctrl+C` desliga. A senha do `admin` aparece só na primeira vez: guarde-a.
 >
-> Para ter também o Prometheus e o Grafana, abra outro terminal, entre na pasta `opshub` e rode `make monitoring-up`. O usuário do Grafana é `admin` e a senha é `admin-lab`.
+> Para ter também o Prometheus e o Grafana, abra Monitoramento, Grafana no painel e clique em Ligar. A senha do Grafana aparece na mesma tela.
 
 ### Passo 3: abrir o painel
 

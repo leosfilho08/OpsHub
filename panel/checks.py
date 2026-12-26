@@ -60,8 +60,8 @@ class ChecksMixin:
     # ------------------------------------------------------------------ portas
     def _check_ports(self, F):
         known = {self.cfg.port, 22}
-        if self.cfg.metrics_port:
-            known.add(self.cfg.metrics_port)
+        if self.metrics_address():
+            known.add(self.metrics_address()[1])
         px = self.proxy_status()
         if px["enabled"]:
             known |= {px["http_port"], px["https_port"]}

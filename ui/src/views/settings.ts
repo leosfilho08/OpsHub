@@ -7,22 +7,15 @@ import { themeSeg } from '../core/theme';
 import { btn, field, head, section, tabsNav } from '../core/ui';
 import { accessibilityCards } from './settings/accessibility';
 import { notifyCards } from './settings/notify';
+import { tokensCard } from './settings/tokens';
 
 // Senha, aparência, sessões e tokens: igual para a equipe e para quem é de um cliente
 function accountCards() {
   const old = h('input', { type: 'password', autocomplete: 'current-password' }),
-    nw = h('input', { type: 'password', autocomplete: 'new-password' }),
-    label = h('input', { placeholder: 'github-actions' }),
-    out = h('pre', { class: 'log mt2', hidden: true });
+    nw = h('input', { type: 'password', autocomplete: 'new-password' });
   named({ old, new: nw });
   const change = async () => {
     if (await act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada')) old.value = nw.value = '';
-  };
-  const token = async () => {
-    const r = await act(() => api('POST', '/api/tokens', { label: label.value || 'api' }));
-    if (!r) return;
-    out.hidden = false;
-    out.textContent = r.token + '\n\n(guarde agora: não será mostrado de novo; vale 90 dias)';
   };
   return [
     section(
@@ -38,14 +31,7 @@ function accountCards() {
     ),
     EXTRA.loginCard && EXTRA.loginCard(),
     EXTRA.accountCard(),
-    can('dev') &&
-      section(
-        'Token de API',
-        'Para pipelines externos chamarem o painel. Vale 90 dias.',
-        field('Descrição', label),
-        h('div', { class: 'mt3' }, btn('Gerar token', token)),
-        out,
-      ),
+    tokensCard(),
     section(
       'Aparência',
       'O escuro é o padrão. Automático segue o tema do seu computador.',

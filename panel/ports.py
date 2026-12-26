@@ -132,7 +132,7 @@ class PortsMixin:
             if (port, "tcp") in docker:              # é o próprio Docker escutando pelo container
                 continue
             ip = next((i for i in sorted(ips) if i in ("0.0.0.0", "::")), None) or next((i for i in sorted(ips) if _is_public(i)), None) or sorted(ips)[0]  # nosec B104
-            if port in (self.cfg.port, self.cfg.metrics_port):
+            if port in (self.cfg.port, (self.metrics_address() or (0, 0))[1]):
                 add(port, "tcp", ip, True, {"kind": "panel", "id": 0, "name": "OpsHub" if port == self.cfg.port else "Métricas do OpsHub"}, "", None)
             else:
                 add(port, "tcp", ip, True, {"kind": "process", "id": 0, "name": names.get(port) or "Programa deste computador"}, "", None)

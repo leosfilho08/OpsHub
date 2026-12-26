@@ -38,7 +38,7 @@ Na primeira vez com Docker, feche a sessão do Linux e entre de novo, para o gru
 ```bash
 make doctor           # confere o computador
 make panel            # sobe o painel em http://127.0.0.1:8090
-make monitoring-up    # se quiser, sobe também Prometheus e Grafana
+make monitoring-up    # se quiser, sobe também Prometheus e Grafana (ou use o botão Ligar em Monitoramento)
 ```
 
 No primeiro uso, o painel cria o usuário `admin` e mostra a senha no terminal. Para escolher a senha: `PANEL_ADMIN_PASSWORD='...' make panel`. Os dados ficam em `panel/data/`.

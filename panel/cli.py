@@ -193,10 +193,14 @@ def run(guard):
     if ok:
         p.engine.ensure_network()
     srv = serve(p)
-    msrv = serve_metrics(p)
+    try:
+        msrv = p.metrics_listener = serve_metrics(p)
+    except OSError as e:
+        msrv = None
+        print(f"Métricas (Prometheus) desligadas: a porta não abriu ({e})")
     if msrv:
         threading.Thread(target=msrv.serve_forever, daemon=True).start()
-        print(f"Métricas (Prometheus) em http://{cfg.metrics_bind}:{cfg.metrics_port}/metrics — somente com o token de métricas")
+        print(f"Métricas (Prometheus) em http://{msrv.server_address[0]}:{msrv.server_port}/metrics — somente com o token de métricas")
     p.update_undone()
     p.inbox_catch_up()
     if cfg.background:

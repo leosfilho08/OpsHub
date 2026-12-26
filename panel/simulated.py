@@ -406,6 +406,12 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
     def compose_container(self, workdir, service):
         return ""
 
+    def bridge_address(self):
+        return "127.0.0.1"
+
+    def compose_refresh(self, workdir, file, services, env):
+        return False, "na demonstração o Docker é simulado, e o Grafana de verdade não tem onde rodar"
+
     def compose_here(self, workdir):
         return {}
 

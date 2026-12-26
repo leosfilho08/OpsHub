@@ -24,6 +24,9 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Uma notificação por problema,** com a lista de aplicações em que ele aparece, no lugar de uma por publicação. O que vem da imagem base fica separado, com o botão "Atualizar imagem base". Quem já leu não lê de novo a cada publicação, e o aviso se resolve sozinho quando o problema some.
 - **Ansible com 4 abas,** no lugar de 8: Situação, Executar, Playbooks e Configuração. As pendências ficam só em Situação, cada uma com o botão Resolver, que abre o ponto exato.
 - **Regras de login em um lugar só:** tudo em Pessoas e acesso, Acesso e login. O login com o Google saiu de Integrações, e a exigência de duas etapas saiu de Configurações. Os endereços antigos continuam abrindo.
+- **Ligar o monitoramento pela tela:** um botão Ligar em Monitoramento sobe o Grafana e o Prometheus com os painéis prontos, e outro desliga sem perder o histórico. A senha do Grafana é criada pelo painel.
+- **Tokens de API com limite:** cada token só lê, só publica uma aplicação ou faz tudo o que a conta pode, por 7, 30, 90 ou 365 dias. A lista mostra o último uso e avisa quando está perto de vencer.
+- **Aviso na página de status:** escreva sobre uma manutenção marcada ou um problema, com início e fim. Ele sai sozinho no fim e pode aparecer na página de uma organização ou de todas.
 - Acabou o alarme falso de "capacidades extras" com o Docker 29.
 - Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
 - Contas de organização não veem mais links para telas que não podem abrir.

@@ -1,7 +1,5 @@
 """Organizações (tabela `clients`): agrupam aplicações e pessoas (orgs.py), podem ter rede própria (orgnet.py), ganham página de status pública (sem login) e relatório de uso para cobrança."""
 import csv
-import hmac
-import html
 import io
 import re
 import secrets
@@ -17,10 +15,6 @@ DAY = 86400
 
 def _sample_hours(cfg):
     return max(1, int(getattr(cfg, "sample_seconds", 15) or 15)) / 3600.0
-
-
-def status_word(st):
-    return {"up": "Operacional", "degraded": "Degradado", "down": "Indisponível", "none": "Sem dados"}.get(st, st)
 
 
 class ClientsMixin:
@@ -134,6 +128,7 @@ class ClientsMixin:
         if c["net_isolated"]:
             self.org_separate(actor, cid, on=False)       # as aplicações continuam no ar, de volta à rede comum
         self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=?", (cid,))
+        self.db.x("DELETE FROM status_notices WHERE client_id=?", (cid,))
         self.db.x("DELETE FROM clients WHERE id=?", (cid,))
         self.db.audit(actor["username"], "organizacao.removida", c["name"])
         return {"ok": True}
@@ -172,48 +167,6 @@ class ClientsMixin:
             for r in self.db.q("SELECT since,resolved_at FROM alerts WHERE key=? AND since>? ORDER BY since DESC", (f"app.down:{aid}", now - days * DAY)):
                 out.append({"app_id": aid, "start": r["since"], "end": r["resolved_at"], "minutes": round(((r["resolved_at"] or now) - r["since"]) / 60, 1)})
         return sorted(out, key=lambda x: -x["start"])[:20]
-
-    def public_status(self, key):
-        """key = '<slug>-<token>'. Compara em tempo constante e só devolve dados que o cliente pode ver."""
-        key = key or ""
-        # o token tem sempre 16 caracteres (token_urlsafe(12)); o identificador pode ter hífens, então separamos pelo fim
-        if not 20 <= len(key) <= 60 or key[-17] != "-" or not re.match(r"^[A-Za-z0-9_-]{16}$", key[-16:]) or not re.match(r"^[a-z0-9-]{3,40}$", key[:-17]):
-            raise self.Error("página não encontrada", 404)
-        c = self.db.one("SELECT * FROM clients WHERE slug=?", (key[:-17],))
-        if not c or not c["status_public"] or not hmac.compare_digest(c["status_token"], key[-16:]):
-            raise self.Error("página não encontrada", 404)
-        apps = self.db.q("SELECT * FROM apps WHERE client_id=? AND preview_of IS NULL ORDER BY name", (c["id"],))
-        items = []
-        for a in apps:
-            days = self._daily_uptime(a["id"])
-            vals = [d["pct"] for d in days if d["pct"] is not None]
-            items.append({"name": a["name"], "status": self._app_state(a), "uptime_30d": round(sum(vals) / len(vals), 2) if vals else None, "days": days})
-        states = [i["status"] for i in items if i["status"] != "none"]
-        overall = "none" if not states else ("down" if "down" in states and all(s == "down" for s in states) else ("degraded" if any(s != "up" for s in states) else "up"))
-        incidents = [{"app": next((i["name"] for i in items if False), None) or self.db.one("SELECT name FROM apps WHERE id=?", (x["app_id"],))["name"], "start": x["start"], "end": x["end"], "minutes": x["minutes"]}
-                     for x in self._incidents([a["id"] for a in apps])]
-        return {"client": c["title"] or c["name"], "overall": overall, "overall_label": status_word(overall), "apps": items, "incidents": incidents, "updated_at": time.time()}
-
-    def public_status_html(self, key):
-        d = self.public_status(key)
-        e = html.escape
-        col = {k: f"var(--{k})" for k in ("up", "degraded", "down", "none")}
-
-        def bars(days):
-            return "".join(f'<i title="{e(x["day"])}: {"sem dados" if x["pct"] is None else str(x["pct"]) + "%"}" style="background:{col["none"] if x["pct"] is None else (col["up"] if x["pct"] >= 99.5 else (col["degraded"] if x["pct"] >= 95 else col["down"]))}"></i>' for x in days)
-        rows = "".join(f'<section><div class="r"><b>{e(a["name"])}</b><span style="color:{col[a["status"]]}">{e(status_word(a["status"]))}</span></div><div class="bars">{bars(a["days"])}</div>'
-                       f'<small>Disponibilidade nos últimos 30 dias: {"—" if a["uptime_30d"] is None else str(a["uptime_30d"]) + "%"}</small></section>' for a in d["apps"]) or "<section>Nenhum serviço publicado.</section>"
-        inc = "".join(f'<li>{e(i["app"])}: fora do ar por {i["minutes"]:g} min em {datetime.fromtimestamp(i["start"]).strftime("%d/%m/%Y %H:%M")}{"" if i["end"] else " (em andamento)"}</li>' for i in d["incidents"]) or "<li>Nenhum incidente nos últimos 30 dias.</li>"
-        b = self.brand()
-        brandbar = (f'<div class="bk">' + (f'<img src="{e(b["logo_url"])}" alt="" style="height:26px;max-width:160px;object-fit:contain">') + (f'<b>{e(b["name"])}</b>' if b["logo_mode"] != "wordmark" or not b["logo"] else "") + '</div>')
-        return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="60"><title>Status · {e(d["client"])}</title>
-<style>:root{{color-scheme:light dark;--bg:light-dark(#fbfbfc,#0d0e12);--card:light-dark(#fff,#14161b);--line:light-dark(#e3e5ea,#292d36);--text:light-dark(#1b1d22,#e6e8ed);--muted:light-dark(#5c6270,#9ba1ae);--up:light-dark(#1a7f4b,#4cb782);--degraded:light-dark(#9a5b00,#e2a13c);--down:light-dark(#c62a2f,#f2777a);--none:light-dark(#c3c7d0,#3a3f4b)}}
-body{{font:15px/1.5 Inter,-apple-system,system-ui,"Segoe UI",sans-serif;margin:0;background:var(--bg);color:var(--text)}}main{{max-width:720px;margin:0 auto;padding:40px 18px}}h1{{font-size:24px;font-weight:600;letter-spacing:-.02em;margin:0 0 4px}}h2{{font-size:16px;font-weight:600;margin:32px 0 10px}}
-.sub,small,footer{{color:var(--muted)}}.banner{{margin:20px 0;padding:14px 18px;border:1px solid var(--line);border-left:3px solid {col[d["overall"]]};border-radius:6px;background:var(--card);font-weight:600}}
-.list{{border:1px solid var(--line);border-radius:6px;background:var(--card)}}section{{padding:16px 18px}}section+section{{border-top:1px solid var(--line)}}.r{{display:flex;justify-content:space-between;gap:8px}}.r span{{font-size:13px;font-weight:500}}.bars{{display:flex;gap:2px;margin:12px 0 8px;height:26px}}.bars i{{flex:1;border-radius:2px}}
-small{{font-size:13px}}ul{{margin:0;padding:0;list-style:none}}li{{padding:10px 0;border-bottom:1px solid var(--line)}}.bk{{display:flex;gap:10px;align-items:center;margin-bottom:24px;color:var(--muted)}}footer{{margin-top:32px;font-size:12px}}</style></head>
-<body><main>{brandbar}<h1>{e(d["client"])}</h1><div class="sub">Estado dos serviços</div><div class="banner">{e(d["overall_label"])}</div><div class="list">{rows}</div><h2>Incidentes recentes</h2><ul>{inc}</ul>
-<footer>Atualizado em {datetime.fromtimestamp(d["updated_at"]).strftime("%d/%m/%Y %H:%M")} · a página se atualiza sozinha a cada minuto.</footer></main></body></html>"""
 
     # ------------------------------------------------------------------ relatório de uso
     def usage_report(self, actor, cid, start=None, end=None):

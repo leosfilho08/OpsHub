@@ -145,4 +145,7 @@ def register(route, panel):
         return {"ok": True}
 
     @route("POST", "/api/tokens", "dev", client="self")
-    def tokens(ctx): return {"token": panel.create_api_token(ctx.user, str(ctx.body.get("label", "api")))}
+    def tokens(ctx): return {"token": panel.create_api_token(ctx.user, str(ctx.body.get("label", "api")), ctx.body.get("days", 90), ctx.body.get("scope", ""), ctx.body.get("app_id"))}
+
+    @route("GET", "/api/tokens", "dev", client="self")
+    def tokens_list(ctx): return panel.api_tokens(ctx.user)

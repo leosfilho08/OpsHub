@@ -266,12 +266,7 @@ EXTRA.accountCard = () => {
             h(
               'tr',
               {},
-              h(
-                'td',
-                {},
-                h('b', {}, s.kind === 'api' ? 'Token de API' + (s.label ? ': ' + s.label : '') : uaName(s.ua)),
-                s.current && [' ', badge('success', 'esta sessão')],
-              ),
+              h('td', {}, h('b', {}, uaName(s.ua)), s.current && [' ', badge('success', 'esta sessão')]),
               h('td', { class: 'mono' }, s.ip || '—'),
               h('td', { class: 'muted' }, when_(s.last_seen || s.created_at)),
               h(

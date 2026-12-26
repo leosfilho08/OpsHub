@@ -131,7 +131,7 @@ class AccountMixin:
 
     # ------------------------------------------------------------------ sessões
     def sessions(self, actor):
-        rows = self.db.q("SELECT token_hash, kind, label, created_at, last_seen, expires_at, ip, ua FROM tokens WHERE user_id=? AND expires_at>? ORDER BY COALESCE(last_seen,created_at,0) DESC", (actor["id"], time.time()))
+        rows = self.db.q("SELECT token_hash, kind, label, created_at, last_seen, expires_at, ip, ua FROM tokens WHERE user_id=? AND kind='session' AND expires_at>? ORDER BY COALESCE(last_seen,created_at,0) DESC", (actor["id"], time.time()))
         return [{"id": r["token_hash"][:12], "current": r["token_hash"] == actor.get("token_hash"), "kind": r["kind"], "label": r["label"] or "", "created_at": r["created_at"],
                  "last_seen": r["last_seen"], "expires_at": r["expires_at"], "ip": r["ip"] or "", "ua": r["ua"] or ""} for r in rows]
 
@@ -143,7 +143,7 @@ class AccountMixin:
         self.db.audit(actor["username"], "sessao.encerrada", sid[:12])
 
     def sessions_revoke_others(self, actor):
-        self.db.x("DELETE FROM tokens WHERE user_id=? AND token_hash<>?", (actor["id"], actor.get("token_hash", "")))
+        self.db.x("DELETE FROM tokens WHERE user_id=? AND kind='session' AND token_hash<>?", (actor["id"], actor.get("token_hash", "")))
         self.db.audit(actor["username"], "sessao.outras_encerradas")
 
     def sessions_revoke_user(self, actor, username):

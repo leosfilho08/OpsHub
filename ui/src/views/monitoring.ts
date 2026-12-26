@@ -6,10 +6,10 @@ import { ago, bytes, count, dur, engineName, num, pct } from '../core/format';
 import { render } from '../core/router';
 import { S, can } from '../core/state';
 import { dataTable } from '../core/table';
-import { linked } from '../core/places';
-import { alertBox, badge, empty, ext, head, kpis, mark, segments, sel, tabsNav } from '../core/ui';
+import { alertBox, badge, btn, copy, empty, ext, iconBtn, head, kpis, mark, segments, sel, tabsNav } from '../core/ui';
 import { servicesKpi, servicesTable } from './catalog/on-air';
 import { logs } from './monitoring/logs';
+import { password, powerCard, turnOn } from './monitoring/power';
 import { prometheus } from './monitoring/prometheus';
 
 const muted = text => h('span', { class: 'muted' }, text);
@@ -35,19 +35,55 @@ function boardUrl(base, uid) {
   return `${base.replace(/\/+$/, '')}/d/${uid}?kiosk&theme=${dark ? 'dark' : 'light'}`;
 }
 
+const isLocal = url => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname);
+
+/** Os programas estão no ar, mas o cadastro foi apagado. */
+const addressMissing = () =>
+  empty(
+    'Falta o endereço do Grafana',
+    'Ele está ligado, mas o painel não sabe onde.',
+    can('admin') && h('a', { class: 'btn pri', href: '#/integrations/monitoramento' }, 'Informar o endereço'),
+  );
+
+/** O Grafana só escuta na máquina do painel, de propósito. De outro computador, chega-se nele por um túnel. */
+function onlyThere(url) {
+  const port = new URL(url).port || '80',
+    line = `ssh -L ${port}:127.0.0.1:${port} usuario@${location.hostname}`;
+  return h(
+    'div',
+    {},
+    alertBox(
+      'info',
+      'O Grafana só abre na máquina do painel',
+      'Ele não fica exposto na internet. Para ver daqui, rode este comando no seu computador, deixe a janela aberta e abra o Grafana.',
+    ),
+    h(
+      'div',
+      { class: 'row nw mt4' },
+      h('code', { class: 'grow' }, line),
+      iconBtn('copy', 'Copiar comando', () => copy(line)),
+    ),
+    h('div', { class: 'row mt4' }, ext(url, 'Abrir no Grafana', 'btn'), can('admin') && btn('Ver usuário e senha', password)),
+  );
+}
+
 async function grafana() {
   const url = S.settings.grafana_url;
-  if (!url)
-    return empty(
-      'Conecte o Grafana',
-      'Informe o endereço em Integrações, Grafana e Prometheus. Para subir Prometheus e Grafana já ligados ao painel, rode `make monitoring-up` na pasta do projeto.',
-      can('admin') && h('a', { class: 'btn pri', href: '#/integrations/monitoramento' }, 'Informar o endereço'),
-    );
+  const power = await powerCard(url);
+  if (power) return power;
+  if (!url) return addressMissing();
   const { programs, scrapes } = await api('GET', '/api/monitoring/stack');
   const off = programs.find(p => p.name === 'Grafana' && p.state === 'down'),
     failing = (scrapes || []).filter(s => s.state === 'down'),
     blind = programs.find(p => p.name === 'Prometheus' && p.state === 'down');
-  if (off) return alertBox('bad', 'O Grafana não está respondendo', `${off.why} ${off.fix}`);
+  if (off)
+    return alertBox(
+      'bad',
+      'O Grafana não está respondendo',
+      `${off.why} ${off.fix}`,
+      can('admin') && isLocal(url) && btn('Ligar', turnOn, 'pri', { icon: 'play' }),
+    );
+  if (isLocal(url) && !isLocal(location.href)) return onlyThere(url);
   const board = BOARDS.some(([id]) => id === sessionStorage.getItem('tb_board')) ? sessionStorage.getItem('tb_board') : BOARDS[0][0];
   const frame = h('iframe', { class: 'graf', src: boardUrl(url, board), title: 'Grafana', referrerpolicy: 'no-referrer' });
   const pick = id => {
@@ -68,7 +104,13 @@ async function grafana() {
       ),
     h('div', { class: 'row between' }, segments('Dashboard', BOARDS, board, pick), ext(url, 'Abrir no Grafana', 'btn')),
     frame,
-    h('p', { class: 'hint' }, linked('Se o Grafana pedir login, o usuário é admin e a senha aparece com `./scripts/opshub.sh password`.')),
+    can('admin') &&
+      h(
+        'p',
+        { class: 'hint' },
+        'Se o Grafana pedir login: ',
+        h('button', { type: 'button', class: 'linkish a', onclick: password }, 'ver usuário e senha'),
+      ),
   );
 }
 

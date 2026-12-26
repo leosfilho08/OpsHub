@@ -312,3 +312,66 @@ def test_dashboards_explain_every_panel_and_empty_state():
                 continue
             has_fallback = any(re.search(r"vector\(", t["expr"]) for t in p["targets"])
             assert p["description"] and (p["fieldConfig"]["defaults"].get("noValue") or has_fallback), p["title"]
+
+
+# ------------------------------------------------------------------ ligar e desligar pela tela
+@pytest.fixture
+def folder(panel, engine, tmp_path):
+    mon = tmp_path / "monitoring"
+    mon.mkdir()
+    (mon / "docker-compose.yml").write_text((MON / "docker-compose.yml").read_text())
+    panel.mon_dir, up, calls = mon, {}, []
+
+    def refresh(folder, file, services, env):
+        calls.append(env["GRAFANA_ADMIN_PASSWORD"])
+        up.update({s: {"name": s, "image": "x:1"} for s in services})
+        return True, ""
+    engine.compose_refresh = refresh
+    engine.compose_remove = lambda *a: (up.clear(), (True, ""))[1]
+    engine.compose_here = lambda f: dict(up)
+    engine.container_env = lambda name, key: calls[-1]
+    engine.bridge_address = lambda: "127.0.0.1"
+    panel.mon_fetch = lambda url, *a: (200, "application/json", "{}")
+    panel.passwords = calls
+    return mon
+
+
+def settled(panel):
+    end = time.time() + 10
+    while panel._mon_update["running"] and time.time() < end:
+        time.sleep(0.02)
+    return panel._mon_update["error"]
+
+
+def test_turning_on_prepares_everything_and_off_keeps_the_data(panel, admin, folder, monkeypatch):
+    monkeypatch.setattr("panel.monstack.METRICS_PORT", 0)          # qualquer porta livre
+    panel.monitoring_on(admin)
+    assert settled(panel) == "" and len(panel.monitoring_state(admin)["on"]) == 5
+    assert (folder / "panel.token").read_text() == panel.metrics_token() and panel.db.setting("grafana_url") == "http://127.0.0.1:3001"
+    port = panel.metrics_listener.server_port
+    ask = urllib.request.Request(f"http://127.0.0.1:{port}/metrics", headers={"Authorization": "Bearer " + panel.metrics_token()})
+    with urllib.request.urlopen(ask, timeout=10) as r:
+        assert b"opshub_" in r.read()                              # o Prometheus já alcança o painel, sem reiniciar
+    first = panel.grafana_password(admin)["password"]
+    assert len(first) >= 20 and first not in panel.db.conn.execute("SELECT value FROM settings WHERE key='grafana_password'").fetchone()[0]
+    panel.monitoring_off(admin)
+    assert settled(panel) == "" and panel.db.setting("grafana_url") == "" and panel.metrics_listener is None
+    panel.monitoring_on(admin)
+    assert settled(panel) == "" and panel.passwords == [first, first]            # o Grafana guarda a senha da primeira partida
+    panel.monitoring_off(admin)
+    settled(panel)
+
+
+def test_turning_on_explains_what_went_wrong_and_respects_outside_addresses(panel, admin, folder, engine, monkeypatch):
+    monkeypatch.setattr("panel.monstack.METRICS_PORT", 0)
+    panel.db.set_setting("grafana_url", "https://grafana.empresa.com.br")
+    engine.compose_refresh = lambda *a: (False, "Error response from daemon: Bind for 127.0.0.1:3001 failed: port is already allocated")
+    panel.monitoring_on(admin)
+    assert settled(panel) == "a porta 3001 já está em uso por outro programa desta máquina"
+    panel.monitoring_off(admin)
+    assert settled(panel) == "" and panel.db.setting("grafana_url") == "https://grafana.empresa.com.br"
+    panel.create_user(admin, "dev1", "Dev-Senha-12345", "dev", "")
+    dev = panel.db.one("SELECT * FROM users WHERE username='dev1'")
+    for blocked in (panel.monitoring_on, panel.monitoring_off, panel.grafana_password):
+        with pytest.raises(PanelError):
+            blocked(dev)

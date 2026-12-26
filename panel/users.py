@@ -46,7 +46,7 @@ class UsersMixin:
         if not token:
             return None
         th = security.token_hash(token)
-        r = self.db.one("SELECT u.username, u.role, u.id, u.client_id, u.org_admin, u.totp_enabled, t.expires_at, t.token_hash, t.last_seen, t.kind FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0", (th,))
+        r = self.db.one("SELECT u.username, u.role, u.id, u.client_id, u.org_admin, u.totp_enabled, t.expires_at, t.token_hash, t.last_seen, t.kind, t.scope, t.app_id AS token_app FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.token_hash=? AND u.disabled=0", (th,))
         now = time.time()
         if not r or r["expires_at"] < now:
             return None
@@ -55,10 +55,10 @@ class UsersMixin:
             if idle and r["last_seen"] and now - r["last_seen"] > idle:
                 self.db.x("DELETE FROM tokens WHERE token_hash=?", (th,))
                 return None
-            if not r["last_seen"] or now - r["last_seen"] > 60:
-                self.db.x("UPDATE tokens SET last_seen=? WHERE token_hash=?", (now, th))
+        if not r["last_seen"] or now - r["last_seen"] > 60:
+            self.db.x("UPDATE tokens SET last_seen=? WHERE token_hash=?", (now, th))
         r["must_2fa"] = r["kind"] == "session" and self._must_2fa(r)
-        return r
+        return self.shrink_to_token(r)
 
     def logout(self, token):
         self.db.x("DELETE FROM tokens WHERE token_hash=?", (security.token_hash(token),))
@@ -142,10 +142,3 @@ class UsersMixin:
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_password(new), u["id"]))
         self.db.x("DELETE FROM tokens WHERE user_id=? AND kind='session' AND token_hash<>?", (u["id"], actor.get("token_hash", "")))
         self.db.audit(actor["username"], "senha.alterada", "", "outras sessões encerradas")
-
-    def create_api_token(self, actor, label):
-        self.require(actor, "dev")
-        tok, h = security.new_token()
-        self.db.x("INSERT INTO tokens(token_hash,user_id,expires_at,kind,label) VALUES(?,?,?, 'api', ?)", (h, actor["id"], time.time() + 90 * 86400, label[:60]))
-        self.db.audit(actor["username"], "token_api.criado", label[:60])
-        return tok

@@ -51,7 +51,7 @@ class OrgsMixin:
         out = [{"username": r["username"], "role": org_role(r), "disabled": bool(r["disabled"])} for r in rows]
         if full:
             for m, r in zip(out, rows):
-                seen = self.db.one("SELECT MAX(last_seen) t FROM tokens t JOIN users u ON u.id=t.user_id WHERE u.username=?", (r["username"],))["t"]
+                seen = self.db.one("SELECT MAX(last_seen) t FROM tokens t JOIN users u ON u.id=t.user_id WHERE t.kind='session' AND u.username=?", (r["username"],))["t"]
                 m.update(email=r["email"] or "", totp=bool(r["totp_enabled"]), last_seen=seen)
         return out
 

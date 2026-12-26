@@ -84,6 +84,16 @@ class ComposeCliMixin:
             rc, out, err = self._compose([*base, "up", "-d", "--no-deps", *services], 300, env=env)
         return rc == 0, (out + err).strip()
 
+    def compose_remove(self, workdir, file, env):
+        """Para e remove os containers do arquivo; os volumes (dados) ficam."""
+        rc, out, err = self._compose(["--project-directory", str(workdir), "-f", str(workdir / file), "down", "-t", "20"], 180, env=env)
+        return rc == 0, (out + err).strip()
+
+    def bridge_address(self):
+        """O endereço desta máquina visto pelos containers (host.docker.internal)."""
+        rc, out = self._run(["network", "inspect", "bridge", "-f", "{{range .IPAM.Config}}{{println .Gateway}}{{end}}"], timeout=15)
+        return next((x for x in out.split() if "." in x), "") if rc == 0 else ""
+
     def container_env(self, name, key):
         rc, out = self._run(["inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", name], timeout=15)
         return next((line[len(key) + 1:] for line in out.splitlines() if line.startswith(key + "=")), "") if rc == 0 else ""

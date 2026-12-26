@@ -69,6 +69,18 @@ def register(route, panel):
     @route("POST", "/api/monitoring/versions", "admin")
     def mon_update(ctx): return panel.monitoring_update(ctx.user)
 
+    @route("GET", "/api/monitoring/power", "dev")
+    def mon_state(ctx): return panel.monitoring_state(ctx.user)
+
+    @route("POST", "/api/monitoring/power", "admin")
+    def mon_on(ctx): return panel.monitoring_on(ctx.user)
+
+    @route("DELETE", "/api/monitoring/power", "admin")
+    def mon_off(ctx): return panel.monitoring_off(ctx.user)
+
+    @route("GET", "/api/monitoring/grafana-password", "admin")
+    def mon_password(ctx): return panel.grafana_password(ctx.user)
+
     @route("GET", "/api/logs/search", "dev")
     def logs_search(ctx):
         q = ctx.query

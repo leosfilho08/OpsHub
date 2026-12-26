@@ -159,7 +159,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `monitor.py`, `usagealerts.py`, `certwatch.py`, `heartbeat.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
-| `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
+| `clients.py`, `statuspage.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
 | `websocket.py`, `terminal.py` | WebSocket (RFC 6455) escrito à mão e o terminal web (cap. 9). |
 | `aws.py`, `simulated_aws.py`, `migration.py` | Cliente AWS mínimo com assinatura SigV4, emulador AWS em memória e o ambiente de migração (cap. 11). |
 | `demo.py` | Dados de exemplo para conhecer a interface sem Docker. |
@@ -313,7 +313,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 | **Login** | Senha forte, bloqueio após falhas (por usuário + IP), erro genérico, **captcha** (embutido ou Turnstile/hCaptcha/reCAPTCHA), **entrar com o Google** e **esqueci minha senha** por e-mail (cap. 19). | `service.py`, `authx.py` |
 | **2FA (TOTP)** | Aplicativo autenticador, 10 códigos de recuperação, bloqueio de reuso do mesmo código. Política "exigir 2FA dos administradores". | `accounts.py` |
 | **Sessões** | Lista com dispositivo/IP, encerrar uma ou todas; expiram por inatividade e por tempo total; trocar a senha encerra as outras. | `accounts.py` |
-| **Tokens de API** | Longos, 90 dias, aparecem na lista de sessões e podem ser revogados (usados pela CLI). | `service.py` |
+| **Tokens de API** | Em *Configurações, Minha conta*. A pessoa escolhe a validade (7, 30, 90 ou 365 dias) e o que o token faz: só ler, só publicar uma aplicação ou tudo o que a conta pode. Nunca passa do perfil da conta. | `apitokens.py` |
 | **Endurecimento** | Limite de requisições (429), cabeçalhos de segurança, HSTS com HTTPS, logs sem query string, arquivos 0600, `/healthz` e `/readyz`, painel em `127.0.0.1` por padrão. | `api.py`, `logs.py` |
 | **Aplicações** | Containers com limite de memória/CPU, sem privilégios extras; segredos nunca em linha de comando nem em arquivo. | `engine.py` |
 | **Auditoria** | Quem fez o quê, quando e de onde, inclusive abrir terminal e revelar senha. Busca, exportação e tempo de guarda no cap. 34. | `auditlog.py`, `db.py` |
@@ -327,7 +327,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 ## 8. Monitoramento, alertas e verificações
 
 - **Dentro do painel:** CPU, memória, latência e disponibilidade por aplicação e por servidor, coletados a cada intervalo (`monitor.py`); métricas DORA; diagrama da plataforma.
-- **Prometheus + Grafana** (opcional, `make monitoring-up`): o painel expõe `/metrics` **protegido por token** (`make metrics-token`).
+- **Prometheus + Grafana** (opcional): o administrador liga e desliga em Monitoramento, aba Grafana ou Prometheus. A primeira vez baixa cerca de 700 MB; ligado, usa perto de 300 MB de memória. A senha do Grafana é criada pelo painel e aparece na tela. Desligar guarda o histórico. Pelo terminal continua valendo `make monitoring-up`. o painel expõe `/metrics` **protegido por token** (`make metrics-token`).
 - **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `opshub_workload_up`. A aplicação não precisa ter nada instalado.
 - **Aplicações e serviços do catálogo são contados à parte,** com os mesmos nomes no painel e no Grafana: "Aplicações no ar" (o que sai dos seus repositórios) e "Serviços do catálogo no ar" (programas instalados pelo Catálogo, como o Jellyfin). A Visão geral lista os serviços com a situação e o botão Abrir. Serviço desligado de propósito não conta como fora do ar. Contas de organização não veem os serviços, que são da plataforma.
 - **Métricas próprias (opcional):** se a aplicação publica `/metrics`, o painel descobre sozinho e o Prometheus passa a ler, através do painel (`/sd/apps` e `/app-metrics/<aplicação>/<réplica>` na porta de métricas, com o mesmo token), porque ela escuta só em 127.0.0.1. É daí que saem requisições e erros 5xx por segundo. Não há endereço para editar no `prometheus.yml`. Em cluster ainda não funciona.
@@ -1435,6 +1435,8 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ops
 ## 31. Organizações: pessoas, papéis e rede separada
 
 Uma **organização** é uma empresa ou cliente que usa a plataforma (antes o menu se chamava *Clientes*). Ela junta pessoas, aplicações, rede, página de status e relatório de uso. Fica em *Pessoas e acesso, Organizações*.
+
+**Aviso na página de status:** na organização, aba *Página de status*, o administrador escreve um aviso com título, texto, início e fim. Ele aparece assim que é salvo, com o período, e sai sozinho no fim. A opção *Mostrar na página de todas as organizações* serve para uma manutenção do servidor. Os encerrados ficam 90 dias na lista (`statuspage.py`).
 
 ### 31.1 Pessoas e papéis
 

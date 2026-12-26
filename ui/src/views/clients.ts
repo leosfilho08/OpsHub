@@ -29,6 +29,7 @@ import {
   toast,
   toggle,
 } from '../core/ui';
+import { noticesTable } from './clients/notices';
 import { membersTable } from './org/members';
 import { confirmBreaks, networkPanel } from './org/network';
 
@@ -230,7 +231,7 @@ function appsTab(c, apps) {
 
 const networkTab = async c => networkPanel(c, await api('GET', `/api/clients/${c.id}/network`));
 
-function statusTab(c) {
+async function statusTab(c) {
   const admin = can('admin'),
     link = c.status_url || location.origin + c.status_path,
     title = h('input', { value: c.title || '', placeholder: 'igual ao nome', disabled: !admin });
@@ -264,6 +265,7 @@ function statusTab(c) {
           admin && btn('Renovar link', () => rotate(c), 'sm', { icon: 'refresh' }),
         ),
       ),
+    c.status_public && (await noticesTable(c.id)),
   );
 }
 

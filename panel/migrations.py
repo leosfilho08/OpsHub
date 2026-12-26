@@ -40,6 +40,9 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
            (SELECT 1 FROM audit x JOIN users u ON u.username=x.user WHERE x.action='app.criada' AND x.target=apps.name AND u.client_id=apps.client_id)"""]),
     (3, "variáveis que cada aplicação está usando e parada de propósito", _columns("apps", "env_applied TEXT DEFAULT ''", "stopped_at REAL")),
     (4, "avisos juntos por problema", _problems),
+    (5, "limite dos tokens de API", _columns("tokens", "scope TEXT DEFAULT ''", "app_id INTEGER")),
+    (6, "avisos na página de status", ["""CREATE TABLE IF NOT EXISTS status_notices(id INTEGER PRIMARY KEY, client_id INTEGER, title TEXT NOT NULL, text TEXT DEFAULT '',
+        starts_at REAL NOT NULL, ends_at REAL NOT NULL, created_by TEXT DEFAULT '')"""]),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

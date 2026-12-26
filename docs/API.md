@@ -8,7 +8,7 @@ A descrição completa, no formato OpenAPI, está em `GET /api/openapi.json` (co
 
 ## 1. Entrar
 
-Em *Configurações, Minha conta, Token de API*, gere um token. Ele vale 90 dias, aparece uma vez só e tem o mesmo perfil de quem o criou. Para encerrar, remova a sessão dele na mesma tela.
+Em *Configurações, Minha conta, Tokens de API*, crie um token. Escolha a validade (de 7 dias a 1 ano) e o que ele faz: **só publicar uma aplicação** (o ideal para o CI), **só ler** ou **tudo o que a sua conta pode**. O limite vale em todas as rotas, e o que ele não alcança responde 403. Ele aparece uma vez só e nunca pode mais do que a conta que o criou. Para encerrar, use Remover na mesma tela.
 
 ```bash
 export PAINEL=https://painel.empresa.com.br TOKEN=cole-o-token
@@ -125,6 +125,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PATCH /api/users/{name}` | Administrador | não |
 | `POST /api/me/password` | Só leitura | sim |
 | `POST /api/tokens` | Desenvolvedor | sim |
+| `GET /api/tokens` | Desenvolvedor | sim |
 
 ### Aplicações: cadastro, deploys, variáveis, versões, jobs, previews e terminal
 
@@ -497,6 +498,10 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `GET /api/monitoring/stack` | Só leitura | não |
 | `GET /api/monitoring/versions` | Administrador | não |
 | `POST /api/monitoring/versions` | Administrador | não |
+| `GET /api/monitoring/power` | Desenvolvedor | não |
+| `POST /api/monitoring/power` | Administrador | não |
+| `DELETE /api/monitoring/power` | Administrador | não |
+| `GET /api/monitoring/grafana-password` | Administrador | não |
 | `GET /api/logs/search` | Desenvolvedor | não |
 | `GET /api/logs/around` | Desenvolvedor | não |
 | `GET /api/heartbeat` | Administrador | não |
@@ -545,6 +550,10 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `POST /api/org/members/{name}/link` | Desenvolvedor | só o Responsável |
 | `GET /api/clients/{id}/usage` | Desenvolvedor | não |
 | `GET /api/clients/{id}/usage.csv` | Desenvolvedor | não |
+| `GET /api/clients/{id}/notices` | Só leitura | não |
+| `POST /api/clients/{id}/notices` | Administrador | não |
+| `PUT /api/clients/{id}/notices/{nid}` | Administrador | não |
+| `DELETE /api/clients/{id}/notices/{nid}` | Administrador | não |
 | `GET /api/public/status/{key}` | Pública | não se aplica |
 | `GET /api/ai` | Administrador | não |
 | `PUT /api/ai` | Administrador | não |

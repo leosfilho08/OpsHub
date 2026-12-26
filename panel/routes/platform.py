@@ -103,6 +103,18 @@ def register(route, panel):
         q = ctx.query
         return (panel.usage_csv(ctx.user, int(id), q.get("start"), q.get("end")), "text/csv")
 
+    @route("GET", "/api/clients/{id}/notices", "viewer")
+    def notices(ctx, id): return panel.status_notices(ctx.user, int(id))
+
+    @route("POST", "/api/clients/{id}/notices", "admin")
+    def notice_add(ctx, id): return panel.notice_save(ctx.user, int(id), ctx.body)
+
+    @route("PUT", "/api/clients/{id}/notices/{nid}", "admin")
+    def notice_put(ctx, id, nid): return panel.notice_save(ctx.user, int(id), ctx.body, int(nid))
+
+    @route("DELETE", "/api/clients/{id}/notices/{nid}", "admin")
+    def notice_del(ctx, id, nid): return panel.notice_end(ctx.user, int(id), int(nid))
+
     @route("GET", "/api/public/status/{key}")
     def pub_status(ctx, key): return panel.public_status(key)
 

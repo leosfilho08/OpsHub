@@ -50,7 +50,7 @@ class Routes:
             def endpoint(visit: Asked, request: Request):
                 params = request.path_params
                 if role:
-                    self._allow(visit, role, client, params)
+                    self._allow(visit, role, client, params, (method, pattern))
                 return self._answer(visit, fn(visit, **params))
             self.app.add_api_route(pattern, endpoint, methods=[method], response_model=None, name=fn.__name__, summary=f"{method} {pattern}", tags=[self.subject], openapi_extra={
                 "parameters": [{"name": n, "in": "path", "required": True, "schema": {"type": "string"}} for n in names],
@@ -58,7 +58,7 @@ class Routes:
             return fn
         return deco
 
-    def _allow(self, visit, role, client, params):
+    def _allow(self, visit, role, client, params, asked):
         visit.user = user = self.panel.auth(visit.token)
         if not user:
             raise PanelError("não autenticado", 401, {"session_expired": True})
@@ -67,6 +67,7 @@ class Routes:
             raise PanelError("a política exige verificação em duas etapas: ative em Configurações, Minha conta", 403, {"must_2fa": True})
         self.panel.require(user, role)
         self.panel.client_guard(user, client, params)
+        self.panel.token_guard(user, *asked, client, params)
 
     @staticmethod
     def _answer(visit, found):
