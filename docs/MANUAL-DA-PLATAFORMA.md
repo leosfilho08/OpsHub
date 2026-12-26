@@ -147,7 +147,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
 | `backups.py`, `servicebackup.py`, `restoretest.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
-| `monitor.py`, `usagealerts.py`, `certwatch.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
+| `monitor.py`, `usagealerts.py`, `certwatch.py`, `heartbeat.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
 | `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
@@ -1920,3 +1920,26 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 Ao apagar uma aplicação, os alertas dela saem da tela na hora.
 
 - **Para quem desenvolve:** `panel/usagealerts.py` e `panel/certwatch.py`. Testes: `test_usagealerts.py` e `test_certwatch.py`, este com um servidor TLS de verdade.
+
+### 47.8 Aviso quando o próprio OpsHub cai
+
+Com o painel fora do ar, nenhum canal de aviso dele funciona. Por isso quem avisa precisa estar em outro lugar. Em *Configurações, Avisos, Se o próprio OpsHub cair*, o painel visita um endereço de fora a cada 1, 5 ou 15 minutos. Quando as visitas param, o serviço de fora manda a mensagem.
+
+| Serviço | Quando usar |
+|---|---|
+| [Healthchecks.io](https://healthchecks.io) | o mais simples: conta grátis, avisa por e-mail, Telegram, Slack e outros |
+| **Uptime Kuma** (monitor do tipo *Push*) | se vocês já têm um, em **outro** computador |
+| Better Stack, Cronitor e parecidos | qualquer um que dê um endereço para visitar |
+
+1. Crie o monitor no serviço, com o mesmo intervalo do painel e uns minutos de folga, para uma atualização não virar alarme.
+2. Copie o endereço que ele mostra e cole no painel. O painel faz uma visita de teste antes de salvar.
+3. Escolha no serviço quem recebe o aviso.
+
+- A visita só acontece com o painel **saudável**: banco, cofre e disco. Se um deles falha, o painel para de visitar e o aviso sai do mesmo jeito.
+- O endereço vale como senha. Ele fica cifrado e não aparece na tela.
+- Endereço deste mesmo computador é recusado, porque cairia junto.
+- Se três visitas seguidas falham com o painel no ar, aparece um alerta aqui.
+- Ao desligar, pause também o monitor no serviço de fora.
+- Quem já tem um monitor que visita sites pode apontar ele para `/readyz` do painel. Dá no mesmo, mas o painel precisa ter um endereço aberto na internet.
+
+- **Para quem desenvolve:** `panel/heartbeat.py`; testes em `test_heartbeat.py`, com um servidor HTTP de verdade.

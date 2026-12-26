@@ -3,6 +3,7 @@ import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
 import { can } from '../../core/state.js';
 import { btn, chk, field, section } from '../../core/ui.js';
+import { heartbeatSection } from './heartbeat.js';
 
 const CHANNELS = '#/integrations/canais';
 
@@ -117,6 +118,11 @@ function alertsSection({ thresholds }) {
 }
 
 export async function notifyCards() {
-  const [alerts, nt] = await Promise.all([api('GET', '/api/alerts'), can('admin') ? api('GET', '/api/notifications') : null]);
-  return [nt && eventsCard(nt), alertsSection(alerts)];
+  const admin = can('admin');
+  const [alerts, nt, heartbeat] = await Promise.all([
+    api('GET', '/api/alerts'),
+    admin ? api('GET', '/api/notifications') : null,
+    admin ? api('GET', '/api/heartbeat') : null,
+  ]);
+  return [nt && eventsCard(nt), alertsSection(alerts), heartbeat && heartbeatSection(heartbeat)];
 }

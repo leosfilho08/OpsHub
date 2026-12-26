@@ -59,7 +59,7 @@ def alert_link(key):
         return f"#/apps/{k.split(':')[1]}/tests"
     if k.startswith("app.usage."):
         return f"#/apps/{k.split(':')[1]}/metrics"
-    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/network/dominios"), ("server", "#/servers"), ("service", "#/catalog/installed"), ("host", "#/monitoring"), ("vault", "#/vaults")):
+    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/network/dominios"), ("server", "#/servers"), ("service", "#/catalog/installed"), ("host", "#/monitoring"), ("heartbeat", "#/settings/avisos"), ("vault", "#/vaults")):
         if k.startswith(pre):
             return to
     return "#/monitoring"

@@ -932,6 +932,22 @@ def test_version_goes_from_test_to_production(page, panel_url):
     assert sent == [{"backup_first": False}]
 
 
+def test_someone_outside_warns_if_the_panel_goes_down(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/settings/avisos")
+    page.get_by_role("button", name="Ligar aviso").click()
+    dialog = page.get_by_role("dialog")
+    dialog.get_by_label("Endereço das visitas").first.fill("http://localhost:3001/api/push/abc")
+    dialog.get_by_role("button", name="Testar e ligar").click()
+    page.get_by_text("o serviço cai junto").first.wait_for(timeout=5000)
+    page.errors.clear()                          # a recusa de propósito aparece no console
+    on = {"on": True, "where": "Healthchecks.io", "every": 5, "last": 1, "error": "", "choices": [1, 5, 15]}
+    page.route("**/api/heartbeat", lambda r: r.fulfill(**as_json(on if r.request.method == "GET" else {"ok": True})))
+    dialog.get_by_role("button", name="Testar e ligar").click()
+    page.get_by_text("a cada 5 minutos").wait_for(timeout=5000)
+    assert "Healthchecks.io" in page.locator("#main").inner_text() and page.errors == []
+
+
 def test_usage_warnings_of_one_application(page, panel_url):
     login(page, panel_url)
     aid = page.evaluate(API, ["POST", "/api/apps", {"name": "avisada", "repo_url": "https://github.com/acme/loja.git"}])["id"]

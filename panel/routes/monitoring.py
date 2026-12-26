@@ -74,6 +74,19 @@ def register(route, panel):
     @route("GET", "/api/logs/around", "dev")
     def logs_around(ctx): return panel.logs_around(ctx.user, str(ctx.query.get("container", "")), ctx.query.get("at", ""))
 
+    @route("GET", "/api/heartbeat", "admin")
+    def heartbeat_get(ctx): return panel.heartbeat_view(ctx.user)
+
+    @route("PUT", "/api/heartbeat", "admin")
+    def heartbeat_put(ctx):
+        panel.heartbeat_save(ctx.user, ctx.body or {})
+        return {"ok": True}
+
+    @route("DELETE", "/api/heartbeat", "admin")
+    def heartbeat_delete(ctx):
+        panel.heartbeat_off(ctx.user)
+        return {"ok": True}
+
     @route("GET", "/api/alerts", "viewer")
     def alerts_get(ctx): return panel.alerts()
 

@@ -189,7 +189,7 @@ class AccountMixin:
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit")
         add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp, Telegram ou e-mail)", bool(g("notify_webhook") or g("tg_token") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso")
-        add("Operação", "Monitoramento externo do painel (/readyz)", now - float(g("readyz_seen") or 0) < 900, "aponte seu monitor (Uptime Kuma, etc.) para /readyz")
+        add("Operação", "Alguém de fora avisa se o OpsHub cair", (g("heartbeat_url") and not (self._heartbeat or {}).get("error")) or now - float(g("readyz_seen") or 0) < 900, "ligue o aviso de queda em Configurações, Avisos")
         apps = self.db.q("SELECT trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação")
         crit = [c for c in out if not c["ok"] and c["level"] == "crit"]
@@ -200,6 +200,10 @@ class AccountMixin:
         now = time.time()
         if now - float(self.db.setting("readyz_seen") or 0) > 60:
             self.db.set_setting("readyz_seen", str(now))
+        r = self.ready_state()
+        return {"ready": all(r.values()), "checks": r, "uptime_s": int(now - self.started_at)}
+
+    def ready_state(self):
         r = {}
         try:
             r["db"] = self.db.conn.execute("SELECT 1").fetchone()[0] == 1
@@ -212,4 +216,4 @@ class AccountMixin:
         du = shutil.disk_usage(self.cfg.data_dir)
         r["disk"] = du.free > 200 * 1024 * 1024
         r["running"] = not self.stop_flag.is_set()
-        return {"ready": all(r.values()), "checks": r, "uptime_s": int(now - self.started_at)}
+        return r

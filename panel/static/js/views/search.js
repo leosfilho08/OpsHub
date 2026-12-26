@@ -56,6 +56,14 @@ const SPOTS = [
     'Limites dos alertas',
   ],
   [
+    '#/settings/avisos',
+    'Aviso de queda do OpsHub',
+    'Configurações, Avisos',
+    'fora do ar caiu healthchecks uptime kuma ping heartbeat externo',
+    admin,
+    'Se o próprio OpsHub cair',
+  ],
+  [
     '#/backups',
     'Cópia fora deste servidor',
     'Backups',
