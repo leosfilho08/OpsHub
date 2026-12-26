@@ -9,6 +9,8 @@ import pytest
 from helpers import ADMIN_PW, deploy, new_app
 from panel.service import PanelError
 
+# Chave de mentira, montada em partes: inteira, a verificação de segredos do GitHub (Gitleaks) barraria este arquivo a cada edição.
+LEAKED_JS = "const k = 'AKIA" + "ABCDEFGHIJKLMNOP';\n"
 LOCK = json.dumps({"lockfileVersion": 3, "packages": {"": {}, "node_modules/lodash": {"version": "4.17.20"}}})
 
 
@@ -122,7 +124,7 @@ def test_expiring_and_expired_waivers_raise_findings(panel, admin, repo):
 
 
 def test_history_secret_warns_in_standard_and_blocks_in_strict(panel, admin, repo):
-    repo.commit("oops", **{"cfg.js": "const k = 'AKIAABCDEFGHIJKLMNOP';\n"})
+    repo.commit("oops", **{"cfg.js": LEAKED_JS})
     repo.commit("fix", **{"cfg.js": "const k = process.env.K;\n"})
     aid = new_app(panel, admin, repo)
     d = deploy(panel, aid)
@@ -146,7 +148,7 @@ def test_mutable_tag_policy_and_registry_allowlist(panel, admin, repo):
 
 
 def test_repo_opshub_toml_can_tighten_but_not_loosen(panel, admin, repo):
-    repo.commit("t", **{"opshub.toml": '[security]\npolicy = "strict"\n', "cfg.js": "const k = 'AKIAABCDEFGHIJKLMNOP';\n"})
+    repo.commit("t", **{"opshub.toml": '[security]\npolicy = "strict"\n', "cfg.js": LEAKED_JS})
     repo.commit("fix", **{"cfg.js": "x = 1\n"})
     aid = new_app(panel, admin, repo)
     d = deploy(panel, aid)
