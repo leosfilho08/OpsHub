@@ -129,7 +129,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
-| `updater.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
+| `updater.py`, `releases.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
 | `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
@@ -1081,7 +1081,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.
-1. **Verificar agora:** `git fetch` e lista os commits novos.
+1. **Verificar agora:** consulta o repositório e mostra a próxima versão numerada, com o que muda nela (47.9).
 2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver pipeline rodando ou alterações locais nos arquivos; faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; **ensaia a versão nova** e só então reinicia (o systemd sobe de novo).
    - **Ensaio** (`panel/trial.py`): a versão nova abre em outra porta, com uma cópia do banco, enquanto a atual continua no ar. No ensaio não há Docker, tarefas de fundo nem avisos para fora. Se ela não abrir, a atualização é cancelada com o motivo, **sem o painel sair do ar**.
    - **Vigia** (`panel/bootguard.py`): depois do reinício, a versão nova tem três tentativas para abrir, com até 60 segundos em cada. Se não conseguir, o código volta sozinho ao commit anterior, e o Diagnóstico e as Notificações mostram o motivo. O banco não é trocado; o backup feito antes fica em *Backups*.
@@ -1943,3 +1943,23 @@ Com o painel fora do ar, nenhum canal de aviso dele funciona. Por isso quem avis
 - Quem já tem um monitor que visita sites pode apontar ele para `/readyz` do painel. Dá no mesmo, mas o painel precisa ter um endereço aberto na internet.
 
 - **Para quem desenvolve:** `panel/heartbeat.py`; testes em `test_heartbeat.py`, com um servidor HTTP de verdade.
+
+### 47.9 Versões numeradas, com a lista do que mudou
+
+Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele passado nos testes ou não. Agora o OpsHub tem versões com número, e a atualização instala só elas.
+
+- *Diagnóstico, Atualização do painel* mostra a versão instalada, a próxima e **o que muda**, antes de instalar.
+- Uma versão só ganha número depois que **todos** os testes passam no GitHub.
+- No menu de três pontos: o que mudou em cada versão, voltar para a anterior e **Escolher o que receber**. Quem desenvolve o OpsHub pode escolher *Cada mudança, sem esperar a versão*.
+- `./scripts/opshub.sh update` segue a mesma escolha.
+- Se o servidor já tem mudanças mais novas que a última versão, ele espera a próxima. Atualizar nunca volta o código.
+
+**Como lançar uma versão**
+
+1. Escreva o que mudou no `CHANGELOG.md`, no alto, com o número e a data: `## 2.2.0 (05/01/2027)`.
+2. Troque o número em `panel/__init__.py`. Um teste confere se os dois combinam.
+3. Envie para a `develop`. Se tudo passar, o GitHub cria a etiqueta `v2.2.0` e a página da versão sozinho.
+
+O primeiro número muda quando algo deixa de ser compatível, o segundo quando entra função nova e o terceiro quando é só correção. O que ainda não vai sair pode ficar em `## Próxima versão`.
+
+- **Para quem desenvolve:** `panel/releases.py`, `views/updates.js` e o job `versao` de `panel-tests.yml`. Testes: `test_releases.py`, com repositórios git de verdade.

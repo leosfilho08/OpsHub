@@ -1,5 +1,7 @@
 """Atualização do próprio painel pela interface (instalações feitas com `git clone`).
 
+Segue as versões numeradas (releases.py) ou, se o administrador quiser, cada mudança que entra na branch.
+
 Fluxo seguro: verificar (git fetch) → confirmar com a senha → backup do banco → avançar só em "fast-forward" → conferir que o código
 compila → ensaiar a versão nova com uma cópia do banco (trial.py) → reiniciar. Se algo falhar depois de avançar, volta ao commit anterior
 sozinho, e quem cuida disso depois do reinício é o vigia (bootguard.py). "Reverter" volta ao commit guardado antes da
@@ -13,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import bootguard, diagnose, security, trial
+from . import __version__, bootguard, diagnose, releases, security, trial
 
 ROOT = Path(__file__).resolve().parent.parent
 SHA_RX = re.compile(r"^[0-9a-f]{40}$")
@@ -58,40 +60,61 @@ class UpdaterMixin:
         url = re.sub(r"^git@([^:/]+):", r"https://\1/", re.sub(r"//[^@/]+@", "//", url.strip()))
         return url if rc == 0 and url.startswith("https://") else ""
 
+    def update_channel(self):
+        return self.db.setting("update_channel") or releases.VERSIONS
+
+    def update_channel_set(self, actor, d):
+        self.require(actor, "admin")
+        channel = d.get("channel")
+        if channel not in (releases.VERSIONS, releases.EVERY):
+            raise self.Error("escolha versões numeradas ou cada mudança")
+        self.db.set_setting("update_channel", channel)
+        self.db.audit(actor["username"], "painel.atualizacao_canal", channel, "")
+        return self.update_status(actor)
+
     def update_status(self, actor):
         self.require(actor, "admin")
         if not (Path(self.update_root) / ".git").exists():
             return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/opshub.sh update) ou baixando a nova versão."}
         rc, sha = self._g("rev-parse", "HEAD")
-        branch = self._update_branch()
+        sha, branch, channel = sha.strip(), self._update_branch(), self.update_channel()
         rc2, dirty = self._g("status", "--porcelain")
-        rc3, url = self._g("config", "--get", "remote.origin.url")
-        rc4, msg = self._g("log", "-1", "--format=%s")
+        rc3, msg = self._g("log", "-1", "--format=%s")
         g = self.db.setting
-        return {"supported": rc == 0, "sha": sha.strip(), "branch": branch, "dirty": bool(dirty.strip()) if rc2 == 0 else None,
-                "remote": re.sub(r"//[^@/]+@", "//", url.strip())[:200] if rc3 == 0 else "", "subject": diagnose.redact(msg.strip())[:120],
-                "previous": g("update_prev_sha") or "", "checked_at": float(g("update_checked_at") or 0), "behind": int(g("update_behind") or 0),
+        prev = g("update_prev_sha") or ""
+        return {"supported": rc == 0, "version": __version__, "exact": releases.name(self._g, sha) == __version__, "sha": sha, "branch": branch,
+                "subject": diagnose.redact(msg.strip())[:120], "dirty": bool(dirty.strip()) if rc2 == 0 else None, "remote": self._remote(),
+                "channel": channel, "history": releases.installed(self.update_root)[:12], **self._news(branch, channel),
+                "previous": prev, "previous_name": releases.name(self._g, prev) if prev else "", "checked_at": float(g("update_checked_at") or 0),
                 "last_update_at": float(g("update_last_at") or 0), "running": len(self._running), "undone": json.loads(g("update_undone") or "null")}
+
+    def _remote(self):
+        rc, url = self._g("config", "--get", "remote.origin.url")
+        return re.sub(r"//[^@/]+@", "//", url.strip())[:200] if rc == 0 else ""
+
+    def _news(self, branch, channel):
+        """O que já foi baixado do repositório e ainda não está instalado. Não usa a rede: quem baixa é o Verificar."""
+        to = releases.target(self._g, branch, channel)
+        found = {"ref": to["ref"], "latest": to["version"], "behind": to["behind"], "news": [], "changes": []}
+        if to["behind"]:
+            found["news"] = releases.news(self._g, to["ref"], self.update_root)
+        if to["behind"] and channel == releases.EVERY:
+            rc, log = self._g("log", "--format=%h %s", "-n", "20", f"HEAD..{to['ref']}")
+            found["changes"] = [diagnose.redact(x)[:140] for x in log.splitlines()] if rc == 0 else []
+        return found
 
     def update_check(self, actor):
         self.require(actor, "admin")
-        st = self.update_status(actor)
-        if not st["supported"]:
-            return st
-        if not st["branch"]:
+        if not (Path(self.update_root) / ".git").exists():
+            return self.update_status(actor)
+        branch = self._update_branch()
+        if not branch:
             raise self.Error("o repositório está em 'HEAD solto' (sem branch); volte para a branch principal antes de atualizar")
-        rc, out = self._g("fetch", "--quiet", "origin", st["branch"], timeout=120)
+        rc, out = self._g("fetch", "--quiet", "--force", "--tags", "origin", branch, timeout=120)
         if rc != 0:
             raise self.Error("não foi possível consultar o repositório de origem: " + diagnose.redact(out.strip())[-200:])
-        rc, n = self._g("rev-list", "--count", f"HEAD..origin/{st['branch']}")
-        rc2, log = self._g("log", "--format=%h %s", "-n", "20", f"HEAD..origin/{st['branch']}")
-        rc3, ahead = self._g("rev-list", "--count", f"origin/{st['branch']}..HEAD")
-        behind = int(n.strip()) if rc == 0 and n.strip().isdigit() else 0
         self.db.set_setting("update_checked_at", str(time.time()))
-        self.db.set_setting("update_behind", str(behind))
-        st.update(behind=behind, checked_at=time.time(), ahead=int(ahead.strip()) if rc3 == 0 and ahead.strip().isdigit() else 0,
-                  changes=[diagnose.redact(x)[:140] for x in log.splitlines()[:20]] if rc2 == 0 else [])
-        return st
+        return self.update_status(actor)
 
     def _update_guard(self, actor, d):
         self.require(actor, "admin")
@@ -114,20 +137,17 @@ class UpdaterMixin:
 
     def update_apply(self, actor, d):
         self._update_guard(actor, d)
-        branch = self._update_branch()
-        if not branch:
-            raise self.Error("branch atual desconhecida")
         rc, before = self._g("rev-parse", "HEAD")
         before = before.strip()
         if rc != 0 or not SHA_RX.match(before):
             raise self.Error("não foi possível ler a versão atual")
         chk = self.update_check(actor)
-        if chk["behind"] <= 0:
-            return {"ok": True, "updated": False, "message": "O painel já está na versão mais recente."}
+        if not chk.get("behind"):
+            return {"ok": True, "updated": False, "message": "Não há versão nova para instalar."}
         saved = self.backup_panel(actor["username"], "update")        # copia o banco antes de mexer no código
         if saved["status"] != "ok":
             raise self.Error("a cópia do banco falhou, e por isso nada foi alterado: " + saved["note"][:200], 500)
-        rc, out = self._g("merge", "--ff-only", f"origin/{branch}")
+        rc, out = self._g("merge", "--ff-only", chk["ref"])
         if rc != 0:
             raise self.Error("a atualização não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado. " + diagnose.redact(out.strip())[-160:], 409)
         ok, why = self.compile_fn()
@@ -140,10 +160,10 @@ class UpdaterMixin:
         self.notifier.settled("update")
         self.db.set_setting("update_prev_sha", before)
         self.db.set_setting("update_last_at", str(time.time()))
-        self.db.set_setting("update_behind", "0")
-        self.db.audit(actor["username"], "painel.atualizado", before[:7] + " → " + after[:7], f"backup {saved['id']}")
+        old, new = releases.name(self._g, before), releases.name(self._g, after)
+        self.db.audit(actor["username"], "painel.atualizado", f"{old} → {new}", f"backup {saved['id']}")
         self._schedule_restart()
-        return {"ok": True, "updated": True, "from": before[:7], "to": after[:7], "restarting": True,
+        return {"ok": True, "updated": True, "from": old, "to": new, "restarting": True,
                 "message": "Atualizado. O painel reinicia em instantes; se a versão nova não abrir, ele volta sozinho para a de antes."}
 
     def _keep_version(self, actor, before, what, why):
@@ -162,7 +182,8 @@ class UpdaterMixin:
         note = bootguard.take_undone(self.cfg.data_dir)
         if not note:
             return
-        old, new, why = note["from"][:7], note["to"][:7], diagnose.redact(note.get("error") or "o painel fechou logo depois de abrir")[-300:]
+        old, new = releases.name(self._g, note["from"]), releases.name(self._g, note["to"])
+        why = diagnose.redact(note.get("error") or "o painel fechou logo depois de abrir")[-300:]
         self.db.set_setting("update_undone", json.dumps({"from": old, "to": new, "why": why, "at": note["at"]}))
         self.db.set_setting("update_prev_sha", "")
         self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
@@ -184,6 +205,7 @@ class UpdaterMixin:
         bootguard.announce(self.cfg.data_dir, cur.strip(), prev)
         self.db.set_setting("update_prev_sha", "")
         self.db.set_setting("update_last_at", str(time.time()))
-        self.db.audit(actor["username"], "painel.revertido", cur.strip()[:7] + " → " + prev[:7], "")
+        to = releases.name(self._g, prev)
+        self.db.audit(actor["username"], "painel.revertido", f"{releases.name(self._g, cur.strip())} → {to}", "")
         self._schedule_restart()
-        return {"ok": True, "to": prev[:7], "restarting": True, "message": "Versão anterior restaurada. O painel reinicia em instantes."}
+        return {"ok": True, "to": to, "restarting": True, "message": "Versão anterior restaurada. O painel reinicia em instantes."}

@@ -8,6 +8,9 @@ def register(route, panel):
     @route("GET", "/api/update", "admin")
     def update_status(ctx): return panel.update_status(ctx.user)
 
+    @route("PUT", "/api/update/channel", "admin")
+    def update_channel(ctx): return panel.update_channel_set(ctx.user, ctx.body)
+
     @route("POST", "/api/update/check", "admin")
     def update_check(ctx): return panel.update_check(ctx.user)
 

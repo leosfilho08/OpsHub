@@ -3,6 +3,7 @@
    python -m panel check      -> confere Docker, git e portas
    python -m panel trial [COMMIT]  -> ensaia esta versão com uma cópia do banco, sem mexer no painel que está no ar; com o commit de
                                  antes, deixa combinado voltar a ele se esta versão não abrir de verdade
+   python -m panel next-version             -> diz para qual versão o `opshub.sh update` vai e o que muda nela
    python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
    python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
    python -m panel doctor                   -> confere se git, docker, ansible etc. estão instalados e diz como corrigir
@@ -19,12 +20,13 @@ import sys
 import threading
 from pathlib import Path
 
-from . import __version__, bootguard
+from . import __version__, bootguard, releases
 from .api import serve, serve_metrics
 from .config import Config
 from .offsite import kit
 from .rebuild import restore_panel_file
 from .service import Panel
+from .updater import default_git
 from .words import count
 
 
@@ -61,6 +63,9 @@ def main(guard):
             bootguard.announce(cfg.data_dir, sys.argv[2], bootguard.git("rev-parse", "HEAD"))
         print("Esta versão abre." if ok else f"Esta versão não abriu no ensaio: {why}")
         return 0 if ok else 1
+    if len(sys.argv) > 1 and sys.argv[1] == "next-version":
+        print("\n".join(releases.next_version(cfg, lambda *a: default_git(a), bootguard.ROOT)))
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] == "master-key":
         from .vault import Vault
         if "--new" in sys.argv:

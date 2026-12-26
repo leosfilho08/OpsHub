@@ -1,0 +1,25 @@
+# O que mudou no OpsHub
+
+Cada versão tem um número: o primeiro muda quando algo deixa de ser compatível, o segundo quando entra função nova e o terceiro quando
+é só correção. O painel lê este arquivo para mostrar o que vem na próxima atualização.
+
+Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
+Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
+
+## 2.1.0 (26/12/2026)
+
+- **Versões numeradas:** a atualização instala só versões que passaram em todos os testes e mostra antes o que muda.
+- **Atualização que volta sozinha:** a versão nova é ensaiada com uma cópia do banco. Se ela não abrir, o painel volta para a de antes.
+- **Telegram** como canal de aviso, ao lado de WhatsApp, e-mail e Slack.
+- **Cópia fora do servidor:** bancos, volumes e o painel vão cifrados para um armazenamento compatível com S3 ou para outro servidor.
+- **Backup dos serviços do Catálogo** e um teste mensal que restaura cada backup num container separado.
+- **Avisos por aplicação** de memória, CPU e resposta lenta, e aviso de certificado HTTPS perto de vencer.
+- **Aviso quando o próprio OpsHub cai,** por um serviço de fora.
+- Aviso antes de sair de uma tela com mudanças não salvas.
+- O Diagrama cabe inteiro em telas de notebook.
+- O número ao lado de Notificações não conta mais o que já foi decidido.
+- Grafana e Prometheus atualizados para versões com suporte.
+
+## 2.0.0 (13/12/2026)
+
+- Painel com aplicações, bancos de dados, Catálogo, pipelines, monitoramento, backups e organizações.

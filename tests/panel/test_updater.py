@@ -26,6 +26,7 @@ def clone(tmp_path, panel):
     (dev / "panel" / "ok.py").write_text("X = 1\n")
     sh(dev, "add", "."); sh(dev, "commit", "-m", "versão 1"); sh(dev, "push", "origin", "HEAD:main")
     sh(tmp_path, "clone", "-b", "main", str(origin), str(work))
+    panel.db.set_setting("update_channel", "every")         # as versões numeradas têm os próprios testes, em test_releases.py
     panel.update_root = work
     panel.restarts = []
     panel.restart_fn = lambda: panel.restarts.append(1)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpsHub — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
 #   ./scripts/opshub.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
-#   ./scripts/opshub.sh up|down|restart|status|logs [serviço]|password|doctor|update   (update = baixa o código novo e reinicia o painel)
+#   ./scripts/opshub.sh up|down|restart|status|logs [serviço]|password|doctor|update   (update = instala a versão nova e reinicia o painel)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -142,15 +142,16 @@ case "${1:-help}" in
     need_user; cd "$ROOT"
     b="$(git rev-parse --abbrev-ref HEAD)"
     [ "$b" != "HEAD" ] || die "esta pasta está em 'HEAD solto' (sem branch); rode: git checkout develop"
-    say "Atualizando a partir de origin/$b"
-    git fetch --quiet origin "$b" || die "não consegui consultar o repositório de origem (sem internet ou sem acesso?)"
+    say "Procurando versão nova em origin/$b"
+    git fetch --quiet --force --tags origin "$b" || die "não consegui consultar o repositório de origem (sem internet ou sem acesso?)"
     [ -z "$(git status --porcelain)" ] || die "há alterações locais nesta pasta; guarde-as (git stash) e rode de novo. O painel roda direto desta pasta."
-    n="$(git rev-list --count "HEAD..origin/$b")"
-    if [ "$n" = 0 ]; then say "O código já está na versão mais recente; reiniciando o painel para garantir que roda o que está no disco."
+    plan="$(set -a; . "$ENVF"; set +a; python3 -m panel next-version)" || die "não consegui ler as versões deste repositório"
+    ref="$(head -n 1 <<<"$plan")"
+    if [ -z "$ref" ]; then say "$(tail -n +2 <<<"$plan"). Reiniciando o painel para garantir que roda o que está no disco."
     else
-      say "$n novidade(s):"; git log --oneline "HEAD..origin/$b" | head -20
+      say "O que muda:"; tail -n +2 <<<"$plan"
       old="$(git rev-parse HEAD)"
-      git merge --ff-only "origin/$b" || die "não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado."
+      git merge --ff-only "$ref" || die "não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado."
       say "Ensaiando a versão nova com uma cópia do banco (o painel continua no ar)"
       (set -a; . "$ENVF"; set +a; python3 -m panel trial "$old") || { git reset --quiet --hard "$old"; die "a versão nova não abriu; a de antes continua no ar, sem mudança."; }
     fi

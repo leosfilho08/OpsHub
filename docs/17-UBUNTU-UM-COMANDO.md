@@ -12,7 +12,7 @@ O script: instala git/python/Docker (usa o pacote do Ubuntu se o `get.docker.com
 | `make status` | o que está rodando |
 | `make logs` (`S=grafana`) | logs do painel (ou de outro serviço) |
 | `./scripts/opshub.sh password` | mostra as senhas |
-| `./scripts/opshub.sh update` | `git pull` e reinicia |
+| `./scripts/opshub.sh update` | instala a próxima versão numerada e reinicia |
 
 Endereços: painel `:8090`, Grafana `:3001`, Prometheus `:9090`, Alertmanager `:9093` (todos em 127.0.0.1). Para abrir do celular: `PANEL_BIND=0.0.0.0 make install` só numa rede confiável, ou use túnel SSH/Caddy com HTTPS.
 Primeira vez com Docker: feche e reabra a sessão para o grupo `docker` valer.

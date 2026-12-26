@@ -31,7 +31,7 @@ Senhas de novo: `./scripts/opshub.sh password`. Acesso de outro aparelho: túnel
 
 ## 3.1 Atualizar o painel
 O painel instalado roda **direto da pasta do repositório** (serviço `opshub-panel`, `WorkingDirectory` = essa pasta). Por isso:
-- **Atualizar** = baixar o código novo da branch em que a pasta está **e reiniciar**. Duas formas equivalentes: Diagnóstico → *Atualização do painel* (pede a sua senha, faz backup do banco e volta sozinho se falhar) ou, no terminal, `./scripts/opshub.sh update` (mostra as novidades, recusa pasta com alterações e reinicia).
+- **Atualizar** = instalar a próxima versão numerada da branch em que a pasta está **e reiniciar**. Duas formas equivalentes: Diagnóstico → *Atualização do painel* (pede a sua senha, faz backup do banco e volta sozinho se falhar) ou, no terminal, `./scripts/opshub.sh update` (mostra as novidades, recusa pasta com alterações e reinicia).
 - **Não troque de branch nessa pasta** nem edite arquivos nela: a atualização olha a branch em que a pasta está e recusa pasta suja. Para desenvolver, use outra cópia: `git worktree add ../opshub-dev minha-branch`.
 - Mexeu no código dessa pasta sem reiniciar? O painel só carrega o Python no início; reinicie com `sudo systemctl restart opshub-panel`.
 - Instalou antes de o projeto se chamar OpsHub? O serviço continua com o nome que tinha (`systemctl list-units '*-panel*'`); veja o capítulo 46 do manual.

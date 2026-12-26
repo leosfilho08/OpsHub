@@ -68,6 +68,41 @@ def test_doctor_page_lists_tools_and_update_card_for_admin(page, panel_url):
     assert page.errors == []
 
 
+def test_update_card_shows_the_next_version_and_what_changed(page, panel_url):
+    """A versão que vem aparece com a lista de mudanças, e a escolha do que receber fica no menu."""
+    news = {"version": "2.9.0", "date": "26/12/2026", "items": ["**Novo:** backup fora do servidor", "Correções"]}
+    state = {"supported": True, "version": "2.8.0", "exact": True, "sha": "a" * 40, "branch": "develop", "dirty": False, "channel": "versions", "latest": "2.8.0", "behind": 0,
+             "news": [], "changes": [], "history": [{**news, "version": "2.8.0"}], "previous": "b" * 40, "previous_name": "2.7.0", "checked_at": 0, "running": 0, "undone": None}
+    sent = []
+
+    def answer(route):
+        if route.request.method == "PUT":
+            sent.append(route.request.post_data_json)
+            state["channel"] = sent[-1]["channel"]
+            state.update(changes=["abc1234 uma mudança"], behind=3)
+        elif route.request.url.endswith("/check"):
+            state.update(behind=2, latest="2.9.0", news=[news], checked_at=1)
+        route.fulfill(**as_json(state))
+    login(page, panel_url)
+    page.route("**/api/update*", answer)
+    page.route("**/api/update/*", answer)
+    page.goto(panel_url + "/#/doctor")
+    card = page.locator("section.sect", has_text="Atualização do painel")
+    card.get_by_text("Ainda não foi verificado").wait_for(timeout=10000)
+    card.get_by_role("button", name="Verificar agora").click()
+    card.get_by_role("button", name="Atualizar para 2.9.0").wait_for()
+    assert card.locator("li").all_inner_texts() == ["Novo: backup fora do servidor", "Correções"]
+    more = card.locator("summary[aria-label='Mais opções da atualização']")
+    more.click()
+    assert card.get_by_role("button", name="Voltar para 2.7.0").is_visible()
+    card.get_by_role("button", name="Escolher o que receber").click()
+    page.locator(".modal select").select_option("every")
+    page.locator(".modal").get_by_role("button", name="Salvar").click()
+    card.get_by_text("3 mudanças novas").wait_for()
+    assert sent == [{"channel": "every"}] and "abc1234 uma mudança" in card.inner_text()
+    assert page.errors == []
+
+
 def test_no_token_in_page_html(page, panel_url):
     """O token da sessão nunca aparece escrito no HTML da página."""
     login(page, panel_url)
