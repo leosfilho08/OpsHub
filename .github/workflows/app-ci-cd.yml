@@ -5,12 +5,15 @@ on:
     branches: [main, develop]      # develop testa, constrói e escaneia; publicar e fazer deploy só na main (ou manualmente)
     paths: ["apps/hello-api/**", ".github/workflows/app-ci-cd.yml"]
   pull_request:
-    paths: ["apps/hello-api/**"]
+    paths: ["apps/hello-api/**", ".github/workflows/app-ci-cd.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
-  packages: write
+
+concurrency:
+  group: app-ci-cd-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -26,6 +29,9 @@ jobs:
   build:
     name: 2. Build, scan e push (GHCR)
     needs: test
+    permissions:
+      contents: read
+      packages: write
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     env:
