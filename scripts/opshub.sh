@@ -21,7 +21,7 @@ rand() { openssl rand -base64 24 | tr -d '/+=' | cut -c1-20; }
 need_user() { [ "$(id -u)" -ne 0 ] || die "Rode como usuário normal (o script usa sudo quando precisa)."; }
 
 install_deps() {
-  . /etc/os-release; [ "${ID}" = ubuntu ] || [ "${ID_LIKE:-}" = debian ] || die "Pensado para Ubuntu/Debian."
+  . /etc/os-release; case " $ID ${ID_LIKE:-} " in *" ubuntu "*|*" debian "*) ;; *) die "Pensado para Ubuntu/Debian." ;; esac   # no Debian, o ID_LIKE não existe
   say "Instalando dependências (git, python3, openssl, curl, make)"
   sudo apt-get update -y
   sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography
@@ -136,7 +136,9 @@ case "${1:-help}" in
     systemctl is-active $UNIT | sed 's/^/painel: /'; docker_cmd docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}' | grep -E 'NAMES|monitoring|tb-' || true ;;
   logs) if [ -n "${2:-}" ]; then docker_cmd docker logs -f --tail 100 "$(docker_cmd docker ps --format '{{.Names}}' | grep "$2" | head -1)"; else journalctl -u $UNIT -f -n 100; fi ;;
   reset) need_user; say "Apagando os dados do painel (usuários, apps, histórico) e recriando"; sudo systemctl stop $UNIT || true; rm -rf "$STATE/data"; mkdir -p "$STATE/data"; up ;;
-  doctor) [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"; set -a; . "$ENVF"; set +a; cd "$ROOT"; python3 -m panel doctor ;;
+  doctor) [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"; set -a; . "$ENVF"; set +a; cd "$ROOT"
+    # logo depois de instalar, a sessão aberta ainda não vale o grupo docker (o painel, que é um serviço, já vale): confere com ele
+    if ! docker info >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker && command -v sg >/dev/null; then sg docker -c "python3 -m panel doctor"; else python3 -m panel doctor; fi ;;
   password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
   update)
     need_user; cd "$ROOT"

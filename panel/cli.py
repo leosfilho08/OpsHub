@@ -46,6 +46,12 @@ def rebuild(p):
     return 1 if bad else 0
 
 
+def first_access(p):
+    """Mostra a senha sorteada do administrador. Só existe no processo que criou o banco."""
+    if getattr(p, "generated_admin_password", None):
+        print(f"\nPrimeiro acesso → usuário: {p.cfg.admin_user}   senha: {p.generated_admin_password}\n(troque a senha depois do login; ela não será mostrada de novo)")
+
+
 def main(guard):
     cfg = Config()
     if len(sys.argv) > 1 and sys.argv[1] == "demo":
@@ -125,6 +131,7 @@ def main(guard):
                 f.write(tok)
             os.chmod(sys.argv[2], 0o644)   # o Prometheus roda em container com outro usuário e precisa ler; o token só vale para /metrics
             print(f"token gravado em {sys.argv[2]}")
+            first_access(p)                # se este comando criou o painel, a senha só aparece aqui
         else:
             print(tok)
         return 0
@@ -145,8 +152,7 @@ def main(guard):
     print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas os deploys vão falhar)'}")
-    if getattr(p, "generated_admin_password", None):
-        print(f"\nPrimeiro acesso → usuário: {cfg.admin_user}   senha: {p.generated_admin_password}\n(troque a senha depois do login; ela não será mostrada de novo)")
+    first_access(p)
     def stop(*_):
         print("\nencerrando...")
         p.stop_flag.set()

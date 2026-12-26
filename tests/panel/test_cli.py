@@ -14,7 +14,8 @@ import pytest
 from helpers import ADMIN_PW, deploy, new_app
 from test_hardening import serve
 
-TB = str(Path(__file__).resolve().parents[2] / "scripts" / "tb")
+ROOT = Path(__file__).resolve().parents[2]
+TB = str(ROOT / "scripts" / "tb")
 
 
 def load_tb():
@@ -195,3 +196,19 @@ def test_up_understands_ssh_addresses():
     assert tb.https_url("ssh://git@gitlab.empresa.com:2222/time/loja.git") == "https://gitlab.empresa.com/time/loja.git"
     assert tb.https_url("https://ana:segredo@github.com/ana/loja") == "https://github.com/ana/loja"
     assert tb.same_repo("git@github.com:Ana/loja.git") == tb.same_repo("https://github.com/ana/loja/")
+
+
+def test_whoever_creates_the_panel_shows_the_first_password(tmp_path):
+    """Ligar o monitoramento antes do painel cria o administrador: sem mostrar a senha ali, ninguém entraria."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("PANEL_")} | {"PANEL_DATA": str(tmp_path / "data")}
+    run = [subprocess.run([sys.executable, "-m", "panel", "metrics-token", str(tmp_path / "t")], cwd=ROOT, env=env, capture_output=True, text=True, check=True).stdout for _ in range(2)]
+    assert "Primeiro acesso" in run[0] and "senha:" in run[0]
+    assert "senha" not in run[1]
+
+
+@pytest.mark.parametrize("release,accepted", [("ID=debian", True), ("ID=ubuntu\nID_LIKE=debian", True), ("ID=linuxmint\nID_LIKE='ubuntu debian'", True), ("ID=fedora", False)])
+def test_installer_accepts_debian_and_ubuntu(tmp_path, release, accepted):
+    line = next(x for x in (ROOT / "scripts" / "opshub.sh").read_text(encoding="utf-8").splitlines() if ". /etc/os-release" in x)
+    (tmp_path / "os").write_text(release + "\n")
+    r = subprocess.run(["bash", "-uc", "die() { exit 9; }\n" + line.replace("/etc/os-release", str(tmp_path / "os"))], capture_output=True)
+    assert r.returncode == (0 if accepted else 9)

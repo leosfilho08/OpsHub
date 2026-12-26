@@ -6,6 +6,13 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **README novo,** com imagens das telas e o passo a passo para instalar no Ubuntu, no Debian, no Fedora e no Windows.
+- O instalador aceita o Debian. Antes, parava com "Pensado para Ubuntu/Debian" no próprio Debian.
+- Logo depois de instalar, o diagnóstico não diz mais que falta o Docker quando ele já funciona.
+- Ligar o monitoramento antes do painel não esconde mais a senha do primeiro acesso.
+
 ## 2.4.0 (26/12/2026)
 
 - **Telas mais fáceis de usar,** a partir de um relatório com 30 pontos (MANUAL, capítulo 49).
