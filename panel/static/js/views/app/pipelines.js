@@ -159,6 +159,19 @@ async function pipelineDetail(a, did) {
         can('admin') && btn('Aprovar e publicar', () => decide('approve', 'Deploy aprovado'), 'sm pri'),
       ),
     );
+  // a etapa Registry só avisa (não derruba o deploy), e o selo "sucesso" sozinho escondia a falha
+  const unsent =
+    d.stages.some(s => s.name === 'publish' && s.status === 'warning') &&
+    h(
+      'div',
+      { class: 'mb4' },
+      alertBox(
+        'warn',
+        'A imagem não foi para o registry',
+        'Esta versão existe só neste computador. Se a imagem for apagada, não dá para buscá-la de volta. Veja o motivo no log da etapa Registry.',
+        can('admin') && h('a', { class: 'btn sm', href: '#/integrations/registries' }, 'Conferir o login do registry'),
+      ),
+    );
   const node = h(
     'div',
     {},
@@ -183,6 +196,7 @@ async function pipelineDetail(a, did) {
         btn('Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha)), 'sm'),
     ),
     gate,
+    unsent,
     d.approved_by &&
       d.approval !== 'pending' &&
       h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
