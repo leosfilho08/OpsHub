@@ -255,6 +255,16 @@ def running(stack, engine):
     yield stack
 
 
+def test_grafana_only_leaves_out_data_sources_nobody_uses():
+    """Cada tipo de fonte de dados é um programa ligado o tempo todo. Desligar um que está em uso deixaria os painéis vazios."""
+    env = yaml.safe_load((MON / "docker-compose.yml").read_text())["services"]["grafana"]["environment"]
+    default = re.fullmatch(r"\$\{GRAFANA_DISABLE_PLUGINS-(.*)\}", env["GF_PLUGINS_DISABLE_PLUGINS"])      # com "-", vazio em monitoring/.env liga todas
+    off = set(default[1].split(","))
+    used = {d["type"] for f in (MON / "grafana/provisioning/datasources").glob("*.yml") for d in yaml.safe_load(f.read_text())["datasources"]}
+    used |= set(re.findall(r'"datasource": *\{[^}]*"type": *"([^"]+)"', "".join(f.read_text() for f in (MON / "grafana/dashboards").glob("*.json"))))
+    assert len(off) == 14 and "prometheus" in used and not off & used
+
+
 def test_versions_compare_the_file_with_what_is_running(running, admin):
     from panel.monversions import NAMES, wanted_images
     wanted = wanted_images((MON / "docker-compose.yml").read_text())

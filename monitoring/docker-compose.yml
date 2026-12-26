@@ -31,6 +31,10 @@ services:
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina GRAFANA_ADMIN_PASSWORD}
       GF_USERS_ALLOW_SIGN_UP: "false"
       GF_PLUGINS_PREINSTALL_DISABLED: "true"   # sem os plugins extras que ele baixaria da internet ao iniciar
+      # Desde a versão 13, cada tipo de fonte de dados é um programa à parte, sempre ligado. O OpsHub só usa o Prometheus e o
+      # Alertmanager; sem os outros 14, o Grafana cai de 321 para 139 MB. Para ter todos, escreva em monitoring/.env: GRAFANA_DISABLE_PLUGINS=
+      GF_PLUGINS_DISABLE_PLUGINS: "${GRAFANA_DISABLE_PLUGINS-cloudwatch,elasticsearch,grafana-azure-monitor-datasource,grafana-postgresql-datasource,grafana-pyroscope-datasource,influxdb,jaeger,loki,mssql,mysql,opentsdb,stackdriver,tempo,zipkin}"
+      GOGC: "50"                               # devolve memória mais cedo, gastando quase o mesmo processador
       GF_ANALYTICS_REPORTING_ENABLED: "false"
       GF_SECURITY_ALLOW_EMBEDDING: "true"      # permite exibir o Grafana dentro do OpsHub
     volumes:
