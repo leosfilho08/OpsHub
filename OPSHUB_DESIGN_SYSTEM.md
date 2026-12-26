@@ -1,6 +1,6 @@
 # OpsHub Design System
 
-Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela. O plano e o andamento da reestruturação ficam em [UX_REDESIGN_PLAN.md](UX_REDESIGN_PLAN.md).
+Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela. O plano da reestruturação está no [histórico](docs/historico/UX_REDESIGN_PLAN.md).
 
 ## 1. Direção
 

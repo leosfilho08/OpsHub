@@ -6,7 +6,7 @@ git init -b main && git add . && git commit -m "OpsHub"
 git remote add origin <endereço do repositório>
 git push -u origin main
 ```
-Trabalho em grupo: branch por tarefa, Pull Request com revisão de outro integrante, CI verde antes do merge (veja [CONTRIBUTING.md](../CONTRIBUTING.md)).
+Trabalho em grupo: branch por tarefa, Pull Request com revisão de outro integrante, CI verde antes do merge (veja [CONTRIBUTING.md](../../CONTRIBUTING.md)).
 
 ## Workflows
 - **panel-tests.yml**: testes do painel, da interface e com Docker de verdade, segurança do código e a versão numerada.

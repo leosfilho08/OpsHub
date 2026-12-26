@@ -120,7 +120,7 @@ summary() {
     Prometheus .... http://127.0.0.1:9090
     Alertmanager .. http://127.0.0.1:9093
   Senhas ficam em $ENVF (./scripts/opshub.sh password mostra de novo).
-  Acesso de outro aparelho (celular/notebook): ssh -L $PORT:127.0.0.1:$PORT usuario@este-pc  — ou veja docs/17-UBUNTU-UM-COMANDO.md.
+  Acesso de outro aparelho (celular/notebook): ssh -L $PORT:127.0.0.1:$PORT usuario@este-pc  — ou veja docs/INSTALACAO.md.
 TXT
 }
 

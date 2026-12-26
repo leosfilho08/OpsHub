@@ -1,6 +1,6 @@
 # Acesso remoto ao painel, terminal web por aplicação e CLI `tb`
 
-Atualizado em 13/12/2026. Esta página é o "como usar". O "como foi feito e por quê" está no [Manual da plataforma](MANUAL-DA-PLATAFORMA.md) (capítulos 9 e 10).
+Atualizado em 13/12/2026. Esta página é o "como usar". O "como foi feito e por quê" está no [Manual da plataforma](../MANUAL-DA-PLATAFORMA.md) (capítulos 9 e 10).
 
 > **Ressalva:** tudo abaixo foi testado com Docker e kubectl **simulados**. O terminal usa um shell de mentira nos testes; o `docker exec -it` real ainda precisa ser validado numa máquina com Docker.
 

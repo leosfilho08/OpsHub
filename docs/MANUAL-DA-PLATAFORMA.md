@@ -1,9 +1,10 @@
 # Manual do OpsHub
 
 **Para quem é:** todo o grupo (Leonardo, Emerson, Halanna, Emanuella) e qualquer pessoa que precise entender, usar ou apresentar a plataforma.
-**Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os capítulos 4 a 14 explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 15 é o roteiro de apresentação. O capítulo 16 diz com honestidade o que **não** foi validado.
+**Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os outros explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 15 é o roteiro de apresentação, e o 47 traz as mudanças mais novas.
+**Outros documentos:** [guia rápido](GUIA-RAPIDO.md), [instalação](INSTALACAO.md), [API](API.md) e [o que mudou em cada versão](../CHANGELOG.md).
 
-> **Aviso importante, vale para o manual inteiro.** Os testes automáticos (**341 testes**) usam Docker, GitHub, SSH, OpenTofu, kubectl e AWS **simulados**. Eles provam que a lógica está certa, mas **nada foi executado ainda contra um Docker, um cluster Kubernetes, um Floci ou uma conta AWS de verdade**. Cada capítulo traz o roteiro para validar de verdade.
+> **O que foi testado de verdade.** A maior parte dos testes automáticos imita o Docker, o GitHub e a AWS, para ser rápida. Outra parte publica, copia e restaura com Docker de verdade, a cada envio (47.13). A tabela do capítulo 16 diz, item por item, o que já rodou com o programa real e o que ainda não.
 
 ---
 
@@ -101,8 +102,8 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 | **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
 | **Página web sem build** (módulos ES nativos em `static/js/`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
-| **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker (e é também a nossa maior limitação: o real não foi exercitado). |
-| **Token Bearer, sem cookies** | Sem cookies não existe ataque CSRF. |
+| **Interface "Motor" com 3 implementações** | A mesma lógica de pipeline roda com Docker real, com Kubernetes ou com um **motor simulado**. É o que torna possível testar tudo sem Docker. Os testes com Docker de verdade conferem se a imitação não mente (47.13). |
+| **Cookie HttpOnly no navegador, token na API** | O JavaScript da página não lê a sessão, e um cabeçalho próprio impede que outro site faça pedidos em nome da pessoa (CSRF). A API e a CLI usam token. |
 
 ---
 
@@ -130,7 +131,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `releases.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
-| `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
+| `docs/GUIA-RAPIDO.md`, `docs/INSTALACAO.md`, `docs/API.md` | Guia curto, instalação e API. A lista de rotas da API sai do código (`apidoc.py`) |
 | `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
 | `static/css/`, `static/js/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
@@ -161,7 +162,7 @@ Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoram
 - `make test-panel` roda os testes em partes ao mesmo tempo (`-n auto`, do pytest-xdist): menos de 3 minutos em 4 núcleos, contra quase 10 em sequência. Cada parte tem a sua faixa de portas (`tests/panel/conftest.py`). Não abra vários `pytest` soltos ao mesmo tempo sem `-n`: eles usariam as mesmas portas. Quem já tinha o `.venv` precisa rodar `make setup` de novo.
 - `pytest tests` roda sem Docker: o painel é instanciado com o **motor simulado** e um repositório git temporário.
 - Cada capítulo abaixo diz quais testes cobrem aquela parte. Para ver tudo: `make test-panel`.
-- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso **não** prova que o Docker real se comporta igual; por isso existe o roteiro de validação real (cap. 16).
+- Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso não prova que o Docker real se comporta igual; por isso existem também os testes de `tests/docker/`, com Docker de verdade (47.13).
 
 ---
 
@@ -192,7 +193,54 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 **Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Fazer deploy", `tb deploy`, rollback e escala.
 
-**Pipeline como código:** o arquivo `opshub.toml` na raiz do repositório define porta, health check, estratégia, comando de release etc. Também dá para editar tudo pela tela (aba *Configurar pipeline*).
+**Pipeline como código:** o arquivo `opshub.toml` na raiz do repositório vale mais que a tela. Também dá para editar tudo em *Configurar, Pipeline*, por formulário ou por código. Tudo o que o arquivo aceita, e todo campo é opcional:
+
+```toml
+[app]
+port = 3000
+health_path = "/health"
+
+[build]
+context = "."                      # pasta dentro do repositório
+dockerfile = "Dockerfile"
+
+[test]
+image = "node:22-alpine"
+command = "npm ci && npm test"
+
+[[stage]]                          # até 10 etapas suas, depois dos testes e antes do build
+name = "lint"
+image = "node:22-alpine"
+command = "npm ci && npm run lint"
+allow_failure = true               # se falhar, avisa e continua
+
+[security]
+trivy = true                       # procura falhas conhecidas na imagem
+trivy_block = false                # true: falha crítica barra a publicação
+policy = "standard"                # basic, standard ou strict (cap. 14)
+
+[release]
+command = "npm run migrate"        # roda na imagem nova, antes de publicar
+
+[deploy]
+approval = true                    # um administrador aprova
+backup = true                      # copia bancos e volumes antes
+require_ci = false                 # espera o GitHub Actions ou o GitLab CI
+
+[resources]
+memory = "512m"
+cpus = "1"
+
+[runtime]                          # também: read_only, tmpfs, user e network_isolation (cap. 14)
+pids_limit = 200
+
+[env]                              # variáveis sem segredo
+LOG_LEVEL = "info"
+```
+
+Um erro no arquivo para a publicação na etapa *Código*, com a lista do que corrigir. Sem mexer na produção.
+
+**De onde vem o valor de uma variável,** da que vale menos para a que vale mais: variáveis comuns (grupos), `[env]` do `opshub.toml`, variáveis da aplicação e endereços dos bancos vinculados.
 
 **Testes que cobrem:** `test_panel.py`, `test_phase2.py` a `test_phase6.py` (fluxo completo, falhas, aprovação, CI, canário, previews, workers).
 
@@ -258,7 +306,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 | **Prontidão** | Segurança → *Prontidão para produção*: 19 verificações com nota. | `accounts.py` |
 | **DevSecOps** | Segredos/SAST/SCA antes do build, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host e rotação da chave mestra. **Capítulo 14.** | `devsecops.py`, `secops.py` |
 
-**Marca (white label):** nome, cor, logo e textos configuráveis (logo SVG validado: sem scripts, servido com `sandbox`). **Detalhes:** `docs/22`.
+**Marca (white label):** nome, cor, logo e textos configuráveis (logo SVG validado: sem scripts, servido com `sandbox`). Fica em *Configurações, Marca*, só para administradores, e vale na tela de entrada, no navegador, nos e-mails e na página de status. A cor precisa ter contraste com o texto, e *Restaurar padrão* volta ao original.
 
 ---
 
@@ -296,7 +344,11 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 **Testes:** `tests/panel/test_terminal.py` (11): política, 2FA, ticket de uso único e IP, `Origin`, limites, fluxo completo com shell simulado, gravação, auditoria e encerramento. O shell dos testes é **de mentira** (nunca executa o que é digitado).
 
-**Uso e checklist de validação real:** `docs/23`.
+**Como usar:**
+1. Um administrador liga a política em *Configurações, Segurança e acesso*. Ali também ficam a exigência de 2FA, os limites de tempo e por quantos dias guardar as gravações (90).
+2. Um administrador liga o terminal **na aplicação**, em *Ações, Terminal*.
+3. Quem abre precisa ser administrador, ter 2FA ativo (se a política exigir) e digitar a senha de novo a cada vez.
+4. As gravações e o botão para encerrar uma sessão aberta ficam em *Configurações, Segurança e acesso*.
 
 ---
 
@@ -305,7 +357,34 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 - **SSH:** o painel fica em `127.0.0.1`; a pessoa abre `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e usa `http://127.0.0.1:8090`. Decisão: **não** criamos um servidor SSH no painel (seria código de segurança novo e sem revisão); usamos o SSH que já existe, e o painel não guarda chave nenhuma.
 - **CLI `tb`** (`scripts/tb`, só Python padrão): `login`, `apps`, `status`, `deploy` (acompanha os estágios, código de saída 0/1), `rollback`, `scale`, `restart`, `logs`, `env`, `shell`. O `login` troca a senha por um **token de API de 90 dias** e encerra a sessão usada para entrar; o token fica em `~/.config/opshub/config.json` (0600). O `shell` fala o mesmo protocolo WebSocket do navegador (cliente mínimo escrito à mão, modo raw do terminal, redimensionamento por `SIGWINCH`).
 - **Testes:** `tests/panel/test_cli.py` (9) sobem o servidor HTTP real do painel com motor simulado e executam o `tb` como processo: login, token 0600, comandos, deploy acompanhado, deploy que falha, escala, rollback e shell.
-- Passo a passo de uso: `docs/23`.
+
+**Túnel SSH, caso a caso** (deixe o comando rodando no seu computador):
+
+| Situação | Comando |
+|---|---|
+| O normal | `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor`, e abra `http://127.0.0.1:8090` |
+| A porta 8090 já está em uso no seu computador | `ssh -N -L 9090:127.0.0.1:8090 usuario@servidor`, e abra a porta 9090 |
+| O servidor fica atrás de outro | `ssh -N -J usuario@bastiao -L 8090:127.0.0.1:8090 usuario@servidor` |
+| Túnel permanente | `autossh -M 0 -f -N -L 8090:127.0.0.1:8090 usuario@servidor` |
+
+**CLI `tb`, os comandos:**
+
+```bash
+ln -s "$PWD/scripts/tb" ~/.local/bin/tb      # opcional: usar só "tb"
+tb login http://127.0.0.1:8090 --user admin  # pede a senha e o código 2FA, se houver
+tb apps
+tb status minha-app
+tb deploy minha-app          # acompanha cada etapa até o fim
+tb rollback minha-app        # --version N escolhe a versão
+tb scale minha-app 3
+tb restart minha-app
+tb logs minha-app
+tb env minha-app             # segredos aparecem mascarados
+tb shell minha-app           # terminal no container (administrador)
+tb logout
+```
+
+Em automações, use `TB_URL` e `TB_TOKEN`. `tb deploy` termina com erro se a publicação falhar, então serve como etapa de outra pipeline. Para cancelar o acesso, encerre a sessão `tb@<computador>` em *Configurações, Minha conta*. Outros programas usam a [API](API.md).
 
 ---
 
@@ -645,7 +724,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 2. **Solução (30 s):** "Construímos o OpsHub: aponta o repositório e ele publica sozinho, com testes, segurança e rollback."
 3. **Demonstração (2 min):** `make panel-demo` → mostrar *Aplicações* → um deploy com os estágios → *Versões e rollback* → *Monitoramento*.
 4. **Diferenciais (1 min):** segurança (cofre, 2FA), terminal web com auditoria, migração para a AWS simulada, Kubernetes como destino.
-5. **Honestidade (1 min):** "Está validado por testes automáticos com simulação; o próximo passo é validar em Docker e cluster reais."
+5. **Honestidade (1 min):** "Publicar, copiar e restaurar são testados com Docker de verdade a cada mudança. Ainda faltam um domínio público com HTTPS e uma revisão de segurança independente."
 
 ### 13.2 Perguntas que costumam aparecer
 | Pergunta | Resposta curta |
@@ -654,20 +733,26 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 | Por que Python puro? | Zero dependências: instalar é copiar a pasta. |
 | É seguro? | Cofre AES-256-GCM, 2FA, sessões, auditoria, painel só em localhost + túnel SSH; **falta revisão externa de segurança** (cap. 16). |
 | E se o painel cair? | As aplicações continuam; o painel é um ponto único de falha (SQLite). |
-| Funciona com Kubernetes? | Sim, como destino alternativo (cap. 12); validado por testes simulados. |
+| Funciona com Kubernetes? | Sim, como destino alternativo (cap. 12), conferido num cluster K3s de uma máquina. |
 | E a AWS? | Há um ambiente de migração que simula 8 serviços contra um emulador e **recusa falar com a AWS real** (cap. 11). |
-| Foi testado de verdade? | A lógica sim, com simulação. Uma parte importante também com os programas reais (cap. 16.1). |
+| Foi testado de verdade? | Sim, em parte: a tabela do cap. 16.1 diz o que já rodou com os programas reais e o que ainda não. |
 
 ---
 
 ## 16. Limites, riscos e o que falta
 
 ### 16.1 O que foi e o que **não** foi validado em ambiente real
-"Real" quer dizer: o programa de verdade rodando numa máquina Ubuntu (24/12/2026), não o motor simulado dos testes.
+"Real" quer dizer: o programa de verdade rodando numa máquina Ubuntu (24 a 26/12/2026), não o motor simulado dos testes. As linhas com **a cada envio** são conferidas pelo GitHub em toda mudança (47.13).
 
 | Item | Situação |
 |---|---|
-| Docker: build, versões, health check, versão quebrada, rollback, logs, 2 réplicas | **Real** |
+| Docker: build, versões, health check, versão quebrada, rollback, volumes, limites, tarefa agendada e Compose | **Real, a cada envio** |
+| Backup, ensaio e restauração de PostgreSQL, MySQL, MariaDB, MongoDB e Redis, e das pastas de um serviço do Catálogo | **Real, a cada envio** |
+| Voltar o PostgreSQL a um minuto exato | **Real, a cada envio**, na versão 16; na 17, conferido uma vez |
+| Rede separada por organização e teste que não enxerga a aplicação | **Real, a cada envio** |
+| Cópia fora do servidor | **Real** com um servidor compatível com S3 no mesmo computador; nas nuvens (AWS, R2, B2) e num segundo servidor ainda não |
+| Aviso externo quando o painel cai | **Real** com um Healthchecks próprio; no Healthchecks.io e no Uptime Kuma ainda não |
+| Telegram | Só simulado: falta o token de um bot |
 | Rollback depois de uma migração do banco (PostgreSQL 16) | **Real**: ver a tabela do cap. 6.1 |
 | MariaDB 11 e MongoDB 7: backup agendado, restauração, máquina nova e os instalados por uma versão antiga do painel | **Real** (cap. 6.2) |
 | Docker Compose (site + banco + migração) | **Real** (cap. 27) |
@@ -679,7 +764,7 @@ São programas opcionais, instalados na máquina do painel (`python -m panel doc
 | OpenTofu pelo painel (init, validate, plan, apply) | **Real**, contra o emulador Floci; nenhuma conta AWS foi usada |
 | Migração para a AWS | Simulador do painel e emulador Floci; nenhuma conta AWS foi usada |
 | Cofres Vaultwarden e OpenBao | **Real** (cap. 28); conta na nuvem do Bitwarden e Secrets Manager ainda não |
-| Domínio público com HTTPS (Caddy + Let's Encrypt) | Não testado |
+| Domínio com HTTPS pelo Caddy | **Real, a cada envio**, com certificado local e troca de versão com gente acessando; domínio público com Let's Encrypt ainda não |
 | GitHub (webhook, status, Actions) com token de verdade, login Google, SMTP | Só simulado |
 | Ansible: `site.yml` do zero em dois servidores Ubuntu 24.04, segunda execução e `update.yml` | **Real**, em containers com systemd e SSH; numa VM de nuvem ainda não. Ficaram de fora `caddy`, `k3s`, `auditd` e o `sysctl` |
 | Restauração de backup numa máquina limpa | **Real** (cap. 30): 3 bancos, cofre e 2 aplicações com dados voltaram em 1 min 24 s |
@@ -739,7 +824,7 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 ./scripts/tb login http://127.0.0.1:8090           # CLI
 ```
 
-**Onde ler mais:** `docs/11` (painel), `12` (pipeline como código), `13` (backups/monitoramento), `14` (GitHub), `19` (rollback), `20` (infraestrutura, previews, canário), `21` (situação e pendências), `22` (marca e produção), `23` (acesso remoto, terminal e CLI).
+**Onde ler mais:** [guia rápido](GUIA-RAPIDO.md), [instalação](INSTALACAO.md) e [API](API.md). Os textos de cada fase do projeto ficaram em [historico](historico/).
 
 ---
 
@@ -1055,7 +1140,7 @@ A leitura (`POST /api/repo/inspect`, em `panel/firststeps.py`) baixa só o últi
 O cartão *Primeiros passos* da *Visão geral* tem 7 itens calculados do estado real (Docker, primeira aplicação, primeiro deploy com sucesso, avisos, endereço do painel, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo. Quem é de um cliente vê só os itens das próprias aplicações.
 
 ### 25.4 O que ainda falta para ser usado em produção (lista honesta)
-1. **Validar tudo em ambiente real.** Os testes usam Docker, Git, GitHub, GitLab, Ansible nos servidores, Caddy, k3s, OpenTofu e SMTP *simulados*. O próximo passo mais valioso é um dia de testes ponta a ponta com a aplicação de laboratório (OpsHub Lab) numa VM de verdade, seguindo o roteiro `ROTEIRO-DE-TESTES.md`, e corrigir o que aparecer.
+1. **Validar em ambiente real.** Boa parte já foi feita, e a tabela do cap. 16.1 diz o que ainda falta: domínio público com HTTPS, servidores separados por SSH e os serviços de fora com contas de verdade.
 2. ✅ (feito no cap. 26) **Um modo de instalação simples:** hoje há instalador e Ansible, mas falta um único comando (`curl | bash` ou pacote .deb) que instale o painel como serviço, rode o diagnóstico e abra o assistente inicial.
 3. **Alta disponibilidade e escala:** o painel é um processo único com SQLite. Serve bem para uma escola ou equipe pequena; para várias equipes seria preciso PostgreSQL e várias réplicas.
 4. ✅ (feito no cap. 26) **Registro de imagens próprio e cache de build** (hoje as imagens ficam no Docker local de cada servidor): sem isso, deploy em vários workers reconstrói a imagem em cada um.
@@ -2016,3 +2101,16 @@ Uma versão numerada só sai quando estes testes também passam. As regras do Pr
 - **Para rodar no seu computador:** `python -m pytest tests/docker -n 2`. Tudo o que é criado tem um código sorteado no nome e some no fim. O teste do domínio é pulado se o proxy do OpsHub já estiver no ar.
 - **O que não entra:** servidores remotos por SSH, Kubernetes e a busca de falhas conhecidas, que dependem de outros computadores ou de sites de fora.
 - **Para quem desenvolve:** `tests/docker/` e o trabalho `docker` em `.github/workflows/panel-tests.yml`.
+
+### 47.14 Documentação em um lugar só
+
+A pasta `docs/` tinha 17 arquivos, muitos escritos em fases antigas, e alguns diziam coisas que já não eram verdade. Agora são quatro documentos, e só eles são atualizados:
+
+- **[Guia rápido](GUIA-RAPIDO.md):** ver a demonstração, publicar a primeira aplicação e achar cada coisa.
+- **[Instalação](INSTALACAO.md):** computador, servidor, HTTPS, Ansible e todas as variáveis de ambiente.
+- **Este manual,** que recebeu o que só existia nos textos antigos: o `opshub.toml` completo (cap. 4), o túnel SSH e a CLI (cap. 10) e o uso do terminal (cap. 9).
+- **[API](API.md),** nova: como entrar, os pedidos mais usados, os erros e a lista de todas as rotas, com quem pode usar cada uma.
+
+Os textos antigos não foram apagados. Estão em [historico](historico/), com o aviso de que não valem como instrução.
+
+- **Para quem desenvolve:** a lista de rotas sai do código com `python -m panel.apidoc`. `tests/panel/test_docs.py` recusa uma rota que não está na página, um link quebrado, uma variável de ambiente que não existe e um documento solto em `docs/`.

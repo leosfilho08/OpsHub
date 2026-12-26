@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NAME="${K8S_LAB_NAME:-opshub}"
-need() { command -v "$1" >/dev/null || { echo "✘ falta '$1' — veja docs/24 (seção Laboratório)"; exit 1; }; }
+need() { command -v "$1" >/dev/null || { echo "✘ falta '$1' — veja o capítulo 12 do manual"; exit 1; }; }
 case "${1:-status}" in
   up)
     need docker; need kind; need kubectl

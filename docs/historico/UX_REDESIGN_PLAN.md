@@ -63,7 +63,7 @@ Retrato de antes da reestruturação. O que mudou está na seção 7.
 
 ## 4. Design System
 
-Referência visual: a linguagem do Linear no tema escuro, com a identidade do OpsHub. Valores, componentes, regras e o checklist de todas as páginas estão em [OPSHUB_DESIGN_SYSTEM.md](OPSHUB_DESIGN_SYSTEM.md).
+Referência visual: a linguagem do Linear no tema escuro, com a identidade do OpsHub. Valores, componentes, regras e o checklist de todas as páginas estão em [OPSHUB_DESIGN_SYSTEM.md](../../OPSHUB_DESIGN_SYSTEM.md).
 
 ## 5. Plano por módulo
 

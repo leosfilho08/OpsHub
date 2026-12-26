@@ -6,4 +6,4 @@ Write-Host "`n== Distribuições instaladas"
 try { wsl -l -v } catch { }
 Write-Host "`n== Docker Desktop"
 try { docker --version; docker info --format "Servidor: {{.ServerVersion}} | SO: {{.OperatingSystem}}" } catch { Write-Host "Docker não respondeu. Abra o Docker Desktop e aguarde o ícone ficar verde." }
-Write-Host "`nPróximo passo: abra o terminal do Ubuntu (menu Iniciar > Ubuntu) e siga docs/07-TESTE-NO-WINDOWS-WSL.md"
+Write-Host "`nPróximo passo: abra o terminal do Ubuntu (menu Iniciar > Ubuntu) e siga docs/INSTALACAO.md"

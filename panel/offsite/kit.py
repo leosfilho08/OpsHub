@@ -14,7 +14,7 @@ HELP = """Guarde esta folha FORA do servidor: em um gerenciador de senhas ou imp
 Quem tem esta folha consegue abrir as cópias. Sem ela, ninguém consegue, nem quem fez o OpsHub.
 
 Para restaurar em uma máquina nova:
-  1. Instale o OpsHub (docs/GUIA-RAPIDO.md) e pare o painel: sudo systemctl stop opshub-panel, ou Ctrl+C se ele roda no terminal.
+  1. Instale o OpsHub (docs/INSTALACAO.md) e pare o painel: sudo systemctl stop opshub-panel, ou Ctrl+C se ele roda no terminal.
   2. Copie esta folha para a máquina e, na pasta do OpsHub, com o usuário que roda o painel, rode:
        python3 -m panel offsite-restore folha-de-recuperacao.txt
   3. Ligue o painel e entre com o usuário e a senha de antes.

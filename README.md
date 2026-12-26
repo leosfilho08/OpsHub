@@ -26,39 +26,20 @@ Dependências do painel: **somente Python 3.10+, Docker e git** (nenhum pacote e
 ## Começar
 
 ```bash
-make panel-demo   # conhecer a interface agora, sem Docker (dados de exemplo): http://127.0.0.1:8090
-make panel-check  # confere Docker e git
-make panel        # painel de verdade (peça a senha do admin ao subir)
-make test         # testes do painel e da aplicação de exemplo (não precisam de Docker)
+make panel-demo         # conhecer a interface agora, sem Docker (dados de exemplo): http://127.0.0.1:8090
+./scripts/install.sh    # instalar no Ubuntu ou no Debian: painel, Prometheus, Alertmanager e Grafana
+make test               # testes do painel e da aplicação de exemplo (não precisam de Docker)
 ```
-
-Monitoramento completo: `make monitoring-up` (Prometheus + Grafana + cAdvisor, já ligados ao painel).
-Servidores reais: `make ansible-setup && make configure PANEL_PASSWORD=... GRAFANA_PASSWORD=...`.
 
 ## Documentação
 
-1. [Instalação (Linux, Fedora, WSL, servidor, Ansible, OpenTofu)](docs/01-INSTALACAO.md)
-2. [Painel — visão geral e arquitetura](docs/11-PAINEL.md)
-3. [Fase 2 — pipeline como código, aprovação, réplicas, domínios e HTTPS](docs/12-PAINEL-FASE-2.md)
-4. [Fase 3 — backups, monitoramento central e configuração profissional](docs/13-BACKUPS-MONITORAMENTO-CONFIG.md)
-5. [GitHub e CI/CD](docs/14-GITHUB-E-CI.md)
-6. [O que foi verificado e o que ainda precisa ser testado](docs/15-VERIFICACAO-E-LIMITES.md)
+| Quero… | Abra |
+|---|---|
+| ver a demonstração e publicar a primeira aplicação | [Guia rápido](docs/GUIA-RAPIDO.md) |
+| instalar no computador ou num servidor | [Instalação](docs/INSTALACAO.md) |
+| entender, usar ou explicar uma parte | [Manual](docs/MANUAL-DA-PLATAFORMA.md) |
+| chamar o OpsHub de outro programa | [API](docs/API.md) |
+| saber o que mudou | [CHANGELOG](CHANGELOG.md) |
+| trabalhar no projeto | [CONTRIBUTING](CONTRIBUTING.md) |
 
-> Antes de apresentar, leia o [documento 15](docs/15-VERIFICACAO-E-LIMITES.md): ele diz com honestidade o que foi testado (simulação) e o que precisa ser rodado em Docker de verdade.
-
-
-## Começar no Ubuntu (um comando)
-
-`make install` instala tudo e sobe painel + Prometheus + Alertmanager + Grafana. Veja `docs/17-UBUNTU-UM-COMANDO.md` e `docs/16-FASE-4-ALERTAS-GITHUB-ANSIBLE-VERIFICACOES.md`.
-
-**Ansible gráfico e notificações:** configure servidores, segurança, Docker, backup e HTTPS por formulários na página *Ansible*, e acompanhe pipelines que passaram/falharam/precisam de atenção na aba *Notificações* (manual, caps. 22 e 23).
-
-**Fase 5** (OpenTofu no painel, diagrama novo, previews de PR, templates, clientes/status/uso, notificações com botões, canário/blue-green, cron/workers, diagnóstico e IA): veja `docs/20-FASE-5-INFRA-PREVIEWS-CANARIO-CLIENTES.md`. Situação atual e pendências: `docs/21-SITUACAO-ATUAL-MELHORIAS-E-PENDENCIAS.md`.
-
-**Manual completo para a equipe** (como cada parte foi construída, como usar e como explicar): [`docs/MANUAL-DA-PLATAFORMA.md`](docs/MANUAL-DA-PLATAFORMA.md). Terminal web por aplicação, túnel SSH e a CLI `tb`: `docs/23-ACESSO-REMOTO-TERMINAL-E-CLI.md`. Migração simulada para a AWS (Floci) e **Kubernetes como destino de deploy** (laboratório com `make k8s-lab-up`): capítulos 11 e 12 do manual. **Discos e catálogo de aplicações**: capítulo 13. **DevSecOps e segurança antes do build**: capítulo 14. **Captcha, login com Google e recuperação de senha**: capítulo 19.
-
-**Visual editorial, diagnóstico do ambiente (`python -m panel doctor`) e primeiros passos**: cap. 25 do manual, com a lista do que ainda falta para produção.
-
-**Rumo à produção** (cap. 26 do manual): instalação em um comando (`scripts/install.sh`), atualização do painel pela interface, webhook e domínio/HTTPS guiados, registry próprio e cache de build, consumo × limites, cookie de sessão HttpOnly com CSRF, política de senhas, CI do projeto e testes de interface. Para começar: [`docs/GUIA-RAPIDO.md`](docs/GUIA-RAPIDO.md).
-
-**Marca, visual e prontidão para produção** (logo/nome/cor personalizáveis, segredos cifrados, 2FA, sessões, HTTPS/proxy, logs, backup externo): veja `docs/22-MARCA-VISUAL-E-PRONTIDAO-PARA-PRODUCAO.md`.
+O que já foi testado com programas de verdade, e o que ainda falta, está no capítulo 16 do manual. Os textos de cada fase do projeto ficaram em [docs/historico](docs/historico/).

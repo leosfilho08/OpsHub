@@ -14,6 +14,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - As pessoas de uma organização acompanham os resultados dos testes das aplicações dela.
 - Publicar uma versão nova não recarrega mais o proxy sem necessidade. A recarga podia derrubar uma conexão, e a publicação com domínio termina 3 segundos antes.
 - Cada versão do OpsHub passa também por testes com Docker de verdade antes de sair.
+- **Documentação em um lugar só:** guia rápido, instalação, manual e uma página nova da API, com todas as rotas.
 
 ## 2.1.0 (26/12/2026)
 

@@ -15,7 +15,7 @@ Uso rápido:
   tb shell <app> [--replica N]            terminal dentro do container (admin; pede a senha de novo)
 
 O token fica em ~/.config/opshub/config.json (permissão 0600). Variáveis TB_URL e TB_TOKEN têm prioridade.
-Acesso remoto sem expor o painel: ssh -N -L 8090:127.0.0.1:8090 usuario@servidor  (veja docs/23).
+Acesso remoto sem expor o painel: ssh -N -L 8090:127.0.0.1:8090 usuario@servidor  (veja o capítulo 10 do manual).
 """
 import argparse
 import base64
