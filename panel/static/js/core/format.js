@@ -7,7 +7,7 @@ const LABEL = {
   failed: 'falhou',
   running: 'executando',
   warning: 'alerta',
-  skipped: 'ignorado',
+  skipped: 'pulada',
   cancelled: 'cancelado',
   pending: 'pendente',
   queued: 'na fila',
@@ -19,6 +19,12 @@ const LABEL = {
   off: 'desligada',
   maybe: 'se houver teste',
 };
+
+/** Publicação que deu certo, mas com alguma etapa em aviso. `warnings` vem do servidor; com as etapas à mão, elas bastam. */
+const warned = d => d.status === 'success' && (d.warnings || (d.stages || []).filter(s => s.status === 'warning').length) > 0;
+/** O estado de uma publicação para cor e ícone, e o mesmo em palavras. */
+const outcome = d => (warned(d) ? 'warning' : d.status);
+const outcomeText = d => (warned(d) ? 'sucesso com avisos' : LABEL[d.status] || d.status);
 
 const ago = ts => {
   if (!ts) return '—';
@@ -37,6 +43,10 @@ const dur = (a, b) => {
 };
 
 const when = ts => (ts ? new Date(ts * 1000).toLocaleString('pt-BR') : '—');
+
+/** Endereço do repositório sem o https:// e sem o .git, e só o nome dele */
+const repoPath = url => (url || '').replace(/^\w+:\/\/(www\.)?/, '').replace(/\.git$/, '');
+const repoName = url => repoPath(url).split(/[/:]/).filter(Boolean).pop() || '';
 
 const sha7 = s => (s || '').slice(0, 7) || '—';
 
@@ -122,9 +132,14 @@ export {
   engineName,
   money,
   num,
+  outcome,
+  outcomeText,
   pct,
+  repoName,
+  repoPath,
   sentence,
   safeLink,
   sha7,
+  warned,
   when,
 };

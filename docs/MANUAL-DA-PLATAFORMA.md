@@ -2241,3 +2241,55 @@ tb fix 42                      # aplica a correção pronta do deploy 42 e publi
 | Pull requests | `panel/codechange.py`, `panel/depfix.py`, `panel/aifix.py` |
 
 Testes: `test_gitaccount.py`, `test_projectsetup.py`, `test_autofix.py`, `test_languages.py`, `test_codechange.py` e o `tb up` em `test_cli.py`.
+
+## 49. Telas mais claras
+
+Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor de tela, contraste, tablet, internet lenta e listas grandes.
+
+### 49.1 Quando algo dá errado
+
+- **Campo com problema:** a mensagem fica embaixo do campo, que recebe o foco.
+- **"Você não tem acesso":** o seu perfil não abre aquela tela. **"Aplicação não encontrada"** e **"Página não encontrada":** o endereço não existe mais ou foi copiado pela metade. As três têm um botão para sair dali.
+- **"Sem conexão com o painel":** a tela continua com os últimos dados recebidos e tenta de novo a cada 10 segundos, ou na hora em que a internet volta.
+
+### 49.2 O que cada palavra quer dizer
+
+| Na tela | Quer dizer |
+|---|---|
+| verificando | a aplicação foi publicada e o painel ainda não fez a primeira leitura |
+| sucesso com avisos | foi publicada, mas uma etapa passou com ressalvas. O log da etapa diz quais |
+| pulada | a etapa não rodou. Em um rollback é o normal: a versão já estava pronta e não precisa ser construída de novo |
+| nunca, em Backups | ainda não existe cópia. "Copiar agora" faz a primeira |
+
+### 49.3 Onde cada coisa está
+
+- **Visão geral:** "Precisa de você" fica no alto. Quando falta só um dos primeiros passos, ele ocupa uma linha.
+- **Menu:** só o grupo da tela atual abre sozinho. Os que você abrir continuam abertos.
+- **Aplicações:** a lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.
+- **Etapas da pipeline:** passe o mouse, ou toque nas barrinhas, para ver o nome e o resultado de cada uma.
+- **Versões:** o motivo só aparece quando não é possível voltar.
+- **Testes:** o comando fica em "Ver o comando".
+- **Auditoria:** cada registro em palavras. O código, como `login.ok`, está na dica, na busca e no arquivo exportado.
+- **Proteção:** "Resolver" abre a tela certa. O que só se muda no servidor vem com o passo a passo.
+- **Integrações, Docker Hub e registries:** em "Guardar as versões", o endereço, o login e o teste ficam juntos. O login novo é testado ao salvar.
+- **Notificações:** as do mesmo dia com a mesma ressalva viram uma só, que abre a lista. Falhas nunca são agrupadas.
+
+### 49.4 No celular
+
+Cada aplicação mostra nome, situação e ações; "Detalhes" abre o resto. Na página da aplicação, só a ação principal fica à vista, e as outras estão em "Ações". A borda das abas e das etapas some aos poucos no lado em que ainda há o que ver. Na Auditoria, "Filtros" abre os filtros e os registros vêm de 30 em 30.
+
+### 49.5 O que foi conferido e para quem desenvolve
+
+**Conferido no Chrome, em 26/12/2026,** com o painel de demonstração: 40 telas com a ferramenta axe (WCAG 2.1 AA) a 1280 px, 820 px e 390 px, nos temas escuro e claro; Tab, Enter e Esc na página da aplicação, no menu e na janela de promover; e as listas com 800 aplicações, que abrem em menos de 0,2 segundo.
+
+**Ainda não conferido:** um leitor de tela de verdade, como NVDA ou TalkBack, um celular físico e o Safari.
+
+| Parte | Arquivo |
+|---|---|
+| Erro no campo | `panel/static/js/core/form.js` |
+| Endereços sem tela e falta de conexão | `panel/static/js/core/router.js` |
+| Nomes da auditoria | `panel/static/js/views/audit-names.js`, `panel/auditlog.py` |
+| Botão "Resolver" | `panel/static/js/core/check-line.js`, `panel/accounts.py` |
+| Linha curta no celular | `panel/static/js/core/table.js` |
+
+Ação nova gravada na auditoria precisa de um nome em `audit-names.js`: `test_auditlog.py` confere. Testes: `test_uxreport.py`, `test_auditlog.py` e `tests/ui/test_smoke.py`.

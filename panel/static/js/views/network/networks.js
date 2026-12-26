@@ -1,6 +1,7 @@
 /* Redes do Docker: a lista, a página de cada uma e as janelas de criar, ligar e desligar. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
@@ -22,6 +23,7 @@ function createNetwork() {
     'Quem estiver só nesta rede não sai para a internet nem abre portas neste computador. Bom para bancos.',
     false,
   );
+  named({ name });
   modal(
     'Criar rede',
     h(

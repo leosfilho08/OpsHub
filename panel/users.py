@@ -71,14 +71,14 @@ class UsersMixin:
     def _insert_user(self, username, password, role, email="", client_id=None, org_admin=0, verified=True):
         """Confere e grava uma conta nova. Quem chama já conferiu a permissão."""
         if not re.match(r"^[a-zA-Z0-9_.-]{3,32}$", username):
-            raise PanelError("usuário: 3 a 32 caracteres (letras, números, . _ -)")
+            raise PanelError("usuário: 3 a 32 caracteres (letras, números, . _ -)", 400, {"field": "username"})
         if role not in security.ROLES:
             raise PanelError("perfil inválido")
         err = security.check_password_policy(password, self.pw_policy(), username)
         if err:
-            raise PanelError(err)
+            raise PanelError(err, 400, {"field": "password"})
         if self.db.one("SELECT id FROM users WHERE username=?", (username,)):
-            raise PanelError("usuário já existe", 409)
+            raise PanelError("usuário já existe", 409, {"field": "username"})
         self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,client_id,org_admin) VALUES(?,?,?,?,?,?,?,?)",
                   (username, security.hash_password(password), role, time.time(), email, 1 if email and verified else 0, client_id, org_admin))
 
@@ -124,7 +124,7 @@ class UsersMixin:
         if password:
             err = security.check_password_policy(password, self.pw_policy(), username)
             if err:
-                raise PanelError(err)
+                raise PanelError(err, 400, {"field": "password"})
             self.db.x("UPDATE users SET pass_hash=?, pw_changed_at=? WHERE id=?", (security.hash_password(password), time.time(), u["id"]))
             self.db.x("DELETE FROM tokens WHERE user_id=?", (u["id"],))
         if email is not None:
@@ -135,10 +135,10 @@ class UsersMixin:
     def change_own_password(self, actor, old, new):
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(old, u["pass_hash"]):
-            raise PanelError("senha atual incorreta", 401)
+            raise PanelError("senha atual incorreta", 401, {"field": "old"})
         err = security.check_password_policy(new, self.pw_policy(), actor["username"])
         if err:
-            raise PanelError(err)
+            raise PanelError(err, 400, {"field": "new"})
         self.db.x("UPDATE users SET pass_hash=? WHERE id=?", (security.hash_password(new), u["id"]))
         self.db.x("DELETE FROM tokens WHERE user_id=? AND kind='session' AND token_hash<>?", (u["id"], actor.get("token_hash", "")))
         self.db.audit(actor["username"], "senha.alterada", "", "outras sessões encerradas")

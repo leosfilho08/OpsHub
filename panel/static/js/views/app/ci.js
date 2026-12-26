@@ -14,7 +14,7 @@ const NAMES = {
   success: 'passou',
   failed: 'falhou',
   cancelled: 'cancelado',
-  skipped: 'ignorado',
+  skipped: 'pulado',
   pending: 'pendente',
   warning: 'alerta',
   waiting: 'aguardando',
@@ -39,6 +39,11 @@ EXTRA.ciCard = appId => {
     } catch {
       /* ignore */
     }
+  };
+  // sem nada para mostrar, uma linha: o que importa nesta aba é a lista de pipelines logo abaixo
+  const oneLine = text => {
+    box.className = 'hint mb4';
+    fill(box, h('b', {}, 'CI do repositório: '), text);
   };
   const link = (u, t) => (u ? ext(u, t) : null);
 
@@ -92,21 +97,16 @@ EXTRA.ciCard = appId => {
     if (!r.available) {
       if (/nem do GitLab|não conhece o servidor/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
       box.hidden = false;
-      return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, linked(r.reason)));
+      return oneLine(linked(r.reason));
     }
     if (!r.runs.length) {
       box.hidden = false;
-      return fill(
-        box,
-        h('h2', {}, 'CI do repositório'),
-        h(
-          'p',
-          { class: 'muted m0' },
-          `Nenhuma execução recente em ${r.repo} (branch ${r.branch}). Crie um workflow (GitHub Actions) ou um .gitlab-ci.yml para ver aqui.`,
-        ),
+      return oneLine(
+        `Nenhuma execução recente em ${r.repo} (branch ${r.branch}). Crie um workflow do GitHub Actions ou um .gitlab-ci.yml.`,
       );
     }
     box.hidden = false;
+    box.className = 'card mb4';
     let openId = getOpen();
     const rows = r.runs.slice(0, 8).map(x => {
       const holder = h('div', { class: 'ci-sub' });

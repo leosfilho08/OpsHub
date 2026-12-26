@@ -1,6 +1,7 @@
 /* Aba Ambientes: a versão no teste, a versão na produção, o que muda entre as duas e os ajustes da cópia de teste. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { APP_STATE, ago, count, sha7 } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
@@ -53,12 +54,13 @@ function envCard(title, e, note, ...actions) {
   );
 }
 
-const inputs = (s, dis) => ({
-  branch: h('input', { value: s.branch, class: 'mono', disabled: dis }),
-  domain: h('input', { value: s.domain || '', placeholder: 'teste.empresa.com.br', disabled: dis }),
-  memory: h('input', { value: s.memory, disabled: dis }),
-  cpus: h('input', { value: s.cpus, disabled: dis }),
-});
+const inputs = (s, dis) =>
+  named({
+    branch: h('input', { value: s.branch, class: 'mono', disabled: dis }),
+    domain: h('input', { value: s.domain || '', placeholder: 'teste.empresa.com.br', disabled: dis }),
+    memory: h('input', { value: s.memory, disabled: dis }),
+    cpus: h('input', { value: s.cpus, disabled: dis }),
+  });
 const values = f => Object.fromEntries(Object.entries(f).map(([k, i]) => [k, i.value.trim()]));
 const fields = f => [
   field('Branch', f.branch, '', 'A mesma da produção, ou outra só para testar, como develop.'),

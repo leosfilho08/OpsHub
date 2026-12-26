@@ -1,5 +1,6 @@
 /* Guia: o formulário de uma parte do projeto (a única, ou o frontend, o backend…), já preenchido com o que o painel leu. */
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { secret } from '../../core/secret.js';
 import { isClient } from '../../core/state.js';
 import { field, sel, toggle } from '../../core/ui.js';
@@ -90,6 +91,7 @@ function partForm(p, name, others = []) {
     health = h('input', { value: p.health_path, class: 'mono' }),
     vars = p.env.map(e => envRow(e, others)),
     more = extras(p);
+  named({ name: input, container_port: port, health_path: health });
   let kind = p.kind;
   const ports = h(
     'details',

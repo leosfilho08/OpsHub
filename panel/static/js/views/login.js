@@ -1,6 +1,7 @@
 /* Telas públicas: entrar, recuperar e redefinir senha, confirmar e-mail. */
 import { api, startSession } from '../core/api.js';
 import { fill, h, loadScript } from '../core/dom.js';
+import { invalid } from '../core/form.js';
 import { brandEl } from '../core/layout.js';
 import { boot } from '../core/session.js';
 import { EXTRA, S } from '../core/state.js';
@@ -192,7 +193,7 @@ EXTRA.login = async note => {
       p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
     const btn = h('button', { class: 'btn pri w-full mt5', onclick: () => go() }, 'Entrar');
     const go = async () => {
-      if (!u.value || !p.value) return toast('Informe usuário e senha', true);
+      if (!u.value || !p.value) return invalid(u.value ? p : u, u.value ? 'Digite a sua senha' : 'Digite o seu usuário');
       btn.disabled = true;
       try {
         const r = await api('POST', '/api/login', { username: u.value, password: p.value, captcha: cap.value() });
@@ -350,7 +351,7 @@ EXTRA.login = async note => {
       paint();
     };
     const go = async () => {
-      if (!/^\s*\d{3}\s?\d{3}\s*$/.test(code.value)) return toast('Digite os 6 números do código', true);
+      if (!/^\s*\d{3}\s?\d{3}\s*$/.test(code.value)) return invalid(code, 'Digite os 6 números do código');
       try {
         stop();
         finish(await api('POST', '/api/login/otp', { ticket, code: code.value }));
@@ -394,7 +395,7 @@ EXTRA.login = async note => {
       {
         class: 'btn pri w-full mt5',
         onclick: async () => {
-          if (!id.value.trim()) return toast('Informe seu usuário ou e-mail', true);
+          if (!id.value.trim()) return invalid(id, 'Informe seu usuário ou e-mail');
           send.disabled = true;
           try {
             const r = await api('POST', '/api/auth/forgot', { identifier: id.value, captcha: cap.value() });
@@ -541,7 +542,7 @@ EXTRA.publicRoute = () => {
       p1.oninput = p2.oninput = paint;
       paint();
       const go = async () => {
-        if (p1.value !== p2.value) return toast('As senhas não são iguais', true);
+        if (p1.value !== p2.value) return invalid(p2, 'As senhas não são iguais');
         try {
           await api('POST', '/api/auth/reset', { token, password: p1.value, code: code.value });
           toLogin('Senha alterada. Entre com a nova senha.');

@@ -1,6 +1,7 @@
 /* Guia, etapa Conferir: a pessoa escolhe o repositório (ou cola o endereço), o servidor lê o projeto e a tela já vem preenchida. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid, named } from '../../core/form.js';
 import { go } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can, isClient } from '../../core/state.js';
@@ -57,6 +58,7 @@ function repoStep(page) {
       ),
     ),
     out = h('div', { class: 'mt5', role: 'status' });
+  named({ repo_url: url });
   let created = null; // aplicação de organização já criada: se uma etapa seguinte falhar, tentar de novo não cria outra
 
   const readBtn = btn('Ler o projeto', () => read(), 'pri');
@@ -67,8 +69,7 @@ function repoStep(page) {
   });
   const read = async (choice = {}) => {
     if (!url.value.trim()) {
-      toast('Cole o endereço do repositório', true);
-      return url.focus();
+      return invalid(url, 'Cole o endereço do repositório');
     }
     fill(out, skeleton(4));
     try {
@@ -120,8 +121,7 @@ function repoStep(page) {
     const names = Object.fromEntries(parts.map(p => [p.path, p.name.value.trim()])),
       nameless = parts.find(p => !p.name.value.trim());
     if (nameless) {
-      toast('Dê um nome para a aplicação', true);
-      return nameless.name.focus();
+      return invalid(nameless.name, 'Dê um nome para a aplicação');
     }
     if (isClient()) return publishForOrg(r, parts[0]);
     const body = parts

@@ -5,6 +5,7 @@ registros saem, exige confirmação e deixa o próprio registro do que foi feito
 import csv
 import io
 import json
+import re
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -15,6 +16,8 @@ DAY = 86400
 FOREVER = 0
 MIN_DAYS, MAX_DAYS = 30, 3650
 PAGE_MAX = 200
+CODES_MAX = 300
+BY_APP = ("app.alterada", "env.alterada", "env.revelada", "pipeline.codigo", "projeto.publicacao_adiada", "webhook.rejeitado")      # alvo gravado só com o número da aplicação
 EXPORT_MAX = 200_000                       # o arquivo é montado na memória
 COLUMNS = "id,ts,user,action,target,detail,ip"
 
@@ -41,14 +44,39 @@ class AuditLogMixin:
             cond.append("action LIKE ? ESCAPE '\\'")
             args.append(_like(f["area"] + ".")[1:])
         if str(f.get("q") or "").strip():
-            cond.append("(COALESCE(user,'')||' '||action||' '||COALESCE(target,'')||' '||COALESCE(detail,'')||' '||COALESCE(ip,'')) LIKE ? ESCAPE '\\'")
-            args.append(_like(str(f["q"]).strip()[:100]))
+            named = [c for c in str(f.get("codes") or "").split(",") if c][:CODES_MAX]      # ações cujo nome na tela tem o texto buscado
+            cond.append(f"(action IN ({','.join('?' * len(named)) or 'NULL'}) OR (COALESCE(user,'')||' '||action||' '||COALESCE(target,'')||' '||COALESCE(detail,'')||' '||COALESCE(ip,'')) LIKE ? ESCAPE '\\'"
+                        f" OR (action IN ({','.join('?' * len(BY_APP))}) AND target IN (SELECT CAST(id AS TEXT) FROM apps WHERE name LIKE ? ESCAPE '\\')))")
+            text = _like(str(f["q"]).strip()[:100])
+            args += [*named, text, *BY_APP, text]
         return " AND ".join(cond), args
 
     def audit_log(self, filters=None, limit=PAGE_MAX):
         """Uma página, do mais novo ao mais antigo; `before` (id do último recebido) traz a seguinte."""
         where, args = self._audit_where(filters or {})
         return self.db.q(f"SELECT {COLUMNS} FROM audit WHERE {where} ORDER BY id DESC LIMIT ?", (*args, limit))  # nosec B608: condição montada só com textos fixos
+
+    def audit_page(self, filters):
+        """Uma página para a tela: `about` dá o nome da aplicação quando o alvo foi gravado só com um número."""
+        try:
+            size = max(1, min(int(filters.get("limit") or PAGE_MAX), PAGE_MAX))
+        except ValueError:
+            size = PAGE_MAX
+        rows = self.audit_log(filters, size)
+        apps = {str(a["id"]): a["name"] for a in self.db.q("SELECT id,name FROM apps")}
+        dbs = {str(d["id"]): d["name"] for d in self.db.q("SELECT id,name FROM databases")}
+        deploys = {r["target"][1:] for r in rows if re.fullmatch(r"#\d+", r["target"] or "")}
+        owner = {str(d["id"]): d["app_id"] for d in self.db.q(f"SELECT id,app_id FROM deployments WHERE id IN ({','.join('?' * len(deploys)) or 'NULL'})", list(deploys))}
+        for r in rows:
+            target = r["target"] or ""
+            if r["action"] in BY_APP:
+                r["about"] = apps.get(target) or f"aplicação {target}, já removida"
+            elif r["action"] == "banco.desvinculado" and "↔" in target:
+                a, d = target.split("↔", 1)
+                r["about"] = f"{dbs.get(d) or f'banco {d}, já removido'} de {apps.get(a) or f'aplicação {a}, já removida'}"
+            elif target[1:] in owner:
+                r["about"] = f"{apps.get(str(owner[target[1:]])) or 'aplicação já removida'}, publicação {target}"
+        return rows
 
     def audit_info(self):
         """O que a tela precisa para montar os filtros e mostrar o tempo de guarda."""

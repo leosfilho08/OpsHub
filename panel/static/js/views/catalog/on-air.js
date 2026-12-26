@@ -8,7 +8,7 @@ import { dataTable } from '../../core/table.js';
 import { badge, empty } from '../../core/ui.js';
 import { address, openLink } from './access.js';
 
-const SITUATION = { on: ['success', 'no ar'], off: ['failed', 'fora do ar'], wait: ['info', 'aguardando leitura'] };
+const SITUATION = { on: ['success', 'no ar'], off: ['failed', 'fora do ar'], wait: ['info', 'verificando'] };
 const situation = s => (s.up == null ? 'wait' : s.up ? 'on' : 'off');
 const STOPPED = 'O container parou. Ligue de novo em Catálogo, Instalados.';
 const orDash = (value, text) => (value != null ? text(value) : h('span', { class: 'faint' }, '—'));
@@ -22,7 +22,7 @@ function servicesKpi(sv, href) {
     wait = sv.list.length - on - down;
   const notes = [
     down > 0 && `${down} fora do ar`,
-    wait > 0 && `${wait} aguardando leitura`,
+    wait > 0 && `${wait} verificando`,
     sv.off > 0 && count(sv.off, 'desligado', 'desligados'),
   ].filter(Boolean);
   return [

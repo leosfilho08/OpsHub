@@ -2,11 +2,11 @@
 import { icon } from '../../core/icons.js';
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { LABEL, ago, dur, sha7 } from '../../core/format.js';
+import { LABEL, ago, dur, outcomeText, sha7 } from '../../core/format.js';
 import { keep, render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
-import { alertBox, badge, btn, chain, empty, item, menu } from '../../core/ui.js';
+import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui.js';
 import { doRollback } from './detail.js';
 import { inTest } from './publish.js';
 import { providerFlow } from './provider-flow.js';
@@ -45,8 +45,8 @@ async function tabPipelines(a, parts) {
       { name: 'Pipeline', sort: d => d.id, cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id) },
       {
         name: 'Resultado',
-        sort: d => LABEL[d.status] || d.status,
-        cell: d => [badge(d.status), d.current && badge('info', inTest(a) ? 'no teste agora' : 'em produção')],
+        sort: outcomeText,
+        cell: d => [resultBadge(d), d.current && badge('info', inTest(a) ? 'no teste agora' : 'em produção')],
       },
       {
         name: 'Commit',
@@ -62,7 +62,7 @@ async function tabPipelines(a, parts) {
         ],
       },
       { name: 'Origem', sort: origin, cell: d => origin(d) },
-      { name: 'Etapas', cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}`, class: 'plain' }, chain(d.stages)) },
+      { name: 'Etapas', cell: d => chainMenu('Etapas do pipeline #' + d.id, d.stages, `#/apps/${a.id}/pipelines/${d.id}`) },
       { name: 'Duração', cls: 'num', cell: d => dur(d.started_at, d.finished_at) },
       { name: 'Quando', cls: 'muted nowrap', sort: d => d.started_at || 0, cell: d => ago(d.started_at) },
       {
@@ -109,6 +109,13 @@ function flow(stages) {
   f.update(columnsOf(stages), '');
   return f.el;
 }
+
+/** Publicações que usam uma imagem pronta: o que aconteceu, para as etapas puladas não parecerem erro */
+const REUSED = {
+  rollback: d =>
+    d.rollback_of ? `Esta publicação voltou para a versão da #${d.rollback_of}` : 'Esta publicação voltou para uma versão anterior',
+  scale: () => 'Esta publicação só mudou o número de réplicas da mesma versão',
+};
 
 const iconLink = (href, label) => h('a', { class: 'btn icon sm ghost', href, 'aria-label': label, title: label }, icon('back'));
 
@@ -180,7 +187,7 @@ async function pipelineDetail(a, did) {
       { class: 'row mb4' },
       iconLink(`#/apps/${a.id}/pipelines`, 'Voltar para a lista de pipelines'),
       h('h2', {}, 'Pipeline #' + d.id),
-      badge(d.status),
+      resultBadge(d),
       ['rollback', 'scale', 'check', 'promote'].includes(d.trigger) && badge('info', origin(d)),
       h(
         'span',
@@ -201,6 +208,16 @@ async function pipelineDetail(a, did) {
       d.approval !== 'pending' &&
       h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: 'note bad mb4' }, d.note),
+    REUSED[d.trigger] &&
+      h(
+        'div',
+        { class: 'mb4' },
+        alertBox(
+          'info',
+          REUSED[d.trigger](d),
+          'A imagem dela já estava pronta. Por isso código, testes e build foram pulados, e nada foi construído de novo.',
+        ),
+      ),
     h(
       'div',
       { class: 'pls' },
@@ -214,7 +231,7 @@ async function pipelineDetail(a, did) {
           { class: 'row pl-h' },
           sourceIcon('opshub'),
           h('h2', {}, 'OpsHub'),
-          badge(d.status),
+          resultBadge(d),
           h('span', { class: 'muted' }, 'Pipeline #' + d.id),
         ),
         own.el,

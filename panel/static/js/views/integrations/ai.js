@@ -2,8 +2,9 @@
 import { act, api } from '../../core/api.js';
 import { credential, moment, stateBadge, testResult } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { icon } from '../../core/icons.js';
-import { alertBox, badge, btn, ext, field, section, sel, toast, toggle } from '../../core/ui.js';
+import { alertBox, badge, btn, ext, field, section, sel, toggle } from '../../core/ui.js';
 
 const ABOUT = {
   gemini: ['Google Gemini', 'Tem plano gratuito, sem cartão'],
@@ -165,7 +166,8 @@ function providerBody(p, active, paint) {
     !configured &&
       p.id === 'openai' &&
       btn('Usar sem chave', async () => {
-        if (!url.value.trim() || !model.value) return toast('Informe o endereço e o modelo do seu serviço', true);
+        if (!url.value.trim() || !model.value)
+          return invalid(url.value.trim() ? model : url, url.value.trim() ? 'Escolha o modelo' : 'Informe o endereço do seu serviço');
         await connect();
       }),
     out,

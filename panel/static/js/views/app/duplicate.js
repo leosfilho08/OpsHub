@@ -1,6 +1,7 @@
 /* Duplicar uma aplicação e mudar as etiquetas dela. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { count } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { alertBox, badge, field, modal, toggle } from '../../core/ui.js';
@@ -85,6 +86,7 @@ export async function duplicateApp(a) {
   const stays = ['as versões publicadas', plan.domain && `o domínio ${plan.domain}`, plan.volumes && 'os arquivos dos volumes'].filter(
     Boolean,
   );
+  named({ name, repo_url: repo, branch, context_dir: dir });
   modal(
     'Duplicar ' + a.name,
     h(

@@ -1,7 +1,8 @@
 /* Lista, importação e cadastro de aplicações. */
 import { act, api, saveJson } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { APP_STATE, LABEL, ago, sha7 } from '../core/format.js';
+import { invalid, named } from '../core/form.js';
+import { APP_STATE, ago, outcome, outcomeText, repoName, repoPath, sha7 } from '../core/format.js';
 import { stateIcon } from '../core/icons.js';
 import { go } from '../core/router.js';
 import { can, EXTRA, isClient, orgCanCreate, staff } from '../core/state.js';
@@ -34,15 +35,13 @@ function importApp() {
     ),
     async () => {
       if (!file.files[0]) {
-        toast('escolha o arquivo', true);
-        return false;
+        return invalid(file, 'Escolha o arquivo');
       }
       let data;
       try {
         data = JSON.parse(await file.files[0].text());
       } catch {
-        toast('arquivo inválido', true);
-        return false;
+        return invalid(file, 'Este arquivo não é uma configuração exportada pelo OpsHub');
       }
       const r = await act(
         () => api('POST', '/api/apps/import', { data, repo_url: url.value || undefined, name: name.value || undefined }),
@@ -70,7 +69,6 @@ async function exportAll() {
 }
 
 const KIND = { web: 'Web', worker: 'Worker', cron: 'Agendada', compose: 'Compose' };
-const repoName = url => url.replace(/^\w+:\/\/(www\.)?/, '').replace(/\.git$/, '');
 const NO_ORG = '-';
 const orgOf = a => (a.org ? a.org.name : '');
 const GROUPS = [
@@ -88,6 +86,10 @@ async function viewApps() {
   const names = list => [...new Set(list)].filter(Boolean).sort((x, y) => x.localeCompare(y));
   const tags = names(apps.flatMap(a => a.tags)),
     orgs = isClient() ? [] : names(apps.map(orgOf)); // quem é de uma organização só vê as dela
+  // dois repositórios com o mesmo nome em contas diferentes: aí o caminho inteiro volta a aparecer
+  const paths = new Set(apps.map(a => repoPath(a.repo_url))),
+    twins = new Set(names([...paths].map(repoName).filter((n, i, all) => all.indexOf(n) !== i))),
+    repoText = url => (twins.has(repoName(url)) ? repoPath(url) : repoName(url));
   const node = h(
     'div',
     {},
@@ -106,6 +108,7 @@ async function viewApps() {
     dataTable({
       key: 'apps',
       rows: apps,
+      brief: a => [a.id, a.name],
       search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind], orgOf(a), ...a.tags].join(' '),
       placeholder: 'Buscar por nome, repositório, domínio ou etiqueta',
       order: [0, 'asc'],
@@ -142,12 +145,14 @@ async function viewApps() {
           cell: a => [
             h('a', { href: '#/apps/' + a.id }, a.name),
             a.environment === 'test' && [' ', badge('info', 'teste')],
-            h('div', { class: 'hint clip appmsg', title: a.repo_url }, repoName(a.repo_url)),
+            h('div', { class: 'hint clip appmsg', title: `${repoPath(a.repo_url)}, branch ${a.branch}` }, repoText(a.repo_url)),
+            a.org && orgs.length > 0 && h('div', { class: 'hint clip appmsg narrow-only' }, a.org.name),
             tagList(a.tags),
           ],
         },
         orgs.length > 0 && {
           name: 'Organização',
+          cls: 'wide-only',
           sort: orgOf,
           cell: a =>
             !a.org
@@ -158,6 +163,7 @@ async function viewApps() {
         },
         {
           name: 'Situação',
+          brief: true,
           sort: a => APP_STATE[a.state][2],
           cell: a => [
             badge(APP_STATE[a.state][0], APP_STATE[a.state][1]),
@@ -165,7 +171,7 @@ async function viewApps() {
           ],
         },
         { name: 'Tipo', sort: a => KIND[a.kind] || a.kind, cell: a => KIND[a.kind] || a.kind },
-        { name: 'Branch', sort: a => a.branch, cell: a => h('span', { class: 'mono' }, a.branch) },
+        { name: 'Branch', cls: 'wide-only', sort: a => a.branch, cell: a => h('span', { class: 'mono' }, a.branch) },
         {
           name: 'Versão',
           cell: a => (a.current ? h('span', { class: 'sha' }, sha7(a.current.commit_sha)) : h('span', { class: 'faint' }, '—')),
@@ -180,10 +186,10 @@ async function viewApps() {
                   {
                     class: 'mark quiet muted',
                     href: `#/apps/${a.id}/pipelines/${a.last_deployment.id}`,
-                    title: LABEL[a.last_deployment.status],
+                    title: outcomeText(a.last_deployment),
                   },
-                  h('span', { class: 'st-' + a.last_deployment.status }, stateIcon(a.last_deployment.status)),
-                  h('span', {}, h('span', { class: 'sr-only' }, LABEL[a.last_deployment.status] + ', '), ago(a.last_deployment.started_at)),
+                  h('span', { class: 'st-' + outcome(a.last_deployment) }, stateIcon(outcome(a.last_deployment))),
+                  h('span', {}, h('span', { class: 'sr-only' }, outcomeText(a.last_deployment) + ', '), ago(a.last_deployment.started_at)),
                 )
               : h('span', { class: 'faint' }, 'nenhum'),
         },
@@ -263,11 +269,11 @@ async function viewNewApp() {
       if (!on && f.health_path.value === '/') f.health_path.value = '/health';
     },
   );
+  named({ ...f, ...compose.fields });
   const create = async () => {
-    const missing = ['name', 'repo_url'].find(k => !f[k].value.trim());
+    const missing = ['repo_url', 'name'].find(k => !f[k].value.trim());
     if (missing) {
-      toast(missing === 'name' ? 'Dê um nome para a aplicação' : 'Informe o endereço do repositório Git', true);
-      f[missing].focus();
+      invalid(f[missing], missing === 'name' ? 'Dê um nome para a aplicação' : 'Informe o endereço do repositório Git');
       return;
     }
     const checks = ['auto', 'trivy'];

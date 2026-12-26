@@ -40,6 +40,8 @@
 @media(min-width:1500px){.ov-main{grid-template-columns:minmax(0,1fr) 290px}.ov-act{padding-left:28px;border-left:1px solid var(--line)}}
 @media(max-width:700px){.ov-act li:nth-child(n+6){display:none}.usage{justify-content:flex-end}.todo li{flex-wrap:wrap}.todo li>.btn{flex:1 1 100%}}
 .st-success{color:var(--green)}.st-failed,.st-check_failed{color:var(--red)}.st-warning,.st-waiting{color:var(--amber)}.st-running,.st-queued{color:var(--blue)}
+.onb-one{display:flex;align-items:center;gap:10px;padding:8px 14px;border:1px solid var(--line);border-radius:var(--r);font-size:var(--t-sm)}
+.onb-one svg{width:16px;height:16px;display:block}
 .onb-list{list-style:none;margin:14px 0 0;padding:0}
 .onb-list li{margin:0}
 .onb-done>summary{cursor:pointer;color:var(--muted);font-size:var(--t-sm);padding:8px 0}
@@ -77,6 +79,7 @@
 .ixf{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 
 /* ── Pipeline: etapas em colunas, trilha e log ── */
+.col-t{font-size:var(--t-xs);font-weight:500;color:var(--muted)}
 .flow{display:flex;overflow-x:auto;padding:2px 2px 16px}
 .col{position:relative;display:flex;flex-direction:column;gap:8px;flex:1 0 auto;min-width:158px;max-width:220px;padding-right:20px}
 .col:last-child{padding-right:2px}
@@ -106,6 +109,13 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .chain{display:inline-flex;align-items:center;gap:3px;vertical-align:middle}
 .chain i{display:block;width:16px;height:6px;border-radius:2px;background:var(--bit-empty)}
 .chain i.success{background:var(--green)}.chain i.failed{background:var(--red)}.chain i.warning,.chain i.waiting{background:var(--amber)}
+.steps-menu>summary{display:inline-flex;align-items:center;min-height:28px;padding:0 6px;margin-left:-6px;border-radius:var(--rs);list-style:none;cursor:pointer}
+.steps-menu>summary::-webkit-details-marker{display:none}
+.steps-menu>summary:hover{background:var(--hover)}
+.steps-menu ul{list-style:none;margin:0;padding:4px 10px;min-width:240px}
+.steps-menu li{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:var(--t-sm)}
+.steps-menu li svg{display:block}
+@media(pointer:coarse),(max-width:900px){.steps-menu>summary{min-height:44px}.steps-menu .chain i{height:10px}}
 .chain.runs a{display:block;width:10px;height:14px;border-radius:2px;background:var(--bit-empty)}
 .chain.runs a.success{background:var(--green)}.chain.runs a.failed{background:var(--red)}.chain.runs a.running{background:var(--blue)}
 .chain.runs a:is(:hover,:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
@@ -270,7 +280,9 @@ pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
 .bars{display:grid;grid-template-columns:minmax(90px,150px) minmax(60px,1fr) auto;gap:10px 14px;align-items:center;margin-top:16px;font-size:var(--t-sm)}
 
 /* Monitoramento: curvas lado a lado, separadas só por linhas */
-.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+@media(max-width:1400px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}} /* 2 por 2: três e uma sozinha parecia que faltava algo */
+@media(max-width:600px){.metrics{grid-template-columns:minmax(0,1fr)}}
 .metric{min-width:0;padding:14px 18px;margin:0 0 -1px -1px;border-left:1px solid var(--line);border-bottom:1px solid var(--line)}
 .metric>b{display:block;margin-bottom:8px;font-size:var(--t-2xl);font-weight:600;font-variant-numeric:tabular-nums}
 td.spk{width:160px}td.spk .spark{min-width:100px}
@@ -291,6 +303,10 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .deps li>.badge:first-child{flex:none;min-width:84px;justify-content:center}.deps li:last-child{padding-bottom:0}
 
 /* Auditoria, ação por link e telas de entrada */
+.filters-top{display:flex;align-items:flex-end;gap:8px}.filters-top>.fld{flex:1}
+.filters-btn{display:none}.filters-box{margin-top:12px}
+@media(max-width:900px){.filters-btn{display:inline-flex}.filters-box:not(.open){display:none}}
+.howto{margin:12px 0 0;padding-left:20px}.howto li{padding:5px 0;overflow-wrap:anywhere}
 .form.filters{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
 .solo{max-width:620px;margin:40px auto}
 .otp{text-align:center;font-size:22px;letter-spacing:6px}

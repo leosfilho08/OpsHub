@@ -13,7 +13,7 @@ const tabs = () => [
   ['#/', 'Início'],
   ['#/apps', 'Aplicações'],
   isClient() ? ['#/org', 'Organização'] : ['#/docker', 'Containers'],
-  ['#/inbox', 'Alertas'],
+  ['#/inbox', 'Notificações'],
 ];
 
 const rootOf = hash => '#/' + (hash.replace(/^#\/?/, '').split('/')[0] || '');

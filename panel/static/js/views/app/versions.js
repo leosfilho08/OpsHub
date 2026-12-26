@@ -1,7 +1,7 @@
 /* Versões, Publicadas: a lista com as verificações antes de voltar, e o que dá para fazer com um commit. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
-import { ago, count, sha7 } from '../../core/format.js';
+import { ago, sha7 } from '../../core/format.js';
 import { go } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -73,8 +73,20 @@ const versionsTable = (a, versions) =>
         name: 'Versão',
         sort: v => v.id,
         cell: v => [
-          h('a', { href: `#/apps/${a.id}/pipelines/${v.id}` }, h('b', {}, '#' + v.id)),
+          h(
+            'div',
+            { class: 'row' },
+            h('a', { href: `#/apps/${a.id}/pipelines/${v.id}` }, h('b', {}, '#' + v.id)),
+            v.current && badge('success', onAir(a)),
+          ),
           h('div', { class: 'hint' }, ago(v.finished_at)),
+          !v.current &&
+            !v.safe &&
+            h(
+              'div',
+              { class: 'hint wrap' },
+              mark('bad', 'Não dá para voltar: ' + ((v.blocked && v.blocked[0]) || 'a imagem foi removida')),
+            ),
         ],
       },
       {
@@ -87,19 +99,6 @@ const versionsTable = (a, versions) =>
       },
       { name: 'Testes', cell: v => result(v.tests) },
       { name: 'Segurança', cell: v => result(v.security) },
-      {
-        name: 'Dá para voltar?',
-        sort: v => (v.current ? 3 : v.safe ? (v.warnings ? 1 : 2) : 0),
-        cell: v =>
-          v.current
-            ? badge('success', onAir(a))
-            : v.safe
-              ? mark(v.warnings ? 'warn' : 'ok', v.warnings ? 'sim, com ' + count(v.warnings, 'aviso', 'avisos') : 'sim')
-              : [
-                  mark('bad', v.image_present ? 'não' : 'imagem removida'),
-                  v.blocked && v.blocked[0] && h('div', { class: 'hint wrap' }, v.blocked[0]),
-                ],
-      },
       {
         name: '',
         cls: 'act',

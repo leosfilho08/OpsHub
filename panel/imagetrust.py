@@ -25,13 +25,13 @@ class ImageTrustMixin:
         name, host, user, pw = (str(d.get(k, "")).strip() for k in ("name", "host", "username", "password"))
         host = host.lower()
         if not re.match(r"^[A-Za-z0-9 ._-]{1,40}$", name):
-            raise self.Error("nome inválido")
+            raise self.Error("nome inválido: use letras sem acento, números, espaço, ponto e traço", extra={"field": "name"})
         if not HOST_RX.match(host):
-            raise self.Error("host inválido (ex.: ghcr.io, registry.exemplo.com:5000)")
+            raise self.Error("host inválido (ex.: ghcr.io, registry.exemplo.com:5000)", extra={"field": "host"})
         if not user or len(user) > 200 or not pw or len(pw) > 2000 or "\n" in pw or "\n" in user:
-            raise self.Error("informe usuário e senha/token (sem quebra de linha)")
+            raise self.Error("informe usuário e senha/token (sem quebra de linha)", extra={"field": "password" if user and len(user) <= 200 and "\n" not in user else "username"})
         if self.db.one("SELECT 1 FROM registries WHERE host=? OR name=?", (host, name)):
-            raise self.Error("já existe um registry com esse nome ou host", 409)
+            raise self.Error("já existe um registry com esse nome ou host", 409, extra={"field": "host"})
         rid = self.db.x("INSERT INTO registries(name,host,username,secret,created_at,updated_at) VALUES(?,?,?,?,?,?)", (name, host, user, self.db.seal(pw), time.time(), time.time()))
         self.db.audit(actor["username"], "registry.criado", host, user)
         return {"id": rid, "name": name, "host": host, "username": user}

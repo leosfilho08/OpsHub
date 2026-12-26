@@ -116,9 +116,9 @@ class InfraMixin(InfraRunMixin):
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not NAME.match(name):
-            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         if self.db.one("SELECT id FROM infra_workspaces WHERE name=?", (name,)):
-            raise self.Error("já existe um workspace com esse nome", 409)
+            raise self.Error("já existe um workspace com esse nome", 409, {"field": "name"})
         path = Path(str(d.get("path", ""))).resolve() if d.get("path") else None
         if d.get("copy_from"):  # cópia editável fora do repositório
             src = Path(str(d["copy_from"])).resolve()

@@ -1,4 +1,5 @@
 /* Desenho de uma pipeline: etapas em colunas ligadas. O OpsHub, o GitHub e o GitLab usam o mesmo. */
+import { edges } from '../../core/edges.js';
 import { icon, stateIcon } from '../../core/icons.js';
 import { h } from '../../core/dom.js';
 import { LABEL, dur } from '../../core/format.js';
@@ -6,7 +7,7 @@ import { LABEL, dur } from '../../core/format.js';
 /** De quem é a pipeline: `github`, `gitlab` ou `opshub`. O tom de fundo (.src-ci e .src-own) nunca vem sem este ícone e o nome. */
 const sourceIcon = who => h('span', { class: 'src-ic' }, icon(who, 16));
 
-const timeOf = s => (s.started_at ? dur(s.started_at, s.finished_at) : LABEL[s.status]);
+const timeOf = s => (s.started_at && s.status !== 'skipped' ? dur(s.started_at, s.finished_at) : LABEL[s.status]);
 
 function stageNode(s, on, pick) {
   const own = { class: `node s-${s.status} ${on ? 'sel' : ''}`, 'data-stage': s.name, title: LABEL[s.status] };
@@ -37,7 +38,7 @@ function refresh(node, s, on, pick) {
 /** columns: [[título, [etapa]]]. Sem `onPick`, as etapas são só um desenho. `update` mantém os botões, a rolagem e o foco quando as etapas são as mesmas. */
 function stageFlow(onPick) {
   const pickOf = s => onPick && (() => onPick(s));
-  const el = h('div', { class: 'flow' });
+  const el = edges(h('div', { class: 'flow' }));
   let shape = '';
   const update = (columns, selected) => {
     const cols = columns.filter(c => c[1].length),
@@ -55,7 +56,7 @@ function stageFlow(onPick) {
         h(
           'div',
           { class: 'col' },
-          h('h4', {}, name),
+          h('h3', { class: 'col-t' }, name),
           list.map(s => stageNode(s, s.name === selected, pickOf(s))),
         ),
       ),

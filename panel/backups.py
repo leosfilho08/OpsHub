@@ -240,7 +240,7 @@ class BackupsMixin:
             last = self.db.one("SELECT id,created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' AND trigger<>? ORDER BY id DESC LIMIT 1", (d["id"], MOMENT))
             dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "every_h": d["backup_every_h"], "keep": d["backup_keep"], "last": last, "pitr_days": d["pitr_days"],
                         "count": len(self.db.q("SELECT id FROM backups WHERE kind='database' AND ref_id=? AND status='ok'", (d["id"],)))})
-        apps = [{"id": a["id"], "name": a["name"], "volumes": self.volumes(a["id"]), "before_deploy": bool(a["backup_before_deploy"])} for a in self.db.q("SELECT * FROM apps ORDER BY name")]
+        apps = [{"id": a["id"], "name": a["name"], "volumes": self.volumes(a["id"]), "before_deploy": bool(a["backup_before_deploy"]), "last": (self._last_backup("volume", a["id"]) or {}).get("created_at")} for a in self.db.q("SELECT * FROM apps ORDER BY name")]
         total = (self.db.one("SELECT COALESCE(SUM(size),0) s FROM backups WHERE status='ok'") or {"s": 0})["s"]
         services = []
         for s in self.services_with_data():

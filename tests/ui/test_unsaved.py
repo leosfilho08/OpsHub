@@ -21,6 +21,9 @@ def screen(page, panel_url):
 
 
 def leave(page):
+    group = page.get_by_role("button", name="Segurança", exact=True)
+    if group.get_attribute("aria-expanded") == "false":
+        group.click()
     page.locator(".side a[href='#/audit']").click()
 
 

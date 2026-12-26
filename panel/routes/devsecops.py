@@ -87,7 +87,7 @@ def register(route, panel):
     def sec(ctx): return panel.security_overview()
 
     @route("GET", "/api/audit", "admin")
-    def audit(ctx): return panel.audit_log(ctx.query)
+    def audit(ctx): return panel.audit_page(ctx.query)
 
     @route("GET", "/api/audit/info", "admin")
     def audit_info(ctx): return panel.audit_info()

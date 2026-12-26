@@ -15,7 +15,7 @@ class PublishMixin:
         self.require(actor, "admin")
         ref = str(d.get("ref", "")).strip().lower().removeprefix("https://").rstrip("/")
         if ref and (not CACHE_RX.match(ref) or ".." in ref or "/" not in ref):
-            raise self.Error("endereço inválido; use algo como ghcr.io/sua-empresa ou 127.0.0.1:5000/apps")
+            raise self.Error("endereço inválido; use algo como ghcr.io/sua-empresa ou 127.0.0.1:5000/apps", extra={"field": "ref"})
         self.db.set_setting("image_publish_ref", ref)
         self.db.audit(actor["username"], "imagens.registry", ref or "(desligado)", "")
         return {"ok": True, **self.image_publish_get()}

@@ -1,6 +1,7 @@
 /* Pessoas de uma organização: a mesma tabela para a equipe da plataforma e para o Responsável pela organização. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { ago } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { render } from '../../core/router.js';
@@ -61,6 +62,7 @@ function membersTable({ key, base, members, manage }) {
     const name = h('input', { autocomplete: 'off', placeholder: 'ana.souza' }),
       mail = h('input', { type: 'email', autocomplete: 'off', placeholder: 'ana@empresa.com.br' }),
       role = rolePicker(PAPERS, 'dev');
+    named({ username: name, email: mail });
     drawer(
       'Adicionar pessoa',
       'Você recebe um link para a pessoa criar a própria senha.',

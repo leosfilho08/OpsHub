@@ -1,5 +1,6 @@
 /* Segurança da plataforma e verificações. */
 import { act, api } from '../core/api.js';
+import { checkLine } from '../core/check-line.js';
 import { h } from '../core/dom.js';
 import { ago, count, sentence } from '../core/format.js';
 import { linked } from '../core/places.js';
@@ -62,14 +63,7 @@ async function viewSecurity() {
           s.failed_logins_24h
             ? count(s.failed_logins_24h, 'login', 'logins') + ' com falha nas últimas 24 horas.'
             : 'Nenhum login com falha nas últimas 24 horas.',
-          s.checks.map(c =>
-            h(
-              'div',
-              { class: 'check' },
-              mark(c.ok ? 'ok' : 'warn'),
-              h('div', {}, h('div', {}, c.name), !c.ok && c.hint && h('div', { class: 'hint' }, linked(sentence(c.hint)))),
-            ),
-          ),
+          s.checks.map(checkLine),
         ),
         section(
           'Antes de publicar',

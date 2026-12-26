@@ -13,6 +13,7 @@ function composeFields(a = {}, dis = false) {
   const file = h('input', { value: a.compose_file || '', class: 'mono', placeholder: 'encontrado sozinho', disabled: dis });
   const main = h('input', { value: a.compose_service || '', class: 'mono', placeholder: 'escolhido pela porta', disabled: dis });
   return {
+    fields: { compose_file: file, compose_service: main },
     nodes: [
       field('Arquivo do Compose', file, '', 'Vazio usa compose.yaml ou docker-compose.yml.'),
       field('Serviço que recebe as visitas', main, '', 'Opcional.'),

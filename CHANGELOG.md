@@ -6,8 +6,20 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.4.0 (26/12/2026)
 
+- **Telas mais fáceis de usar,** a partir de um relatório com 30 pontos (MANUAL, capítulo 49).
+- **O erro aparece no campo que precisa de correção,** e não só em um aviso no canto.
+- Sem acesso, aplicação que não existe e endereço errado têm cada um a sua explicação, com um caminho para sair dali.
+- **"Precisa de você" vem primeiro** na Visão geral. Uma aplicação sem a primeira leitura aparece como "verificando", e não como "sem resposta".
+- **"Sucesso com avisos" em amarelo** quando uma etapa passou com ressalvas. Rollback mostra "pulada" nas etapas que não precisou refazer.
+- **Auditoria em palavras,** com o nome da aplicação. O código continua na busca e no arquivo exportado.
+- **Botão "Resolver"** em cada item da segurança: abre a tela certa ou o passo a passo do servidor.
+- Backups mostram o que nunca foi copiado, com "Copiar agora" na linha.
+- Promover diz o destino e mostra a versão que vai e a que está no ar.
+- Notificações do mesmo dia com a mesma ressalva ficam juntas. Falhas continuam uma a uma.
+- **Celular:** aplicações em linhas curtas, uma ação principal por tela e filtros recolhidos.
+- **Internet lenta ou fora do ar:** a tela continua com os últimos dados e volta a se atualizar sozinha.
 - A página da pipeline avisa quando a imagem **não foi para o registry**. Antes, só aparecia "sucesso" e a falha ficava escondida no log.
 
 ## 2.3.1 (26/12/2026)

@@ -252,7 +252,7 @@ class StorageMixin:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
-            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         p = self._storage_plan(d.get("path"))
         path = p["path"]
         if self.db.one("SELECT 1 FROM storage_locations WHERE name=? OR path=?", (name, path)):

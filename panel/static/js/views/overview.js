@@ -1,7 +1,7 @@
 /* Visão geral: resumo em números, o que precisa da pessoa, as aplicações e a atividade recente. */
 import { api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { ago, APP_STATE, hasUrl, LABEL, pct, sha7 } from '../core/format.js';
+import { ago, APP_STATE, hasUrl, LABEL, outcome, pct, sha7, warned } from '../core/format.js';
 import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state.js';
 import { newAppLink } from './org/new-app.js';
 import { dataTable } from '../core/table.js';
@@ -12,17 +12,20 @@ import { removeApp } from './app/remove.js';
 import { servicesTable } from './catalog/on-air.js';
 import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts.js';
 
+const resultText = d => (warned(d) ? 'deu certo, com avisos' : RESULT[d.status] || LABEL[d.status]);
+
 // Cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
 const bitGrid = (recent, appId, n = 8) => {
   const r = (recent || []).slice(-n),
     pad = n - r.length,
     cnt = {};
   r.forEach(d => {
-    cnt[d.status] = (cnt[d.status] || 0) + 1;
+    const text = resultText(d);
+    cnt[text] = (cnt[text] || 0) + 1;
   });
   const resumo = r.length
     ? Object.entries(cnt)
-        .map(([k, v]) => `${v} ${RESULT[k] || LABEL[k]}`)
+        .map(([k, v]) => `${v} ${k}`)
         .join(', ')
     : 'nenhuma ainda';
   const grid = h(
@@ -34,10 +37,10 @@ const bitGrid = (recent, appId, n = 8) => {
         'a',
         {
           href: `#/apps/${appId}/pipelines/${d.id}`,
-          title: `#${d.id}: ${RESULT[d.status] || LABEL[d.status]}`,
+          title: `#${d.id}: ${resultText(d)}`,
           tabindex: '-1',
         },
-        h('i', { class: d.status }),
+        h('i', { class: outcome(d) }),
       ),
     ),
   );
@@ -109,17 +112,14 @@ const columns = pending => [
       ),
     ],
   },
-  { name: 'Situação', sort: byState, cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
+  { name: 'Situação', brief: true, sort: byState, cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
   {
     name: 'Últimas publicações',
     sort: a => (a.last_deployment ? a.last_deployment.finished_at || a.last_deployment.started_at || 0 : 0),
     cell: a => {
       const ld = a.last_deployment;
       return ld
-        ? [
-            bitGrid(a.recent, a.id),
-            h('div', { class: 'hint' }, `${RESULT[ld.status] || LABEL[ld.status]}, ${ago(ld.finished_at || ld.started_at)}`),
-          ]
+        ? [bitGrid(a.recent, a.id), h('div', { class: 'hint' }, `${resultText(ld)}, ${ago(ld.finished_at || ld.started_at)}`)]
         : h('span', { class: 'faint' }, 'nenhuma');
     },
   },
@@ -146,6 +146,7 @@ const legend = () =>
     'Cada quadrado é uma publicação, e a mais recente fica à direita:',
     [
       ['success', 'deu certo'],
+      ['warning', 'deu certo, com avisos'],
       ['failed', 'falhou'],
       ['running', 'em andamento'],
       ['waiting', 'espera aprovação'],
@@ -172,6 +173,7 @@ async function viewOverview() {
     key: 'overview',
     title: 'Aplicações',
     rows: apps,
+    brief: a => [a.id, a.name],
     columns: columns(pending),
     search: a => a.name,
     placeholder: 'Buscar aplicação',
@@ -181,8 +183,9 @@ async function viewOverview() {
     'div',
     { class: 'ov' },
     head('Visão geral', 'Como estão as aplicações e o que precisa de você agora', apps.length > 0 && newAppLink()),
+    (apps.length > 0 || services) && pendingList(todo),
     await onboarding,
-    (apps.length > 0 || services) && [numbers(ov, apps, todo), pendingList(todo)],
+    (apps.length > 0 || services) && numbers(ov, apps, todo),
     apps.length > 0
       ? h(
           'div',

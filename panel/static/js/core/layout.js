@@ -170,13 +170,17 @@ const initials = n =>
 const navLink = ([href, name, tip, tabs]) =>
   h('a', { href, 'data-h': href, 'data-in': tabs.map(t => t[0]).join(' '), 'data-tip': tip }, icon(href), h('span', { class: 'lb' }, name));
 
+// Só o grupo da tela atual começa aberto, para o menu caber em telas baixas; os que a pessoa abre ficam lembrados
 function groupedNav() {
   const open = navOpen(),
     here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
-  return menuSections().map(([name, all]) => {
+  const sections = menuSections(),
+    has = all => all.some(n => n[3].some(t => t[0] === here)),
+    lost = !sections.some(s => has(s[1])); // tela fora do menu, como o guia: fica aberto o primeiro grupo
+  return sections.map(([name, all], i) => {
     const list = all.filter(n => n[1] !== FOOT.name);
     if (!list.length) return null;
-    const isOpen = open[name] !== false || list.some(n => n[3].some(t => t[0] === here));
+    const isOpen = open[name] === true || has(list) || (lost && !i);
     const box = h('div', { class: 'ng' + (isOpen ? ' open' : ''), 'data-g': name });
     const btn = h(
       'button',
@@ -200,12 +204,23 @@ function groupedNav() {
   });
 }
 
+/** Ao trocar de tela: abre o grupo em que ela está e fecha os outros, menos os que a pessoa abriu e quer sempre à vista. */
+function showGroup() {
+  const open = navOpen();
+  const lost = !document.querySelector('.side a.on');
+  document.querySelectorAll('#nav .ng').forEach((box, i) => {
+    const on = open[box.dataset.g] === true || !!box.querySelector('a.on') || (lost && !i);
+    box.classList.toggle('open', on);
+    box.firstElementChild.setAttribute('aria-expanded', String(on));
+  });
+}
+
 function shell() {
   adoptPrefs();
   const app = document.getElementById('app');
   app.replaceChildren();
   const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav());
-  const foot = h('nav', { class: 'nav foot', 'aria-label': FOOT.name }, navLink(entry(FOOT)));
+  const foot = h('nav', { class: 'nav foot', 'aria-label': 'Menu, ' + FOOT.name }, navLink(entry(FOOT)));
   const box = h('div', { class: 'shell' + (railOn() ? ' rail' : '') });
   const setRail = on => {
     box.classList.toggle('rail', on);
@@ -342,4 +357,7 @@ async function loadBrand() {
   }
 }
 
-export { CLIENT_NAV, brandEl, loadBrand, screens, shell, siblings };
+/** Nome da tela no menu, para os textos que levam até ela. */
+const screenName = href => (NAV.find(n => n[0] === href) || [])[1];
+
+export { CLIENT_NAV, brandEl, loadBrand, screenName, screens, shell, showGroup, siblings };

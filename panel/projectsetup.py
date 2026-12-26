@@ -53,12 +53,12 @@ class ProjectSetupMixin:
     def _check_part_names(self, names):
         bad = next((n for n in names if not SLUG.match(n)), None)
         if bad is not None:
-            raise PanelError(f"nome «{bad[:40]}»: use de 3 a 40 caracteres, minúsculas, números e hífen")
+            raise PanelError(f"nome «{bad[:40]}»: use de 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name", "value": bad})
         if len(set(names)) != len(names):
             raise PanelError("cada parte precisa de um nome diferente")
         taken = self.db.one(f"SELECT name FROM apps WHERE slug IN ({','.join('?' * len(names))})", tuple(names))
         if taken:
-            raise PanelError(f"já existe uma aplicação chamada {taken['name']}", 409)
+            raise PanelError(f"já existe uma aplicação chamada {taken['name']}", 409, {"field": "name", "value": taken["name"]})
 
     def _part_env(self, actor, made, name, part, databases, tags, notes):
         """Variáveis de uma parte. Partes que pedem o mesmo tipo de banco usam o mesmo: é um projeto só."""

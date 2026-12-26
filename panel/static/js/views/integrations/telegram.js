@@ -2,9 +2,10 @@
 import { api } from '../../core/api.js';
 import { credential } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { alertBox, ask, btn, ext, field, iconBtn, toast } from '../../core/ui.js';
+import { alertBox, ask, btn, ext, field, iconBtn } from '../../core/ui.js';
 
 const PLACEHOLDER = '123456789:AAE…';
 const botLink = bot => (bot ? ext('https://t.me/' + bot, '@' + bot) : 'o seu bot');
@@ -79,7 +80,7 @@ export function telegramBlock(tg, { put, onTest }) {
           () =>
             token.value.trim()
               ? save({ token: token.value.trim() }, 'Token salvo. Agora escolha quem recebe')
-              : toast('Cole o token do bot', true),
+              : invalid(token, 'Cole o token do bot'),
           'pri',
         ),
       ),

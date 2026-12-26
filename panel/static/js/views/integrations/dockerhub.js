@@ -2,8 +2,9 @@
 import { act, api } from '../../core/api.js';
 import { credential, credentialState } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { EXTRA, can } from '../../core/state.js';
-import { alertBox, badge, btn, field, section, sel, skeleton, toast, toggle } from '../../core/ui.js';
+import { alertBox, badge, btn, field, section, sel, skeleton, toggle } from '../../core/ui.js';
 
 export function dockerHubSections() {
   const login = h('div', {}, skeleton(2)),
@@ -15,8 +16,7 @@ export function dockerHubSections() {
     const user = h('input', { value: d.login ? d.login.username : '', placeholder: 'usuario-do-docker-hub', autocomplete: 'off' });
     const saveToken = async token => {
       if (!user.value.trim()) {
-        toast('Informe o usuário do Docker Hub', true);
-        return user.focus();
+        return invalid(user, 'Informe o usuário do Docker Hub');
       }
       if (await put({ username: user.value.trim(), token }, 'Login salvo')) paint();
     };

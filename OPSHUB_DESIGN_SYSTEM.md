@@ -70,6 +70,14 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Campo | `field(rótulo, campo, classe, ajuda)`: rótulo em cima, ajuda embaixo |
 | Lista de itens | `dataTable({ key, rows, columns, search, filters, order, none })` |
 | Mais ações de uma linha | `menu(rótulo, item(ícone, texto, ação), divider(), …)`: três pontos |
+| Lista com linha curta no celular | `dataTable({ brief: linha => [chave, nome] })` e `brief: true` na coluna da situação: o resto abre em "Detalhes" |
+| Coluna que some entre 901 e 1400 px | `cls: 'wide-only'` na coluna, com a informação repetida em um `.narrow-only` |
+| Ação só do celular ou só do computador | `phone-only` e `desk-only`: no celular, o cabeçalho tem uma ação principal e o menu "Ações" |
+| Faixa que rola para o lado | `edges(el)`, de `core/edges.js`: a borda some aos poucos onde há mais. `tabsNav` já usa |
+| Erro de um campo | `invalid(campo, mensagem)` e `named({ nome: campo })`, de `core/form.js`: texto embaixo e foco no campo. O servidor manda `extra={"field": ...}` |
+| Item de verificação com "Resolver" | `checkLine(c)`, de `core/check-line.js`: `go` leva à tela, `steps` abre o passo a passo |
+| Resultado de uma publicação | `resultBadge(d)`: "sucesso com avisos" em amarelo |
+| Etapas em miniatura | `chainMenu(nome, etapas, endereço)`: o toque mostra nome e resultado |
 | Mais ações no cabeçalho | `menuBtn(texto, item(…), …)`: botão com nome e seta, nunca só os três pontos |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
@@ -127,7 +135,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 
 ## 5. Celular e acessibilidade
 
-- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Alertas e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com o botão da busca rápida, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
+- Até 900 px o menu vira uma barra fixa embaixo (Início, Aplicações, Containers, Notificações e Menu), em que o item ativo não muda de largura. "Menu" abre a tela cheia com o botão da busca rápida, dois recentes e as mesmas seções do computador, só a atual aberta; o "voltar" do celular fecha. Está em `core/mobile-menu.js`. Tabelas viram listas (`rt`), e janelas sobem da parte de baixo.
 - Barra de rolagem fina e sem setas em toda a interface (`--scroll`), já aplicada em `base.css`. No menu lateral ela só aparece com o mouse em cima ou enquanto ele rola; parado, a borda esmaecida mostra que há mais itens. No alto contraste fica sempre à vista.
 - Alvos de toque de 44 px ou mais em tela de toque.
 - Tudo funciona por teclado: foco sempre visível, Esc fecha janelas e menus, `Ctrl+K` (`⌘K` no Mac) ou `/` abre a busca rápida.

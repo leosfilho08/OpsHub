@@ -5,7 +5,7 @@ import { ago, bytes, engineName, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
+import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
 import { offsiteSection } from './backups-offsite.js';
 import { rebuildSection } from './backups-rebuild.js';
 import { serviceBackup } from './backups-service.js';
@@ -100,7 +100,7 @@ function sources(o) {
       href: `#/apps/${a.id}`,
       schedule: schedule(o.volumes),
       on: !!o.volumes.every_h,
-      last: null,
+      last: a.last || 0,
       backup: can('dev') && (() => run(() => api('POST', `/api/apps/${a.id}/backup-volumes`), 'Volumes salvos')),
       policy: can('admin') && (() => editPolicy(o.volumes, 'Vale para os volumes de todas as aplicações', '/api/backups/volumes/policy')),
     }));
@@ -159,8 +159,7 @@ const sourcesTable = o =>
       {
         name: 'Último backup',
         sort: s => s.last || 0,
-        cell: s =>
-          s.last ? ago(s.last) : s.last === null ? h('span', { class: 'muted' }, 'veja no histórico') : badge('warning', 'nunca'),
+        cell: s => (s.last ? ago(s.last) : badge('warning', 'nunca')),
       },
       {
         name: 'Teste de restauração',
@@ -170,13 +169,15 @@ const sourcesTable = o =>
       {
         name: '',
         cls: 'act',
-        cell: s =>
+        cell: s => [
+          !s.last && s.backup && btn('Copiar agora', s.backup, 'sm', { 'aria-label': 'Copiar agora: ' + s.name }),
           menu(
             'Ações de ' + s.name,
             s.backup && item('download', 'Fazer backup agora', s.backup),
             s.policy && item('clock', s.policyLabel || 'Mudar agenda', s.policy),
-            can('admin') && s.last !== 0 && item('check', 'Testar restauração', () => testNow({ kind: s.kind, ref_id: s.id || null })),
+            can('admin') && s.last > 0 && item('check', 'Testar restauração', () => testNow({ kind: s.kind, ref_id: s.id || null })),
           ),
+        ],
       },
     ],
   });
@@ -244,7 +245,7 @@ const historyTable = items =>
       },
       { name: '', cls: 'act', cell: historyMenu },
     ],
-    none: empty('Nenhum backup ainda', 'Use “Fazer backup agora” em um item da lista de cima.'),
+    none: empty('Nenhum backup ainda', 'Use “Copiar agora” em um item da lista de cima.'),
   });
 
 async function viewBackups() {
@@ -256,6 +257,9 @@ async function viewBackups() {
   const o = r.overview,
     failed = r.items.filter(b => b.status !== 'ok').length,
     unscheduled = o.databases.filter(d => !d.every_h).length,
+    never = sources(o)
+      .filter(s => !s.last)
+      .map(s => s.name),
     last = r.items.find(b => b.status === 'ok');
   const node = h(
     'div',
@@ -264,7 +268,17 @@ async function viewBackups() {
     rebuildSection(rb),
     kpis('Resumo dos backups', [
       ['Em disco', bytes(o.total_bytes)],
-      ['Último backup', last ? ago(last.created_at) : 'nunca'],
+      [
+        'Último backup',
+        last ? ago(last.created_at) : 'nunca',
+        last ? (last.kind === 'panel' ? 'do próprio painel' : 'de ' + last.ref_name) : null,
+      ],
+      [
+        'Nunca copiados',
+        never.length,
+        never.length ? never.slice(0, 2).join(', ') + (never.length > 2 ? ` e mais ${never.length - 2}` : '') : 'tudo tem cópia',
+        never.length ? 'warn' : '',
+      ],
       [
         'Bancos sem agenda',
         unscheduled,

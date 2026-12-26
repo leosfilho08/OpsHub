@@ -1,12 +1,13 @@
 /* Primeiro acesso guiado: escolher de onde vem o projeto, conferir, publicar e ver no ar. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { invalid, named } from '../core/form.js';
 import { safeLink } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { linked } from '../core/places.js';
 import { go } from '../core/router.js';
 import { EXTRA, S, can, isClient, isManager, orgCanCreate, staff } from '../core/state.js';
-import { alertBox, badge, btn, empty, field, head, toast } from '../core/ui.js';
+import { alertBox, badge, btn, empty, field, head } from '../core/ui.js';
 import { projectStep } from './start/project.js';
 import { repoStep } from './start/repo.js';
 import { publishStep } from './start/publish.js';
@@ -125,6 +126,7 @@ async function starterStep() {
   if (!list.length) return page(1, 'Projeto pronto', '', empty('Nenhum projeto pronto disponível', 'Use o seu repositório.'));
   const taken = new Set(apps.map(a => a.slug));
   const name = h('input', { value: freeName('meu-site', taken), autocomplete: 'off' });
+  named({ name });
   let picked = list[0].id;
   const radios = list.map(t =>
     h(
@@ -141,8 +143,7 @@ async function starterStep() {
   );
   const create = async () => {
     if (!name.value.trim()) {
-      toast('Dê um nome para a aplicação', true);
-      return name.focus();
+      return invalid(name, 'Dê um nome para a aplicação');
     }
     const r = await act(() => api('POST', `/api/starters/${picked}/create`, { name: name.value, deploy: true }));
     if (r) go('#/start/app/' + r.app_id);
@@ -219,6 +220,32 @@ EXTRA.onboardingCard = async () => {
   const todo = o.steps.filter(s => !s.done),
     done = o.steps.filter(s => s.done),
     pct = Math.round((100 * o.done) / o.total);
+  const hide =
+    can('admin') &&
+    h(
+      'button',
+      {
+        class: 'btn sm ghost',
+        onclick: async () => {
+          if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/');
+        },
+      },
+      'Ocultar',
+    );
+  // falta um só: uma linha basta
+  if (todo.length === 1)
+    return h(
+      'section',
+      { class: 'onb onb-one mb4', 'aria-label': 'Primeiros passos' },
+      h('span', { class: 'faint' }, icon('circle')),
+      h(
+        'span',
+        { class: 'grow' },
+        'Falta um dos primeiros passos: ',
+        h('a', { href: safeLink(todo[0].link) || '#/', title: todo[0].hint || null }, todo[0].title),
+      ),
+      hide,
+    );
   return h(
     'section',
     { class: 'card onb mb4', 'aria-labelledby': 'onb-t' },
@@ -242,17 +269,7 @@ EXTRA.onboardingCard = async () => {
       h(
         'span',
         { class: 'row right' },
-        can('admin') &&
-          h(
-            'button',
-            {
-              class: 'btn sm ghost',
-              onclick: async () => {
-                if (await act(() => api('POST', '/api/onboarding/dismiss'), 'Guia ocultado')) go('#/');
-              },
-            },
-            'Ocultar',
-          ),
+        hide,
         !o.published &&
           canStart() &&
           h(

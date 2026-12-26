@@ -1,6 +1,7 @@
 /* Servidores Docker por SSH e clusters Kubernetes. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { named } from '../core/form.js';
 import { ago } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
@@ -19,6 +20,7 @@ const isCluster = sv => sv.kind === 'kubernetes';
 const address = sv => (isCluster(sv) ? `${sv.kube_context}, namespace ${sv.kube_namespace}` : `${sv.ssh_user}@${sv.host}:${sv.ssh_port}`);
 
 function addForm(title, sub, path, inputs, note, okMsg) {
+  named(Object.fromEntries(inputs.map(([, input, key]) => [key, input])));
   drawer(
     title,
     sub,

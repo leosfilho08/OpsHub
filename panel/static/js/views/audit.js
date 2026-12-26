@@ -1,10 +1,14 @@
 /* Trilha de auditoria: busca, exportação e tempo de guarda. */
 import { act, api, download } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
+import { invalid } from '../core/form.js';
 import { when } from '../core/format.js';
-import { ask, btn, decorateTables, empty, field, head, item, menuBtn, modal, sel, toast } from '../core/ui.js';
+import { actionName, codesLike } from './audit-names.js';
+import { ask, btn, decorateTables, empty, field, head, item, menuBtn, modal, sel } from '../core/ui.js';
 
-const PAGE = 200;
+// no celular a lista vem aos poucos: cada registro ocupa várias linhas
+const PHONE = matchMedia('(max-width: 900px)');
+const pageSize = () => (PHONE.matches ? 30 : 200);
 
 const PERIODS = [
   ['', 'Todo o período'],
@@ -72,8 +76,8 @@ const row = r =>
     {},
     h('td', { class: 'muted nowrap' }, when(r.ts)),
     h('td', {}, r.user),
-    h('td', {}, h('span', { class: 'mono' }, r.action)),
-    h('td', {}, r.target),
+    h('td', { title: 'Código: ' + r.action }, actionName(r.action)),
+    h('td', {}, r.about || (r.target || '').replace('↔', ' e ')),
     h('td', { class: 'muted' }, r.detail),
     h('td', { class: 'muted' }, r.ip),
   );
@@ -110,7 +114,7 @@ function editRetention(info, onSaved) {
 async function viewAudit() {
   let info = await api('GET', '/api/audit/info');
   let rows = [];
-  const q = h('input', { type: 'search', placeholder: 'Nome, ação, alvo ou IP' });
+  const q = h('input', { type: 'search', placeholder: 'Pessoa, o que fez, aplicação ou IP' });
   const period = sel(PERIODS, '');
   const user = sel([['', 'Todos'], ...info.users.map(u => [u, u])], '');
   const area = sel([['', 'Todos'], ...info.areas.map(a => [a, areaName(a)]).sort((a, b) => a[1].localeCompare(b[1], 'pt-BR'))], '');
@@ -129,7 +133,7 @@ async function viewAudit() {
       h(
         'tr',
         {},
-        ['Quando', 'Usuário', 'Ação', 'Alvo', 'Detalhe', 'IP'].map(x => h('th', {}, x)),
+        ['Quando', 'Usuário', 'O que fez', 'Em quê', 'Detalhe', 'IP'].map(x => h('th', {}, x)),
       ),
     ),
     body,
@@ -138,7 +142,7 @@ async function viewAudit() {
   const list = h('div', { class: 'dt mt4' }, h('div', { class: 'dt-w' }, table, none), more);
 
   const params = extra => {
-    const p = { q: q.value.trim(), user: user.value, area: area.value, ...extra };
+    const p = { q: q.value.trim(), codes: codesLike(q.value).join(','), user: user.value, area: area.value, ...extra };
     if (period.value === 'custom') {
       if (from.value) p.since = dayStart(from.value);
       if (to.value) p.until = dayStart(to.value, 1); // o dia final entra inteiro
@@ -155,18 +159,41 @@ async function viewAudit() {
   };
   let asked = 0;
   async function load(next) {
-    const mine = ++asked;
-    const page = await act(() => api('GET', '/api/audit?' + params(next && { before: rows[rows.length - 1].id })));
+    const mine = ++asked,
+      size = pageSize();
+    const page = await act(() => api('GET', '/api/audit?' + params({ limit: size, ...(next && { before: rows[rows.length - 1].id }) })));
     if (!page || mine !== asked) return; // chegou depois de um filtro mais novo
     rows = next ? rows.concat(page) : page;
-    paint(page.length === PAGE);
+    paint(page.length === size);
+    paintFilters();
   }
   const save = format => {
     if (from.value && to.value && period.value === 'custom' && from.value > to.value)
-      return toast('A data inicial vem depois da final', true);
+      return invalid(from, 'A data inicial vem depois da final');
     const day = new Date().toLocaleDateString('sv-SE');
     return download('/api/audit/export?' + params({ format, tz: -new Date().getTimezoneOffset() }), `auditoria-${day}.${format}`);
   };
+
+  // celular: os filtros ficam atrás de um botão, que diz quantos estão valendo
+  const filters = h(
+    'div',
+    { class: 'form filters', id: 'audit-filters' },
+    field('Período', period),
+    field('Usuário', user),
+    field('Assunto', area),
+  );
+  const panel = h('div', { class: 'filters-box' }, filters, dates);
+  const toggle = h('button', {
+    type: 'button',
+    class: 'btn filters-btn',
+    'aria-expanded': 'false',
+    'aria-controls': 'audit-filters',
+    onclick: () => toggle.setAttribute('aria-expanded', String(panel.classList.toggle('open'))),
+  });
+  function paintFilters() {
+    const n = [period, user, area].filter(x => x.value).length;
+    toggle.textContent = n ? `Filtros (${n})` : 'Filtros';
+  }
 
   let timer = null;
   q.oninput = () => {
@@ -204,8 +231,8 @@ async function viewAudit() {
           item('download', 'JSON, para outros programas', () => save('json')),
         ),
       ),
-      h('div', { class: 'form filters' }, field('Buscar', q), field('Período', period), field('Usuário', user), field('Assunto', area)),
-      dates,
+      h('div', { class: 'filters-top' }, field('Buscar', q), toggle),
+      panel,
       h('p', { class: 'hint mt3' }, status, '. A exportação leva todos os registros do filtro, não só os que estão na tela.'),
       list,
     ),

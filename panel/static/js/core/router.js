@@ -1,9 +1,11 @@
 /* Roteador por hash e atualização automática das telas. */
 import { h, isTyping } from './dom.js';
-import { CLIENT_NAV, siblings } from './layout.js';
+import { edges } from './edges.js';
+import { sentence } from './format.js';
+import { CLIENT_NAV, screenName, showGroup, siblings } from './layout.js';
 import { markPlace } from './mobile-menu.js';
-import { EXTRA, S, isClient } from './state.js';
-import { alertBox, btn, decorateTables, head, skeleton } from './ui.js';
+import { EXTRA, S, isClient, orgCanCreate, staff } from './state.js';
+import { alertBox, btn, decorateTables, empty, head, skeleton } from './ui.js';
 import { mayLeave, unsaved } from './unsaved.js';
 import { viewApp } from '../views/app/detail.js';
 import { viewApps, viewNewApp } from '../views/apps.js';
@@ -61,11 +63,13 @@ function rememberPlace(root) {
 }
 
 /** No celular as abas rolam para o lado: a atual precisa começar à vista. */
-const showCurrentTab = root =>
+const showCurrentTab = root => {
+  root.querySelectorAll('.hub,.seg').forEach(edges);
   root.querySelectorAll('.hub .on,.tabs .on,.seg .on').forEach(t => {
     const bar = t.parentElement;
     bar.scrollLeft = t.offsetLeft - bar.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2;
   });
+};
 
 /** A tela com as abas do item do menu em cima. Página de um item só (com caminho de volta) dispensa as abas. */
 const page = (hash, node) => [!node.querySelector('.crumbs') && siblings(hash), node].filter(Boolean);
@@ -78,23 +82,71 @@ const MOVED = {
   '#/devsecops/registries': '#/integrations/registries',
 };
 
+// ── quando não há o que mostrar: cada motivo tem a sua explicação e um caminho para sair dali ──
+const dead = (title, text, ...actions) => ({ node: h('div', {}, head(title), empty(text, null, ...actions)) });
+const home = () => h('a', { class: 'btn', href: '#/' }, 'Ir para o início');
+
+const notFound = () => dead('Página não encontrada', 'Este endereço não existe no painel. Confira se ele foi copiado inteiro.', home());
+
+const noAccess = (why = 'O seu perfil não abre esta tela.') =>
+  dead('Você não tem acesso', why + ' Se precisar dela, peça a um administrador.', home());
+
+/** O item do endereço não existe: diz qual é e leva para a lista em que ele estaria. */
+function missing(e, hash, parts) {
+  const app = hash === '#/apps' && parts.length === 2,
+    title = app ? 'Aplicação não encontrada' : e.message === 'rota não encontrada' ? 'Página não encontrada' : sentence(e.message);
+  const list = screenName(hash);
+  return dead(
+    title,
+    'O que você procura pode ter sido removido, ou o endereço está incompleto.',
+    list ? h('a', { class: 'btn', href: hash }, 'Ver ' + list) : home(),
+  );
+}
+
+function failed(e, hash, parts) {
+  if (e.status === 403 && !e.data.must_2fa) return noAccess();
+  if (e.status === 404) return missing(e, hash, parts);
+  const text = 'Seus dados continuam no painel. Tente de novo em alguns segundos.';
+  return {
+    node: h('div', {}, head('Não foi possível carregar'), alertBox('bad', sentence(e.message), text, btn('Tentar de novo', render))),
+  };
+}
+
+/** Faixa de "sem conexão" no alto da tela que ficou com os últimos dados. */
+function offline(on) {
+  const bar = document.getElementById('offline');
+  if (on === !!bar) return;
+  if (!on) return bar.remove();
+  document.body.append(
+    h(
+      'div',
+      { id: 'offline', role: 'status' },
+      h('span', { class: 'grow' }, 'Sem conexão com o painel. Estes são os últimos dados recebidos; tentando de novo.'),
+      btn('Tentar agora', () => render(true), 'sm'),
+    ),
+  );
+}
+addEventListener('online', () => S.user && render(true));
+
 /** auto: quem pediu foi a atualização automática, que não pode apagar o que a pessoa está preenchendo. */
 async function render(auto) {
   clearTimeout(S.timer);
   if (MOVED[location.hash]) return location.replace(MOVED[location.hash]);
   shown = location.hash;
   const my = ++S.seq;
-  if (location.hash !== KEEP_HASH) {
+  const moved = location.hash !== KEEP_HASH;
+  if (moved) {
     KEEP.clear();
     KEEP_HASH = location.hash;
   }
-  const parts = (location.hash.replace(/^#\/?/, '') || '').split('/');
+  const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const hash = '#/' + (parts[0] || '');
   document.querySelectorAll('.side [data-in]').forEach(a => {
     const on = a.dataset.in.split(' ').includes(hash);
     a.classList.toggle('on', on);
-    if (on) a.scrollIntoView({ block: 'nearest' });
   });
+  if (moved) showGroup(); // só ao trocar de tela: a atualização automática não reabre o grupo que a pessoa fechou
+  document.querySelector('.side [data-in].on')?.scrollIntoView({ block: 'nearest' });
   markPlace(hash);
   const main = document.getElementById('main');
   if (!main) return;
@@ -121,20 +173,26 @@ async function render(auto) {
       settings: viewSettings,
       ...EXTRA.views,
     };
-    const open = !isClient() || (CLIENT_NAV.includes(hash) && parts[1] !== 'new');
-    view = await ((open && R[parts[0]]) || viewOverview)(parts);
+    const open = !isClient() || CLIENT_NAV.includes(hash);
+    if (!Object.hasOwn(R, parts[0])) view = notFound();
+    else if (!open) view = noAccess();
+    else if (hash === '#/apps' && parts[1] === 'new' && !staff('dev')) {
+      if (orgCanCreate()) return (clearTimeout(slow), location.replace('#/start')); // o Responsável cadastra pelo guia
+      view = noAccess('Só quem pode criar aplicações abre este cadastro.');
+    } else view = await R[parts[0]](parts);
   } catch (e) {
-    view = {
-      node: h(
-        'div',
-        {},
-        head('Não foi possível carregar'),
-        alertBox('bad', e.message, 'Seus dados continuam no painel. Tente de novo em alguns segundos.', btn('Tentar de novo', render)),
-      ),
-    };
+    // caiu a conexão com a tela já montada: ela continua à vista, com o aviso, e o painel tenta de novo sozinho
+    if (e.offline && main.dataset.keep === location.hash) {
+      clearTimeout(slow);
+      if (my !== S.seq) return;
+      offline(true);
+      return armPoll(10000);
+    }
+    view = failed(e, hash, parts);
   }
   clearTimeout(slow);
   if (my !== S.seq) return;
+  offline(false);
   const focused = main.contains(document.activeElement) && isTyping(document.activeElement);
   const again = main.dataset.keep === location.hash;
   decorateTables(view.node);

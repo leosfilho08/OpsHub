@@ -137,9 +137,17 @@ async function promote(id) {
   if (!plan) return;
   const risky = plan.checks.some(c => c.level === 'warn' && /release/.test(c.title)),
     backup = h('input', { type: 'checkbox', checked: risky });
+  const named = v => [h('span', { class: 'mono' }, sha7(v.commit_sha)), v.commit_msg ? ` “${v.commit_msg}”` : ''];
   const body = h(
     'div',
     {},
+    plan.version && h('p', {}, 'Vai para a produção: ', named(plan.version), '.'),
+    plan.version &&
+      h(
+        'p',
+        { class: 'hint mb3' },
+        plan.production ? ['No ar hoje: ', named(plan.production), '.'] : 'A produção ainda não tem nenhuma versão no ar.',
+      ),
     checksList(plan.checks),
     plan.changes.length > 0 && h('h3', { class: 'mt4' }, count(plan.changes.length, 'mudança vai', 'mudanças vão') + ' para a produção'),
     plan.changes.length > 0 && changesList(plan.changes),
@@ -148,7 +156,7 @@ async function promote(id) {
   );
   if (!plan.safe || !can('dev')) return modal('Verificações antes de promover', body, null);
   modal(
-    'Levar esta versão para a produção?',
+    `Promover ${plan.version ? 'a versão ' + sha7(plan.version.commit_sha) : 'esta versão'} para a produção?`,
     body,
     () => void send(id, 'promote', { backup_first: backup.checked }, 'Promovendo a versão'),
     'Promover para a produção',

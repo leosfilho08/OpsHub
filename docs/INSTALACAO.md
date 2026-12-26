@@ -90,6 +90,7 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | `PANEL_RATE_PUBLIC` e `PANEL_RATE_AUTH` | pedidos por minuto, sem e com login | `120` e `1500` |
 | `PANEL_PORT_BASE` e `PANEL_TEMP_PORT_BASE` | primeira porta das aplicações e das versões em teste | `13100` e `23000` |
 | `PANEL_POLL_SECONDS` | de quanto em quanto tempo procura commits novos | `60` |
+| `PANEL_ALLOW_LOCAL_REPOS` | com `1`, aceita como repositório uma pasta do próprio servidor. Só para teste: quem cadastra aplicações passa a ler pastas do servidor | `0` |
 | `PANEL_SAMPLE_SECONDS` | de quanto em quanto tempo mede as aplicações | `15` |
 | `PANEL_ECO_IDLE_FACTOR` | quantas vezes mais devagar o painel trabalha sem ninguém usando; `1` desliga | `3` |
 | `PANEL_LOG_MAX` | tamanho de cada um dos 3 arquivos de log de um container | `20m` |

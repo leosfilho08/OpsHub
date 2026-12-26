@@ -134,8 +134,8 @@ class RecoveryMixin:
     def _valid_email(self, email, user_id=0):
         email = str(email or "").strip().lower()
         if not EMAIL_RE.match(email):
-            raise self.Error("e-mail inválido")
+            raise self.Error("e-mail inválido", 400, {"field": "email"})
         other = self.db.one("SELECT id FROM users WHERE email=? AND id<>?", (email, user_id))
         if other:
-            raise self.Error("este e-mail já está em uso por outro usuário", 409)
+            raise self.Error("este e-mail já está em uso por outro usuário", 409, {"field": "email"})
         return email

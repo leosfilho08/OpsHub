@@ -1,6 +1,7 @@
 /* Organizações: pessoas, aplicações, rede, página pública de status e relatório de uso de cada empresa. */
 import { act, api, download } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
+import { named } from '../core/form.js';
 import { money } from '../core/format.js';
 import { go, render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
@@ -58,6 +59,7 @@ const LIMIT_HINT =
 export function create() {
   const name = h('input', { placeholder: 'Padaria Sol', autocomplete: 'off' }),
     limit = h('input', { type: 'number', min: 0, max: 100, value: 3 });
+  named({ name, max_apps: limit });
   const [netRow, separated] = toggle(
     'Rede separada no Docker',
     'Os containers desta organização não alcançam os das outras. Recomendado.',
@@ -85,6 +87,7 @@ const save = async (c, body) => {
 
 function rename(c) {
   const name = h('input', { value: c.name });
+  named({ name });
   modal('Mudar o nome', field('Nome', name), async () => {
     if (!(await act(() => api('PUT', '/api/clients/' + c.id, { name: name.value }), 'Salvo'))) return false;
     render();

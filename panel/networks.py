@@ -199,10 +199,10 @@ class NetworksMixin:
         self.require(actor, "admin")
         name, note = str(d.get("name", "")).strip().lower(), str(d.get("note") or "").strip()[:200]
         if not NET_NAME.match(name) or name in (*BUILTIN, "default") or name.startswith("tb-"):
-            raise self.Error("nome: 3 a 40 letras minúsculas, números, hífen ou sublinhado. Nomes que começam com tb- são do painel")
+            raise self.Error("nome: 3 a 40 letras minúsculas, números, hífen ou sublinhado. Nomes que começam com tb- são do painel", 400, {"field": "name"})
         nets, _ = self._net_state()
         if any(n["name"] == name for n in nets) or name == self.cfg.network:
-            raise self.Error("já existe uma rede com esse nome", 409)
+            raise self.Error("já existe uma rede com esse nome", 409, {"field": "name"})
         subnet = self._check_subnet(str(d.get("subnet") or "").strip(), nets)
         internal = d.get("internal") is True
         ok, out = self.engine.create_network(name, internal, subnet)

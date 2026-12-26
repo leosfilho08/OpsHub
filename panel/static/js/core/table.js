@@ -28,9 +28,24 @@ addEventListener('hashchange', () => {
  * key: nome único da tabela (guarda busca, filtros, ordem e página)
  * columns: [{ name, cell(linha), sort(linha)?, cls? }]
  * search(linha): texto pesquisável · filters: [{ id, label, options: [[valor, nome]], test(linha, valor) }]
+ * brief(linha): [chave, nome]. No celular a linha mostra só a 1ª coluna, as marcadas com brief e as ações; o resto abre em "Detalhes"
  * order: [coluna, 'asc' | 'desc'] · none: nó mostrado quando não há nenhuma linha · title, actions: barra de cima
  */
-function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters = [], order, size = 25, none, title, actions, rowCls }) {
+function dataTable({
+  key,
+  rows,
+  columns,
+  search,
+  placeholder = 'Buscar',
+  filters = [],
+  order,
+  size = 25,
+  none,
+  title,
+  actions,
+  rowCls,
+  brief,
+}) {
   filters = filters.filter(Boolean);
   if (!rows.length)
     return h(
@@ -42,8 +57,29 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
   if (!STATE.has(key)) STATE.set(key, { q: '', page: 0, size, sort: order || null, f: {} });
   const st = STATE.get(key);
   if (!st.size) Object.assign(st, { size, sort: order || null });
+  st.open ||= new Set();
   const wrap = h('div', { class: 'dt-w' }),
     foot = h('div', { class: 'dt-f' });
+
+  // só aparece no celular; o que a pessoa abriu continua aberto quando a lista se atualiza
+  const detailsBtn = (tr, id, label, open) => {
+    const b = h(
+      'button',
+      {
+        type: 'button',
+        'aria-expanded': String(!!open),
+        onclick: () => {
+          const now = tr.classList.toggle('open');
+          st.open[now ? 'add' : 'delete'](id);
+          b.setAttribute('aria-expanded', String(now));
+        },
+      },
+      'Detalhes',
+      h('span', { class: 'sr-only' }, ' de ' + label),
+      icon('down'),
+    );
+    return b;
+  };
 
   function draw() {
     const words = plain(st.q).split(/\s+/).filter(Boolean);
@@ -93,13 +129,23 @@ function dataTable({ key, rows, columns, search, placeholder = 'Buscar', filters
       h(
         'tbody',
         {},
-        shown.map(r =>
-          h(
+        shown.map(r => {
+          const [id, label] = brief ? brief(r) : [],
+            open = brief && st.open.has(id);
+          const tr = h(
             'tr',
-            { class: rowCls && rowCls(r) },
-            columns.map(c => h('td', { class: c.cls }, group(c.cell(r)))),
-          ),
-        ),
+            { class: [rowCls && rowCls(r), brief && 'brief', open && 'open'].filter(Boolean).join(' ') || null },
+            columns.map((c, i) =>
+              h(
+                'td',
+                { class: [c.cls, brief && i && c.cls !== 'act' && (c.brief ? 'now' : 'extra')].filter(Boolean).join(' ') || null },
+                group(c.cell(r)),
+              ),
+            ),
+          );
+          if (brief) tr.append(h('td', { class: 'brief-t' }, detailsBtn(tr, id, label, open)));
+          return tr;
+        }),
       ),
     );
     const clear = h(

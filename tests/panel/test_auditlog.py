@@ -2,9 +2,13 @@
 import csv
 import io
 import json
+import re
 import time
+from pathlib import Path
 
 import pytest
+
+from helpers import new_app
 
 from panel.service import PanelError
 
@@ -103,3 +107,31 @@ def test_so_administrador(trail, admin):
     for call in (lambda: trail.audit_export(dev, "csv", {}), lambda: trail.set_audit_retention(dev, 0)):
         with pytest.raises(PanelError):
             call()
+
+
+def test_a_tela_diz_o_nome_do_que_foi_gravado_so_com_numero(trail, admin, repo):
+    app = new_app(trail, admin, repo)
+    add(trail, 0, "ana", "env.alterada", str(app))
+    add(trail, 0, "ana", "env.alterada", "9999")
+    gone, named = trail.audit_page({"limit": "2"})
+    name = trail.db.one("SELECT name FROM apps WHERE id=?", (app,))["name"]
+    assert named["about"] == name and named["target"] == str(app) and "já removida" in gone["about"]
+    assert [r["target"] for r in trail.audit_log({"q": name}) if r["action"] == "env.alterada"] == [str(app)]        # e se acha pelo nome
+
+
+def test_busca_pelas_palavras_da_tela(trail):
+    assert actions(trail.audit_log({"q": "entrou no painel", "codes": "login.ok"})) == ["login.ok"]
+    assert actions(trail.audit_log({"q": "blog", "codes": ""})) == ["app.removida"]
+
+
+def test_toda_acao_gravada_tem_nome_na_tela():
+    root = Path(__file__).parents[2] / "panel"
+    names = (root / "static/js/views/audit-names.js").read_text()
+    known = set(re.findall(r"^  '([\w.\-]+)':", names, re.M))
+    used = set()
+    for f in root.rglob("*.py"):
+        for call in re.findall(r"\.audit\((.+)", f.read_text()):
+            used |= set(re.findall(r"""(?<![\w{])["']([a-z0-9_]+(?:\.[a-z0-9_\-]+)+)["']""", call.split(", ", 1)[-1][:160]))
+    areas = {"acao", "app", "login"} | {k.split(".")[0] for k in known}
+    missing = {u for u in used if u.split(".")[0] in areas} - known - {"docker.io"}
+    assert len(used) > 150 and not missing, f"sem nome em audit-names.js: {sorted(missing)}"

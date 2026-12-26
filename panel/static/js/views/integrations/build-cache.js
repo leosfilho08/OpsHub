@@ -19,7 +19,7 @@ export async function buildCacheSection() {
       'Endereço base',
       ref,
       '',
-      'O registry precisa estar cadastrado na lista acima. Vazio desliga. Para ter um próprio, ligue “Registry de imagens” no Ansible.',
+      'O registry precisa estar cadastrado nesta página. Vazio desliga. Para ter um próprio, ligue “Registry de imagens” no Ansible.',
     ),
     can('admin') && h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
   );

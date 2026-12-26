@@ -3,7 +3,8 @@
 Uma consulta por assunto, em vez de uma dezena por aplicação: a lista, a Visão geral, a busca e o diagrama leem os mesmos fatos."""
 from .clientaccess import OWNER
 
-DEPLOY = "id,app_id,status,trigger,started_at,finished_at,commit_sha"
+WARNINGS = "(SELECT COUNT(*) FROM stages s WHERE s.deployment_id=d.id AND s.status='warning') warnings"      # etapas que passaram com ressalvas
+DEPLOY = f"d.id,d.app_id,d.status,d.trigger,d.started_at,d.finished_at,d.commit_sha,{WARNINGS}"
 SAMPLE = "cpu,mem_mb,healthy,latency_ms,ts,up,total"
 
 
@@ -32,7 +33,7 @@ class AppFacts:
         self._replicas = grouped("SELECT r.app_id,r.idx,r.server_id,r.host_port,s.name,s.host,s.kind FROM replicas r LEFT JOIN servers s ON s.id=r.server_id WHERE r.app_id IN (ids) ORDER BY r.idx")
         self._waiting = grouped("SELECT app_id,id FROM deployments WHERE app_id IN (ids) AND approval='pending'")
         self._current = single("SELECT a.id app_id,d.id,d.commit_sha,d.commit_msg,d.status,d.finished_at,d.image FROM apps a JOIN deployments d ON d.id=a.current_deployment_id WHERE a.id IN (ids)")
-        self._last = single(f"SELECT {DEPLOY} FROM deployments WHERE id IN (SELECT MAX(id) FROM deployments WHERE app_id IN (ids) GROUP BY app_id)")  # nosec B608: nomes fixos
+        self._last = single(f"SELECT {DEPLOY} FROM deployments d WHERE d.id IN (SELECT MAX(id) FROM deployments WHERE app_id IN (ids) GROUP BY app_id)")  # nosec B608: nomes fixos
         self._sample = single(f"SELECT app_id,{SAMPLE} FROM samples WHERE rowid IN (SELECT (SELECT rowid FROM samples WHERE app_id=a.id ORDER BY ts DESC LIMIT 1) FROM apps a WHERE a.id IN (ids))")  # nosec B608: nomes fixos
         self._queue = single("SELECT app_id,trigger,sha,msg,actor,created_at FROM deploy_queue WHERE app_id IN (ids)")
         self._test_envs = {r["preview_of"]: r for r in rows("SELECT * FROM apps WHERE environment='test' AND preview_of IN (ids)")}

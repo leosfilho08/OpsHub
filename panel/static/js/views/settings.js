@@ -1,6 +1,7 @@
 /* Configurações, em abas. Os cartões ficam em views/settings/. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { named } from '../core/form.js';
 import { EXTRA, can, isClient } from '../core/state.js';
 import { themeSeg } from '../core/theme.js';
 import { btn, field, head, section, tabsNav } from '../core/ui.js';
@@ -13,6 +14,7 @@ function accountCards() {
     nw = h('input', { type: 'password', autocomplete: 'new-password' }),
     label = h('input', { placeholder: 'github-actions' }),
     out = h('pre', { class: 'log mt2', hidden: true });
+  named({ old, new: nw });
   const change = async () => {
     if (await act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada')) old.value = nw.value = '';
   };

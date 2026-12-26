@@ -1,9 +1,10 @@
 /* Painel lateral do diagrama: ações, ligações e ajustes rápidos de cada item. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
-import { ask, btn, chk, field, sel, toast } from '../../core/ui.js';
+import { ask, btn, chk, field, sel } from '../../core/ui.js';
 import { send } from '../app/publish.js';
 
 /** Botões e atalhos que fazem sentido para o tipo do bloco. */
@@ -150,7 +151,7 @@ export const linksOf = (n, nodes, pick) => {
         btn(
           'Vincular banco',
           async () => {
-            if (!choice.value) return toast('Escolha um banco', true);
+            if (!choice.value) return invalid(choice, 'Escolha um banco');
             const ok = await act(
               () => api('POST', `/api/apps/${n.ref}/databases`, { database_id: Number(choice.value) }),
               'Banco vinculado. Faça um deploy para a aplicação receber o endereço',

@@ -2,6 +2,8 @@
 import time
 
 from . import diagnose, gitops
+from .accounts import env_steps, scan_link
+from .appfacts import WARNINGS
 
 
 APP_SERIES = "ROUND(AVG(cpu),2) cpu,ROUND(AVG(mem_mb),1) mem_mb,MIN(healthy) healthy"
@@ -30,8 +32,8 @@ class InsightsMixin:
 
     def overview(self, actor):
         apps, recent = self.app_views(self.visible_apps(actor), actor), {}
-        for d in self.db.q("SELECT d.app_id,d.id,d.status FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):
-            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"]})
+        for d in self.db.q(f"SELECT d.app_id,d.id,d.status,{WARNINGS} FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):      # nosec B608: WARNINGS é constante
+            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"], "warnings": d["warnings"]})
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
             a["recent"] = recent.get(a["id"], [])
             a.update(self.app_trouble(a))
@@ -90,7 +92,7 @@ class InsightsMixin:
         if not app_ids:
             return []
         ids = ",".join(str(int(i)) for i in app_ids)
-        return self.db.q(f"""SELECT d.id,d.app_id,a.name app,d.status,d.trigger,d.started_at,d.finished_at,d.created_by,d.commit_msg FROM deployments d
+        return self.db.q(f"""SELECT d.id,d.app_id,a.name app,d.status,d.trigger,d.started_at,d.finished_at,d.created_by,d.commit_msg,d.commit_sha,d.rollback_of,{WARNINGS} FROM deployments d
                              JOIN apps a ON a.id=d.app_id WHERE d.app_id IN ({ids}) ORDER BY d.id DESC LIMIT ?""", (limit,))  # nosec B608: só números
 
     def security_overview(self):
@@ -100,11 +102,11 @@ class InsightsMixin:
                                WHERE d.app_id=? AND s.name='security' AND s.status!='skipped' ORDER BY d.id DESC LIMIT 1""", (a["id"],))
             rows.append({"app": a["name"], "app_id": a["id"], "trivy": bool(a["trivy"]), "scan": s})
         checks = [
-            {"name": "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto"},
+            {"name": "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto", "steps": env_steps("PANEL_BIND=127.0.0.1")},
             {"name": "Políticas de senha ativas (10+ caracteres, maiúscula, minúscula, número)", "ok": True, "hint": ""},
             {"name": "Bloqueio após 5 falhas de login", "ok": True, "hint": ""},
             {"name": "Containers das apps com no-new-privileges e capacidades mínimas", "ok": True, "hint": ""},
             {"name": "Webhooks do GitHub (HMAC) e do GitLab (token) verificados em tempo constante", "ok": True, "hint": ""},
-            {"name": "Trivy ativo em todas as aplicações", "ok": all(r["trivy"] for r in rows) if rows else False, "hint": "ative nas configurações de cada aplicação"},
+            {"name": "Trivy ativo em todas as aplicações", "ok": all(r["trivy"] for r in rows) if rows else False, "hint": "ative nas configurações de cada aplicação", "go": scan_link([{"id": r["app_id"], "trivy": r["trivy"]} for r in rows])},
         ]
         return {"apps": rows, "checks": checks, "failed_logins_24h": len(self.db.q("SELECT id FROM audit WHERE action='login.falhou' AND ts>?", (time.time() - 86400,)))}

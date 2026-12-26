@@ -160,7 +160,8 @@ def test_wrong_current_password_keeps_the_session(page, panel_url):
     f.nth(0).fill("nao-e-a-minha-senha")
     f.nth(1).fill("Outra-Senha-12345")
     page.get_by_role("button", name="Alterar senha").click()
-    page.wait_for_selector("#toasts >> text=/senha/i", timeout=5000)
+    page.wait_for_selector("#main .field-err >> text=/senha/i", timeout=5000)
+    assert f.nth(0).get_attribute("aria-invalid") == "true" and f.nth(0).evaluate("e => e === document.activeElement")
     assert page.get_by_role("button", name="Alterar senha").is_visible()       # continua na tela, não volta para o login
 
 
@@ -340,7 +341,11 @@ def test_audit_filters_exports_and_changes_retention(page, panel_url):
     page.get_by_label("Buscar", exact=True).fill("nada-com-esse-nome")
     page.wait_for_selector("text=Nenhum registro com esses filtros")
     page.get_by_label("Buscar", exact=True).fill("login.ok")
-    page.wait_for_selector("tbody >> text=login.ok")
+    page.wait_for_selector("tbody >> text=Entrou no painel")
+    page.get_by_label("Buscar", exact=True).fill("entrou no")                  # também se acha pelas palavras da tela
+    page.wait_for_selector("tbody >> text=Entrou no painel")
+    page.get_by_label("Buscar", exact=True).fill("login.ok")
+    page.wait_for_timeout(600)
     with page.expect_download() as d:
         page.click("summary:has-text('Exportar')")
         page.click("text=Planilha (CSV)")
@@ -458,6 +463,8 @@ def test_side_menu_bar_only_shows_while_in_use(page, panel_url):
     """Parado, o menu não mostra a barra, e a borda avisa que há mais itens; ao rolar, a barra volta sem mover os ícones."""
     page.set_viewport_size({"width": 1280, "height": 500})
     login(page, panel_url)
+    page.evaluate("""() => localStorage.setItem('tb_nav', JSON.stringify(Object.fromEntries([...document.querySelectorAll('.ng')].map(g => [g.dataset.g, true]))))""")
+    page.reload()                                                              # todos os grupos abertos: não cabem na tela
     thumb = "() => getComputedStyle(document.getElementById('nav'), '::-webkit-scrollbar-thumb').backgroundColor"
     left = "() => document.querySelector('#nav .ng a').getBoundingClientRect().left"
     hidden = "rgba(0, 0, 0, 0)"
@@ -870,6 +877,68 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
 
 
+def test_addresses_without_a_screen_say_what_happened(page, panel_url):
+    """Sem acesso, sem aplicação e sem rota são três respostas diferentes, cada uma com uma saída."""
+    user, password = "leitor-ux", "Leitor-Ux-2026-ok"
+    add_user(panel_url, user, password, "viewer")
+    login(page, panel_url, user, password)
+    title = page.locator("#main h1")
+    for route, name, way in (("apps/new", "Você não tem acesso", "Ir para o início"), ("users", "Você não tem acesso", "Ir para o início"), ("audit", "Você não tem acesso", "Ir para o início"),
+                             ("apps/99999", "Aplicação não encontrada", "Ver Aplicações"), ("nao-existe", "Página não encontrada", "Ir para o início")):
+        page.goto(f"{panel_url}/#/{route}")
+        page.wait_for_selector(f"#main h1:has-text('{name}')", timeout=5000)
+        assert title.count() == 1 and page.get_by_role("link", name=way, exact=True).is_visible()
+    assert not [e for e in page.errors if e.startswith("js:")]
+
+
+def test_menu_opens_only_the_current_group_and_remembers_the_others(page, panel_url):
+    login(page, panel_url)
+    opened = lambda: page.locator("#nav .ng-h[aria-expanded=true]").all_inner_texts()
+    page.goto(panel_url + "/#/databases")
+    page.wait_for_selector("h1:has-text('Bancos de dados')")
+    assert opened() == ["Projetos"]
+    page.get_by_role("button", name="Segurança", exact=True).click()
+    page.goto(panel_url + "/#/monitoring")
+    page.wait_for_selector("h1:has-text('Monitoramento')")
+    assert opened() == ["Acompanhamento", "Segurança"]                      # Projetos fechou; Segurança foi aberto pela pessoa
+
+
+def test_connection_lost_keeps_the_screen(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/monitoring")
+    page.wait_for_selector("h1:has-text('Monitoramento')")
+    page.context.set_offline(True)
+    page.evaluate("dispatchEvent(new Event('online'))")                     # pede a atualização na hora
+    page.get_by_text("Sem conexão com o painel").wait_for(timeout=5000)
+    assert page.locator("h1").inner_text() == "Monitoramento"
+    assert page.get_by_role("button", name="Tentar agora").is_visible()
+    page.context.set_offline(False)                                         # a internet voltou: atualiza sem ninguém pedir
+    page.locator("#offline").wait_for(state="detached", timeout=5000)
+
+
+def test_phone_shows_short_rows_and_one_main_action(page, panel_url):
+    login(page, panel_url)
+    app = page.evaluate(API, ["POST", "/api/apps", {"name": "linha-curta", "repo_url": "https://github.com/acme/linha-curta.git"}])["id"]
+    try:
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.goto(panel_url + "/#/apps")
+        row = page.locator("tr.brief", has=page.get_by_role("link", name="linha-curta", exact=True))
+        row.wait_for(timeout=10000)
+        assert not row.locator("td.extra").first.is_visible()
+        row.get_by_role("button", name="Detalhes de linha-curta").click()
+        assert row.locator("td[data-label=Branch]").is_visible()
+        page.goto(f"{panel_url}/#/apps/{app}")
+        page.wait_for_selector("h1:has-text('linha-curta')")
+        assert page.locator(".bar .acts > .btn:visible").count() == 1 and page.locator(".bar .acts > details").count() == 1
+        page.goto(panel_url + "/#/audit")
+        page.wait_for_selector("h1:has-text('Auditoria')")
+        assert not page.get_by_label("Período").is_visible()
+        page.get_by_role("button", name="Filtros").click()
+        assert page.get_by_label("Período").is_visible() and page.errors == []
+    finally:
+        page.evaluate(API, ["DELETE", f"/api/apps/{app}"])
+
+
 def test_app_list_by_organization(page, panel_url):
     """A coluna e o filtro só existem quando há aplicação de alguma organização."""
     login(page, panel_url)
@@ -881,6 +950,9 @@ def test_app_list_by_organization(page, panel_url):
         assert not page.get_by_role("columnheader", name="Organização").count() and not page.get_by_label("Todas as organizações").count()
         page.evaluate(API, ["PUT", f"/api/clients/{org}", {"apps": [ids[1]]}])
         page.reload()
+        page.locator("#main tbody .narrow-only", has_text="Padaria Alfa").wait_for(timeout=10000)      # 1280 px: a organização vai para baixo do nome
+        assert not page.get_by_role("columnheader", name="Branch").count()
+        page.set_viewport_size({"width": 1600, "height": 900})
         page.locator("#main tbody").get_by_role("link", name="Padaria Alfa").wait_for(timeout=10000)
         pick = page.get_by_label("Todas as organizações")
         pick.select_option("Padaria Alfa")

@@ -1,6 +1,7 @@
 /* Variáveis comuns a várias aplicações. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { named } from '../core/form.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
@@ -40,6 +41,7 @@ async function edit(g) {
 function create() {
   const name = h('input', { placeholder: 'smtp-e-observabilidade' }),
     description = h('input', { placeholder: 'para que serve (opcional)' });
+  named({ name });
   drawer(
     'Novo grupo de variáveis',
     'Depois de criar, preencha as variáveis.',

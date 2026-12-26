@@ -1,6 +1,7 @@
 /* Bancos de dados gerenciados. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { named } from '../core/form.js';
 import { bytes, count, ENGINES } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
@@ -29,6 +30,7 @@ async function createDb() {
         h('option', { value: l.id, disabled: !l.ok }, `${l.name}, ${l.path} (${l.ok ? bytes(l.free) + ' livres' : 'indisponível'})`),
       ),
     );
+  named({ name });
   drawer(
     'Novo banco de dados',
     'Roda em um container com senha gerada, na rede interna do painel e em 127.0.0.1.',
@@ -123,6 +125,7 @@ function linkTo(d, apps) {
       '',
     ),
     env = h('input', { value: d.env_name, class: 'mono' });
+  named({ env_name: env });
   drawer(
     `Vincular ${d.name} a uma aplicação`,
     'A aplicação recebe o endereço de conexão em uma variável. A senha não aparece na tela.',

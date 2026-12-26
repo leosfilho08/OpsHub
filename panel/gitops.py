@@ -32,12 +32,12 @@ def redact_url(url: str) -> str:
 
 def validate_repo_url(url: str, allow_local: bool) -> str | None:
     if not url or url.startswith("-") or any(c in url for c in " \t\n\r;|&`$"):
-        return "endereço do repositório inválido"
+        return "endereço do repositório inválido: use um que comece com https:// ou git@, sem espaços"
     if re.match(r"^(https://|http://|ssh://|git@)", url):
         return None
     if allow_local and (url.startswith("/") or url.startswith("file://")):
         return None
-    return "use https://..., git@... (repositórios locais só com PANEL_ALLOW_LOCAL_REPOS=1)"
+    return "use um endereço que comece com https:// ou git@"
 
 
 def auth_url(url: str, token: str) -> str:

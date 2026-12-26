@@ -1,12 +1,13 @@
 /* Usuários e perfis. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
+import { invalid, named } from '../core/form.js';
 import { ROLE } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { render } from '../core/router.js';
 import { S } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, btn, divider, drawer, field, head, item, menu, modal, sel, toast } from '../core/ui.js';
+import { ask, badge, btn, divider, drawer, field, head, item, menu, modal, sel } from '../core/ui.js';
 import { PAPERS, rolePicker, showLink } from './org/members.js';
 
 const PROFILES = [
@@ -52,6 +53,7 @@ function newUser(orgs) {
     mail = h('input', { type: 'email', placeholder: 'ana@empresa.com.br', autocomplete: 'off' }),
     pass = h('input', { type: 'password', autocomplete: 'new-password' }),
     access = accessFields(orgs);
+  named({ username: name, email: mail, password: pass });
   drawer(
     'Novo usuário',
     null,
@@ -72,9 +74,7 @@ function newUser(orgs) {
       okLabel: 'Criar usuário',
       onOk: async () => {
         if (!name.value.trim()) {
-          toast('Informe o nome de usuário', true);
-          name.focus();
-          return false;
+          return invalid(name, 'Informe o nome de usuário');
         }
         const body = { username: name.value, email: mail.value, password: pass.value, ...access.value() };
         if (!(await act(() => api('POST', '/api/users', body), 'Usuário criado'))) return false;
@@ -87,6 +87,7 @@ function newUser(orgs) {
 function editUser(u, orgs) {
   const mail = h('input', { type: 'email', value: u.email || '', autocomplete: 'off' }),
     access = accessFields(orgs, u, isMe(u));
+  named({ email: mail });
   drawer(
     u.username,
     isMe(u) ? 'Esta é a sua conta: outro administrador precisa mudar o perfil.' : null,

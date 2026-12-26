@@ -1,6 +1,7 @@
 /* Armazenamento: discos e pastas onde bancos e programas guardam dados. */
 import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
+import { invalid, named, showInField } from '../core/form.js';
 import { bytes, count, sentence } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
@@ -53,9 +54,7 @@ function authorize(plan, send) {
     ),
     async () => {
       if (!password.value) {
-        toast('Digite a sua senha do OpsHub', true);
-        password.focus();
-        return false;
+        return invalid(password, 'Digite a sua senha do OpsHub');
       }
       return (await send({ authorize: plan.real, password: password.value })) || false;
     },
@@ -83,7 +82,7 @@ async function request(path, body, done) {
       authorize(d.plan, extra => request(path, { ...body, allow_system_disk: true, ...extra }, done));
       return false;
     }
-    toast(sentence(e.message), true);
+    if (!showInField(e)) toast(sentence(e.message), true);
     return false;
   }
 }
@@ -104,10 +103,11 @@ export async function addPlace(after) {
   // sugestão: o disco separado com mais espaço que ainda não foi cadastrado; sem ele, uma pasta no disco do sistema
   const roomy = f => f.system_disk || (f.device.startsWith('/dev/') && f.free > 10e9); // rede e partição pequena não são sugeridas
   const best = disks.filter(f => !used.has(f.suggestion) && roomy(f)).sort((a, b) => a.system_disk - b.system_disk || b.free - a.free)[0];
-  const name = h('input', { placeholder: 'ssd1', autocomplete: 'off', oninput: () => (named = true) }),
+  const name = h('input', { placeholder: 'ssd1', autocomplete: 'off', oninput: () => (renamed = true) }),
     path = h('input', { placeholder: '/mnt/ssd1', class: 'mono', autocomplete: 'off', spellcheck: false }),
     says = h('div', { class: 'hint mt2 mb4', 'aria-live': 'polite' });
-  let named = false,
+  named({ name });
+  let renamed = false,
     timer,
     turn = 0;
   const look = async () => {
@@ -123,7 +123,7 @@ export async function addPlace(after) {
     if (mine === turn) fill(says, out);
   };
   const changed = wait => {
-    if (!named) name.value = path.value.trim() ? nameOf(path.value) : '';
+    if (!renamed) name.value = path.value.trim() ? nameOf(path.value) : '';
     clearTimeout(timer);
     timer = setTimeout(look, wait);
   };

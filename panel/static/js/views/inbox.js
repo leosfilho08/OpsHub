@@ -128,6 +128,77 @@ function inboxItem(it, reload) {
   return row;
 }
 
+// ── avisos iguais do mesmo dia viram um só ──
+const reasonOf = it =>
+  it.event === 'deploy.attention' ? ((it.body || '').match(/^Precisa de atenção: (.+?)(?: \(passou.*)?$/m) || [])[1] : '';
+
+/** Junta as publicações do mesmo dia com a mesma ressalva. Falha nunca entra: cada uma continua na sua linha. */
+function grouped(items) {
+  const out = [],
+    open = new Map();
+  for (const it of items) {
+    const why = reasonOf(it),
+      key = why && `${dayLabel(it.ts)}|${why}`;
+    if (!key) out.push([it]);
+    else if (open.has(key)) open.get(key).push(it);
+    else {
+      open.set(key, [it]);
+      out.push(open.get(key));
+    }
+  }
+  return out;
+}
+
+const opened = new Set(); // grupos abertos continuam abertos quando a lista se atualiza
+
+function inboxGroup(list, reload) {
+  const why = reasonOf(list[0]),
+    fresh = list.filter(it => !it.read && !it.settled_at),
+    key = `${dayLabel(list[0].ts)}|${why}`,
+    apps = [...new Set(list.map(it => it.app_name).filter(Boolean))];
+  return h(
+    'div',
+    { class: 'ix ix-warning' + (fresh.length ? '' : ' read') },
+    h('span', { class: 'ixi', title: 'atenção' }, icon('warn'), h('span', { class: 'sr-only' }, 'atenção')),
+    h(
+      'div',
+      { class: 'ixb' },
+      h(
+        'div',
+        { class: 'ixt' },
+        h('b', {}, `${count(list.length, 'publicação', 'publicações')} com a mesma ressalva: ${why}`),
+        fresh.length > 0 && h('span', { class: 'dot', title: 'não lida' }),
+      ),
+      h('p', { class: 'ixm' }, 'Tudo foi publicado, mas esta etapa terminou com avisos. ' + (apps.length ? `Em ${apps.join(', ')}.` : '')),
+      h(
+        'details',
+        {
+          class: 'more',
+          open: opened.has(key),
+          ontoggle: e => (e.currentTarget.open ? opened.add(key) : opened.delete(key)),
+        },
+        h('summary', {}, `Ver as ${list.length} publicações`, h('span', { class: 'sr-only' }, ' com a ressalva ' + why)),
+        list.map(it => inboxItem(it, reload)),
+      ),
+      h('div', { class: 'hint', title: when(list[0].ts) }, 'A mais recente, ' + ago(list[0].ts)),
+    ),
+    h(
+      'div',
+      { class: 'ixf' },
+      fresh.length > 0 &&
+        iconBtn(
+          'check',
+          'Marcar todas do grupo como lidas',
+          async () => {
+            const c = await act(() => api('POST', '/api/inbox/read', { ids: fresh.map(it => it.id), unread: false }));
+            if (c) reload();
+          },
+          'sm',
+        ),
+    ),
+  );
+}
+
 EXTRA.views.inbox = async () => {
   const list = h('div', { class: 'ixlist' });
   const tabs = h('div', {});
@@ -155,14 +226,15 @@ EXTRA.views.inbox = async () => {
     fill(
       list,
       IS.items.length
-        ? IS.items.flatMap(it => {
+        ? grouped(IS.items).flatMap(list => {
+            const it = list[0];
             const dl = dayLabel(it.ts),
               out = [];
             if (dl !== day) {
               day = dl;
               out.push(h('div', { class: 'ixday' }, dl));
             }
-            out.push(inboxItem(it, load));
+            out.push(list.length > 1 ? inboxGroup(list, load) : inboxItem(it, load));
             return out;
           })
         : [

@@ -26,9 +26,9 @@ class DatabasesMixin:
             raise PanelError(f"motor inválido (use um destes: {ENGINE_NAMES})")
         name = name.strip().lower()
         if not SLUG.match(name):
-            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         if self.db.one("SELECT id FROM databases WHERE name=?", (name,)):
-            raise PanelError("já existe um banco com esse nome", 409)
+            raise PanelError("já existe um banco com esse nome", 409, {"field": "name"})
         spec = DB_ENGINES[engine_name]
         image = image or spec["image"]
         mount = mount or spec["mount"]
@@ -170,7 +170,7 @@ class DatabasesMixin:
         self._same_org_database(a, d)
         env_name = env_name or DB_ENGINES[d["engine"]]["env"]
         if not ENVKEY.match(env_name):
-            raise PanelError("nome de variável inválido")
+            raise PanelError("nome de variável inválido", 400, {"field": "env_name"})
         self.db.x("INSERT OR REPLACE INTO app_databases(app_id,database_id,env_name) VALUES(?,?,?)", (app_id, db_id, env_name))
         self.settle_database(d)
         self.db.audit(actor["username"], "banco.vinculado", f"{a['name']}↔{d['name']}", env_name)

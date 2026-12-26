@@ -189,9 +189,9 @@ class TemplatesMixin:
         t = TEMPLATES[tid]
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
-            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         if self.db.one("SELECT id FROM apps WHERE slug=?", (name,)):
-            raise self.Error("já existe uma aplicação com esse nome", 409)
+            raise self.Error("já existe uma aplicação com esse nome", 409, {"field": "name"})
         repo_url, where = "", ""
         gh_repo = str(d.get("github_repo", "")).strip()
         gl_repo = str(d.get("gitlab_repo", "")).strip()
@@ -204,7 +204,7 @@ class TemplatesMixin:
         else:
             managed = self.cfg.data_dir / "managed-repos" / name
             if managed.exists():
-                raise self.Error("já existe um repositório gerenciado com esse nome", 409)
+                raise self.Error("já existe um repositório gerenciado com esse nome", 409, {"field": "name"})
             write_repo(tid, managed)
             repo_url, where = str(managed), "repositório local gerenciado pelo painel (baixe o ZIP para continuar no seu Git)"
         body = {"name": name, "repo_url": repo_url, "container_port": t["port"] or 3000, "health_path": t["health"], "test_image": t.get("test_image", ""), "test_command": t.get("test_command", ""),

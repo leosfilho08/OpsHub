@@ -1,6 +1,7 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid, named } from '../../core/form.js';
 import { num, pct } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { EXTRA, can } from '../../core/state.js';
@@ -55,11 +56,11 @@ EXTRA.domainCard = a => {
     autocomplete: 'off',
     disabled: !can('dev'),
   });
+  named({ domain: dom });
   const save = () => act(() => api('PATCH', '/api/apps/' + a.id, { domain: dom.value.trim() }), 'Domínio salvo');
   const verify = async () => {
     if (!dom.value.trim()) {
-      toast('Informe o domínio antes de verificar, por exemplo app.suaempresa.com.br', true);
-      return dom.focus();
+      return invalid(dom, 'Informe o domínio antes de verificar, por exemplo app.suaempresa.com.br');
     }
     fill(out, skeleton(3));
     try {

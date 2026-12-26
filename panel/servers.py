@@ -86,20 +86,20 @@ class ServersMixin:
         self.require(actor, "admin")
         name = name.strip().lower()
         if not SLUG.match(name):
-            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         host, ssh_user = host.strip(), ssh_user.strip()
         if not self.HOST.match(host) or host.startswith("-"):
-            raise PanelError("endereço do servidor inválido (nome DNS ou IP)")
+            raise PanelError("endereço do servidor inválido (nome DNS ou IP)", 400, {"field": "host"})
         if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", ssh_user):
-            raise PanelError("usuário SSH inválido")
+            raise PanelError("usuário SSH inválido", 400, {"field": "ssh_user"})
         try:
             ssh_port = int(ssh_port)
         except (TypeError, ValueError):
-            raise PanelError("porta SSH inválida")
+            raise PanelError("porta SSH inválida", 400, {"field": "ssh_port"})
         if not 1 <= ssh_port <= 65535:
-            raise PanelError("porta SSH inválida")
+            raise PanelError("porta SSH inválida", 400, {"field": "ssh_port"})
         if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
-            raise PanelError("já existe um servidor com esse nome", 409)
+            raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
         sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (name, host, ssh_user, ssh_port, time.time()))
         key = self.engine.trust_host(host, ssh_user, ssh_port)
         self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}" + (f" chave {key}" if key else ""))
@@ -115,29 +115,29 @@ class ServersMixin:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not SLUG.match(name):
-            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         ctx = str(d.get("context", "")).strip()
         if not self.KUBE_CTX.match(ctx):
-            raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)")
+            raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)", 400, {"field": "context"})
         ns = str(d.get("namespace") or legacy.NAME).strip()
         if not self.KUBE_NAME.match(ns):
-            raise PanelError("namespace inválido")
+            raise PanelError("namespace inválido", 400, {"field": "namespace"})
         reg = str(d.get("registry", "")).strip().rstrip("/")
         if reg and (not self.KUBE_REG.match(reg) or "://" in reg):
-            raise PanelError("registry inválido (ex.: ghcr.io/empresa ou localhost:5001)")
+            raise PanelError("registry inválido (ex.: ghcr.io/empresa ou localhost:5001)", 400, {"field": "registry"})
         mode = str(d.get("load_mode") or ("registry" if reg else "none"))
         if mode not in ("registry", "kind", "minikube", "none"):
             raise PanelError("modo de envio de imagem inválido")
         if mode == "registry" and not reg:
-            raise PanelError("informe o registry para enviar as imagens")
+            raise PanelError("informe o registry para enviar as imagens", 400, {"field": "registry"})
         ing = str(d.get("ingress_class", "")).strip()
         if ing and not self.KUBE_NAME.match(ing):
-            raise PanelError("classe de Ingress inválida")
+            raise PanelError("classe de Ingress inválida", 400, {"field": "ingress_class"})
         iss = str(d.get("issuer", "")).strip()
         if iss and not self.KUBE_NAME.match(iss):
-            raise PanelError("ClusterIssuer inválido")
+            raise PanelError("ClusterIssuer inválido", 400, {"field": "issuer"})
         if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
-            raise PanelError("já existe um servidor com esse nome", 409)
+            raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
         sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at,kind,kube_context,kube_namespace,kube_registry,kube_load_mode,kube_ingress_class,kube_issuer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, ctx, "-", 0, time.time(), "kubernetes", ctx, ns, reg, mode, ing, iss))
         self.db.audit(actor["username"], "cluster.adicionado", name, f"contexto={ctx} namespace={ns}")

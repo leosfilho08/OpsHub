@@ -221,8 +221,12 @@ class EnvironmentsMixin:
         off = [s["name"] for s in self.db.q("SELECT s.name FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND s.status='offline'", (app_id,))]
         if off:
             add("fail", "Fora do ar na produção: " + ", ".join(off), "Promova quando estiverem online.")
-        return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep["id"], "done": done,
+        return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep["id"], "done": done, "version": self._version_of(dep["id"]), "production": self._version_of(a["current_deployment_id"]),
                 "changes": [] if done else self._promote_changes(a, t, dep["commit_sha"])}
+
+    def _version_of(self, dep_id):
+        """O que identifica uma versão para quem vai confirmar a promoção."""
+        return self.db.one("SELECT id,commit_sha,commit_msg FROM deployments WHERE id=?", (dep_id,)) if dep_id else None
 
     def _running_state(self, t):
         """Situação da versão que está no ar, mesmo com um pipeline novo em andamento."""

@@ -1,6 +1,7 @@
 /* Aba Configurar pipeline (formulário e código). */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { alertBox, btn, copy, field, item, menuBtn, modal, section, toast } from '../../core/ui.js';
@@ -99,6 +100,7 @@ async function tabFlow(a) {
     txt(k, '', k.includes('command')),
   );
   f.release_command = txt('release_command', 'ex.: npm run migrate', true);
+  named(f);
   f.release_command.oninput = () => {
     std.repaint('release');
     draw();

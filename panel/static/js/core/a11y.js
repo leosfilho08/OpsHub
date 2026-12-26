@@ -118,7 +118,8 @@ import { isTyping } from './dom.js';
         if (!t.id) t.id = 'dlg-' + Math.random().toString(36).slice(2, 8);
         card.setAttribute('aria-labelledby', t.id);
       }
-      opener.set(m, document.activeElement);
+      // o botão que carrega algo antes de abrir a janela está desligado agora, e botão desligado perde o foco
+      opener.set(m, document.activeElement === document.body ? document.querySelector('.btn[aria-busy=true]') : document.activeElement);
       if (!card.contains(document.activeElement)) {
         const f = focusables(card)[0];
         (f || card).focus();

@@ -41,7 +41,8 @@ function stagePanel(a, d) {
     const j = s.job;
     if (s.status === 'pending') return j.needs.length ? `Ainda não começou. Espera: ${j.needs.join(', ')}.` : 'Ainda não começou.';
     if (s.status === 'queued') return `Na fila do ${siteName(s.provider)}.`;
-    if (['skipped', 'cancelled'].includes(s.status) && !s.started_at) return `Este job não rodou (${LABEL[s.status]}).`;
+    if (['skipped', 'cancelled'].includes(s.status) && !s.started_at)
+      return `Este job não rodou (${s.status === 'skipped' ? 'pulado' : LABEL[s.status]}).`;
     if (j.has_log === false) return 'Este job só dispara outra pipeline e não tem log próprio.';
     if (s.status === 'running' && s.provider === 'github')
       return 'O GitHub só entrega o log quando o job termina.' + (j.steps.length ? ' Enquanto isso, acompanhe os passos acima.' : '');

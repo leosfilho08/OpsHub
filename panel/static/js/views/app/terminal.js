@@ -1,6 +1,7 @@
 /* Terminal web por aplicação e a configuração dele. */
 import { act, api } from '../../core/api.js';
 import { fill, h, loadScript } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { dur, when } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
@@ -302,9 +303,7 @@ EXTRA.terminalCard = () => {
       };
       if (STRONG[mode] < STRONG[p.tfa_mode]) {
         if (!ok.checked) {
-          toast('Marque "Entendi o risco" para afrouxar a verificação', true);
-          ok.focus();
-          return;
+          return invalid(ok, 'Marque "Entendi o risco" para afrouxar a verificação');
         }
         body.confirm_weaker = true;
         body.password = pw.value;

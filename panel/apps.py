@@ -49,7 +49,7 @@ class AppsMixin:
         if need("repo_url") or not partial:
             err = gitops.validate_repo_url(str(d.get("repo_url", "")), self.cfg.allow_local_repos)
             if err:
-                raise PanelError(err)
+                raise PanelError(err, 400, {"field": "repo_url"})
             out["repo_url"] = d["repo_url"].strip()
         for k, blank in (("context_dir", "."), ("dockerfile", "Dockerfile"), ("compose_file", "")):
             if need(k):
@@ -59,29 +59,29 @@ class AppsMixin:
                 out[k] = v
         if need("branch"):
             if not re.match(r"^[A-Za-z0-9._/-]{1,80}$", str(d["branch"])) or str(d["branch"]).startswith("-"):
-                raise PanelError("branch inválido")
+                raise PanelError("branch inválido", 400, {"field": "branch"})
             out["branch"] = d["branch"]
         if need("container_port"):
             try:
                 p = int(d["container_port"])
             except (TypeError, ValueError):
-                raise PanelError("porta do container inválida")
+                raise PanelError("porta do container inválida", 400, {"field": "container_port"})
             if not 1 <= p <= 65535:
-                raise PanelError("porta do container inválida")
+                raise PanelError("porta do container inválida", 400, {"field": "container_port"})
             out["container_port"] = p
         if need("health_path"):
             if not str(d["health_path"]).startswith("/"):
-                raise PanelError("o caminho do health check deve começar com /")
+                raise PanelError("o caminho do health check deve começar com /", 400, {"field": "health_path"})
             out["health_path"] = d["health_path"]
         for k in ("test_image", "test_command", "git_token"):
             if need(k):
                 out[k] = str(d[k]).strip()[:500]
         if out.get("test_image") and not re.match(r"^[A-Za-z0-9._/:@-]+$", out["test_image"]):
-            raise PanelError("imagem de teste inválida")
+            raise PanelError("imagem de teste inválida", 400, {"field": "test_image"})
         if need("release_command"):
             rc = str(d["release_command"]).strip()
             if len(rc) > 500 or "\n" in rc or "\r" in rc:
-                raise PanelError("comando de release: até 500 caracteres, em uma linha")
+                raise PanelError("comando de release: até 500 caracteres, em uma linha", 400, {"field": "release_command"})
             out["release_command"] = rc
         if need("custom_stages"):
             cs = d["custom_stages"]
@@ -113,12 +113,12 @@ class AppsMixin:
         if need("compose_service"):
             svc = str(d["compose_service"]).strip()
             if svc and not re.match(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$", svc):
-                raise PanelError("nome do serviço principal inválido")
+                raise PanelError("nome do serviço principal inválido", 400, {"field": "compose_service"})
             out["compose_service"] = svc
         if need("run_command"):
             rc = str(d["run_command"]).strip()
             if len(rc) > 500 or "\n" in rc or "\r" in rc:
-                raise PanelError("comando: até 500 caracteres, em uma linha")
+                raise PanelError("comando: até 500 caracteres, em uma linha", 400, {"field": "run_command"})
             out["run_command"] = rc
         if need("schedule"):
             out["schedule"] = self.validate_schedule(d["schedule"]) if str(d["schedule"]).strip() else ""
@@ -148,9 +148,9 @@ class AppsMixin:
             try:
                 n = int(d["replicas"])
             except (TypeError, ValueError):
-                raise PanelError("réplicas inválido")
+                raise PanelError("réplicas inválido", 400, {"field": "replicas"})
             if not 1 <= n <= 10:
-                raise PanelError("réplicas: de 1 a 10")
+                raise PanelError("réplicas: de 1 a 10", 400, {"field": "replicas"})
             out["replicas"] = n
         if need("server_ids"):
             ids = d["server_ids"] if isinstance(d["server_ids"], list) else [x for x in str(d["server_ids"]).split(",") if x.strip()]
@@ -171,21 +171,21 @@ class AppsMixin:
             dom = str(d["domain"]).strip().lower()
             if dom:
                 if not proxymod.valid_domain(dom):
-                    raise PanelError("domínio inválido (ex.: app.exemplo.com.br ou meu-app.localhost)")
+                    raise PanelError("domínio inválido (ex.: app.exemplo.com.br ou meu-app.localhost)", 400, {"field": "domain"})
                 other = self.db.one("SELECT name FROM apps WHERE domain=? AND id!=?", (dom, d.get("_app_id", 0)))
                 other = other or self.db.one("SELECT name FROM services WHERE domain=?", (dom,))
                 if other:
-                    raise PanelError(f"o domínio já está em uso por {other['name']}", 409)
+                    raise PanelError(f"o domínio já está em uso por {other['name']}", 409, {"field": "domain"})
             out["domain"] = dom
         if need("memory"):
             if not re.match(r"^\d+[mg]$", str(d["memory"])):
-                raise PanelError("memória: ex. 512m ou 1g")
+                raise PanelError("memória: ex. 512m ou 1g", 400, {"field": "memory"})
             out["memory"] = d["memory"]
         if need("cpus"):
             try:
                 float(d["cpus"])
             except ValueError:
-                raise PanelError("cpus inválido")
+                raise PanelError("cpus inválido", 400, {"field": "cpus"})
             out["cpus"] = str(d["cpus"])
         return out
 
@@ -193,9 +193,9 @@ class AppsMixin:
         self.require(actor, "dev")
         name = str(d.get("name", "")).strip().lower()
         if not SLUG.match(name):
-            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         if self.db.one("SELECT id FROM apps WHERE slug=?", (name,)):
-            raise PanelError("já existe uma aplicação com esse nome", 409)
+            raise PanelError("já existe uma aplicação com esse nome", 409, {"field": "name"})
         v = self._validate_app(d)
         self._check_kind(v)
         v.setdefault("branch", "main"); v.setdefault("context_dir", "."); v.setdefault("dockerfile", "Dockerfile")

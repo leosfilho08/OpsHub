@@ -17,7 +17,7 @@ const SITUATION = {
   ok: ['success', 'no ar'],
   warn: ['warning', 'parte fora do ar'],
   bad: ['failed', 'fora do ar'],
-  wait: ['info', 'aguardando leitura'],
+  wait: ['info', 'verificando'],
   off: ['skipped', 'sem monitoramento'],
 };
 const orDash = (value, text) => (value != null ? text(value) : muted('—'));
@@ -180,12 +180,19 @@ const deploys = (d, backups) =>
     ),
   );
 
-const onAirNote = (total, up) => (!total ? 'nenhuma publicada' : up < total ? `${total - up} sem resposta` : 'todas respondendo');
+const onAirNote = (total, up, waiting) => {
+  const silent = total - up - waiting;
+  if (!total) return 'nenhuma publicada';
+  return (
+    [silent > 0 && `${silent} sem resposta`, waiting > 0 && `${waiting} verificando`].filter(Boolean).join(', ') || 'todas respondendo'
+  );
+};
 
 async function central(hours) {
   const m = await api('GET', '/api/monitoring?hours=' + hours);
   const fixed = m.apps.filter(a => a.published && a.kind !== 'cron'), // cron não tem container permanente para estar "no ar"
     up = fixed.filter(a => a.up > 0).length,
+    waiting = fixed.filter(a => a.state === 'wait').length,
     d = m.deploys,
     active = m.alerts.active;
   return h(
@@ -193,7 +200,12 @@ async function central(hours) {
     {},
     kpis('Resumo do monitoramento', [
       ['Alertas ativos', active.length, active.length ? 'veja abaixo' : 'tudo certo', active.length ? 'bad' : 'ok'],
-      ['Aplicações no ar', `${up} de ${fixed.length}`, onAirNote(fixed.length, up), up < fixed.length ? 'warn' : up ? 'ok' : ''],
+      [
+        'Aplicações no ar',
+        `${up} de ${fixed.length}`,
+        onAirNote(fixed.length, up, waiting),
+        up + waiting < fixed.length ? 'warn' : up ? 'ok' : '',
+      ],
       servicesKpi(m.services),
       ['Deploys por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
       [

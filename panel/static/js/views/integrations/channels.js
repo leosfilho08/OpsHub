@@ -2,11 +2,12 @@
 import { act, api } from '../../core/api.js';
 import { credential } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid } from '../../core/form.js';
 import { ago, count } from '../../core/format.js';
 import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { alertBox, ask, badge, btn, ext, field, iconBtn, section, toast } from '../../core/ui.js';
+import { alertBox, ask, badge, btn, ext, field, iconBtn, section } from '../../core/ui.js';
 import { telegramBlock } from './telegram.js';
 
 const put = (body, msg) => act(() => api('PUT', '/api/notifications', body), msg);
@@ -125,7 +126,7 @@ function chatChannel(nt) {
           btn(
             'Adicionar',
             async () => {
-              if (!url.value.trim()) return toast('Cole o endereço do webhook', true);
+              if (!url.value.trim()) return invalid(url, 'Cole o endereço do webhook');
               if (await put({ webhook_add: url.value.trim() }, 'Endereço adicionado. Agora envie um teste')) render();
             },
             'pri',

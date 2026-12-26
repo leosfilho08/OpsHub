@@ -2,9 +2,9 @@
 import { api } from '../../core/api.js';
 import { chart } from '../../core/charts.js';
 import { h } from '../../core/dom.js';
-import { APP_STATE, LABEL, ago, count, engineName, hasUrl, num, pct, sentence, sha7 } from '../../core/format.js';
+import { APP_STATE, LABEL, ago, count, engineName, hasUrl, num, pct, repoPath, sentence, sha7 } from '../../core/format.js';
 import { can, isClient } from '../../core/state.js';
-import { badge, btn, copy, empty, ext, iconBtn, kpis, kv } from '../../core/ui.js';
+import { badge, btn, copy, empty, ext, iconBtn, kpis, kv, resultBadge } from '../../core/ui.js';
 import { pendingItems, pendingRow } from '../overview/parts.js';
 import { inTest, publish, publishLabel } from './publish.js';
 
@@ -74,6 +74,7 @@ function facts(a, s) {
                 )
               : 'aparece depois da primeira publicação',
           ],
+          ['Repositório', h('span', { class: 'wrap' }, repoPath(a.repo_url))],
           ['Branch', h('span', { class: 'mono' }, a.branch)],
           !isClient() && [
             'Bancos',
@@ -101,13 +102,14 @@ const deployRow = (a, d) =>
   h(
     'li',
     {},
-    badge(d.status),
+    resultBadge(d),
     h(
       'div',
       { class: 'grow' },
-      h('a', { class: 'clip block', href: `#/apps/${a.id}/pipelines/${d.id}` }, d.commit_msg || 'Pipeline #' + d.id),
+      h('a', { class: 'clip block', href: `#/apps/${a.id}/pipelines/${d.id}` }, `#${d.id} `, d.commit_msg || 'sem mensagem'),
       h('span', { class: 'hint' }, [d.commit_author, ago(d.finished_at || d.started_at)].filter(Boolean).join(', ')),
     ),
+    d.trigger === 'rollback' && badge('skipped', 'rollback' + (d.rollback_of ? ` para #${d.rollback_of}` : '')),
     d.current && badge('info', inTest(a) ? 'no teste' : 'no ar'),
   );
 

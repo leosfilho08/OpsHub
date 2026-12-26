@@ -53,14 +53,14 @@ class ClientsMixin:
         if "name" in d or not cur:
             n = str(d.get("name", "")).strip()
             if not 2 <= len(n) <= 60:
-                raise self.Error("nome da organização: 2 a 60 caracteres")
+                raise self.Error("nome da organização: 2 a 60 caracteres", 400, {"field": "name"})
             out["name"] = n
         if "slug" in d or not cur:
             import unicodedata
             plain = unicodedata.normalize("NFKD", out.get("name", "")).encode("ascii", "ignore").decode().lower()
             sl = str(d.get("slug") or re.sub(r"[^a-z0-9]+", "-", plain).strip("-")).lower()
             if not SLUGRX.match(sl):
-                raise self.Error("identificador: 3 a 40 caracteres (minúsculas, números e hífen)")
+                raise self.Error("identificador: 3 a 40 caracteres (minúsculas, números e hífen)", 400, {"field": "slug" if d.get("slug") else "name"})
             out["slug"] = sl
         for k in ("title", "contact"):
             if k in d:
@@ -81,9 +81,9 @@ class ClientsMixin:
             try:
                 out["max_apps"] = int(d["max_apps"] or 0)
             except (TypeError, ValueError):
-                raise self.Error("limite de aplicações inválido") from None
+                raise self.Error("limite de aplicações inválido", 400, {"field": "max_apps"}) from None
             if not 0 <= out["max_apps"] <= 100:
-                raise self.Error("limite de aplicações: de 0 a 100")
+                raise self.Error("limite de aplicações: de 0 a 100", 400, {"field": "max_apps"})
         if "status_public" in d:
             out["status_public"] = 1 if d["status_public"] else 0
         return out
@@ -92,7 +92,7 @@ class ClientsMixin:
         self.require(actor, "admin")
         f = self._client_fields(d)
         if self.db.one("SELECT id FROM clients WHERE slug=? OR name=?", (f["slug"], f["name"])):
-            raise self.Error("já existe uma organização com esse nome ou identificador", 409)
+            raise self.Error("já existe uma organização com esse nome ou identificador", 409, {"field": "name"})
         cid = self.db.x("INSERT INTO clients(name,slug,status_token,status_public,title,contact,price_cpu_h,price_gb_h,price_backup_gb,created_at,max_apps,net_isolated) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
                         (f["name"], f["slug"], secrets.token_urlsafe(12), f.get("status_public", 1), f.get("title", ""), f.get("contact", ""), f.get("price_cpu_h", 0), f.get("price_gb_h", 0), f.get("price_backup_gb", 0), time.time(), f.get("max_apps", 0), 1 if d.get("separated", True) else 0))
         self.db.audit(actor["username"], "organizacao.criada", f["name"])

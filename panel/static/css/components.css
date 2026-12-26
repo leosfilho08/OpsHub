@@ -56,9 +56,8 @@ input[type=file]{padding:5px}
 input[type=file]::file-selector-button{font:inherit;color:var(--text);background:var(--surface-2);border:1px solid var(--line2);border-radius:var(--r-s);padding:3px 10px;margin-right:10px}
 .fld+.fld,.fld+.opt,.opt+.fld{margin-top:16px}
 .fld>.hint{margin-top:6px}
-.fld>.err{margin-top:6px;font-size:var(--t-sm);color:var(--red)}
-.fld:has(>.err:not(:empty)) :is(input,select,textarea){border-color:var(--red)}
-.fld>.err:empty{display:none}
+.err.field-err{margin-top:6px;font-size:var(--t-sm);color:var(--red)}
+:is(input,select,textarea)[aria-invalid=true]{border-color:var(--red)}
 .form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px 20px}
 .form>*,.form .fld+.fld,.grid>.fld+.fld{margin-top:0}
 .form .full{grid-column:1/-1}
@@ -394,6 +393,31 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .dt-f{padding:10px 0 0}
   .sect{grid-template-columns:minmax(0,1fr);padding:22px 0;gap:14px}
 }
+/* ── o que muda de lugar conforme a largura ── */
+.narrow-only,.phone-only,.brief-t{display:none!important}
+@media(min-width:901px) and (max-width:1400px){:is(th,td).wide-only{display:none}.narrow-only{display:block!important}}
+@media(max-width:900px){
+  .desk-only{display:none!important}
+  .phone-only{display:flex!important}
+  /* linha curta: nome, situação e ações; o resto abre em Detalhes */
+  .dt table.rt tr.brief{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center}
+  .dt table.rt tr.brief>td{grid-column:1/-1;order:2}
+  .dt table.rt tr.brief>td:first-child{grid-column:1;order:0;padding-right:0}
+  .dt table.rt tr.brief>td.now{grid-column:2;order:1;width:auto;align-self:start;justify-self:end}
+  .dt table.rt tr.brief>td.now::before{display:none}
+  .dt table.rt tr.brief>td.brief-t{display:block!important;grid-column:1;order:3;text-align:left}
+  .dt table.rt tr.brief>td.act{position:static!important;grid-column:2;order:4;width:auto;justify-self:end;padding:0}
+  .dt table.rt tr.brief>td:first-child:first-child{padding-right:0!important}
+  .dt table.rt tr.brief:not(.open)>td.extra,tr.brief:not(.open) .tags{display:none}
+  .brief-t button{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;min-height:44px;color:var(--muted);font-size:var(--t-sm);cursor:pointer}
+  .brief-t button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:var(--rs)}
+  .brief-t svg{width:14px;height:14px;transition:transform .15s}.brief-t [aria-expanded=true] svg{transform:rotate(180deg)}
+}
+/* ── faixa que rola para o lado: some aos poucos na borda em que há mais (core/edges.js) ── */
+.edges{--l:0px;--r-e:0px;mask-image:linear-gradient(to right,transparent,#000 var(--l),#000 calc(100% - var(--r-e)),transparent)}
+.edges.more-left{--l:36px}.edges.more-right{--r-e:36px}
+.edges:focus-within{mask-image:none}
+
 @media(forced-colors:active){.badge,.dot{border:1px solid CanvasText}.switch .sw{border:1px solid CanvasText}}
 @media(max-width:700px){.alert{flex-wrap:wrap}.alert>.grow{flex:1 1 calc(100% - 40px)}.alert>.row{padding-left:30px}}
 @media(max-width:900px){

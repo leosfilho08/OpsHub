@@ -2,6 +2,7 @@
 import { act, api } from '../core/api.js';
 import { credential } from '../core/credential.js';
 import { fill, h } from '../core/dom.js';
+import { invalid } from '../core/form.js';
 import { ROLE } from '../core/format.js';
 import { render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
@@ -287,9 +288,7 @@ function newInvite(clients) {
     ),
     async () => {
       if (!mail.value.trim()) {
-        toast('Informe o e-mail', true);
-        mail.focus();
-        return false;
+        return invalid(mail, 'Informe o e-mail');
       }
       const body = { email: mail.value, role: role.value, note: note.value, send: send.checked, client_id: client.value };
       if (!(await act(() => api('POST', '/api/access/invites', body), 'Convite criado'))) return false;

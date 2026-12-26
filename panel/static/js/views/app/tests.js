@@ -74,6 +74,15 @@ const about = t =>
     ? `${t.kind_name}: ${t.config.pages ? t.config.pages.map(p => p.path).join(', ') : t.config.path || 'domínio da aplicação'}`
     : t.command.split('\n')[0];
 
+/** O comando inteiro fica guardado: quem precisa conferir abre. */
+const command = t =>
+  h(
+    'details',
+    { class: 'plain small' },
+    h('summary', {}, 'Ver o comando', h('span', { class: 'sr-only' }, ' de ' + t.name)),
+    h('div', { class: 'hint mono wrap' }, t.command),
+  );
+
 const testRow = (a, t) => {
   const locked = t.locked && !staff('admin'),
     can_edit = staff('dev') && !locked;
@@ -115,7 +124,9 @@ const testsTable = (a, d) =>
           ),
           isClient()
             ? h('div', { class: 'hint' }, t.kind_name || 'Teste do código')
-            : h('div', { class: 'hint' + (t.source === 'ready' ? '' : ' mono') }, about(t)),
+            : t.source === 'ready'
+              ? h('div', { class: 'hint' }, about(t))
+              : command(t),
           t.source === 'git' && h('div', { class: 'hint' }, 'de ', t.repo_url.replace(/^https?:\/\//, '').replace(/\.git$/, '')),
         ],
       },

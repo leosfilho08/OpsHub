@@ -60,9 +60,9 @@ class AppConfigMixin:
         self.require(actor, "dev")
         name = name.strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
-            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
+            raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         if self.db.one("SELECT id FROM env_groups WHERE name=?", (name,)):
-            raise self.Error("já existe um grupo com esse nome", 409)
+            raise self.Error("já existe um grupo com esse nome", 409, {"field": "name"})
         gid = self.db.x("INSERT INTO env_groups(name,description) VALUES(?,?)", (name, description[:200]))
         self.db.audit(actor["username"], "grupo_env.criado", name)
         return gid

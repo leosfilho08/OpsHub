@@ -1,6 +1,7 @@
 /* Domínios com HTTPS: o proxy que recebe os acessos e o endereço de cada aplicação ou serviço. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { invalid, named } from '../../core/form.js';
 import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
@@ -78,6 +79,7 @@ function edit(rows, px) {
     rows.map((x, i) => h('option', { value: i }, x.name + (x.kind === 'app' ? ' (aplicação)' : ' (catálogo)'))),
   );
   paint();
+  named({ domain });
   modal(
     rows.length > 1 || !r.domain ? 'Dar um domínio' : 'Trocar o domínio de ' + r.name,
     h(
@@ -100,8 +102,7 @@ function edit(rows, px) {
     ),
     async () => {
       if (!domain.value.trim()) {
-        domain.focus();
-        return false;
+        return invalid(domain, 'Escreva o domínio');
       }
       if (!(await act(() => save(r, domain.value.trim(), port ? Number(port.value) : r.port || null), 'Domínio salvo'))) return false;
       render();

@@ -238,7 +238,7 @@ class DeploysMixin:
                             FROM deployments d WHERE app_id=? ORDER BY id DESC LIMIT ?""", (app_id, limit))
         for r in rows:
             r["current"] = r["id"] == a["current_deployment_id"]
-            r["stages"] = self.db.q("SELECT name,status FROM stages WHERE deployment_id=? ORDER BY ord", (r["id"],))
+            r["stages"] = [{**s, "label": pipeline.STAGE_LABELS.get(s["name"], s["name"])} for s in self.db.q("SELECT name,status FROM stages WHERE deployment_id=? ORDER BY ord", (r["id"],))]
             r["rollbackable"] = bool(r["status"] == "success" and r["image"] and not r["current"])
         counts = self.history_counts([r["id"] for r in rows])
         for r in rows:

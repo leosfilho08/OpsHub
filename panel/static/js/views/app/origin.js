@@ -1,6 +1,7 @@
 /* Correção da origem de uma aplicação pelo Responsável da organização: repositório, branch e porta. O resto fica com a equipe. */
 import { act, api } from '../../core/api.js';
 import { h } from '../../core/dom.js';
+import { named } from '../../core/form.js';
 import { render } from '../../core/router.js';
 import { drawer, field } from '../../core/ui.js';
 
@@ -17,6 +18,7 @@ function editOrigin(a) {
   const inputs = Object.fromEntries(
     FIELDS.map(([k]) => [k, h('input', { value: a[k] ?? '', type: k === 'container_port' ? 'number' : 'text' })]),
   );
+  named(inputs);
   drawer(
     'Repositório e porta',
     'Vale a partir do próximo deploy.',

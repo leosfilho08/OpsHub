@@ -64,6 +64,7 @@ def test_same_image_goes_from_test_to_production(panel, admin, repo, engine):
     assert engine.image_id(image_of(panel, aid)) == engine.image_id(image_of(panel, r["id"]))
     assert panel.verify_artifact(aid, image_of(panel, aid))[0] == "ok", "o atestado acompanha a imagem"
     plan = panel.promote_plan(aid)
+    assert plan["version"]["id"] == plan["deployment"] and plan["production"]["commit_sha"]                # a confirmação mostra as duas versões
     assert plan["done"] and not plan["safe"]
     with pytest.raises(PanelError, match="já está nesta versão"):
         panel.start_promotion(admin, aid)

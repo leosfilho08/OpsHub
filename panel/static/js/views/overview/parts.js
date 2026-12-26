@@ -1,6 +1,6 @@
 /* Partes da Visão geral: os números, a lista do que precisa da pessoa e a atividade recente. */
 import { h } from '../../core/dom.js';
-import { ago, count, dur, LABEL, sentence } from '../../core/format.js';
+import { ago, count, dur, LABEL, outcome, sentence, warned } from '../../core/format.js';
 import { icon, stateIcon } from '../../core/icons.js';
 import { linked } from '../../core/places.js';
 import { can, isClient } from '../../core/state.js';
@@ -138,20 +138,25 @@ function numbers(ov, apps, todo) {
     published = always.filter(a => a.current),
     live = published.filter(a => a.state !== 'down' && a.sample && a.sample.healthy).length,
     never = always.length - published.length,
-    silent = published.length - live,
+    // sem a primeira leitura ainda não dá para dizer que a aplicação não responde
+    checking = published.filter(a => a.state === 'checking' || (a.state !== 'down' && !a.sample)).length,
+    silent = published.length - live - checking,
     failed = d.deploys_30d - d.success_30d;
   const parts = list => list.filter(Boolean).join(', ');
   return kpis('Resumo da plataforma', [
     [
       'Aplicações no ar',
       `${live} de ${always.length}`,
-      parts([silent > 0 && `${silent} sem resposta`, never > 0 && count(never, 'nunca publicada', 'nunca publicadas')]) ||
-        (live ? 'todas respondendo' : 'nenhuma publicada'),
+      parts([
+        silent > 0 && `${silent} sem resposta`,
+        checking > 0 && `${checking} verificando`,
+        never > 0 && count(never, 'nunca publicada', 'nunca publicadas'),
+      ]) || (live ? 'todas respondendo' : 'nenhuma publicada'),
       silent > 0 ? 'warn' : live ? 'ok' : '',
       '#/apps',
     ],
     servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
-    ['Precisam de você', todo.length, todo.length ? 'na lista logo abaixo' : 'nada pendente', todo.length ? 'bad' : ''],
+    ['Precisam de você', todo.length, todo.length ? 'na lista do alto' : 'nada pendente', todo.length ? 'bad' : ''],
     [
       'Publicações em 30 dias',
       d.deploys_30d,
@@ -185,7 +190,10 @@ const DEPLOY = {
   queued: 'está na fila',
   waiting: 'espera aprovação',
 };
-const what = d => (WHAT[d.trigger] || {})[d.status] || DEPLOY[d.status] || LABEL[d.status] || d.status;
+const what = d =>
+  warned(d) && !WHAT[d.trigger]
+    ? 'foi publicada, com avisos'
+    : (WHAT[d.trigger] || {})[d.status] || DEPLOY[d.status] || LABEL[d.status] || d.status;
 
 /** O que aconteceu por último, em frases. */
 const activity = list =>
@@ -201,14 +209,20 @@ const activity = list =>
             h(
               'li',
               {},
-              h('span', { class: 'st-' + d.status }, stateIcon(d.status)),
+              h('span', { class: 'st-' + outcome(d) }, stateIcon(outcome(d))),
               h(
                 'div',
                 {},
                 h('a', { href: `#/apps/${d.app_id}/pipelines/${d.id}` }, d.app),
                 ' ',
                 what(d),
-                d.commit_msg && h('div', { class: 'hint clip', title: d.commit_msg }, d.commit_msg),
+                (d.commit_msg || d.rollback_of) &&
+                  h(
+                    'div',
+                    { class: 'hint clip', title: d.commit_msg },
+                    d.rollback_of ? `para a #${d.rollback_of}: ` : '',
+                    d.commit_msg || '',
+                  ),
                 h('div', { class: 'hint' }, ago(d.finished_at || d.started_at)),
               ),
             ),

@@ -1,6 +1,7 @@
 /* Chamadas à API do painel: sessão por cookie HttpOnly, token anti-CSRF, erros e downloads. */
 import { logout } from './session.js';
 import { S } from './state.js';
+import { showInField } from './form.js';
 import { toast } from './ui.js';
 
 // A sessão do navegador fica num cookie HttpOnly (o JavaScript não consegue lê-lo, então um XSS não leva o token embora); aqui só circula o token anti-CSRF.
@@ -38,12 +39,27 @@ async function written(ms = 4000) {
   while (writing.size && Date.now() < limit) await new Promise(done => setTimeout(done, 40));
 }
 
+const READ_LIMIT = 90000; // uma leitura que passa disso não volta mais; gravar pode demorar (deploy, backup) e não tem limite
+
+const noAnswer = e =>
+  Object.assign(
+    new Error(
+      e.name === 'TimeoutError'
+        ? 'o painel demorou demais para responder. A internet pode estar lenta; tente de novo'
+        : 'sem conexão com o painel. Confira a internet e tente de novo',
+    ),
+    { offline: true },
+  );
+
 async function request(method, path, body) {
   const r = await fetch(path, {
     method,
+    signal: method === 'GET' ? AbortSignal.timeout(READ_LIMIT) : undefined,
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', 'X-TB-Client': 'web', ...authHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch(e => {
+    throw noAnswer(e);
   });
   const ct = r.headers.get('content-type') || '';
   const data = ct.includes('json') ? await r.json() : await r.text();
@@ -53,8 +69,9 @@ async function request(method, path, body) {
     throw new Error('sessão expirada');
   }
   if (!r.ok) {
-    const e = new Error((data && data.error) || 'erro ' + r.status);
+    const e = new Error((data && data.error) || `o painel não conseguiu responder (erro ${r.status}). Tente de novo em instantes`);
     e.data = data;
+    e.status = r.status;
     throw e;
   }
   return data;
@@ -66,7 +83,7 @@ const act = async (fn, okMsg) => {
     if (okMsg) toast(okMsg);
     return r;
   } catch (e) {
-    toast(e.message, true);
+    if (!showInField(e)) toast(e.message, true);
   }
 };
 

@@ -1,10 +1,11 @@
 /* Credencial já cadastrada: máscara, datas, resultado do último teste e as ações testar, substituir e remover.
    O servidor nunca devolve a chave; a tela só recebe os últimos caracteres. */
 import { fill, h } from './dom.js';
+import { invalid } from './form.js';
 import { ago, when } from './format.js';
 import { icon } from './icons.js';
 import { secret } from './secret.js';
-import { alertBox, ask, badge, btn, empty, item, menu, modal, toast } from './ui.js';
+import { alertBox, ask, badge, btn, empty, item, menu, modal } from './ui.js';
 
 /** Tempo relativo, com a data completa na dica */
 const moment = ts => (ts ? h('time', { title: when(ts), datetime: new Date(ts * 1000).toISOString() }, ago(ts)) : 'data não registrada');
@@ -115,8 +116,7 @@ function credential({
     const input = secret({ placeholder, label: replacing ? 'Nova ' + lower : name });
     const run = fn => async () => {
       if (!input.value) {
-        toast('Cole o valor antes de salvar', true);
-        return input.focus();
+        return invalid(input, 'Cole o valor antes de salvar');
       }
       await fn(input.value);
     };

@@ -48,6 +48,11 @@ async function viewApp(parts) {
     ),
     menuBtn(
       'Ações',
+      // no celular só a ação principal fica fora do menu
+      url && item('external', 'Abrir a aplicação', null, { href: url, cls: 'phone-only' }),
+      can('dev') &&
+        waitingTest &&
+        item('play', publishLabel(a), () => publish(a), { disabled: a.running_pipeline && !testFirst(a), cls: 'phone-only' }),
       can('dev') &&
         a.kind !== 'cron' &&
         item('refresh', 'Reiniciar', () => act(() => api('POST', `/api/apps/${id}/restart`), 'Container reiniciado'), {
@@ -67,13 +72,13 @@ async function viewApp(parts) {
       hasTerminal(a) && item('terminal', 'Terminal', null, { href: `#/apps/${id}/terminal` }),
       !isClient() && !parent && item('settings', 'Configurar', null, { href: `#/apps/${id}/config` }),
     ),
-    url && h('a', { class: 'btn', href: url, target: '_blank', rel: 'noopener' }, icon('external'), 'Abrir'),
-    can('dev') && btn(publishLabel(a), () => publish(a), waitingTest ? '' : 'pri', { disabled: a.running_pipeline && !testFirst(a) }),
+    url && h('a', { class: 'btn desk-only', href: url, target: '_blank', rel: 'noopener' }, icon('external'), 'Abrir'),
+    can('dev') &&
+      btn(publishLabel(a), () => publish(a), waitingTest ? 'desk-only' : 'pri', { disabled: a.running_pipeline && !testFirst(a) }),
     can('dev') &&
       waitingTest &&
-      btn('Promover', () => promote(a.id), 'pri', {
+      btn('Promover para a produção', () => promote(a.id), 'pri', {
         disabled: a.running_pipeline,
-        title: 'Levar para a produção a versão que está no teste',
       }),
   );
   const pending = a.awaiting_approval && a.awaiting_approval[0];

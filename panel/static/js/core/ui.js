@@ -1,7 +1,8 @@
 /* Componentes compartilhados do Design System (OPSHUB_DESIGN_SYSTEM.md). Tabelas ficam em table.js e credenciais em credential.js. */
+import { edges } from './edges.js';
 import { h } from './dom.js';
-import { LABEL } from './format.js';
-import { icon } from './icons.js';
+import { LABEL, outcome, outcomeText } from './format.js';
+import { icon, stateIcon } from './icons.js';
 import { linked } from './places.js';
 
 function toast(msg, err) {
@@ -11,6 +12,9 @@ function toast(msg, err) {
 }
 
 const badge = (st, txt) => h('span', { class: 'badge b-' + st }, txt || LABEL[st] || st);
+
+/** O resultado de uma publicação: verde só quando nenhuma etapa ficou em aviso. */
+const resultBadge = d => badge(outcome(d), outcomeText(d));
 
 // etapas de um pipeline em miniatura; o texto completo vai para a dica e para o leitor de tela
 const chain = stages => {
@@ -139,18 +143,20 @@ const kpis = (label, items) =>
 
 /** Abas com endereço próprio: [endereço, nome, contagem]; null vira um separador. */
 const tabsNav = (label, items, current) =>
-  h(
-    'nav',
-    { class: 'tabs', 'aria-label': label },
-    items.map(t =>
-      t === null
-        ? h('span', { class: 'sep', 'aria-hidden': 'true' })
-        : h(
-            'a',
-            { href: t[0], class: t[0] === current ? 'on' : '' },
-            t[1],
-            t[2] != null && t[2] !== '' && h('span', { class: 'cnt' }, t[2]),
-          ),
+  edges(
+    h(
+      'nav',
+      { class: 'tabs', 'aria-label': label },
+      items.map(t =>
+        t === null
+          ? h('span', { class: 'sep', 'aria-hidden': 'true' })
+          : h(
+              'a',
+              { href: t[0], class: t[0] === current ? 'on' : '' },
+              t[1],
+              t[2] != null && t[2] !== '' && h('span', { class: 'cnt' }, t[2]),
+            ),
+      ),
     ),
   );
 
@@ -185,10 +191,15 @@ const iconBtn = (name, label, fn, cls) =>
   h('button', { type: 'button', class: 'btn icon ghost ' + (cls || ''), 'aria-label': label, title: label, onclick: fn }, icon(name));
 
 /** Item de menu: ícone, texto e ação. */
-const item = (name, label, fn, { danger, disabled, href, title } = {}) =>
+const item = (name, label, fn, { danger, disabled, href, title, cls = '' } = {}) =>
   href
-    ? h('a', { class: 'btn', href, target: /^https?:/.test(href) ? '_blank' : null, rel: 'noopener', title }, icon(name), label)
-    : h('button', { type: 'button', class: 'btn' + (danger ? ' dan' : ''), disabled: !!disabled, title, onclick: fn }, icon(name), label);
+    ? h('a', { class: 'btn ' + cls, href, target: /^https?:/.test(href) ? '_blank' : null, rel: 'noopener', title }, icon(name), label)
+    : h(
+        'button',
+        { type: 'button', class: 'btn ' + cls + (danger ? ' dan' : ''), disabled: !!disabled, title, onclick: fn },
+        icon(name),
+        label,
+      );
 
 const divider = () => h('hr');
 
@@ -227,12 +238,33 @@ function menuBox(cls, summary, items) {
 const menu = (label, ...items) =>
   menuBox('menu', h('summary', { class: 'btn icon sm ghost', 'aria-label': label, title: label }, icon('dots')), items);
 
+/** As etapas em miniatura; o toque (ou Enter) abre a lista com o nome e o resultado de cada uma. */
+const chainMenu = (label, stages, href) =>
+  menuBox('menu steps-menu', h('summary', { 'aria-label': label, title: 'Ver o nome e o resultado de cada etapa' }, chain(stages)), [
+    h(
+      'ul',
+      {},
+      stages.map(s =>
+        h(
+          'li',
+          {},
+          h('span', { class: 'st-' + s.status }, stateIcon(s.status, 15)),
+          h('span', { class: 'grow' }, s.label || s.name),
+          h('span', { class: 'hint' }, LABEL[s.status] || s.status),
+        ),
+      ),
+    ),
+    divider(),
+    item('logs', 'Ver etapas e log', null, { href }),
+  ]);
+
 /** Menu do cabeçalho de uma tela ou seção: botão com nome e seta. */
 const menuBtn = (text, ...items) => menuBox('menu named', h('summary', { class: 'btn' }, text, icon('down')), items);
 
 // Botão que confirma uma janela: desliga e mostra o andamento enquanto a ação roda, sem criar duas vezes com clique duplo
 async function hold(b, fn) {
   if (b.disabled) return;
+  const focused = document.activeElement === b;
   b.disabled = true;
   b.setAttribute('aria-busy', 'true');
   try {
@@ -240,6 +272,7 @@ async function hold(b, fn) {
   } finally {
     b.disabled = false;
     b.removeAttribute('aria-busy');
+    if (focused && b.isConnected && document.activeElement === document.body) b.focus({ preventScroll: true });
   }
 }
 
@@ -463,6 +496,7 @@ export {
   badge,
   btn,
   chain,
+  chainMenu,
   chk,
   copy,
   crumbs,
@@ -483,6 +517,7 @@ export {
   menuBtn,
   meter,
   modal,
+  resultBadge,
   section,
   segments,
   sel,
