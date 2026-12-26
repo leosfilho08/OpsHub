@@ -162,6 +162,7 @@ class BackgroundMixin:
 
     def start_background(self):
         log = get_logger(self.cfg.logs_dir, "panel")
+        threading.Thread(target=self.recover_deploys, args=(self.finish_interrupted(),), daemon=True).start()
 
         def loop(fn, every, stretch=1):
             # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes

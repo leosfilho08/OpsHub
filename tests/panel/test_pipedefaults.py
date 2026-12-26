@@ -249,6 +249,7 @@ def test_whoever_followed_everything_gets_the_new_steps_once(panel, admin, repo)
     before = json.dumps([k for k in GROUPS if k not in ("tests", "release", "deploy_window")])
     panel.db.x("UPDATE apps SET pipeline_follow=?", (before,))
     panel.db.x("DELETE FROM settings WHERE key IN ('pipeline_steps','pipeline_window')")
+    panel.db.x("DELETE FROM schema_migrations")
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == json.dumps(list(GROUPS))
     panel.update_app(admin, aid, {"pipeline_follow": {"tests": False, "release": False, "deploy_window": False}})
     assert DB(panel.cfg.db_path).one("SELECT pipeline_follow f FROM apps WHERE id=?", (aid,))["f"] == before       # a escolha da pessoa fica

@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: install up down status logs panel panel-demo panel-check test-panel test-ui check-js security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
+.PHONY: test-load install up down status logs panel panel-demo panel-check test-panel test-ui check-js security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -30,6 +30,9 @@ doctor:         ## confere se a máquina está pronta
 	bash scripts/doctor.sh
 
 test: test-panel test-app   ## todos os testes que não precisam de Docker
+
+test-load:      ## testes de carga nesta máquina, sem tocar no painel instalado (python -m tests.load mostra os outros)
+	$(PY) -m tests.load telas
 
 test-app:       ## testes da aplicação de exemplo (Node)
 	cd apps/hello-api && npm test

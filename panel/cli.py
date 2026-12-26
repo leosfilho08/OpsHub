@@ -12,6 +12,7 @@
    python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
    python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)
    python -m panel offsite-restore FOLHA    -> em uma máquina nova: traz o painel e os backups da cópia de fora (com o painel parado)
+   python -m panel migrations               -> mostra o formato do banco: o que já foi aplicado e o que falta (não muda nada)
    python -m panel rebuild                  -> em uma máquina nova: recria bancos, volumes, serviços e aplicações a partir dos backups"""
 import os
 import shutil
@@ -19,9 +20,10 @@ import signal
 import sqlite3
 import sys
 import threading
+import time
 from pathlib import Path
 
-from . import __version__, bootguard, releases
+from . import __version__, bootguard, migrations, releases
 from .api import serve, serve_metrics
 from .config import Config
 from .offsite import kit
@@ -90,6 +92,13 @@ def run(guard):
             bootguard.announce(cfg.data_dir, sys.argv[2], bootguard.git("rev-parse", "HEAD"))
         print("Esta versão abre." if ok else f"Esta versão não abriu no ensaio: {why}")
         return 0 if ok else 1
+    if len(sys.argv) > 1 and sys.argv[1] == "migrations":
+        if not cfg.db_path.exists():
+            print("o banco ainda não existe (ele é criado na primeira execução do painel)")
+            return 1
+        for number, name, when in migrations.status(cfg.db_path):
+            print(f"[{'aplicada' if when else 'falta'}] {number} {name}" + (f" ({time.strftime('%d/%m/%Y %H:%M', time.localtime(when))})" if when else ""))
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] == "next-version":
         print("\n".join(releases.next_version(cfg, lambda *a: default_git(a), bootguard.ROOT)))
         return 0

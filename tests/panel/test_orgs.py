@@ -310,6 +310,7 @@ def test_database_from_before_the_update(tmp_path, monkeypatch):
     c = sqlite3.connect(f)
     c.execute("INSERT INTO clients(name,slug,status_token) VALUES('Velho','velho','t')")
     c.execute("INSERT INTO users(username,pass_hash,role,client_id) VALUES('ana','h','dev',1)")
+    c.execute("DROP TABLE schema_migrations")          # as versões de antes não numeravam as mudanças
     c.commit()
     c.close()
     monkeypatch.undo()

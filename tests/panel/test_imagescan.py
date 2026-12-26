@@ -56,6 +56,7 @@ def test_existing_apps_start_warning_once_and_who_blocked_keeps_blocking(panel, 
     panel.db.x("UPDATE apps SET trivy=0, trivy_block=1 WHERE id=?", (off,))
     panel.db.x("UPDATE apps SET trivy_block=1 WHERE id=?", (on,))
     panel.db.x("DELETE FROM settings WHERE key='trivy_default'")         # como estava o banco antes da atualização
+    panel.db.x("DELETE FROM schema_migrations")
 
     def modes():
         return [tuple(r.values()) for r in DB(panel.cfg.db_path).q("SELECT trivy, trivy_block FROM apps ORDER BY id")]

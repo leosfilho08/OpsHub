@@ -3,6 +3,7 @@ import threading
 import time
 from pathlib import Path
 
+from . import __version__, migrations
 from .vault import NEXT_KEY, P_AES, Vault, VaultError, require_aes
 
 import re as _re
@@ -21,6 +22,7 @@ def ident(name):
         raise ValueError("identificador SQL inválido")
     return name
 
+# Formato inicial, congelado: mudança nova entra em migrations.py (test_migrations.py confere).
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE NOT NULL, pass_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('admin','dev','viewer')), disabled INTEGER DEFAULT 0, created_at REAL);
@@ -147,7 +149,7 @@ CREATE TABLE IF NOT EXISTS terminal_sessions(id TEXT PRIMARY KEY, user TEXT, app
 """
 
 
-MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
+MIGRATIONS = [  # também congelada: o que veio depois do formato inicial, antes de as mudanças serem numeradas
     "ALTER TABLE settings ADD COLUMN updated_at REAL",
     "ALTER TABLE registries ADD COLUMN updated_at REAL",
     "ALTER TABLE services ADD COLUMN domain TEXT DEFAULT ''",
@@ -288,12 +290,7 @@ class DB:
             self.conn.execute("PRAGMA temp_store=MEMORY")
             self.conn.execute("PRAGMA cache_size=-8192")         # 8 MB de cache de páginas
             self.conn.execute("PRAGMA journal_size_limit=33554432")
-            self.conn.executescript(SCHEMA)
-            for m in MIGRATIONS:
-                try:
-                    self.conn.execute(m)
-                except sqlite3.OperationalError:
-                    pass  # coluna já existe
+            migrations.migrate(self.conn, path, SCHEMA, MIGRATIONS, __version__)
         self.vault, self.key_source = vault, ""
         if vault is not None or str(path) != ":memory:":
             require_aes()

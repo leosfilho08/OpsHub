@@ -126,7 +126,7 @@ def test_action_links_approve_flow(panel, admin, repo):
     aid = new_app(panel, admin, repo, require_approval=True)
     did = panel.start_deploy("t", aid)
     for _ in range(100):
-        if panel.db.one("SELECT approval FROM deployments WHERE id=?", (did,))["approval"] == "pending":
+        if any(ev == "approval" for ev, _ in sent):          # o aviso sai logo depois de o pedido ficar pendente
             break
         time.sleep(0.1)
     acts = [a for ev, a in sent if ev == "approval"][0]

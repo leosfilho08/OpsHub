@@ -10,6 +10,10 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 - **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opshub.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
 - A troca da chave mestra não perde nada se a máquina desligar no meio. Quem guarda a chave em `PANEL_MASTER_KEY` troca com `python3 -m panel master-key --rotate`.
+- **Se o painel cair no meio de uma publicação,** ela vira falha com o motivo e a versão anterior volta sozinha. Antes, ficava "em andamento" para sempre, e a aplicação podia continuar fora do ar.
+- **O banco do painel se atualiza em passos numerados:** cada mudança roda uma vez, inteira ou nada, com uma cópia guardada antes. `python -m panel migrations` mostra o que já foi aplicado.
+- **Disco cheio:** o painel explica o que aconteceu, em vez de mostrar "erro interno".
+- **Testes de carga** no repositório: `python -m tests.load`. O manual traz os limites medidos (capítulo 50).
 
 ## 2.4.1 (26/12/2026)
 

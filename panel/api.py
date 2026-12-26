@@ -1,10 +1,12 @@
 """Servidor HTTP (JSON + arquivos estáticos). A interface usa cookie HttpOnly com proteção CSRF; scripts usam token Bearer.
 As rotas ficam em `panel/routes/`, um módulo por assunto; aqui estão só o protocolo, os limites e a segurança da requisição."""
+import errno
 import gzip
 import hmac
 import json
 import re
 import socket
+import sqlite3
 import ssl
 import time
 import uuid
@@ -19,6 +21,7 @@ from .routes import Picture, Redirect
 from .service import Panel
 
 MAX_BODY = 1_000_000
+DISK_FULL = "o disco do servidor está cheio e nada foi gravado. O que já está no ar continua. Libere espaço no servidor (docker system df mostra o que ocupa mais) e tente de novo"
 IDLE_SECONDS = 65            # conexão parada é fechada; precisa ser maior que o intervalo das telas que se atualizam (15 s)
 
 
@@ -245,6 +248,8 @@ def make_handler(panel: Panel):
             except (ValueError, KeyError, TypeError) as e:
                 return self._send(400, {"error": f"requisição inválida: {e}"})
             except Exception as e:  # noqa: BLE001
+                if _disk_full(e):
+                    return self._send(507, {"error": DISK_FULL})
                 ref = uuid.uuid4().hex[:8]
                 errlog.error("ref=%s %s %s usuario=%s", ref, method, path, self._uid, exc_info=True)
                 return self._send(500, {"error": f"erro interno (ref {ref}); detalhes em data/logs/panel.log"})
@@ -393,6 +398,10 @@ def serve_metrics(panel: Panel):
     srv = ThreadingHTTPServer((panel.cfg.metrics_bind, panel.cfg.metrics_port), make_metrics_handler(panel))
     srv.daemon_threads = True
     return srv
+
+
+def _disk_full(e):
+    return isinstance(e, sqlite3.OperationalError) and "disk is full" in str(e) or isinstance(e, OSError) and e.errno == errno.ENOSPC
 
 
 def _in(ip, net):

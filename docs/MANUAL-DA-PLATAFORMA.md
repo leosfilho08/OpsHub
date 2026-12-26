@@ -2299,3 +2299,83 @@ Cada aplicação mostra nome, situação e ações; "Detalhes" abre o resto. Na 
 | Linha curta no celular | `panel/static/js/core/table.js` |
 
 Ação nova gravada na auditoria precisa de um nome em `audit-names.js`: `test_auditlog.py` confere. Testes: `test_uxreport.py`, `test_auditlog.py` e `tests/ui/test_smoke.py`.
+
+## 50. Limites, carga e recuperação
+
+### 50.1 Mudanças no banco do painel
+
+Quando uma versão nova muda o formato do banco, ela faz isso em passos numerados, ao abrir. Cada passo roda uma vez só e fica registrado na tabela `schema_migrations`.
+
+- **Tudo ou nada:** se um passo falha, ele é desfeito e o painel não abre com o banco pela metade. A atualização volta sozinha para a versão anterior.
+- **Cópia antes:** o banco como estava fica ao lado dele, em `panel.db.antes-da-migracao-...`. São guardadas as duas últimas.
+- **Voltar de versão:** a versão anterior abre um banco mais novo, porque os passos só acrescentam.
+- **Conferir:** `python -m panel migrations` mostra o que já foi aplicado e não muda nada.
+
+Para quem desenvolve: a mudança entra no fim de `STEPS`, em `panel/migrations.py`, com o próximo número. `SCHEMA` e `MIGRATIONS`, em `panel/db.py`, são o passo 1 e estão congelados; `test_migrations.py` recusa mudança neles e confere que um banco da 2.1.0 e um da 2.4.1 chegam ao mesmo formato.
+
+### 50.2 Quanto o painel aguenta
+
+Medido em 26/12/2026, em uma máquina de 4 núcleos de 2,1 GHz e 16 GB, com o teste rodando na mesma máquina. Cada tela aberta se atualiza a cada 15 segundos. O tempo é o de 95% dos pedidos.
+
+| Aplicações | Com folga | Começa a pesar | Trava |
+|---|---|---|---|
+| 10 | 1.500 telas (0,06 s) | 2.000 (0,4 s) | 2.600 (8 s) |
+| 100 | 300 telas (0,1 s) | 500 (0,5 s) | 800 (7 s) |
+
+Quem visita uma aplicação publicada não passa pelo painel, e sim pelo Caddy. Ali o limite é o trabalho de cada página: com 10 milésimos de segundo de processador por pedido, 1 cópia atendeu 94 pedidos por segundo, 2 atenderam 149 e 3 atenderam 237.
+
+### 50.3 O que cada parte gasta
+
+| Parte | 10 aplicações | 100 aplicações |
+|---|---|---|
+| Memória do painel ao abrir | 50 MB | 50 MB |
+| Todas as rotinas de fundo juntas | menos de 0,1% de um núcleo | 0,5% de um núcleo |
+| Banco, com 7 dias de histórico | 37 MB | 335 MB |
+
+Com 100 aplicações, 85% do banco são as amostras de cada container (`ctr_samples`). Das consultas, a tela que mais faz é o Monitoramento: 76 com 10 aplicações e 346 com 100, porque algumas são repetidas para cada aplicação.
+
+### 50.4 Várias publicações ao mesmo tempo
+
+Cada build do teste gasta 5 segundos de processador e 400 MB. Nenhuma publicação falhou, e o painel continuou respondendo em até 0,02 segundo.
+
+| Publicações juntas | Última pronta | Memória a mais |
+|---|---|---|
+| 1 | 11 s | 0,4 GB |
+| 4 | 9 s | 1,6 GB |
+| 8 | 16 s | 3,3 GB |
+| 12 | 24 s | 5,0 GB |
+
+Publicar 8 de 2 em 2 levou 33 segundos e usou 0,8 GB. O risco de publicar muitas juntas é a memória, não o tempo: em um servidor de 4 GB, 8 builds como esses não cabem. O painel ainda não limita publicações de aplicações diferentes.
+
+### 50.5 Se algo cair
+
+| O que aconteceu | O que o OpsHub faz | Conferido |
+|---|---|---|
+| O painel morreu durante o build | a publicação vira falha com o motivo; quem estava no ar nem percebe | `kill -9`, com Docker real |
+| O painel morreu durante a troca de versão | ao abrir, a versão anterior volta nas réplicas já trocadas | `kill -9`, com Docker real |
+| O painel morreu com uma aprovação pendente | o pedido expira; publique de novo | teste com Docker simulado |
+| O programa da aplicação morreu | o Docker liga de novo (0,3 s no teste) | Docker real |
+| O Docker caiu | o painel continua abrindo, a publicação em andamento falha, e as aplicações voltam com o Docker (2,4 s no teste) | Docker real |
+| O disco encheu | o que está no ar continua, o painel abre e explica por que não gravou, e volta ao normal quando há espaço | pasta de dados em um disco cheio |
+
+Só o processo que serve o painel recupera publicações. Um comando no terminal, como `python -m panel doctor`, não mexe nelas.
+
+### 50.6 Medir na sua máquina
+
+Os testes usam uma pasta temporária e não tocam no painel instalado. Rode fora do servidor de produção: eles ocupam o processador.
+
+```bash
+python -m tests.load telas --apps 10,100 --pessoas 300,1000   # tempo de resposta com muita gente
+python -m tests.load consultas                                # consultas de cada tela no banco
+python -m tests.load consumo                                  # memória, rotinas de fundo e tamanho do banco
+python -m tests.load publicacoes --juntas 1,4,8               # publicações ao mesmo tempo (usa o Docker)
+```
+
+A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem em 1 segundo.
+
+| Parte | Arquivo |
+|---|---|
+| Mudanças do banco | `panel/migrations.py` |
+| Recuperação depois de uma queda | `panel/aftercrash.py` |
+| Testes de carga | `tests/load/` |
+| Testes de queda | `tests/panel/test_aftercrash.py`, `tests/docker/test_crash.py` |

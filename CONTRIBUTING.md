@@ -8,3 +8,4 @@
 - **Revisão:** pelo menos 1 colega aprova. O pipeline roda sozinho no PR.
 - **Tarefas:** abra uma *Issue* com o modelo "Tarefa" e ligue ao quadro Kanban (GitHub Projects).
 - **Documentação:** o que muda para quem usa entra no [manual](docs/MANUAL-DA-PLATAFORMA.md) e no [CHANGELOG](CHANGELOG.md). Se criar ou mudar uma rota, rode `python -m panel.apidoc`.
+- **Mudança no banco do painel:** entra no fim de `STEPS`, em `panel/migrations.py`, com o próximo número. O que já saiu em uma versão não se edita (manual, capítulo 50).

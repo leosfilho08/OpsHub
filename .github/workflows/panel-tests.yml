@@ -59,6 +59,19 @@ jobs:
             printf '%s\n' busybox:1.36 alpine:3 alpine:3.20 caddy:2-alpine registry:2; } | sort -u | xargs -P 4 -I{} sh -c 'docker pull -q {} || docker pull -q {}'
       - run: python -m pytest tests/docker -q -n 2 -p no:cacheprovider --durations=10
 
+  carga:
+    name: Carga (200 telas abertas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install cryptography
+      - run: python -m tests.load telas --apps 10 --pessoas 200 --limite 1000      # leva cerca de 20 ms: só uma piora grande passa de 1 s
+      - run: python -m tests.load consultas --apps 10
+
   qualidade:
     name: Qualidade e segurança do código
     permissions:
@@ -97,7 +110,7 @@ jobs:
 
   versao:
     name: Versão numerada
-    needs: [testes, interface, docker, qualidade]      # só nasce versão do que passou em tudo
+    needs: [testes, interface, docker, carga, qualidade]      # só nasce versão do que passou em tudo
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     permissions:
       contents: write                          # cria a etiqueta e a página da versão
