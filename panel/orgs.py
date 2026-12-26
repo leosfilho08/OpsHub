@@ -5,12 +5,11 @@ Uma conta pertence a no máximo uma organização (`users.client_id`). Dentro de
     dev      Desenvolvedor: publica, volta versões e edita variáveis
     viewer   Só leitura
 Quem não tem organização é da equipe da plataforma e segue os perfis de sempre."""
-import ipaddress
 import re
 import secrets
-import socket
 import threading
-from urllib.parse import urlsplit
+
+from . import gitops
 
 ORG_ROLES = ("manager", "dev", "viewer")
 ROLE_NAMES = {"manager": "Responsável", "dev": "Desenvolvedor", "viewer": "Só leitura"}
@@ -20,17 +19,6 @@ MAX_MEMBERS = 200
 
 def org_role(u):
     return "manager" if u.get("org_admin") else u["role"]
-
-
-def repo_host(url):
-    """O servidor de um endereço Git: https://…, ssh://… ou git@servidor:caminho."""
-    if re.match(r"^[a-z]+://", url):
-        try:
-            return urlsplit(url).hostname or ""
-        except ValueError:
-            return ""
-    m = re.match(r"^[^@/:]+@([^:/]+):", url)
-    return m[1] if m else ""
 
 
 class OrgsMixin:
@@ -133,15 +121,14 @@ class OrgsMixin:
         """Quem é de uma organização não pode apontar o painel para arquivos deste computador nem para a rede interna."""
         if user.get("client_id") is None:
             return
-        host = repo_host(str(url or "").strip())
-        if not host:
-            raise self.Error("use o endereço https://… ou git@… do repositório")
+        url = str(url or "").strip()
+        if not re.match(r"^https?://", url):
+            # por SSH, o git usaria a chave de quem cuida deste computador, que abre os repositórios dessa pessoa
+            raise self.Error("use o endereço https://… do repositório; se ele for privado, informe também um token de acesso")
         try:
-            found = {i[4][0].split("%")[0] for i in socket.getaddrinfo(host, None)}
-        except (OSError, UnicodeError):
-            raise self.Error(f"não encontrei o servidor {host}; confira o endereço do repositório") from None
-        if not all(ipaddress.ip_address(ip).is_global for ip in found):
-            raise self.Error("este endereço é da rede interna; use um repositório acessível pela internet")
+            gitops.public_addresses(url)
+        except gitops.GitError as e:
+            raise self.Error(str(e)) from None
 
     def org_app_create(self, actor, d):
         org = self._own_org(actor, manager=True)
@@ -163,6 +150,6 @@ class OrgsMixin:
             raise self.Error("só a equipe da plataforma muda: " + ", ".join(extra), 403)
         if app["preview_of"]:
             raise self.Error("um preview segue a configuração da aplicação de origem", 409)
-        if "repo_url" in d:
+        if "repo_url" in d and d["repo_url"] not in (app["repo_url"], gitops.redact_url(app["repo_url"])):       # o guia repete o endereço que já valia
             self.org_repo_guard(actor, d["repo_url"])
         self.update_app(actor, app_id, d)

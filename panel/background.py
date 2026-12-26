@@ -27,13 +27,17 @@ class BackgroundMixin:
             ok = bool(a) and security.verify_github_signature(a["webhook_secret"], body, headers.get("X-Hub-Signature-256", ""))
             ev = headers.get("X-GitHub-Event", "")
         if not ok:
-            self.db.audit(provider, "webhook.rejeitado", str(app_id))
+            # um registro por minuto e por aplicação: o endereço é público, e quem insiste não pode encher a auditoria
+            if a and not self.db.one("SELECT 1 FROM audit WHERE action='webhook.rejeitado' AND target=? AND ts>?", (str(app_id), time.time() - 60)):
+                self.db.audit(provider, "webhook.rejeitado", str(app_id))
             raise PanelError("assinatura inválida" if provider == "github" else "token do webhook inválido", 401)
         if ev == "ping":
             return {"ok": True, "msg": "pong"}
         try:
             payload = json.loads(body)
         except ValueError:
+            raise PanelError("payload inválido")
+        if not isinstance(payload, dict):
             raise PanelError("payload inválido")
         if ev == "pipeline":      # GitLab: Pipeline Hook concluído = CI mudou
             st = (payload.get("object_attributes") or {}).get("status")
@@ -146,7 +150,7 @@ class BackgroundMixin:
     def poll_once(self):
         for a in self.db.q(AUTO_DEPLOYED):
             try:
-                head = gitops.remote_head(a["repo_url"], self.clone_token(a), a["branch"])
+                head = gitops.remote_head(self.repo_of(a), self.clone_token(a), a["branch"])
             except gitops.GitError:
                 continue
             if not head:

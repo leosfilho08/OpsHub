@@ -86,7 +86,7 @@ class AutoFixMixin:
         elif kind == "test_cmd_path":
             return "test_command", node_test_command(a["test_command"]), "Assim o Node acha os testes sozinho."
         elif kind == "git_branch":
-            default, names = gitops.remote_branches(a["repo_url"], self.clone_token(a))
+            default, names = gitops.remote_branches(self.repo_of(a), self.clone_token(a))
             if default and a["branch"] not in names:
                 return "branch", default, "É a branch principal do repositório."
         elif kind == "git_auth" and not a["git_token"] and not a["git_account"] and self.account_token(a["repo_url"]):

@@ -68,6 +68,7 @@ class ComposeRun(Run):
         refs = {}
         for name, img in self.plan["pulls"].items():
             self._try(self.p.image_policy_gate, img, self.app)
+            self._try(self.p.own_images_gate, img, self.app)
             refs.setdefault(img, f"serviço {name}")
         for name, b in self.plan["builds"].items():
             df = Path(b["dockerfile"])
@@ -76,6 +77,7 @@ class ComposeRun(Run):
                 log(f"✔ serviço {name}: sem Dockerfile; detectei {stack.name} e gerei um para este build")
             if not df.is_file():
                 raise StageFailed(f"serviço {name}: Dockerfile não encontrado e não reconheci a tecnologia da pasta")
+            self._try(self.p.own_images_gate, df.read_text(errors="replace"), self.app)
             for r in ds.dockerfile_refs(df)[0]:
                 refs.setdefault(r["ref"], f"base do serviço {name}")
         with self.p.registry_scope(hosts={ds.parse_ref(r)["registry"] for r in refs}) as (cfg, errs):

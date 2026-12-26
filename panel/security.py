@@ -72,14 +72,14 @@ def verify_github_signature(secret: str, body: bytes, header: str) -> bool:
     if not secret or not header.startswith("sha256="):
         return False
     calc = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
-    return hmac.compare_digest(calc, header)
+    return hmac.compare_digest(calc.encode(), header.encode(errors="replace"))
 
 
 def verify_gitlab_token(secret: str, header: str) -> bool:
     """O GitLab envia o segredo do webhook em X-Gitlab-Token (sem HMAC): compara em tempo constante."""
     if not secret or not header:
         return False
-    return hmac.compare_digest(secret.encode(), header.encode())
+    return hmac.compare_digest(secret.encode(), header.encode(errors="replace"))
 
 
 # ----------------------------------------------------------- 2FA (TOTP, RFC 6238)
@@ -224,7 +224,7 @@ def scan_secrets(root: Path, limit_files=3000):
             if n > limit_files:
                 return findings
             try:
-                if p.stat().st_size > 512_000:
+                if p.is_symlink() or p.stat().st_size > 512_000:
                     continue
                 text = p.read_text(errors="ignore")
             except OSError:

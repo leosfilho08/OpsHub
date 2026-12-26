@@ -193,6 +193,8 @@ MACHINES = {62: "x86-64", 183: "ARM64"}
 
 def _elf(p, rel):
     """Arquitetura de um programa Linux, ou "" (não é um, ou é biblioteca)."""
+    if not p.has(rel):
+        return ""
     try:
         with open(p.root / rel, "rb") as f:
             head = f.read(4096)

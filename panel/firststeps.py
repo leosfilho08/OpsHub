@@ -275,6 +275,7 @@ class FirstStepsMixin:
             if not self.org_brief(actor)["max_apps"]:
                 raise self.Error("a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
             self.org_repo_guard(actor, url)
+            url = gitops.Public(url)
         token = str(d.get("git_token") or "").strip()[:500]
         token = token or (self.account_token(url) if self.may_use_account(actor) else "")
         try:

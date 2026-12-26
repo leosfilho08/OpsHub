@@ -81,7 +81,7 @@ class HistoryMixin:
         limit = max(1, min(int(limit or INITIAL_LIMIT), SYNC_MAX))
         if not (dest / ".git").exists():
             raise self.Error("ainda não há clone local desta aplicação: faça um deploy primeiro", 409)
-        gitops.refresh(a["repo_url"], self.clone_token(a), dest)
+        gitops.refresh(self.repo_of(a), self.clone_token(a), dest)
         rev = f"origin/{a['branch']}"
         try:
             rows = gitops.history(dest, rev, limit=limit)

@@ -3,14 +3,17 @@
 Quem pode usar a conta: administrador sempre; desenvolvedor da equipe, se um administrador liberar; quem é de uma organização, nunca (veria os
 repositórios da plataforma inteira). A autorização fica gravada na aplicação (`apps.git_account`) por quem escolheu o repositório, então a
 publicação automática, sem ninguém logado, segue a mesma regra. Trocar o repositório refaz a conferência.
+Quando quem escolheu foi alguém de uma organização, `git_account` vale -1: a aplicação usa só o token dela, para baixar o código e para consultar o CI,
+e o endereço precisa ser da internet.
 O token só vai por HTTPS e só para o servidor a que pertence."""
 import urllib.parse
 
-from . import gitlab
+from . import gitlab, gitops
 from .github import GitHub
 
 PAGES = 5              # de 100 em 100, do mais recente para o mais antigo
 DEVS = "git_account_devs"
+BY_ORG = -1
 DENIED = {401: "o token foi recusado: confira se venceu", 403: "o token não tem permissão para listar os repositórios", 0: "sem conexão com o servidor"}
 
 
@@ -33,10 +36,17 @@ class GitAccountMixin:
 
     def clone_token(self, app):
         """O token que baixa o código da aplicação: o dela vale mais que o da conta."""
-        return app["git_token"] or (self.account_token(app["repo_url"]) if app["git_account"] else "")
+        return app["git_token"] or (self.account_token(app["repo_url"]) if app["git_account"] == 1 else "")
+
+    @staticmethod
+    def repo_of(app):
+        """O endereço para entregar ao git: o que veio de uma organização é conferido de novo a cada conexão."""
+        return gitops.Public(app["repo_url"]) if app["git_account"] == BY_ORG else app["repo_url"]
 
     def account_for(self, actor, url):
         """Valor de `git_account` para um repositório escolhido por esta pessoa. O token pode ser cadastrado depois."""
+        if actor.get("client_id") is not None:
+            return BY_ORG
         return int(self.may_use_account(actor) and str(url).startswith("https://") and bool(self.git_info(url)))
 
     def git_account_share(self, actor, on):

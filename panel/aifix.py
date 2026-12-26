@@ -135,7 +135,7 @@ class AiFixMixin:
     def _ai_fix_work(self, a, d, admin):
         client, owner, repo = self._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
-        sha = gitops.ensure_commit(a["repo_url"], self.clone_token(a) or client.token, a["branch"], dest, d["commit_sha"])
+        sha = gitops.ensure_commit(self.repo_of(a), self.clone_token(a) or client.token, a["branch"], dest, d["commit_sha"])
         stage = next((s for s in d["stages"] if s["status"] == "failed"), None)
         log = redact((stage["log"] if stage else d["note"]) or "")[-8000:]
         with tree_of(dest, sha) as root:

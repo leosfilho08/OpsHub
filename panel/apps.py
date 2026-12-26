@@ -323,7 +323,7 @@ class AppsMixin:
         v["env_group_ids"] = facts.groups(a)
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]
         v["repo_url"] = gitops.redact_url(a["repo_url"])
-        v["has_git_token"], v["git_account"] = bool(a["git_token"]), bool(a["git_account"])
+        v["has_git_token"], v["git_account"] = bool(a["git_token"]), a["git_account"] == 1
         replicas = facts.replicas(a)
         v["url"] = self._app_url(a, replicas)
         if a["domain"]:

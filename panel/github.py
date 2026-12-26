@@ -147,7 +147,14 @@ class GitHubMixin:
     ci_poll = 10
 
     # ------------------------------------------------------------------ configuração
+    @staticmethod
+    def _only_own_token(app):
+        """O repositório foi escolhido por uma organização: com o token da plataforma, ela leria o CI de qualquer repositório da conta."""
+        return bool(app) and app.get("git_account") == -1
+
     def github_token(self, app=None):
+        if self._only_own_token(app):
+            return app["git_token"] or ""
         return self.db.setting("github_token") or (app["git_token"] if app and app["git_token"] else "")
 
     def gitlab_hosts(self):
@@ -168,7 +175,7 @@ class GitHubMixin:
         """Token para falar com a API do provedor. O token global do GitLab só vai para gitlab.com/hosts cadastrados."""
         if info["kind"] == "github":
             return self.github_token(app)
-        if gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()):
+        if gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()) and not self._only_own_token(app):
             return self.db.setting("gitlab_token") or (app["git_token"] if app and app["git_token"] else "")
         return app["git_token"] if app and app["git_token"] else ""
 

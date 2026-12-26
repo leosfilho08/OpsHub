@@ -5,7 +5,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from .. import legacy, security
+from .. import gitops, legacy, security
 from .policy import finding
 
 # ----------------------------------------------------------------------------- arquivos do repositório
@@ -109,7 +109,7 @@ def scan_sast(root: Path, allow_inline_ignore=True, max_findings=200):
 # ----------------------------------------------------------------------------- segredos no histórico do Git
 def scan_history(repo: Path, patterns, max_commits=400, max_bytes=30_000_000, timeout=120):
     """Procura padrões de segredo em linhas ADICIONADAS por qualquer commit. Nunca devolve o valor, só tipo/arquivo/commit."""
-    cmd = ["git", "-C", str(repo), "log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", f"--max-count={max_commits}", "--format=@@@%H"]
+    cmd = ["git", *gitops.SAFE, "-C", str(repo), "log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", f"--max-count={max_commits}", "--format=@@@%H"]
     try:
         p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="ignore", env={"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), "GIT_TERMINAL_PROMPT": "0"})
     except FileNotFoundError:

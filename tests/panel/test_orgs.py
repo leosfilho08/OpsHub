@@ -4,7 +4,7 @@ import json
 import pytest
 
 from helpers import deploy, new_app
-from panel.orgs import repo_host
+from panel.gitops import repo_host
 from panel.service import PanelError
 from test_clientaccess import PW, http, req, token  # noqa: F401  (http é uma fixture)
 
@@ -36,7 +36,7 @@ def internet(monkeypatch):
         if host in table or host[0].isdigit():
             return [(2, 1, 6, "", (table.get(host, host), port or 0))]
         raise OSError("não existe")
-    monkeypatch.setattr("panel.orgs.socket.getaddrinfo", look)
+    monkeypatch.setattr("panel.gitops.socket.getaddrinfo", look)
 
 
 def nets(engine, name):

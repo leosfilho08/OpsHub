@@ -3,6 +3,8 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from .compose import inside
+
 MAX_READ = 256 * 1024
 
 
@@ -23,7 +25,7 @@ class Project:
 
     def has(self, name):
         p = self.root / name
-        return p.is_file() and not p.is_symlink()
+        return p.is_file() and not p.is_symlink() and inside(self.root, p)
 
     def first(self, *names):
         return next((n for n in names if self.has(n)), None)

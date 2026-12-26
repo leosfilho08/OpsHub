@@ -16,6 +16,10 @@ from pathlib import Path
 
 BASE = 1
 STEPS = [           # (número, nome, lista de instruções SQL ou função que recebe a conexão)
+    # repositório escolhido por alguém de uma organização e com token próprio: daqui em diante, só esse token vale (gitaccount.py)
+    (2, "token próprio nos repositórios das organizações", [
+        """UPDATE apps SET git_account=-1 WHERE client_id IS NOT NULL AND git_account=0 AND repo_url LIKE 'http%' AND git_token!='' AND EXISTS
+           (SELECT 1 FROM audit x JOIN users u ON u.username=x.user WHERE x.action='app.criada' AND x.target=apps.name AND u.client_id=apps.client_id)"""]),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

@@ -80,7 +80,7 @@ class DeploysMixin:
         if not re.match(r"^[0-9a-f]{7,40}$", sha):
             raise PanelError("commit inválido")
         dest = self.cfg.repos_dir / a["slug"]
-        gitops.refresh(a["repo_url"], self.clone_token(a), dest)
+        gitops.refresh(self.repo_of(a), self.clone_token(a), dest)
         known = [c["sha"] for c in gitops.commits(dest, days=3650, limit=2000, ref=f"origin/{a['branch']}") if c["sha"].startswith(sha)]
         if len(known) != 1:
             raise PanelError("commit não encontrado no histórico da branch (faça um pipeline antes para sincronizar)", 404)

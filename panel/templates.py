@@ -228,7 +228,7 @@ class TemplatesMixin:
         self.cfg.allow_local_repos = True
         try:
             p = Path(body["repo_url"]).resolve()
-            if body["repo_url"].startswith("/") and not str(p).startswith(str((self.cfg.data_dir / "managed-repos").resolve())):
+            if body["repo_url"].startswith("/") and not p.is_relative_to((self.cfg.data_dir / "managed-repos").resolve()):
                 self.cfg.allow_local_repos = was
             return self.create_app(actor, body)
         finally:

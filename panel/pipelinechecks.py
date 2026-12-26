@@ -5,7 +5,7 @@ import shlex
 import shutil
 import time
 
-from . import devsecops as ds, gitops, repoconfig, security, stackdetect
+from . import compose, devsecops as ds, gitops, repoconfig, security, stackdetect
 from .pipelinebase import StageFailed
 
 
@@ -14,7 +14,7 @@ class ChecksStages:
         a = self.app
 
         def source(log):
-            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], self.p.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
+            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(self.p.repo_of(a), self.p.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
             self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
             self.sha7 = info["sha"][:7]
@@ -88,7 +88,7 @@ class ChecksStages:
         def build(log):
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()
-            if not str(ctx).startswith(str(self.repo.resolve())) or not str(df).startswith(str(self.repo.resolve())):
+            if not compose.inside(self.repo, ctx) or not compose.inside(self.repo, df):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
             cache = self.p.build_cache_ref_for(a)
             hosts = self._registry_hosts() | ({cache.split("/")[0]} if cache else set())
@@ -168,6 +168,7 @@ class ChecksStages:
 
     def _test_image(self, ref, log):
         try:
+            self.p.own_images_gate(ref, self.app)
             self.p.ensure_test_image(ref, log)
         except self.p.Error as e:
             raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
@@ -186,10 +187,9 @@ class ChecksStages:
                     raise StageFailed(f"o Docker/cluster de {pl['where']} não está acessível ({ver or 'sem resposta'}); nada foi construído")
             log(f"✔ {len(act)} destino(s) de deploy acessível(is)")
             self._values(log)
-            root = self.repo.resolve()
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()
-            if not str(ctx).startswith(str(root)) or not str(df).startswith(str(root)):
+            if not compose.inside(self.repo, ctx) or not compose.inside(self.repo, df):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
             stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web", recipes=self.p.recipes(), public=sorted(self._public_env())) if ctx.is_dir() else None
             if stack:
@@ -203,6 +203,10 @@ class ChecksStages:
                 raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}) e não reconheci a tecnologia do projeto; confira a configuração da pipeline")
             else:
                 log(f"✔ Dockerfile {a['dockerfile']} encontrado")
+            try:
+                self.p.own_images_gate(df.read_text(errors="replace"), a)
+            except self.p.Error as e:
+                raise StageFailed(str(e)) from None
             refs, unresolved = ds.dockerfile_refs(df)
             hosts = {r["parsed"]["registry"] for r in refs}
             with self.p.registry_scope(hosts=hosts) as (cfg, errs):
@@ -235,7 +239,7 @@ class ChecksStages:
                 warn = True
             # variáveis esperadas pelo código x variáveis cadastradas
             ex = ctx / ".env.example"
-            if ex.is_file():
+            if ex.is_file() and compose.inside(self.repo, ex):
                 want = {m.group(1) for m in re.finditer(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=", ex.read_text(errors="ignore"))}
                 have = set(self.p.effective_env(a["id"])) | {"PORT", "APP_VERSION", "NODE_ENV", "PYTHONUNBUFFERED", "TZ", "LOG_LEVEL"}
                 miss = sorted(want - have)

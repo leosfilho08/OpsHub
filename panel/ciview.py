@@ -108,6 +108,8 @@ class CiViewMixin:
                               "De outros servidores o painel publica, mas não mostra o CI.")
             if info["kind"] == "gitlab" and not gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()):
                 return None, f"O endereço {info['host']} ainda não está cadastrado. Preencha “GitLab próprio” e o token em Integrações, GitHub e GitLab para ver o CI aqui."
+            if app.get("git_account") == -1:
+                return None, f"Para ver o CI aqui, preencha o token do {self.git_label(app)} em Configurar, nesta aplicação."
             return None, f"Cadastre o token do {self.git_label(app)} (Integrações, GitHub e GitLab) para ver o CI da aplicação aqui."
         return gh, ""
 

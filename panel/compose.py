@@ -112,6 +112,9 @@ def missing_env_files(doc, root):
                 bad.append(f"serviço {name}: env_file fora do repositório ({p.name})")
             elif not p.is_file():
                 out.setdefault(name, []).append(p)
+        for f in s.get("label_file") or []:
+            if not inside(root, Path(f)):
+                bad.append(f"serviço {name}: label_file fora do repositório ({Path(f).name})")
     if bad:
         raise ComposeError(bad)
     return out

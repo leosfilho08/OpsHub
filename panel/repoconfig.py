@@ -5,6 +5,7 @@ import tomllib
 from pathlib import Path
 
 from . import legacy
+from .compose import inside
 from .rollout import DEFAULT as ROLLOUT_DEFAULT, normalize as _rollout
 
 IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
@@ -32,6 +33,8 @@ def file_in(repo: Path) -> str:
 def load(repo: Path) -> dict:
     """Devolve só o que o arquivo define (vazio se não existir). Levanta ConfigError com todos os problemas encontrados."""
     name = file_in(repo)
+    if name and not inside(repo, repo / name):
+        raise ConfigError(f"{name} é um atalho para fora do repositório")
     return parse_text((repo / name).read_text(), name) if name else {}
 
 

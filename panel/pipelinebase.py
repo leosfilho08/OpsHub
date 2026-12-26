@@ -1,6 +1,7 @@
 """Peças comuns aos estágios da pipeline: nomes, falha de estágio e espera pela saúde."""
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
@@ -25,10 +26,22 @@ class StageFailed(Exception):
     pass
 
 
+class SameApp(urllib.request.HTTPRedirectHandler):
+    """Segue o redirecionamento só dentro da própria aplicação. Uma resposta 302 dela não pode fazer o painel visitar outro endereço da rede."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if urllib.parse.urlsplit(newurl)[:2] != urllib.parse.urlsplit(req.full_url)[:2]:
+            return None                 # vale o próprio 302
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+OPENER = urllib.request.build_opener(SameApp)
+
+
 def http_get(port, path, timeout=3, host="127.0.0.1"):
     t0 = time.time()
     try:
-        with urllib.request.urlopen(f"http://{host}:{port}{path}", timeout=timeout) as r:
+        with OPENER.open(f"http://{host}:{port}{path}", timeout=timeout) as r:
             return r.status, r.read(4096).decode(errors="ignore"), (time.time() - t0) * 1000
     except urllib.error.HTTPError as e:
         return e.code, "", (time.time() - t0) * 1000

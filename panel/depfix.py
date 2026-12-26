@@ -117,7 +117,7 @@ class DepFixMixin:
     def _deps_work(self, a, cid, admin):
         client, owner, repo = self._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
-        sha = gitops.ensure_commit(a["repo_url"], self.clone_token(a) or client.token, a["branch"], dest, gitops.remote_head(a["repo_url"], self.clone_token(a) or client.token, a["branch"]))
+        sha = gitops.ensure_commit(self.repo_of(a), self.clone_token(a) or client.token, a["branch"], dest, gitops.remote_head(self.repo_of(a), self.clone_token(a) or client.token, a["branch"]))
         with tree_of(dest, sha) as root:
             folder = (root / a["context_dir"]).resolve()
             if not folder.is_relative_to(root) or not folder.is_dir():

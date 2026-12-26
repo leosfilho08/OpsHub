@@ -50,7 +50,10 @@ def register(route, panel):
     def prom(ctx):
         tok = ctx.headers.get("Authorization", "")[7:]
         import hmac
-        if not tok or not (hmac.compare_digest(tok, panel.metrics_token()) or panel.auth(tok)):
+        who = None if not tok or hmac.compare_digest(tok.encode(), panel.metrics_token().encode()) else panel.auth(tok)
+        if who and who.get("client_id") is not None:        # as métricas trazem o nome de todas as aplicações
+            raise PanelError("esta área é só da equipe que administra a plataforma", 403)
+        if not tok or (who is None and not hmac.compare_digest(tok.encode(), panel.metrics_token().encode())):
             raise PanelError("não autenticado (use o token de métricas)", 401)
         return (panel.prometheus_text(ctx.query.get("names") == "current"), "text/plain; version=0.0.4")
 

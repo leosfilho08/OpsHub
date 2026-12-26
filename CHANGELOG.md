@@ -14,6 +14,10 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **O banco do painel se atualiza em passos numerados:** cada mudança roda uma vez, inteira ou nada, com uma cópia guardada antes. `python -m panel migrations` mostra o que já foi aplicado.
 - **Disco cheio:** o painel explica o que aconteceu, em vez de mostrar "erro interno".
 - **Testes de carga** no repositório: `python -m tests.load`. O manual traz os limites medidos (capítulo 50).
+- **Revisão de segurança** da execução de comandos, das organizações, das permissões e dos endereços que o painel visita (MANUAL, capítulo 51). Atualize se você usa organizações ou publica código de outras pessoas.
+- **Mudou para organizações:** um repositório novo entra só por `https://`, e um privado precisa do token próprio da aplicação, também para mostrar o CI. As aplicações que já estavam cadastradas continuam publicando.
+- **Mudou para o perfil Desenvolvedor:** parar e reiniciar um container que não foi criado pelo OpsHub agora é só para administrador.
+- `/metrics` responde ao token de métricas e à equipe. Contas de organização não veem mais.
 
 ## 2.4.1 (26/12/2026)
 

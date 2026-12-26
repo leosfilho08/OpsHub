@@ -244,7 +244,7 @@ class AppTestsMixin:
                     dest = self._repo_dir(a)
                     if not (dest / ".git").exists():      # ainda não publicou nenhuma vez
                         dest = Path(tmp) / "repo"
-                        gitops.clone_shallow(a["repo_url"], self.clone_token(a), a["branch"], dest)
+                        gitops.clone_shallow(self.repo_of(a), self.clone_token(a), a["branch"], dest)
                     return {"found": testdetect.detect(dest)}
             why = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
             branch = str(d.get("branch") or "").strip()
@@ -441,7 +441,7 @@ class AppTestsMixin:
         if not a["repo_url"]:
             return []
         try:
-            return [gitops.pack(dest, gitops.ensure_commit(a["repo_url"], self.clone_token(a), a["branch"], dest, place.sha), prefix)]
+            return [gitops.pack(dest, gitops.ensure_commit(self.repo_of(a), self.clone_token(a), a["branch"], dest, place.sha), prefix)]
         except gitops.GitError:
             if needed:
                 raise

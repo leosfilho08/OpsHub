@@ -65,8 +65,10 @@ class TestRunsMixin:
     def run_tests(self, image, command, mount, workdir, name="", timeout=1200):
         """Comando na pasta do código do deploy. Fica com até 3/4 da memória e cede o processador às aplicações."""
         limit = ["--memory", str(host_memory() * 3 // 4)] if host_memory() else []
+        # o git do painel roda depois nesta pasta: quem escreve no .git escolhe comandos que ele executaria aqui fora
+        history = ["-v", f"{mount}/.git:/src/.git:ro,z"] if os.path.isdir(f"{mount}/.git") else []
         args = ["run", "--rm", *(["--name", name] if name else []), "--label", f"{TEST_LABEL}=1", *self._confined(), *limit, "--cpu-shares", "512", "--pids-limit", "4096",
-                "--network", self._tests_network(), "-v", f"{mount}:/src:z", "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"), image, "sh", "-c", command]
+                "--network", self._tests_network(), "-v", f"{mount}:/src:z", *history, "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"), image, "sh", "-c", command]
         rc, out = self._run(args, timeout=timeout)
         if rc == TIMED_OUT and name:        # parar de esperar não para o container
             self._run(["rm", "-f", "-v", name], timeout=60)

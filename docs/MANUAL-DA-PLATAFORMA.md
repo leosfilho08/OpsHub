@@ -2379,3 +2379,43 @@ A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem e
 | Recuperação depois de uma queda | `panel/aftercrash.py` |
 | Testes de carga | `tests/load/` |
 | Testes de queda | `tests/panel/test_aftercrash.py`, `tests/docker/test_crash.py` |
+
+## 51. Revisão de segurança
+
+Uma aplicação publicada no OpsHub é código de outra pessoa rodando no seu servidor. Este capítulo diz o que ela não consegue fazer, como isso
+foi testado e o que ainda depende de você.
+
+### 51.1 O código do repositório
+
+- Os testes da pipeline rodam em um container sem privilégios. A pasta do código aceita gravação, mas o histórico do Git (`.git`) é só para leitura.
+- Antes de reaproveitar um código já baixado, o painel confere a configuração do Git dessa pasta. Se algo foi alterado por fora, apaga e baixa de novo. Ganchos do repositório não rodam no servidor.
+- Atalhos (links) que apontam para fora do repositório não são lidos: contexto, `Dockerfile`, `opshub.toml`, `.env.example` e os arquivos do Compose.
+
+### 51.2 Organizações
+
+- O repositório precisa ter endereço `https://`. O painel confere se o servidor é da internet ao salvar e **a cada vez que baixa o código**, também quando o servidor redireciona.
+- O código e o CI usam só o token da própria aplicação, nunca o token de Integrações. Sem token, um repositório público publica normalmente, e a tela de CI pede o token.
+- Uma aplicação não usa como base uma imagem construída para outra organização.
+- Aplicações cadastradas antes desta versão: as que têm token próprio já seguem estas regras. As que não têm continuam como estavam até alguém trocar o repositório.
+
+### 51.3 Permissões
+
+| Ação | Quem pode |
+|---|---|
+| Parar, iniciar e reiniciar container de aplicação, banco ou serviço do OpsHub | Desenvolvedor da equipe |
+| Fazer o mesmo com qualquer outro container do computador | Administrador |
+| Ler `/metrics` | Token de métricas ou alguém da equipe |
+
+### 51.4 Endereços que o painel visita
+
+- O health check segue um redirecionamento só dentro da própria aplicação. Para outro endereço, vale a resposta 302 dela, que conta como saudável.
+- Um webhook sem assinatura válida é recusado e aparece na Auditoria uma vez por minuto para cada aplicação.
+- **Repositório em uma pasta deste computador** continua permitido para a equipe quando `PANEL_ALLOW_LOCAL_REPOS=1`, e nunca para organizações.
+
+### 51.5 O que foi testado e para quem desenvolve
+
+- `tests/panel/test_isolation.py` percorre todas as rotas com cada perfil, procura segredos plantados em tudo o que quem só acompanha consegue ler e tenta cada abuso descrito acima.
+- `tests/docker/test_machine.py` perde a máquina inteira e volta pela folha de recuperação, com PostgreSQL, MySQL, MariaDB, MongoDB, Redis, uma aplicação e o volume dela. Uma das cópias é estragada de propósito: ela é recusada e as outras voltam.
+- Um endereço vindo de organização é um `gitops.Public`. Use `panel.repo_of(app)` em todo comando do Git que fala com o servidor.
+- Falta uma revisão feita por alguém de fora (capítulo 16).
+- Quem acessa o Docker manda no computador: o usuário que roda o painel tem esse poder, então proteja a conta de administrador com verificação em duas etapas.

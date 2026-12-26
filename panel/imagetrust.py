@@ -9,8 +9,10 @@ import tempfile
 import time
 
 from . import devsecops as ds
+from .clientaccess import OWNER
 
 HOST_RX = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?(:\d{1,5})?$")
+BUILT = re.compile(r"\btb/([a-z0-9-]+)(?:\.[a-z0-9_-]+)?(?::\d+-[0-9a-f]{7}|@sha256:)")      # imagem que o painel constrói: tb/<aplicação>:<publicação>-<commit>
 
 
 class ImageTrustMixin:
@@ -95,6 +97,21 @@ class ImageTrustMixin:
             yield d, errs
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def own_images_gate(self, text, app):
+        """As imagens construídas aqui ficam todas no mesmo Docker. Uma aplicação de organização só usa, como base ou pronta, as da mesma organização."""
+        owner = self._app_owner(app)
+        if owner is None:
+            return
+        for slug in sorted(set(BUILT.findall(text))):
+            other = self.db.one("SELECT * FROM apps WHERE slug=?", (slug,))
+            if not other or self._app_owner(other) != owner:
+                raise self.Error(f"a imagem tb/{slug} não é desta organização", 409)
+
+    def _app_owner(self, app):
+        """A organização da aplicação; a prévia e o teste seguem a de origem."""
+        row = self.db.one(f"SELECT {OWNER} AS c FROM apps a WHERE a.id=?", (app["id"],))  # nosec B608: OWNER é constante
+        return row and row["c"]
 
     def image_policy_gate(self, ref, app=None):
         """Bancos e serviços do catálogo também obedecem à política de imagens: registry fora da lista permitida ou tag mutável com `tags=block`."""
