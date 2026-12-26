@@ -91,7 +91,7 @@ const setupHelp = a =>
   h(
     'details',
     { class: 'plain' },
-    h('summary', {}, 'Como ligar esta aplicação ao GitHub'),
+    h('summary', {}, h('span', {}, h('b', {}, 'CI do repositório: '), 'não é do GitHub nem do GitLab. Ver como ligar')),
     h(
       'ol',
       { class: 'hint' },
@@ -195,12 +195,14 @@ function providerFlow(a, d, { onPick, onData }) {
       fill(phrase, badge(rel[0], { waiting: 'esperando', warning: 'atenção', skipped: 'sem espera' }[rel[0]]), h('span', {}, rel[1]));
     }
     if (!ci.available) {
-      const local = /nem do GitLab/.test(ci.reason || '');
+      if (/nem do GitLab/.test(ci.reason || '')) {
+        box.className = 'hint mb4'; // repositório local: uma linha basta, com o caminho recolhido
+        return fill(box, setupHelp(a));
+      }
       return fill(
         box,
         header(ci.provider ? providerName(ci.provider) : 'CI do repositório'),
         h('p', { class: 'muted mt0 mb2' }, linked(ci.reason || 'Sem CI para este repositório.')),
-        local && setupHelp(a),
       );
     }
     if (gate.hidden) {
