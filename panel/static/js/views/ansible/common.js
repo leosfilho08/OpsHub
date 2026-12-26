@@ -4,6 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { alertBox, btn, mark } from '../../core/ui.js';
+import { keepsDraft } from '../../core/unsaved.js';
 
 export const AS = {
   tab: 'resumo',
@@ -33,6 +34,7 @@ export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 export const cur = (cfg, k) => (k in AS.draft ? AS.draft[k] : cfg.values[k]);
 
 export const dirty = () => Object.keys(AS.draft).length > 0 || AS.inv !== null;
+keepsDraft(dirty);
 
 const FIND = { error: 'bad', warn: 'warn', info: 'info' };
 

@@ -103,7 +103,7 @@ function createForm(a, d) {
       'div',
       { class: 'savebar' },
       h('span', { class: 'hint grow' }, 'A produção continua como está.'),
-      btn('Criar e publicar no teste', create, 'pri'),
+      btn('Criar e publicar no teste', create, 'pri', { 'data-save': true }),
     ),
   );
 }

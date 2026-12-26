@@ -318,7 +318,7 @@ function drawer(title, sub, body, { onOk, okLabel, foot } = {}) {
 
 // Pergunta de confirmação no próprio painel. Devolve uma promessa: true (confirmou) ou false (cancelou, Esc).
 // Com `type`, a pessoa precisa digitar aquele texto; o valor digitado volta em vez de true.
-function ask(message, { ok, type } = {}) {
+function ask(message, { ok, cancel: no = 'Cancelar', type } = {}) {
   const [question, ...rest] = String(message).split(/(?<=[?.])\s+/);
   const verb = (question.match(
     /^(Remover|Excluir|Apagar|Revogar|Desativar|Encerrar|Desligar|Descartar|Reiniciar|Redefinir|Parar|Publicar|Aplicar|Rotacionar|Ligar|Mostrar|Voltar|Rejeitar)\b/,
@@ -341,7 +341,7 @@ function ask(message, { ok, type } = {}) {
         if (e.key === 'Enter' && !confirmBtn.disabled) confirmBtn.click();
       };
     }
-    const cancel = h('button', { class: 'btn', 'data-esc': '', onclick: () => done(false) }, 'Cancelar');
+    const cancel = h('button', { class: 'btn', 'data-esc': '', onclick: () => done(false) }, no);
     const m = h(
       'div',
       { class: 'modal' },
@@ -412,7 +412,13 @@ const kv = obj =>
 const btn = (label, fn, cls, { icon: name, ...attrs } = {}) =>
   h(
     'button',
-    { type: 'button', class: 'btn ' + (cls || ''), ...attrs, onclick: e => hold(e.currentTarget, fn) },
+    {
+      type: 'button',
+      class: 'btn ' + (cls || ''),
+      'data-save': /^Salvar\b/.test(label),
+      ...attrs,
+      onclick: e => hold(e.currentTarget, fn),
+    },
     name && icon(name),
     label,
   );

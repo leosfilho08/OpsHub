@@ -7,6 +7,7 @@ import { go } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { staff } from '../../core/state.js';
 import { badge, btn, empty, field, iconBtn, mark, section, sel, skeleton, toast, toggle } from '../../core/ui.js';
+import { edited } from '../../core/unsaved.js';
 import { scheduleField } from '../ansible/schedule.js';
 import { picks } from '../ansible/target.js';
 
@@ -114,7 +115,7 @@ function pagesField(config) {
       { class: 'row page-row' },
       path,
       text,
-      iconBtn('trash', 'Tirar esta página', () => rows.children.length > 1 && row.remove(), 'sm'),
+      iconBtn('trash', 'Tirar esta página', () => rows.children.length > 1 && (row.remove(), edited(rows)), 'sm'),
     );
     row.read = () => ({ path: path.value, text: text.value });
     rows.append(row);

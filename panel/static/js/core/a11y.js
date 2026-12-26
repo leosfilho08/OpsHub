@@ -202,7 +202,7 @@ import { isTyping } from './dom.js';
     lastHash = location.hash;
     if (first) return; // na primeira carga o foco fica no começo da página
     const a = document.activeElement;
-    if (a && main.contains(a) && isTyping(a)) return;
+    if (document.querySelector('.modal') || (a && main.contains(a) && isTyping(a))) return; // não tira o foco de quem já está digitando
     window.scrollTo(0, 0); // tela nova começa do topo
     h1.setAttribute('tabindex', '-1');
     h1.focus({ preventScroll: true });

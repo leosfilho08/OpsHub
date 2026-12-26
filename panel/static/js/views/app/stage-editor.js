@@ -1,6 +1,7 @@
 /* Etapas extras do pipeline (até 10): o mesmo editor na aplicação e na Pipeline padrão. */
 import { h } from '../../core/dom.js';
 import { field, iconBtn, item, menuBtn, toast } from '../../core/ui.js';
+import { edited } from '../../core/unsaved.js';
 import { flow } from './pipelines.js';
 
 const LABELS = {
@@ -104,6 +105,7 @@ function stageEditor(initial, { disabled, onChange }) {
             iconBtn('trash', 'Remover etapa ' + c.name, () => {
               list.splice(i, 1);
               draw();
+              edited(box);
               onChange();
             }),
           ),
@@ -118,6 +120,7 @@ function stageEditor(initial, { disabled, onChange }) {
     if (list.length >= MAX_STAGES) return toast(`No máximo ${MAX_STAGES} etapas`, true);
     list.push({ ...stage, allow_failure: false });
     draw();
+    edited(box);
     onChange();
   };
   write(initial);

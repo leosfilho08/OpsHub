@@ -4,6 +4,7 @@ import { CLIENT_NAV, siblings } from './layout.js';
 import { markPlace } from './mobile-menu.js';
 import { EXTRA, S, isClient } from './state.js';
 import { alertBox, btn, decorateTables, head, skeleton } from './ui.js';
+import { mayLeave, unsaved } from './unsaved.js';
 import { viewApp } from '../views/app/detail.js';
 import { viewApps, viewNewApp } from '../views/apps.js';
 import { viewAudit } from '../views/audit.js';
@@ -18,7 +19,12 @@ import { viewServers } from '../views/servers.js';
 import { viewSettings } from '../views/settings.js';
 import { viewUsers } from '../views/users.js';
 
-window.addEventListener('hashchange', () => S.user && render());
+let shown = location.hash; // endereço da tela que está à vista
+window.addEventListener('hashchange', async () => {
+  if (!S.user) return;
+  if (!(await mayLeave())) return window.history.pushState(null, '', shown || '#/');
+  render();
+});
 
 // Cartões que se atualizam sozinhos (CI, lado a lado, commits) sobrevivem às atualizações automáticas da mesma tela:
 // recriá-los a cada 3 s fazia a tela piscar ("Carregando…" → conteúdo) e refazia as mesmas consultas.
@@ -72,9 +78,11 @@ const MOVED = {
   '#/devsecops/registries': '#/integrations/registries',
 };
 
-async function render() {
+/** auto: quem pediu foi a atualização automática, que não pode apagar o que a pessoa está preenchendo. */
+async function render(auto) {
   clearTimeout(S.timer);
   if (MOVED[location.hash]) return location.replace(MOVED[location.hash]);
+  shown = location.hash;
   const my = ++S.seq;
   if (location.hash !== KEEP_HASH) {
     KEEP.clear();
@@ -134,7 +142,8 @@ async function render() {
   // Compara com o HTML de quando a tela foi montada, porque core/a11y.js acrescenta atributos depois e a tela "viva" nunca seria igual.
   const html = view.node.outerHTML;
   const same = again && html === LAST_HTML && ![...KEEP.values()].some(n => view.node.contains(n));
-  if (!same && !(view.poll && focused && again)) {
+  const writing = again && ((view.poll && focused) || (auto === true && unsaved()));
+  if (!same && !writing) {
     const restore = again ? rememberPlace(main) : null;
     main.replaceChildren(...page(hash, view.node));
     showCurrentTab(main);
@@ -154,14 +163,14 @@ function armPoll(ms) {
       S.timer = setTimeout(tick, 5000);
       return;
     }
-    render();
+    render(true);
   }, ms);
 }
 
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && S.user && S.polling) {
     clearTimeout(S.timer);
-    render();
+    render(true);
   }
 });
 
@@ -170,4 +179,10 @@ const go = hash => {
   else location.hash = hash;
 };
 
-export { go, keep, render };
+/** Troca o endereço da tela que já está à vista, sem montar de novo. */
+const rename = hash => {
+  shown = hash;
+  window.history.replaceState(null, '', hash);
+};
+
+export { go, keep, rename, render };

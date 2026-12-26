@@ -6,6 +6,7 @@ import { ago, count, sha7 } from '../../core/format.js';
 import { go, render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { alertBox, ask, badge, btn, crumbs, empty, field, head, item, mark, menuBtn, toast } from '../../core/ui.js';
+import { keepsDraft } from '../../core/unsaved.js';
 import { problemList } from '../app/code-editor.js';
 import { AS } from './common.js';
 import { EXAMPLES, STARTER, playbookWords } from './words.js';
@@ -17,6 +18,7 @@ const GROUPS = [
   ['control', 'servidor do OpsHub'],
 ];
 const drafts = new Map(); // o que foi digitado e ainda não foi salvo, por arquivo: sair da tela não perde
+keepsDraft(() => drafts.size > 0);
 
 const fileHref = (rid, path) => `${HOME}/${rid}/${encodeURIComponent(path)}`;
 const langOf = path => ({ json: 'json', sh: 'shell' })[path.split('.').pop()] || 'yaml';
@@ -100,7 +102,7 @@ function editorPane(repo, file, isNew) {
   const isPlay = repo.playbooks.some(p => p.path === file.path);
   return h(
     'div',
-    {},
+    { 'data-free': true },
     canEdit
       ? h(
           'div',

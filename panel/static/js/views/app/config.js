@@ -5,6 +5,7 @@ import { h } from '../../core/dom.js';
 import { go, render } from '../../core/router.js';
 import { EXTRA, can } from '../../core/state.js';
 import { badge, btn, field, iconBtn, section } from '../../core/ui.js';
+import { edited } from '../../core/unsaved.js';
 import { removeApp } from './remove.js';
 
 const TOML = `[app]
@@ -109,7 +110,7 @@ function volumesSection(a) {
       {},
       h('td', {}, name),
       h('td', {}, path),
-      h('td', { class: 'act' }, edit && iconBtn('trash', 'Tirar o volume da lista', () => tr.remove())),
+      h('td', { class: 'act' }, edit && iconBtn('trash', 'Tirar o volume da lista', () => (tr.remove(), edited(rows)))),
     );
     tr.read = () => ({ name: name.value.trim(), path: path.value.trim() });
     rows.append(tr);

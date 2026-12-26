@@ -2,6 +2,7 @@
 import { clockLine } from '../../core/clock.js';
 import { fill, h } from '../../core/dom.js';
 import { btn, field, iconBtn, sel } from '../../core/ui.js';
+import { edited } from '../../core/unsaved.js';
 import { picks } from '../ansible/target.js';
 
 const DAYS = [
@@ -52,6 +53,7 @@ export function sayWindow(text) {
 export function windowField(text, { disabled, onChange }) {
   let rows = read(text);
   const list = h('div', {});
+  const clicked = () => (edited(list), onChange()); // dias, linha nova e linha tirada são botões, não campos
   const kind = sel(
     [
       ['', 'A qualquer hora'],
@@ -86,7 +88,7 @@ export function windowField(text, { disabled, onChange }) {
           row.days,
           days => {
             row.days = days;
-            onChange();
+            clicked();
           },
         ),
       ),
@@ -97,7 +99,7 @@ export function windowField(text, { disabled, onChange }) {
           rows.splice(i, 1);
           if (!rows.length) kind.value = '';
           draw();
-          onChange();
+          clicked();
         }),
     );
   const draw = () =>
@@ -120,7 +122,7 @@ export function windowField(text, { disabled, onChange }) {
               () => {
                 rows.push({ ...NEW, days: ['sab'] });
                 draw();
-                onChange();
+                clicked();
               },
               'sm',
               { icon: 'plus' },

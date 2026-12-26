@@ -50,6 +50,7 @@
 44. Horário para publicar e a fila
 45. Duplicar uma aplicação e etiquetas
 46. Mudança de nome: o que continua igual em quem já usa
+47. Revisão de 26/12: o que mudou
 
 ---
 
@@ -1749,7 +1750,6 @@ Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e s
 **Código:** `panel/publishwindow.py` (o horário), `panel/deployqueue.py` (a fila), `static/js/views/app/window-field.js`, `static/js/views/app/publish.js` e `static/js/core/clock.js`. **Testes:** `tests/panel/test_publishwindow.py` e `tests/ui/test_smoke.py`.
 
 ## 45. Duplicar uma aplicação e etiquetas
-46. Mudança de nome: o que continua igual em quem já usa
 
 **Duplicar** fica no menu de cada aplicação (na lista e em *Ações*, na página dela) e na busca do Ctrl+K. Serve para a aplicação parecida com outra: a do próximo cliente, a de outra branch ou a de outra pasta do mesmo repositório.
 
@@ -1796,3 +1796,17 @@ O projeto já teve outro nome e hoje é só **OpsHub**. Quem instala agora não 
 - **Laboratório Kubernetes:** o cluster criado antes continua com o nome dele; para apagar, `K8S_LAB_NAME=<nome> scripts/k8s-lab.sh down` (`kind get clusters` mostra o nome).
 
 **Código:** `panel/legacy.py` é o único arquivo do painel que conhece o nome antigo; fora dele, só o `scripts/opshub.sh`, a CLI `tb` e duas tarefas do Ansible, todos para reconhecer uma instalação anterior. **Testes:** `tests/panel/test_legacy.py`, que também recusa o nome antigo em qualquer outro arquivo do repositório.
+
+---
+
+## 47. Revisão de 26/12: o que mudou
+
+Atualização que volta sozinha: cap. 26.3. Versões do monitoramento: cap. 9.
+
+### 47.1 Aviso antes de sair sem salvar
+
+- Quem muda um campo e troca de tela, usa o botão voltar do navegador ou fecha a aba recebe a pergunta **"Sair sem salvar?"**. *Continuar aqui* mantém tudo como estava.
+- Voltar o campo ao valor de antes, salvar ou apagar o próprio item não pergunta. Buscas e filtros também não.
+- A atualização automática da tela não apaga mais o que está sendo preenchido.
+- O Ansible continua guardando o rascunho ao trocar de tela; ali só fechar a aba pergunta.
+- **Para quem desenvolve** (`core/unsaved.js`): todo `btn('Salvar…')` já liga a proteção nos campos ao redor. Se o botão tem outro nome, passe `{ 'data-save': true }`. O que não é um campo comum (lista que perde uma linha, por exemplo) chama `edited(elemento)`. Tela que guarda o próprio rascunho usa `data-free` e `keepsDraft()`.

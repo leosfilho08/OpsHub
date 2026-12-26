@@ -36,6 +36,7 @@ async function api(method, path, body) {
     e.data = data;
     throw e;
   }
+  if (method !== 'GET') document.dispatchEvent(new CustomEvent('opshub:saved', { detail: { method, path } }));
   return data;
 }
 

@@ -3,7 +3,7 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { count } from '../core/format.js';
 import { icon } from '../core/icons.js';
-import { render } from '../core/router.js';
+import { rename, render } from '../core/router.js';
 import { EXTRA, can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
 import {
@@ -23,6 +23,7 @@ import {
   toast,
   toggle,
 } from '../core/ui.js';
+import { edited, unsaved } from '../core/unsaved.js';
 import { codeEditor } from './app/code-editor.js';
 import { settingName, settingValue } from './app/inherit.js';
 import { MAX_STAGES, planPreview, stageEditor } from './app/stage-editor.js';
@@ -101,6 +102,7 @@ function settingsForm(v, off, onChange) {
     };
     b.onclick = () => {
       if (!locked.delete(key)) locked.add(key);
+      edited(b);
       paint();
       changed();
     };
@@ -244,7 +246,7 @@ function configTab(d, startInCode) {
     body.replaceChildren(form.node);
     draw(v);
   };
-  const mode = h('div', {});
+  const mode = h('div', { 'data-free': true });
   const paintMode = () =>
     mode.replaceChildren(
       segments(
@@ -260,6 +262,7 @@ function configTab(d, startInCode) {
   // os dois modos editam a mesma coisa: ao trocar, o que foi mudado em um vai para o outro
   async function swap(toCode) {
     if (toCode === inCode) return;
+    const pending = unsaved();
     if (toCode) {
       const r = await act(() => api('POST', '/api/pipeline-defaults/code', { values: form.read(), code: editor.read() }));
       if (r) {
@@ -274,7 +277,9 @@ function configTab(d, startInCode) {
         showForm(r.values);
       } else toast('Corrija os erros do código para voltar ao formulário', true);
     }
-    history.replaceState(null, '', inCode ? '#/pipeline/codigo' : '#/pipeline');
+    rename(inCode ? '#/pipeline/codigo' : '#/pipeline');
+    if (pending) edited(body);
+    else editor.clean();
     paintMode();
   }
   const store = async data => {

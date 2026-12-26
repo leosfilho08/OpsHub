@@ -32,7 +32,7 @@ EXTRA.views.ansible = async parts => {
   return {
     node: h(
       'div',
-      {},
+      { 'data-free': true },
       head('Ansible', 'Configure os servidores por formulários e rode playbooks, do OpsHub ou seus, com um clique ou num horário'),
       tabsNav(
         'Ansible',

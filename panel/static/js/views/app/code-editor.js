@@ -22,7 +22,7 @@ const stageCode = s =>
 
 /**
  * url: quem confere o código. onValid(resposta) roda quando ele está certo; emptyText é a frase de quando está vazio. words: o que sugerir.
- * describe(resposta) escreve a frase acima do editor. Devolve { node, read(), write(texto), check() }.
+ * describe(resposta) escreve a frase acima do editor. Devolve { node, read(), write(texto), clean(), check() }.
  */
 function codeEditor(text, { url, label, readOnly, emptyText, words, describe, onSave, onValid = () => {} }) {
   let timer,
@@ -89,6 +89,7 @@ function codeEditor(text, { url, label, readOnly, emptyText, words, describe, on
       field.write(value);
       return check();
     },
+    clean: field.clean,
     check,
   };
 }

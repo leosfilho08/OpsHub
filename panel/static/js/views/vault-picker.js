@@ -4,6 +4,7 @@ import { act, api } from '../core/api.js';
 import { fill, h } from '../core/dom.js';
 import { can, staff } from '../core/state.js';
 import { badge, empty, field, iconBtn, mark, modal, sel } from '../core/ui.js';
+import { edited } from '../core/unsaved.js';
 
 const isRef = v => String(v || '').startsWith('cofre://');
 
@@ -128,11 +129,12 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
                 pickSecret(vaults, ref => {
                   val.value = ref;
                   sec.checked = true;
+                  edited(body);
                   show();
                 }),
               ),
             iconBtn('trash', `Remover ${key || 'esta variável'}`, () => {
-              if (key) removed.push(key);
+              if (key) (removed.push(key), edited(body));
               tr.remove();
             }),
           ),

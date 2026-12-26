@@ -326,7 +326,12 @@ async function viewNewApp() {
         ),
       ),
       h('p', { class: 'hint mt3' }, 'O resto segue a ', h('a', { href: '#/pipeline' }, 'Pipeline padrão'), '.'),
-      h('div', { class: 'row mt5' }, btn('Criar e publicar', create, 'pri'), h('a', { class: 'btn', href: '#/apps' }, 'Cancelar')),
+      h(
+        'div',
+        { class: 'row mt5' },
+        btn('Criar e publicar', create, 'pri', { 'data-save': true }),
+        h('a', { class: 'btn', href: '#/apps' }, 'Cancelar'),
+      ),
     ),
   );
   const source = segments(

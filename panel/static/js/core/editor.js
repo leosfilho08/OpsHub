@@ -3,6 +3,7 @@
 import { h, loadScript } from './dom.js';
 import { icon } from './icons.js';
 import { btn } from './ui.js';
+import { follow } from './unsaved.js';
 
 const LINE = 20; // altura de cada linha, igual a .codebox no CSS
 const live = new Set(); // editores abertos: os que saíram da tela são desligados quando outro abre
@@ -46,12 +47,17 @@ function plain({ value, label, readOnly, hint, onChange }) {
 /**
  * value, label e lang: toml, yaml, json, javascript, python, shell ou dockerfile. onChange() roda a cada mudança e onSave() no Ctrl+S.
  * suggest(linhaAtéOCursor, linhasDeCima) devolve { from, options: [{ label, detail }] } ou null.
- * Devolve { node, read(), write(texto), goTo(linha), append(texto), problems([{ line, text }]) }.
+ * Devolve { node, read(), write(texto), clean() (o texto atual é o que está salvo), goTo(linha), append(texto), problems([{ line, text }]) }.
  */
 export function codeField({ value = '', label, lang, readOnly = false, hint = '', height, suggest, onChange = () => {}, onSave }) {
-  const options = { value, label, lang, readOnly, hint, suggest, onChange, onSave };
+  const typed = () => {
+    if (edits) edits.changed();
+    onChange();
+  };
+  const options = { value, label, lang, readOnly, hint, suggest, onChange: typed, onSave };
   let field = plain(options),
-    marked = [];
+    marked = [],
+    edits;
   const box = h('div', { class: 'codebox', style: height ? `height:${height}px` : null }, field.node);
   const wide = on => {
     box.parentElement.classList.toggle('code-wide', on);
@@ -77,6 +83,7 @@ export function codeField({ value = '', label, lang, readOnly = false, hint = ''
     e.stopPropagation();
     wide(false);
   });
+  edits = follow(node, () => field.read());
   loadScript('/vendor/editor.js')
     .then(() => {
       live.forEach(e => e.node.isConnected || (e.destroy(), live.delete(e)));
@@ -98,6 +105,7 @@ export function codeField({ value = '', label, lang, readOnly = false, hint = ''
     node,
     read: () => field.read(),
     write: text => field.write(text),
+    clean: () => edits.clean(),
     goTo: n => field.goTo(n),
     append: piece => field.append(piece),
     problems: list => {
