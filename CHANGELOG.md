@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.3.0 (26/12/2026)
 
 - **Conta Git conectada uma vez:** escolha o repositório em uma lista, sem colar um token por aplicação.
 - **Projeto inteiro de uma vez:** frontend, backend e banco saem de uma tela só, já com o endereço de um no outro.
