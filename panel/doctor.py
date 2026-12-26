@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from . import vault
+from .redislink import Lost
 
 # (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
 TOOLS = [
@@ -74,6 +75,13 @@ class DoctorMixin:
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
             "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)
         add("Rede", "Resolve nomes na internet (github.com)", self.resolves_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
+        if self.farm.on:
+            try:
+                found = self.farm.machines()
+                add("Rede", "Máquinas de build ligadas à fila (Redis)", found, ", ".join(m["name"] for m in found) or "nenhuma ligada: as publicações são construídas neste servidor",
+                    "em cada máquina, com PANEL_REDIS_URL e PANEL_QUEUE_KEY iguais às do painel: python3 -m panel builder")
+            except Lost as e:
+                add("Rede", "Máquinas de build ligadas à fila (Redis)", False, f"{e}; as publicações são construídas neste servidor", "confira PANEL_REDIS_URL e se o Redis está ligado")
         du = shutil.disk_usage(self.cfg.data_dir)
         add("Disco", "Pasta de dados com escrita e 2 GB livres", os.access(self.cfg.data_dir, os.W_OK) and du.free > 2 * 1024 ** 3, f"{du.free / 1024 ** 3:.1f} GB livres em {self.cfg.data_dir}",
             "libere espaço (docker system prune) ou aponte PANEL_DATA_DIR para um disco maior", True)

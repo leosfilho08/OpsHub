@@ -8,6 +8,9 @@ from . import bootguard, libs
 
 
 def main():
+    if sys.argv[1:2] == ["builder"]:           # máquina de build: não tem painel, então não precisa das bibliotecas dele
+        from .builder import main as run
+        return run(sys.argv[2:])
     serving = len(sys.argv) == 1
     try:
         libs.ensure()                  # pode recomeçar o processo: por isso vem antes de o vigia contar esta partida

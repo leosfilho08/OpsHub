@@ -25,6 +25,9 @@ class Config:
         self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
         self.background = over.get("background", os.environ.get("PANEL_BACKGROUND", "1") != "0")
         self.routines_process = over.get("routines_process", os.environ.get("PANEL_ROUTINES_PROCESS", "1") != "0")       # publicações e rotinas fora do processo das telas
+        self.redis_url = over.get("redis_url") or os.environ.get("PANEL_REDIS_URL", "")                # fila distribuída (farm.py, builder.py)
+        self.queue_key = over.get("queue_key") or os.environ.get("PANEL_QUEUE_KEY", "")
+        self.builder_name = over.get("builder_name") or os.environ.get("PANEL_BUILDER_NAME", "")
         self.trusted_proxies = over.get("trusted_proxies", os.environ.get("PANEL_TRUSTED_PROXIES", ""))
         self.tls_cert = over.get("tls_cert") or os.environ.get("PANEL_TLS_CERT", "")
         self.tls_key = over.get("tls_key") or os.environ.get("PANEL_TLS_KEY", "")

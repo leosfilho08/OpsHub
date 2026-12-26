@@ -97,6 +97,8 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | `PANEL_BUILD_MEMORY_MB` | memória livre, em MB, que cada publicação precisa encontrar para testar e construir junto com outras; sem ela, espera na fila. `0` desliga a fila | `1024` |
 | `PANEL_RELEASE_MEMORY` | limite de memória do comando de release e das tarefas agendadas. Vale a memória da aplicação, se for maior | `2g` |
 | `PANEL_TOOLS_ISOLATED` | com `1`, o Git, os playbooks de fora e o OpenTofu rodam em containers próprios (MANUAL, capítulo 51); com `0`, direto na máquina | `1` |
+| `PANEL_REDIS_URL` e `PANEL_QUEUE_KEY` | ligam a fila distribuída, para outras máquinas construírem (MANUAL, capítulo 50): o endereço do Redis e a chave feita com `python3 -m panel builder --key` | desligada |
+| `PANEL_BUILDER_NAME` | na máquina de build, o nome que aparece no painel | nome da máquina |
 | `PANEL_ROUTINES_PROCESS` | com `1`, publicações e rotinas de fundo rodam em um processo separado das telas (MANUAL, capítulo 50); com `0`, um processo só, com cerca de 50 MB a menos | `1` |
 | `PANEL_ECO_IDLE_FACTOR` | quantas vezes mais devagar o painel trabalha sem ninguém usando; `1` desliga | `3` |
 | `PANEL_LOG_MAX` | tamanho de cada um dos 3 arquivos de log de um container | `20m` |

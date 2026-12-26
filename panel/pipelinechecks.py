@@ -6,6 +6,7 @@ import shutil
 import time
 
 from . import compose, devsecops as ds, gitops, repoconfig, security, stackdetect
+from .farm import Away, can_leave
 from .pipelinebase import StageFailed
 
 
@@ -33,10 +34,35 @@ class ChecksStages:
         a = self.app
         self._preflight()
         self._scan()
-        with self.p.work.turn(self.id, self._in_line) as waited:
-            if waited:
-                self.db.x("UPDATE deployments SET status='running', note='' WHERE id=?", (self.id,))
-            return self._test_to_security()
+        offer = self.p.farm.offer() if self.p.farm.on and self._can_leave() else None
+        try:
+            with self.p.work.turn(self.id, self._in_line, offer) as waited:
+                if waited:
+                    self._started()
+                if offer and offer.name:
+                    self.maker = Away(self, offer)
+                return self._test_to_security()
+        finally:
+            if offer and offer.name:
+                self.maker.close()
+                self.maker = self.engine
+            elif offer:
+                offer.withdraw()
+
+    def _can_leave(self):
+        """Dá para testar e construir em outra máquina? Não, se usa uma imagem que só existe aqui ou se a assinatura da base foi conferida aqui."""
+        images = [self.app["test_image"] or "", *(st["image"] for st in self.extra)]
+        return self.policy["verify_signatures"] == "off" and all(can_leave(x) for x in [*images, *(df.read_text(errors="replace") for df in self._dockerfiles() if df.is_file())])
+
+    def _dockerfiles(self):
+        return [self.repo / self.app["context_dir"] / self.app["dockerfile"]]
+
+    @staticmethod
+    def host_of(image):
+        return ds.parse_ref(image)["registry"]
+
+    def _started(self):
+        self.db.x("UPDATE deployments SET status='running', note='' WHERE id=?", (self.id,))
 
     def _in_line(self, why):
         self.db.x("UPDATE deployments SET status='queued', note=? WHERE id=?", (f"Na fila para testar e construir: {why}. Começa sozinha quando houver memória.", self.id))
@@ -49,7 +75,7 @@ class ChecksStages:
         for st in self.extra:
             def custom(log, st=st):
                 self._test_image(st["image"], log)
-                ok, out = self.engine.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa")
+                ok, out = self.maker.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa")
                 log(out)
                 if not ok:
                     if st["allow_failure"]:
@@ -108,7 +134,7 @@ class ChecksStages:
                         raise StageFailed(e)
                     log("⚠ cache de build indisponível (login no registry falhou); seguindo sem cache")
                     cache = ""
-                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7, **self._build_env(df, log)}, config=cfg, cache_ref=cache)
+                ok, out = self.maker.build(image, ctx, df, {"APP_VERSION": self.sha7, **self._build_env(df, log)}, config=cfg, cache_ref=cache)
                 if ok and cache:
                     pok, pout = self.engine.push_cache(image, cache, config=cfg)
                     log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (a publicação segue): " + pout)
@@ -188,7 +214,8 @@ class ChecksStages:
     def _test_image(self, ref, log):
         try:
             self.p.own_images_gate(ref, self.app)
-            self.p.ensure_test_image(ref, log)
+            if self.maker is self.engine:           # em outra máquina, quem baixa é ela
+                self.p.ensure_test_image(ref, log)
         except self.p.Error as e:
             raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
 

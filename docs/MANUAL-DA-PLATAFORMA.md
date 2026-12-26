@@ -126,6 +126,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `routes/` | As rotas da API, um módulo por assunto (`account`, `apps`, `databases`, `git`, `monitoring`…). Só leem a requisição e chamam o `Panel`. |
 | `web/` | Servidor web em FastAPI: `server.py` escuta a porta, `gate.py` confere todo pedido (limite, CSRF, cabeçalhos), `app.py` confere sessão e perfil e entrega às rotas, `terminal.py` é o WebSocket, `metrics.py` a porta do Prometheus. `api.py` só junta as peças. |
 | `libs.py`, `requirements.txt` | Bibliotecas do servidor web, com versão e soma fixas, instaladas em `PANEL_DATA/bibliotecas` na primeira partida de cada versão. |
+| `farm.py`, `builder.py`, `redislink.py` | Fila distribuída (cap. 50.7): o lado do painel, a máquina de build e a conversa cifrada pelo Redis. |
 | `routines.py` | O segundo processo do painel: publicações e rotinas de fundo (cap. 50.4). |
 | `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
@@ -2400,7 +2401,30 @@ O comando de release e as tarefas agendadas também têm limite de memória: 2 G
 
 Só o processo das publicações recupera o que ficou pela metade. Um comando no terminal, como `python -m panel doctor`, não mexe nelas.
 
-### 50.7 Medir na sua máquina
+### 50.7 Construir em outras máquinas (Redis)
+
+É opcional e vem desligado. Serve para quando as publicações disputam memória com as aplicações: outras máquinas testam e constroem, e devolvem a imagem pronta. Quem publica continua sendo o painel.
+
+**Para ligar:**
+
+1. Suba um Redis que o painel e as máquinas alcancem, com senha e em uma rede privada: `docker run -d --name fila-redis --restart unless-stopped -p IP-PRIVADO:6379:6379 redis:7-alpine redis-server --requirepass SENHA --save ""`.
+2. Gere a chave da fila, uma vez só: `python3 -m panel builder --key`.
+3. No painel, acrescente ao arquivo de configuração (`scripts/opshub.sh` mostra onde ele fica) e reinicie: `PANEL_REDIS_URL=redis://:SENHA@IP-PRIVADO:6379` e `PANEL_QUEUE_KEY=a-chave`.
+4. Em cada máquina de build, com Docker, Python 3.10 ou mais novo e `python3-cryptography`, baixe este repositório, defina as mesmas duas variáveis e rode `python3 -m panel builder`. `PANEL_BUILDER_NAME` dá um nome a ela. Para ficar sempre ligada, registre como serviço do systemd.
+5. Confira em Diagnóstico, ou com `python3 -m panel doctor`: a linha "Máquinas de build ligadas à fila" traz os nomes. O log do build também diz onde ele rodou.
+
+**Como a fila anda:**
+
+- Pega a publicação a primeira máquina com memória livre. Se nenhuma pegar em 3 segundos, o painel constrói na vez dela, com a fila do 50.5.
+- Se a máquina cair no meio, em 20 segundos o painel percebe e refaz neste servidor. Se o Redis cair, tudo volta a ser construído aqui. Em nenhum dos casos a publicação falha por isso.
+- Ficam sempre no painel: a análise do código, a verificação da imagem, os testes da aba Testes, as aplicações que usam como base uma imagem feita por ele e as que exigem assinatura da imagem base.
+- A máquina usa a memória livre dela, pelo mesmo `PANEL_BUILD_MEMORY_MB`.
+
+**Segurança:** o código e a imagem passam pelo Redis cifrados com AES-256-GCM, e cada mensagem é amarrada à publicação e à ordem dela. Quem invadir o Redis não lê nada e não consegue trocar uma imagem. A máquina não conhece o banco nem os segredos das aplicações; ela recebe o código, as variáveis públicas do build e, se a imagem base for privada, o login do registry, apagado no fim do build. Quem tiver a chave da fila pode devolver imagens ao painel, então trate as máquinas de build como parte dele.
+
+**Medido em 26/12/2026,** com dois Dockers separados na mesma máquina: uma imagem com 200 MB que não comprimem voltou em 9 segundos, e o Redis nunca guardou mais de 4 MB. A máquina de build ocupa 31 MB parada. Entre dois computadores, o tempo depende da rede; isso ainda não foi medido.
+
+### 50.8 Medir na sua máquina
 
 Os testes usam uma pasta temporária e não tocam no painel instalado. Rode fora do servidor de produção: eles ocupam o processador.
 
@@ -2419,6 +2443,7 @@ A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem e
 | Recuperação depois de uma queda | `panel/aftercrash.py` |
 | Os dois processos e a conversa entre eles | `panel/routines.py` |
 | Fila por memória livre | `panel/workqueue.py` |
+| Construir em outras máquinas | `panel/farm.py`, `panel/builder.py`, `panel/redislink.py`, `tests/docker/test_farm.py` |
 | Testes de carga | `tests/load/` |
 | Testes de queda | `tests/panel/test_aftercrash.py`, `tests/docker/test_crash.py` |
 

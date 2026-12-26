@@ -35,6 +35,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Publicações juntas não esgotam mais a memória.** A que não cabe na memória livre espera na fila, a tela diz por quê, e ela começa sozinha. O ajuste é `PANEL_BUILD_MEMORY_MB`.
 - **Banco do painel até 4 vezes menor** e telas com menos consultas: o Monitoramento com 100 aplicações passou de 346 para 35. Na primeira hora depois de atualizar, o painel compacta o histórico, e as telas podem esperar cerca de 1 segundo.
 - **Atualizar o painel não interrompe mais uma publicação.** As publicações e as rotinas de fundo rodam em um processo próprio, que termina o trabalho enquanto as telas reiniciam. Usa cerca de 50 MB a mais; `PANEL_ROUTINES_PROCESS=0` desliga. Atualize esta vez pelo terminal, com `./scripts/opshub.sh update`, para o serviço passar a permitir isso.
+- **Outras máquinas podem construir (opcional).** Com um Redis e `python3 -m panel builder` em cada máquina, os testes e o build saem do servidor do painel, e a imagem volta pronta. Se a máquina ou o Redis cair, o painel termina sozinho. Passo a passo no manual, capítulo 50.7.
 - **Um comando no terminal não dá mais por interrompido** um playbook, um teste ou uma instalação em andamento.
 - **Uma aplicação travada não atrasa mais a leitura das outras** no Monitoramento.
 - **Mudou:** o comando de release e as tarefas agendadas têm limite de 2 GB de memória, ou o da aplicação, se for maior. O ajuste é `PANEL_RELEASE_MEMORY`.

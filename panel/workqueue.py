@@ -8,6 +8,7 @@ from contextlib import contextmanager
 
 YOUNG_SECONDS = 45          # um build recém-começado ainda não ocupou a memória dele: até lá, conta inteiro
 LOOK_SECONDS = 1
+OFFER_SECONDS = 0.2
 
 
 class Postponed(Exception):
@@ -43,21 +44,30 @@ class WorkQueue:
         left = free - young * self.need - max(total // 10, 512)         # a sobra fica para o que já está no ar
         return "" if left >= self.need else f"há {free / 1024:.1f} GB de memória livre e {len(self._working)} em andamento"
 
+    def starting(self, ticket):
+        """Quem já tinha a vez começou só agora: a memória dele ainda vai aparecer."""
+        with self._turn:
+            self._working[ticket] = time.monotonic()
+
     @contextmanager
-    def turn(self, ticket, waiting):
-        """Espera a vez de `ticket`. `waiting(motivo)` é chamada uma vez, só se ele não puder começar já."""
+    def turn(self, ticket, waiting, offer=None):
+        """Espera a vez de `ticket`. `waiting(motivo)` é chamada uma vez, só se ele não puder começar já. `offer` (farm.py): outra máquina
+        também pode pegar; se ela pegar, não ocupa lugar aqui."""
         told = False
         with self._turn:
             self._line.append(ticket)
             try:
-                while why := self._why_wait(ticket):
-                    if not told:
+                while not (offer and offer.taken()):
+                    why = self._why_wait(ticket)
+                    if not why and (not offer or not offer.waiting() and offer.withdraw()):
+                        self._working[ticket] = time.monotonic()
+                        break
+                    if why and not told:
                         told = True
                         waiting(why)
                     if self.stop.is_set():
                         raise Postponed
-                    self._turn.wait(LOOK_SECONDS)
-                self._working[ticket] = time.monotonic()
+                    self._turn.wait(OFFER_SECONDS if offer else LOOK_SECONDS)
             finally:
                 self._line.remove(ticket)
                 self._turn.notify_all()

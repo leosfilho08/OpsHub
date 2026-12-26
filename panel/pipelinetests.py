@@ -1,4 +1,6 @@
 """Os testes cadastrados na aba Testes dentro da pipeline: antes de publicar (com o código ou com a candidata) e depois de publicar."""
+import contextlib
+
 from .apptests import Place
 from .pipelinebase import StageFailed
 
@@ -9,15 +11,27 @@ class TestStages:
         def test(log):
             mine = self.p.tests_for(self.app, "before", opens=False)
             result = self._pipeline_test(log, mine)
-            warned = self._run_cases(mine, Place(self.app, self.dep_sha(), self.id), log)
+            with self._here(bool(mine)):
+                warned = self._run_cases(mine, Place(self.app, self.dep_sha(), self.id), log)
             return "warning" if "warning" in (result, warned) else None if mine else result
         self._stage("test", test)
+
+    @contextlib.contextmanager
+    def _here(self, busy):
+        """Os testes da aba Testes sempre rodam neste servidor: com o build em outra máquina, eles esperam a vez como um build daqui."""
+        if not busy or self.maker is self.engine:
+            yield
+            return
+        with self.p.work.turn((self.id, "testes"), self._in_line) as waited:
+            if waited:
+                self._started()
+            yield
 
     def _pipeline_test(self, log, mine):
         a = self.app
         if a["test_command"] and a["test_image"]:
             self._test_image(a["test_image"], log)
-            ok, out = self.engine.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-teste")
+            ok, out = self.maker.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-teste")
             log(out)
             if not ok:
                 raise StageFailed("testes falharam")

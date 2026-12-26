@@ -87,6 +87,9 @@ class ComposeRun(Run):
             for ref, why in refs.items():
                 log(f"✔ imagem {ref} ({why}): {self._try(self.p.ensure_base_image, ref, cfg, log, engine=self.engine, fresh=fresh)}")
 
+    def _dockerfiles(self):
+        return [Path(b["dockerfile"]) for b in self.plan["builds"].values()]
+
     def _dockerfile(self):
         b = self.plan["builds"].get(self.plan["main"]) or next(iter(self.plan["builds"].values()), None)
         return Path(b["dockerfile"]) if b else self.repo / "Dockerfile"
@@ -104,7 +107,7 @@ class ComposeRun(Run):
                 for name, b in plan["builds"].items():
                     ref = plan["doc"]["services"][name]["image"]
                     log(f"— construindo {name} (pasta {rel(b['context'], self.src)})")
-                    ok, out = self.engine.build(ref, Path(b["context"]), Path(b["dockerfile"]), {"APP_VERSION": self.sha7, **b["args"]}, config=cfg, target=b["target"])
+                    ok, out = self.maker.build(ref, Path(b["context"]), Path(b["dockerfile"]), {"APP_VERSION": self.sha7, **b["args"]}, config=cfg, target=b["target"])
                     log(out)
                     if not ok:
                         raise StageFailed(f"build do serviço {name} falhou")

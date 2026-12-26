@@ -99,6 +99,7 @@ from .toolbox import Toolbox
 from .workqueue import WorkQueue
 from .background import BackgroundMixin
 from .config import Config
+from .farm import Farm
 from .db import DB
 from .engine import DockerEngine
 
@@ -139,6 +140,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMix
         self.tools = Toolbox(self.engine, self.cfg.data_dir / "ferramentas", self.cfg.tools_isolated and isinstance(self.engine, DockerEngine), self.cfg.release_memory)
         gitops.box = self.tools if self.tools.on else None
         self.work = WorkQueue(self.cfg.build_memory_mb, self.stop_flag)
+        self.farm = Farm(self.cfg)
         self._svc_web = {}
         self._installs_init()
         self.ansible_recover()

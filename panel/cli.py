@@ -15,6 +15,7 @@
    python -m panel offsite-restore FOLHA    -> em uma máquina nova: traz o painel e os backups da cópia de fora (com o painel parado)
    python -m panel migrations               -> mostra o formato do banco: o que já foi aplicado e o que falta (não muda nada)
    python -m panel rebuild                  -> em uma máquina nova: recria bancos, volumes, serviços e aplicações a partir dos backups
+   python -m panel builder [--key]          -> em outra máquina: testa e constrói para o painel, pela fila no Redis; --key gera a chave da fila
    python -m panel routines                 -> o processo das publicações e das rotinas de fundo; o painel liga sozinho, não rode à mão"""
 import os
 import shutil

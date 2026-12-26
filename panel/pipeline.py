@@ -25,6 +25,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.dep = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.dep["app_id"],))
         self.cfg, self.engine = panel.cfg, panel.engine
+        self.maker = self.engine            # quem testa e constrói: este servidor ou outra máquina (farm.py)
         self.slug = self.app["slug"]
         self.repo = self.cfg.repos_dir / self.slug
         self.prev = self.db.one("SELECT * FROM deployments WHERE id=?", (self.app["current_deployment_id"],)) if self.app["current_deployment_id"] else None
