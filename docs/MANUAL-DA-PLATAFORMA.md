@@ -146,7 +146,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
-| `backups.py`, `servicebackup.py`, `restoretest.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
+| `backups.py`, `servicebackup.py`, `restoretest.py`, `pitr.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
 | `monitor.py`, `usagealerts.py`, `certwatch.py`, `heartbeat.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
@@ -1963,3 +1963,25 @@ Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele pa
 O primeiro número muda quando algo deixa de ser compatível, o segundo quando entra função nova e o terceiro quando é só correção. O que ainda não vai sair pode ficar em `## Próxima versão`.
 
 - **Para quem desenvolve:** `panel/releases.py`, `views/updates.js` e o job `versao` de `panel-tests.yml`. Testes: `test_releases.py`, com repositórios git de verdade.
+
+### 47.10 Voltar o PostgreSQL a um minuto exato
+
+O backup agendado guarda uma foto de tempos em tempos. Se alguém apaga uma tabela às 14:32, voltar para a foto da madrugada perde o dia inteiro. Com a volta ao minuto ligada, o banco guarda também **cada mudança**, e dá para voltar às 14:31.
+
+1. Em *Bancos de dados*, abra o menu do banco e clique em **Voltar no tempo**.
+2. Escolha o prazo (3, 7, 14 ou 30 dias) e ligue. O banco reinicia uma vez e fica alguns segundos sem responder.
+3. Quando precisar, escolha a data e a hora, e uma das opções:
+   - **Só criar um backup desse momento:** o banco continua como está. O backup aparece em *Backups*, com o motivo *Momento escolhido*.
+   - **Voltar o banco para esse momento:** pede o nome do banco, guarda o estado atual em outro backup e troca os dados.
+
+- O momento é montado em um banco de ensaio isolado. O banco do ar continua atendendo até a troca, que leva um instante.
+- Dá para voltar de novo, até para um minuto **antes** da volta. O histórico não se perde.
+- A hora digitada vale no fuso do OpsHub, que aparece embaixo do campo.
+- Só o **PostgreSQL** criado pelo painel tem esta opção. Os outros bancos continuam com o backup agendado.
+- O histórico fica **neste servidor**, junto do banco. Se o servidor se perder, o que vale é a cópia de fora (47.5).
+- Se o banco não conseguir guardar as mudanças, sai um alerta crítico. Sem espaço em disco, elas se acumulam na pasta de dados.
+- Desligar apaga o histórico.
+
+**O que mudou em toda restauração de PostgreSQL.** O backup agora entra em um banco novo, ao lado, e os nomes só são trocados quando tudo deu certo. Assim, um backup com defeito não deixa o banco pela metade, e uma tabela criada depois do backup não sobra. Durante a restauração, o banco ocupa o dobro do espaço.
+
+- **Para quem desenvolve:** `panel/pitr.py` (regras) e `panel/enginepitr.py` (WAL, `pg_basebackup` e `recovery_target_time`). Testes: `test_pitr.py`. Conferido com PostgreSQL 16 e 17 de verdade.

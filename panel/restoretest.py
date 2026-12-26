@@ -78,7 +78,7 @@ class RestoreTestMixin:
     def restore_test_tick(self):
         """Um item por vez, e nunca durante um deploy: o teste não pode atrapalhar quem está trabalhando."""
         every, now = self.restore_test_every(), time.time()
-        if self._restoring:
+        if self._restoring or any(j["running"] for j in list(self._pitr_jobs.values())):      # a limpeza apagaria o banco de ensaio da volta ao minuto
             return
         if not self._restore_cleaned:
             self._restore_cleaned = True

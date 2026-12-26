@@ -10,10 +10,11 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import legacy
 from .simulated_compose import SimulatedComposeMixin
+from .simulated_pitr import SimulatedPitrMixin
 from .simulated_tests import SimulatedTestsMixin
 
 
-class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
+class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsMixin):
     def __init__(self, name="local", shared=None):
         self.name = name
         self.images = {}          # imagem -> {"broken","wrong_version","sha"}
@@ -325,12 +326,17 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
                 self.send_response(code); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
         return H
 
-    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
-        if str(volume).startswith("/") and not os.path.isdir(volume):
-            return False, f"invalid mount config for type \"bind\": bind source path does not exist: {volume}"      # como o Docker real com --mount
-        self._create_volumes([(volume, mount_path)])
+    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()):
+        for src, _ in ((volume, mount_path), *extra):
+            if str(src).startswith("/") and not os.path.isdir(src):
+                return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"      # como o Docker real com --mount
+        if self.shared.get("refuse_command") and command and self.shared["refuse_command"] in command:
+            return False, "o PostgreSQL recusou a opção"
+        self._create_volumes([(volume, mount_path), *extra])
+        self.limits.pop(name, None)
+        self.cstate.pop(name, None)
         self._nets()[(self.name, name)] = {"opshub"}
-        self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path}
+        self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path, "extra": list(extra)}
         return True, "ok"
 
     def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):

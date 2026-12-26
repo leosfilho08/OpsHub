@@ -66,7 +66,7 @@ class DatabasesMixin:
         for d in rows:
             links = self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],))
             out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": self.engine.status(d["container"]) if d["status"] != "error" else "error",
-                        "host": d["container"], "inner_port": DB_ENGINES[d["engine"]]["port"], "env_name": DB_ENGINES[d["engine"]]["env"], "exposed": bool(d["origin"]) and json.loads(d["origin"])["expose"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
+                        "host": d["container"], "inner_port": DB_ENGINES[d["engine"]]["port"], "env_name": DB_ENGINES[d["engine"]]["env"], "exposed": bool(d["origin"]) and json.loads(d["origin"])["expose"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "pitr_days": d["pitr_days"], "pitr": d["engine"] == "postgres" and not d["origin"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
                         "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
                         "url_masked": re.sub(r"(://[^:]*:)[^@]+@", r"\1••••@", self.db_url(d))})
         return out
@@ -101,7 +101,8 @@ class DatabasesMixin:
             o = json.loads(d["origin"])
             return self.engine.start_service(d["container"], d["image"], o["env"], [tuple(p) for p in o["ports"]], [tuple(m) for m in o["mounts"]], o["command"], "1g", "0.0.0.0" if o["expose"] else "127.0.0.1")  # nosec B104 - escolha de quem instalou
         env, cmd = dbengines.start_config(d)
-        return self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], cmd)
+        history, extra = self.pitr_options(d)
+        return self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], history or cmd, extra)
 
     def database_dirs(self, d, base):
         """Pastas de dados do banco dentro do local de armazenamento `base` (caminhos relativos)."""
@@ -195,6 +196,8 @@ class DatabasesMixin:
             raise PanelError("banco não encontrado", 404)
         if self.db.one("SELECT 1 FROM app_databases WHERE database_id=?", (db_id,)):
             raise PanelError("desvincule o banco das aplicações antes de remover", 409)
+        if self._pitr_busy(db_id):
+            raise PanelError("espere terminar a volta ao minuto deste banco antes de remover", 409)
         self.engine.stop(d["container"])
         note = "dados preservados"
         if delete_data and d["data_base"] and d["storage_id"]:
@@ -205,6 +208,9 @@ class DatabasesMixin:
                 if not ok:
                     raise PanelError(f"o banco foi parado, mas não consegui apagar os dados: {out}", 500)
                 note = "dados APAGADOS do disco"
+                if d["pitr_days"]:
+                    self.pitr_forget(d)
+        self.pitr_drop_state(d)
         self.db.x("DELETE FROM databases WHERE id=?", (db_id,))
         self.db.x("DELETE FROM network_links WHERE kind='database' AND ref_id=?", (db_id,))
         self.db.audit(actor["username"], "banco.removido", d["name"], note + (f" ({d['data_base']})" if d["data_base"] else ""))

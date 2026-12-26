@@ -256,6 +256,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE services ADD COLUMN backup_keep INTEGER DEFAULT 3",
     "ALTER TABLE services ADD COLUMN backup_skip TEXT",                      # pastas que não são copiadas (JSON); vazio = ninguém escolheu ainda
     "ALTER TABLE services ADD COLUMN last_backup_at REAL",
+    "ALTER TABLE databases ADD COLUMN pitr_days INTEGER DEFAULT 0",      # por quantos dias dá para voltar a um minuto; 0 = desligado
     "ALTER TABLE apps ADD COLUMN alert_limits TEXT DEFAULT ''",              # avisos de uso desta aplicação (JSON); vazio = segue os gerais
 ]
 

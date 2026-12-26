@@ -176,8 +176,8 @@ class BackgroundMixin:
                     fn()
                 except Exception:  # noqa: BLE001
                     log.exception("rotina %s falhou", fn.__name__)
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.queue_tick, QUEUE_SECONDS)):
-            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.offsite_tick, self.heartbeat_tick, self.cron_tick, self.ansible_schedule_tick, self.tests_tick, self.queue_tick) else 1), daemon=True).start()
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.pitr_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.queue_tick, QUEUE_SECONDS)):
+            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.offsite_tick, self.pitr_tick, self.heartbeat_tick, self.cron_tick, self.ansible_schedule_tick, self.tests_tick, self.queue_tick) else 1), daemon=True).start()
 
     # ------------------------------------------------------------------ modo econômico
     _last_activity = 0.0

@@ -14,6 +14,7 @@ from .composecli import ComposeCliMixin
 from .dockersock import ContainerStats
 from .engine_env import env_file
 from .enginecopies import CopiesMixin
+from .enginepitr import PitrEngineMixin
 from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
 from .enginetests import TestRunsMixin
@@ -30,7 +31,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Integrações, Docker Hub e registries"))
 
 
-class DockerEngine(CopiesMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
+class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
     def __init__(self, network=legacy.NAME, host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -420,10 +421,11 @@ class DockerEngine(CopiesMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMix
             return ["--mount", f"type=bind,source={src},target={dst}" + (",readonly" if readonly else "")]
         return ["-v", f"{src}:{dst}" + (":ro" if readonly else "")]
 
-    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None):
+    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()):
+        """`extra`: outras pastas do banco, além da de dados (origem, destino)."""
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
-                *self._mount_args(volume, mount_path), "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g", *self._log_args()]
+                *[a for src, dst in ((volume, mount_path), *extra) for a in self._mount_args(src, dst)], "-p", f"127.0.0.1:{host_port}:{container_port}", "--memory", "1g", *self._log_args()]
         with env_file(env) as ef:
             args += ["--env-file", ef, image, *list(command or [])]
             rc, out = self._run(args, timeout=300)

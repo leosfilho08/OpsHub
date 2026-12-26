@@ -21,6 +21,7 @@ def file_sha(path):
 
 
 AUTO_TRIGGERS = ("pre-deploy", "pre-rollback", "pre-restore")  # feitos sozinhos antes de uma mudança
+MOMENT = "pitr"  # o estado de um minuto escolhido no passado (pitr.py): não conta como o último backup do banco
 KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada deploy ocuparia mais disco para sempre
 
 
@@ -90,7 +91,8 @@ class BackupsMixin:
             ok, out = False, str(e)
         row = self._close(bid, path, ok, "" if ok else out)
         if ok:
-            self.db.x("UPDATE databases SET last_backup_at=? WHERE id=?", (time.time(), d["id"]))
+            if trigger != MOMENT:
+                self.db.x("UPDATE databases SET last_backup_at=? WHERE id=?", (time.time(), d["id"]))
             self.db.audit(user, "backup.banco", d["name"], f"{row['file']} ({trigger})")
         return row
 
@@ -235,8 +237,8 @@ class BackupsMixin:
     def backup_overview(self):
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
-            last = self.db.one("SELECT id,created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' ORDER BY id DESC LIMIT 1", (d["id"],))
-            dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "every_h": d["backup_every_h"], "keep": d["backup_keep"], "last": last,
+            last = self.db.one("SELECT id,created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' AND trigger<>? ORDER BY id DESC LIMIT 1", (d["id"], MOMENT))
+            dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "every_h": d["backup_every_h"], "keep": d["backup_keep"], "last": last, "pitr_days": d["pitr_days"],
                         "count": len(self.db.q("SELECT id FROM backups WHERE kind='database' AND ref_id=? AND status='ok'", (d["id"],)))})
         apps = [{"id": a["id"], "name": a["name"], "volumes": self.volumes(a["id"]), "before_deploy": bool(a["backup_before_deploy"])} for a in self.db.q("SELECT * FROM apps ORDER BY name")]
         total = (self.db.one("SELECT COALESCE(SUM(size),0) s FROM backups WHERE status='ok'") or {"s": 0})["s"]

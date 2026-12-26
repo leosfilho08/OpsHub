@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Voltar o PostgreSQL a um minuto exato,** dentro de um prazo de 3 a 30 dias.
+- Restaurar um PostgreSQL não deixa mais o banco pela metade quando o backup tem defeito, nem sobras de depois do backup.
+
 ## 2.1.0 (26/12/2026)
 
 - **Versões numeradas:** a atualização instala só versões que passaram em todos os testes e mostra antes o que muda.

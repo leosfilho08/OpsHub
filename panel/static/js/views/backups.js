@@ -18,6 +18,7 @@ const TRIGGER = {
   'pre-rollback': 'Antes de voltar versão',
   'pre-restore': 'Antes de restaurar',
   offsite: 'Trazido de fora',
+  pitr: 'Momento escolhido',
 };
 const KIND = { database: 'Banco', volume: 'Volume', service: 'Serviço', panel: 'Painel' };
 
@@ -61,7 +62,9 @@ function restore(b) {
     h(
       'div',
       {},
-      h('p', {}, 'Os dados atuais são trocados pelo backup de ', h('b', {}, when(b.created_at)), '.'),
+      b.trigger === 'pitr'
+        ? h('p', {}, 'Os dados atuais são trocados pelos do backup, ', h('b', {}, b.note), '.')
+        : h('p', {}, 'Os dados atuais são trocados pelo backup de ', h('b', {}, when(b.created_at)), '.'),
       h('p', { class: 'muted' }, 'Antes, o painel guarda o estado atual em outro backup, para você poder desfazer.'),
       field(`Digite “${b.ref_name}” para confirmar`, typed),
     ),
@@ -79,7 +82,7 @@ function sources(o) {
     kind: 'database',
     id: d.id,
     name: d.name,
-    detail: engineName(d.engine),
+    detail: engineName(d.engine) + (d.pitr_days ? ' · volta a qualquer minuto' : ''),
     href: '#/databases',
     schedule: schedule(d),
     on: !!d.every_h,
@@ -234,6 +237,7 @@ const historyTable = items =>
             ? [badge('failed', 'falhou'), b.note && h('div', { class: 'hint wrap' }, b.note)]
             : [
                 bytes(b.size),
+                b.trigger === 'pitr' && h('div', { class: 'hint wrap' }, b.note),
                 !b.exists && h('div', { class: 'hint' }, 'arquivo não está mais no disco'),
                 b.offsite_at && h('div', { class: 'hint' }, 'também fora do servidor'),
               ],

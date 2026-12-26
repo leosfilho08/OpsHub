@@ -104,6 +104,7 @@ const SPOTS = [
   ['#/access', 'Convites', 'Acesso e login', 'convidar pessoa usuario', admin, 'Convites'],
   ['#/access', 'Política de senhas', 'Acesso e login', 'tamanho minimo expirar', admin, 'Política de senhas'],
   ['#/access', 'Captcha no login', 'Acesso e login', 'robo turnstile recaptcha', admin, 'Captcha no login'],
+  ['#/databases', 'Voltar um banco no tempo', 'Bancos de dados', 'restaurar minuto exato pitr wal postgres apagou tabela desfazer', team],
   ['#/doctor', 'Atualização do painel', 'Diagnóstico', 'atualizar versao nova git pull update', admin, 'Atualização do painel'],
   ['#/pipeline', 'Exigir aprovação em todas', 'Pipeline padrão', 'liberacao ci backup global geral aplicacoes', team, 'Liberação'],
   [

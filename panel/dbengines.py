@@ -42,6 +42,22 @@ _MONGO_READY = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = p
 if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok' '''
 
 
+# O backup entra em um banco novo, e os nomes só são trocados no fim. Se algo falha, o de antes continua inteiro; e nada criado depois do backup sobra.
+_PG_RESTORE = r'''set -e; U=$1; D=$2; NEW="$2_restaurando"; OLD="$2_anterior"
+q() { psql -U "$U" -d template1 -v ON_ERROR_STOP=1 -qAt -c "$1"; }
+undo() { q "ALTER DATABASE \"$D\" ALLOW_CONNECTIONS true" || :; q "DROP DATABASE IF EXISTS \"$NEW\"" || :; exit 1; }
+q "DROP DATABASE IF EXISTS \"$NEW\"" 2>/dev/null
+q "CREATE DATABASE \"$NEW\" TEMPLATE template0"
+psql -U "$U" -d "$NEW" -v ON_ERROR_STOP=1 -q -o /dev/null || undo
+q "UPDATE pg_db_role_setting SET setdatabase=(SELECT oid FROM pg_database WHERE datname='$NEW') WHERE setdatabase=(SELECT oid FROM pg_database WHERE datname='$D')" || undo
+q "SELECT format('REVOKE ALL ON DATABASE %I FROM PUBLIC;', '$NEW') FROM pg_database WHERE datname='$D' AND datacl IS NOT NULL UNION ALL
+SELECT format('GRANT %s ON DATABASE %I TO %s;', a.privilege_type, '$NEW', coalesce(quote_ident(r.rolname), 'PUBLIC')) FROM pg_database d, aclexplode(d.datacl) a LEFT JOIN pg_roles r ON r.oid=a.grantee WHERE d.datname='$D' AND (a.grantee=0 OR r.oid IS NOT NULL)" | psql -U "$U" -d template1 -v ON_ERROR_STOP=1 -q || undo
+q "ALTER DATABASE \"$D\" ALLOW_CONNECTIONS false" || undo
+q "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='$D'" >/dev/null || undo
+q "ALTER DATABASE \"$D\" RENAME TO \"$OLD\"; ALTER DATABASE \"$NEW\" RENAME TO \"$D\"" || undo
+q "DROP DATABASE \"$OLD\""'''
+
+
 def _sh(script):
     return ["sh", "-c", script]
 
@@ -78,7 +94,7 @@ def dump_command(d):
 
 def restore_command(d):
     if d["engine"] == "postgres":
-        return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-v", "ON_ERROR_STOP=1", "-q"]
+        return [*_sh(_PG_RESTORE), "sh", d["db_user"], d["db_name"]]
     return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot "$MYSQL_DATABASE"', "mariadb": _MARIA + 'exec "$(command -v mariadb || command -v mysql)" -uroot', "mongo": _MONGO_RESTORE}[d["engine"]])
 
 

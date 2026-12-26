@@ -103,6 +103,48 @@ def test_update_card_shows_the_next_version_and_what_changed(page, panel_url):
     assert page.errors == []
 
 
+def test_a_database_goes_back_to_a_chosen_minute(page, panel_url):
+    """Ligar, ver desde quando dá para voltar, e escolher entre criar o backup daquele minuto e trocar os dados, que pede o nome."""
+    db = {"id": 7, "name": "loja-db", "engine": "postgres", "status": "running", "host": "tb-db-loja-db", "inner_port": 5432, "env_name": "DATABASE_URL", "exposed": False, "port": 15000,
+          "links": [], "storage": None, "data_path": "", "pitr": True, "pitr_days": 0}
+    redis = {**db, "id": 8, "name": "cache", "engine": "redis", "pitr": False}
+    state = {"days": 0, "choices": [3, 7, 14, 30], "running": True, "bytes": 0, "since": None, "since_local": "", "now_local": "2026-12-26T14:40:00", "job": None}
+    sent = []
+
+    def answer(route):
+        method, body = route.request.method, route.request.post_data_json if route.request.method != "GET" else None
+        if method == "PUT":
+            state.update(days=body["days"], since=1798290000, since_local="2026-12-26T10:00:00", bytes=5 * 2 ** 20)
+        elif method == "POST":
+            state["job"] = {"kind": "back", "running": True, "step": "Refazendo as mudanças", "error": "", "done": ""}
+        elif state["job"]:
+            state["job"] = {**state["job"], "running": False, "done": "O banco voltou para 26/12/2026 às 14:32:05."}
+        sent.append((method, body))
+        route.fulfill(**as_json(state))
+    login(page, panel_url)
+    page.route("**/api/databases", lambda r: r.fulfill(**as_json([db, redis])))
+    page.route("**/api/databases/7/minute", answer)
+    page.goto(panel_url + "/#/databases")
+    page.get_by_label("Ações de cache").click()
+    assert not page.get_by_text("Voltar no tempo").locator("visible=true").count(), "só o PostgreSQL tem histórico"
+    page.keyboard.press("Escape")
+    page.get_by_label("Ações de loja-db").click()
+    page.get_by_text("Voltar no tempo").locator("visible=true").click()
+    box = page.locator(".drawer")
+    box.locator("select").select_option("3")
+    box.get_by_role("button", name="Ligar").click()
+    box.get_by_text("26/12/2026, 10:00:00").wait_for(timeout=5000)
+    assert box.get_by_role("button", name="Criar o backup").is_visible() and not box.get_by_text("para confirmar").is_visible()
+    box.locator("input[type=datetime-local]").fill("2026-12-26T14:32:05")
+    box.get_by_text("Voltar o banco para esse momento").click()
+    box.locator("input[autocomplete=off]").fill("loja-db")
+    box.get_by_role("button", name="Voltar o banco").click()
+    box.get_by_text("refazendo as mudanças").wait_for(timeout=5000)
+    box.get_by_text("O banco voltou para 26/12/2026 às 14:32:05.").wait_for(timeout=8000)
+    assert [x for x in sent if x[0] != "GET"] == [("PUT", {"days": 3}), ("POST", {"at": "2026-12-26T14:32:05", "restore": True, "confirm": "loja-db"})]
+    assert page.errors == []
+
+
 def test_no_token_in_page_html(page, panel_url):
     """O token da sessão nunca aparece escrito no HTML da página."""
     login(page, panel_url)

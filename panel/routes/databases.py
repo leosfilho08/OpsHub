@@ -36,6 +36,15 @@ def register(route, panel):
     @route("POST", "/api/databases/{id}/action", "dev")
     def dbs_action(ctx, id): return panel.database_action(ctx.user, int(id), str(ctx.body.get("action", "")))
 
+    @route("GET", "/api/databases/{id}/minute", "dev")
+    def dbminute(ctx, id): return panel.pitr_view(ctx.user, int(id))
+
+    @route("PUT", "/api/databases/{id}/minute", "admin")
+    def dbminute_set(ctx, id): return panel.pitr_set(ctx.user, int(id), ctx.body)
+
+    @route("POST", "/api/databases/{id}/minute", "admin")
+    def dbminute_back(ctx, id): return panel.pitr_back(ctx.user, int(id), ctx.body)
+
     @route("GET", "/api/databases/{id}/logs", "dev")
     def dbs_logs(ctx, id): return panel.database_logs(ctx.user, int(id))
 

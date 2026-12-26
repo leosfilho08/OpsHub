@@ -1,12 +1,13 @@
 /* Bancos de dados gerenciados. */
 import { act, api } from '../core/api.js';
 import { h } from '../core/dom.js';
-import { bytes, ENGINES } from '../core/format.js';
+import { bytes, count, ENGINES } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
 import { ask, badge, btn, copy, divider, drawer, empty, field, head, iconBtn, item, menu, modal, sel } from '../core/ui.js';
 import { editLimits } from './container-limits.js';
+import { goBackInTime } from './databases-minute.js';
 
 const STATE = { running: 'rodando', exited: 'parado', absent: 'sem container', error: 'sem container' };
 const path = (d, more = '') => `/api/databases/${d.id}${more}`;
@@ -161,6 +162,7 @@ function dbMenu(d, apps) {
     divider(),
     dev && item('download', 'Fazer backup agora', () => act(() => api('POST', path(d, '/backup')), 'Backup criado. Está em Backups')),
     item('history', 'Ver backups', null, { href: '#/backups' }),
+    dev && d.pitr && item('undo', 'Voltar no tempo', () => goBackInTime(d)),
     dev && divider(),
     dev && !up && item('play', 'Iniciar', () => power(d, 'start', 'Banco iniciado')),
     dev && up && item('refresh', 'Reiniciar', () => power(d, 'restart', 'Reiniciado')),
@@ -230,10 +232,12 @@ async function viewDatabases() {
         },
         {
           name: 'Dados',
-          cell: d =>
+          cell: d => [
             d.storage
               ? [d.storage.name, h('div', { class: 'hint mono wrap' }, d.data_path)]
               : h('span', { class: 'muted' }, 'volume do Docker'),
+            d.pitr_days > 0 && h('div', { class: 'hint' }, `volta a qualquer minuto, ${count(d.pitr_days, 'dia', 'dias')}`),
+          ],
         },
         { name: '', cls: 'act', cell: d => dbMenu(d, apps) },
       ],

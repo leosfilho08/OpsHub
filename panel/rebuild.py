@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 from . import dbengines
-from .backups import file_sha
+from .backups import MOMENT, file_sha
 from .offsite import item_of, stamp
 from .words import count
 
@@ -110,8 +110,8 @@ class RebuildMixin:
         return json.loads(s["mounts"] or "[]")
 
     def _last_backup(self, kind, ref_id, ref_name=None):
-        """Último backup íntegro. Os de "antes de restaurar" ficam de fora: guardam justamente o estado que alguém quis descartar."""
-        for r in self.db.q("SELECT * FROM backups WHERE kind=? AND ref_id=? AND status='ok' AND trigger<>'pre-restore' ORDER BY created_at DESC, id DESC", (kind, ref_id)):
+        """Último backup íntegro. Ficam de fora os de "antes de restaurar", que guardam justamente o estado que alguém quis descartar, e os de um momento do passado."""
+        for r in self.db.q("SELECT * FROM backups WHERE kind=? AND ref_id=? AND status='ok' AND trigger NOT IN ('pre-restore', ?) ORDER BY created_at DESC, id DESC", (kind, ref_id, MOMENT)):
             if (ref_name is None or r["ref_name"] == ref_name) and (self.cfg.backups_dir / r["file"]).is_file():
                 return r
         return None
@@ -275,6 +275,8 @@ class RebuildMixin:
                 raise self.Error(f"não consegui criar a pasta de dados: {out}")
         was_stopped = d["status"] == "stopped"
         try:
+            if fresh:
+                self.pitr_new_cluster(d)
             self.database_action({"username": user, "role": "admin"}, did, "start")
             self._wait_db(d)
             if path:
