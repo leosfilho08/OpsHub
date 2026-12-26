@@ -154,7 +154,7 @@ class InfraRunMixin:
         status = "success"
         try:
             def run(args, timeout=1800):
-                return self.infra_runner(base + args, None, env, timeout, on_line)
+                return self._infra_call(w, base + args, env, timeout, on_line)
 
             if action == "init":
                 rc = run(["init", "-input=false", "-no-color", "-upgrade=false"])
@@ -169,7 +169,7 @@ class InfraRunMixin:
                     rc = 0
                 if rc == 0 and out.exists():
                     js = []
-                    jrc = self.infra_runner(base + ["show", "-json", str(out)], None, env, 120, js.append)
+                    jrc = self._infra_call(w, base + ["show", "-json", str(out)], env, 120, js.append)
                     summary = _plan_summary("\n".join(js)) if jrc == 0 else {}
                     summary["mode"] = "destroy" if action == "plan-destroy" else "apply"
                     summary["inputs_hash"] = ihash
@@ -234,7 +234,7 @@ class InfraRunMixin:
         buf = []
         env = self._infra_env()
         env["TF_DATA_DIR"] = str(sdir / ".terraform")
-        rc = self.infra_runner([b, f"-chdir={self._ws_dir(w)}", "output", "-json", f"-state={sdir / 'terraform.tfstate'}"], None, env, 60, buf.append)
+        rc = self._infra_call(w, [b, f"-chdir={self._ws_dir(w)}", "output", "-json", f"-state={sdir / 'terraform.tfstate'}"], env, 60, buf.append)
         if rc != 0:
             raise self.Error("não foi possível ler os outputs: " + " ".join(buf)[:200], 502)
         try:
@@ -253,7 +253,7 @@ class InfraRunMixin:
         buf = []
         env = self._infra_env()
         env["TF_DATA_DIR"] = str(sdir / ".terraform")
-        rc = self.infra_runner([b, f"-chdir={self._ws_dir(w)}", "state", "list", f"-state={sdir / 'terraform.tfstate'}"], None, env, 60, buf.append)
+        rc = self._infra_call(w, [b, f"-chdir={self._ws_dir(w)}", "state", "list", f"-state={sdir / 'terraform.tfstate'}"], env, 60, buf.append)
         return {"resources": [l.strip() for l in buf if l.strip()] if rc == 0 else []}
 
     def infra_register_servers(self, actor, wid, d):

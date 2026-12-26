@@ -28,6 +28,7 @@ class AfterCrashMixin:
         while rows and not self.engine.available()[0]:
             if self.stop_flag.wait(DOCKER_RETRY):
                 return
+        self.tools.clean()
         for app_id in dict.fromkeys(r["app_id"] for r in rows):
             try:
                 mine = [r for r in rows if r["app_id"] == app_id]

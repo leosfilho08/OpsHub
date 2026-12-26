@@ -15,6 +15,9 @@ class GitError(Exception):
     pass
 
 
+box = None          # Toolbox (toolbox.py), ligada pelo painel quando o Docker é de verdade
+
+
 class Public(str):
     """Endereço escolhido por alguém de uma organização. A cada conexão o painel confere de novo que o servidor é da internet (o nome pode ter
     passado a apontar para a rede interna) e não empresta as credenciais do Git que existirem neste computador."""
@@ -66,11 +69,13 @@ def _usable(dest: Path) -> bool:
     return False
 
 
-def _run(args, cwd=None, timeout=180, env=None):
+def _run(args, cwd=None, timeout=180, env=None, folder=None):
+    """`folder`: o comando mexe com código de fora e roda num container que só enxerga esta pasta (toolbox.py)."""
     if cwd is not None and (Path(cwd) / ".git").exists() and not untouched(Path(cwd)):
         raise GitError("a cópia local do repositório foi alterada por fora; o próximo deploy baixa o código de novo")
     try:
-        p = subprocess.run(["git", *SAFE, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or _env())
+        p = box.git([*SAFE, *args], env or {}, folder, timeout) if box and folder else None
+        p = p or subprocess.run(["git", *SAFE, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or _env())
     except FileNotFoundError:
         raise GitError("git não está instalado")
     except subprocess.TimeoutExpired:
@@ -145,10 +150,10 @@ def _moved_to(url, ips):
     return base if re.match(r"^https?://", base) and "/info/refs" in to else ""
 
 
-def _remote(command, url, token, timeout=180, cwd=None):
+def _remote(command, url, token, timeout=180, cwd=None, folder=None):
     """Roda um comando que fala com o servidor. `command(endereço)` devolve os argumentos do git."""
     if not isinstance(url, Public):
-        return _run(command(auth_url(url, token)), cwd=cwd, timeout=timeout)
+        return _run(command(auth_url(url, token)), cwd=cwd, timeout=timeout, folder=folder if re.match(r"^https?://", url) else None)
     if not re.match(r"^https?://", url):
         raise GitError("use o endereço https:// do repositório, com um token de acesso se ele for privado")
     where, home = str(url), os.environ.get("HOME", "/tmp")
@@ -160,7 +165,7 @@ def _remote(command, url, token, timeout=180, cwd=None):
         with tempfile.TemporaryDirectory(prefix="tb-git-") as empty:
             env = {**_env(), "HOME": empty, "GIT_CONFIG_GLOBAL": f"{home}/.gitconfig"}
             try:
-                return _run([*opts, *command(auth_url(where, token if repo_host(where) == repo_host(url) else ""))], cwd=cwd, timeout=timeout, env=env)
+                return _run([*opts, *command(auth_url(where, token if repo_host(where) == repo_host(url) else ""))], cwd=cwd, timeout=timeout, env=env, folder=folder)
             except GitError as e:
                 to = _moved_to(where, ips) if re.search(r"error: 30[12378]|redirect", str(e)) else ""
                 if not to or to == where:
@@ -183,14 +188,19 @@ def create_repo(dest: Path, files: dict, message: str):
 def _fetch(url: str, token: str, dest: Path, timeout=180):
     """O token só vale durante o download: guardado no .git/config, um teste ou uma etapa da pipeline poderia lê-lo."""
     try:
-        _remote(lambda where: ["-c", f"remote.origin.url={where}", "fetch", "--quiet", "--prune", where, "+refs/heads/*:refs/remotes/origin/*"], url, token, timeout, cwd=dest)
+        _remote(lambda where: ["-c", f"remote.origin.url={where}", "fetch", "--quiet", "--prune", where, "+refs/heads/*:refs/remotes/origin/*"], url, token, timeout, cwd=dest, folder=dest)
     finally:
         _run(["remote", "set-url", "origin", url], cwd=dest)
 
 
 def _clone(url, token, dest, *opts, timeout=180):
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    _remote(lambda where: ["clone", "--quiet", "--no-tags", *opts, where, str(dest)], url, token, timeout)
+    dest.mkdir(parents=True, exist_ok=True)         # a pasta precisa existir para entrar no container
+    try:
+        _remote(lambda where: ["clone", "--quiet", "--no-tags", *opts, where, str(dest)], url, token, timeout, folder=dest)
+    except GitError:
+        if not any(dest.iterdir()):
+            dest.rmdir()
+        raise
     _run(["remote", "set-url", "origin", url], cwd=dest)
 
 
@@ -201,7 +211,7 @@ def sync(url: str, token: str, branch: str, dest: Path, ref: str | None = None) 
     else:
         _clone(url, token, dest)
     target = ref or f"origin/{branch}"
-    _run(["checkout", "--quiet", "--force", "--detach", target], cwd=dest)
+    _run(["checkout", "--quiet", "--force", "--detach", target], cwd=dest, folder=dest if re.match(r"^https?://", url) else None)
     _run(["clean", "-fdq"], cwd=dest)
     out = _run(["log", "-1", "--pretty=%H%x1f%an%x1f%s"], cwd=dest).strip().split("\x1f")
     return {"sha": out[0], "author": out[1] if len(out) > 1 else "", "message": out[2] if len(out) > 2 else ""}

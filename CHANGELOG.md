@@ -27,6 +27,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Banco do painel até 4 vezes menor** e telas com menos consultas: o Monitoramento com 100 aplicações passou de 346 para 35. Na primeira hora depois de atualizar, o painel compacta o histórico, e as telas podem esperar cerca de 1 segundo.
 - **Uma aplicação travada não atrasa mais a leitura das outras** no Monitoramento.
 - **Mudou:** o comando de release e as tarefas agendadas têm limite de 2 GB de memória, ou o da aplicação, se for maior. O ajuste é `PANEL_RELEASE_MEMORY`.
+- **Git, playbooks de fora e OpenTofu rodam em containers próprios,** sem acesso ao painel nem ao Docker (MANUAL, 51.1). Não é mais preciso instalar o Ansible ou o OpenTofu para usar os seus repositórios. Na primeira vez, o painel baixa as imagens.
+- **Mudou:** um playbook de fora com `hosts: localhost` age dentro do container, e não mais na máquina do painel. Para configurar a própria máquina, ponha-a na lista de servidores do Ansible. `PANEL_TOOLS_ISOLATED=0` volta ao modo anterior.
 - **Testes de carga** no repositório: `python -m tests.load`. O manual traz os limites medidos (capítulo 50).
 - **Revisão de segurança** da execução de comandos, das organizações, das permissões e dos endereços que o painel visita (MANUAL, capítulo 51). Atualize se você usa organizações ou publica código de outras pessoas.
 - **Mudou para organizações:** um repositório novo entra só por `https://`, e um privado precisa do token próprio da aplicação, também para mostrar o CI. As aplicações que já estavam cadastradas continuam publicando.

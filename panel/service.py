@@ -3,7 +3,7 @@ import os
 import threading
 import time
 
-from . import legacy, security
+from . import gitops, legacy, security
 from .notify import Notifier
 from .appconfig import AppConfigMixin
 from .backups import BackupsMixin
@@ -93,6 +93,7 @@ from .notifyconfig import NotifyConfigMixin
 from .databases import DatabasesMixin
 from .auditlog import AuditLogMixin
 from .insights import InsightsMixin
+from .toolbox import Toolbox
 from .workqueue import WorkQueue
 from .background import BackgroundMixin
 from .config import Config
@@ -132,6 +133,8 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMix
         self._extvaults_init()
         self._health = {}
         self.stop_flag = threading.Event()
+        self.tools = Toolbox(self.engine, self.cfg.data_dir / "ferramentas", self.cfg.tools_isolated and isinstance(self.engine, DockerEngine), self.cfg.release_memory)
+        gitops.box = self.tools if self.tools.on else None
         self.work = WorkQueue(self.cfg.build_memory_mb, self.stop_flag)
         self._svc_web = {}
         self._installs_init()

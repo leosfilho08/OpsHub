@@ -13,7 +13,7 @@ import subprocess
 import time
 from pathlib import Path
 
-from . import gitops
+from . import gitops, toolbox
 from .ansiblespec import GROUPS
 from .words import count
 
@@ -258,7 +258,7 @@ class AnsibleReposMixin:
         files = [f for f in (base / "src" / x for x in REQUIREMENTS) if f.is_file() and not f.is_symlink()]
         if not files:
             return ""
-        if not shutil.which("ansible-galaxy"):
+        if not shutil.which("ansible-galaxy") and not self.tools.on:
             return "o repositório pede papéis ou coleções, mas o ansible-galaxy não está instalado na máquina do painel"
         env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", str(base)), "LANG": "C.UTF-8", "ANSIBLE_NOCOLOR": "1", "ANSIBLE_HOME": str(base / "galaxy" / "home"),
                **{k: os.environ[k] for k in ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy", "SSL_CERT_FILE") if os.environ.get(k)}}
@@ -270,10 +270,16 @@ class AnsibleReposMixin:
                     continue
                 dest = base / "galaxy" / f"{kind}s"
                 dest.mkdir(parents=True, exist_ok=True)
+                argv, box, name = ["ansible-galaxy", kind, "install", "-r", str(f), "-p", str(dest)], env, ""
                 try:
-                    rc, out = self.ansible_galaxy(["ansible-galaxy", kind, "install", "-r", str(f), "-p", str(dest)], env, str(f.parent))
-                except (OSError, subprocess.TimeoutExpired) as e:
+                    if self.tools.on:
+                        argv, box, name = self.tools.command(self.tools.ready(toolbox.ANSIBLE_IMAGE), argv, env, write=[base], cwd=f.parent, network="host")
+                    rc, out = self.ansible_galaxy(argv, box, str(f.parent))
+                except (OSError, subprocess.TimeoutExpired, toolbox.ToolError) as e:
                     rc, out = 1, "demorou demais" if isinstance(e, subprocess.TimeoutExpired) else str(e)
+                finally:
+                    if name:
+                        self.tools.drop(name)
                 if rc:
                     return gitops.redact_url(f"não consegui instalar as dependências de {f.name}: {out[-400:]}")
         shutil.rmtree(base / "galaxy" / "home", ignore_errors=True)

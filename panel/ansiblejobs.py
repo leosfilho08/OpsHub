@@ -11,7 +11,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import diagnose
+from . import diagnose, toolbox
 from .ansiblerepos import groups_needed, NOT_GROUPS
 from .ansiblespec import GROUPS, TAGS
 
@@ -92,7 +92,7 @@ class AnsibleJobsMixin:
         # num playbook de fora a simulação também pode executar tarefas (check_mode: false): sem um modelo aprovado, só administrador
         self.require(actor, "admin" if mode == "apply" or (d.get("repo") and mode == "check" and not task) else "dev")
         run = self._ans_plan(mode, d, task or {})
-        if not shutil.which("ansible-playbook"):
+        if not shutil.which("ansible-playbook") and not (run["repo"] and self.tools.on):
             raise self.Error("O Ansible não está instalado no servidor do painel. Instale com: sudo apt install -y ansible (ou pipx install ansible)", 501)
         if not self._ans_lock.acquire(blocking=False):
             raise self.Error("já existe uma execução em andamento; aguarde terminar ou cancele", 409)
@@ -189,7 +189,7 @@ class AnsibleJobsMixin:
             while state["size"] > LOG_CAP * 1.5 and len(buf) > 50:
                 state["size"] -= len(buf.pop(0)) + 1
             flush()
-        rc, status, started = 1, "failed", time.time()
+        rc, status, box = 1, "failed", ""
         try:
             inv_path, vars_path, sec_path = run_dir / "inventory.yml", run_dir / "vars.json", run_dir / "secrets.json"
             doc = self._ans_inventory_doc(inv, values)
@@ -247,6 +247,9 @@ class AnsibleJobsMixin:
                         p.terminate()
             holder["kill"] = kill
             on_line(f"$ {argv[0]} {playbook if repo else argv[1]} … ({mode})")
+            if repo and self.tools.on:
+                on_line("Playbook de fora do OpsHub: roda em um container próprio, sem acesso ao painel nem ao Docker desta máquina. Na primeira vez, a imagem dele leva alguns minutos.")
+                argv, env, box = self._ans_boxed(argv, env, cwd, run_dir, repo["id"])
             rc = self.ansible_runner(argv, env, str(cwd), on_line, timeout, holder)
             if state["cancel"]:
                 status = "cancelled" if state["cancel"] is True else "timeout"
@@ -270,6 +273,8 @@ class AnsibleJobsMixin:
             self.db.x("UPDATE ansible_jobs SET status='failed', rc=?, finished_at=? WHERE id=?", (rc, time.time(), jid))
         finally:
             flush(True)
+            if box:
+                self.tools.drop(box)
             for f in RUN_FILES:
                 (run_dir / f).unlink(missing_ok=True)
             shutil.rmtree(run_dir / "tmp", ignore_errors=True)
@@ -286,6 +291,19 @@ class AnsibleJobsMixin:
             elif status in ("success", "drift"):
                 self.notifier.settled(f"ansible:{what}")
             self.ansible_after(run["task"], status, user)
+
+    def _ans_boxed(self, argv, env, cwd, run_dir, rid):
+        """O mesmo comando, no container do Ansible. Entram a pasta do repositório, a desta execução e a chave que abre os servidores."""
+        base, ssh = self._ans_repo_dir(rid), Path(toolbox.home()) / ".ssh"
+        base.mkdir(parents=True, exist_ok=True)
+        inventory = run_dir / "inventory.yml"
+        doc = json.loads(inventory.read_text())
+        # um servidor novo é lembrado na pasta deste repositório; os que a máquina já conhece continuam conferidos
+        doc["all"]["vars"]["ansible_ssh_common_args"] += f" -o UserKnownHostsFile={base}/known_hosts -o GlobalKnownHostsFile={ssh}/known_hosts"
+        inventory.write_text(json.dumps(doc))
+        read = [PROJECT_ANSIBLE, ssh / "known_hosts", ssh / "config", Path(toolbox.home()) / ".ansible" / "collections", doc["all"]["vars"]["ansible_ssh_private_key_file"]]
+        # a rede é a da máquina: o servidor a configurar pode ser ela mesma, ou estar atrás da VPN dela
+        return self.tools.command(self.tools.ready(toolbox.ANSIBLE_IMAGE), argv, {**env, **toolbox.proxies()}, write=[base, run_dir.resolve()], read=read, cwd=cwd, network="host")
 
     @staticmethod
     def _ans_read_report(path):

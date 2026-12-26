@@ -44,7 +44,8 @@ def test_killed_while_publishing(served, repo, tag, stage):
     assert ask.finished(aid)["status"] == "success"
     port = ask("GET", f"/api/apps/{aid}")["replica_list"][0]["port"]
     if stage == "build":
-        text = (repo.path / "Dockerfile").read_text().replace("HEALTHCHECK", "RUN sleep 8\nHEALTHCHECK", 1)
+        # o código do teste entra no comando: repetido, o Docker o tiraria do cache e o build não demoraria
+        text = (repo.path / "Dockerfile").read_text().replace("HEALTHCHECK", f"RUN sleep 8 && echo {tag}\nHEALTHCHECK", 1)
         repo.commit("build demorado", Dockerfile=text)
     page(repo, "v2")
     ask("POST", f"/api/apps/{aid}/deploy", {})

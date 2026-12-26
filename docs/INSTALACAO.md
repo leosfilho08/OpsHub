@@ -96,6 +96,7 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | `PANEL_SAMPLE_SECONDS` | de quanto em quanto tempo mede as aplicações | `15` |
 | `PANEL_BUILD_MEMORY_MB` | memória livre, em MB, que cada publicação precisa encontrar para testar e construir junto com outras; sem ela, espera na fila. `0` desliga a fila | `1024` |
 | `PANEL_RELEASE_MEMORY` | limite de memória do comando de release e das tarefas agendadas. Vale a memória da aplicação, se for maior | `2g` |
+| `PANEL_TOOLS_ISOLATED` | com `1`, o Git, os playbooks de fora e o OpenTofu rodam em containers próprios (MANUAL, capítulo 51); com `0`, direto na máquina | `1` |
 | `PANEL_ECO_IDLE_FACTOR` | quantas vezes mais devagar o painel trabalha sem ninguém usando; `1` desliga | `3` |
 | `PANEL_LOG_MAX` | tamanho de cada um dos 3 arquivos de log de um container | `20m` |
 | `PANEL_NETWORK` | nome da rede do Docker | `opshub` |

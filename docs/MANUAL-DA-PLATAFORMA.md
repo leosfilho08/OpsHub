@@ -2409,6 +2409,22 @@ foi testado e o que ainda depende de você.
 - Antes de reaproveitar um código já baixado, o painel confere a configuração do Git dessa pasta. Se algo foi alterado por fora, apaga e baixa de novo. Ganchos do repositório não rodam no servidor.
 - Atalhos (links) que apontam para fora do repositório não são lidos: contexto, `Dockerfile`, `opshub.toml`, `.env.example` e os arquivos do Compose.
 
+**Ferramentas em containers próprios.** O Git, o Ansible e o OpenTofu também executam ou abrem código de outras pessoas. Cada execução ganha um container descartável, sem privilégios, com 2 GB de memória no máximo (`PANEL_RELEASE_MEMORY`), que não vê o banco do painel nem o Docker.
+
+| Ferramenta | O que vai para o container | O que ele enxerga | Continua na máquina |
+|---|---|---|---|
+| Git | baixar, atualizar e abrir código de endereços `http(s)` | só a pasta daquele código | repositório local ou por SSH; quando o Git da máquina tem login guardado; a consulta por commits novos; a leitura do histórico |
+| Ansible | playbooks e dependências dos seus repositórios | a pasta do repositório, a da execução e a chave SSH dos servidores | os playbooks do próprio OpsHub |
+| OpenTofu, Terraform | todas as ações | a pasta do código, a do estado e `~/.aws`, só para leitura | nada |
+
+- O OpenTofu usa a mesma versão instalada na máquina, porque o arquivo de estado depende dela. Sem nada instalado, vem a 1.10.6.
+- `hosts: localhost` em um playbook seu é o container. Para configurar a própria máquina do painel, cadastre-a na lista de servidores do Ansible.
+- A imagem do Ansible é montada na primeira execução: leva de 1 a 3 minutos e ocupa cerca de 1 GB de disco. A do Git ocupa 0,14 GB.
+- Cada publicação leva cerca de 1 segundo a mais.
+- Se a imagem do Git não puder ser baixada, o deploy segue com o Git da máquina e as proteções acima. O Ansible e o OpenTofu param e dizem o motivo.
+- O Ansible e o OpenTofu usam a rede da máquina, porque o servidor a configurar pode estar atrás dela. Eles alcançam o que só atende em `127.0.0.1`.
+- `PANEL_TOOLS_ISOLATED=0` desliga tudo isto.
+
 ### 51.2 Organizações
 
 - O repositório precisa ter endereço `https://`. O painel confere se o servidor é da internet ao salvar e **a cada vez que baixa o código**, também quando o servidor redireciona.
