@@ -279,12 +279,13 @@ SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_insta
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "tg_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets", "offsite_secret", "offsite_passphrase", "heartbeat_url"}
 
 
+WAIT_SECONDS = 30             # o outro processo do painel (routines.py) pode estar gravando
 SHRINK_FROM = 16 << 20           # abaixo disso, o espaço livre dentro do arquivo não incomoda ninguém
 
 
 class DB:
     def __init__(self, path, vault=None):
-        self.conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
+        self.conn = sqlite3.connect(str(path), timeout=WAIT_SECONDS, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.lock, self.path = threading.RLock(), Path(path)
         with self.lock:

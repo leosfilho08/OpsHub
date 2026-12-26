@@ -126,6 +126,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `routes/` | As rotas da API, um módulo por assunto (`account`, `apps`, `databases`, `git`, `monitoring`…). Só leem a requisição e chamam o `Panel`. |
 | `web/` | Servidor web em FastAPI: `server.py` escuta a porta, `gate.py` confere todo pedido (limite, CSRF, cabeçalhos), `app.py` confere sessão e perfil e entrega às rotas, `terminal.py` é o WebSocket, `metrics.py` a porta do Prometheus. `api.py` só junta as peças. |
 | `libs.py`, `requirements.txt` | Bibliotecas do servidor web, com versão e soma fixas, instaladas em `PANEL_DATA/bibliotecas` na primeira partida de cada versão. |
+| `routines.py` | O segundo processo do painel: publicações e rotinas de fundo (cap. 50.4). |
 | `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
 | `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
@@ -1183,7 +1184,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.
 1. **Verificar agora:** consulta o repositório e mostra a próxima versão numerada, com o que muda nela (47.9).
-2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver pipeline rodando ou alterações locais nos arquivos; faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; **ensaia a versão nova** e só então reinicia (o systemd sobe de novo).
+2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver alterações locais nos arquivos; uma publicação em andamento continua (cap. 50.4); faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; **ensaia a versão nova** e só então reinicia (o systemd sobe de novo).
    - **Ensaio** (`panel/trial.py`): a versão nova abre em outra porta, com uma cópia do banco, enquanto a atual continua no ar. No ensaio não há Docker, tarefas de fundo nem avisos para fora. Se ela não abrir, a atualização é cancelada com o motivo, **sem o painel sair do ar**.
    - **Vigia** (`panel/bootguard.py`): depois do reinício, a versão nova tem três tentativas para abrir, com até 60 segundos em cada. Se não conseguir, o código volta sozinho ao commit anterior, e o Diagnóstico e as Notificações mostram o motivo. O banco não é trocado; o backup feito antes fica em *Backups*.
    - Pelo terminal, `./scripts/opshub.sh update` faz o mesmo ensaio e a mesma vigia. Para ensaiar à mão a versão que está na pasta: `python -m panel trial`.
@@ -2334,7 +2335,7 @@ Quem visita uma aplicação publicada não passa pelo painel, e sim pelo Caddy. 
 
 | Parte | 10 aplicações | 100 aplicações |
 |---|---|---|
-| Memória do painel ao abrir | 50 MB | 50 MB |
+| Memória do painel ao abrir, com os dois processos (50.4) | 137 MB | 137 MB |
 | Todas as rotinas de fundo juntas | menos de 0,1% de um núcleo | 0,5% de um núcleo |
 | Banco | 12 MB | 86 MB |
 
@@ -2344,7 +2345,21 @@ O Monitoramento faz 35 consultas ao banco e a Visão geral 23, com 10 ou com 100
 
 A cada 15 segundos o painel pergunta a até 16 aplicações ao mesmo tempo se estão bem. Uma travada leva 2 segundos para desistir e não atrasa mais as outras.
 
-### 50.4 Várias publicações ao mesmo tempo
+### 50.4 Dois processos: telas e publicações
+
+O painel roda em dois processos. Um atende as telas e a API. O outro publica, faz os backups, mede as aplicações e cuida de tudo o que leva tempo. Quem liga e vigia o segundo é o primeiro: não há nada a instalar.
+
+- **Atualizar não interrompe uma publicação.** As telas reiniciam com a versão nova, e o outro processo termina o que está fazendo com a versão antiga. Quando não há mais nada em andamento, nem pedido de aprovação aberto, ele sai e o da versão nova entra no lugar.
+- **Parar o painel para os dois.** As publicações têm 20 segundos para terminar.
+- **Se o segundo não abrir na versão nova,** a atualização é desfeita, como já acontecia com as telas.
+- **Quem instalou uma versão antiga** precisa atualizar uma vez pelo terminal (`./scripts/opshub.sh update`), para o serviço do systemd deixar de encerrar os dois juntos. Até lá, o botão de atualizar espera as publicações, como antes.
+- **Custa cerca de 50 MB.** Em uma máquina pequena, `PANEL_ROUTINES_PROCESS=0` volta a um processo só.
+
+A migração da AWS ainda roda junto com as telas: não atualize o painel no meio de uma.
+
+Para quem desenvolve: o que está em andamento vive na memória do segundo processo. Um método que muda isso entra em `THERE`, em `panel/routines.py`, e passa a rodar lá; o que a tela só lê entra em `SEEN`. `tests/panel/test_routines.py` falha se uma tela chegar nessa memória por outro caminho.
+
+### 50.5 Várias publicações ao mesmo tempo
 
 Cada build do teste gasta 5 segundos de processador e 400 MB. Nenhuma publicação falhou, e o painel continuou respondendo em até 0,02 segundo.
 
@@ -2365,10 +2380,12 @@ O risco de publicar muitas juntas é a memória, não o tempo. Por isso há uma 
 
 O comando de release e as tarefas agendadas também têm limite de memória: 2 GB, ou a memória da aplicação, se for maior. Quem passa é encerrado, e o log diz o motivo. Ajuste em `PANEL_RELEASE_MEMORY`.
 
-### 50.5 Se algo cair
+### 50.6 Se algo cair
 
 | O que aconteceu | O que o OpsHub faz | Conferido |
 |---|---|---|
+| Só o processo das telas morreu ou reiniciou | a publicação termina sozinha, e o painel volta mostrando o andamento | `kill -9`, com Docker real |
+| Só o processo das publicações morreu | o das telas liga outro em segundos, e a publicação interrompida é recuperada como nas linhas abaixo | `kill -9` |
 | O painel morreu durante o build | a publicação vira falha com o motivo; quem estava no ar nem percebe | `kill -9`, com Docker real |
 | O painel morreu durante a troca de versão | ao abrir, a versão anterior volta nas réplicas já trocadas | `kill -9`, com Docker real |
 | O painel morreu com uma aprovação pendente | o pedido expira; publique de novo | teste com Docker simulado |
@@ -2376,9 +2393,9 @@ O comando de release e as tarefas agendadas também têm limite de memória: 2 G
 | O Docker caiu | o painel continua abrindo, a publicação em andamento falha, e as aplicações voltam com o Docker (2,4 s no teste) | Docker real |
 | O disco encheu | o que está no ar continua, o painel abre e explica por que não gravou, e volta ao normal quando há espaço | pasta de dados em um disco cheio |
 
-Só o processo que serve o painel recupera publicações. Um comando no terminal, como `python -m panel doctor`, não mexe nelas.
+Só o processo das publicações recupera o que ficou pela metade. Um comando no terminal, como `python -m panel doctor`, não mexe nelas.
 
-### 50.6 Medir na sua máquina
+### 50.7 Medir na sua máquina
 
 Os testes usam uma pasta temporária e não tocam no painel instalado. Rode fora do servidor de produção: eles ocupam o processador.
 
@@ -2395,6 +2412,7 @@ A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem e
 |---|---|
 | Mudanças do banco | `panel/migrations.py` |
 | Recuperação depois de uma queda | `panel/aftercrash.py` |
+| Os dois processos e a conversa entre eles | `panel/routines.py` |
 | Fila por memória livre | `panel/workqueue.py` |
 | Testes de carga | `tests/load/` |
 | Testes de queda | `tests/panel/test_aftercrash.py`, `tests/docker/test_crash.py` |

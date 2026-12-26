@@ -103,6 +103,7 @@ from .engine import DockerEngine
 
 class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonVersionsMixin, GitHubMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
+    owns_work = True                # um comando no terminal ou o processo das telas abrem o banco sem encerrar o que está em andamento
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 
     def __init__(self, cfg: Config | None = None, engine=None):
@@ -144,3 +145,8 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMix
         for env, key in (("PANEL_GRAFANA_URL", "grafana_url"), ("PANEL_PROMETHEUS_URL", "prometheus_url"), ("PANEL_ALERTMANAGER_URL", "alertmanager_url"), ("PANEL_PUBLIC_URL", "public_url")):
             if os.environ.get(env) and not self.db.setting(key):
                 self.db.set_setting(key, os.environ[env])
+
+
+class Visitor(Panel):
+    """Abre o banco ao lado do painel que está no ar, sem dar por interrompido o que ele está fazendo."""
+    owns_work = False

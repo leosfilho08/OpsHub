@@ -5,7 +5,7 @@ Segue as versões numeradas (releases.py) ou, se o administrador quiser, cada mu
 Fluxo seguro: verificar (git fetch) → confirmar com a senha → backup do banco → avançar só em "fast-forward" → conferir que o código
 compila → ensaiar a versão nova com uma cópia do banco (trial.py) → reiniciar. Se algo falhar depois de avançar, volta ao commit anterior
 sozinho, e quem cuida disso depois do reinício é o vigia (bootguard.py). "Reverter" volta ao commit guardado antes da
-última atualização. Nunca mexe com árvore suja (alterações locais), nunca atualiza com pipeline rodando e nunca usa shell."""
+última atualização. Nunca mexe com árvore suja (alterações locais), nunca interrompe um pipeline e nunca usa shell."""
 import json
 import os
 import re
@@ -86,7 +86,7 @@ class UpdaterMixin:
                 "subject": diagnose.redact(msg.strip())[:120], "dirty": bool(dirty.strip()) if rc2 == 0 else None, "remote": self._remote(),
                 "channel": channel, "history": releases.installed(self.update_root)[:12], **self._news(branch, channel),
                 "previous": prev, "previous_name": releases.name(self._g, prev) if prev else "", "checked_at": float(g("update_checked_at") or 0),
-                "last_update_at": float(g("update_last_at") or 0), "running": len(self._running), "undone": json.loads(g("update_undone") or "null")}
+                "last_update_at": float(g("update_last_at") or 0), "running": 0 if self.restart_keeps_work() else len(self._running), "undone": json.loads(g("update_undone") or "null")}
 
     def _remote(self):
         rc, url = self._g("config", "--get", "remote.origin.url")
@@ -126,11 +126,15 @@ class UpdaterMixin:
             self._mfa_lim.fail(key)
             self.db.audit(actor["username"], "painel.atualizacao_confirmacao_falhou", "", "")
             raise self.Error("senha (ou código de 2 etapas) incorreta", 403)
-        if self._running:
+        if self._running and not self.restart_keeps_work():
             raise self.Error("há pipelines rodando; espere terminarem para atualizar o painel", 409)
         rc, dirty = self._g("status", "--porcelain")
         if rc != 0 or dirty.strip():
             raise self.Error("há alterações locais nos arquivos do painel; guarde-as (git stash) antes de atualizar", 409)
+
+    def restart_keeps_work(self):
+        """Com as rotinas em outro processo (routines.py), reiniciar não interrompe as publicações."""
+        return False
 
     def _schedule_restart(self):
         threading.Timer(1.5, self.restart_fn).start()

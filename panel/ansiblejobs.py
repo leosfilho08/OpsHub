@@ -76,7 +76,7 @@ class AnsibleJobsMixin:
 
     def ansible_recover(self):
         """Ao ligar: o que estava rodando quando o painel parou não vai terminar, e os arquivos dessa execução têm segredos."""
-        if AnsibleJobsMixin._ans_current:
+        if AnsibleJobsMixin._ans_current or not self.owns_work:
             return
         self.db.x("UPDATE ansible_jobs SET status='failed', finished_at=?, log=COALESCE(log,'')||? WHERE status='running'", (time.time(), "\nInterrompida: o painel reiniciou durante a execução."))
         runs = Path(self.cfg.data_dir) / "ansible" / "runs"

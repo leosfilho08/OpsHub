@@ -74,3 +74,22 @@ def test_killed_while_publishing(served, repo, tag, stage):
     assert docker("ps", "-a", "--format", "{{.Names}}", "--filter", f"name={tag}").split() == [name]
     ask("POST", f"/api/apps/{aid}/deploy", {})
     assert ask.finished(aid)["status"] == "success" and get(port) == "v2"
+
+
+def test_screens_restart_while_publishing(served, repo, tag):
+    """Reiniciar o painel no meio de uma publicação: ela termina sozinha, com o processo das telas fora do ar."""
+    ask = Remote(served)
+    aid = ask("POST", "/api/apps", {"name": f"site-{tag}", "repo_url": str(repo.path), "container_port": 3000, "health_path": "/health", "trivy": False, "auto_deploy": False})["id"]
+    repo.commit("build demorado", Dockerfile=(repo.path / "Dockerfile").read_text().replace("HEALTHCHECK", f"RUN sleep 8 && echo {tag}\nHEALTHCHECK", 1))
+    ask("POST", f"/api/apps/{aid}/deploy", {})
+    wait_for(lambda: any(s["name"] == "build" and s["status"] == "running" for s in ask.last(aid)["stages"]), 60)
+    worker = served.routines()
+    served.kill_screens()
+    db = sqlite3.connect(served.folder / "panel.db")
+    assert wait_for(lambda: db.execute("SELECT status FROM deployments").fetchone()[0] == "success", 90)
+    db.close()
+    served.start()
+    assert ask.last(aid)["status"] == "success" and served.routines() == worker
+    ask("POST", f"/api/apps/{aid}/restart", {})
+    served.stop()
+    assert not served.routines()                       # parar o painel para os dois

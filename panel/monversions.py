@@ -19,6 +19,8 @@ def tag(image):
 
 
 class MonVersionsMixin:
+    _mon_update = None
+
     def _mon_running(self):
         """{serviço: {"name", "image", "want"}} do que está no ar e veio desta pasta."""
         try:
@@ -29,14 +31,14 @@ class MonVersionsMixin:
 
     def monitoring_versions(self, actor):
         self.require(actor, "admin")
-        job = self.__dict__.get("_mon_update") or {"running": False, "error": ""}
+        job = self._mon_update or {"running": False, "error": ""}
         old = [{"name": NAMES.get(s, s), "from": tag(c["image"]), "to": tag(c["want"])} for s, c in sorted(self._mon_running().items()) if c["image"] != c["want"]]
         return {"old": old, **job}
 
     def monitoring_update(self, actor):
         self.require(actor, "admin")
         with self._mu:
-            if (self.__dict__.get("_mon_update") or {}).get("running"):
+            if (self._mon_update or {}).get("running"):
                 raise self.Error("a atualização do monitoramento já está em andamento", 409)
             self._mon_update = {"running": True, "error": ""}
         threading.Thread(target=self._mon_update_job, args=(actor["username"],), daemon=True, name="monitoramento-versoes").start()

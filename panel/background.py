@@ -188,6 +188,7 @@ class BackgroundMixin:
 
     def start_background(self):
         log = get_logger(self.cfg.logs_dir, "panel")
+        self._ticking = set()
         threading.Thread(target=self.recover_deploys, args=(self.finish_interrupted(),), daemon=True).start()
 
         def loop(fn, every, stretch=1):
@@ -199,10 +200,13 @@ class BackgroundMixin:
                 if stretch and skipped < self.eco_factor():
                     continue
                 skipped = 0
+                self._ticking.add(fn.__name__)
                 try:
                     fn()
                 except Exception:  # noqa: BLE001
                     log.exception("rotina %s falhou", fn.__name__)
+                finally:
+                    self._ticking.discard(fn.__name__)
         for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.pitr_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.deps_tick, 3600), (self.queue_tick, QUEUE_SECONDS)):
             threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.offsite_tick, self.pitr_tick, self.heartbeat_tick, self.cron_tick, self.ansible_schedule_tick, self.tests_tick, self.queue_tick, self.deps_tick) else 1), daemon=True).start()
 
@@ -229,6 +233,12 @@ class BackgroundMixin:
         """Pipelines que estão mesmo trabalhando: os pausados à espera de aprovação podem ficar assim por horas e não contam."""
         paused = {r["app_id"] for r in self.db.q("SELECT app_id FROM deployments WHERE approval='pending'")}
         return self._running - paused
+
+    _ticking = frozenset()        # rotinas trabalhando agora
+
+    def idle(self):
+        """Nada em andamento que uma parada interromperia, nem mesmo uma publicação à espera de aprovação."""
+        return not (self._running or self._restarting or any(t.is_alive() for t in self.threads) or self._test_stops or self._ticking or self._ans_lock.locked() or (self._mon_update or {}).get("running"))
 
     def wait_idle(self, timeout=60, paused_ok=False):
         """Espera os pipelines terminarem; com `paused_ok`, os pausados à espera de aprovação não seguram a espera."""

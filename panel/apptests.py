@@ -296,7 +296,7 @@ class AppTestsMixin:
     def tests_init(self):
         """Ao ligar o painel: o que ficou pela metade é encerrado, e os containers que sobraram saem."""
         self._test_slots, self._test_stops, self._test_git = threading.BoundedSemaphore(AT_ONCE), {}, threading.Lock()
-        if self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
+        if self.owns_work and self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
             self.db.x("UPDATE test_runs SET status='error', note='o painel reiniciou no meio do teste', finished_at=? WHERE status IN ('queued','running')", (time.time(),))
             threading.Thread(target=self.engine.clean_tests, daemon=True, name="limpa-testes").start()
 

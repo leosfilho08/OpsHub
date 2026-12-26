@@ -30,6 +30,8 @@ class CatalogInstallMixin:
 
     def _installs_init(self):
         self._inst_live, self._inst_stop, self._inst_mu, self._inst_slots = {}, set(), threading.Lock(), threading.Semaphore(PARALLEL)
+        if not self.owns_work:
+            return
         self.db.x("UPDATE catalog_installs SET status='failed', finished_at=?, error=? WHERE status IN ('queued','running')",
                   (time.time(), "o painel foi reiniciado no meio da instalação"))
         self.db.x("DELETE FROM catalog_installs WHERE finished_at IS NOT NULL AND finished_at<?", (time.time() - KEEP_DAYS * 86400,))

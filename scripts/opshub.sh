@@ -97,6 +97,7 @@ ExecStart=/usr/bin/python3 -m panel
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM
+KillMode=process
 TimeoutStopSec=40
 NoNewPrivileges=true
 PrivateTmp=true
@@ -114,7 +115,9 @@ up() {
   [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
   need_crypto
   need_libs || die "o painel que está no ar não foi alterado."
+  grep -q '^KillMode=process' /etc/systemd/system/$UNIT.service || write_unit      # serviço registrado por uma versão antiga
   say "Subindo o painel"
+  touch "$STATE/data/rotinas-ficam"          # só reinicia: o que está sendo publicado continua (panel/routines.py)
   sudo systemctl restart $UNIT
   wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/opshub.sh logs"
   say "Gerando o token de métricas e subindo Prometheus, Alertmanager, Grafana, cAdvisor e node-exporter"

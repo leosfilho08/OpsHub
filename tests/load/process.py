@@ -1,4 +1,5 @@
 """O painel como processo separado, e quanto ele gasta (lido de /proc)."""
+import contextlib
 import os
 import signal
 import socket
@@ -39,17 +40,35 @@ class PanelProcess:
         raise RuntimeError(f"o painel não abriu; veja {self.log.name}")
 
     def cpu_seconds(self):
-        stat = Path(f"/proc/{self.proc.pid}/stat").read_text().rpartition(")")[2].split()
-        return (int(stat[11]) + int(stat[12])) / TICK
+        stats = [Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split() for pid in [self.proc.pid, *self.routines()]]
+        return sum(int(s[11]) + int(s[12]) for s in stats) / TICK
 
     def memory_mb(self):
-        line = next(x for x in Path(f"/proc/{self.proc.pid}/status").read_text().splitlines() if x.startswith("VmRSS"))
-        return int(line.split()[1]) / 1024
+        lines = [next(x for x in Path(f"/proc/{pid}/status").read_text().splitlines() if x.startswith("VmRSS")) for pid in [self.proc.pid, *self.routines()]]
+        return sum(int(line.split()[1]) for line in lines) / 1024
 
     def kill(self):
         """Como uma queda de energia: sem aviso e sem tempo de fechar nada."""
-        self.proc.send_signal(signal.SIGKILL)
+        self.proc.kill()
+        for pid in self.routines():
+            os.kill(pid, signal.SIGKILL)
         self.proc.wait()
+        while self.routines():
+            time.sleep(0.02)
+
+    def kill_screens(self):
+        """Só o processo das telas, como em uma atualização."""
+        self.proc.kill()
+        self.proc.wait()
+
+    def routines(self):
+        """[pid] do processo das rotinas, se ele estiver vivo."""
+        note = self.folder / "rotinas.trava"
+        pid = int(note.read_text() or 0) if note.exists() else 0
+        with contextlib.suppress(OSError):
+            if pid and Path(f"/proc/{pid}/stat").read_text().rpartition(")")[2].split()[0] != "Z":
+                return [pid]
+        return []
 
     def stop(self):
         self.proc.terminate()

@@ -18,6 +18,10 @@ def main():
         raise
     if sys.argv[1:] == ["libs"]:
         return print("Bibliotecas do painel: prontas") or 0
+    if sys.argv[1:] == ["routines"]:           # sem passar pelo cli.py: este processo não atende telas e não carrega o servidor web
+        from .config import Config
+        from .routines import main as run
+        return run(Config())
     guard = bootguard.begin() if serving else bootguard.Guard()
     try:
         from .cli import main as run

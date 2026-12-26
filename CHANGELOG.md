@@ -28,6 +28,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Disco cheio:** o painel explica o que aconteceu, em vez de mostrar "erro interno".
 - **Publicações juntas não esgotam mais a memória.** A que não cabe na memória livre espera na fila, a tela diz por quê, e ela começa sozinha. O ajuste é `PANEL_BUILD_MEMORY_MB`.
 - **Banco do painel até 4 vezes menor** e telas com menos consultas: o Monitoramento com 100 aplicações passou de 346 para 35. Na primeira hora depois de atualizar, o painel compacta o histórico, e as telas podem esperar cerca de 1 segundo.
+- **Atualizar o painel não interrompe mais uma publicação.** As publicações e as rotinas de fundo rodam em um processo próprio, que termina o trabalho enquanto as telas reiniciam. Usa cerca de 50 MB a mais; `PANEL_ROUTINES_PROCESS=0` desliga. Atualize esta vez pelo terminal, com `./scripts/opshub.sh update`, para o serviço passar a permitir isso.
+- **Um comando no terminal não dá mais por interrompido** um playbook, um teste ou uma instalação em andamento.
 - **Uma aplicação travada não atrasa mais a leitura das outras** no Monitoramento.
 - **Mudou:** o comando de release e as tarefas agendadas têm limite de 2 GB de memória, ou o da aplicação, se for maior. O ajuste é `PANEL_RELEASE_MEMORY`.
 - **Git, playbooks de fora e OpenTofu rodam em containers próprios,** sem acesso ao painel nem ao Docker (MANUAL, 51.1). Não é mais preciso instalar o Ansible ou o OpenTofu para usar os seus repositórios. Na primeira vez, o painel baixa as imagens.

@@ -11,6 +11,7 @@ ExecStart=/usr/bin/python3 -m panel
 Restart=on-failure
 RestartSec=3
 KillSignal=SIGTERM
+KillMode=process
 TimeoutStopSec=40
 # Endurecimento do serviço
 NoNewPrivileges=true

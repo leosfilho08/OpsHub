@@ -24,6 +24,7 @@ class Config:
         self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")
         self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
         self.background = over.get("background", os.environ.get("PANEL_BACKGROUND", "1") != "0")
+        self.routines_process = over.get("routines_process", os.environ.get("PANEL_ROUTINES_PROCESS", "1") != "0")       # publicações e rotinas fora do processo das telas
         self.trusted_proxies = over.get("trusted_proxies", os.environ.get("PANEL_TRUSTED_PROXIES", ""))
         self.tls_cert = over.get("tls_cert") or os.environ.get("PANEL_TLS_CERT", "")
         self.tls_key = over.get("tls_key") or os.environ.get("PANEL_TLS_KEY", "")
