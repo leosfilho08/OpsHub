@@ -149,7 +149,10 @@ case "${1:-help}" in
     if [ "$n" = 0 ]; then say "O código já está na versão mais recente; reiniciando o painel para garantir que roda o que está no disco."
     else
       say "$n novidade(s):"; git log --oneline "HEAD..origin/$b" | head -20
+      old="$(git rev-parse HEAD)"
       git merge --ff-only "origin/$b" || die "não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado."
+      say "Ensaiando a versão nova com uma cópia do banco (o painel continua no ar)"
+      (set -a; . "$ENVF"; set +a; python3 -m panel trial "$old") || { git reset --quiet --hard "$old"; die "a versão nova não abriu; a de antes continua no ar, sem mudança."; }
     fi
     "$0" up ;;
   *) sed -n '2,4p' "$0" ;;

@@ -20,7 +20,7 @@ class Config:
         self.session_hours = int(over.get("session_hours") or os.environ.get("PANEL_SESSION_HOURS", "12"))
         self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")
         self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
-        self.background = over.get("background", True)
+        self.background = over.get("background", os.environ.get("PANEL_BACKGROUND", "1") != "0")
         self.trusted_proxies = over.get("trusted_proxies", os.environ.get("PANEL_TRUSTED_PROXIES", ""))
         self.tls_cert = over.get("tls_cert") or os.environ.get("PANEL_TLS_CERT", "")
         self.tls_key = over.get("tls_key") or os.environ.get("PANEL_TLS_KEY", "")

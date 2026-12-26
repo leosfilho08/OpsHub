@@ -113,6 +113,16 @@ EXTRA.updateCard = async () => {
     };
     fill(
       box,
+      u.undone &&
+        h(
+          'div',
+          { class: 'mb3' },
+          alertBox(
+            'bad',
+            `A atualização para ${u.undone.to} foi desfeita`,
+            `A versão nova não abriu, e o painel voltou sozinho para ${u.undone.from}, ${when(u.undone.at)}. Motivo: ${u.undone.why}`,
+          ),
+        ),
       h(
         'div',
         { class: 'row between' },
@@ -160,7 +170,7 @@ EXTRA.updateCard = async () => {
             () =>
               confirmDo(
                 'Atualizar o painel',
-                'O painel copia o banco (backup), avança o código sem apagar nada e reinicia. Se o código novo não passar na verificação, a versão atual é mantida.',
+                'O painel guarda um backup, ensaia a versão nova com uma cópia do banco e só então reinicia. Se ela não abrir, a versão atual continua. Leva cerca de meio minuto.',
                 '/api/update/apply',
                 'Atualizar',
               ),

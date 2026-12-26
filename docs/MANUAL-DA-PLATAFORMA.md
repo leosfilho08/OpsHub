@@ -111,7 +111,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `__main__.py`, `config.py` | Ponto de entrada (`python -m panel`), variáveis de ambiente (`PANEL_*`), encerramento limpo ao receber SIGTERM. |
+| `__main__.py`, `cli.py`, `config.py` | Ponto de entrada (`python -m panel`), comandos do terminal, variáveis de ambiente (`PANEL_*`), encerramento limpo ao receber SIGTERM. |
 | `db.py` | Esquema do SQLite e **migrações** (comandos `ALTER TABLE` aplicados automaticamente a bancos antigos). |
 | `security.py` | Hash de senha, tokens, perfis (`viewer` < `dev` < `admin`), TOTP, varredura de segredos no código. |
 | `vault.py` | **Cofre**: cifra com AES-256-GCM tudo que é segredo antes de gravar no SQLite. |
@@ -128,7 +128,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `engine.py` | `DockerEngine`: roda `docker` local ou por SSH. Define a interface que os outros motores imitam. |
 | `simulated.py` | **Motor simulado**: cada "container" é um servidor HTTP de verdade numa porta, então os health checks são reais; mais o `FakeKubectl`. Usado nos testes e no `make panel-demo`. |
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `static/js/views/login.js` e `access.js` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
-| `updater.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
+| `updater.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md` | Guia de 2 páginas para instalar e usar |
 | `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
@@ -1080,7 +1080,10 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.
 1. **Verificar agora:** `git fetch` e lista os commits novos.
-2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver pipeline rodando ou alterações locais nos arquivos; faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; guarda o commit anterior e **reinicia** (o systemd sobe de novo). Se o código novo não passar na verificação, volta ao commit anterior sozinho.
+2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver pipeline rodando ou alterações locais nos arquivos; faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; **ensaia a versão nova** e só então reinicia (o systemd sobe de novo).
+   - **Ensaio** (`panel/trial.py`): a versão nova abre em outra porta, com uma cópia do banco, enquanto a atual continua no ar. No ensaio não há Docker, tarefas de fundo nem avisos para fora. Se ela não abrir, a atualização é cancelada com o motivo, **sem o painel sair do ar**.
+   - **Vigia** (`panel/bootguard.py`): depois do reinício, a versão nova tem três tentativas para abrir, com até 60 segundos em cada. Se não conseguir, o código volta sozinho ao commit anterior, e o Diagnóstico e as Notificações mostram o motivo. O banco não é trocado; o backup feito antes fica em *Backups*.
+   - Pelo terminal, `./scripts/opshub.sh update` faz o mesmo ensaio e a mesma vigia. Para ensaiar à mão a versão que está na pasta: `python -m panel trial`.
 3. **Voltar à versão anterior:** restaura o commit guardado e reinicia (o banco não é revertido; use o backup do painel se precisar).
 Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditoria (`painel.atualizado`, `painel.revertido`…). Nada usa shell: o painel chama `git` com argumentos fixos.
 

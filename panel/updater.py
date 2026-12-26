@@ -1,8 +1,10 @@
 """Atualização do próprio painel pela interface (instalações feitas com `git clone`).
 
 Fluxo seguro: verificar (git fetch) → confirmar com a senha → backup do banco → avançar só em "fast-forward" → conferir que o código
-compila → reiniciar. Se algo falhar depois de avançar, volta ao commit anterior sozinho. "Reverter" volta ao commit guardado antes da
+compila → ensaiar a versão nova com uma cópia do banco (trial.py) → reiniciar. Se algo falhar depois de avançar, volta ao commit anterior
+sozinho, e quem cuida disso depois do reinício é o vigia (bootguard.py). "Reverter" volta ao commit guardado antes da
 última atualização. Nunca mexe com árvore suja (alterações locais), nunca atualiza com pipeline rodando e nunca usa shell."""
+import json
 import os
 import re
 import subprocess
@@ -11,7 +13,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import diagnose, security
+from . import bootguard, diagnose, security, trial
 
 ROOT = Path(__file__).resolve().parent.parent
 SHA_RX = re.compile(r"^[0-9a-f]{40}$")
@@ -36,6 +38,7 @@ def default_compile():
 class UpdaterMixin:
     git_fn = staticmethod(default_git)
     compile_fn = staticmethod(default_compile)
+    rehearse_fn = staticmethod(trial.rehearse)
     update_root = ROOT
 
     def restart_fn(self):           # sobrescrito nos testes
@@ -68,7 +71,7 @@ class UpdaterMixin:
         return {"supported": rc == 0, "sha": sha.strip(), "branch": branch, "dirty": bool(dirty.strip()) if rc2 == 0 else None,
                 "remote": re.sub(r"//[^@/]+@", "//", url.strip())[:200] if rc3 == 0 else "", "subject": diagnose.redact(msg.strip())[:120],
                 "previous": g("update_prev_sha") or "", "checked_at": float(g("update_checked_at") or 0), "behind": int(g("update_behind") or 0),
-                "last_update_at": float(g("update_last_at") or 0), "running": len(self._running)}
+                "last_update_at": float(g("update_last_at") or 0), "running": len(self._running), "undone": json.loads(g("update_undone") or "null")}
 
     def update_check(self, actor):
         self.require(actor, "admin")
@@ -121,23 +124,48 @@ class UpdaterMixin:
         chk = self.update_check(actor)
         if chk["behind"] <= 0:
             return {"ok": True, "updated": False, "message": "O painel já está na versão mais recente."}
-        bid = self.backup_panel(actor["username"], "update")        # copia o banco antes de mexer no código
+        saved = self.backup_panel(actor["username"], "update")        # copia o banco antes de mexer no código
+        if saved["status"] != "ok":
+            raise self.Error("a cópia do banco falhou, e por isso nada foi alterado: " + saved["note"][:200], 500)
         rc, out = self._g("merge", "--ff-only", f"origin/{branch}")
         if rc != 0:
             raise self.Error("a atualização não é um avanço simples (há commits locais ou o histórico mudou); nada foi alterado. " + diagnose.redact(out.strip())[-160:], 409)
         ok, why = self.compile_fn()
         if not ok:
-            self._g("reset", "--hard", before)
-            self.db.audit(actor["username"], "painel.atualizacao_revertida", before[:7], "o código novo não compilou")
-            raise self.Error("o código novo não passou na verificação e a versão anterior foi mantida: " + diagnose.redact(why)[-200:], 500)
-        rc, after = self._g("rev-parse", "HEAD")
+            self._keep_version(actor, before, "o código novo não compilou", why)
+        after = self._g("rev-parse", "HEAD")[1].strip()
+        self._rehearse(actor, before)
+        bootguard.announce(self.cfg.data_dir, before, after)
+        self.db.set_setting("update_undone", "")
         self.db.set_setting("update_prev_sha", before)
         self.db.set_setting("update_last_at", str(time.time()))
         self.db.set_setting("update_behind", "0")
-        self.db.audit(actor["username"], "painel.atualizado", before[:7] + " → " + after.strip()[:7], f"backup {bid}")
+        self.db.audit(actor["username"], "painel.atualizado", before[:7] + " → " + after[:7], f"backup {saved['id']}")
         self._schedule_restart()
-        return {"ok": True, "updated": True, "from": before[:7], "to": after.strip()[:7], "restarting": True,
-                "message": "Atualizado. O painel reinicia em instantes; se ele não voltar sozinho, reinicie o serviço."}
+        return {"ok": True, "updated": True, "from": before[:7], "to": after[:7], "restarting": True,
+                "message": "Atualizado. O painel reinicia em instantes; se a versão nova não abrir, ele volta sozinho para a de antes."}
+
+    def _keep_version(self, actor, before, what, why):
+        self._g("reset", "--hard", before)
+        self.db.audit(actor["username"], "painel.atualizacao_revertida", before[:7], what)
+        raise self.Error(f"{what}, e a versão atual continua no ar: " + diagnose.redact(why)[-200:], 409)
+
+    def _rehearse(self, actor, before):
+        if trial.can_rehearse(self.update_root):
+            ok, why = self.rehearse_fn(self.update_root, self.cfg.data_dir)
+            if not ok:
+                self._keep_version(actor, before, "a versão nova não abriu no ensaio", why)
+
+    def update_undone(self):
+        """Na partida: se o vigia desfez a última atualização, avisa por quê."""
+        note = bootguard.take_undone(self.cfg.data_dir)
+        if not note:
+            return
+        old, new, why = note["from"][:7], note["to"][:7], diagnose.redact(note.get("error") or "o painel fechou logo depois de abrir")[-300:]
+        self.db.set_setting("update_undone", json.dumps({"from": old, "to": new, "why": why, "at": note["at"]}))
+        self.db.set_setting("update_prev_sha", "")
+        self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
+        self.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical")
 
     def update_rollback(self, actor, d):
         self._update_guard(actor, d)
@@ -151,6 +179,8 @@ class UpdaterMixin:
         rc3, out = self._g("reset", "--hard", prev)
         if rc3 != 0:
             raise self.Error("não foi possível voltar: " + diagnose.redact(out.strip())[-160:], 500)
+        self._rehearse(actor, cur.strip())
+        bootguard.announce(self.cfg.data_dir, cur.strip(), prev)
         self.db.set_setting("update_prev_sha", "")
         self.db.set_setting("update_last_at", str(time.time()))
         self.db.audit(actor["username"], "painel.revertido", cur.strip()[:7] + " → " + prev[:7], "")

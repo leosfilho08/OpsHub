@@ -1,10 +1,16 @@
 """Atualização do painel pela interface, com um repositório git de verdade (origem + clone) em pasta temporária."""
+import json
+import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from helpers import ADMIN_PW
+from panel import bootguard, trial
 from panel.service import PanelError
+
+CODE = Path(__file__).resolve().parents[2]
 
 
 def sh(cwd, *a):
@@ -102,7 +108,7 @@ def test_broken_new_code_is_reverted_automatically(clone, admin):
     # o compileall real roda em ROOT do projeto; aqui simulamos uma checagem que falha
     clone.compile_fn = lambda: (False, "SyntaxError")
     before = sh(clone.work, "rev-parse", "HEAD")
-    with pytest.raises(PanelError, match="versão anterior foi mantida"):
+    with pytest.raises(PanelError, match="a versão atual continua no ar"):
         clone.update_apply(admin, pw())
     assert sh(clone.work, "rev-parse", "HEAD") == before and not clone.restarts
     assert clone.db.one("SELECT 1 FROM audit WHERE action='painel.atualizacao_revertida'")
@@ -146,3 +152,95 @@ def test_outbound_urls_are_http_only_and_sql_identifiers_validated():
     for bad in ("x=1; DROP TABLE apps", "Name", "a-b", "", "1x"):
         with pytest.raises(ValueError):
             ident(bad)
+
+
+# ------------------------------------------------------------------ ensaio da versão nova
+def test_rehearsal_opens_a_copy_and_leaves_nothing_behind(panel, admin):
+    panel.db.set_setting("notify_webhook", "https://hooks.slack.com/services/x")
+    assert trial.rehearse(CODE, panel.cfg.data_dir) == (True, "")
+    assert not (panel.cfg.data_dir / "ensaio").exists() and panel.db.setting("notify_webhook").endswith("/x")
+
+
+def test_rehearsal_copy_cannot_send_messages(panel, admin, tmp_path):
+    from panel.db import DB
+    for key in trial.MUTED:
+        panel.db.set_setting(key, "valor")
+    trial.copy_data(panel.cfg.data_dir, tmp_path / "copia")
+    copied = DB(tmp_path / "copia" / "panel.db")
+    assert [copied.setting(k) for k in trial.MUTED] == [""] * len(trial.MUTED)
+    assert copied.one("SELECT 1 FROM users WHERE username='admin'")
+
+
+def test_rehearsal_tells_why_the_new_version_does_not_open(panel, tmp_path):
+    shutil.copytree(CODE / "panel", tmp_path / "novo" / "panel", ignore=shutil.ignore_patterns("data", "__pycache__", "static"))
+    service = tmp_path / "novo" / "panel" / "service.py"
+    service.write_text(service.read_text().replace("        self.cfg = cfg or Config()\n", "        raise RuntimeError('coluna que não existe')\n", 1))
+    ok, why = trial.rehearse(tmp_path / "novo", panel.cfg.data_dir)
+    assert not ok and why == "RuntimeError: coluna que não existe"
+
+
+def test_version_that_fails_the_rehearsal_is_not_installed(clone, admin):
+    (clone.dev / "panel" / "bootguard.py").write_text("# marca as versões que conhecem o ensaio\n")
+    sh(clone.dev, "add", "."); sh(clone.dev, "commit", "-m", "com ensaio"); sh(clone.dev, "push", "origin", "HEAD:main")
+    clone.rehearse_fn = lambda root, data: (False, "RuntimeError: x")
+    before = sh(clone.work, "rev-parse", "HEAD")
+    with pytest.raises(PanelError, match="não abriu no ensaio, e a versão atual continua no ar: RuntimeError"):
+        clone.update_apply(admin, pw())
+    assert sh(clone.work, "rev-parse", "HEAD") == before and not clone.restarts and not (clone.cfg.data_dir / bootguard.PENDING).exists()
+
+
+# ------------------------------------------------------------------ vigia depois do reinício
+@pytest.fixture
+def updated(clone, admin, monkeypatch):
+    """O painel já trocou de código e vai reiniciar."""
+    publish(clone)
+    clone.before = sh(clone.work, "rev-parse", "HEAD")
+    clone.update_apply(admin, pw())
+    clone.reopened = []
+    monkeypatch.setattr(bootguard, "ROOT", clone.work)
+    monkeypatch.setenv("PANEL_DATA", str(clone.cfg.data_dir))
+    monkeypatch.setattr(bootguard.os, "execv", lambda *a: clone.reopened.append(a))
+    yield clone
+
+
+def crash(times):
+    for _ in range(times):
+        guard = bootguard.begin()
+        guard.timer.cancel()
+        guard.failed(RuntimeError("defeito ao abrir"))
+
+
+def test_version_that_never_opens_goes_back_and_warns(updated, admin):
+    crash(bootguard.MAX_TRIES)
+    assert sh(updated.work, "rev-parse", "HEAD") != updated.before
+    bootguard.begin()
+    assert sh(updated.work, "rev-parse", "HEAD") == updated.before and len(updated.reopened) == 1
+    updated.update_undone()
+    undone = updated.update_status(admin)["undone"]
+    assert undone["from"] == updated.before[:7] and undone["why"] == "RuntimeError: defeito ao abrir"
+    assert updated.db.one("SELECT 1 FROM inbox WHERE title='A atualização do OpsHub foi desfeita' AND severity='critical'")
+    assert bootguard.begin().note is None and updated.db.setting("update_prev_sha") == ""       # e não fica tentando de novo
+
+
+def test_version_that_stays_up_ends_the_watch(updated, monkeypatch):
+    crash(1)
+    guard = bootguard.begin()
+    guard.serving()
+    assert (updated.cfg.data_dir / bootguard.PENDING).exists()
+    monkeypatch.setattr(bootguard, "STEADY_SECONDS", 0)
+    guard.serving()
+    assert not (updated.cfg.data_dir / bootguard.PENDING).exists() and guard.timer.finished.is_set()
+
+
+def test_watch_ignores_a_note_from_another_version(updated):
+    note = updated.cfg.data_dir / bootguard.PENDING
+    note.write_text(json.dumps({"from": updated.before, "to": "f" * 40, "tries": 9}))
+    assert bootguard.begin().note is None and not note.exists() and not updated.reopened
+
+
+def test_failed_backup_stops_the_update(clone, admin, monkeypatch):
+    publish(clone)
+    monkeypatch.setattr(clone, "backup_panel", lambda *a: {"id": 1, "status": "failed", "note": "disco cheio"})
+    with pytest.raises(PanelError, match="disco cheio"):
+        clone.update_apply(admin, pw())
+    assert not clone.restarts
