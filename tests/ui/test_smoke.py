@@ -157,6 +157,11 @@ def test_diagram_organizes_items_and_opens_details_by_keyboard(page, panel_url):
     page.wait_for_selector(".mp-line", state="attached", timeout=10000)
     page.wait_for_function("[...document.querySelectorAll('.mp-line')].every(l => l.getAttribute('d'))", timeout=5000)
     assert page.locator(".mp-line").count() == 2
+    for width in (1024, 1280, 1366, 1440, 1536, 1920):             # as três colunas cabem inteiras; sem espaço ao lado, o resumo desce
+        page.set_viewport_size({"width": width, "height": 800})
+        page.wait_for_timeout(120)
+        assert page.evaluate("() => { const m = document.querySelector('.mp-lay').firstChild.getBoundingClientRect(); return [...document.querySelectorAll('.mp-n')].every(n => n.getBoundingClientRect().right <= m.right + 1); }"), width
+    page.set_viewport_size({"width": 1280, "height": 800})
     page.locator(".mp-n[data-id='app:1']").focus()
     page.keyboard.press("Enter")
     page.wait_for_selector(".mp-side.open >> text=Vincular banco", timeout=5000)

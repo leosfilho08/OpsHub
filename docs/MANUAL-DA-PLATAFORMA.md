@@ -1801,7 +1801,7 @@ O projeto já teve outro nome e hoje é só **OpsHub**. Quem instala agora não 
 
 ## 47. Revisão de 26/12: o que mudou
 
-Atualização que volta sozinha: cap. 26.3. Versões do monitoramento: cap. 9.
+Atualização que volta sozinha: cap. 26.3. Versões do monitoramento: cap. 8.
 
 ### 47.1 Aviso antes de sair sem salvar
 
@@ -1810,3 +1810,13 @@ Atualização que volta sozinha: cap. 26.3. Versões do monitoramento: cap. 9.
 - A atualização automática da tela não apaga mais o que está sendo preenchido.
 - O Ansible continua guardando o rascunho ao trocar de tela; ali só fechar a aba pergunta.
 - **Para quem desenvolve** (`core/unsaved.js`): todo `btn('Salvar…')` já liga a proteção nos campos ao redor. Se o botão tem outro nome, passe `{ 'data-save': true }`. O que não é um campo comum (lista que perde uma linha, por exemplo) chama `edited(elemento)`. Tela que guarda o próprio rascunho usa `data-free` e `keepsDraft()`.
+
+### 47.2 Diagrama em telas de notebook
+
+O desenho com as três colunas aparece inteiro em qualquer largura. Quando não há espaço para o Resumo ao lado (telas de até cerca de 1440 px com o menu aberto), ele desce para baixo do desenho.
+
+### 47.3 O número das notificações
+
+- O número do menu conta só o que ainda pede alguém. O aviso sai da conta quando o assunto se resolve: aprovação decidida, alerta que passou, publicação ou backup seguinte que deu certo, aplicação removida.
+- O aviso continua na lista, com a marca **resolvido**, e volta a contar se o problema voltar.
+- **Para quem desenvolve:** `notifier.send(..., about="backup:…")` diz do que o aviso trata, e `notifier.settled("backup:…")` o tira da conta.

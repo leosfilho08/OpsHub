@@ -177,8 +177,9 @@ class CatalogInstallMixin:
         self._inst_live.pop(iid, None)
         self._inst_stop.discard(iid)
         if status != "cancelled":
-            ok, moved = status == "done", r["kind"] == "move"
-            inbox.record(self.db, "catalog.installed" if ok else "catalog.failed", r["title"] + ((" mudou de local" if ok else " não mudou de local") if moved else " instalado" if ok else " não foi instalado"), "" if ok else error, "#/catalog/installed")
+            ok, moved, about = status == "done", r["kind"] == "move", f"catalog:{r['name']}"
+            inbox.settle(self.db, about)
+            inbox.record(self.db, "catalog.installed" if ok else "catalog.failed", r["title"] + ((" mudou de local" if ok else " não mudou de local") if moved else " instalado" if ok else " não foi instalado"), "" if ok else error, "#/catalog/installed", about=about)
 
     def _install_target(self, r):
         """O que já foi criado com esse nome: (tipo, id) ou None. O nome é único, então é desta instalação."""

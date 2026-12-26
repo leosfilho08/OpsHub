@@ -328,3 +328,59 @@ def test_http_rotas(panel, admin, viewer):
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+# ------------------------------------------------------------------ o que já se resolveu sai do número
+def attention(panel, user):
+    return panel.inbox_count(user)["attention"]
+
+
+@pytest.mark.parametrize("choice", ["approve", "reject"])
+def test_decided_approval_leaves_the_count(panel, admin, repo, choice):
+    aid = new_app(panel, admin, repo, require_approval=True)
+    did = panel.start_deploy("teste", aid)
+    end = time.time() + 20
+    while attention(panel, admin) != 1 and time.time() < end:
+        time.sleep(0.05)
+    panel.approve_deployment(admin, did, choice == "approve")
+    panel.wait_idle(40)
+    old = next(i for i in panel.inbox_list(admin)["items"] if i["event"] == "approval")
+    assert old["settled_at"] and not old["read"]                          # continua na lista, para quem quiser ver
+    assert attention(panel, admin) == (0 if choice == "approve" else 1)   # a rejeição gera o próprio aviso de falha
+    assert old["id"] not in [i["id"] for i in panel.inbox_list(admin, "unread")["items"]]
+
+
+def test_solved_alert_leaves_the_count_and_comes_back_if_it_returns(panel, admin):
+    fire = lambda on: panel.set_alert("host.cpu", on, "critical", "CPU alta", "97%")  # noqa: E731
+    fire(True)
+    assert panel.inbox_count(admin)["critical"] == 1
+    fire(False)
+    assert panel.inbox_count(admin) == {"unread": 1, "critical": 0, "warning": 0, "attention": 0}      # só o "Resolvido", que é informativo
+    fire(True)
+    assert panel.inbox_count(admin)["critical"] == 1
+
+
+def test_new_result_replaces_the_old_failure(panel, admin, repo, engine):
+    aid = new_app(panel, admin, repo)
+    other = new_app(panel, admin, repo, name="outra")
+    for app in (aid, other):
+        panel.notifier.send("deploy.failed", f"Deploy de {app} falhou", app_id=app, about=f"deploy:{app}")
+    assert attention(panel, admin) == 2
+    deploy(panel, aid)
+    assert attention(panel, admin) == 1                                    # a falha da outra aplicação continua pedindo atenção
+    panel.delete_app(admin, other)
+    assert attention(panel, admin) == 0
+
+
+def test_start_up_settles_what_was_recorded_before(panel, admin, repo):
+    aid = new_app(panel, admin, repo)
+    done = panel.db.x("INSERT INTO deployments(app_id,status,trigger,started_at) VALUES(?,'success','manual',?)", (aid, time.time()))
+    waiting = panel.db.x("INSERT INTO deployments(app_id,status,trigger,started_at) VALUES(?,'waiting','manual',?)", (aid, time.time()))
+    for did in (done, waiting):
+        inbox.record(panel.db, "approval", f"Aprovação necessária: #{did}", link=f"#/apps/{aid}/pipelines/{did}", app_id=aid)
+    for title, over in (("Disco cheio", time.time()), ("Memória alta", None)):
+        panel.db.x("INSERT INTO alerts(key,severity,title,detail,since,resolved_at) VALUES(?,?,?,'',?,?)", (title, "warning", title, time.time(), over))
+        inbox.record(panel.db, "alert.firing", title)
+    inbox.record(panel.db, "backup.failed", "Backup falhou")
+    panel.inbox_catch_up()
+    assert {i["title"] for i in panel.inbox_list(admin)["items"] if not i["settled_at"]} == {f"Aprovação necessária: #{waiting}", "Memória alta", "Backup falhou"}

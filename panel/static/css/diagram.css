@@ -57,6 +57,7 @@
 
 /* A largura que conta é a do espaço da tela (data-w, posto por diagram.js), não a da janela: assim funciona também com texto ampliado */
 [data-w=mid] .mp-lay,[data-w=small] .mp-lay{grid-template-columns:minmax(0,1fr)}
+[data-w=mid] .mp-flow{column-gap:clamp(36px,calc((100% - 608px)/2),84px)}
 [data-w=mid] .mp-side,[data-w=small] .mp-side{position:static;max-height:none}
 [data-w=mid] .mp-side.open,[data-w=small] .mp-side.open{position:fixed;top:auto;left:auto;right:16px;bottom:16px;width:min(370px,calc(100% - 16px));max-height:calc(62vh / var(--z,1));z-index:40;box-shadow:0 -6px 30px rgb(0 0 0/.3)}
 /* pouco espaço: as colunas viram blocos um embaixo do outro, e a ligação passa a ser dita em texto */

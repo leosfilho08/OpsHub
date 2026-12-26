@@ -190,7 +190,7 @@ class AnsibleTasksMixin:
         now = time.time()
         self.db.x("INSERT INTO ansible_jobs(status,mode,playbook,actor,started_at,finished_at,log,task_id,task_name,trigger) VALUES('failed',?,?,?,?,?,?,?,?,?)",
                   (t["mode"], t["playbook"], q["actor"], now, now, "Não começou: " + why, t["id"], t["name"], q["trigger"]))
-        self.notifier.send("ansible.failed", "Tarefa do Ansible não começou", f"{t['name']}: {why}", link="#/ansible/modelos")
+        self.notifier.send("ansible.failed", "Tarefa do Ansible não começou", f"{t['name']}: {why}", link="#/ansible/modelos", about=f"ansible:{t['name']}")
 
     def ansible_schedule_tick(self, now=None):
         """A cada 20 s: põe na fila o que chegou na hora (uma vez por minuto, mesmo se o painel reiniciar) e tenta iniciar."""

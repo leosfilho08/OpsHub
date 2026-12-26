@@ -20,7 +20,13 @@ LINK_RX = re.compile(r"^#/(?!.*\.\.)[A-Za-z0-9/_.-]{0,120}$")
 KEEP_ROWS, KEEP_DAYS, DEDUPE_SECONDS = 1500, 90, 600
 
 
-def record(db, event, title, body="", link="", severity="", app_id=None, min_role=""):
+def settle(db, about):
+    """O assunto se resolveu (alguém aprovou, o alerta passou, o backup seguinte deu certo): os avisos dele ficam na lista, mas não pedem mais nada."""
+    if about:
+        db.x("UPDATE inbox SET settled_at=? WHERE about=? AND settled_at IS NULL AND severity IN ('critical','warning')", (time.time(), about))
+
+
+def record(db, event, title, body="", link="", severity="", app_id=None, min_role="", about=""):
     """Grava um item. Nunca levanta erro (notificar não pode derrubar um deploy). Mesmo evento+título não lido em 10 min vira 'N vezes'."""
     try:
         sev0, role0 = EVENT_META.get(event, ("info", "viewer"))
@@ -36,10 +42,10 @@ def record(db, event, title, body="", link="", severity="", app_id=None, min_rol
         now, key = time.time(), f"{event}|{app_id or 0}|{title}"
         last = db.one("SELECT id, count FROM inbox WHERE dedupe=? AND ts>? ORDER BY id DESC LIMIT 1", (key, now - DEDUPE_SECONDS))
         if last:
-            db.x("UPDATE inbox SET ts=?, count=?, body=?, link=? WHERE id=?", (now, last["count"] + 1, body, link, last["id"]))
+            db.x("UPDATE inbox SET ts=?, count=?, body=?, link=?, settled_at=NULL WHERE id=?", (now, last["count"] + 1, body, link, last["id"]))
             db.x("DELETE FROM inbox_read WHERE inbox_id=?", (last["id"],))       # voltou a acontecer: volta a ser não lido
             return last["id"]
-        nid = db.x("INSERT INTO inbox(ts,event,severity,title,body,link,app_id,app_name,min_role,dedupe) VALUES(?,?,?,?,?,?,?,?,?,?)", (now, event, sev, title, body, link, app_id, app_name, role, key))
+        nid = db.x("INSERT INTO inbox(ts,event,severity,title,body,link,app_id,app_name,min_role,dedupe,about) VALUES(?,?,?,?,?,?,?,?,?,?,?)", (now, event, sev, title, body, link, app_id, app_name, role, key, about))
         db.x("DELETE FROM inbox WHERE ts<? OR id NOT IN (SELECT id FROM inbox ORDER BY id DESC LIMIT ?)", (now - KEEP_DAYS * 86400, KEEP_ROWS))
         db.x("DELETE FROM inbox_read WHERE inbox_id NOT IN (SELECT id FROM inbox)")
         return nid
@@ -64,7 +70,7 @@ class InboxMixin:
 
     def inbox_count(self, user):
         scope, args = self._inbox_scope(user)
-        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
+        rows = self.db.q(f"SELECT i.severity, COUNT(*) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.settled_at IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
         by = {r["severity"]: r["n"] for r in rows}
         critical, warning = by.get("critical", 0), by.get("warning", 0)
         return {"unread": sum(by.values()), "critical": critical, "warning": warning, "attention": critical + warning}
@@ -73,7 +79,7 @@ class InboxMixin:
         scope, args = self._inbox_scope(user)
         where = [scope]
         if filt == "unread":
-            where.append("r.inbox_id IS NULL")
+            where.append("r.inbox_id IS NULL AND i.settled_at IS NULL")
         elif filt in SEVERITIES:
             where.append("i.severity=?")
             args.append(filt)
@@ -92,8 +98,21 @@ class InboxMixin:
                          (user["username"], *args, limit + 1))
         more = len(rows) > limit
         items = [{"id": r["id"], "ts": r["ts"], "event": r["event"], "severity": r["severity"], "title": r["title"], "body": r["body"], "link": r["link"], "app_id": r["app_id"], "app_name": r["app_name"],
-                  "count": r["count"], "read": bool(r["is_read"])} for r in rows[:limit]]
+                  "count": r["count"], "read": bool(r["is_read"]), "settled_at": r["settled_at"]} for r in rows[:limit]]
         return {"items": items, "more": more, "counts": self.inbox_count(user)}
+
+    def inbox_catch_up(self):
+        """Na partida: acerta os avisos gravados antes de existir o assunto e os de um deploy que terminou com o painel desligado."""
+        for r in self.db.q("SELECT id, event, title, link, about FROM inbox WHERE settled_at IS NULL AND severity IN ('critical','warning')"):
+            deploy = re.search(r"/pipelines/(\d+)$", r["link"] or "")
+            if r["event"] == "approval" and deploy:
+                over = not self.db.one("SELECT 1 FROM deployments WHERE id=? AND status='waiting'", (int(deploy[1]),))
+            elif not r["about"] and r["event"] in ("alert.firing", "health.down", "job.failed", "test.failed"):
+                over = not self.db.one("SELECT 1 FROM alerts WHERE title=? AND resolved_at IS NULL", (r["title"],)) and self.db.one("SELECT 1 FROM alerts WHERE title=?", (r["title"],))
+            else:
+                continue
+            if over:
+                self.db.x("UPDATE inbox SET settled_at=? WHERE id=?", (time.time(), r["id"]))
 
     def inbox_mark(self, user, d):
         scope, args = self._inbox_scope(user)

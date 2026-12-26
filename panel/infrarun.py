@@ -198,7 +198,8 @@ class InfraRunMixin:
             self._running.discard(("infra", wid))
         if action in ("apply",) or status == "failed":
             try:
-                self.notifier.send("infra.apply" if status == "success" else "infra.failed", f"Infraestrutura {w['name']}: {action} {'concluído' if status == 'success' else 'falhou'}", (lines[-1] if lines else "")[:300], link="#/infra")
+                self.notifier.settled(f"infra:{wid}")
+                self.notifier.send("infra.apply" if status == "success" else "infra.failed", f"Infraestrutura {w['name']}: {action} {'concluído' if status == 'success' else 'falhou'}", (lines[-1] if lines else "")[:300], link="#/infra", about=f"infra:{wid}")
             except Exception:  # noqa: BLE001
                 pass
         if action == "apply" and status == "success":

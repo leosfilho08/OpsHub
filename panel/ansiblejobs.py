@@ -282,7 +282,9 @@ class AnsibleJobsMixin:
                 shutil.rmtree(old, ignore_errors=True)
             what = run["task"].get("name") or (f"{repo['name']}: {playbook}" if repo else playbook)
             if status in ("failed", "timeout", "nohosts") and (mode == "apply" or run["task"].get("trigger", "manual") != "manual"):
-                self.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{what} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible/executar")
+                self.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{what} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible/executar", about=f"ansible:{what}")
+            elif status in ("success", "drift"):
+                self.notifier.settled(f"ansible:{what}")
             self.ansible_after(run["task"], status, user)
 
     @staticmethod

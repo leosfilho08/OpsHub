@@ -111,8 +111,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             body += f"\nFalhou em: {STAGE_LABELS.get(failed_stage['name'], failed_stage['name'])}"
         if warn and status != "failed":
             body += "\nPrecisa de atenção: " + ", ".join(warn) + " (passou, mas com ressalvas; veja o log do estágio)"
+        about = f"deploy:{self.app['id']}"
+        self.p.notifier.settled(about)          # vale o resultado mais novo: a falha de antes não pede mais nada
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
-                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"])
+                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
 
     def _where(self):
         return "no ambiente de teste" if self.app["environment"] else "em produção"

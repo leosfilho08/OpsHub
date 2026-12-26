@@ -137,6 +137,7 @@ class UpdaterMixin:
         self._rehearse(actor, before)
         bootguard.announce(self.cfg.data_dir, before, after)
         self.db.set_setting("update_undone", "")
+        self.notifier.settled("update")
         self.db.set_setting("update_prev_sha", before)
         self.db.set_setting("update_last_at", str(time.time()))
         self.db.set_setting("update_behind", "0")
@@ -165,7 +166,7 @@ class UpdaterMixin:
         self.db.set_setting("update_undone", json.dumps({"from": old, "to": new, "why": why, "at": note["at"]}))
         self.db.set_setting("update_prev_sha", "")
         self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
-        self.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical")
+        self.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
 
     def update_rollback(self, actor, d):
         self._update_guard(actor, d)

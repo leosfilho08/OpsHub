@@ -131,5 +131,5 @@ class DeployQueueMixin:
                 self._start_queued(row)
             except PanelError as e:
                 self.db.audit("fila", "deploy.fila_falhou", app["name"], str(e)[:200])
-                self.notifier.send("deploy.failed", f"{app['name']}: a versão que esperava na fila não saiu", str(e), link=f"#/apps/{app['id']}/pipelines", app_id=app["id"])
+                self.notifier.send("deploy.failed", f"{app['name']}: a versão que esperava na fila não saiu", str(e), link=f"#/apps/{app['id']}/pipelines", app_id=app["id"], about=f"deploy:{app['id']}")
             self.db.x("DELETE FROM deploy_queue WHERE app_id=? AND created_at=?", (row["app_id"], row["created_at"]))      # se outra entrou no meio, ela fica

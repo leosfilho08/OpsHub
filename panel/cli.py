@@ -129,6 +129,7 @@ def main(guard):
         threading.Thread(target=msrv.serve_forever, daemon=True).start()
         print(f"Métricas (Prometheus) em http://{cfg.metrics_bind}:{cfg.metrics_port}/metrics — somente com o token de métricas")
     p.update_undone()
+    p.inbox_catch_up()
     if cfg.background:
         p.start_background()
         threading.Thread(target=p.rebuild_alert, daemon=True).start()

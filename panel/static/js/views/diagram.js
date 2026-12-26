@@ -189,8 +189,9 @@ async function viewDiagram() {
     h('div', { class: 'mp-lay' }, map, side),
   );
   new ResizeObserver(() => {
+    // o desenho precisa de 776 px com as três colunas; com menos que isso ao lado do resumo (346 px), o resumo desce
     const w = node.offsetWidth;
-    node.dataset.w = w > 980 ? 'wide' : w > 660 ? 'mid' : 'small';
+    node.dataset.w = w >= 1122 ? 'wide' : w > 680 ? 'mid' : 'small';
   }).observe(node);
   return { node, poll: true, every: 15000 };
 }

@@ -92,10 +92,11 @@ const setRead = async (it, read) => {
 
 function inboxItem(it, reload) {
   const [, lab, ico] = SEV[it.severity] || SEV.info,
-    lk = safeLink(it.link);
+    lk = safeLink(it.link),
+    quiet = it.read || it.settled_at;
   const row = h(
     'div',
-    { class: 'ix ix-' + it.severity + (it.read ? ' read' : '') },
+    { class: 'ix ix-' + (it.settled_at ? 'info' : it.severity) + (quiet ? ' read' : '') },
     h('span', { class: 'ixi', title: lab }, icon(ico), h('span', { class: 'sr-only' }, lab)),
     h(
       'div',
@@ -106,7 +107,8 @@ function inboxItem(it, reload) {
         h('b', {}, it.title),
         it.count > 1 && h('span', { class: 'badge b-skipped' }, it.count + '×'),
         it.app_name && h('span', { class: 'badge b-info' }, it.app_name),
-        !it.read && h('span', { class: 'dot', title: 'não lida' }),
+        it.settled_at && h('span', { class: 'badge b-success', title: 'Resolvido em ' + when(it.settled_at) }, 'resolvido'),
+        !quiet && h('span', { class: 'dot', title: 'não lida' }),
       ),
       it.body && h('pre', { class: 'ixm' }, it.body),
       h('div', { class: 'hint', title: when(it.ts) }, ago(it.ts)),

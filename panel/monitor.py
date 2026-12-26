@@ -144,11 +144,12 @@ class MonitorMixin:
         row = self.db.one("SELECT * FROM alerts WHERE key=? AND resolved_at IS NULL", (key,))
         if firing and not row:
             self.db.x("INSERT INTO alerts(key,severity,title,detail,since) VALUES(?,?,?,?,?)", (key, severity, title, detail, time.time()))
-            self.notifier.send(ev_fire, title, detail, link=alert_link(key), severity="critical" if severity == "critical" else "warning")
+            self.notifier.send(ev_fire, title, detail, link=alert_link(key), severity="critical" if severity == "critical" else "warning", about=f"alert:{key}")
         elif firing and row and (row["detail"] != detail):
             self.db.x("UPDATE alerts SET detail=? WHERE id=?", (detail, row["id"]))
         elif not firing and row:
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), row["id"]))
+            self.notifier.settled(f"alert:{key}")
             self.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
 
     @staticmethod

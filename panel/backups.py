@@ -49,8 +49,11 @@ class BackupsMixin:
             Path(path).unlink(missing_ok=True)
             self.db.x("UPDATE backups SET status='failed', note=? WHERE id=?", (note[:400], bid))
         row = self.db.one("SELECT * FROM backups WHERE id=?", (bid,))
-        if not ok:
-            self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups")
+        about = f"backup:{row['kind']}:{row['ref_id']}:{row['ref_name']}"
+        if ok:
+            self.notifier.settled(about)
+        else:
+            self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups", about=about)
         return row
 
     def prune_backups(self, kind, ref_id, keep, ref_name=None, triggers=("manual", "schedule")):
