@@ -3,6 +3,7 @@ import json
 import re
 import socketserver
 import threading
+from types import SimpleNamespace
 from http.server import BaseHTTPRequestHandler
 
 import pytest
@@ -44,8 +45,8 @@ class FakeDocker:
 @pytest.fixture
 def docker(tmp_path, monkeypatch):
     clock = [1000.0]
-    monkeypatch.setattr(dockersock.time, "monotonic", lambda: clock[0])
-    monkeypatch.setattr(dockersock.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    # só o módulo testado usa este relógio: outra parte do painel dormindo em segundo plano não pode adiantá-lo
+    monkeypatch.setattr(dockersock, "time", SimpleNamespace(monotonic=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + s)))
     d = FakeDocker(tmp_path / "docker.sock")
     d.clock, d.path = clock, str(tmp_path / "docker.sock")
     yield d

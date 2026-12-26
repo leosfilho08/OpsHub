@@ -43,8 +43,9 @@ function envRow(e, others) {
   const source = sel(choices, e.database ? NEW_DB : e.uses ? OTHER + e.uses : TYPED),
     box = h('div', { class: 'mt2' }, input);
   source.setAttribute('aria-label', 'De onde vem ' + e.key);
-  source.onchange = () => (box.hidden = source.value !== TYPED);
-  source.onchange();
+  const show = () => void (box.hidden = source.value !== TYPED);
+  source.onchange = show;
+  show();
   return {
     row: field(e.key, h('div', {}, source, box)),
     read: () =>
