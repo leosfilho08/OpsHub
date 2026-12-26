@@ -248,7 +248,7 @@ def test_ai_opens_a_pull_request_and_secrets_never_leave(panel, admin, broken):
     ({"edits": [{"path": "app.js", "find": "não existe", "replace": "b"}]}, "não bate"),
     ({"create": [{"path": "deploy.sh", "content": "x"}]}, "fora do combinado"),
     ({"create": [{"path": "Dockerfile", "content": "FROM x"}]}, "fora do combinado"),
-    ({"edits": [{"path": "app.js", "find": "requir(", "replace": "'AKIAABCDEFGHIJKLMNOP'"}]}, "senha"),
+    ({"edits": [{"path": "app.js", "find": "requir(", "replace": "'AKIA" + "ABCDEFGHIJKLMNOP'"}]}, "senha"),
     ({"edits": "tudo"}, "formato"),
 ])
 def test_ai_answer_outside_the_rules_does_nothing(panel, admin, broken, answer, why):
