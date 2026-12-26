@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install pytest pytest-xdist pyyaml
+      - run: pip install pytest pytest-xdist pyyaml cryptography
       - name: pytest (sem a interface)
         run: python -m pytest tests/panel -q -n auto -p no:cacheprovider
 
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest playwright
+      - run: pip install pytest playwright cryptography
       - run: playwright install --with-deps chromium
       - run: python -m pytest tests/ui -q -p no:cacheprovider
 
