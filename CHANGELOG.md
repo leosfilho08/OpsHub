@@ -6,6 +6,10 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- A página da pipeline avisa quando a imagem **não foi para o registry**. Antes, só aparecia "sucesso" e a falha ficava escondida no log.
+
 ## 2.3.1 (26/12/2026)
 
 - O quadro do GitHub e do GitLab diz **por que não abriu**: token recusado, sem permissão, repositório não encontrado, limite de consultas ou site fora do ar.

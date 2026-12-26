@@ -1316,3 +1316,59 @@ def test_ci_panel_says_why_it_did_not_open_and_ignores_the_waiting_time(page, pa
     page.reload()
     box.locator(".pl-run").get_by_text("3 min 9 s").first.wait_for(timeout=8000)
     assert page.errors == []
+
+
+def test_pipeline_says_when_the_image_did_not_reach_the_registry(page, panel_url):
+    """A etapa Registry só avisa, e o deploy termina com sucesso: a página precisa dizer que a imagem ficou só no servidor."""
+    now = time.time()
+
+    def stage(name, label, status):
+        return {"id": name, "name": name, "label": label, "status": status, "started_at": now - 20, "finished_at": now, "log": f"log de {label}"}
+    app = {"id": 1, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "repo_url": "", "state": "running", "require_ci": False, "current_deployment_id": 9,
+           "replicas_state": [], "tags": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+    registry = stage("publish", "Registry", "warning")
+    dep = {"id": 9, "app_id": 1, "status": "success", "trigger": "manual", "commit_sha": "", "commit_msg": "Muda o frete", "started_at": now - 30, "finished_at": now, "rollout": [],
+           "stages": [stage("source", "Código", "success"), stage("build", "Build", "success"), registry, stage("deploy", "Deploy", "success")]}
+    page.route("**/api/apps/1", lambda r: r.fulfill(json=app))
+    page.route("**/api/deployments/9", lambda r: r.fulfill(json=dep))
+    page.route("**/api/deployments/9/history", lambda r: r.fulfill(json={"total": 0}))
+    ops, told = page.get_by_role("region", name="Pipeline do OpsHub"), page.get_by_role("note").filter(has_text="A imagem não foi para o registry")
+    fix = told.get_by_role("link", name="Conferir o login do registry")
+
+    def reopen():
+        page.reload()
+        ops.locator(".node").first.wait_for(timeout=5000)
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps/1/pipelines/9")
+    ops.locator(".node").first.wait_for(timeout=5000)
+    assert told.count() == 1 and fix.count() == 1
+    ops.get_by_role("button", name="Registry").click()
+    assert page.locator("pre.log").inner_text() == "log de Registry"
+    if os.environ.get("SHOT"):
+        page.screenshot(path=os.environ["SHOT"] + "-registry.png")
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    fix.click()
+    page.wait_for_url("**/#/integrations/registries")
+    page.goto(panel_url + "/#/apps/1/pipelines/9")
+    registry["status"] = "success"
+    reopen()
+    assert told.count() == 0
+    dep["stages"].remove(registry)      # registry desligado: não há etapa nem aviso
+    reopen()
+    assert told.count() == 0 and page.errors == []
+
+
+def test_registry_warning_sends_only_the_admin_to_the_login(page, panel_url):
+    add_user(panel_url, "leitor-registry", "Leitor-Teste-1234", "viewer")
+    app = {"id": 1, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "repo_url": "", "state": "running", "require_ci": False, "current_deployment_id": 9,
+           "replicas_state": [], "tags": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+    dep = {"id": 9, "app_id": 1, "status": "success", "trigger": "manual", "commit_sha": "", "commit_msg": "", "started_at": 1, "finished_at": 2, "rollout": [],
+           "stages": [{"id": 1, "name": "publish", "label": "Registry", "status": "warning", "started_at": 1, "finished_at": 2, "log": "denied"}]}
+    page.route("**/api/apps/1", lambda r: r.fulfill(json=app))
+    page.route("**/api/deployments/9", lambda r: r.fulfill(json=dep))
+    page.route("**/api/deployments/9/history", lambda r: r.fulfill(json={"total": 0}))
+    login(page, panel_url, "leitor-registry", "Leitor-Teste-1234")
+    page.goto(panel_url + "/#/apps/1/pipelines/9")
+    page.get_by_text("A imagem não foi para o registry").wait_for(timeout=5000)
+    assert page.get_by_role("link", name="Conferir o login do registry").count() == 0
