@@ -10,7 +10,8 @@ import time
 import urllib.parse
 from datetime import datetime
 
-from . import ciflow, diagnose, inbox
+from . import ciflow, diagnose, gitlab, inbox
+from .credentials import failure_kind
 
 RUN_ID = re.compile(r"^\d{1,20}$")
 SHA_RX = re.compile(r"^[0-9a-fA-F]{7,40}$")
@@ -76,6 +77,19 @@ def hint_for(*names):
     return ""
 
 
+NO_PROVIDER = "O repositório desta aplicação não é do GitHub nem do GitLab."
+
+
+def worked(jobs):
+    """Segundos em que havia job rodando. Fica de fora a espera entre eles, que pode durar dias (ex.: um job manual)."""
+    if any(j["status"] in ("queued", "running", "pending") for j in jobs):
+        return None
+    total, end = 0, 0
+    for a, b in sorted((j["started_at"], j["finished_at"]) for j in jobs if j.get("started_at") and j.get("finished_at")):
+        total, end = total + max(0, b - max(a, end)), max(end, b)
+    return int(total) or None
+
+
 _CACHE_LOCK = threading.Lock()
 
 
@@ -87,9 +101,35 @@ class CiViewMixin:
         if not gh:
             info = self.git_info(app)
             if not info:
-                return None, "O repositório desta aplicação não é do GitHub nem do GitLab."
+                other = gitlab.split_url(app["repo_url"])
+                if not other:
+                    return None, NO_PROVIDER
+                return None, (f"O painel não conhece o servidor {other[0]}. Se for um GitLab próprio, um administrador cadastra este endereço em Integrações, GitHub e GitLab. "
+                              "De outros servidores o painel publica, mas não mostra o CI.")
+            if info["kind"] == "gitlab" and not gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()):
+                return None, f"O endereço {info['host']} ainda não está cadastrado. Preencha “GitLab próprio” e o token em Integrações, GitHub e GitLab para ver o CI aqui."
             return None, f"Cadastre o token do {self.git_label(app)} (Integrações, GitHub e GitLab) para ver o CI da aplicação aqui."
         return gh, ""
+
+    def _ci_refused(self, app, client, answer):
+        """Por que o provedor não entregou o CI, em uma frase que diz o que fazer."""
+        st, d, hdr = answer
+        who = "GitHub" if client.kind == "github" else "GitLab"
+        said = str(d.get("message") or "") if isinstance(d, dict) else ""
+        left = {str(k).lower(): str(v) for k, v in (hdr or {}).items()}.get("x-ratelimit-remaining")
+        kind = "rate_limited" if st == 403 and (left == "0" or "rate limit" in said.lower()) else failure_kind(st)
+        shared = self.db.setting(f"{client.kind}_token") == client.token
+        where = "em Integrações, GitHub e GitLab" if shared else "do Git na aba Configurar desta aplicação"
+        reads = "Actions e Contents" if client.kind == "github" else "read_api"
+        text = {"network": f"O painel não conseguiu se conectar ao {who}. Confira a internet do servidor. O token continua salvo.",
+                "provider_down": f"O {who} está fora do ar agora (erro {st}). O token continua salvo; tente de novo em alguns minutos.",
+                "rate_limited": f"O limite de consultas do {who} acabou por enquanto. Ele volta sozinho em alguns minutos."}.get(kind)
+        if not text:
+            text = {401: f"O {who} recusou o token: ele venceu, foi apagado ou está incompleto. Troque o token {where}.",
+                    403: f"O token do {who} não tem permissão para ler o CI. Dê a ele leitura de {reads}, ou troque o token {where}.",
+                    404: f"O {who} não achou este repositório. Confira o endereço, e se o token enxerga o repositório, quando ele é privado."}.get(
+                        st, f"O {who} não entregou o CI agora (resposta {st}). Tente de novo em alguns minutos.")
+        return self.Error(text, 502, extra={"kind": kind})
 
     def _ci_hosts(self, app, client):
         return ("github.com",) if client.kind == "github" else (client.host,)
@@ -104,13 +144,14 @@ class CiViewMixin:
             return {"available": False, "reason": why, "runs": []}
         client, owner, repo = gh
         hosts = self._ci_hosts(app, client)
-        runs = self._ci_cached(("runs", app_id, app["branch"]), lambda _: CACHE_TTL, lambda: self._ci_fetch(client, owner, repo, app["branch"], hosts))
-        if sha and runs is not None:
-            runs = [r for r in runs if r["sha"] and sha.lower().startswith(r["sha"].lower()[:7])]
-            if not runs and len(sha) == 40:         # commit antigo: já saiu das 20 execuções mais recentes
-                runs = self._ci_cached(("runs", app_id, sha), lambda _: CACHE_TTL, lambda: self._ci_fetch(client, owner, repo, app["branch"], hosts, sha))
-        if runs is None:
-            return {"available": False, "reason": f"Não foi possível ler o CI do {self.git_label(app)} (token sem permissão de leitura do Actions/Pipelines ou repositório inacessível).", "runs": []}
+        try:
+            runs = self._ci_cached(("runs", app_id, app["branch"]), lambda _: CACHE_TTL, lambda: self._ci_fetch(app, client, owner, repo, hosts))
+            if sha:
+                runs = [r for r in runs if r["sha"] and sha.lower().startswith(r["sha"].lower()[:7])]
+                if not runs and len(sha) == 40:         # commit antigo: já saiu das 20 execuções mais recentes
+                    runs = self._ci_cached(("runs", app_id, sha), lambda _: CACHE_TTL, lambda: self._ci_fetch(app, client, owner, repo, hosts, sha))
+        except self.Error as e:
+            return {"available": False, "provider": client.kind, "reason": str(e), "runs": []}
         return {"available": True, "provider": client.kind, "repo": f"{owner}/{repo}", "branch": app["branch"], "runs": runs,
                 "running": sum(1 for r in runs if r["status"] in ("queued", "running"))}
 
@@ -131,11 +172,12 @@ class CiViewMixin:
                 self._ci_cache[key] = (time.time() + ttl(val), val)
         return val
 
-    def _ci_fetch(self, client, owner, repo, branch, hosts, sha=""):
+    def _ci_fetch(self, app, client, owner, repo, hosts, sha=""):
+        branch = app["branch"]
         if client.kind == "github":
-            st, d, _ = client.request("GET", f"/repos/{owner}/{repo}/actions/runs?{'head_sha=' + sha if sha else 'branch=' + urllib.parse.quote(branch, safe='')}&per_page=20")
+            st, d, hdr = client.request("GET", f"/repos/{owner}/{repo}/actions/runs?{'head_sha=' + sha if sha else 'branch=' + urllib.parse.quote(branch, safe='')}&per_page=20")
             if st != 200 or not isinstance(d, dict):
-                return None
+                raise self._ci_refused(app, client, (st, d, hdr))
             out = []
             for r in d.get("workflow_runs", [])[:20]:
                 start, upd = _ts(r.get("run_started_at") or r.get("created_at")), _ts(r.get("updated_at"))
@@ -146,17 +188,15 @@ class CiViewMixin:
                             "attempt": r.get("run_attempt") or 1, "url": _url_ok(r.get("html_url"), hosts)})
             return out
         pid = client.pid(owner, repo)
-        st, d, _ = client.request("GET", f"/projects/{pid}/pipelines?{'sha=' + sha if sha else 'ref=' + urllib.parse.quote(branch, safe='')}&per_page=20")
+        st, d, hdr = client.request("GET", f"/projects/{pid}/pipelines?{'sha=' + sha if sha else 'ref=' + urllib.parse.quote(branch, safe='')}&per_page=20")
         if st != 200 or not isinstance(d, list):
-            return None
+            raise self._ci_refused(app, client, (st, d, hdr))
         out = []
         for p in d[:20]:
             if p.get("source") == "external":
                 continue
-            start, upd = _ts(p.get("created_at")), _ts(p.get("updated_at"))
-            st_ = _status(p.get("status"), None)
-            out.append({"id": str(p.get("id")), "name": f"pipeline #{p.get('iid') or p.get('id')}", "status": st_, "sha": str(p.get("sha") or "")[:7], "branch": _clean(p.get("ref"), 60),
-                        "event": _clean(p.get("source"), 30), "title": "", "started_at": start, "duration_s": int(upd - start) if (start and upd and st_ not in ("queued", "running")) else None,
+            out.append({"id": str(p.get("id")), "name": f"pipeline #{p.get('iid') or p.get('id')}", "status": _status(p.get("status"), None), "sha": str(p.get("sha") or "")[:7], "branch": _clean(p.get("ref"), 60),
+                        "event": _clean(p.get("source"), 30), "title": "", "started_at": _ts(p.get("created_at")), "duration_s": None,      # a lista do GitLab não traz o tempo; ele sai dos jobs, em ci_run
                         "attempt": 1, "url": _url_ok(p.get("web_url"), hosts)})
         return out
 
@@ -172,19 +212,19 @@ class CiViewMixin:
         hosts = self._ci_hosts(app, client)
         fetch = self._ci_github_run if client.kind == "github" else self._ci_gitlab_run
         return self._ci_cached(("run", app_id, str(run_id)), lambda r: RUN_TTL if any(j["status"] in ("queued", "running", "pending") for j in r["jobs"]) else DONE_TTL,
-                               lambda: self._ci_summary(fetch(client, owner, repo, str(run_id), hosts)))
+                               lambda: self._ci_summary(fetch(app, client, owner, repo, str(run_id), hosts)))
 
-    def _ci_list(self, answer, field=None):
+    def _ci_list(self, app, client, answer, field=None):
         st, d, _ = answer
         if st == 404:
             raise self.Error("execução não encontrada neste repositório", 404)
         if st != 200 or not isinstance(d, dict if field else list):
-            raise self.Error("não foi possível ler os jobs do CI (confira a permissão do token)", 502)
+            raise self._ci_refused(app, client, answer)
         return (d.get(field) or [] if field else d)[:ciflow.MAX_JOBS]
 
-    def _ci_github_run(self, client, owner, repo, run_id, hosts):
+    def _ci_github_run(self, app, client, owner, repo, run_id, hosts):
         jobs = []
-        for j in self._ci_list(client.request("GET", f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs?per_page=100"), "jobs"):
+        for j in self._ci_list(app, client, client.request("GET", f"/repos/{owner}/{repo}/actions/runs/{run_id}/jobs?per_page=100"), "jobs"):
             s, e = _ts(j.get("started_at")), _ts(j.get("completed_at"))
             state = _status(j.get("status"), j.get("conclusion"))
             jobs.append({"id": str(j.get("id") or ""), "name": _clean(j.get("name")), "group": "", "status": state, "duration_s": int(e - s) if s and e else None,
@@ -215,9 +255,9 @@ class CiViewMixin:
             return {_clean(k): {"name": _clean(j["name"]), "needs": [_clean(n) for n in j["needs"]]} for k, j in ciflow.workflow_jobs(text).items()}
         return self._ci_cached(("workflow", owner, repo, path, sha), lambda _: FILE_TTL, read) or {}, finished
 
-    def _ci_gitlab_run(self, client, owner, repo, run_id, hosts):
+    def _ci_gitlab_run(self, app, client, owner, repo, run_id, hosts):
         base = f"/projects/{client.pid(owner, repo)}/pipelines/{run_id}"
-        rows = self._ci_list(client.request("GET", f"{base}/jobs?per_page=100"))
+        rows = self._ci_list(app, client, client.request("GET", f"{base}/jobs?per_page=100"))
         st, bridges, _ = client.request("GET", f"{base}/bridges?per_page=100")        # jobs que disparam outra pipeline
         rows = [(j, True) for j in rows] + [(j, False) for j in (bridges if st == 200 and isinstance(bridges, list) else [])]
         jobs = []
@@ -238,7 +278,7 @@ class CiViewMixin:
         summary = ""
         if first:
             summary = f"Falhou no job «{first['name']}»" + (f", passo «{step['name']}»" if step else "") + (f" ({first['reason']})" if first.get("reason") else "")
-        return {**flow, "failed_job": first["name"] if first else "", "failed_step": step["name"] if step else "", "summary": summary,
+        return {**flow, "duration_s": worked(jobs), "failed_job": first["name"] if first else "", "failed_step": step["name"] if step else "", "summary": summary,
                 "hint": hint_for(step["name"] if step else "", first["name"] if first else "") if first else "", "log_url": first["url"] if first else ""}
 
     # ------------------------------------------------------------------ log de um job

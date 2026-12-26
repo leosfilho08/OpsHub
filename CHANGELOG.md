@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- O quadro do GitHub e do GitLab diz **por que não abriu**: token recusado, sem permissão, repositório não encontrado, limite de consultas ou site fora do ar.
+- Um GitLab próprio que não foi cadastrado agora recebe a explicação de como cadastrar.
+- O tempo da pipeline do GitLab conta só enquanto havia job rodando. Antes, somava os dias de espera.
+
 ## 2.3.0 (26/12/2026)
 
 - **Conta Git conectada uma vez:** escolha o repositório em uma lista, sem colar um token por aplicação.

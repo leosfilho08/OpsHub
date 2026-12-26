@@ -162,7 +162,8 @@ function providerFlow(a, d, { onPick, onData }) {
   }
 
   function drawRun(run) {
-    const detail = data.runs[run.id];
+    const detail = data.runs[run.id],
+      took = detail && detail.duration_s != null ? detail.duration_s : run.duration_s;
     return h(
       'div',
       { class: 'pl-run' },
@@ -171,7 +172,7 @@ function providerFlow(a, d, { onPick, onData }) {
         { class: 'row' },
         h('h3', { class: 'm0' }, run.name || 'Execução'),
         badge(run.status),
-        run.duration_s != null && h('span', { class: 'muted small' }, dur(1, 1 + run.duration_s)),
+        took != null && h('span', { class: 'muted small' }, dur(1, 1 + took)),
         run.url && h('span', { class: 'right small' }, ext(run.url, 'Abrir no ' + siteName(data.ci.provider))),
       ),
       detail && detail.jobs.length
@@ -197,7 +198,7 @@ function providerFlow(a, d, { onPick, onData }) {
       const local = /nem do GitLab/.test(ci.reason || '');
       return fill(
         box,
-        header('CI do repositório'),
+        header(ci.provider ? providerName(ci.provider) : 'CI do repositório'),
         h('p', { class: 'muted mt0 mb2' }, linked(ci.reason || 'Sem CI para este repositório.')),
         local && setupHelp(a),
       );

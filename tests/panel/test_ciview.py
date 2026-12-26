@@ -210,9 +210,43 @@ def test_run_id_is_validated_and_scoped_to_the_apps_repo(panel, gh):
 
 
 def test_provider_error_is_friendly(panel, gh):
-    gh.status = 403
-    r = panel.ci_runs(gh.app_id)
-    assert not r["available"] and "permissão" in r["reason"]
+    for status, said in ((403, "não tem permissão"), (401, "recusou o token"), (404, "não achou este repositório"), (429, "limite de consultas"), (503, "fora do ar"), (0, "se conectar"), (418, "resposta 418")):
+        gh.status = status                                   # cada motivo tem a sua frase, e a falha não fica guardada
+        r = panel.ci_runs(gh.app_id)
+        assert not r["available"] and said in r["reason"] and r["provider"] == "github", status
+    gh.status = 200
+    assert panel.ci_runs(gh.app_id)["available"]
+
+
+def test_rate_limit_that_comes_as_403_is_not_blamed_on_the_token(panel, gh):
+    panel.github_transport = lambda *a, **k: (403, json.dumps({"message": "API rate limit exceeded"}), {"X-RateLimit-Remaining": "0"})
+    assert "limite de consultas" in panel.ci_runs(gh.app_id)["reason"]
+
+
+def test_refused_token_points_to_where_it_is_saved(panel, admin, gh):
+    gh.status = 401
+    assert "Integrações, GitHub e GitLab" in panel.ci_runs(gh.app_id)["reason"]
+    panel.github_configure(admin, {"token": ""})
+    panel.update_app(admin, gh.app_id, {"git_token": GH_TOKEN})
+    assert "aba Configurar desta aplicação" in panel.ci_runs(gh.app_id)["reason"]
+
+
+@pytest.mark.parametrize("url,said", [("https://git.empresa.com/time/loja.git", "não conhece o servidor git.empresa.com"), ("git@git.empresa.com:time/loja.git", "não conhece o servidor git.empresa.com"),
+                                      ("https://gitlab.empresa.com/time/loja.git", "gitlab.empresa.com ainda não está cadastrado")])
+def test_unknown_gitlab_server_says_how_to_register_it(panel, admin, repo, url, said):
+    app = new_app(panel, admin, repo)
+    panel.db.x("UPDATE apps SET repo_url=? WHERE id=?", (url, app))
+    r = panel.ci_runs(app)
+    assert not r["available"] and said in r["reason"] and "Integrações, GitHub e GitLab" in r["reason"] and "nem do GitLab" not in r["reason"]
+
+
+def test_duration_counts_only_the_time_with_a_job_running():
+    from panel.ciview import worked
+
+    def job(a, b, status="success"):
+        return {"status": status, "started_at": a, "finished_at": b}
+    assert worked([job(100, 140), job(140, 170), job(140, 180), job(670_000, 670_034)]) == 114        # dias de espera até o job manual não contam
+    assert worked([job(100, 140), job(150, None, "running")]) is None and worked([job(None, None, "skipped")]) is None
 
 
 def test_without_token_or_non_git_repo_explains_instead_of_failing(panel, admin, repo):
@@ -269,7 +303,7 @@ def test_gitlab_pipelines_and_jobs(panel, admin, repo):
     panel.db.x("UPDATE apps SET repo_url='https://gitlab.com/acme/loja.git', branch='main' WHERE id=?", (app,))
     r = panel.ci_runs(app)
     assert r["provider"] == "gitlab" and [x["id"] for x in r["runs"]] == ["7"]          # o status externo do próprio painel não conta
-    assert r["runs"][0]["status"] == "failed" and r["runs"][0]["duration_s"] == 120
+    assert r["runs"][0]["status"] == "failed" and r["runs"][0]["duration_s"] is None
     d = panel.ci_run(app, "7")
     assert d["failed_job"] == "rspec" and "script_failure" in d["summary"] and d["jobs"][2]["allow_failure"]
     # colunas na ordem dos estágios (e não do número do job, que muda quando ele é refeito); job que ainda não começou não é falha

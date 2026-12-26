@@ -47,6 +47,7 @@ EXTRA.ciCard = appId => {
       const d = await api('GET', `/api/apps/${appId}/ci/${runId}`);
       fill(
         holder,
+        d.duration_s != null && h('p', { class: 'muted small mt0 mb2' }, 'Rodou por ' + secs(d.duration_s)),
         d.summary && h('div', { class: 'diag-sum mt2 mb2' }, d.summary),
         d.hint && h('p', { class: 'hint mt0 mb2' }, 'Dica: ' + d.hint),
         d.jobs.map(j =>
@@ -89,7 +90,7 @@ EXTRA.ciCard = appId => {
       return;
     }
     if (!r.available) {
-      if (/nem do GitLab/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
+      if (/nem do GitLab|não conhece o servidor/.test(r.reason || '')) return; // repositório local ou sem CI: não polui a tela
       box.hidden = false;
       return fill(box, h('h2', {}, 'CI do repositório'), h('p', { class: 'muted m0' }, linked(r.reason)));
     }

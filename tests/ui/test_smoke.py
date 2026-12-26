@@ -1253,8 +1253,9 @@ def test_project_with_two_parts_is_published_from_one_screen(page, panel_url):
 def test_failed_publication_offers_the_ready_fix_and_the_ai(page, panel_url):
     calls = []
     app = {"id": 9, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "context_dir": ".", "container_port": 3000, "health_path": "/", "has_git_token": False, "auto_deploy": 1, "repo_url": "https://github.com/a/b",
-           "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "failed"}}
-    dep = {"id": 5, "app_id": 9, "status": "failed", "approval": "", "note": "", "started_at": 1, "finished_at": 9, "stages": [{"name": "candidate", "label": "Candidato", "status": "failed", "started_at": 3, "finished_at": 9}],
+           "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "failed"},
+           "state": "running", "require_ci": False, "current_deployment_id": None, "replicas_state": [], "tags": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+    dep = {"id": 5, "app_id": 9, "status": "failed", "approval": "", "note": "", "trigger": "manual", "commit_sha": "", "commit_msg": "x", "rollout": [], "started_at": 1, "finished_at": 9, "stages": [{"name": "candidate", "label": "Candidato", "status": "failed", "started_at": 3, "finished_at": 9}],
            "diagnosis": {"matched": "wrong_port", "cause": "A porta está errada.", "fix": ["Troque a porta."]}, "ai_fix": True,
            "fix": {"field": "container_port", "label": "Porta do container", "before": 3000, "after": 4000, "why": "É a porta em que o projeto escuta."}}
     change = {"id": 3, "kind": "ai", "deployment_id": 5, "status": "open", "number": 1, "url": "https://github.com/a/b/pull/1", "title": "Corrigir a porta", "created_by": "admin", "created_at": 1, "finished_at": 2, "detail": {"note": "Porta fixa."}}
@@ -1272,7 +1273,9 @@ def test_failed_publication_offers_the_ready_fix_and_the_ai(page, panel_url):
     page.wait_for_function("() => true")
     assert calls[0] == "ai-fix" and page.errors == []
     # a página da pipeline oferece a mesma correção
+    page.route("**/api/deployments/5/history", lambda r: r.fulfill(json={"total": 0}))
     page.goto(panel_url + "/#/apps/9/pipelines/5")
+    page.get_by_role("region", name="Pipeline do OpsHub").wait_for()          # já é a página da pipeline, não a do guia
     page.wait_for_selector("text=Correção pronta: Porta do container, de 3000 para 4000")
 
 
@@ -1287,4 +1290,29 @@ def test_admin_registers_a_language_on_the_screen(page, panel_url):
     row = page.evaluate(API, ["GET", "/api/languages", None])["recipes"][0]
     assert row["name"] == "Dart" and row["files"] == ["pubspec.yaml"] and "dart compile exe" in row["dockerfile"]
     page.evaluate(API, ["DELETE", "/api/languages/" + row["id"], None])
+    assert page.errors == []
+
+
+def test_ci_panel_says_why_it_did_not_open_and_ignores_the_waiting_time(page, panel_url):
+    app = {"id": 9, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "context_dir": ".", "container_port": 3000, "health_path": "/", "has_git_token": False, "auto_deploy": 1,
+           "repo_url": "https://gitlab.com/a/b", "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "success"},
+           "state": "running", "require_ci": False, "current_deployment_id": None, "replicas_state": [], "tags": [], "domains": [], "awaiting_approval": [], "custom_stages": [], "compose_services": []}
+    dep = {"id": 5, "app_id": 9, "status": "success", "approval": "", "note": "", "trigger": "manual", "commit_sha": "a" * 40, "commit_msg": "x", "rollout": [], "started_at": 1, "finished_at": 9,
+           "stages": [{"name": "deploy", "label": "Deploy", "status": "success", "started_at": 3, "finished_at": 9}]}
+    ci = {"available": False, "provider": "gitlab", "runs": [], "reason": "O GitLab recusou o token: ele venceu, foi apagado ou está incompleto. Troque o token em Integrações, GitHub e GitLab."}
+    page.route("**/api/apps/9", lambda r: r.fulfill(json=app))
+    page.route("**/api/deployments/5", lambda r: r.fulfill(json=dep))
+    page.route("**/api/deployments/5/history", lambda r: r.fulfill(json={"total": 0}))
+    page.route("**/api/apps/9/ci?sha=*", lambda r: r.fulfill(json=ci))
+    page.route("**/api/apps/9/ci/7", lambda r: r.fulfill(json={"columns": ["test"], "order_known": True, "duration_s": 189, "jobs": [
+        {"id": "1", "name": "test_job", "group": "test", "col": 0, "status": "success", "needs": [], "steps": [], "duration_s": 189, "started_at": 1, "finished_at": 190, "url": "", "allow_failure": False}]}))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps/9/pipelines/5")
+    box = page.get_by_role("region", name="Pipeline do repositório")
+    box.get_by_text("O GitLab recusou o token").wait_for(timeout=8000)
+    assert box.get_by_role("heading", name="GitLab CI").count() == 1
+    assert box.get_by_role("link", name="Integrações, GitHub e GitLab").get_attribute("href") == "#/integrations/codigo"
+    ci.update(available=True, reason="", repo="a/b", branch="main", running=0, runs=[{"id": "7", "name": "pipeline #97", "status": "success", "event": "push", "sha": "aaaaaaa", "url": "", "duration_s": None}])
+    page.reload()
+    box.locator(".pl-run").get_by_text("3 min 9 s").first.wait_for(timeout=8000)
     assert page.errors == []

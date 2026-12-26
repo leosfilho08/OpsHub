@@ -26,16 +26,22 @@ def parse_hosts(text: str):
     return out
 
 
-def parse_repo(url: str, hosts=()):
-    """https://gitlab.com/grupo/sub/projeto(.git) | git@host:grupo/projeto.git -> (host, 'grupo/sub', 'projeto').
-    Reconhece gitlab.com, os hosts cadastrados e qualquer host que comece com 'gitlab.'. Outro host -> None."""
+def split_url(url: str):
+    """Endereço de repositório em (host, caminho), de qualquer servidor Git. Pasta local -> None."""
     url = (url or "").strip()
     m = (re.match(r"^https?://(?:[^/@]+@)?([^/:@]+(?::\d+)?)/(.+?)/?$", url)
          or re.match(r"^ssh://(?:[^@/]+@)?([^/:@]+)(?::\d+)?/(.+?)/?$", url)
          or re.match(r"^(?:[\w.-]+@)([^/:@]+):(.+?)/?$", url))
-    if not m:
+    return (m.group(1).lower(), m.group(2)) if m else None
+
+
+def parse_repo(url: str, hosts=()):
+    """https://gitlab.com/grupo/sub/projeto(.git) | git@host:grupo/projeto.git -> (host, 'grupo/sub', 'projeto').
+    Reconhece gitlab.com, os hosts cadastrados e qualquer host que comece com 'gitlab.'. Outro host -> None."""
+    found = split_url(url)
+    if not found:
         return None
-    host, path = m.group(1).lower(), m.group(2)
+    host, path = found
     known = {DEFAULT_HOST, *hosts}
     if host not in known and not host.split(":")[0].startswith("gitlab."):
         return None
