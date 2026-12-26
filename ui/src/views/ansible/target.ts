@@ -120,7 +120,17 @@ export function externalScope(t, repos, cfg) {
           'Confira o código antes: elas usam o mesmo usuário do OpsHub.',
         ),
       ),
-    !servers.length && h('div', { class: 'mb4' }, alertBox('info', 'Nenhum servidor cadastrado', 'Cadastre na aba Servidores do Ansible.')),
+    !servers.length &&
+      h(
+        'div',
+        { class: 'mb4' },
+        alertBox(
+          'info',
+          'Nenhum servidor cadastrado',
+          '',
+          h('a', { class: 'btn sm', href: '#/ansible/config/servidores' }, 'Cadastrar servidor'),
+        ),
+      ),
     servers.length > 0 &&
       play.needs.map(g =>
         h(

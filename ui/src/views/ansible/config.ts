@@ -1,16 +1,26 @@
-/* Ansible: aba Configuração. */
+/* Ansible: aba Configuração. Um bloco para cada assunto: servidores, segredos, opções e o histórico. */
+import { block, landOn } from '../../core/blocks';
 import { fill, h } from '../../core/dom';
 import { render } from '../../core/router';
-import { alertBox, btn, section, toast } from '../../core/ui';
-import { AS, control, cur, findingsBox, revalidate, same, saveBar } from './common';
+import { count } from '../../core/format';
+import { alertBox, badge, btn, section, toast } from '../../core/ui';
+import { AS, control, cur, dirty, revalidate, same, saveBar } from './common';
+import { hostsBlock } from './hosts';
+import { secretsBlock } from './secrets';
+import { versionsBlock } from './versions';
 
-export async function tabConfig(cfg) {
-  const fb = h('div', {});
-  fill(fb, findingsBox(AS.find || cfg.findings));
+export async function tabConfig(cfg, key?) {
+  const live = h('div', {}); // o que o painel acha das mudanças ainda não salvas
   const bar = h('div', {});
   const refreshBar = () => {
     fill(bar, saveBar(cfg));
-    revalidate(cfg, fb);
+    if (dirty()) revalidate(cfg, live);
+    else fill(live, null);
+  };
+  const errors = cfg.findings.filter(f => f.level === 'error');
+  const pending = keys => {
+    const n = errors.filter(f => keys.includes(f.key)).length;
+    return n > 0 && badge('failed', count(n, 'pendência', 'pendências'));
   };
   const usePreset = p => {
     for (const [key, val] of Object.entries(p.values)) {
@@ -54,44 +64,36 @@ export async function tabConfig(cfg) {
         ),
       );
     draw();
-    const open = AS.open ? AS.open[sec.id] !== false : true;
-    return h(
-      'details',
-      {
-        class: 'card asec',
-        open,
-        ontoggle: e => {
-          AS.open = AS.open || {};
-          AS.open[sec.id] = e.target.open;
-        },
-      },
-      h(
-        'summary',
-        {},
-        h('b', {}, sec.title),
-        h('span', { class: 'muted' }, sec.desc),
-        sec.tags && sec.tags.length
-          ? h(
-              'span',
-              { class: 'tagline' },
-              sec.tags.map(t => h('span', { class: 'chip c3' }, t)),
-            )
-          : null,
-      ),
-      body,
-    );
+    return block(sec.id, sec.title, sec.desc, pending(sec.fields.map(f => f.key)), body);
   });
-  refreshBar();
-  return {
-    node: h(
-      'div',
-      {},
-      !cfg.can_edit && alertBox('info', 'Somente administradores editam a configuração', 'Você pode ver tudo e simular.'),
-      fb,
-      presets,
-      sections,
-      bar,
-    ),
-    poll: false,
+  const history = h('div', {});
+  const loadHistory = async () => {
+    try {
+      fill(history, await versionsBlock(cfg));
+    } catch (e) {
+      fill(history, alertBox('warn', 'Não deu para abrir o histórico', e.message));
+    }
   };
+  refreshBar();
+  const node = h(
+    'div',
+    {},
+    !cfg.can_edit && alertBox('info', 'Somente administradores editam a configuração', 'Você pode ver tudo e simular.'),
+    live,
+    block('servidores', 'Servidores', 'Quais máquinas o Ansible configura.', pending(['inventory']), hostsBlock(cfg, refreshBar)),
+    block('segredos', 'Segredos', 'Senhas e tokens que o Ansible usa.', pending(cfg.secrets.map(s => s.key)), secretsBlock(cfg)),
+    presets && h('div', { class: 'mt5 mb5' }, presets),
+    sections,
+    block(
+      'versoes',
+      'Versões e arquivos gerados',
+      'Quem mudou o quê, voltar atrás e o que é entregue ao Ansible.',
+      null,
+      history,
+      loadHistory,
+    ),
+    bar,
+  );
+  landOn(node, key);
+  return { node, poll: false };
 }

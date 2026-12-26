@@ -1,19 +1,14 @@
-/* Ansible: aba Modelos (tarefas prontas, com horário e sequência). */
+/* Ansible: modelos (tarefas prontas, com horário e sequência), na aba Executar. */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { ago } from '../../core/format';
-import { go, render } from '../../core/router';
+import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { ask, btn, divider, empty, item, mark, menu } from '../../core/ui';
-import { AS } from './common';
+import { openJob } from './common';
 import { taskForm } from './task-form';
 import { jobBadge, modeName } from './target';
-
-function openJob(id) {
-  AS.job = id;
-  go('#/ansible/executar');
-}
 
 async function run(t) {
   if (t.applies) {
@@ -38,13 +33,13 @@ const toggleSchedule = async t => {
 
 const muted = text => h('span', { class: 'muted' }, text);
 
-export async function tabModelos(cfg) {
-  const [{ tasks, running }, repos] = await Promise.all([api('GET', '/api/ansible/tasks'), api('GET', '/api/ansible/repos')]);
+export function tasksTable(cfg, repos, { tasks, running }) {
   const ctx = { cfg, repos, tasks },
     admin = can('admin');
   const create = () => taskForm({}, ctx);
-  const table = dataTable({
+  return dataTable({
     key: 'ansible-tasks',
+    title: 'Modelos',
     rows: tasks,
     search: t => [t.name, t.description, t.playbook, t.repo_name, modeName(t.mode)].join(' '),
     placeholder: 'Buscar modelo',
@@ -116,5 +111,4 @@ export async function tabModelos(cfg) {
       },
     ],
   });
-  return { node: table, poll: running || tasks.some(t => t.queued || t.schedule_on), every: running ? 3000 : 20000 };
 }

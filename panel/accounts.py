@@ -173,10 +173,10 @@ class AccountMixin:
         # acesso
         admins = self.db.q("SELECT username, totp_enabled FROM users WHERE role='admin' AND disabled=0")
         add("Acesso", "Verificação em duas etapas em todos os administradores", admins and all(a["totp_enabled"] for a in admins), "cada administrador ativa em Configurações, Minha conta", "crit", "#/settings/conta")
-        add("Acesso", "Verificação em duas etapas exigida por política", g("require_2fa") == "1", "ative em Configurações, Segurança e acesso", go="#/settings/seguranca")
+        add("Acesso", "Verificação em duas etapas exigida por política", g("require_2fa") == "1", "ative em Acesso e login", go="#/access/politica")
         add("Acesso", "Pelo menos dois administradores (continuidade)", len(admins) >= 2, "crie um segundo administrador para não depender de uma pessoa", go="#/users")
         cap = self.captcha_config()
-        add("Acesso", "Captcha no login (embutido ou externo)", cap["mode"] != "off", "ative em Acesso e login", go="#/access")
+        add("Acesso", "Captcha no login (embutido ou externo)", cap["mode"] != "off", "ative em Acesso e login", go="#/access/captcha")
         add("Acesso", "Recuperação de senha por e-mail funcionando (SMTP + URL pública)", self.reset_enabled(), "configure o e-mail em Integrações, Canais de aviso, o endereço do painel em Rede, Domínios e cadastre e-mails verificados", go="#/integrations/canais" if not g("smtp_host") else "#/network/dominios" if not g("public_url") else "#/users")
         add("Acesso", "Sessões expiram por inatividade", self.cfg.idle_minutes > 0, "defina PANEL_SESSION_IDLE_MINUTES", steps=env_steps("PANEL_SESSION_IDLE_MINUTES=60"))
         # rede

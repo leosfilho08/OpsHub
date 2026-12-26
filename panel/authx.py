@@ -259,7 +259,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
                 s("google_client_secret", "")
                 changes.append("segredo do Google removido")
             if auto and not doms:
-                raise self.Error("para criar contas automaticamente, informe os domínios permitidos (ex.: americanobatista.com.br)")
+                raise self.Error("para criar contas automaticamente, informe os domínios permitidos (ex.: suaempresa.com.br)")
             if cid and not re.fullmatch(r"[\w.-]+\.apps\.googleusercontent\.com", cid):
                 raise self.Error("ID do cliente inválido: ele termina em .apps.googleusercontent.com")
             if enabled:

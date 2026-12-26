@@ -55,7 +55,7 @@ const runs = list =>
     ],
   });
 
-/** Indicadores, servidores e execuções; é o corpo da aba Resumo. */
+/** Indicadores, servidores e execuções; é o corpo da aba Situação. */
 export async function runsOverview() {
   const o = await api('GET', '/api/ansible');
   return h(

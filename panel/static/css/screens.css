@@ -175,7 +175,7 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .keybox{padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--surface-2);font-size:16px;letter-spacing:.08em;user-select:all;overflow-wrap:anywhere}
 
 /* ── Ansible: formulário longo com barra de salvar ── */
-.asec{padding:0!important}
+.asec{padding:0!important;scroll-margin-top:16px}.asec .afield{scroll-margin-top:72px}
 .asec>summary{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;min-height:52px;padding:12px 20px;cursor:pointer;list-style:none;border-radius:var(--r)}
 .asec>summary::-webkit-details-marker{display:none}
 .asec>summary:hover{background:var(--hover)}

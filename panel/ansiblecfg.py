@@ -172,7 +172,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         v = self._ans_visible(values)
         control = [h for h in inv if h["group"] == "control"]
         if len(control) != 1:
-            add("error", "Cadastre exatamente 1 servidor de controle na aba Servidores.", "inventory")
+            add("error", "Cadastre exatamente 1 servidor de controle.", "inventory")
         if not inv or not [h for h in inv if h["group"] == "workers"]:
             add("info", "Nenhum worker cadastrado: só o servidor de controle será configurado.", "inventory")
         cidr = values.get("admin_cidr", "")

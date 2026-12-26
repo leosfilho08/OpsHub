@@ -79,6 +79,8 @@ const MOVED = {
   '#/github': '#/integrations/codigo',
   '#/settings/plataforma': '#/integrations',
   '#/settings/ia': '#/integrations/ia',
+  '#/settings/seguranca': '#/access/politica',
+  '#/integrations/google': '#/access/google',
   '#/devsecops/registries': '#/integrations/registries',
 };
 

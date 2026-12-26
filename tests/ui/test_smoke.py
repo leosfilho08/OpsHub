@@ -9,7 +9,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/integrations/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
 
 def as_json(data):
@@ -443,6 +443,24 @@ def test_checkboxes_inside_a_side_panel_react_to_clicks(page, panel_url):
     assert page.errors == []
 
 
+def test_each_ansible_pending_item_opens_where_it_is_solved(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/ansible/resumo")
+    page.wait_for_selector("text=pendências antes de aplicar")
+    assert page.get_by_role("navigation", name="Ansible").get_by_role("link").all_inner_texts() == ["Situação", "Executar", "Playbooks", "Configuração"]
+    page.get_by_role("button", name="Resolver: Defina o IP").click()
+    page.wait_for_function("() => document.activeElement.id === 'af-admin_cidr'", timeout=5000)
+    page.goto(panel_url + "/#/ansible/resumo")
+    page.get_by_role("button", name="Resolver: Falta o segredo: Senha do Grafana").click()
+    page.locator(".drawer", has_text="Definir: Senha do Grafana").wait_for(timeout=5000)
+    page.keyboard.press("Escape")
+    for old in ("servidores", "segredos", "versoes"):      # endereços antigos
+        page.goto(panel_url + "/#/ansible/" + old)
+        page.wait_for_selector(f"[data-block={old}][open]", timeout=5000)
+        page.wait_for_function("k => document.activeElement.closest('[data-block]')?.dataset.block === k", arg=old, timeout=5000)
+    assert page.errors == []
+
+
 def test_choices_inside_a_side_panel_really_change(page, panel_url):
     """Caixas e opções do painel lateral: um clique cancelado sem aviso salvava a escolha antiga."""
     login(page, panel_url)
@@ -535,7 +553,7 @@ def test_integrations_gather_the_outside_accounts(page, panel_url):
     page.goto(panel_url + "/#/integrations")
     page.wait_for_selector("#main .items .it")
     names = page.locator("#main .items .it b").all_inner_texts()
-    assert names == ["GitHub e GitLab", "Docker Hub e registries", "Canais de aviso", "Login com o Google", "Assistente de IA", "Grafana e Prometheus", "Cofres de segredos"]
+    assert names == ["GitHub e GitLab", "Docker Hub e registries", "Canais de aviso", "Assistente de IA", "Grafana e Prometheus", "Cofres de segredos"]
     for old, tab in (("#/github", "GitHub e GitLab"), ("#/settings/ia", "Assistente de IA"), ("#/devsecops/registries", "Docker Hub e registries"), ("#/settings/plataforma", "Todas")):
         page.goto(panel_url + "/" + old)
         page.wait_for_selector(f".tabs [aria-current=page]:has-text('{tab}'), .tabs .on:has-text('{tab}')", timeout=5000)
@@ -670,7 +688,7 @@ def test_quick_search_finds_completes_and_opens(page, panel_url):
     page.keyboard.press("/")
     box.fill("politica de senhas")
     page.keyboard.press("Enter")
-    page.wait_for_selector("h2.spot:has-text('Política de senhas')")
+    page.wait_for_selector("[data-block=senhas][open]")
     page.keyboard.press("Control+k")
     page.keyboard.press("ArrowDown")
     assert page.locator(".pal-i").nth(1).get_attribute("aria-selected") == "true"

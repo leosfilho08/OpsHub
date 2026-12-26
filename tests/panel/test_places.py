@@ -32,6 +32,8 @@ def test_moved_screens_still_open():
     router = (JS / "core/router.ts").read_text(encoding="utf-8")
     moved = dict(re.findall(r"^  '(#/[^']+)': '(#/[^']+)',", router, re.M))
     known = {address for _, address in PLACES} | {"#/integrations"}
+    blocks = "".join(p.read_text(encoding="utf-8") for p in [JS / "views/access.ts", JS / "views/access/google.ts"])
+    known |= {"#/access/" + b for b in re.findall(r"block\(\s*'([a-z]+)'", blocks)}
     assert len(moved) >= 4 and set(moved.values()) <= known
     screens = "".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.ts"))
     assert not [old for old in moved if f"href: '{old}'" in screens or f"['{old}'," in screens]

@@ -163,7 +163,7 @@ class TerminalMixin:
         pol = self.terminal_policy()
         a = self.get_app(app_id)
         if not pol["enabled"]:
-            raise self.Error("o terminal web está desligado (Configurações, Segurança e acesso)", 403)
+            raise self.Error("o terminal web está desligado (Configurações, Terminal web)", 403)
         if not a["terminal_enabled"]:
             raise self.Error("o terminal está desligado nesta aplicação; um administrador precisa ligá-lo em Ações, Terminal", 403)
         self._terminal_throttle(actor["username"])
@@ -171,7 +171,7 @@ class TerminalMixin:
         mode = pol["tfa_mode"]
         if mode == "required" and not u["totp_enabled"]:
             raise self.Error("a política exige verificação em duas etapas para o terminal e a sua conta ainda não tem: ative em Configurações, Minha conta, "
-                             "ou um administrador pode mudar a exigência em Configurações, Segurança e acesso", 403, {"need_2fa_setup": True})
+                             "ou um administrador pode mudar a exigência em Configurações, Terminal web", 403, {"need_2fa_setup": True})
         if not self._terminal_grace_left(actor["username"], ip):
             self._terminal_confirm(actor, u, a, d, ip, ask_code=bool(u["totp_enabled"]) and mode != "password")
         targets = self._terminal_targets(a)

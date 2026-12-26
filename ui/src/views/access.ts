@@ -1,11 +1,12 @@
 /* Acesso e login: captcha, Google, código por e-mail, convites e política de senhas. */
 import { act, api } from '../core/api';
+import { block, landOn } from '../core/blocks';
 import { credential } from '../core/credential';
 import { fill, h } from '../core/dom';
 import { invalid } from '../core/form';
-import { ROLE } from '../core/format';
+import { ROLE, count } from '../core/format';
 import { render } from '../core/router';
-import { EXTRA, can } from '../core/state';
+import { EXTRA } from '../core/state';
 import { dataTable } from '../core/table';
 import {
   alertBox,
@@ -26,6 +27,7 @@ import {
   toast,
   toggle,
 } from '../core/ui';
+import { googleRules } from './access/google';
 
 EXTRA.loginCard = () => {
   const box = h('div', {}, skeleton(2));
@@ -126,6 +128,8 @@ EXTRA.loginCard = () => {
   return section('E-mail e Google', 'O e-mail confirmado serve para recuperar a senha e para entrar com o Google.', box);
 };
 
+const state = on => badge(on ? 'success' : 'skipped', on ? 'ativo' : 'desligado');
+
 const PROFILES = [
   ['viewer', 'Só leitura'],
   ['dev', 'Desenvolvedor: publica e edita'],
@@ -184,36 +188,25 @@ function captchaSection(c) {
   };
   provider.onchange = sync;
   sync();
-  return section(
-    'Captcha no login',
-    'Confirma que não é um robô antes de conferir a senha. O bloqueio de 15 minutos após 5 falhas continua valendo.',
+  return block('captcha', 'Captcha no login', 'Confirma que não é um robô.', state(c.mode !== 'off' && !c.env_off), [
+    h('p', { class: 'hint mb4' }, 'É pedido antes de conferir a senha. O bloqueio de 15 minutos após 5 falhas continua valendo.'),
     c.env_off &&
       h('div', { class: 'mb4' }, alertBox('warn', 'Desligado por PANEL_CAPTCHA=off', 'A variável de ambiente vence o que está aqui.')),
     h('div', { class: 'form' }, field('Quando exigir', mode), field('Após quantas falhas', after, '', 'De 1 a 4, no modo por falhas.')),
     field('Provedor', provider, 'mt4'),
     external,
     save,
-  );
+  ]);
 }
 
-const googleShortcut = g =>
-  section(
-    'Entrar com o Google',
-    'A pessoa usa a conta Google dela, sem decorar outra senha.',
-    h(
-      'div',
-      { class: 'row' },
-      badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'inativo'),
-      h('a', { class: 'btn sm', href: '#/integrations/google' }, g.active ? 'Alterar' : 'Configurar'),
-    ),
-  );
-
 function resetSection(r) {
-  const [row, on] = toggle('Permitir “Esqueci minha senha” por e-mail', 'Link de uso único, válido por 30 minutos.', r.enabled);
-  return section(
-    'Recuperação de senha',
-    'Trocar a senha encerra todas as sessões da pessoa.',
-    h('p', {}, badge(r.active ? 'success' : 'warning', r.active ? 'funcionando' : 'incompleta')),
+  const [row, on] = toggle(
+    'Permitir “Esqueci minha senha” por e-mail',
+    'Link de uso único, válido por 30 minutos. Trocar a senha encerra todas as sessões da pessoa.',
+    r.enabled,
+  );
+  const tag = !r.enabled ? state(false) : badge(r.active ? 'success' : 'warning', r.active ? 'ativo' : 'incompleto');
+  return block('recuperacao', 'Recuperação de senha', '“Esqueci minha senha”, por e-mail.', tag, [
     row,
     !r.active && [
       h('div', {}, mark(r.smtp_ready ? 'ok' : 'bad', 'Servidor de e-mail configurado')),
@@ -236,7 +229,7 @@ function resetSection(r) {
       btn('Salvar', () => putAccess({ reset: { enabled: on.checked } }, 'Salvo'), 'pri'),
     ),
     h('p', { class: 'hint mt4' }, 'Sem acesso ao painel? No servidor: ', h('code', {}, 'python -m panel reset-password USUARIO')),
-  );
+  ]);
 }
 
 function otpSection(o) {
@@ -248,10 +241,12 @@ function otpSection(o) {
     ],
     o.mode,
   );
-  return section(
-    'Código por e-mail',
-    'Depois da senha, a pessoa digita um código de 6 dígitos enviado ao e-mail confirmado. Quem usa aplicativo autenticador não recebe.',
-    h('p', {}, badge(o.mode === 'off' ? 'skipped' : 'success', o.mode === 'off' ? 'desligado' : 'ativo')),
+  return block('codigo', 'Código por e-mail', 'Uma segunda etapa, sem instalar aplicativo.', state(o.mode !== 'off'), [
+    h(
+      'p',
+      { class: 'hint mb4' },
+      'Depois da senha, a pessoa digita um código de 6 dígitos enviado ao e-mail confirmado. Quem usa aplicativo autenticador não recebe.',
+    ),
     !o.smtp_ready &&
       h(
         'p',
@@ -265,7 +260,7 @@ function otpSection(o) {
       btn('Salvar', () => putAccess({ email_otp: { mode: mode.value } }, 'Salvo'), 'pri'),
     ),
     h('p', { class: 'hint mt4' }, 'Preso fora por falha no e-mail? No servidor: ', h('code', {}, 'python -m panel email-otp off')),
-  );
+  ]);
 }
 
 function newInvite(clients) {
@@ -304,89 +299,120 @@ function invitesTable(invites, clients, googleOn) {
     if (!(await ask('Remover o convite de ' + i.email + '?'))) return;
     if (await act(() => api('POST', '/api/access/invites/remove', { email: i.email }), 'Convite removido')) render();
   };
-  return section(
+  const waiting = invites.filter(i => !i.used_at).length;
+  return block(
+    'convites',
     'Convites',
-    'E-mails que podem entrar com o Google mesmo sem ter usuário. Desconhecidos são recusados.',
-    !googleOn && h('p', { class: 'hint' }, 'O login com o Google está inativo. Os convites passam a valer quando ele for ativado.'),
-    dataTable({
-      key: 'invites',
-      rows: invites,
-      search: i => i.email + ' ' + (i.note || ''),
-      placeholder: 'Buscar convite',
-      actions: invites.length > 0 && btn('Convidar', () => newInvite(clients), 'sm'),
-      columns: [
-        { name: 'E-mail', sort: i => i.email, cell: i => [h('b', {}, i.email), i.note && h('div', { class: 'hint' }, i.note)] },
-        {
-          name: 'Perfil',
-          sort: i => i.role,
-          cell: i => [ROLE[i.role] || i.role, i.client_id && h('div', { class: 'hint' }, clientName(i.client_id))],
-        },
-        {
-          name: 'Situação',
-          sort: i => i.used_at || 0,
-          cell: i =>
-            i.used_at ? badge('success', 'usado ' + new Date(i.used_at * 1000).toLocaleDateString('pt-BR')) : badge('warning', 'pendente'),
-        },
-        {
-          name: '',
-          cls: 'act',
-          cell: i =>
-            menu(
-              'Ações do convite de ' + i.email,
-              item('trash', 'Remover convite', () => remove(i), { danger: true }),
-            ),
-        },
-      ],
-      none: empty(
-        'Nenhum convite ainda',
-        'Convide quem ainda não tem usuário.',
-        btn('Convidar', () => newInvite(clients), 'pri'),
-      ),
-    }),
+    'Quem pode entrar com o Google mesmo sem ter usuário.',
+    waiting > 0 && badge('warning', count(waiting, 'pendente', 'pendentes')),
+    [
+      !googleOn && h('p', { class: 'hint' }, 'O login com o Google está inativo. Os convites passam a valer quando ele for ativado.'),
+      dataTable({
+        key: 'invites',
+        rows: invites,
+        search: i => i.email + ' ' + (i.note || ''),
+        placeholder: 'Buscar convite',
+        actions: invites.length > 0 && btn('Convidar', () => newInvite(clients), 'sm'),
+        columns: [
+          { name: 'E-mail', sort: i => i.email, cell: i => [h('b', {}, i.email), i.note && h('div', { class: 'hint' }, i.note)] },
+          {
+            name: 'Perfil',
+            sort: i => i.role,
+            cell: i => [ROLE[i.role] || i.role, i.client_id && h('div', { class: 'hint' }, clientName(i.client_id))],
+          },
+          {
+            name: 'Situação',
+            sort: i => i.used_at || 0,
+            cell: i =>
+              i.used_at
+                ? badge('success', 'usado ' + new Date(i.used_at * 1000).toLocaleDateString('pt-BR'))
+                : badge('warning', 'pendente'),
+          },
+          {
+            name: '',
+            cls: 'act',
+            cell: i =>
+              menu(
+                'Ações do convite de ' + i.email,
+                item('trash', 'Remover convite', () => remove(i), { danger: true }),
+              ),
+          },
+        ],
+        none: empty(
+          'Nenhum convite ainda',
+          'Convide quem ainda não tem usuário.',
+          btn('Convidar', () => newInvite(clients), 'pri'),
+        ),
+      }),
+    ],
   );
 }
 
-EXTRA.views.access = async () => {
-  const st = await api('GET', '/api/auth/settings');
-  const [inv, clients] = await Promise.all([
-    api('GET', '/api/access/invites').catch(() => ({ invites: [] })),
-    api('GET', '/api/clients').catch(() => []),
-  ]);
-  return {
-    node: h(
-      'div',
-      {},
-      head('Acesso e login', 'Como as pessoas entram no painel'),
-      googleShortcut(st.google),
-      invitesTable(inv.invites || [], clients, st.google.active),
-      captchaSection(st.captcha),
-      otpSection(st.email_otp || { mode: 'off', smtp_ready: false }),
-      resetSection(st.reset),
-      await EXTRA.pwPolicyCard(),
-    ),
-  };
-};
-
-EXTRA.pwPolicyCard = async () => {
-  const p = await api('GET', '/api/security/password-policy').catch(() => null);
-  if (!p) return null;
-  const off = { disabled: !can('admin') };
-  const len = h('input', { type: 'number', min: 8, max: 64, value: p.min_length, ...off });
-  const [symRow, sym] = toggle('Exigir um símbolo', '! @ # - _', p.require_symbol, off),
-    [comRow, com] = toggle('Bloquear senhas comuns', '123456, senha123 e caracteres repetidos demais.', p.block_common, off),
-    [usrRow, usr] = toggle('Recusar senha com o nome do usuário', null, p.block_username, off);
+async function passwordRules() {
+  const p = await api('GET', '/api/security/password-policy');
+  const len = h('input', { type: 'number', min: 8, max: 64, value: p.min_length });
+  const [symRow, sym] = toggle('Exigir um símbolo', '! @ # - _', p.require_symbol),
+    [comRow, com] = toggle('Bloquear senhas comuns', '123456, senha123 e caracteres repetidos demais.', p.block_common),
+    [usrRow, usr] = toggle('Recusar senha com o nome do usuário', null, p.block_username);
   const save = async () => {
     const body = { min_length: Number(len.value), require_symbol: sym.checked, block_common: com.checked, block_username: usr.checked };
-    const r = await act(() => api('POST', '/api/security/password-policy', body), 'Política salva');
-    if (r) len.value = r.min_length;
+    if (await act(() => api('POST', '/api/security/password-policy', body), 'Política salva')) render();
   };
-  return section(
-    'Política de senhas',
-    'Vale para senhas novas. Maiúscula, minúscula e número são sempre exigidos.',
-    field('Tamanho mínimo', len, '', 'De 8 a 64 caracteres.'),
+  return block('senhas', 'Política de senhas', 'O que uma senha nova precisa ter.', badge('info', `${p.min_length} ou mais caracteres`), [
+    field('Tamanho mínimo', len, '', 'De 8 a 64 caracteres. Maiúscula, minúscula e número são sempre exigidos.'),
     symRow,
     comRow,
     usrRow,
-    can('admin') && btn('Salvar política', save, 'pri'),
+    btn('Salvar política', save, 'pri'),
+  ]);
+}
+
+async function twoStepRules() {
+  const p = await api('GET', '/api/security/policy');
+  const [row, on] = toggle(
+    'Exigir duas etapas dos administradores',
+    'Quem ainda não ativou só vê a tela de configuração ao entrar.',
+    p.require_2fa,
   );
+  const save = async () => {
+    if (await act(() => api('PUT', '/api/security/policy', { require_2fa: on.checked }), 'Política salva')) render();
+  };
+  return block('politica', 'Duas etapas e sessões', 'Aplicativo autenticador obrigatório e tempo de sessão.', state(p.require_2fa), [
+    row,
+    h(
+      'div',
+      { class: 'kv mt4' },
+      h('div', {}, 'Sessão sem uso'),
+      h('div', {}, `encerra em ${p.idle_minutes} min, e em ${p.session_hours} h no máximo`),
+      h('div', {}, 'Proxy confiável'),
+      h('div', {}, p.trusted_proxies || 'nenhum'),
+      h('div', {}, 'TLS direto'),
+      h('div', {}, p.tls ? 'sim' : 'não'),
+    ),
+    h('div', { class: 'mt4' }, btn('Salvar', save, 'pri')),
+  ]);
+}
+
+EXTRA.views.access = async parts => {
+  const [st, inv, clients, passwords, twoSteps] = await Promise.all([
+    api('GET', '/api/auth/settings'),
+    api('GET', '/api/access/invites').catch(() => ({ invites: [] })),
+    api('GET', '/api/clients').catch(() => []),
+    passwordRules(),
+    twoStepRules(),
+  ]);
+  const node = h(
+    'div',
+    {},
+    head('Acesso e login', 'Todas as regras para entrar no painel'),
+    passwords,
+    twoSteps,
+    googleRules(st.google),
+    invitesTable(inv.invites || [], clients, st.google.active),
+    otpSection(st.email_otp || { mode: 'off', smtp_ready: false }),
+    captchaSection(st.captcha),
+    resetSection(st.reset),
+  );
+  landOn(node, parts[1]);
+  return { node };
 };

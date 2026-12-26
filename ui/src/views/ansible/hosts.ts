@@ -1,22 +1,17 @@
-/* Ansible: aba Servidores. */
+/* Ansible: bloco Servidores, na aba Configuração. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { count } from '../../core/format';
-import { go } from '../../core/router';
 import { can } from '../../core/state';
 import { btn, empty, iconBtn, toast } from '../../core/ui';
-import { AS, findingsBox, revalidate, same, saveBar } from './common';
+import { AS, openJob, same } from './common';
 
-export async function tabServidores(cfg) {
+export function hostsBlock(cfg, onChange) {
   const inv = AS.inv || cfg.inventory.map(x => ({ ...x }));
-  const fb = h('div', {});
-  fill(fb, findingsBox((AS.find || cfg.findings).filter(f => f.key === 'inventory')));
-  const bar = h('div', {});
   const changed = () => {
     AS.inv = inv;
     if (same(inv, cfg.inventory)) AS.inv = null;
-    fill(bar, saveBar(cfg));
-    revalidate(cfg, fb);
+    onChange();
   };
   const tbody = h('tbody', {});
   const row = (s, i) => {
@@ -79,78 +74,65 @@ export async function tabServidores(cfg) {
   draw();
   const test = async () => {
     const r = await act(() => api('POST', '/api/ansible/start', { mode: 'ping' }));
-    if (r) {
-      AS.job = r.id;
-      AS.jobOffset = 0;
-      AS.jobLog = '';
-      go('#/ansible/executar');
-    }
+    if (r) openJob(r.id);
   };
-  const node = h(
+  return h(
     'div',
-    {},
-    fb,
+    { class: 'dt' },
+    h(
+      'p',
+      { class: 'muted mb4' },
+      'O Ansible entra por SSH com a chave que já está na máquina do painel. O painel guarda só o caminho, nunca a chave. Tenha exatamente um servidor de controle.',
+    ),
     h(
       'div',
-      { class: 'dt mt4' },
-      h('h2', {}, 'Servidores gerenciados'),
+      { class: 'dt-w' },
       h(
-        'p',
-        { class: 'muted mt2 mb4' },
-        'O Ansible entra por SSH com a chave que já está na máquina do painel. O painel guarda só o caminho, nunca a chave. Tenha exatamente um servidor de controle.',
-      ),
-      h(
-        'div',
-        { class: 'dt-w' },
+        'table',
+        {},
         h(
-          'table',
+          'thead',
           {},
           h(
-            'thead',
+            'tr',
             {},
-            h(
-              'tr',
-              {},
-              ['Nome', 'Endereço (IP ou DNS)', 'Função', 'Usuário SSH', 'Porta', ''].map(x => h('th', {}, x)),
-            ),
+            ['Nome', 'Endereço (IP ou DNS)', 'Função', 'Usuário SSH', 'Porta', ''].map(x => h('th', {}, x)),
           ),
-          tbody,
         ),
+        tbody,
       ),
-      cfg.can_edit &&
-        h(
-          'div',
-          { class: 'row mt3' },
-          btn(
-            'Adicionar servidor',
-            () => {
-              inv.push({
-                name: '',
-                host: '',
-                group: inv.some(x => x.group === 'control') ? 'workers' : 'control',
-                user: 'ubuntu',
-                port: 22,
-              });
-              changed();
-              draw();
-            },
-            '',
-            { icon: 'plus' },
-          ),
-          btn('Importar da tela Servidores', async () => {
-            const r = await act(() => api('POST', '/api/ansible/import-servers'));
-            if (r) {
-              if (!r.servers.length) return toast('Todos os servidores já estão aqui');
-              inv.push(...r.servers);
-              changed();
-              draw();
-              toast(count(r.servers.length, 'servidor importado', 'servidores importados') + '. Revise e salve');
-            }
-          }),
-          can('dev') && btn('Testar conexão', test),
-        ),
     ),
-    bar,
+    cfg.can_edit &&
+      h(
+        'div',
+        { class: 'row mt3' },
+        btn(
+          'Adicionar servidor',
+          () => {
+            inv.push({
+              name: '',
+              host: '',
+              group: inv.some(x => x.group === 'control') ? 'workers' : 'control',
+              user: 'ubuntu',
+              port: 22,
+            });
+            changed();
+            draw();
+          },
+          '',
+          { icon: 'plus' },
+        ),
+        btn('Importar da tela Servidores', async () => {
+          const r = await act(() => api('POST', '/api/ansible/import-servers'));
+          if (r) {
+            if (!r.servers.length) return toast('Todos os servidores já estão aqui');
+            inv.push(...r.servers);
+            changed();
+            draw();
+            toast(count(r.servers.length, 'servidor importado', 'servidores importados') + '. Revise e salve');
+          }
+        }),
+        can('dev') && btn('Testar conexão', test),
+      ),
   );
-  return { node, poll: false };
 }

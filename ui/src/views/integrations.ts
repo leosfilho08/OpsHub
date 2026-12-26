@@ -9,7 +9,6 @@ import { badge, head, tabsNav } from '../core/ui';
 import { aiTab } from './integrations/ai';
 import { channelsTab } from './integrations/channels';
 import { gitTab } from './integrations/git';
-import { googleTab } from './integrations/google';
 import { monitoringTab } from './integrations/monitoring';
 import { registriesTab } from './integrations/registries';
 
@@ -18,7 +17,6 @@ const TABS = [
   ['codigo', 'GitHub e GitLab', 'Status no commit, CI antes de publicar e prévias', false, gitTab],
   ['registries', 'Docker Hub e registries', 'Baixar imagens sem limite e guardar as versões publicadas', true, registriesTab],
   ['canais', 'Canais de aviso', 'Slack, Teams, Discord, WhatsApp, Telegram e e-mail', true, channelsTab],
-  ['google', 'Login com o Google', 'Entrar no painel com a conta Google', true, googleTab],
   ['ia', 'Assistente de IA', 'Explica por que uma publicação falhou', true, aiTab],
   ['monitoramento', 'Grafana e Prometheus', 'De onde vêm os gráficos e as métricas', false, monitoringTab],
 ];
@@ -26,7 +24,6 @@ const ICON = {
   codigo: '#/github',
   registries: '#/docker',
   canais: 'chat',
-  google: '#/access',
   ia: 'spark',
   monitoramento: '#/monitoring',
   cofres: '#/vaults',
@@ -60,10 +57,6 @@ const STATE = {
       ].filter(Boolean),
       failed = Object.values(nt.last || {}).some((l: any) => l && !l.ok);
     return [on, failed ? badge('failed', 'último envio falhou') : connected(on)];
-  },
-  google: async () => {
-    const g = (await api('GET', '/api/auth/settings')).google;
-    return [[], g.active ? badge('success', 'ativo') : NONE()];
   },
   ia: async () => {
     const s = await api('GET', '/api/ai');

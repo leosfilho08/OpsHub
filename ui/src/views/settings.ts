@@ -63,7 +63,7 @@ const TABS: any[][] = [
   ['conta', 'Minha conta', 'Senha, sessões e tokens de API', () => true, accountCards],
   ['acessibilidade', 'Acessibilidade', 'Tamanho do texto, contraste, efeito do mouse e dicas', () => true, accessibilityCards, true],
   ['avisos', 'Avisos', 'O que o painel avisa e os limites que disparam os alertas', team, notifyCards],
-  ['seguranca', 'Segurança e acesso', 'Política de segurança e terminal web', admin, () => [EXTRA.policyCard(), EXTRA.terminalCard()]],
+  ['terminal', 'Terminal web', 'Quem pode abrir o terminal dos containers e por quanto tempo', admin, () => EXTRA.terminalCard()],
   ['marca', 'Marca', 'Nome, logo e cores', admin, () => EXTRA.brandCard()],
 ];
 

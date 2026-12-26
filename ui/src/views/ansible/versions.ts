@@ -1,11 +1,11 @@
-/* Ansible: aba Versões. */
+/* Ansible: bloco de versões e arquivos gerados, na aba Configuração. */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { render } from '../../core/router';
 import { ask, badge, btn, copy, empty, iconBtn, section } from '../../core/ui';
 import { when } from '../inbox';
 
-export async function tabVersoes(cfg) {
+export async function versionsBlock(cfg) {
   const vs = await api('GET', '/api/ansible/versions');
   const pv = await api('GET', '/api/ansible/preview');
   const fmt = v =>
@@ -60,24 +60,21 @@ export async function tabVersoes(cfg) {
     ),
     h('pre', { class: 'log' }, text),
   ];
-  return {
-    node: h(
-      'div',
-      { class: 'sections' },
-      section(
-        'Histórico de mudanças',
-        'Cada vez que alguém salva, o painel guarda uma versão.',
-        vs.length ? vs.map(version) : empty('Nenhuma versão salva ainda'),
-      ),
-      section(
-        'Arquivos gerados',
-        'É exatamente isto que o painel entrega ao Ansible, sem os segredos. Dá para copiar e rodar no terminal.',
-        file('Comando', pv.command),
-        file('Inventário', pv.inventory),
-        file('Variáveis', pv.vars_yaml),
-        file('Modelo do cofre', pv.vault_example),
-      ),
+  return h(
+    'div',
+    { class: 'sections' },
+    section(
+      'Histórico de mudanças',
+      'Cada vez que alguém salva, o painel guarda uma versão.',
+      vs.length ? vs.map(version) : empty('Nenhuma versão salva ainda'),
     ),
-    poll: false,
-  };
+    section(
+      'Arquivos gerados',
+      'É exatamente isto que o painel entrega ao Ansible, sem os segredos. Dá para copiar e rodar no terminal.',
+      file('Comando', pv.command),
+      file('Inventário', pv.inventory),
+      file('Variáveis', pv.vars_yaml),
+      file('Modelo do cofre', pv.vault_example),
+    ),
+  );
 }

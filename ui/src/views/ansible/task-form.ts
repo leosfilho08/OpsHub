@@ -1,7 +1,7 @@
 /* Ansible: criar e editar um modelo de tarefa. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
-import { go, render } from '../../core/router';
+import { render } from '../../core/router';
 import { secret } from '../../core/secret';
 import { btn, chk, drawer, field, iconBtn, sel, toast } from '../../core/ui';
 import { scheduleField } from './schedule';
@@ -148,8 +148,7 @@ export function taskForm(start, { cfg, repos, tasks }) {
           t.id ? 'Modelo salvo' : 'Modelo criado',
         );
         if (!ok) return false;
-        if (location.hash === '#/ansible/modelos') render();
-        else go('#/ansible/modelos');
+        render();
       },
     },
   );

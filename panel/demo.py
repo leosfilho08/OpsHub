@@ -228,12 +228,12 @@ def seed_catalog(p: Panel, admin, tmp: Path):
 
 def seed_access(p: Panel):
     """Login: e-mail do admin confirmado, SMTP de mentira (sem envio real) e Google habilitado só para mostrar a tela."""
-    p.db.x("UPDATE users SET email='admin@americanobatista.com.br', email_verified=1 WHERE username='admin'")
+    p.db.x("UPDATE users SET email='admin@empresa.com.br', email_verified=1 WHERE username='admin'")
     p.db.set_setting("smtp_host", "smtp.demo.invalid")
-    p.db.set_setting("smtp_from", "painel@americanobatista.com.br")
+    p.db.set_setting("smtp_from", "painel@empresa.com.br")
     p.db.set_setting("google_client_id", "123456789012-demo.apps.googleusercontent.com")
     p.db.set_setting("google_client_secret", "demo-secret")
-    p.db.set_setting("google_domains", "americanobatista.com.br")
+    p.db.set_setting("google_domains", "empresa.com.br")
     p.db.set_setting("google_enabled", "1")
 
 

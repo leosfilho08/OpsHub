@@ -22,6 +22,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Parar e Ligar** no menu Ações da aplicação. Parada de propósito não conta como queda, não gera aviso e não religa com um commit novo.
 - **"Publicar" em todas as telas,** no lugar de "deploy". Os comandos da CLI e o `opshub.toml` continuam iguais.
 - **Uma notificação por problema,** com a lista de aplicações em que ele aparece, no lugar de uma por publicação. O que vem da imagem base fica separado, com o botão "Atualizar imagem base". Quem já leu não lê de novo a cada publicação, e o aviso se resolve sozinho quando o problema some.
+- **Ansible com 4 abas,** no lugar de 8: Situação, Executar, Playbooks e Configuração. As pendências ficam só em Situação, cada uma com o botão Resolver, que abre o ponto exato.
+- **Regras de login em um lugar só:** tudo em Pessoas e acesso, Acesso e login. O login com o Google saiu de Integrações, e a exigência de duas etapas saiu de Configurações. Os endereços antigos continuam abrindo.
 - Acabou o alarme falso de "capacidades extras" com o Docker 29.
 - Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
 - Contas de organização não veem mais links para telas que não podem abrir.

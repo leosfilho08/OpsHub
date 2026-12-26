@@ -2,7 +2,7 @@
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { count } from '../../core/format';
-import { render } from '../../core/router';
+import { go, render } from '../../core/router';
 import { alertBox, btn, mark } from '../../core/ui';
 import { keepsDraft } from '../../core/unsaved';
 
@@ -19,15 +19,26 @@ export const AS: Record<string, any> = {
 };
 
 export const TABS = [
-  ['resumo', 'Resumo'],
-  ['modelos', 'Modelos'],
+  ['resumo', 'Situação'],
   ['executar', 'Executar'],
-  ['servidores', 'Servidores'],
   ['repositorios', 'Playbooks'],
   ['config', 'Configuração'],
-  ['segredos', 'Segredos'],
-  ['versoes', 'Versões'],
 ];
+
+/** Endereços das abas que viraram parte de outra: [aba, bloco dentro dela]. */
+export const OLD_TABS = {
+  modelos: ['executar'],
+  servidores: ['config', 'servidores'],
+  segredos: ['config', 'segredos'],
+  versoes: ['config', 'versoes'],
+};
+
+/** Vai para o log desta execução na aba Executar. */
+export function openJob(id) {
+  Object.assign(AS, { job: id, jobOffset: 0, jobLog: '', follow: true });
+  if (location.hash === '#/ansible/executar') render();
+  else go('#/ansible/executar');
+}
 
 export const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -38,13 +49,14 @@ keepsDraft(dirty);
 
 const FIND = { error: 'bad', warn: 'warn', info: 'info' };
 
-export function findingsBox(list) {
+/** `fix(f)`: o botão que resolve cada item, quando a lista não está na própria tela em que se resolve. */
+export function findingsBox(list, fix?) {
   if (!list) return null;
   if (!list.length) return alertBox('ok', 'Nenhum problema encontrado na configuração.');
   return h(
     'div',
     { class: 'finds' },
-    list.map(f => h('div', { class: 'check' }, mark(FIND[f.level] || 'info', f.msg))),
+    list.map(f => h('div', { class: 'check row nw between' }, mark(FIND[f.level] || 'info', f.msg), fix && f.key && fix(f))),
   );
 }
 

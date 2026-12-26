@@ -200,6 +200,15 @@ import { isTyping } from './dom';
     if (!h1) return;
     const brand = (document.querySelector('.side .brand .bn') || {}).textContent || 'OpsHub';
     document.title = h1.textContent.trim() + ' · ' + brand;
+    const land = main.querySelector<HTMLElement>('[data-land]');
+    if (land) {
+      // a tela pediu para começar em um ponto dela, e não no título
+      lastHash = location.hash;
+      land.removeAttribute('data-land');
+      land.scrollIntoView({ block: 'start' });
+      land.querySelector<HTMLElement>(land.matches('details') ? 'summary' : 'input, select, textarea')?.focus({ preventScroll: true });
+      return;
+    }
     if (location.hash === lastHash) return;
     const first = lastHash === null;
     lastHash = location.hash;

@@ -3,7 +3,7 @@ import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { ago } from '../../core/format';
 import { EXTRA, S } from '../../core/state';
-import { ask, badge, btn, copy, decorateTables, field, modal, section, skeleton, toggle } from '../../core/ui';
+import { ask, badge, btn, copy, decorateTables, field, modal, section, skeleton } from '../../core/ui';
 
 const CODES_TXT = codes => 'Códigos de recuperação (' + S.brand.name + ')\n' + 'Cada código vale uma vez.\n\n' + codes.join('\n') + '\n';
 
@@ -304,37 +304,4 @@ EXTRA.accountCard = () => {
     section('Verificação em duas etapas', 'Pede um código do aplicativo autenticador além da senha.', tfa),
     section('Sessões abertas', 'Onde a sua conta está conectada agora.', sessions),
   ];
-};
-
-EXTRA.policyCard = () => {
-  const box = h('div', {}, skeleton(3));
-  api('GET', '/api/security/policy')
-    .then(p => {
-      const [reqRow, req] = toggle(
-        'Exigir duas etapas dos administradores',
-        'Quem ainda não ativou só vê a tela de configuração ao entrar.',
-        p.require_2fa,
-      );
-      fill(
-        box,
-        reqRow,
-        h(
-          'div',
-          { class: 'kv mt4' },
-          h('div', {}, 'Sessão sem uso'),
-          h('div', {}, `encerra em ${p.idle_minutes} min, e em ${p.session_hours} h no máximo`),
-          h('div', {}, 'Proxy confiável'),
-          h('div', {}, p.trusted_proxies || 'nenhum'),
-          h('div', {}, 'TLS direto'),
-          h('div', {}, p.tls ? 'sim' : 'não'),
-        ),
-        h(
-          'div',
-          { class: 'mt4' },
-          btn('Salvar', () => act(() => api('PUT', '/api/security/policy', { require_2fa: req.checked }), 'Política salva'), 'pri'),
-        ),
-      );
-    })
-    .catch(e => fill(box, h('p', { class: 'muted' }, e.message)));
-  return section('Política de segurança', 'Vale para toda a instalação.', box);
 };

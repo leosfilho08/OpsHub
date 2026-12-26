@@ -1,9 +1,10 @@
-/* Integrações, Login com o Google: credenciais do Google e quem pode criar conta sozinho. */
+/* Acesso e login, Entrar com o Google: credenciais do Google e quem pode criar conta sozinho. */
 import { act, api } from '../../core/api';
+import { block } from '../../core/blocks';
 import { credential } from '../../core/credential';
 import { h } from '../../core/dom';
 import { render } from '../../core/router';
-import { badge, btn, copy, field, iconBtn, section, sel, toggle } from '../../core/ui';
+import { badge, btn, copy, field, iconBtn, sel, toggle } from '../../core/ui';
 
 const PROFILES = [
   ['viewer', 'Só leitura'],
@@ -13,8 +14,12 @@ const putAccess = async (body, msg) => {
   if (await act(() => api('PUT', '/api/auth/settings', body), msg)) render();
 };
 
-function googleSection(g) {
-  const [onRow, on] = toggle('Permitir entrar com o Google', 'A senha do Google nunca passa pelo painel.', g.enabled),
+export function googleRules(g) {
+  const [onRow, on] = toggle(
+      'Permitir entrar com o Google',
+      'A senha do Google nunca passa pelo painel. Quem tem verificação em duas etapas aqui continua informando o código.',
+      g.enabled,
+    ),
     [autoRow, auto] = toggle(
       'Criar contas sozinho',
       'Só para os domínios abaixo. Desligado, só entra quem já tem usuário com o mesmo e-mail confirmado ou um convite.',
@@ -26,10 +31,8 @@ function googleSection(g) {
   const values = (extra?) => ({
     google: { enabled: on.checked, client_id: cid.value, domains: domains.value, auto_create: auto.checked, role: role.value, ...extra },
   });
-  return section(
-    'Entrar com o Google',
-    'Quem tem verificação em duas etapas no painel continua informando o código.',
-    h('p', {}, badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'inativo')),
+  const tag = badge(g.active ? 'success' : 'skipped', g.active ? 'ativo' : 'desligado');
+  return block('google', 'Entrar com o Google', 'A pessoa usa a conta Google dela, sem decorar outra senha.', tag, [
     onRow,
     field('ID do cliente OAuth', cid),
     h(
@@ -87,10 +90,5 @@ function googleSection(g) {
       { class: 'mt4' },
       btn('Salvar Google', () => putAccess(values(), 'Google salvo'), 'pri'),
     ),
-  );
-}
-
-export async function googleTab() {
-  const st = await api('GET', '/api/auth/settings');
-  return h('div', { class: 'sections' }, googleSection(st.google));
+  ]);
 }

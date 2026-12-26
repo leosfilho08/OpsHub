@@ -175,7 +175,7 @@ EXTRA.handlers.terminal = async a => {
     if_enabled: ' e, para quem usa duas etapas, o código',
     password: '',
   };
-  const settings = (label, cls?) => h('a', { class: 'btn sm ' + (cls || ''), href: '#/settings/seguranca' }, label);
+  const settings = (label, cls?) => h('a', { class: 'btn sm ' + (cls || ''), href: '#/settings/terminal' }, label);
   const usable = t.global_enabled && t.app_enabled;
   const node = h(
     'div',

@@ -359,10 +359,10 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 **Testes:** `tests/panel/test_terminal.py` (11): política, 2FA, ticket de uso único e IP, `Origin`, limites, fluxo completo com shell simulado, gravação, auditoria e encerramento. O shell dos testes é **de mentira** (nunca executa o que é digitado).
 
 **Como usar:**
-1. Um administrador liga a política em *Configurações, Segurança e acesso*. Ali também ficam a exigência de 2FA, os limites de tempo e por quantos dias guardar as gravações (90).
+1. Um administrador liga a política em *Configurações, Terminal web*. Ali também ficam a exigência de 2FA para abrir o terminal, os limites de tempo e por quantos dias guardar as gravações (90).
 2. Um administrador liga o terminal **na aplicação**, em *Ações, Terminal*.
 3. Quem abre precisa ser administrador, ter 2FA ativo (se a política exigir) e digitar a senha de novo a cada vez.
-4. As gravações e o botão para encerrar uma sessão aberta ficam em *Configurações, Segurança e acesso*.
+4. As gravações e o botão para encerrar uma sessão aberta ficam em *Configurações, Terminal web*.
 
 ---
 
@@ -845,6 +845,8 @@ ssh -N -L 8090:127.0.0.1:8090 usuario@servidor     # acesso remoto seguro
 
 ## 19. Acesso e login: captcha, entrada com Google e recuperação de senha
 
+**Onde fica.** Tudo em *Pessoas e acesso, Acesso e login*, em blocos que mostram no título se estão ativos: política de senhas, duas etapas e sessões, Google, convites, código por e-mail, captcha e recuperação de senha. Os endereços antigos em Configurações e Integrações levam para lá.
+
 **O que é.** Quatro recursos na porta de entrada do painel, todos configuráveis em **Acesso e login** (menu, só administradores): captcha, entrar com o Google, "esqueci minha senha" por e-mail e e-mail verificado por usuário. Arquivos: `authx.py` (captcha, sessão e configuração), `googlelogin.py`, `recovery.py`, `captcha.py` (imagem do captcha embutido), `ui/src/views/login.ts` e `access.ts` (tela de login e página de administração), `tests/panel/test_authx.py` (46 testes).
 
 ### 19.1 Captcha
@@ -903,7 +905,7 @@ Quem entra:
 
 ### 19.7 Código por e-mail (6 dígitos) e convites
 
-**Código por e-mail.** Em *Acesso e login → Verificação por e-mail*, escolha *Só em quem entra com o Google* ou *Em todo login*. Depois da senha (ou do Google) a pessoa recebe um código de 6 dígitos no e-mail **confirmado** e só então a sessão é aberta.
+**Código por e-mail.** Em *Acesso e login → Código por e-mail*, escolha *Só em quem entra com o Google* ou *Em todo login*. Depois da senha (ou do Google) a pessoa recebe um código de 6 dígitos no e-mail **confirmado** e só então a sessão é aberta.
 - Vale **5 minutos**, serve **uma vez**, aceita **5 tentativas** (e há limite por IP); reenvio só depois de 45 s e no máximo 3 vezes. O código fica no banco **apenas como hash com sal** e nunca aparece em log ou auditoria.
 - **Falha fechada:** se o e-mail não puder ser enviado, o login é negado (não existe "pular o código"). Por isso, ao salvar, o painel exige SMTP configurado e manda um e-mail de teste para você; o modo *todo login* exige que o **seu** e-mail esteja confirmado, para você não se trancar fora.
 - Quem tem autenticador (TOTP) **não** recebe o código por e-mail — o autenticador já é o segundo fator. Contas sem e-mail confirmado também ficam de fora.
@@ -1046,13 +1048,15 @@ Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers
 Segredos (`vault_*`): `ansible/playbooks/group_vars/all/vault.yml.example` mostra os nomes; o `vault.yml` real é ignorado pelo Git. Todos os segredos usam `no_log`.
 
 ### 22.2 Configurar sem editar arquivo: *Ansible* no menu
-A página tem oito abas. As seis primeiras descritas abaixo cuidam dos servidores do OpsHub; **Modelos** e **Playbooks** estão em 22.4.
-1. **Resumo** — o painel anterior (execuções, desvio, servidores sem Ansible) mais as pendências da configuração.
-2. **Configuração** — formulários gerados do catálogo (`ansiblecfg.SECTIONS`): chaves liga/desliga, números, listas, escolhas. Cada campo mostra ajuda, marca **alterado** / **personalizado** e tem “voltar ao padrão”. Os **avisos ao vivo** (erro, atenção, dica) aparecem no topo conforme você digita, por exemplo: IP do administrador vazio, SSH aberto, segredo faltando, `AllowUsers` que te trancaria fora, versão `main` em produção, backup desligado. Há três **perfis** prontos: *Laboratório*, *Produção segura* e *Máxima economia* (só preenchem o formulário; nada é gravado até **Salvar**).
-3. **Servidores** — tabela do inventário (nome, endereço, função, usuário SSH, porta), importação da aba *Servidores* e teste de conexão (ping). Exige exatamente 1 servidor de *controle*.
-4. **Segredos** — escrita “somente ida”: o valor nunca volta para a tela, salvo *Revelar* (admin, auditado, some em 30 s) ou *Gerar forte* (mostra uma vez).
-5. **Executar** — *Só validar sintaxe*, *Testar conexão*, *Simular (`--check`)* e *Aplicar*. Dá para limitar por partes (tags) e por servidor, escolher `site.yml` ou `update.yml` (versão, restaurar banco), ver o **log ao vivo**, cancelar e consultar o histórico. *Aplicar* exige administrador e uma caixa de confirmação.
-6. **Versões** — cada salvamento vira uma versão com o diff (“de → para”) e botão **Restaurar**; abaixo, os arquivos gerados **sem segredos** (comando, inventário, variáveis) para rodar à mão se quiser.
+A página tem quatro abas. Endereços antigos (`#/ansible/servidores`, `segredos`, `versoes`, `modelos`) continuam abrindo no ponto certo.
+1. **Situação:** as pendências, cada uma com o botão **Resolver**, que abre o campo, o segredo ou a lista de servidores que falta preencher; mais as execuções, o desvio e os servidores sem Ansible. É o único lugar que lista pendências.
+2. **Executar:** *Só validar sintaxe*, *Testar conexão*, *Simular (`--check`)* e *Aplicar*. Dá para limitar por partes (tags) e por servidor, escolher `site.yml` ou `update.yml` (versão, restaurar banco), ver o **log ao vivo**, cancelar e consultar o histórico. *Aplicar* exige administrador e uma caixa de confirmação. Os **modelos** salvos (22.4) ficam aqui.
+3. **Playbooks:** os seus, escritos aqui ou vindos do Git (22.4).
+4. **Configuração:** blocos que abrem e fecham, e o título de cada um mostra quantas pendências há dentro.
+   - *Servidores:* o inventário (nome, endereço, função, usuário SSH, porta), importação da tela *Servidores* e teste de conexão. Exige exatamente 1 servidor de *controle*.
+   - *Segredos:* escrita “somente ida”. O valor não volta para a tela, salvo *Mostrar o valor* (administrador, com registro na Auditoria, some em 30 s) ou *Gerar valor forte* (mostra uma vez).
+   - *Opções:* formulários gerados do catálogo (`ansiblecfg.SECTIONS`), com ajuda, marca **alterado** ou **personalizado** e “voltar ao padrão”. Enquanto há mudança não salva, o painel mostra no alto o que ela causaria, por exemplo um `AllowUsers` que trancaria você para fora. Há **perfis** prontos que só preenchem o formulário; nada é gravado até **Salvar**.
+   - *Versões e arquivos gerados:* cada vez que alguém salva vira uma versão com o antes e o depois, e o botão **Restaurar**; abaixo, os arquivos **sem segredos** (comando, inventário, variáveis) para rodar à mão.
 
 O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporária (`0700`/`0600`) a cada execução, chama `ansible-playbook` e **apaga os arquivos ao terminar**. A verificação automática de desvio (`drift_every_days`) roda `--check` sozinha e alerta se algo saiu do estado desejado. O OpsHub precisa do `ansible-playbook` instalado na máquina dele (`sudo apt install -y ansible`); sem ele a tela avisa.
 
@@ -1472,7 +1476,7 @@ Com a rede separada, os containers da organização ficam em `tb-org-<número>`.
 
 ## 32. Configurações: acessibilidade, avisos e assistente de IA
 
-Cada aba de *Configurações* tem endereço próprio e só busca o que mostra: Minha conta, Acessibilidade, Plataforma, Avisos, Assistente de IA, Segurança e acesso, Marca.
+Cada aba de *Configurações* tem endereço próprio e só busca o que mostra: Minha conta, Acessibilidade, Plataforma, Avisos, Assistente de IA, Terminal web, Marca.
 
 ### 32.1 Acessibilidade (todas as pessoas, inclusive clientes)
 O menu da sua conta, no rodapé da barra lateral, abre a tela. Tudo muda na hora, e a área **Experimente aqui** mostra o resultado.
@@ -1624,7 +1628,6 @@ Fica em *Administração, Integrações*. A primeira aba lista todas as contas c
 | GitHub e GitLab | tokens, GitLab próprio e o CI de cada aplicação | menu Projetos |
 | Docker Hub e registries | login do Docker Hub, espelhos, registries privados, onde guardar as versões e o cache de build | Configurações e Regras de segurança |
 | Canais de aviso | Slack, Teams, Discord, WhatsApp, Telegram e e-mail | Configurações |
-| Login com o Google | credenciais e domínios permitidos | Acesso e login, que mantém um atalho |
 | Assistente de IA | chave e modelo de cada provedor | Configurações |
 | Grafana e Prometheus | os endereços que o painel consulta | Configurações |
 

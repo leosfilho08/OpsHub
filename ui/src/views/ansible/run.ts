@@ -6,9 +6,10 @@ import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { alertBox, btn, chk, copy, empty, field, iconBtn, section } from '../../core/ui';
-import { AS, dirty } from './common';
+import { AS, dirty, openJob } from './common';
 import { MODES, externalScope, jobBadge, jobBy, limits, modeName, playbookPicker } from './target';
 import { taskForm } from './task-form';
+import { tasksTable } from './tasks';
 
 function logView(job) {
   const pre = h('pre', { class: 'log tall' }, job.log || '(sem saída ainda)');
@@ -18,7 +19,7 @@ function logView(job) {
 
 export async function tabExecutar(cfg) {
   const A = AS.apply;
-  const [list, repos] = await Promise.all([api('GET', '/api/ansible/jobs'), api('GET', '/api/ansible/repos')]);
+  const [list, repos, saved] = await Promise.all(['jobs', 'repos', 'tasks'].map(x => api('GET', '/api/ansible/' + x)));
   if (A.repo && !repos.some(r => r.id === A.repo)) Object.assign(A, { repo: null, playbook: 'site' });
   if (A.repo && A.mode !== 'apply') A.mode = A.mode === 'syntax' || !can('admin') ? 'syntax' : 'check';
   const sel = AS.job || (list.jobs[0] && list.jobs[0].id);
@@ -66,9 +67,8 @@ export async function tabExecutar(cfg) {
       'Execução iniciada',
     );
     if (!r) return;
-    AS.job = r.id;
     A.confirm = false;
-    render();
+    openJob(r.id);
   };
   const cancel = async () => {
     if (await act(() => api('POST', `/api/ansible/jobs/${job.id}/cancel`), 'Cancelando')) render();
@@ -77,14 +77,12 @@ export async function tabExecutar(cfg) {
     A.confirm = false;
     render();
   });
-  const saveAsTask = async () => {
-    const r = await act(() => api('GET', '/api/ansible/tasks'));
-    if (!r) return;
+  const saveAsTask = () => {
     const { mode, repo, tags, limit, groups } = A;
     const options = upd ? { version: A.version, restore_db: A.restore_db } : {};
     taskForm(
       { mode: mode === 'ping' ? 'check' : mode, repo, playbook: A.playbook, tags, limit, groups, options },
-      { cfg, repos, tasks: r.tasks },
+      { cfg, repos, tasks: saved.tasks },
     );
   };
   const [restoreRow, restoreDb] = chk(
@@ -205,17 +203,17 @@ export async function tabExecutar(cfg) {
       {
         name: '',
         cls: 'act',
-        cell: j =>
-          btn(
-            'Ver log',
-            () => {
-              AS.job = j.id;
-              render();
-            },
-            'sm',
-          ),
+        cell: j => btn('Ver log', () => openJob(j.id), 'sm'),
       },
     ],
   });
-  return { node: h('div', { class: 'sections' }, form, logCard, hist), poll: !!running, every: 2000 };
+  if (AS.follow && logCard) logCard.dataset.land = '';
+  AS.follow = false;
+  const models = tasksTable(cfg, repos, saved),
+    ready = saved.tasks.length > 0; // quem já tem modelos quase sempre veio rodar um deles
+  return {
+    node: h('div', { class: 'sections' }, ready && models, form, logCard, !ready && models, hist),
+    poll: !!running || saved.tasks.some(t => t.queued || t.schedule_on),
+    every: running ? 2000 : 20000,
+  };
 }

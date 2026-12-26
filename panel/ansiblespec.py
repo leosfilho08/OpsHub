@@ -85,7 +85,7 @@ SECTIONS = [
          F("backup_keep_monthly", "Guardar mensais", "int", 6, min=0, max=120, requires=("backup_enabled", True)),
          F("backup_verify", "Testar a restauração todo mês", "bool", True, "Restaura o banco do painel numa pasta temporária e confere a integridade.", requires=("backup_enabled", True))]},
     {"id": "kubernetes", "title": "Kubernetes (k3s)", "icon": "cluster", "tags": ["k3s"],
-     "desc": "Cluster Kubernetes leve como destino de publicação. Defina os servidores na aba Servidores.", "fields": [
+     "desc": "Cluster Kubernetes leve como destino de publicação. Defina os servidores no bloco Servidores.", "fields": [
          F("k3s_enabled", "Instalar o k3s", "bool", False),
          F("k3s_version", "Versão do k3s", "text", "", "Vazio = canal estável. Ex.: v1.31.4+k3s1", pattern=r"^(v\d+\.\d+\.\d+\+k3s\d+)?$", patmsg="ex.: v1.31.4+k3s1", requires=("k3s_enabled", True)),
          F("k3s_disable_traefik", "Desligar o Traefik embutido", "bool", True, "O OpsHub publica as aplicações pelo próprio proxy.", requires=("k3s_enabled", True))]},
