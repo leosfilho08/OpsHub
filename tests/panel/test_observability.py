@@ -6,14 +6,13 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 import yaml
 
 from helpers import deploy, new_app
-from panel.api import make_metrics_handler
+from panel.api import PanelServer, create_metrics_app
 from panel.errors import PanelError
 from panel.observability import explain_scrape, fetch, is_metrics
 
@@ -139,7 +138,7 @@ def test_only_apps_that_publish_metrics_become_targets(panel, admin, repo, engin
 def test_listener_serves_discovery_and_relay_only_with_token(panel, admin, repo, engine):
     aid = deploy(panel, new_app(panel, admin, repo))["app_id"]
     panel.mon_fetch = web({"/metrics": METRICS})
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_metrics_handler(panel))
+    srv = PanelServer(create_metrics_app(panel), "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     def get(path, tok=None):

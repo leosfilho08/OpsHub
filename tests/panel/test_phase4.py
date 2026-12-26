@@ -14,7 +14,7 @@ import yaml
 
 from helpers import ADMIN_PW, deploy, new_app
 from panel import github
-from panel.api import make_handler, make_metrics_handler
+from panel.api import PanelServer, create_metrics_app, serve
 from panel.service import PanelError
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -93,7 +93,7 @@ def hook(panel, admin):
 
 @pytest.fixture
 def http(panel):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
     srv.shutdown()
@@ -656,7 +656,7 @@ def test_alertmanager_http_routes_require_metrics_token(panel, http):
 
 
 def test_alertmanager_on_metrics_listener(panel):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_metrics_handler(panel))
+    srv = PanelServer(create_metrics_app(panel), "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_port}"
     body = {"alerts": [{"status": "firing", "labels": {"alertname": "Y"}, "annotations": {}}]}

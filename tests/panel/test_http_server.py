@@ -3,6 +3,7 @@ import http.client
 import re
 import socket
 import threading
+import time
 
 import pytest
 
@@ -53,7 +54,7 @@ def test_one_connection_serves_many_requests(conn):
 def test_unread_body_never_becomes_a_second_request(server, headers):
     """Se o corpo não foi lido, a conexão fecha: o que vem depois não pode ser entendido como outro pedido (request smuggling)."""
     out = raw(server, f"POST /api/login HTTP/1.1\r\nHost: x\r\n{headers}\r\nGET /healthz HTTP/1.1\r\nHost: x\r\n\r\n".encode())
-    assert out.count(b"HTTP/1.1 ") == 1 and out.startswith((b"HTTP/1.1 400", b"HTTP/1.1 413")) and b"Connection: close" in out
+    assert out.count(b"HTTP/1.1 ") == 1 and out.startswith((b"HTTP/1.1 400", b"HTTP/1.1 413")) and b"connection: close" in out.lower()
 
 
 def test_csrf_refusal_and_body_on_get_close_the_connection(server):
@@ -73,3 +74,24 @@ def test_interface_is_versioned_and_cached_forever(conn):
     assert r.status == 200 and "immutable" not in r.getheader("Cache-Control")
     for bad in ("/v/000000000000/../../../etc/passwd", "/../api.py", "/js/%2e%2e/%2e%2e/api.py"):
         assert b"<!doctype html>" in ask(conn, "GET", bad)[1]
+
+
+def test_answers_do_not_wait_for_the_network_to_fill_a_packet(conn):
+    """Sem TCP_NODELAY, cada resposta em uma conexão reaproveitada esperava 40 ms."""
+    times = []
+    for _ in range(15):
+        begin = time.perf_counter()
+        ask(conn, "GET", "/healthz")
+        times.append(time.perf_counter() - begin)
+    assert sorted(times)[7] < 0.03
+
+
+def test_someone_who_connects_and_says_nothing_is_disconnected(panel, monkeypatch):
+    monkeypatch.setattr("panel.web.server.IDLE_SECONDS", 1)
+    srv = serve(panel, "127.0.0.1", 0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        assert raw(srv, b"") == b"" and raw(srv, b"GET / HTTP/1.1\r\nHost:") == b""
+    finally:
+        srv.shutdown()
+        srv.server_close()

@@ -4,6 +4,8 @@ Tudo o que as telas fazem passa por esta API, então outro programa também pode
 
 Para o dia a dia no terminal, a CLI `tb` já usa a API por você (capítulo 10 do [manual](MANUAL-DA-PLATAFORMA.md)).
 
+A descrição completa, no formato OpenAPI, está em `GET /api/openapi.json` (contas da equipe). Ferramentas como Postman e Insomnia importam esse endereço.
+
 ## 1. Entrar
 
 Em *Configurações, Minha conta, Token de API*, gere um token. Ele vale 90 dias, aparece uma vez só e tem o mesmo perfil de quem o criou. Para encerrar, remova a sessão dele na mesma tela.

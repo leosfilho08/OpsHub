@@ -341,10 +341,9 @@ def test_csv_formula_injection_guard():
 def test_http_public_status_and_new_routes(panel, admin, repo):
     import threading
     import urllib.request
-    from http.server import ThreadingHTTPServer
     from panel import api
     aid, c = client_with_app(panel, admin, repo)
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), api.make_handler(panel))
+    srv = api.serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:
@@ -384,11 +383,10 @@ def test_status_key_parsing_with_hyphenated_slug_and_lowercase_token(panel, admi
 def test_manual_job_run_via_api_records_audit_and_finishes(panel, admin):
     import threading
     import urllib.request
-    from http.server import ThreadingHTTPServer
     from panel import api
     c = panel.starter_create(admin, "python-cron", {"name": "limpeza-api"})
     assert panel.wait_idle(60)
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), api.make_handler(panel))
+    srv = api.serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     tok = panel.login("admin", "Admin-Teste-123")[0]
     try:

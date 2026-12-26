@@ -445,9 +445,8 @@ def test_perfis_prontos(panel, admin):
 # ------------------------------------------------------------------ HTTP e Ansible de verdade
 def test_http_rotas_e_permissoes(panel, admin, dev, viewer):
     import urllib.request
-    from http.server import ThreadingHTTPServer
-    from panel.api import make_handler
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    from panel.api import serve
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
         base = f"http://127.0.0.1:{srv.server_address[1]}"

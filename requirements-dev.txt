@@ -1,4 +1,4 @@
-# Ferramentas de desenvolvimento/CI. O painel em si só precisa da `cryptography`, que os instaladores trazem como python3-cryptography
+# Ferramentas de desenvolvimento/CI. As bibliotecas do painel estão em panel/requirements.txt (com `cryptography`, que os instaladores trazem do sistema)
 cryptography>=41
 pytest>=8
 pytest-xdist>=3.5

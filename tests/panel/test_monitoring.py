@@ -195,11 +195,10 @@ def test_prometheus_label_escaping(panel):
 
 
 def test_metrics_token_stable_and_listener(panel):
-    from http.server import ThreadingHTTPServer
-    from panel.api import make_metrics_handler
+    from panel.api import PanelServer, create_metrics_app
     t = panel.metrics_token()
     assert t == panel.metrics_token() and len(t) >= 40
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_metrics_handler(panel))
+    srv = PanelServer(create_metrics_app(panel), "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_port}"
 

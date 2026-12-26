@@ -3,7 +3,6 @@ import base64
 import json
 import threading
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 import pytest
 
@@ -86,7 +85,7 @@ def test_contrast():
 
 
 def test_http_logo_index_and_status_page(panel, admin):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), api.make_handler(panel))
+    srv = api.serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{srv.server_address[1]}"
     try:

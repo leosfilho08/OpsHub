@@ -1,18 +1,17 @@
 """Gerenciador de containers da máquina e edição/ações de bancos."""
 import threading
-from http.server import ThreadingHTTPServer
 
 import pytest
 
 from helpers import deploy, new_app
-from panel.api import make_handler
+from panel.api import serve
 from panel.service import PanelError
 from test_phase4 import call, login
 
 
 @pytest.fixture
 def http(panel):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
     srv.shutdown()

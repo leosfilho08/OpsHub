@@ -5,14 +5,13 @@ import subprocess
 import threading
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from helpers import ADMIN_PW, new_app
 from panel import apidoc, repoconfig
-from panel.api import make_handler
+from panel.api import serve
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
@@ -62,7 +61,7 @@ def test_pipeline_file_of_the_manual_is_accepted_and_complete():
 def test_the_api_page_example_publishes_an_app(panel, admin, repo):
     """O caminho da página: gerar o token, publicar, acompanhar até o fim e ler um erro."""
     aid = new_app(panel, admin, repo)
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
     def call(method, path, body=None, token=""):

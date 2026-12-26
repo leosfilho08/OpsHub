@@ -103,7 +103,7 @@ Decisão importante do grupo: **construímos nosso próprio painel** (hoje chama
 ### Escolhas de engenharia (e por quê)
 | Escolha | Por quê |
 |---|---|
-| **Só biblioteca padrão do Python** (`http.server`, `sqlite3`, `subprocess`) | Instalar o painel é copiar uma pasta. Menos dependências = menos superfície de ataque e nada para "quebrar numa atualização". Exceção: `python3-cryptography`, obrigatória, que cifra o cofre. |
+| **FastAPI no servidor web** (com uvicorn) | Padrão de mercado: rotas declaradas, descrição da API gerada sozinha e um servidor mantido por muita gente. As versões e as somas ficam fixas em `panel/requirements.txt`, e o painel as instala sozinho na primeira partida (`panel/libs.py`), sem sudo e sem mexer no Python do sistema. O resto do código usa a biblioteca padrão, mais a `python3-cryptography`, que cifra o cofre. |
 | **SQLite** (um arquivo) | Backup é copiar o arquivo; ideal para uma equipe pequena. Limite conhecido: sem alta disponibilidade (cap. 16). |
 | **Página web sem build** (módulos ES nativos em `static/js/`) | Sem Node, sem bundler. Abre qualquer arquivo e entende. |
 | **O painel chama o `docker`/`kubectl` instalados** | Reaproveita ferramentas maduras em vez de reimplementar o protocolo do Docker. |
@@ -124,7 +124,8 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `vault.py` | **Cofre**: cifra com AES-256-GCM tudo que é segredo antes de gravar no SQLite. |
 | `accounts.py` | 2FA por aplicativo autenticador, sessões e o **checklist de prontidão para produção**. |
 | `routes/` | As rotas da API, um módulo por assunto (`account`, `apps`, `databases`, `git`, `monitoring`…). Só leem a requisição e chamam o `Panel`. |
-| `api.py` | Servidor HTTP: entrega `/api/...` às rotas, aplica perfis, limita requisições, serve a página e o WebSocket do terminal. |
+| `web/` | Servidor web em FastAPI: `server.py` escuta a porta, `gate.py` confere todo pedido (limite, CSRF, cabeçalhos), `app.py` confere sessão e perfil e entrega às rotas, `terminal.py` é o WebSocket, `metrics.py` a porta do Prometheus. `api.py` só junta as peças. |
+| `libs.py`, `requirements.txt` | Bibliotecas do servidor web, com versão e soma fixas, instaladas em `PANEL_DATA/bibliotecas` na primeira partida de cada versão. |
 | `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
 | `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
@@ -2492,3 +2493,19 @@ estiver no exemplo nunca vai para a tela. As regras estão em `panel/envguide.py
 
 A aba Logs mostra a hora do computador de quem lê, colore avisos e erros e filtra por tipo ou por palavra. **Pausar** segura a tela para
 ler com calma. Quando uma publicação falha, a tela da publicação mostra as últimas linhas da aplicação, sem precisar abrir outra página.
+
+### O servidor web
+
+Desde a versão que trocou o servidor do Python pelo FastAPI, medido na mesma máquina com 10 aplicações:
+
+| | Antes | FastAPI |
+|---|---|---|
+| Um pedido sozinho | 0,3 a 0,8 ms | 1,2 a 1,6 ms |
+| 200 telas abertas, 95% dos pedidos em | 11 ms | 11 a 12 ms |
+| 1.000 telas abertas, 95% dos pedidos em | 10 ms | 14 ms |
+| Memória com 200 telas | 87 MB | 90 MB |
+| Memória com 1.000 telas | 163 MB | 118 MB |
+| Processador com 1.000 telas | 39% de um núcleo | 47% de um núcleo |
+
+As bibliotecas ocupam cerca de 25 MB em `PANEL_DATA/bibliotecas` e ficam guardadas para a versão atual e a anterior. Para instalar antes de
+reiniciar, use `python3 -m panel libs`. Em um servidor sem saída para `pypi.org`, aponte `PIP_INDEX_URL` para um espelho no arquivo de ambiente.

@@ -4,12 +4,11 @@ import re
 import threading
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 import pytest
 
 from helpers import deploy, new_app
-from panel.api import make_handler
+from panel.api import serve
 from panel.service import PanelError
 
 PW = "Cliente-Teste-123"
@@ -31,7 +30,7 @@ def two(panel, admin, repo):
 
 @pytest.fixture
 def http(panel):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_address[1]}"
     srv.shutdown()

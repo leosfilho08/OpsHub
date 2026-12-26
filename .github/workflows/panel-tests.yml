@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: pip install pytest pytest-xdist pyyaml cryptography
+      - run: pip install -r panel/requirements.txt && pip install pytest pytest-xdist pyyaml cryptography
       - name: pytest (sem a interface)
         run: python -m pytest tests/panel -q -n auto -p no:cacheprovider
 
@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest playwright cryptography
+      - run: pip install -r panel/requirements.txt && pip install pytest playwright cryptography
       - run: playwright install --with-deps chromium
       - run: python -m pytest tests/ui -q -p no:cacheprovider
 
@@ -52,7 +52,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pytest pytest-xdist cryptography
+      - run: pip install -r panel/requirements.txt && pip install pytest pytest-xdist cryptography
       - name: Baixar as imagens antes, quatro por vez
         run: |
           { python -c "from panel.databases import DB_ENGINES as d; print(*[e['image'] for e in d.values()], sep='\n')"
@@ -68,7 +68,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install cryptography
+      - run: pip install -r panel/requirements.txt && pip install cryptography
       - run: python -m tests.load telas --apps 10 --pessoas 200 --limite 1000      # leva cerca de 20 ms: só uma piora grande passa de 1 s
       - run: python -m tests.load consultas --apps 10
 

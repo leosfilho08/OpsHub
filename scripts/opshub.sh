@@ -45,6 +45,9 @@ need_crypto() {
     || die "não consegui instalar o python3-cryptography; o painel que está no ar não foi alterado."
 }
 
+# FastAPI e companhia, na pasta de dados e sem sudo. A partida faria isto sozinha; aqui a pessoa vê o andamento e o erro na hora
+need_libs() { (set -a; . "$ENVF"; set +a; cd "$ROOT" && python3 -m panel libs); }
+
 docker_cmd() { if docker info >/dev/null 2>&1; then "$@"; else sudo "$@"; fi; }   # grupo docker só vale em novas sessões; até lá usa sudo
 
 bridge_ip() {
@@ -110,6 +113,7 @@ wait_http() { for _ in $(seq 1 40); do curl -fsS "$1" >/dev/null 2>&1 && return 
 up() {
   [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
   need_crypto
+  need_libs || die "o painel que está no ar não foi alterado."
   say "Subindo o painel"
   sudo systemctl restart $UNIT
   wait_http "http://127.0.0.1:$PORT/" || die "Painel não respondeu. Veja: ./scripts/opshub.sh logs"

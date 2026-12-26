@@ -1,0 +1,151 @@
+"""A aplicação FastAPI: rotas, quem pode chamar cada uma e a tradução dos erros."""
+import json
+import re
+from typing import Annotated
+from urllib.parse import parse_qsl
+
+from fastapi import Depends, FastAPI, Request
+from starlette.exceptions import HTTPException
+
+from .. import __version__, routes as routes_pkg
+from ..assets import Assets
+from ..errors import PanelError
+from ..logs import get_logger
+from ..routes import Picture, Redirect
+from . import replies, terminal
+from .gate import Gate, Limits, Refused, Visit, disk_full
+
+SESSION_PATHS = {"/api/login", "/api/login/mfa", "/api/login/otp", "/api/auth/google/finish"}
+WITHOUT_2FA = ("/api/me", "/api/brand")
+NOT_FOUND = "rota não encontrada"
+NO_STATUS_PAGE = "<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>"
+
+
+async def read_visit(request: Request) -> Visit:
+    """O pedido com a busca e o corpo já lidos."""
+    visit = request.state.visit
+    visit.query = dict(parse_qsl(request.scope["query_string"].decode("latin-1"), keep_blank_values=True))
+    await visit.read(request.receive)
+    if visit.raw and not visit.path.startswith("/api/webhooks/"):        # o webhook confere a assinatura do texto original
+        try:
+            visit.body = json.loads(visit.raw)
+        except ValueError:
+            raise Refused(400, "JSON inválido") from None
+    return visit
+
+
+Asked = Annotated[Visit, Depends(read_visit)]
+
+
+class Routes:
+    """Registra no FastAPI as funções de `panel/routes/`, com a conferência de sessão e de perfil na frente de cada uma."""
+
+    def __init__(self, app, panel):
+        self.app, self.panel, self.subject = app, panel, "Sessão"
+
+    def __call__(self, method, pattern, role=None, client=None):       # client: ver clientaccess.py (sem marca = fechado para clientes)
+        def deco(fn):
+            names = re.findall(r"\{(\w+)\}", pattern)
+
+            def endpoint(visit: Asked, request: Request):
+                params = request.path_params
+                if role:
+                    self._allow(visit, role, client, params)
+                return self._answer(visit, fn(visit, **params))
+            self.app.add_api_route(pattern, endpoint, methods=[method], response_model=None, name=fn.__name__, summary=f"{method} {pattern}", tags=[self.subject], openapi_extra={
+                "parameters": [{"name": n, "in": "path", "required": True, "schema": {"type": "string"}} for n in names],
+                "x-perfil": role or "público", "x-organizacoes": bool(client), "security": [{"token": []}] if role else []})
+            return fn
+        return deco
+
+    def _allow(self, visit, role, client, params):
+        visit.user = user = self.panel.auth(visit.token)
+        if not user:
+            raise PanelError("não autenticado", 401, {"session_expired": True})
+        visit.uid = user["username"]
+        if user.get("must_2fa") and not visit.path.startswith(WITHOUT_2FA):
+            raise PanelError("a política exige verificação em duas etapas: ative em Configurações, Minha conta", 403, {"must_2fa": True})
+        self.panel.require(user, role)
+        self.panel.client_guard(user, client, params)
+
+    @staticmethod
+    def _answer(visit, found):
+        if isinstance(found, Redirect):
+            return replies.redirect(str(found))
+        if isinstance(found, Picture):
+            return replies.picture(found, "private, max-age=604800")
+        return replies.send(visit, 200, replies.session_reply(visit, found) if visit.path in SESSION_PATHS else found)
+
+
+def _session_routes(route, panel):
+    @route("POST", "/api/login")
+    def login(ctx):
+        d = ctx.body
+        token, user = panel.login(str(d.get("username", "")), str(d.get("password", "")), ctx.ip, str(d.get("code", "")), ctx.headers.get("User-Agent", ""), d.get("captcha"))
+        return {"token": token, "user": user}
+
+    @route("POST", "/api/logout")
+    def logout(ctx):
+        panel.logout(ctx.token)
+        ctx.cookies.append(replies.session_cookie(ctx, clear=True))
+        return {"ok": True}
+
+    @route("GET", "/api/openapi.json", "viewer")
+    def openapi(ctx): return panel.api_schema()
+
+
+def _pages(app, panel):
+    """O que não é API: a interface, a logo e as páginas de status."""
+    assets = Assets()
+
+    @app.get("/brand/logo", include_in_schema=False)
+    def logo(visit: Asked):
+        found = panel.brand_logo_file()
+        return replies.picture(found, "public, max-age=86400") if found else replies.error(visit, 404, "sem logo")
+
+    @app.get("/status/{slug:path}", include_in_schema=False)
+    def status_page(visit: Asked, slug: str):
+        try:
+            return replies.send(visit, 200, panel.public_status_html(slug.strip("/")), "text/html")
+        except PanelError:
+            return replies.send(visit, 404, NO_STATUS_PAGE, "text/html")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def interface(request: Request):
+        visit = request.state.visit
+        if visit.path.startswith("/api/"):
+            return replies.error(visit, 404, NOT_FOUND)
+        return replies.static(visit, assets, visit.path, panel.brand_head, panel.csp)
+
+
+def create_app(panel):
+    app = FastAPI(title="OpsHub", version=__version__, openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
+    access, errors = get_logger(panel.cfg.logs_dir, "access"), get_logger(panel.cfg.logs_dir, "panel")
+    limits = Limits(panel.cfg)
+    app.add_middleware(Gate, panel=panel, limits=limits, access=access, errors=errors)
+    panel.api_schema = app.openapi
+
+    routes = Routes(app, panel)
+    _session_routes(routes, panel)
+    for module in routes_pkg.MODULES:
+        routes.subject = module.__name__.rpartition(".")[2]
+        module.register(routes, panel)
+    terminal.register(app, panel, limits, errors)
+    _pages(app, panel)
+
+    @app.exception_handler(Refused)
+    def refused(request, e): return replies.error(request.state.visit, e.status, str(e))
+
+    @app.exception_handler(PanelError)
+    def expected(request, e): return replies.send(request.state.visit, e.status, {"error": str(e), **e.extra})
+
+    @app.exception_handler(HTTPException)
+    def unknown(request, e): return replies.error(request.state.visit, 404 if e.status_code == 405 else e.status_code, NOT_FOUND)
+
+    def invalid(request, e):
+        if disk_full(e):
+            raise e
+        return replies.error(request.state.visit, 400, f"requisição inválida: {e}")
+    for kind in (ValueError, KeyError, TypeError):
+        app.add_exception_handler(kind, invalid)
+    return app

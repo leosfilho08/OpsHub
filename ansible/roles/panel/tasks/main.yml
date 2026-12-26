@@ -13,7 +13,7 @@
 
 - name: Pacotes (Python, Git, SSH client)
   ansible.builtin.apt:
-    name: [python3, python3-cryptography, git, openssh-client]
+    name: [python3, python3-cryptography, python3-venv, git, openssh-client]
     state: present
     update_cache: true
     cache_valid_time: 3600
@@ -80,6 +80,16 @@
     group: "{{ panel_user }}"
     mode: "0600"
   register: panel_key
+
+- name: Bibliotecas do painel (FastAPI), na pasta de dados
+  ansible.builtin.command:
+    cmd: "runuser -u {{ panel_user }} -- env PANEL_DATA={{ panel_data_dir }}/data /usr/bin/python3 -m panel libs"
+    chdir: "{{ panel_dir }}"
+  register: panel_libs
+  changed_when: "'Instalando' in panel_libs.stderr"
+  retries: 2
+  delay: 5
+  until: panel_libs.rc == 0
 
 - name: Unit do systemd
   ansible.builtin.template:

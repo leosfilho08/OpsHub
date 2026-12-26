@@ -3,20 +3,19 @@ import gzip
 import threading
 import time
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 import pytest
 
 from helpers import deploy, new_app
-from panel.api import make_handler
+from panel.api import serve
 
 STATIC = Path(__file__).resolve().parents[2] / "panel" / "static"
 
 
 @pytest.fixture
 def base(panel):
-    srv = ThreadingHTTPServer(("127.0.0.1", 0), make_handler(panel))
+    srv = serve(panel, "127.0.0.1", 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}"
     srv.shutdown()
@@ -29,9 +28,9 @@ def get(url, **headers):
     req = urllib.request.Request(url, headers=headers)
     try:
         with urllib.request.urlopen(req, timeout=10) as r:
-            return r.status, dict(r.headers), r.read()
+            return r.status, r.headers, r.read()
     except urllib.error.HTTPError as e:
-        return e.code, dict(e.headers), e.read()
+        return e.code, e.headers, e.read()
 
 
 # ------------------------------------------------------------------ marca

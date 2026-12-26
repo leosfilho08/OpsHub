@@ -1,5 +1,6 @@
 """python -m panel            -> sobe o painel
    python -m panel demo       -> modo demonstração (Docker simulado, dados de exemplo)
+   python -m panel libs       -> instala as bibliotecas do painel, se faltarem (a partida já faz isso sozinha)
    python -m panel check      -> confere Docker, git e portas
    python -m panel trial [COMMIT]  -> ensaia esta versão com uma cópia do banco, sem mexer no painel que está no ar; com o commit de
                                  antes, deixa combinado voltar a ele se esta versão não abrir de verdade

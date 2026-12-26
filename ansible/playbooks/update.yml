@@ -43,6 +43,14 @@
           environment: "{{ panel_git_env }}"
           register: upd
 
+        - name: Bibliotecas da versão nova (o painel atual continua no ar)
+          ansible.builtin.command:
+            cmd: "runuser -u {{ panel_user }} -- env PANEL_DATA={{ panel_data_dir }}/data /usr/bin/python3 -m panel libs"
+            chdir: "{{ panel_dir }}"
+          register: panel_libs
+          changed_when: "'Instalando' in panel_libs.stderr"
+          when: upd.changed and not ansible_check_mode
+
         - name: Reiniciar o painel
           ansible.builtin.systemd:
             name: "{{ panel_service }}"
