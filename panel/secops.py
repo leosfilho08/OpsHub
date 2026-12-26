@@ -283,11 +283,10 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
                 with os.fdopen(fd, "w") as f:
                     f.write(kf.read_text())
             n = self.db.rekey(new)
-            import base64
             tmp = kf.with_suffix(".new")
             fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
-                f.write(base64.urlsafe_b64encode(new.key).decode().rstrip("=") + "\n")
+                f.write(new.text() + "\n")
             os.replace(tmp, kf)
         except VaultError as e:
             raise self.Error(str(e)) from None

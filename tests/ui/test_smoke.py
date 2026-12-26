@@ -142,6 +142,28 @@ def test_alert_channels_page_opens_each_channel(page, panel_url):
     assert page.errors == []
 
 
+def test_offsite_copy_is_turned_on_and_offers_the_recovery_sheet(page, panel_url, tmp_path):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/backups")
+    page.get_by_role("button", name="Ligar cópia").click()
+    drawer = page.locator(".drawer")
+    drawer.get_by_role("button", name="Pasta", exact=True).click()
+    drawer.get_by_placeholder("/mnt/backup-externo/opshub").fill(str(tmp_path / "disco"))
+    drawer.get_by_role("button", name="Gerar").click()
+    drawer.get_by_role("button", name="Testar e salvar").click()
+    with page.expect_download() as d:
+        page.get_by_role("button", name="Baixar folha").click()
+    with open(d.value.path(), encoding="utf-8") as f:
+        sheet = f.read()
+    assert re.search(r"Senha da cópia: (\w{4}-){5}\w{4}\n", sheet) and str(tmp_path / "disco") in sheet
+    page.get_by_role("button", name="Ver cópias").wait_for(timeout=5000)
+    page.locator("summary[aria-label='Mais ações da cópia']").click()
+    page.locator(".menu[open]").get_by_text("Desligar", exact=True).click()
+    page.get_by_role("dialog").get_by_role("button", name="Desligar").click()
+    page.get_by_role("button", name="Ligar cópia").wait_for(timeout=5000)
+    assert page.errors == []
+
+
 def test_telegram_channel_finds_who_receives(page, panel_url):
     login(page, panel_url)
     saved = []

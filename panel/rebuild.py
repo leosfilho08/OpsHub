@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import dbengines
 from .backups import file_sha
+from .offsite import item_of, stamp
 from .words import count
 
 
@@ -153,25 +154,32 @@ class RebuildMixin:
                 self.db.x("UPDATE backups SET status='failed', note='interrompido' WHERE id=?", (r["id"],))
         self._adopt_backups()
 
-    def _adopt_backups(self):
-        """Arquivos de backup que estão na pasta, mas não na lista (foram feitos depois da cópia do banco do painel)."""
-        known = {r["file"] for r in self.db.q("SELECT file FROM backups")}
-        targets = {f"database-{d['name']}": ("database", d["id"], d["name"]) for d in self.db.q("SELECT id, name FROM databases")}
+    def _backup_targets(self):
+        """Começo do nome do arquivo → (tipo, id, nome) de tudo o que tem backup hoje."""
+        out = {"panel-painel": ("panel", None, "painel")}
+        for kind, table in (("database", "databases"), ("service", "services")):
+            out.update({f"{kind}-{r['name']}": (kind, r["id"], r["name"]) for r in self.db.q(f"SELECT id, name FROM {table}")})  # nosec B608 - nomes fixos
         for a in self.db.q("SELECT id, slug FROM apps"):
             for v in self.volumes(a["id"]):
                 ref = f"{a['slug']}-{v['name']}"
-                targets[f"volume-{ref}"] = ("volume", a["id"], ref)
+                out[f"volume-{ref}"] = ("volume", a["id"], ref)
+        return out
+
+    def adopt_backup(self, path, trigger="manual", note="encontrado na pasta de backups"):
+        """Põe na lista um arquivo de backup que está na pasta. Um item que não existe mais entra sem dono: dá para baixar, não para restaurar."""
+        item, when = item_of(path.name)
+        kind, name = item.split("-", 1)
+        kind, ref_id, ref_name = self._backup_targets().get(item, (kind, None, name))
+        self.db.x("INSERT INTO backups(kind,ref_id,ref_name,file,size,sha256,status,trigger,created_by,created_at,note) VALUES(?,?,?,?,?,?,'ok',?,'sistema',?,?)",
+                  (kind, ref_id, ref_name, path.name, path.stat().st_size, file_sha(path), trigger, stamp(when), note))
+
+    def _adopt_backups(self):
+        """Arquivos de backup que estão na pasta, mas não na lista (foram feitos depois da cópia do banco do painel)."""
+        known, targets = {r["file"] for r in self.db.q("SELECT file FROM backups")}, self._backup_targets()
         for f in self.cfg.backups_dir.glob("*.*"):
-            stem = f.name.split(".")[0].rsplit("-", 3)      # <tipo>-<nome>-AAAAMMDD-HHMMSS-mmm
-            if f.name in known or len(stem) != 4 or stem[0] not in targets or not self._readable(f):
-                continue
-            kind, ref_id, ref_name = targets[stem[0]]
-            try:
-                when = time.mktime(time.strptime(f"{stem[1]}-{stem[2]}", "%Y%m%d-%H%M%S")) + int(stem[3]) / 1000
-            except ValueError:
-                continue
-            self.db.x("INSERT INTO backups(kind,ref_id,ref_name,file,size,sha256,status,trigger,created_by,created_at,note) VALUES(?,?,?,?,?,?,'ok','manual','sistema',?,'encontrado na pasta de backups')",
-                      (kind, ref_id, ref_name, f.name, f.stat().st_size, file_sha(f), when))
+            key = item_of(f.name)
+            if key and f.name not in known and key[0] in targets and key[0] != "panel-painel" and self._readable(f):
+                self.adopt_backup(f)
 
     @staticmethod
     def _readable(f):

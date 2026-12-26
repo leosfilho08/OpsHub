@@ -91,6 +91,29 @@ def register(route, panel):
         panel.set_volume_backup_policy(ctx.user, ctx.body.get("every_h"), ctx.body.get("keep"))
         return {"ok": True}
 
+    @route("GET", "/api/offsite", "admin")
+    def offsite_get(ctx): return panel.offsite_view(ctx.user)
+
+    @route("PUT", "/api/offsite", "admin")
+    def offsite_put(ctx): return panel.offsite_save(ctx.user, ctx.body)
+
+    @route("DELETE", "/api/offsite", "admin")
+    def offsite_del(ctx):
+        panel.offsite_off(ctx.user)
+        return {"ok": True}
+
+    @route("POST", "/api/offsite/send", "admin")
+    def offsite_send(ctx): return panel.offsite_send_now(ctx.user)
+
+    @route("POST", "/api/offsite/kit", "admin")
+    def offsite_kit(ctx): return panel.offsite_kit(ctx.user)
+
+    @route("GET", "/api/offsite/files", "admin")
+    def offsite_files(ctx): return panel.offsite_files(ctx.user)
+
+    @route("POST", "/api/offsite/fetch", "admin")
+    def offsite_fetch(ctx): return panel.offsite_fetch(ctx.user, str(ctx.body.get("file") or ""))
+
     @route("GET", "/api/rebuild", "admin")
     def rebuild_get(ctx): return panel.rebuild_status(ctx.user)
 

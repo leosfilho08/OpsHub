@@ -9,6 +9,7 @@
    python -m panel email-otp off            -> desliga o código por e-mail no login (SMTP fora do ar e ninguém consegue entrar)
    python -m panel reset-password USUARIO   -> define uma senha nova e provisória para o usuário (acesso perdido e sem e-mail configurado)
    python -m panel restore-panel arquivo.sqlite.gz -> restaura o banco do painel a partir de um backup (com o painel parado)
+   python -m panel offsite-restore FOLHA    -> em uma máquina nova: traz o painel e os backups da cópia de fora (com o painel parado)
    python -m panel rebuild                  -> em uma máquina nova: recria bancos, volumes, serviços e aplicações a partir dos backups"""
 import os
 import shutil
@@ -21,6 +22,7 @@ from pathlib import Path
 from . import __version__, bootguard
 from .api import serve, serve_metrics
 from .config import Config
+from .offsite import kit
 from .rebuild import restore_panel_file
 from .service import Panel
 from .words import count
@@ -105,6 +107,8 @@ def main(guard):
         print(f"restaurado em {cfg.db_path}. Garanta que a chave mestra seja a mesma de quando o backup foi feito (data/master.key ou PANEL_MASTER_KEY).\n"
               "Em uma máquina nova, rode agora: python -m panel rebuild")
         return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "offsite-restore":
+        return kit.main(cfg, sys.argv[2:], restore_panel_file)
     if len(sys.argv) > 1 and sys.argv[1] == "rebuild":
         return rebuild(Panel(cfg))
     if len(sys.argv) > 1 and sys.argv[1] == "metrics-token":

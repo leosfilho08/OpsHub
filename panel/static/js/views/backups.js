@@ -5,7 +5,8 @@ import { ago, bytes, engineName, when } from '../core/format.js';
 import { render } from '../core/router.js';
 import { can } from '../core/state.js';
 import { dataTable } from '../core/table.js';
-import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal, section } from '../core/ui.js';
+import { ask, badge, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui.js';
+import { offsiteSection } from './backups-offsite.js';
 import { rebuildSection } from './backups-rebuild.js';
 
 const TRIGGER = {
@@ -14,6 +15,7 @@ const TRIGGER = {
   'pre-deploy': 'Antes do deploy',
   'pre-rollback': 'Antes de voltar versão',
   'pre-restore': 'Antes de restaurar',
+  offsite: 'Trazido de fora',
 };
 const KIND = { database: 'Banco', volume: 'Volume', service: 'Cofre', panel: 'Painel' };
 
@@ -197,35 +199,21 @@ const historyTable = items =>
         cell: b =>
           b.status !== 'ok'
             ? [badge('failed', 'falhou'), b.note && h('div', { class: 'hint wrap' }, b.note)]
-            : b.exists
-              ? bytes(b.size)
-              : [bytes(b.size), h('div', { class: 'hint' }, 'arquivo não está mais no disco')],
+            : [
+                bytes(b.size),
+                !b.exists && h('div', { class: 'hint' }, 'arquivo não está mais no disco'),
+                b.offsite_at && h('div', { class: 'hint' }, 'também fora do servidor'),
+              ],
       },
       { name: '', cls: 'act', cell: historyMenu },
     ],
     none: empty('Nenhum backup ainda', 'Use “Fazer backup agora” em um item da lista de cima.'),
   });
 
-/** Pasta em outro disco ou na rede que recebe uma cópia de cada backup do painel. */
-function outsideCopy(policy) {
-  const dir = h('input', { value: policy.backup_copy_to || '', placeholder: '/mnt/backup-externo/opshub', class: 'mono' });
-  return section(
-    'Cópia fora deste servidor',
-    'Cada backup do painel também vai para esta pasta. Ele tem segredos: escolha um lugar que só você acessa.',
-    h('p', {}, policy.backup_copy_to ? badge('success', 'ligada') : badge('warning', 'desligada')),
-    field('Pasta', dir, '', 'De um disco externo ou de rede já montada. Vazio desliga a cópia.'),
-    h(
-      'div',
-      { class: 'mt4' },
-      btn('Salvar pasta', () => run(() => api('PUT', '/api/security/policy', { backup_copy_to: dir.value }), 'Pasta salva'), 'pri'),
-    ),
-  );
-}
-
 async function viewBackups() {
-  const [r, policy, rb] = await Promise.all([
+  const [r, outside, rb] = await Promise.all([
     api('GET', '/api/backups'),
-    can('admin') ? api('GET', '/api/security/policy') : null,
+    can('admin') ? api('GET', '/api/offsite') : null,
     can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
   ]);
   const o = r.overview,
@@ -250,10 +238,10 @@ async function viewBackups() {
     ]),
     sourcesTable(o),
     h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume é copiado, quem usa ele para por alguns instantes.'),
-    policy && h('div', { class: 'sections mb6' }, outsideCopy(policy)),
+    outside && h('div', { class: 'sections mb6' }, offsiteSection(outside)),
     historyTable(r.items),
   );
-  return rb && rb.running ? { node, poll: true, every: 3000 } : { node };
+  return (rb && rb.running) || (outside && outside.running) ? { node, poll: true, every: 3000 } : { node };
 }
 
 export { viewBackups };

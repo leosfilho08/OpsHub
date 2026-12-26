@@ -146,7 +146,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `pipecode.py` | Código da pipeline: a linha de cada erro e a conversão do padrão entre os ajustes e o TOML. |
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
-| `backups.py`, `rebuild.py` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30). |
+| `backups.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes e do próprio painel; reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
 | `monitor.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
@@ -1286,7 +1286,15 @@ O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a me
 
 O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, trazer a pasta de dados e mandar reconstruir. O painel recria sozinho os bancos (com as mesmas senhas), o cofre, os volumes e as aplicações (no mesmo commit que estava no ar).
 
-### 30.1 Com o backup externo do Ansible (recomendado)
+### 30.1 Com a folha de recuperação (o mais simples)
+Vale para quem ligou a **Cópia fora deste servidor** (cap. 47.5) e guardou a folha.
+
+1. Instale o OpsHub na máquina nova e pare o painel (`sudo systemctl stop opshub-panel`, ou Ctrl+C se ele roda no terminal).
+2. Leve a folha para a máquina e rode, na pasta do OpsHub e com o mesmo usuário e a mesma `PANEL_DATA` do painel: `python3 -m panel offsite-restore folha-de-recuperacao.txt`. O comando traz o banco do painel, a chave mestra, os repositórios próprios e o último backup de cada banco e volume.
+3. Ligue o painel, entre com o usuário e a senha de antes e clique em **Reconstruir nesta máquina**, em *Backups*.
+4. Apague a folha da máquina.
+
+### 30.2 Com o backup externo do Ansible
 1. Rode o `site.yml` na máquina nova com o **mesmo** `backup_repository` e a mesma senha do restic.
 2. Entre nela por SSH e rode:
    ```bash
@@ -1297,11 +1305,11 @@ O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, tr
 
 Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/opshub.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
 
-### 30.2 Sem o Ansible
+### 30.3 Com a pasta de dados da máquina antiga
 1. Pare o painel e copie a pasta de dados inteira da máquina antiga (`panel/data` ou o que estiver em `PANEL_DATA`), com o arquivo `master.key`. Se você só tem o backup do banco do painel, use `python -m panel restore-panel arquivo.sqlite.gz` e copie também `master.key`, `backups/` e `managed-repos/`.
 2. Rode `python -m panel rebuild`, ou ligue o painel e use o botão **Reconstruir nesta máquina** em *Backups*.
 
-### 30.3 Regras
+### 30.4 Regras
 - **O que já existe não é tocado.** Container presente fica como está, e volume presente nunca é sobrescrito. Pode rodar de novo sem medo.
 - Um arquivo de backup com checksum diferente é recusado, e a aplicação que depende dele não é publicada com dados vazios.
 - Enquanto faltar um volume que tem backup, publicar aquela aplicação é recusado. Sem essa trava, ela subiria com o volume vazio e pareceria pronta.
@@ -1836,3 +1844,24 @@ Em *Integrações, Canais de aviso, Telegram*. Funciona como o WhatsApp, o e-mai
 - Quando uma pessoa bloqueia o bot, as outras continuam recebendo e a tela diz quem falhou.
 - O token fica cifrado no banco e nunca volta para a tela.
 - **Para quem desenvolve:** `panel/telegram.py` fala com a Bot API; `panel/notifyconfig.py` guarda; a tela é `views/integrations/telegram.js`.
+
+### 47.5 Cópia dos backups fora do servidor
+
+Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel podia ir para outra pasta. Agora vão **todos**: bancos, volumes, cofre e painel.
+
+| Lugar | O que precisa |
+|---|---|
+| **Nuvem (S3)** | AWS S3, Cloudflare R2, Backblaze B2, MinIO ou outro que fale S3: endereço, região, bucket e um par de chaves |
+| **Outro servidor** | Um servidor já cadastrado em *Infraestrutura, Servidores*. Usa a mesma chave SSH |
+| **Pasta** | Um disco externo ou de rede já montado |
+
+- **Sai cifrado.** Os arquivos são fechados neste servidor (AES-256-GCM) com a *senha da cópia*. Quem guarda não consegue ler. O botão **Gerar** cria uma senha forte.
+- **Folha de recuperação:** um texto com o endereço, as chaves e a senha. Guarde fora do servidor. Com ela, uma máquina nova volta com um comando (cap. 30.1). Sem ela, as cópias não abrem.
+- **Testa antes de salvar:** o painel grava, lê e apaga um arquivo pequeno. Se falhar, diz o motivo e não salva.
+- **O que vai:** o backup mais recente de cada item, logo depois que ele termina. Os feitos sozinhos antes de um deploy ficam só aqui. Se a rede cair, na volta sobe só o último de cada item.
+- **O que fica lá:** as últimas 14 cópias de cada item (dá para mudar). Apagar um backup aqui não apaga a cópia de fora.
+- **Trazer de volta:** em *Ver cópias*, o botão **Trazer** baixa o arquivo para o histórico. De lá ele é restaurado como qualquer outro.
+- Se um envio falha, aparece um alerta e o painel tenta de novo sozinho, em 10 min, 30 min, 2 h e depois a cada 6 h.
+- A cópia antiga (só o painel, sem cifra, em uma pasta) continua funcionando para quem já usava. A tela mostra e oferece desligar.
+- Na nuvem, crie uma chave só para isto, com acesso só a este bucket. Use uma pasta diferente para cada OpsHub.
+- **Para quem desenvolve:** `panel/offsite/` (`crypt.py` a cifra, `stores.py` os lugares, `kit.py` a folha e o comando). Um lugar novo precisa só de `put`, `get`, `files` e `delete`.

@@ -179,7 +179,7 @@ class AccountMixin:
         interval = int(g("panel_backup_every_h") or 24)
         last = float(g("panel_last_backup") or 0)
         add("Continuidade", "Backup recente do banco do painel", last and now - last < interval * 3600 * 2, "faça um backup agora (Backups) e confira a agenda", "crit")
-        add("Continuidade", "Cópia do backup do painel fora desta máquina", bool(g("panel_backup_copy_to")), "informe uma pasta de disco externo ou de rede em Backups", "crit")
+        add("Continuidade", "Cópia dos backups fora desta máquina", bool((g("offsite") or g("panel_backup_copy_to")) and not g("offsite_error")), "ligue a cópia fora do servidor em Backups", "crit")
         dbs = self.db.q("SELECT name, backup_every_h, last_backup_at FROM databases")
         stale = [d["name"] for d in dbs if not d["last_backup_at"] or now - d["last_backup_at"] > (d["backup_every_h"] or 24) * 3600 * 2]
         add("Continuidade", "Backups dos bancos de dados em dia", not stale, "sem backup recente: " + ", ".join(stale[:4]))

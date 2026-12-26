@@ -71,6 +71,10 @@ class Vault:
             fh.write(key + "\n")
         return cls.from_text(key), "arquivo (criada agora)"
 
+    def text(self) -> str:
+        """A chave no formato do arquivo master.key."""
+        return _b64(self.key)
+
     # ---- uso
     @staticmethod
     def is_sealed(v) -> bool:

@@ -290,6 +290,7 @@ details.sec>.in{padding:4px 16px 16px}
 pre.log{margin:0;max-height:440px;padding:14px 16px;overflow:auto;border:1px solid var(--term-line);border-radius:var(--rs);background:var(--term-bg);color:var(--term-fg);font:12.5px/1.6 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 
 /* ── credencial cadastrada (js/core/credential.js) ── */
+.pass-row{display:flex;gap:8px;align-items:flex-start}.pass-row .secret{flex:1;min-width:0}
 .cred{display:grid;gap:16px}
 .cred-k{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface-2)}
 .cred-k>svg{width:18px;height:18px;color:var(--muted)}
