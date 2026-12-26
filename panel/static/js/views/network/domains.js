@@ -1,6 +1,7 @@
 /* Domínios com HTTPS: o proxy que recebe os acessos e o endereço de cada aplicação ou serviço. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
+import { count } from '../../core/format.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
@@ -38,7 +39,7 @@ function proxySection(px) {
         'E-mail do certificado',
         email,
         'full',
-        "O Let's Encrypt avisa aqui se um certificado for vencer. Domínios .localhost usam certificado local.",
+        "Contato da conta no Let's Encrypt. Se um certificado estiver para vencer, quem avisa é o painel. Domínios .localhost usam certificado local.",
       ),
     ),
     can('admin') &&
@@ -125,6 +126,22 @@ async function verify(r) {
   }
 }
 
+const CERT = { invalid: ['failed', 'com problema'], none: ['warning', 'ainda não emitido'], unreachable: ['warning', 'não respondeu'] };
+
+function certificate(r) {
+  if (r.internal) return 'local, só para teste';
+  const kind = r.cluster ? 'do cluster' : 'automático',
+    c = r.cert;
+  if (!c) return kind;
+  if (c.state !== 'ok') return [badge(...CERT[c.state]), h('div', { class: 'hint wrap' }, c.detail)];
+  const days = Math.max(0, Math.floor((c.expires_at - Date.now() / 1000) / 86400)),
+    left = `vence em ${count(days, 'dia', 'dias')}`;
+  return [
+    days <= 14 ? badge(days <= 3 ? 'failed' : 'warning', left) : left,
+    h('div', { class: 'hint' }, `${kind}${c.issuer ? ', ' + c.issuer : ''}`),
+  ];
+}
+
 function situation(r, px) {
   if (r.cluster) return [badge('info', 'pelo cluster'), h('div', { class: 'hint' }, 'O Kubernetes atende este domínio')];
   if (!px.enabled) return [badge('warning', 'não abre'), h('div', { class: 'hint' }, 'O proxy está desligado')];
@@ -157,7 +174,7 @@ async function tabDomains() {
           h('div', { class: 'hint' }, { app: 'Aplicação', service: 'Instalado pelo catálogo', vault: 'Cofre de segredos' }[r.kind]),
         ],
       },
-      { name: 'Certificado', cell: r => (r.internal ? 'local, só para teste' : r.cluster ? 'do cluster' : "automático, do Let's Encrypt") },
+      { name: 'Certificado', sort: r => (r.cert && r.cert.expires_at) || 0, cell: certificate },
       { name: 'Situação', cell: r => situation(r, px) },
       {
         name: '',

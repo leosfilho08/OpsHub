@@ -274,6 +274,7 @@ class AppsMixin:
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
         self.db.x("UPDATE inbox SET settled_at=? WHERE app_id=? AND settled_at IS NULL", (time.time(), app_id))
         self.db.x("DELETE FROM network_links WHERE kind='app' AND ref_id=?", (app_id,))
+        self.drop_app_alerts(app_id)
         self.drop_kept_logs(a)
         self.db.audit(actor["username"], "app.removida", a["name"])
         self.sync_proxy()

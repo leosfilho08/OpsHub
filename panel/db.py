@@ -74,6 +74,7 @@ CREATE TABLE IF NOT EXISTS app_volumes(app_id INTEGER NOT NULL, name TEXT NOT NU
 CREATE TABLE IF NOT EXISTS backups(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, ref_name TEXT, file TEXT, size INTEGER DEFAULT 0, sha256 TEXT DEFAULT '',
   status TEXT DEFAULT 'running', trigger TEXT DEFAULT 'manual', created_by TEXT, created_at REAL, note TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_backups ON backups(kind,ref_id,id);
+CREATE TABLE IF NOT EXISTS certs(domain TEXT PRIMARY KEY, state TEXT NOT NULL, detail TEXT DEFAULT '', issuer TEXT DEFAULT '', issued_at REAL, expires_at REAL, checked_at REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS restore_tests(id INTEGER PRIMARY KEY, kind TEXT NOT NULL, ref_id INTEGER, ref_name TEXT, file TEXT, outside INTEGER DEFAULT 0, ok INTEGER NOT NULL, detail TEXT DEFAULT '', seconds REAL, at REAL NOT NULL);
 CREATE INDEX IF NOT EXISTS ix_restore_tests ON restore_tests(kind,ref_id,ref_name,id);
 CREATE TABLE IF NOT EXISTS host_samples(ts REAL, cpu REAL, load1 REAL, mem_used_mb REAL, mem_total_mb REAL, disk_used_gb REAL, disk_total_gb REAL);
@@ -255,6 +256,7 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE services ADD COLUMN backup_keep INTEGER DEFAULT 3",
     "ALTER TABLE services ADD COLUMN backup_skip TEXT",                      # pastas que não são copiadas (JSON); vazio = ninguém escolheu ainda
     "ALTER TABLE services ADD COLUMN last_backup_at REAL",
+    "ALTER TABLE apps ADD COLUMN alert_limits TEXT DEFAULT ''",              # avisos de uso desta aplicação (JSON); vazio = segue os gerais
 ]
 
 

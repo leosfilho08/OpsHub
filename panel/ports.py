@@ -247,7 +247,7 @@ class PortsMixin:
             row = {"kind": "app", "id": a["id"], "name": a["name"], "domain": a["domain"], "live": bool(a["current_deployment_id"]), "ports": [], "port": a["container_port"]}
             if a["domain"]:
                 cluster = bool(self.placements(a, persist=False)[0][0].get("k8s"))
-                out.append({**row, "internal": proxymod.is_internal(a["domain"]), "cluster": cluster})
+                out.append({**row, "internal": proxymod.is_internal(a["domain"]), "cluster": cluster, "cert": self.cert_of(a["domain"])})
             else:
                 free.append(row)
         vaults = {r["service_id"] for r in self.db.q("SELECT service_id FROM secret_vaults WHERE service_id IS NOT NULL")}
@@ -255,7 +255,7 @@ class PortsMixin:
             ports = [p["container_port"] for p in self.db.q("SELECT container_port FROM service_ports WHERE service_id=? AND proto='tcp' ORDER BY host_port", (s["id"],))]
             row = {"kind": "vault" if s["id"] in vaults else "service", "id": s["id"], "name": s["title"] or s["name"], "domain": s["domain"] or "", "live": self.engine.status(s["container"]) == "running", "ports": ports, "port": s["domain_port"] or (ports or [0])[0]}
             if s["domain"]:
-                out.append({**row, "internal": proxymod.is_internal(s["domain"]), "cluster": False})
+                out.append({**row, "internal": proxymod.is_internal(s["domain"]), "cluster": False, "cert": self.cert_of(s["domain"])})
             elif ports and row["kind"] == "service" and not s["is_db"]:
                 free.append(row)
         px = self.proxy_status()

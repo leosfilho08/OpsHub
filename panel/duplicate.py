@@ -14,7 +14,7 @@ from .previews import BOT, DB_URL
 
 COPIED = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "kind", "schedule", "run_command", "compose_file", "compose_service", "replicas", "server_ids", "memory", "cpus",
           "test_image", "test_command", "custom_stages", "pipeline_toml", "pipeline_follow", "trivy", "trivy_block", "sec_policy", "require_ci", "require_approval", "backup_before_deploy", "release_command",
-          "auto_deploy", "deploy_window", "strategy", "rollout", "terminal_enabled", "client_id", "tags")
+          "auto_deploy", "deploy_window", "strategy", "rollout", "terminal_enabled", "client_id", "tags", "alert_limits")
 TEST_COLUMNS = ("name", "source", "kind", "config", "image", "command", "dir", "repo_url", "branch", "token", "opens_app", "env_keys", "moment", "schedule", "blocking", "enabled", "locked", "minutes", "memory")
 MAX_TAGS, TAG_SIZE = 8, 30
 

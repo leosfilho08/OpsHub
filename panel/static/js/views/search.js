@@ -47,7 +47,14 @@ const SPOTS = [
   ['#/network/dominios', 'Domínios', 'Rede', 'certificado ssl tls https caddy proxy dns endereco site', team],
   ['#/network/ajustes', 'Ajustes da rede', 'Rede', 'faixa de portas reservadas', team],
   ['#/network/dominios', 'Endereço do painel', 'Rede, Domínios', 'url publica link webhook dominio', team, 'Endereço do painel'],
-  ['#/settings/avisos', 'Limites dos alertas', 'Configurações, Avisos', 'cpu memoria disco limiar', team, 'Limites dos alertas'],
+  [
+    '#/settings/avisos',
+    'Limites dos alertas',
+    'Configurações, Avisos',
+    'cpu memoria disco limiar aplicacao resposta lenta',
+    team,
+    'Limites dos alertas',
+  ],
   [
     '#/backups',
     'Cópia fora deste servidor',

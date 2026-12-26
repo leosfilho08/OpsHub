@@ -15,7 +15,7 @@ from . import inbox, telegram
 GROUPS = [
     ("deploy", "Publicações", [("deploy.failed", "Uma publicação falhou"), ("deploy.attention", "Passou, mas com avisos"), ("deploy.success", "Deu tudo certo"), ("approval", "Está esperando aprovação"),
                                ("rollback", "Voltou para a versão anterior"), ("preview", "Prévia de pull request"), ("canary", "Liberação aos poucos (canário)")]),
-    ("health", "Aplicações e servidor", [("health.down", "Uma aplicação saiu do ar"), ("health.up", "Uma aplicação voltou"), ("alert.firing", "CPU, memória ou disco no limite"), ("alert.resolved", "O alerta foi resolvido")]),
+    ("health", "Aplicações e servidor", [("health.down", "Uma aplicação saiu do ar"), ("health.up", "Uma aplicação voltou"), ("alert.firing", "Uso no limite, HTTPS vencendo e outros alertas"), ("alert.resolved", "O alerta foi resolvido")]),
     ("data", "Backups e tarefas", [("backup.failed", "Um backup falhou"), ("backup.restored", "Um backup foi restaurado"), ("job.failed", "Uma tarefa agendada falhou"), ("test.failed", "Um teste agendado falhou")]),
     ("infra", "Infraestrutura", [("infra.failed", "Uma mudança de infraestrutura falhou"), ("infra.apply", "Infraestrutura atualizada"), ("ansible.failed", "O Ansible falhou"), ("check.attention", "Uma verificação precisa de atenção")]),
 ]

@@ -25,6 +25,11 @@ def register(route, panel):
     @route("GET", "/api/apps/{id}/usage", "viewer", client="app")
     def app_usage(ctx, id): return panel.app_usage(int(id), int(ctx.query.get("days", 7) or 7))
 
+    @route("PUT", "/api/apps/{id}/alert-limits", "dev")
+    def app_alert_limits(ctx, id):
+        panel.set_app_alert_limits(ctx.user, int(id), ctx.body or {})
+        return {"ok": True}
+
     @route("GET", "/api/usage", "viewer")
     def usage_all(ctx): return panel.usage_overview(int(ctx.query.get("days", 7) or 7))
 

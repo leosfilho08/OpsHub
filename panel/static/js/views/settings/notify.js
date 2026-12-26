@@ -69,21 +69,48 @@ function eventsCard(nt) {
   );
 }
 
+const SERVER_LIMITS = [
+  ['alert_cpu', 'CPU (%)'],
+  ['alert_mem', 'Memória (%)'],
+  ['alert_disk', 'Disco (%)'],
+];
+const APP_LIMITS = [
+  ['alert_app_mem', 'Memória (%)'],
+  ['alert_app_cpu', 'CPU (%)'],
+  ['alert_app_ms', 'Resposta (ms)'],
+];
+
 function alertsSection({ thresholds }) {
-  const fields = { alert_cpu: 'CPU (%)', alert_mem: 'Memória (%)', alert_disk: 'Disco (%)' },
-    inputs = Object.keys(fields).map(k => [
-      k,
-      h('input', { type: 'number', min: 1, max: 100, value: thresholds[k], disabled: !can('admin') }),
-    ]);
-  const save = () =>
-    act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(inputs.map(([k, i]) => [k, Number(i.value)]))), 'Limites salvos');
-  return section(
-    'Limites dos alertas',
-    'O painel avisa quando o servidor passa destes limites por 3 coletas seguidas.',
+  const all = [];
+  const row = (limits, min) =>
     h(
       'div',
       { class: 'grid g4' },
-      inputs.map(([k, i]) => field(fields[k], i)),
+      limits.map(([key, name]) => {
+        const input = h('input', {
+          type: 'number',
+          min,
+          max: key === 'alert_app_ms' ? 1900 : 100,
+          value: thresholds[key],
+          disabled: !can('admin'),
+        });
+        all.push([key, input]);
+        return field(name, input);
+      }),
+    );
+  const save = () =>
+    act(() => api('PUT', '/api/alerts/thresholds', Object.fromEntries(all.map(([k, i]) => [k, Number(i.value)]))), 'Limites salvos');
+  return section(
+    'Limites dos alertas',
+    'O painel avisa quando o servidor ou uma aplicação passa destes limites e continua acima deles.',
+    h('h3', { class: 'mb3' }, 'Servidor do painel'),
+    row(SERVER_LIMITS, 10),
+    h('h3', { class: 'mt5 mb3' }, 'Cada aplicação'),
+    row(APP_LIMITS, 0),
+    h(
+      'p',
+      { class: 'hint mt3' },
+      'Memória e CPU contam sobre o limite da própria aplicação. O aviso sai depois de 5 minutos seguidos. Use 0 para desligar. Para mudar em uma só, abra a aplicação, aba Métricas.',
     ),
     can('admin') && h('div', { class: 'mt4' }, btn('Salvar limites', save, 'pri')),
   );

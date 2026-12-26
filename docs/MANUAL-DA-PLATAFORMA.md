@@ -147,7 +147,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `jobs.py`, `previews.py` | Workers e cron jobs; ambientes de **preview por Pull Request**. |
 | `environments.py`, `pipelinepromote.py` | Ambiente de **teste** de cada aplicação e a **promoção** da mesma imagem para a produção (capítulo 38). |
 | `backups.py`, `servicebackup.py`, `restoretest.py`, `rebuild.py`, `offsite/` | Backups de bancos, volumes, serviços do catálogo e do próprio painel; teste de restauração (cap. 47.6); reconstrução em máquina nova (cap. 30); cópia cifrada fora do servidor (cap. 47.5). |
-| `monitor.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas, verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
+| `monitor.py`, `usagealerts.py`, `certwatch.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
 | `clients.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
@@ -1893,3 +1893,30 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 **Teste feito em 26/12/2026 com Docker real:** PostgreSQL 16, MySQL 8.4, MariaDB 11, MongoDB 7 e Redis 7 restaurados no banco temporário em 2 a 9 segundos cada; um serviço com três pastas voltou com o mesmo conteúdo, donos e permissões, na mesma máquina e em um disco vazio.
 
 - **Para quem desenvolve:** `panel/servicebackup.py`, `panel/restoretest.py` e `panel/enginecopies.py` (o que roda no Docker). Um banco novo precisa de `count_command` em `panel/dbengines.py`. Testes: `test_servicebackup.py` e `test_restoretest.py`.
+
+### 47.7 Avisos de uso por aplicação e de HTTPS vencendo
+
+**Uso.** Antes, só o servidor avisava de CPU, memória e disco. Agora cada aplicação avisa também:
+
+| Aviso | Começa em | O que quer dizer |
+|---|---|---|
+| Memória | 90% do limite da aplicação | se chegar a 100%, o Docker encerra o container |
+| CPU | 90% do limite da aplicação | os acessos começam a esperar |
+| Tempo de resposta | 1.000 ms no health check | a aplicação está no ar, mas lenta |
+
+- O aviso sai depois de **5 minutos seguidos** acima do limite, e fecha quando a média volta para baixo. Um pico não avisa.
+- Com várias cópias, basta **uma** no limite. O texto diz qual.
+- Os limites gerais ficam em *Configurações, Avisos, Limites dos alertas*. Uma aplicação pode ter os seus: abra ela em *Métricas* e clique em **Mudar avisos**. Vazio segue o geral; 0 desliga.
+- Os outros serviços de um Docker Compose ficam de fora, porque cada um tem o próprio limite no arquivo.
+
+**HTTPS.** O proxy renova os certificados sozinho, mas ninguém ficava sabendo quando ele não conseguia. Agora o painel lê o certificado de cada domínio duas vezes por dia.
+
+- Avisa **14 dias** antes de vencer, e vira crítico com **3 dias** ou se o certificado já venceu ou é de outro endereço. Em certificados curtos, o prazo diminui na mesma proporção.
+- *Rede, Domínios* mostra em quantos dias cada um vence.
+- Vale para as aplicações, os serviços do Catálogo, os domínios do cluster e o endereço do painel. Nomes locais, como `.localhost`, ficam de fora.
+- Domínio novo, ainda sem certificado, não gera alerta: use *Verificar* para ver o que falta.
+- O Let's Encrypt parou de mandar e-mail de vencimento em 2025. Quem avisa agora é o painel.
+
+Ao apagar uma aplicação, os alertas dela saem da tela na hora.
+
+- **Para quem desenvolve:** `panel/usagealerts.py` e `panel/certwatch.py`. Testes: `test_usagealerts.py` e `test_certwatch.py`, este com um servidor TLS de verdade.

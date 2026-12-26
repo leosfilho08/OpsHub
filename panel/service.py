@@ -26,6 +26,8 @@ from .updater import UpdaterMixin
 from .hookwizard import HookWizardMixin
 from .publish import PublishMixin
 from .usage import UsageMixin
+from .usagealerts import UsageAlertsMixin
+from .certwatch import CertWatchMixin
 from .pwpolicy import PwPolicyMixin
 from .ansible import AnsibleMixin
 from .dockerhost import DockerHostMixin
@@ -86,7 +88,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, OffsiteMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, MonVersionsMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, CertWatchMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, OffsiteMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, MonVersionsMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 

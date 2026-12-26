@@ -191,6 +191,8 @@ def seed_phase5(p: Panel, admin, tmp: Path):
         w = p.infra_create(admin, {"name": "laboratorio", "path": str(root), "var_file": "envs/floci.tfvars"})
         p.infra_set_vars(admin, w["id"], {"values": {"ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAADEMO demo@opshub", "worker_count": "1"}})
     p.db.set_setting("public_url", "http://127.0.0.1:" + str(p.cfg.port))
+    p.cert_fn = lambda host, ip, port: {"ok": True, "issuer": "Let's Encrypt", "issued_at": time.time() - 28 * 86400, "expires_at": time.time() + 62 * 86400}
+    p.certs_tick()
 
 
 def seed_catalog(p: Panel, admin, tmp: Path):

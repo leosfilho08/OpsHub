@@ -46,7 +46,7 @@ class UsageMixin:
                "cpu": {"avg_pct": round(avg_cpu, 1) if avg_cpu is not None else None, "peak_pct": round(peak["cpu"], 1) if peak and peak["cpu"] is not None else None},
                "memory": {"avg_mb": round(avg_mem, 1) if avg_mem is not None else None, "peak_mb": round(peak["mem"], 1) if peak and peak["mem"] is not None else None},
                "totals": {"cpu_hours": round((avg_cpu or 0) / 100 * h["hours"], 3),
-                          "gb_hours": round((avg_mem or 0) / 1024 * h["hours"], 3)}, "tips": []}
+                          "gb_hours": round((avg_mem or 0) / 1024 * h["hours"], 3)}, "alerts": self.alert_limits_view(a), "tips": []}
         # limites são por container; as amostras somam as réplicas
         per_mem_peak = (out["memory"]["peak_mb"] or 0) / replicas
         per_mem_avg = (avg_mem or 0) / replicas

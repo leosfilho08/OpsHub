@@ -5,6 +5,7 @@ import time
 
 from . import legacy
 from .db import ident
+from .usagealerts import LIMITS
 
 DEFAULT_THRESHOLDS = {"alert_cpu": 90, "alert_mem": 90, "alert_disk": 85}
 _prev = {"cpu": None}
@@ -56,7 +57,9 @@ def alert_link(key):
     k = key or ""
     if k.startswith("test.failed:"):
         return f"#/apps/{k.split(':')[1]}/tests"
-    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/checks"), ("server", "#/servers"), ("service", "#/catalog/installed"), ("host", "#/monitoring"), ("vault", "#/vaults")):
+    if k.startswith("app.usage."):
+        return f"#/apps/{k.split(':')[1]}/metrics"
+    for pre, to in (("ansible.", "#/ansible"), ("backup", "#/backups"), ("check", "#/checks"), ("finding", "#/checks"), ("sec:", "#/checks"), ("cert", "#/network/dominios"), ("server", "#/servers"), ("service", "#/catalog/installed"), ("host", "#/monitoring"), ("vault", "#/vaults")):
         if k.startswith(pre):
             return to
     return "#/monitoring"
@@ -125,20 +128,26 @@ class MonitorMixin:
 
     # ------------------------------------------------------------------ alertas
     def thresholds(self):
-        return {k: float(self.db.setting(k) or v) for k, v in DEFAULT_THRESHOLDS.items()}
+        return {k: float(self.db.setting(k) or v) for k, v in {**DEFAULT_THRESHOLDS, **{k: x[1] for k, x in LIMITS.items()}}.items()}
 
     def set_thresholds(self, actor, d):
         self.require(actor, "admin")
-        for k in DEFAULT_THRESHOLDS:
-            if d.get(k) is not None:
-                try:
-                    v = float(d[k])
-                except (TypeError, ValueError):
-                    raise self.Error(f"{k}: número inválido")
-                if not 10 <= v <= 100:
-                    raise self.Error(f"{k}: use um valor entre 10 e 100")
-                self.db.set_setting(k, str(v))
-        self.db.audit(actor["username"], "alertas.limites", "", ",".join(f"{k}={d[k]}" for k in DEFAULT_THRESHOLDS if d.get(k) is not None))
+        new = {}
+        for k in (*DEFAULT_THRESHOLDS, *LIMITS):
+            if d.get(k) is None:
+                continue
+            if k in LIMITS:
+                new[k] = self._limit_value(d[k], k, *LIMITS[k][2:])
+                continue
+            try:
+                new[k] = float(d[k])
+            except (TypeError, ValueError):
+                raise self.Error(f"{k}: número inválido") from None
+            if not 10 <= new[k] <= 100:
+                raise self.Error(f"{k}: use um valor entre 10 e 100")
+        for k, v in new.items():
+            self.db.set_setting(k, str(v))
+        self.db.audit(actor["username"], "alertas.limites", "", ",".join(f"{k}={v:g}" for k, v in new.items()))
 
     def set_alert(self, key, firing, severity="warning", title="", detail="", ev_fire="alert.firing", ev_res="alert.resolved"):
         row = self.db.one("SELECT * FROM alerts WHERE key=? AND resolved_at IS NULL", (key,))
@@ -151,6 +160,12 @@ class MonitorMixin:
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), row["id"]))
             self.notifier.settled(f"alert:{key}")
             self.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
+
+    def drop_app_alerts(self, app_id):
+        """A aplicação foi apagada: os alertas dela saem da tela sem mandar um "resolvido", que daria a entender que ela voltou."""
+        for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*")):
+            self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), r["id"]))
+            self.notifier.settled(f"alert:{r['key']}")
 
     @staticmethod
     def backup_late(d):

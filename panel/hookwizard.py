@@ -6,12 +6,11 @@ e recusa domínios que resolvem para o próprio computador, rede local ou endere
 import ipaddress
 import re
 import socket
-import ssl
-import time
 import urllib.request
 
 from . import diagnose, security
 from . import proxy as proxymod
+from .certwatch import read_certificate
 from .words import count
 
 HOOK_EVENTS_GH = ["push", "pull_request", "workflow_run"]
@@ -53,26 +52,11 @@ def default_port_open(port):
         return False
 
 
-def default_tls(host, ip):
-    """Conecta em ip:443 pedindo o certificado de `host`, validando cadeia e nome. Devolve {ok, days, issuer, error}."""
-    ctx = ssl.create_default_context()
-    try:
-        with socket.create_connection((ip, 443), timeout=6) as s, ctx.wrap_socket(s, server_hostname=host) as t:
-            c = t.getpeercert()
-        exp = ssl.cert_time_to_seconds(c["notAfter"])
-        issuer = dict(x[0] for x in c.get("issuer", ())).get("organizationName", "")
-        return {"ok": True, "days": int((exp - time.time()) // 86400), "issuer": issuer}
-    except ssl.SSLCertVerificationError as e:
-        return {"ok": False, "error": "certificado não confiável ou nome não confere: " + str(e.verify_message)[:100]}
-    except (OSError, ssl.SSLError, KeyError, ValueError) as e:
-        return {"ok": False, "error": "não foi possível ler o certificado: " + str(e)[:100]}
-
-
 class HookWizardMixin:
     dns_fn = staticmethod(default_dns)
     public_ip_fn = staticmethod(default_public_ip)
     port_open_fn = staticmethod(default_port_open)
-    tls_fn = staticmethod(default_tls)
+    tls_fn = staticmethod(read_certificate)
 
     # ------------------------------------------------------------------ webhook guiado
     def _hook_url(self, app):

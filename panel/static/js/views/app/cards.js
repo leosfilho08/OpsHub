@@ -4,7 +4,7 @@ import { fill, h } from '../../core/dom.js';
 import { num, pct } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { EXTRA, can } from '../../core/state.js';
-import { alertBox, badge, btn, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, drawer, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui.js';
 import { domainReport } from '../domain-check.js';
 
 EXTRA.hookCard = (a, details) => {
@@ -77,6 +77,58 @@ EXTRA.domainCard = a => {
   );
 };
 
+const LIMITS = [
+  ['mem', 'Memória', '%', 100],
+  ['cpu', 'CPU', '%', 100],
+  ['ms', 'Tempo de resposta', ' ms', 1900],
+];
+const limitText = v =>
+  LIMITS.map(([k, name, unit]) => (v[k] ? `${name.toLowerCase().replace('cpu', 'CPU')} acima de ${num(v[k])}${unit}` : '')).filter(Boolean);
+
+/** Os avisos de uso desta aplicação: o que vale agora e o botão para ter limites próprios */
+function usageAlerts(a, { own, general }, reload) {
+  const now = limitText({ ...general, ...own });
+  const edit = () => {
+    const fields = LIMITS.map(([k, name, unit, max]) => [
+      k,
+      h('input', {
+        type: 'number',
+        min: 0,
+        max,
+        value: own[k] ?? '',
+        placeholder: general[k] ? `geral: ${num(general[k])}` : 'geral: desligado',
+      }),
+      `${name} (${unit.trim()})`,
+    ]);
+    drawer(
+      'Avisos de uso',
+      a.name,
+      h(
+        'div',
+        {},
+        h('p', { class: 'muted' }, 'O aviso sai depois de 5 minutos seguidos acima do limite. Vazio segue o limite geral; 0 desliga.'),
+        fields.map(([k, input, name]) =>
+          field(name, input, '', k === 'ms' && 'Medido no health check. Acima de 2 segundos, a aplicação já conta como fora do ar.'),
+        ),
+      ),
+      {
+        okLabel: 'Salvar avisos',
+        onOk: async () => {
+          const body = Object.fromEntries(fields.map(([k, input]) => [k, input.value]));
+          if (!(await act(() => api('PUT', `/api/apps/${a.id}/alert-limits`, body), 'Avisos salvos'))) return false;
+          reload();
+        },
+      },
+    );
+  };
+  return h(
+    'div',
+    { class: 'row between mt3' },
+    h('p', { class: 'hint m0' }, now.length ? `Avisa com ${now.join(', ')} por 5 minutos.` : 'Os avisos de uso estão desligados.'),
+    can('dev') && btn('Mudar avisos', edit, 'sm'),
+  );
+}
+
 EXTRA.usageCard = a => {
   const box = h('div', {}, skeleton(2));
   const days = sel(
@@ -126,6 +178,7 @@ EXTRA.usageCard = a => {
           h('div', { class: 'check' }, mark({ warn: 'warn', ok: 'ok' }[t.level] || 'info'), h('div', { class: 'grow' }, t.text)),
         ),
       ),
+      usageAlerts(a, u.alerts, load),
       u.cost &&
         h(
           'p',

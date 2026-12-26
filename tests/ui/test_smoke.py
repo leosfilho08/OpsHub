@@ -932,6 +932,24 @@ def test_version_goes_from_test_to_production(page, panel_url):
     assert sent == [{"backup_first": False}]
 
 
+def test_usage_warnings_of_one_application(page, panel_url):
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "avisada", "repo_url": "https://github.com/acme/loja.git"}])["id"]
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}/metrics")
+        page.get_by_text("Avisa com memória acima de 90%, CPU acima de 90%, tempo de resposta acima de 1.000 ms").wait_for(timeout=5000)
+        page.get_by_role("button", name="Mudar avisos").click()
+        drawer = page.locator(".drawer")
+        drawer.get_by_label("CPU (%)").fill("0")
+        drawer.get_by_label("Tempo de resposta (ms)").fill("400")
+        drawer.get_by_role("button", name="Salvar avisos").click()
+        page.get_by_text("Avisa com memória acima de 90%, tempo de resposta acima de 400 ms").wait_for(timeout=5000)
+        assert page.evaluate(API, ["GET", f"/api/apps/{aid}/usage", None])["alerts"]["own"] == {"cpu": 0, "ms": 400}
+    finally:
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
+    assert page.errors == []
+
+
 def test_application_opens_on_the_summary(page, panel_url):
     login(page, panel_url)
     call = """async args => {
