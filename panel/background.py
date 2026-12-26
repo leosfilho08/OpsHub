@@ -2,14 +2,20 @@
 import json
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 from . import gitops, pipeline, security
+from .db import ident
 from .deployqueue import QUEUE_SECONDS
 from .errors import PanelError
 from .logs import get_logger
 
 
 HOUSEKEEPING_SECONDS = 3600
+PROBES = 16                 # aplicações perguntadas ao mesmo tempo
+# Dias de cada amostra. As dos containers só servem para o estado de agora e para os avisos dos últimos minutos: o gráfico usa `samples`
+KEEP_DAYS = {"samples": 1, "ctr_samples": 1, "host_samples": 7}
+DELETE_ROWS = 20_000        # por vez: apagar milhões de linhas de uma vez deixaria as telas esperando
 # Quem publica sozinho a cada push. O ambiente de teste obedece ao ajuste da produção e, enquanto recebe os pushes dela, ela fica de fora.
 AUTO_DEPLOYED = """SELECT a.* FROM apps a LEFT JOIN apps p ON p.id=a.preview_of AND a.environment='test'
     WHERE COALESCE(p.auto_deploy, a.auto_deploy)=1
@@ -62,29 +68,44 @@ class BackgroundMixin:
         st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
         return st, ms
 
+    def _ask_all(self, apps):
+        """({servidor: consumo de cada container}, {(aplicação, container): (status, ms)}), perguntando a várias ao mesmo tempo: uma aplicação
+        travada leva 2 s para desistir, e em fila poucas delas tomavam o ciclo inteiro das outras."""
+        def stats(server):
+            try:
+                return self.engine.for_server(server).stats()
+            except Exception:  # noqa: BLE001
+                return {}
+
+        def ask(a, pl):
+            if a["kind"] == "worker":
+                return (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0), 0.0
+            return self._probe(a, pl)
+        places = [(a, pl) for a, act in apps for pl in act]
+        servers = {pl["where"]: pl["server"] for _, pl in places}
+        if not places:
+            return {}, {}
+        with ThreadPoolExecutor(min(PROBES, len(places) + len(servers)), thread_name_prefix="saude") as pool:
+            reading = {where: pool.submit(stats, server) for where, server in servers.items()}
+            answers = {(a["id"], pl["name"]): pool.submit(ask, a, pl) for a, pl in places}
+        return {k: f.result() for k, f in reading.items()}, {k: f.result() for k, f in answers.items()}
+
     @staticmethod
     def _compose_sides(a):
         return [s["container"] for s in json.loads(a["compose_services"] or "[]") if not s["main"] and not s["once"]] if a["kind"] == "compose" else []
 
     def sample_once(self):
         now = time.time()
-        stats_by, samples, containers, local_placements, on_air = {}, [], [], [], []
-        for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'"):
-            act, _ = self.placements(a, persist=False)
+        samples, containers, local_placements, on_air = [], [], [], []
+        apps = [(a, self.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron'")]
+        stats_by, answers = self._ask_all(apps)
+        for a, act in apps:
             up, cpu, mem, lat = 0, 0.0, 0.0, 0.0
-            codes = []      # uma sondagem por réplica e por ciclo (antes eram duas: metade das chamadas HTTP e ao Docker)
+            codes = []
             local_placements += [pl for pl in act if not pl["server"]]
             for pl in act:
                 key = pl["where"]
-                if key not in stats_by:
-                    try:
-                        stats_by[key] = self.engine.for_server(pl["server"]).stats()
-                    except Exception:  # noqa: BLE001
-                        stats_by[key] = {}
-                if a["kind"] == "worker":
-                    st, ms = (200 if self.engine.for_server(pl["server"]).status(pl["name"]) == "running" else 0), 0.0
-                else:
-                    st, ms = self._probe(a, pl)
+                st, ms = answers[a["id"], pl["name"]]
                 codes.append(st)
                 if self.code_ok(a, st):
                     up += 1
@@ -128,11 +149,12 @@ class BackgroundMixin:
 
     def _housekeeping(self, now):
         """Limpeza que varre tabelas inteiras: de hora em hora basta."""
-        for t in ("samples", "host_samples", "ctr_samples"):
-            self.db.x(f"DELETE FROM {t} WHERE ts<?", (now - 7 * 86400 if t != "samples" else now - 86400,))
+        for t, days in KEEP_DAYS.items():
+            while self.db.count_x(f"DELETE FROM {ident(t)} WHERE rowid IN (SELECT rowid FROM {ident(t)} WHERE ts<? LIMIT {DELETE_ROWS})", (now - days * 86400,)) == DELETE_ROWS:
+                time.sleep(0.01)
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
         self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
-        for clean in (self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup):
+        for clean in (self.db.shrink if not self._running else bool, self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup):
             try:
                 clean()
             except Exception:  # noqa: BLE001

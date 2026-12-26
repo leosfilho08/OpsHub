@@ -207,7 +207,7 @@ async function pipelineDetail(a, did) {
     d.approved_by &&
       d.approval !== 'pending' &&
       h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
-    d.note && h('div', { class: 'note bad mb4' }, d.note),
+    d.note && h('div', { class: d.status === 'queued' ? 'note mb4' : 'note bad mb4' }, d.note),
     REUSED[d.trigger] &&
       h(
         'div',

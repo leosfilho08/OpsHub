@@ -160,13 +160,13 @@ class GitHubMixin:
     def gitlab_hosts(self):
         return gitlab.parse_hosts(self.db.setting("gitlab_hosts"))
 
-    def git_info(self, app_or_url):
-        """{'kind': 'github'|'gitlab', 'host', 'owner', 'repo'} ou None (repositório local/outro provedor)."""
+    def git_info(self, app_or_url, hosts=None):
+        """{'kind': 'github'|'gitlab', 'host', 'owner', 'repo'} ou None (repositório local/outro provedor). `hosts`: os de `gitlab_hosts`, já lidos."""
         url = app_or_url if isinstance(app_or_url, str) else app_or_url["repo_url"]
         pr = parse_repo(url)
         if pr:
             return {"kind": "github", "host": "github.com", "owner": pr[0], "repo": pr[1]}
-        gl = gitlab.parse_repo(url, self.gitlab_hosts())
+        gl = gitlab.parse_repo(url, self.gitlab_hosts() if hosts is None else hosts)
         if gl:
             return {"kind": "gitlab", "host": gl[0], "owner": gl[1], "repo": gl[2]}
         return None

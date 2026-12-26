@@ -94,6 +94,8 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | `PANEL_POLL_SECONDS` | de quanto em quanto tempo procura commits novos | `60` |
 | `PANEL_ALLOW_LOCAL_REPOS` | com `1`, aceita como repositório uma pasta do próprio servidor. Só para teste: quem cadastra aplicações passa a ler pastas do servidor | `0` |
 | `PANEL_SAMPLE_SECONDS` | de quanto em quanto tempo mede as aplicações | `15` |
+| `PANEL_BUILD_MEMORY_MB` | memória livre, em MB, que cada publicação precisa encontrar para testar e construir junto com outras; sem ela, espera na fila. `0` desliga a fila | `1024` |
+| `PANEL_RELEASE_MEMORY` | limite de memória do comando de release e das tarefas agendadas. Vale a memória da aplicação, se for maior | `2g` |
 | `PANEL_ECO_IDLE_FACTOR` | quantas vezes mais devagar o painel trabalha sem ninguém usando; `1` desliga | `3` |
 | `PANEL_LOG_MAX` | tamanho de cada um dos 3 arquivos de log de um container | `20m` |
 | `PANEL_NETWORK` | nome da rede do Docker | `opshub` |

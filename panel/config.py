@@ -18,6 +18,8 @@ class Config:
         self.eco_idle_factor = int(over.get("eco_idle_factor") or os.environ.get("PANEL_ECO_IDLE_FACTOR", "3"))
         self.sample_seconds = int(over.get("sample_seconds") or os.environ.get("PANEL_SAMPLE_SECONDS", "15"))
         self.session_hours = int(over.get("session_hours") or os.environ.get("PANEL_SESSION_HOURS", "12"))
+        self.build_memory_mb = int(over.get("build_memory_mb", os.environ.get("PANEL_BUILD_MEMORY_MB") or 1024))       # memória livre que cada build novo precisa encontrar; 0 desliga a fila
+        self.release_memory = over.get("release_memory") or os.environ.get("PANEL_RELEASE_MEMORY", "2g")
         self.metrics_bind = over.get("metrics_bind") or os.environ.get("PANEL_METRICS_BIND", "")
         self.metrics_port = int(over.get("metrics_port") or os.environ.get("PANEL_METRICS_PORT", "0") or 0)
         self.background = over.get("background", os.environ.get("PANEL_BACKGROUND", "1") != "0")

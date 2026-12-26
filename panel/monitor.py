@@ -217,12 +217,17 @@ class MonitorMixin:
         if cached and cached[0] == key:
             return cached[1]
         out, since = {}, now - hours * 3600
+        last = {r.pop("app_id"): r for r in self.db.q("""SELECT app_id,ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE rowid IN
+            (SELECT (SELECT rowid FROM samples WHERE app_id=a.id AND ts>? ORDER BY ts DESC LIMIT 1) FROM apps a)""", (since,))}
+        up = {r["app_id"]: r["v"] for r in self.db.q("SELECT app_id, ROUND(100.0*AVG(healthy),2) v FROM samples WHERE ts>? GROUP BY app_id", (now - 86400,))}
+        series = {}
+        # com poucas amostras, todas elas; com muitas, SPARK_POINTS médias
+        for r in self.db.q("""WITH n AS (SELECT app_id, COUNT(*) many FROM samples WHERE ts>? GROUP BY app_id)
+            SELECT s.app_id, ROUND(MAX(s.ts),1) ts, ROUND(AVG(s.cpu),2) cpu FROM samples s JOIN n ON n.app_id=s.app_id WHERE s.ts>?
+            GROUP BY s.app_id, CAST(s.ts/CASE WHEN n.many>? THEN ? ELSE 0.001 END AS INT) ORDER BY 2""", (since, since, SPARK_POINTS, hours * 3600 / SPARK_POINTS)):
+            series.setdefault(r.pop("app_id"), []).append(r)
         for a in self.db.q("SELECT id FROM apps"):
-            args = (a["id"], since)
-            last = self.db.one("SELECT ts,cpu,mem_mb,healthy,latency_ms,up,total FROM samples WHERE app_id=? AND ts>? ORDER BY ts DESC LIMIT 1", args)
-            up = self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (a["id"], now - 86400))["v"]
-            series = self._series("samples", "ROUND(AVG(cpu),2) cpu", "app_id=? AND ts>?", args, hours, SPARK_POINTS) if last else []
-            out[a["id"]] = (last, up, series)
+            out[a["id"]] = (last.get(a["id"]), up.get(a["id"]), series.get(a["id"], []))
         self._history = (key, out)
         return out
 
@@ -253,7 +258,7 @@ class MonitorMixin:
             dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "up": last["up"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
                         "last_backup": lb})
         out.update(servers=servers, apps=apps, services=services, databases=dbs, alerts=self.alerts(10), deploys=self.deploy_stats(14), proxy=self.proxy_status(),
-                   backups={"total_bytes": self.backup_overview()["total_bytes"], "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
+                   backups={"total_bytes": self.backups_size(), "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
         return out
 
     def deploy_stats(self, days=14):

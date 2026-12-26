@@ -93,6 +93,7 @@ from .notifyconfig import NotifyConfigMixin
 from .databases import DatabasesMixin
 from .auditlog import AuditLogMixin
 from .insights import InsightsMixin
+from .workqueue import WorkQueue
 from .background import BackgroundMixin
 from .config import Config
 from .db import DB
@@ -131,6 +132,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMix
         self._extvaults_init()
         self._health = {}
         self.stop_flag = threading.Event()
+        self.work = WorkQueue(self.cfg.build_memory_mb, self.stop_flag)
         self._svc_web = {}
         self._installs_init()
         self.ansible_recover()

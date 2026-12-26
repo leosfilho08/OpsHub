@@ -1,6 +1,7 @@
 """O painel parou no meio de alguma coisa (queda de energia, falta de memória, atualização): ao abrir de novo, ele termina o que ficou pela metade.
 
-Uma publicação interrompida fica registrada como falha, com o motivo, e a versão anterior volta nas réplicas que já tinham sido trocadas. Só o
+Uma publicação interrompida fica registrada como falha, com o motivo, e a versão anterior volta nas réplicas que já tinham sido trocadas. A que
+ainda esperava a vez de construir não tinha mexido em nada: recomeça do início. Só o
 processo que serve o painel faz isto: um comando no terminal também abre o banco, e não pode encerrar o que o painel está fazendo."""
 import time
 
@@ -17,7 +18,7 @@ class AfterCrashMixin:
         self.db.x("UPDATE cron_runs SET status='failed', finished_at=?, log=log||? WHERE status='running' AND started_at<?", (now, f"\n{WHY}", *before))
         self.db.x("UPDATE infra_runs SET status='failed', finished_at=? WHERE status='running' AND started_at<?", (now, *before))
         self.db.x("UPDATE backups SET status='failed', note='interrompido: o painel parou no meio' WHERE status='running' AND created_at<?", before)
-        rows = self.db.q("SELECT id, app_id FROM deployments WHERE status IN ('queued','running','waiting') AND started_at<? ORDER BY id", before)
+        rows = self.db.q("SELECT id, app_id, status, image, trigger FROM deployments WHERE status IN ('queued','running','waiting') AND started_at<? ORDER BY id", before)
         with self._mu:
             self._running.update(r["app_id"] for r in rows)          # ninguém publica por cima antes de a versão anterior voltar
         return rows
@@ -29,14 +30,28 @@ class AfterCrashMixin:
                 return
         for app_id in dict.fromkeys(r["app_id"] for r in rows):
             try:
-                for r in [r for r in rows if r["app_id"] == app_id]:
+                mine = [r for r in rows if r["app_id"] == app_id]
+                again = mine.pop() if self._only_waited(mine[-1]) else None
+                for r in mine:
                     self._recover_deploy(r["id"])
+                if again:
+                    self._start_over(again["id"])
+                    continue                    # a publicação que recomeçou solta a aplicação quando terminar
             except Exception:  # noqa: BLE001
                 log.exception("recuperar as publicações interrompidas da aplicação %s falhou", app_id)
                 self.db.x("UPDATE deployments SET status='failed', finished_at=?, note=? WHERE app_id=? AND status IN ('queued','running','waiting') AND started_at<?",
                           (time.time(), f"{WHY}; confira se a aplicação está no ar", app_id, self.started_at))
-            finally:
-                self.release(app_id)
+            self.release(app_id)
+
+    @staticmethod
+    def _only_waited(row):
+        """Estava na fila de workqueue.py. Rollback e escala já nascem com a imagem e não passam por ela."""
+        return row["status"] == "queued" and not row["image"] and row["trigger"] != "promote"
+
+    def _start_over(self, did):
+        self.db.x("UPDATE stages SET status='pending', started_at=NULL, finished_at=NULL, log='' WHERE deployment_id=?", (did,))
+        self.db.x("UPDATE deployments SET note='' WHERE id=?", (did,))
+        self._spawn(did)
 
     def _recover_deploy(self, did):
         run = self._pipeline(did)

@@ -261,7 +261,7 @@ class KubeEngine(LogPipeMixin):
     def remove_image(self, image):
         return None
 
-    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory=""):
         """Comando único (ex.: migração de banco) como Job, com as variáveis num Secret temporário."""
         jid = "tb-release-" + hashlib.sha1(str(time.time()).encode(), usedforsecurity=False).hexdigest()[:8]
         lbl = {"app.kubernetes.io/managed-by": self.mark, f"{self.mark}.release": jid}
@@ -269,6 +269,7 @@ class KubeEngine(LogPipeMixin):
                  {"apiVersion": "batch/v1", "kind": "Job", "metadata": {"name": jid, "labels": lbl},
                   "spec": {"backoffLimit": 0, "ttlSecondsAfterFinished": 300, "template": {"metadata": {"labels": lbl}, "spec": {"restartPolicy": "Never", "automountServiceAccountToken": False,
                            "containers": [{"name": "release", "image": self.ref(image), "command": ["sh", "-c", command], "envFrom": [{"secretRef": {"name": jid}}],
+                                           **({"resources": {"limits": {"memory": mem_k8s(memory)}}} if memory else {}),
                                            "securityContext": {"allowPrivilegeEscalation": False, "capabilities": {"drop": ["ALL"]}, "seccompProfile": {"type": "RuntimeDefault"}}}]}}}}]
         rc, out = self._run(["apply", "-f", "-"], input_=json.dumps({"apiVersion": "v1", "kind": "List", "items": items}))
         if rc != 0:

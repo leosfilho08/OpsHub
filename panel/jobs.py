@@ -5,6 +5,8 @@ import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from .usage import mem_mb
+
 KINDS = ("web", "worker", "cron", "compose")
 ALIASES = {"@hourly": "0 * * * *", "@daily": "0 0 * * *", "@midnight": "0 0 * * *", "@weekly": "0 0 * * 0", "@monthly": "0 0 1 * *", "@yearly": "0 0 1 1 *", "@annually": "0 0 1 1 *"}
 RANGES = [(0, 59), (0, 23), (1, 31), (1, 12), (0, 7)]
@@ -167,6 +169,10 @@ class JobsMixin:
             raise self.Error("execução não encontrada", 404)
         return r
 
+    def once_memory(self, a):
+        """Limite do comando que roda uma vez (release e tarefa agendada): PANEL_RELEASE_MEMORY, ou a memória da aplicação se for maior."""
+        return max(self.cfg.release_memory, a["memory"] or "", key=lambda text: mem_mb(text) or 0)
+
     def run_job(self, app_id, trigger="schedule", actor=None, wait=False):
         a = self.get_app(app_id)
         if a["kind"] != "cron":
@@ -185,7 +191,7 @@ class JobsMixin:
         def go():
             try:
                 env = {**self.runtime_env(app_id, fresh=False), **self.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
-                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.runtime_for(a, self.engine))
+                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.runtime_for(a, self.engine), memory=self.once_memory(a))
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"erro: {e}"
             self.db.x("UPDATE cron_runs SET status=?, finished_at=?, log=? WHERE id=?", ("success" if ok else "failed", time.time(), str(out)[-6000:], rid))

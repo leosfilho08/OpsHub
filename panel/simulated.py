@@ -374,7 +374,8 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
         shutil.rmtree(os.path.join(base, rel), ignore_errors=True)
         return True, ""
 
-    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory=""):
+        self.shared["release_memory"] = memory
         self.history.append(("release", image, command))
         self.shared["release_network"] = (runtime or {}).get("network") or "opshub"
         if "exit 1" in command or command in self.release_fail:

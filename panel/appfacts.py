@@ -1,6 +1,7 @@
 """O que as telas mostram de cada aplicação e está em outras tabelas, lido de uma vez para a lista inteira.
 
 Uma consulta por assunto, em vez de uma dezena por aplicação: a lista, a Visão geral, a busca e o diagrama leem os mesmos fatos."""
+from . import gitlab
 from .clientaccess import OWNER
 
 WARNINGS = "(SELECT COUNT(*) FROM stages s WHERE s.deployment_id=d.id AND s.status='warning') warnings"      # etapas que passaram com ressalvas
@@ -28,6 +29,7 @@ class AppFacts:
 
         def single(sql):
             return {r["app_id"]: r for r in rows(sql)}
+        self._hosts = db.setting("gitlab_hosts")
         self._volumes = grouped("SELECT app_id,name,path FROM app_volumes WHERE app_id IN (ids) ORDER BY name")
         self._groups = grouped("SELECT app_id,group_id FROM app_env_groups WHERE app_id IN (ids)")
         self._replicas = grouped("SELECT r.app_id,r.idx,r.server_id,r.host_port,s.name,s.host,s.kind FROM replicas r LEFT JOIN servers s ON s.id=r.server_id WHERE r.app_id IN (ids) ORDER BY r.idx")
@@ -39,6 +41,9 @@ class AppFacts:
         self._test_envs = {r["preview_of"]: r for r in rows("SELECT * FROM apps WHERE environment='test' AND preview_of IN (ids)")}
         self._parent_tags = {r["app_id"]: r["tags"] for r in rows("SELECT a.id app_id,p.tags FROM apps a JOIN apps p ON p.id=a.preview_of WHERE a.id IN (ids)")}
         self._orgs = single(f"SELECT a.id app_id,c.id,c.name FROM apps a JOIN clients c ON c.id={OWNER} WHERE a.id IN (ids)")  # nosec B608: OWNER é constante
+
+    def gitlab_hosts(self):
+        return gitlab.parse_hosts(self._hosts)
 
     def org(self, a):
         """A organização dona da aplicação, ou None quando é da equipe da plataforma. Ambiente de teste e prévia são da mesma da produção."""

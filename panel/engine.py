@@ -343,15 +343,18 @@ class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixi
             rc, out = self._run(["start", name], timeout=120)
         return rc == 0, (out.strip() + (f"\nnão consegui ligar à rede {', '.join(lost)}" if lost else ""))[-1500:]
 
-    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory=""):
         """Comando único (ex.: migração de banco) na imagem nova, na mesma rede dos bancos, antes de trocar a produção."""
         rt = runtime or {}
-        args = ["run", "--rm", *[x for net in [rt.get("network") or self.network, *(rt.get("extra_networks") or [])] for x in ("--network", net)], "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512)]
+        args = ["run", "--rm", *[x for net in [rt.get("network") or self.network, *(rt.get("extra_networks") or [])] for x in ("--network", net)], "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512),
+                *(["--memory", memory, "--memory-swap", memory] if memory else [])]
         for vol, path in (volumes or []):
             args += ["-v", f"{vol}:{path}"]
         with env_file(env) as ef:
             args += ["--env-file", ef, "--entrypoint", "sh", image, "-c", command]
             rc, out = self._run(args, timeout=timeout)
+        if rc == 137 and memory:
+            out += f"\n✘ o comando foi encerrado: passou do limite de {memory} de memória. Aumente a memória da aplicação ou PANEL_RELEASE_MEMORY, no painel"
         return rc == 0, out[-4000:]
 
     def halt(self, name):

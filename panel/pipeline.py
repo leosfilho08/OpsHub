@@ -10,6 +10,7 @@ from .pipelinechecks import ChecksStages
 from .pipelinepromote import PromoteStages
 from .pipelinerelease import ReleaseStages
 from .pipelinetests import TestStages
+from .workqueue import Postponed
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
 ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de um deploy (uma aprovação pode demorar horas)
@@ -242,6 +243,8 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             if a["kind"] == "web" and a["strategy"] in ("canary", "bluegreen") and not image_override and not self._k8s_pl():
                 rollout.run_stage(self, image, http_get, wait_healthy, StageFailed)
             self._deploy_and_smoke(image)
+        except Postponed:
+            pass                    # aftercrash.py recomeça quando o painel abrir
         except StageFailed as e:
             self._traffic_cleanup()
             self._on_failure(str(e))

@@ -1,3 +1,4 @@
+import shutil
 import sqlite3
 import threading
 import time
@@ -278,11 +279,14 @@ SEALED_COLUMNS = [("registries", "secret"), ("services", "env"), ("catalog_insta
 SEALED_SETTINGS = {"github_token", "gitlab_token", "ai_key", "ai_key_gemini", "ai_key_anthropic", "ai_key_openai", "smtp_password", "wa_token", "tg_token", "notify_webhook", "notify_urls", "action_secret", "metrics_token", "captcha_secret", "google_client_secret", "ansible_secrets", "offsite_secret", "offsite_passphrase", "heartbeat_url"}
 
 
+SHRINK_FROM = 16 << 20           # abaixo disso, o espaço livre dentro do arquivo não incomoda ninguém
+
+
 class DB:
     def __init__(self, path, vault=None):
         self.conn = sqlite3.connect(str(path), check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
-        self.lock = threading.RLock()
+        self.lock, self.path = threading.RLock(), Path(path)
         with self.lock:
             self.conn.execute("PRAGMA journal_mode=WAL")
             self.conn.execute("PRAGMA foreign_keys=ON")
@@ -405,6 +409,25 @@ class DB:
     def x(self, sql, args=()):
         with self.lock:
             return self.conn.execute(sql, args).lastrowid
+
+    def count_x(self, sql, args=()):
+        """Como `x`, mas devolve quantas linhas mudaram."""
+        with self.lock:
+            return self.conn.execute(sql, args).rowcount
+
+    def shrink(self):
+        """Devolve ao disco o espaço do que foi apagado, se for mais da metade do arquivo. As telas esperam enquanto isso (menos de 1 s a cada 50 MB)."""
+        with self.lock:
+            free, pages, size = (self.conn.execute(f"PRAGMA {p}").fetchone()[0] for p in ("freelist_count", "page_count", "page_size"))
+            if free * size < SHRINK_FROM or free * 2 < pages or shutil.disk_usage(self.path.parent).free < 3 * (pages - free) * size:
+                return False
+            self.conn.execute("PRAGMA temp_store=FILE")         # a cópia passa pelo disco, e não pela memória
+            try:
+                self.conn.execute("VACUUM")
+                self.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                self.conn.execute("PRAGMA temp_store=MEMORY")
+            return True
 
     def many(self, sql, rows):
         """Várias linhas numa transação só: uma ida ao disco em vez de uma por linha."""

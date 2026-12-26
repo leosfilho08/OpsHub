@@ -987,7 +987,7 @@ O painel agora se chama **OpsHub** e usa a logo da nuvem com o laço infinito (a
 | Banco SQLite | `fsync` a cada gravação | `synchronous=NORMAL` com WAL (seguro, bem menos escrita em disco), cache de 8 MB e tabelas temporárias em memória |
 | Desfoque visual | desfoque em todo cartão (versão antiga do tema) | só em 5–6 superfícies; some no Modo leve |
 
-O que continua igual de propósito: a coleta de métricas a cada 15 s enquanto alguém usa o painel ou há incidente, a retenção curta das amostras (24 h/7 dias) e os limites de memória/CPU dos containers das aplicações (512 MB / 1 CPU por padrão, ajustáveis).
+O que continua igual de propósito: a coleta de métricas a cada 15 s enquanto alguém usa o painel ou há incidente, a retenção curta das amostras (24 h; 7 dias para as da máquina) e os limites de memória/CPU dos containers das aplicações (512 MB / 1 CPU por padrão, ajustáveis).
 
 ### 21.4 O que nunca vai para o Git (`.gitignore`)
 Estado e planos do OpenTofu/Terraform (`*.tfstate*`, `*.tfplan`, `.terraform/`), **variáveis** (`*.tfvars`, `*.auto.tfvars`, `*.tfvars.json` — só ficam os `*.tfvars.example` e `floci.tfvars`, que não tem segredo), saídas com IPs (`outputs.json`), **inventários do Ansible** com IPs (`ansible/inventory/*`, menos o script e o exemplo), senhas do vault, `.env*` (menos `.env.example`), **chaves** (`*.pem`, `*.key`, `id_rsa*`, `id_ed25519*`, `*.token`, `master.key`, kubeconfig), `lab/.ssh/`, banco e backups do painel (`panel/data/`, `*.db`, `*.sqlite*`, `*.dump`). O arquivo `.terraform.lock.hcl` **deve** ir para o Git (trava as versões dos provedores). Há testes (`tests/panel/test_repo_hygiene.py`) garantindo que os segredos ficam ignorados e os exemplos continuam versionados.
@@ -2330,9 +2330,13 @@ Quem visita uma aplicação publicada não passa pelo painel, e sim pelo Caddy. 
 |---|---|---|
 | Memória do painel ao abrir | 50 MB | 50 MB |
 | Todas as rotinas de fundo juntas | menos de 0,1% de um núcleo | 0,5% de um núcleo |
-| Banco, com 7 dias de histórico | 37 MB | 335 MB |
+| Banco | 12 MB | 86 MB |
 
-Com 100 aplicações, 85% do banco são as amostras de cada container (`ctr_samples`). Das consultas, a tela que mais faz é o Monitoramento: 76 com 10 aplicações e 346 com 100, porque algumas são repetidas para cada aplicação.
+As amostras de cada container ficam por 1 dia, e as da máquina por 7. Antes, as de container também ficavam 7 dias sem que nenhuma tela usasse, e o banco chegava a 335 MB com 100 aplicações. Ao atualizar, o painel apaga as antigas aos poucos e devolve o espaço ao disco; nessa hora as telas podem esperar cerca de 1 segundo.
+
+O Monitoramento faz 35 consultas ao banco e a Visão geral 23, com 10 ou com 100 aplicações. Eram 346 e 122 com 100.
+
+A cada 15 segundos o painel pergunta a até 16 aplicações ao mesmo tempo se estão bem. Uma travada leva 2 segundos para desistir e não atrasa mais as outras.
 
 ### 50.4 Várias publicações ao mesmo tempo
 
@@ -2345,7 +2349,15 @@ Cada build do teste gasta 5 segundos de processador e 400 MB. Nenhuma publicaç�
 | 8 | 16 s | 3,3 GB |
 | 12 | 24 s | 5,0 GB |
 
-Publicar 8 de 2 em 2 levou 33 segundos e usou 0,8 GB. O risco de publicar muitas juntas é a memória, não o tempo: em um servidor de 4 GB, 8 builds como esses não cabem. O painel ainda não limita publicações de aplicações diferentes.
+O risco de publicar muitas juntas é a memória, não o tempo. Por isso há uma **fila pela memória livre:** para testar e construir junto com outras, uma publicação precisa encontrar 1 GB livre, além de uma sobra de 10% da máquina (no mínimo 512 MB) para o que já está no ar.
+
+- Na máquina de 16 GB, nada esperou e os tempos são os da tabela. Forçando a fila a deixar poucas por vez, as 8 terminaram em 21 segundos e usaram 1,4 GB em vez de 3,3 GB.
+- A publicação que espera aparece como "na fila", com o motivo, e começa sozinha. A primeira sempre passa, e quem chegou antes sai antes.
+- Rollback, escala e promoção não constroem nada e não esperam.
+- Se o painel for reiniciado, a que estava na fila recomeça.
+- Ajuste em `PANEL_BUILD_MEMORY_MB`; `0` desliga a fila.
+
+O comando de release e as tarefas agendadas também têm limite de memória: 2 GB, ou a memória da aplicação, se for maior. Quem passa é encerrado, e o log diz o motivo. Ajuste em `PANEL_RELEASE_MEMORY`.
 
 ### 50.5 Se algo cair
 
@@ -2377,6 +2389,7 @@ A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem e
 |---|---|
 | Mudanças do banco | `panel/migrations.py` |
 | Recuperação depois de uma queda | `panel/aftercrash.py` |
+| Fila por memória livre | `panel/workqueue.py` |
 | Testes de carga | `tests/load/` |
 | Testes de queda | `tests/panel/test_aftercrash.py`, `tests/docker/test_crash.py` |
 

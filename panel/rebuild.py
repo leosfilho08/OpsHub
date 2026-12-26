@@ -109,6 +109,14 @@ class RebuildMixin:
     def _service_mounts(s):
         return json.loads(s["mounts"] or "[]")
 
+    def _last_backups(self, kind):
+        """{ref_id: último backup íntegro} de todos de um tipo, com a mesma regra de `_last_backup`."""
+        out = {}
+        for r in self.db.q("SELECT * FROM backups WHERE kind=? AND status='ok' AND trigger NOT IN ('pre-restore', ?) ORDER BY created_at DESC, id DESC", (kind, MOMENT)):
+            if r["ref_id"] not in out and (self.cfg.backups_dir / r["file"]).is_file():
+                out[r["ref_id"]] = r
+        return out
+
     def _last_backup(self, kind, ref_id, ref_name=None):
         """Último backup íntegro. Ficam de fora os de "antes de restaurar", que guardam justamente o estado que alguém quis descartar, e os de um momento do passado."""
         for r in self.db.q("SELECT * FROM backups WHERE kind=? AND ref_id=? AND status='ok' AND trigger NOT IN ('pre-restore', ?) ORDER BY created_at DESC, id DESC", (kind, ref_id, MOMENT)):

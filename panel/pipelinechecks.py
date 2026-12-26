@@ -33,7 +33,17 @@ class ChecksStages:
         a = self.app
         self._preflight()
         self._scan()
+        with self.p.work.turn(self.id, self._in_line) as waited:
+            if waited:
+                self.db.x("UPDATE deployments SET status='running', note='' WHERE id=?", (self.id,))
+            return self._test_to_security()
 
+    def _in_line(self, why):
+        self.db.x("UPDATE deployments SET status='queued', note=? WHERE id=?", (f"Na fila para testar e construir: {why}. Começa sozinha quando houver memória.", self.id))
+
+    def _test_to_security(self):
+        """A parte que gasta memória: testes, etapas extras, build e verificação da imagem."""
+        a = self.app
         self._test_stage()
 
         for st in self.extra:
