@@ -1,4 +1,6 @@
 """Aviso antes de sair de uma tela com mudança que ainda não foi salva."""
+import time
+
 import pytest
 from test_smoke import API, login
 
@@ -46,6 +48,22 @@ def test_leaving_asks_only_while_something_would_be_lost(screen):
     leave(page)
     page.question.get_by_role("button", name="Sair sem salvar").click()
     assert left(page) and page.errors == []
+
+
+def test_leaving_right_after_the_save_click_waits_for_the_answer(screen):
+    page = screen.go("settings/avisos")
+
+    def slow(route):
+        time.sleep(0.8)
+        route.continue_()
+    page.route("**/api/alerts/thresholds", slow)
+    cpu = page.locator("#main input[type=number]").first
+    before = cpu.input_value()
+    cpu.fill("74")
+    page.get_by_role("button", name="Salvar limites").click()
+    leave(page)
+    assert left(page)
+    assert "74" in [str(v) for v in page.evaluate(API, ["GET", "/api/alerts", None])["thresholds"].values()] and before != "74"
 
 
 def test_saved_change_does_not_ask(screen):

@@ -17,7 +17,28 @@ const startSession = r => {
   }
 };
 
+const writing = new Set(); // gravações que ainda não terminaram
+
 async function api(method, path, body) {
+  if (method === 'GET') return request(method, path, body);
+  const sent = request(method, path, body);
+  writing.add(sent);
+  try {
+    const data = await sent;
+    document.dispatchEvent(new CustomEvent('opshub:saved', { detail: { method, path } }));
+    return data;
+  } finally {
+    writing.delete(sent);
+  }
+}
+
+/** Espera as gravações em andamento terminarem, no máximo `ms`. Quem salva em duas etapas começa a segunda logo depois da primeira. */
+async function written(ms = 4000) {
+  const limit = Date.now() + ms;
+  while (writing.size && Date.now() < limit) await new Promise(done => setTimeout(done, 40));
+}
+
+async function request(method, path, body) {
   const r = await fetch(path, {
     method,
     credentials: 'same-origin',
@@ -36,7 +57,6 @@ async function api(method, path, body) {
     e.data = data;
     throw e;
   }
-  if (method !== 'GET') document.dispatchEvent(new CustomEvent('opshub:saved', { detail: { method, path } }));
   return data;
 }
 
@@ -71,4 +91,4 @@ async function download(path, name) {
 const saveJson = (obj, name) => saveBlob(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }), name);
 const saveText = (name, text) => saveBlob(new Blob([text], { type: 'text/plain' }), name);
 
-export { act, api, authHeaders, download, saveJson, saveText, startSession };
+export { act, api, authHeaders, download, saveJson, saveText, startSession, written };

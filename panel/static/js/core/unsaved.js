@@ -1,6 +1,7 @@
 /* Avisa antes de sair de uma tela com mudança que ainda não foi salva.
    Vale sozinho para todo campo que tem um botão "Salvar" por perto (btn() marca esses botões com data-save). Só o que não é um campo comum,
    como o editor de código ou uma lista que ganha linhas, precisa avisar com edited(elemento). */
+import { written } from './api.js';
 import { ask } from './ui.js';
 
 const FREE = '[type=search],[type=file],.search *,.modal *,[data-free],[data-free] *'; // buscas, janelas e telas que guardam rascunho
@@ -50,6 +51,7 @@ const keepsDraft = hasDraft => drafts.add(hasDraft);
 
 /** Pode sair da tela? Pergunta só se houver algo a perder. */
 async function mayLeave() {
+  if (unsaved()) await written(); // clicou em Salvar e já saiu: a resposta diz se ainda há algo a perder
   if (removed || !unsaved()) return true;
   const yes = await ask('Sair sem salvar? O que você mudou nesta tela será perdido.', { ok: 'Sair sem salvar', cancel: 'Continuar aqui' });
   if (yes) changed.clear();
