@@ -5,6 +5,7 @@ import time
 
 from .credentials import LABELS, TEMPORARY, failure_kind
 
+LONG_ANSWER = 180          # segundos: escrever uma correção demora bem mais que explicar uma falha
 GEMINI_URL = "https://generativelanguage.googleapis.com"
 GEMINI_DEFAULT_MODEL = "gemini-flash-latest"       # apelido do Google que sempre aponta para o Flash atual (plano gratuito)
 GEMINI_MODELS = ["gemini-flash-latest", "gemini-flash-lite-latest", "gemini-pro-latest"]
@@ -93,7 +94,7 @@ class AssistantMixin:
         cur = next((v for v in views if v["id"] == active and active in IDS), None)
         cred = cur["credential"] if cur else {"saved": False, "hint": "", "last_test": None}
         # os campos soltos descrevem o provedor em uso e mantêm a resposta que a API já dava
-        return {"provider": active, "auto": self.db.setting("ai_auto") == "1", "providers": views, "model": cur["model"] if cur else "", "url": cur["url"] if cur else "",
+        return {"provider": active, "auto": self.db.setting("ai_auto") == "1", "fix": self.db.setting("ai_fix") == "1", "providers": views, "model": cur["model"] if cur else "", "url": cur["url"] if cur else "",
                 "has_key": cred["saved"], "key_hint": cred["hint"], "key_problem": cur["key_problem"] if cur else "", "last_test": cred["last_test"], "limited_for": cur["limited_for"] if cur else 0}
 
     def _ai_known(self, prov):
@@ -144,6 +145,9 @@ class AssistantMixin:
             self.db.audit(actor["username"], "ia.em_uso", prov)
         if "auto" in d:
             self.db.set_setting("ai_auto", "1" if d["auto"] else "0")
+        if "fix" in d:
+            self.db.set_setting("ai_fix", "1" if d["fix"] else "0")
+            self.db.audit(actor["username"], "ia.correcao_por_pull_request", "", "ligada" if d["fix"] else "desligada")
         return self.ai_settings()
 
     def ai_remove_key(self, actor, prov):
@@ -219,7 +223,7 @@ class AssistantMixin:
         body = json.dumps({"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}],
                            "generationConfig": {"maxOutputTokens": max_tokens + GEMINI_THINKING, "temperature": 0.2}}).encode()
         for attempt in (1, 2):
-            status, text, _ = self._ai_http()("POST", endpoint, headers, body, timeout=45)
+            status, text, _ = self._ai_http()("POST", endpoint, headers, body, timeout=45 if max_tokens <= 1000 else LONG_ANSWER)
             if status in (500, 502, 503, 504) and attempt == 1:
                 time.sleep(2)
                 continue
@@ -309,7 +313,7 @@ class AssistantMixin:
             endpoint = (url or "https://api.openai.com/v1").rstrip("/") + "/chat/completions"
             headers = {"content-type": "application/json", **({"authorization": f"Bearer {key}"} if key else {})}
             body = {"model": model, "max_tokens": max_tokens, "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
-        status, text, _ = self._ai_http()("POST", endpoint, headers, json.dumps(body).encode())
+        status, text, _ = self._ai_http()("POST", endpoint, headers, json.dumps(body).encode(), **({"timeout": LONG_ANSWER} if max_tokens > 1000 else {}))
         if status == 429:
             self._ai_limit(prov, 60)
             raise self.Error("a IA recusou por limite de uso (429); tente de novo em 1 minuto", 429, {"kind": "rate_limited", "retry_in": 60})

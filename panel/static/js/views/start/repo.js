@@ -1,12 +1,14 @@
-/* Guia, etapa Conferir: a pessoa cola o endereço, o servidor lê o projeto e a tela já vem preenchida. */
+/* Guia, etapa Conferir: a pessoa escolhe o repositório (ou cola o endereço), o servidor lê o projeto e a tela já vem preenchida. */
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { go } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
-import { isClient, staff } from '../../core/state.js';
-import { alertBox, btn, field, sel, segments, skeleton, toast, toggle } from '../../core/ui.js';
+import { can, isClient } from '../../core/state.js';
+import { alertBox, btn, field, sel, segments, skeleton, toast } from '../../core/ui.js';
+import { partForm } from './part.js';
+import { repoPicker } from './repos.js';
 
-const DB = { postgres: 'PostgreSQL', mysql: 'MySQL', mariadb: 'MariaDB', mongo: 'MongoDB', redis: 'Redis' };
+const LANGUAGES = '#/pipeline/linguagens';
 
 const found = r =>
   r.stack
@@ -16,17 +18,25 @@ const found = r =>
       : alertBox('ok', 'O projeto usa Docker Compose', 'O painel sobe todos os serviços do arquivo.');
 
 const unknown = r =>
-  r.folders.length
-    ? alertBox(
-        'info',
-        'Há mais de um projeto neste repositório',
-        'Escolha abaixo a pasta que você quer publicar. Depois dá para publicar as outras.',
-      )
+  r.why_not
+    ? alertBox('warn', r.why_not.title, r.why_not.text)
     : alertBox(
         'warn',
         'Não reconheci a tecnologia deste projeto',
-        'O painel reconhece Node.js, Python, Java, Go, sites em HTML, Dockerfile e Docker Compose. Confira a branch ou acrescente um Dockerfile ao repositório.',
+        can('admin')
+          ? 'Confira a branch. Se a linguagem é nova para o painel, cadastre-a uma vez e ela passa a valer para todas as aplicações. Um Dockerfile no repositório também resolve.'
+          : 'Confira a branch ou acrescente um Dockerfile ao repositório. Um administrador também pode cadastrar a linguagem no painel.',
+        !isClient() && h('a', { class: 'btn sm', href: LANGUAGES }, can('admin') ? 'Cadastrar a linguagem' : 'Ver as linguagens'),
       );
+
+const partName = (base, path) =>
+  `${base.slice(0, 26)}-${path.split('/').pop()}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40);
+
+const nameOf = p => (p.stack ? p.stack.name : p.dockerfile ? 'Dockerfile' : 'Docker Compose');
 
 function repoStep(page) {
   const url = h('input', {
@@ -47,9 +57,14 @@ function repoStep(page) {
       ),
     ),
     out = h('div', { class: 'mt5', role: 'status' });
-  let created = null; // aplicação já criada: se uma etapa seguinte falhar, tentar de novo não cria outra
+  let created = null; // aplicação de organização já criada: se uma etapa seguinte falhar, tentar de novo não cria outra
 
   const readBtn = btn('Ler o projeto', () => read(), 'pri');
+  const picker = repoPicker(r => {
+    url.value = r.url;
+    read({ branch: r.branch });
+    out.scrollIntoView({ block: 'nearest' });
+  });
   const read = async (choice = {}) => {
     if (!url.value.trim()) {
       toast('Cole o endereço do repositório', true);
@@ -59,114 +74,75 @@ function repoStep(page) {
     try {
       const r = await api('POST', '/api/repo/inspect', { repo_url: url.value, git_token: token.value, ...choice });
       url.value = r.repo_url;
-      fill(out, form(r));
-      readBtn.classList.toggle('pri', !r.found); // o botão principal passa a ser Publicar
+      tokenBox.hidden = !token.value && picker.covers(r.repo_url);
+      fill(out, r.found || !r.parts.length ? form(r) : project(r));
+      readBtn.classList.toggle('pri', !r.found && !r.parts.length); // o botão principal passa a ser Publicar
     } catch (e) {
+      tokenBox.hidden = false;
       if (e.data && e.data.kind === 'auth') tokenBox.open = true;
       fill(out, alertBox('bad', 'Não foi possível ler o repositório', e.message));
     }
   };
 
-  const form = r => {
-    const name = h('input', { value: r.name, autocomplete: 'off' }),
-      port = h('input', { type: 'number', value: r.container_port, min: 1, max: 65535 }),
-      health = h('input', { value: r.health_path, class: 'mono' }),
-      branch = sel(
+  const wherePicker = r => {
+    const branch = sel(
         r.branches.map(b => [b, b]),
         r.branch,
       ),
       folder = sel([['.', 'Raiz do repositório'], ...r.folders.map(f => [f.path, `${f.path} (${f.name})`])], r.context_dir);
     branch.onchange = () => read({ branch: branch.value });
     folder.onchange = () => read({ branch: r.branch, context_dir: folder.value });
-    const where = h(
+    return h(
       'div',
       { class: 'form mt4' },
       field('Branch', branch),
       (r.folders.length > 0 || r.context_dir !== '.') && field('Pasta do projeto', folder),
     );
-    if (!r.found) return [unknown(r), where];
+  };
 
-    let kind = r.kind;
-    const ports = h(
-      'details',
-      { class: 'adv', open: !r.port_found && kind !== 'compose', hidden: kind === 'compose' },
-      h('summary', {}, 'Porta e verificação'),
-      h(
-        'div',
-        { class: 'form' },
-        field(
-          'Porta em que a aplicação escuta',
-          port,
-          '',
-          r.port_found ? 'Encontrada no projeto.' : 'Não achei no projeto. Confira no seu código.',
-        ),
-        field(
-          'Caminho de verificação (health check)',
-          health,
-          '',
-          'Precisa responder 200 para a versão entrar no ar. A página inicial é /.',
-        ),
-      ),
-    );
-    // Variáveis que o projeto declara no .env.example
-    const db = !isClient() && staff('dev') && r.env.find(e => e.database),
-      [dbRow, dbOn] = db
-        ? toggle(`Criar um banco ${DB[db.database]} para esta aplicação`, `O painel cria o banco e preenche ${db.key}.`, true)
-        : [];
-    const vars = r.env.map(e => {
-      const input = e.secret
-        ? secret({ label: e.key, placeholder: 'valor' })
-        : h('input', { value: e.value, class: 'mono', autocomplete: 'off' });
-      const hint = isClient() && e.database ? `Peça um banco ${DB[e.database]} para a equipe da plataforma e cole aqui o endereço.` : '';
-      return { ...e, input, row: field(e.key, input, '', hint) };
-    });
-    const paintDb = () => vars.forEach(v => (v.row.hidden = !!(db && v.key === db.key && dbOn.checked)));
-    if (db) dbOn.onchange = paintDb;
-    paintDb();
-    const [testRow, testOn] = r.test
-      ? toggle('Rodar os testes antes de publicar', `Com ${r.test.command}. Se falharem, nada é publicado.`, false)
-      : [];
+  const source = r => ({ repo_url: r.repo_url, branch: r.branch, git_token: token.value });
 
-    const publish = async () => {
-      const body = {
-        name: name.value.trim(),
-        repo_url: r.repo_url,
-        branch: r.branch,
-        git_token: token.value,
-        context_dir: r.context_dir,
-        dockerfile: 'Dockerfile',
-        container_port: Number(port.value),
-        health_path: kind === 'compose' ? '/' : health.value.trim() || '/',
-        ...(!isClient() && { kind, ...(testOn && testOn.checked && { test_image: r.test.image, test_command: r.test.command }) }),
-      };
-      if (!body.name) {
-        toast('Dê um nome para a aplicação', true);
-        return name.focus();
-      }
-      if (!created) {
-        const app = await act(() => api('POST', isClient() ? '/api/org/apps' : '/api/apps', body));
-        if (!app) return;
-        created = { id: app.id };
-        name.disabled = true;
-      } else if (!(await act(() => api('PATCH', '/api/apps/' + created.id, body)))) return;
-      if (db && dbOn.checked && !created.db) {
-        const base = (body.name + '-db').slice(0, 40).replace(/-+$/, '');
-        const d = await act(() => api('POST', '/api/databases', { name: base, engine: db.database }));
-        if (!d) return;
-        if (!(await act(() => api('POST', `/api/apps/${created.id}/databases`, { database_id: d.id, env_name: db.key })))) return;
-        created.db = d.id;
-      }
-      const set = vars
-        .filter(v => !v.row.hidden && v.input.value.trim())
-        .map(v => ({ key: v.key, value: v.input.value.trim(), secret: v.secret }));
-      if (set.length && !(await act(() => api('PUT', `/api/apps/${created.id}/env`, { set })))) return;
-      if (await act(() => api('POST', `/api/apps/${created.id}/deploy`))) go('#/start/app/' + created.id);
-    };
+  // Quem é de uma organização cadastra só a aplicação; o resto é com a equipe da plataforma
+  const publishForOrg = async (r, part) => {
+    const { name, context_dir, container_port, health_path, env } = part.read(),
+      body = { name, context_dir, container_port, health_path, dockerfile: 'Dockerfile', ...source(r) };
+    if (!created) {
+      const app = await act(() => api('POST', '/api/org/apps', body));
+      if (!app) return;
+      created = app.id;
+      part.name.disabled = true;
+    } else if (!(await act(() => api('PATCH', '/api/apps/' + created, body)))) return;
+    if (env.length && !(await act(() => api('PUT', `/api/apps/${created}/env`, { set: env })))) return;
+    if (await act(() => api('POST', `/api/apps/${created}/deploy`))) go('#/start/app/' + created);
+  };
 
+  const publish = async (r, parts, tag = '') => {
+    const names = Object.fromEntries(parts.map(p => [p.path, p.name.value.trim()])),
+      nameless = parts.find(p => !p.name.value.trim());
+    if (nameless) {
+      toast('Dê um nome para a aplicação', true);
+      return nameless.name.focus();
+    }
+    if (isClient()) return publishForOrg(r, parts[0]);
+    const body = parts
+      .map(p => p.read())
+      .map(p => ({
+        ...p,
+        env: p.env.map(e => (e.uses ? { ...e, uses: names[e.uses] || e.uses } : e)),
+      }));
+    const done = await act(() => api('POST', '/api/projects', { ...source(r), tag, parts: body }));
+    if (!done) return;
+    done.notes.forEach(n => toast(n));
+    go(done.apps.length > 1 ? '#/start/projeto/' + done.apps.map(a => a.id).join('-') : '#/start/app/' + done.apps[0].id);
+  };
+
+  const form = r => {
+    if (!r.found) return [unknown(r), wherePicker(r)];
+    const part = partForm(r, r.name);
     return [
       found(r),
-      h('div', { class: 'mt4' }, field('Nome da aplicação', name, '', 'Minúsculas, números e hífen.')),
-      where,
+      h('div', { class: 'mt4' }, part.nameField),
+      wherePicker(r),
       r.compose &&
         r.kind === 'web' &&
         !isClient() &&
@@ -179,29 +155,91 @@ function repoStep(page) {
               ['web', 'Só a aplicação'],
               ['compose', 'Tudo do Docker Compose'],
             ],
-            kind,
-            v => {
-              kind = v;
-              ports.hidden = v === 'compose';
-            },
+            r.kind,
+            part.setKind,
           ),
         ),
-      vars.length > 0 &&
+      part.vars &&
         h(
           'div',
           { class: 'mt6' },
           h('h2', {}, 'Variáveis que o projeto pede'),
-          h('p', { class: 'hint' }, 'Vieram do .env.example. O que ficar vazio não é cadastrado; dá para preencher depois.'),
-          dbRow,
+          h('p', { class: 'hint' }, 'Vieram do projeto. O que ficar vazio não é cadastrado; dá para preencher depois.'),
+          part.vars,
+        ),
+      part.extras,
+      part.ports,
+      h(
+        'div',
+        { class: 'row mt5' },
+        btn('Publicar', () => publish(r, [part]), 'pri'),
+      ),
+    ];
+  };
+
+  // Vários projetos no mesmo repositório: publica o que estiver marcado, já com o endereço de um no outro
+  const project = r => {
+    if (isClient())
+      return [
+        alertBox(
+          'info',
+          'Há mais de um projeto neste repositório',
+          'Escolha a pasta que você quer publicar. Depois dá para publicar as outras.',
+        ),
+        wherePicker(r),
+      ];
+    const suggested = Object.fromEntries(r.parts.map(p => [p.path, partName(r.name, p.path)])),
+      parts = r.parts.map(p =>
+        partForm(
+          p,
+          suggested[p.path],
+          r.parts.filter(o => o !== p).map(o => [o.path, suggested[o.path]]),
+        ),
+      ),
+      marks = r.parts.map(p => h('input', { type: 'checkbox', checked: true, 'aria-label': 'Publicar ' + p.path }));
+    const chosen = () => parts.filter((_, i) => marks[i].checked);
+    const send = btn(
+      'Publicar tudo',
+      () => {
+        const list = chosen(),
+          gone = new Set(parts.filter(p => !list.includes(p)).map(p => p.path));
+        const lost = list.flatMap(p => p.read().env).find(e => gone.has(e.uses));
+        if (lost) return toast(`${lost.key} usa o endereço de uma parte desmarcada. Marque a parte ou digite o valor.`, true);
+        return publish(r, list, r.name);
+      },
+      'pri',
+    );
+    const paint = () => {
+      const n = chosen().length;
+      send.disabled = !n;
+      send.textContent = n === parts.length ? 'Publicar tudo' : n === 1 ? 'Publicar 1 parte' : `Publicar ${n} partes`;
+    };
+    marks.forEach(m => (m.onchange = paint));
+    return [
+      alertBox(
+        'ok',
+        `Achei ${r.parts.length} projetos neste repositório`,
+        'Cada um vira uma aplicação, com a mesma etiqueta. Desmarque o que não quiser publicar agora.',
+      ),
+      wherePicker(r),
+      parts.map((p, i) =>
+        h(
+          'section',
+          { class: 'card mt4' },
           h(
             'div',
-            { class: 'form mt3' },
-            vars.map(v => v.row),
+            { class: 'row' },
+            h('label', { class: 'opt' }, marks[i], h('b', {}, r.parts[i].path)),
+            h('span', { class: 'muted' }, nameOf(r.parts[i])),
           ),
+          h('div', { class: 'mt3' }, p.nameField),
+          p.vars && h('details', { class: 'adv', open: true }, h('summary', {}, 'Variáveis'), p.vars),
+          p.extras,
+          p.ports,
         ),
-      testRow && h('div', { class: 'mt5' }, testRow),
-      ports,
-      h('div', { class: 'row mt5' }, btn('Publicar', publish, 'pri')),
+      ),
+      h('div', { class: 'row mt5' }, send),
+      h('p', { class: 'hint mt3' }, 'As publicações saem duas de cada vez, para não pesar no servidor.'),
     ];
   };
 
@@ -212,6 +250,7 @@ function repoStep(page) {
     1,
     'Usar o meu repositório',
     'O painel só lê o código. Nada muda no seu repositório.',
+    picker.node,
     field('Endereço do repositório', url, '', 'Pode colar o endereço da página do projeto no navegador.'),
     tokenBox,
     h('div', { class: 'row mt4' }, readBtn, h('a', { class: 'btn ghost', href: '#/start' }, 'Voltar')),

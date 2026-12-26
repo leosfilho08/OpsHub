@@ -151,3 +151,47 @@ def test_shell_refused_without_permission(panel, admin, env):
     assert run(["login", env["base"], "--user", "admin"]).returncode == 0
     r = run(["shell", "demo-app"])
     assert r.returncode == 1 and "terminal" in r.stderr.lower()
+
+
+# ------------------------------------------------------------------ tb up
+@pytest.fixture
+def work(repo, tmp_path, env):
+    """A cópia de trabalho de uma pessoa, com o repositório como origin."""
+    from helpers import git
+    run(["login", env["base"], "--user", "admin"])
+    repo.commit("projeto", **{"Dockerfile": None, "package.json": '{"scripts":{"start":"node server.js","test":"node --test"}}', "server.js": "app.get('/health');app.listen(4000)", ".env.example": "JWT_SECRET=x\nCOR=azul\n"})
+    subprocess.run(["git", "clone", "-q", str(repo.path), str(tmp_path / "trabalho")], check=True)
+    git(tmp_path, "-C", str(tmp_path / "trabalho"), "config", "user.email", "a@x")
+    return tmp_path / "trabalho"
+
+
+def test_up_registers_publishes_and_then_only_publishes(panel, work, env):
+    panel.delete_app({"username": "t", "role": "admin"}, env["aid"])
+    (work / "segredos.env").write_text("JWT_SECRET='abc'\nEXTRA=1\n")
+    r = run(["up", "--yes", "--name", "loja", "--env-file", "segredos.env"], cwd=work)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Node.js, porta 4000" in r.stdout and "só avisam" in r.stdout and "sem commit" in r.stdout and "http://127.0.0.1:" in r.stdout
+    app = panel.db.one("SELECT * FROM apps")
+    assert app["name"] == "loja" and panel.effective_env(app["id"]).items() >= {"JWT_SECRET": "abc", "COR": "azul", "EXTRA": "1"}.items()
+    assert "abc" not in r.stdout
+    assert run(["up", "--yes"], cwd=work).returncode == 0
+    assert panel.db.one("SELECT COUNT(*) n FROM apps")["n"] == 1 and panel.db.one("SELECT COUNT(*) n FROM deployments WHERE app_id=?", (app["id"],))["n"] == 2
+
+
+def test_up_says_what_is_missing(panel, work, tmp_path):
+    from helpers import git
+    r = run(["up", "--yes"], cwd=tmp_path / "cfg")
+    assert r.returncode == 1 and "não é um repositório Git" in r.stderr
+    git(work, "checkout", "-q", "-b", "nova")
+    r = run(["up", "--yes"], cwd=work)
+    assert r.returncode == 1 and "git push -u origin nova" in r.stderr
+    r = run(["up"], cwd=work, stdin=subprocess.DEVNULL)
+    assert r.returncode == 1 and "--yes" in r.stderr
+
+
+def test_up_understands_ssh_addresses():
+    tb = load_tb()
+    assert tb.https_url("git@github.com:ana/loja.git") == "https://github.com/ana/loja.git"
+    assert tb.https_url("ssh://git@gitlab.empresa.com:2222/time/loja.git") == "https://gitlab.empresa.com/time/loja.git"
+    assert tb.https_url("https://ana:segredo@github.com/ana/loja") == "https://github.com/ana/loja"
+    assert tb.same_repo("git@github.com:Ana/loja.git") == tb.same_repo("https://github.com/ana/loja/")

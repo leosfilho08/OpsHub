@@ -3,7 +3,7 @@ import { act, api } from '../../core/api.js';
 import { credential, moment, stateBadge, testResult } from '../../core/credential.js';
 import { fill, h } from '../../core/dom.js';
 import { icon } from '../../core/icons.js';
-import { alertBox, badge, btn, ext, field, section, sel, toast } from '../../core/ui.js';
+import { alertBox, badge, btn, ext, field, section, sel, toast, toggle } from '../../core/ui.js';
 
 const ABOUT = {
   gemini: ['Google Gemini', 'Tem plano gratuito, sem cartão'],
@@ -247,6 +247,17 @@ export function aiTab() {
         () => api('PUT', '/api/ai/use', { auto: auto.checked }),
         auto.checked ? 'Toda falha será analisada' : 'Análise só quando você pedir',
       );
+    const [fixRow, fixOn] = toggle(
+      'Deixar a IA escrever a correção em um pull request',
+      'Mostra um botão nas publicações que falharam. Envia ao provedor o fim do log e até oito arquivos do projeto, sem segredos. A mudança só vale depois que alguém conferir e juntar.',
+      s.fix,
+      { disabled: s.provider === 'none' },
+    );
+    fixOn.onchange = () =>
+      act(
+        () => api('PUT', '/api/ai/use', { fix: fixOn.checked }),
+        fixOn.checked ? 'Correção por pull request ligada' : 'Correção por pull request desligada',
+      );
     fill(
       box,
       section(
@@ -271,6 +282,7 @@ export function aiTab() {
                   ),
                 ),
               ),
+              h('div', { class: 'mt4' }, fixRow),
             ]
           : h('p', { class: 'muted' }, 'A IA está desligada. Cadastre a chave de um provedor abaixo para começar.'),
       ),

@@ -7,6 +7,7 @@ import { linked } from '../../core/places.js';
 import { render } from '../../core/router.js';
 import { secret } from '../../core/secret.js';
 import { can, staff } from '../../core/state.js';
+import { fixBox } from '../app/fix.js';
 import { alertBox, btn, copy, field, iconBtn, stepList } from '../../core/ui.js';
 
 const SAY = {
@@ -107,6 +108,7 @@ function failed(a, d, page) {
     `${a.name} não foi publicada`,
     a.current ? 'A versão anterior continua no ar.' : 'Nada foi perdido. Corrija e tente de novo.',
     alertBox('bad', 'Parou em: ' + (stage ? SAY[stage.name] || stage.label : 'início'), g.cause || d.note),
+    fixBox(d, () => render()),
     !g.matched && g.first_error && h('pre', { class: 'log mt3' }, g.first_error),
     g.fix &&
       g.fix.length > 0 && [
@@ -130,7 +132,7 @@ function failed(a, d, page) {
     h(
       'div',
       { class: 'row mt5' },
-      btn('Tentar de novo', again, 'pri'),
+      btn('Tentar de novo', again, d.fix ? '' : 'pri'),
       h('a', { class: 'btn', href: `#/apps/${a.id}/env` }, 'Editar variáveis'),
       logLink(a, d),
     ),

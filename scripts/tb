@@ -6,6 +6,7 @@ Uso rápido:
   tb whoami | tb logout
   tb apps                                 lista as aplicações
   tb status <app>                         última versão, réplicas e estado
+  tb up [--yes] [--env-file .env]         dentro da pasta do projeto: cadastra (na primeira vez), publica e mostra o endereço
   tb deploy <app> [--no-wait]             dispara o pipeline e acompanha até o fim
                   [--fila | --agora]      fora do horário de publicar: espera a abertura, ou sai já
   tb rollback <app> [--version N]         volta para a versão anterior (ou para o deploy N)
@@ -23,10 +24,12 @@ import contextlib
 import getpass
 import json
 import os
+import re
 import select
 import socket
 import ssl
 import struct
+import subprocess
 import sys
 import time
 import urllib.error
@@ -60,7 +63,7 @@ def save(url, token):
     os.chmod(CFG, 0o600)
 
 
-def call(method, path, body=None, url=None, token=None, raw=False):
+def call(method, path, body=None, url=None, token=None, raw=False, timeout=60):
     u0, t0 = load()
     url, token = (url or u0).rstrip("/"), token if token is not None else t0
     if not url:
@@ -68,7 +71,7 @@ def call(method, path, body=None, url=None, token=None, raw=False):
     data = None if body is None else json.dumps(body).encode()
     req = urllib.request.Request(url + path, data=data, method=method, headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             txt = r.read().decode()
             return txt if raw else (json.loads(txt) if txt else {})
     except urllib.error.HTTPError as e:
@@ -185,6 +188,185 @@ def cmd_deploy(a):
         return 0
     st = follow(r["deployment"])
     print(f"{OK if st == 'success' else BAD} deploy #{r['deployment']}: {st}")
+    return 0 if st == "success" else 1
+
+
+# ------------------------------------------------------------------ tb up: da pasta do projeto ao endereço no ar
+def git(*args):
+    """Saída de um comando do git na pasta atual, ou None se ele falhar."""
+    try:
+        p = subprocess.run(["git", *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def https_url(url):
+    """git@github.com:ana/loja.git → https://github.com/ana/loja.git: o painel baixa por HTTPS, com o token cadastrado nele. Usuário e senha não vão junto."""
+    m = re.match(r"^(?:ssh://)?[\w.-]+@([\w.-]+)(?::\d+/|[:/])(.+)$", url)
+    return f"https://{m[1]}/{m[2]}" if m else re.sub(r"^(https?://)[^/@]+@", r"\1", url)
+
+
+def same_repo(url):
+    return re.sub(r"(\.git)?/*$", "", https_url(url)).lower()
+
+
+def ask(question, yes):
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        raise CliError("sem terminal para perguntar: use --yes para aceitar o que o painel sugeriu")
+    return input(f"{question} [S/n] ").strip().lower() in ("", "s", "sim", "y")
+
+
+def local_project(a):
+    """(endereço do repositório, branch, pasta) da pasta atual, com a branch já enviada ao servidor Git."""
+    if git("rev-parse", "--show-toplevel") is None:
+        raise CliError("esta pasta não é um repositório Git; rode 'tb up' dentro da pasta do projeto")
+    url, branch = git("remote", "get-url", "origin"), a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
+    if not url:
+        raise CliError("o repositório não tem o remoto 'origin'; crie-o no GitHub ou no GitLab e rode: git remote add origin <endereço>")
+    if not branch or branch == "HEAD":
+        raise CliError("você não está em uma branch; escolha uma com --branch")
+    if git("status", "--porcelain"):
+        print("  ! há mudanças sem commit: elas não entram nesta publicação")
+    ahead = git("rev-list", "--count", f"origin/{branch}..{branch}")
+    if ahead is None or ahead != "0":
+        what = "a branch ainda não foi enviada" if ahead is None else f"há {ahead} commit(s) que ainda não foram enviados"
+        if (a.yes and not a.push) or not ask(f"  {what}. Enviar agora com git push?", a.push):
+            if ahead is None:
+                raise CliError(f"envie a branch antes: git push -u origin {branch} (ou use --push)")
+            print(f"  ! {what}: o painel publica o que está no servidor Git")
+        elif git("push", "-u", "origin", branch) is None:
+            raise CliError("o git push falhou; rode-o à mão para ver o motivo")
+    return https_url(url), branch, (git("rev-parse", "--show-prefix") or "").strip("/") or "."
+
+
+def env_from(path):
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        raise CliError(f"não consegui ler {path}: {e.strerror}") from None
+    found = (re.match(r"^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$", ln) for ln in lines)
+    return {m[1]: m[2].strip().strip("\"'") for m in found if m}
+
+
+def plan_part(r, name, values, names):
+    """Uma parte do projeto como o painel espera, e o resumo que a pessoa confirma."""
+    mig = r.get("migration") or {}
+    release = mig.get("command") if mig and not mig.get("own_image") else ""
+    env, missing, does = [], [], []
+    for e in r["env"]:
+        if values.get(e["key"]):
+            env.append({"key": e["key"], "value": values[e["key"]], "secret": e["secret"]})
+        elif e.get("database"):
+            env.append({"key": e["key"], "database": e["database"]})
+            does.append(f"banco {e['database']} em {e['key']}")
+        elif e.get("uses"):
+            env.append({"key": e["key"], "uses": names[e["uses"]]})
+        elif e["value"]:
+            env.append({"key": e["key"], "value": e["value"], "secret": False})
+        else:
+            missing.append(e["key"])
+    tests = [t for t in r["tests"] if not t["opens_app"]]
+    does += [f"testes ({', '.join(t['name'] for t in tests)}), só avisam"] * bool(tests) + [f"migração: {release}"] * bool(release) + ["backup antes de publicar"] * bool(mig)
+    what = r["stack"]["name"] if r["stack"] else "Docker Compose" if r["kind"] == "compose" else "Dockerfile do projeto"
+    print(f"  {OK} {name}: {what}, porta {r['container_port']}, health check {r['health_path']}")
+    for line in does:
+        print(f"      + {line}")
+    if missing:
+        print(f"      ! sem valor: {', '.join(missing)} (use --env-file, ou preencha depois em Variáveis)")
+    return {"name": name, "context_dir": r["context_dir"], "kind": r["kind"], "container_port": r["container_port"], "health_path": r["health_path"] if r["kind"] != "compose" else "/",
+            "env": env, "tests": tests, "release_command": release, "backup": bool(mig)}
+
+
+def new_project(a, url, branch, folder):
+    body = {"repo_url": url, "branch": branch, "context_dir": folder, "git_token": os.environ.get("TB_GIT_TOKEN", "")}
+    r = call("POST", "/api/repo/inspect", body, timeout=180)
+    parts = r["parts"] or ([r] if r["found"] else [])
+    if not parts:
+        why = r.get("why_not")
+        raise CliError(f"{why['title']}. {why['text']}" if why else "não reconheci a tecnologia deste projeto; acrescente um Dockerfile ou cadastre a linguagem no painel, em Pipeline padrão, Linguagens")
+    base = a.name or r["name"]
+    names = {p.get("path", folder): f"{base[:26]}-{p['path'].split('/')[-1]}".lower().replace("_", "-") if r["parts"] else base for p in parts}
+    values = env_from(a.env_file)
+    known = {e["key"] for p in parts for e in p["env"]}
+    made = [plan_part({"context_dir": p.get("path"), **p}, names[p.get("path", folder)], values, names) for p in parts]
+    for part in made:           # o que está no arquivo e o projeto não declara vai para todas as partes
+        part["env"] += [{"key": k, "value": v, "secret": True} for k, v in values.items() if k not in known and v]
+    if not ask("Publicar assim?", a.yes):
+        return None
+    return call("POST", "/api/projects", {"repo_url": r["repo_url"], "branch": r["branch"], "git_token": body["git_token"], "tag": base if len(made) > 1 else "", "parts": made}, timeout=600)
+
+
+def follow_app(app):
+    """Espera a publicação começar (as partes de um projeto saem em turnos) e a acompanha."""
+    end = time.time() + 1800
+    while time.time() < end:
+        v = call("GET", f"/api/apps/{app['id']}")
+        if v["last_deployment"]:
+            print(f"{v['slug']}: deploy #{v['last_deployment']['id']}")
+            st = follow(v["last_deployment"]["id"])
+            v = call("GET", f"/api/apps/{app['id']}")
+            print(f"{OK if st == 'success' else BAD} {v['slug']}: {v.get('domain_url') or v['url'] if st == 'success' else st}")
+            if st != "success":
+                show_cause(v["last_deployment"]["id"])
+            return st == "success"
+        time.sleep(1.5)
+    raise CliError("a publicação não começou; veja no painel")
+
+
+def show_cause(dep_id):
+    d = call("GET", f"/api/deployments/{dep_id}")
+    g, fix = d.get("diagnosis") or {}, d.get("fix")
+    if g.get("cause"):
+        print(f"  Causa provável: {g['cause']}")
+    if fix:
+        print(f"  Correção pronta: {fix['label']}{' de ' + str(fix['before']) if fix['before'] else ''} para {fix['after'] if fix['field'] != 'git_account' else 'a conta conectada'}. Aplique com: tb fix {dep_id}")
+    for line in [] if fix else g.get("fix") or []:
+        print(f"  - {line}")
+
+
+def cmd_up(a):
+    url, branch, folder = local_project(a)
+    print(f"{url} ({branch}{'' if folder == '.' else ', pasta ' + folder})")
+    mine = [x for x in call("GET", "/api/apps") if not x.get("environment") and not x.get("preview_of") and same_repo(x["repo_url"]) == same_repo(url) and x["branch"] == branch
+            and (folder == "." or x["context_dir"] == folder)]
+    if mine:
+        for x in mine:
+            r = call("POST", f"/api/apps/{x['id']}/deploy", {})
+            if r.get("queued"):
+                print(f"{OK} {x['slug']} na fila, para a próxima abertura do horário de publicar")
+                x["queued"] = True
+        mine = [x for x in mine if not x.get("queued")]
+    else:
+        done = new_project(a, url, branch, folder)
+        if done is None:
+            print("Nada foi criado.")
+            return 0
+        if done.get("queued"):
+            print(f"{OK} cadastrado e na fila: publica na próxima abertura do horário de publicar")
+            return 0
+        mine = done["apps"]
+    if a.no_wait:
+        print(f"{OK} publicação iniciada: " + ", ".join(x.get("slug") or x["name"] for x in mine))
+        return 0
+    return 0 if all([follow_app(x) for x in mine]) else 1
+
+
+def cmd_fix(a):
+    r = call("POST", f"/api/deployments/{a.deploy}/fix", {})
+    print(f"{OK} {r['fixed']['label']} corrigido")
+    if r.get("queued"):
+        print("a publicação ficou na fila, para a próxima abertura do horário de publicar")
+        return 0
+    st = follow(r["deployment"])
+    print(f"{OK if st == 'success' else BAD} deploy #{r['deployment']}: {st}")
+    if st != "success":
+        show_cause(r["deployment"])
     return 0 if st == "success" else 1
 
 
@@ -358,6 +540,9 @@ def parser():
     add("whoami", cmd_whoami)
     add("apps", cmd_apps, help="lista as aplicações")
     add("status", cmd_status, app)
+    flag = {"action": "store_true"}
+    add("up", cmd_up, (("--yes", "-y"), flag), (("--push",), flag), (("--no-wait",), flag), (("--name",), {}), (("--branch",), {}), (("--env-file",), {}), help="publica o projeto da pasta atual")
+    add("fix", cmd_fix, (("deploy",), {"type": int}), help="aplica a correção sugerida para um deploy que falhou e publica de novo")
     add("deploy", cmd_deploy, app, (("--no-wait",), {"action": "store_true"}), (("--fila",), {"action": "store_true"}), (("--agora",), {"action": "store_true"}))
     add("rollback", cmd_rollback, app, (("--version",), {"type": int}), (("--backup",), {"action": "store_true"}))
     add("restart", cmd_restart, app)

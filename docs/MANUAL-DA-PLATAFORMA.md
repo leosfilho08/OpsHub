@@ -375,6 +375,7 @@ ln -s "$PWD/scripts/tb" ~/.local/bin/tb      # opcional: usar só "tb"
 tb login http://127.0.0.1:8090 --user admin  # pede a senha e o código 2FA, se houver
 tb apps
 tb status minha-app
+tb up                        # na pasta do projeto: cadastra, publica e mostra o endereço (cap. 48.7)
 tb deploy minha-app          # acompanha cada etapa até o fim
 tb rollback minha-app        # --version N escolhe a versão
 tb scale minha-app 3
@@ -2115,3 +2116,126 @@ A pasta `docs/` tinha 17 arquivos, muitos escritos em fases antigas, e alguns di
 Os textos antigos não foram apagados. Estão em [historico](historico/), com o aviso de que não valem como instrução.
 
 - **Para quem desenvolve:** a lista de rotas sai do código com `python -m panel.apidoc`. `tests/panel/test_docs.py` recusa uma rota que não está na página, um link quebrado, uma variável de ambiente que não existe e um documento solto em `docs/`.
+
+---
+
+## 48. Menos trabalho para quem desenvolve
+
+O que o painel passou a fazer sozinho, do repositório até a aplicação no ar, e o que fazer com uma linguagem que ele não conhece.
+
+### 48.1 Conta Git conectada uma vez
+
+O token de *Integrações, GitHub e GitLab* agora também **baixa o código** e **lista os repositórios**. Não é mais preciso colar um token por aplicação.
+
+- No guia (*Publicar, Usar o meu repositório*), escolha o repositório na lista. Quem já foi publicado aparece com o nome da aplicação.
+- **Quem pode usar a conta:** administradores. Para liberar aos desenvolvedores da equipe, ligue *Desenvolvedores da equipe também podem usar*, na mesma tela. Eles passam a ver a lista inteira que o token alcança, inclusive os privados.
+- Quem é de uma organização nunca usa a conta da plataforma: continua informando o próprio token.
+- A permissão fica gravada na aplicação. Trocar o repositório confere de novo quem está trocando.
+- O token só vai por HTTPS e só para o servidor a que pertence. O token próprio de uma aplicação continua valendo mais que o da conta.
+- **Permissões no GitHub:** leitura em *Contents* basta para baixar. Os pull requests dos itens 48.5 e 48.6 pedem escrita em *Contents* e em *Pull requests*.
+
+### 48.2 Testes, migração, backup e o projeto inteiro de uma vez
+
+Ao ler o repositório, o guia já deixa ligado o que o código mostra:
+
+| O que ele acha | O que ele liga |
+|---|---|
+| Testes (os mesmos da aba *Testes*, cap. 43) | rodam antes de publicar e **só avisam**; dá para mudar para barrar |
+| Prisma, Drizzle, Knex, Sequelize, Django, Alembic, Flask-Migrate, Laravel, Rails ou um script `migrate` | o comando de release que atualiza o banco, e o backup do banco antes |
+| Flyway, Liquibase, Entity Framework ou `migrate` no comando de partida | só o backup: o próprio programa atualiza o banco ao ligar |
+| `DATABASE_URL`, `REDIS_URL` e a variável usada pelo Prisma | a criação do banco, já vinculado |
+
+- Se o repositório tem Dockerfile próprio, a migração vem **desligada**: o painel não sabe se a ferramenta está na imagem.
+- SQLite fica de fora, porque o arquivo do banco nasceria dentro de um container que some.
+
+**Frontend, backend e banco juntos.** Quando o repositório tem mais de um projeto (por exemplo `front/` e `back/`), a tela mostra todos e o botão **Publicar tudo**:
+
+- Cada parte vira uma aplicação, com a mesma etiqueta. Desmarque o que não quiser.
+- As partes que pedem o mesmo tipo de banco usam **o mesmo banco**.
+- Variável como `VITE_API_URL` ou `CORS_ORIGIN` já vem com o endereço da outra parte. Entre containers, vale o nome interno; no navegador, o endereço do servidor. Ao cadastrar um domínio, troque o valor e publique de novo.
+- As publicações saem **duas de cada vez**, para não tomar o servidor. Se algo falhar no cadastro, nada fica pela metade.
+
+**Variáveis do navegador.** As que começam com `VITE_`, `NEXT_PUBLIC_`, `REACT_APP_`, `VUE_APP_`, `NUXT_PUBLIC_`, `PUBLIC_`, `GATSBY_` ou `EXPO_PUBLIC_` agora chegam ao build do site. Elas ficam gravadas nos arquivos que qualquer visitante baixa: nunca ponha segredo nelas. Com Dockerfile próprio, declare `ARG NOME` antes do build; o log avisa quando falta. Uma versão promovida do teste para a produção leva os valores do teste, porque a imagem é a mesma.
+
+### 48.3 Corrigir e publicar de novo
+
+Quando a publicação falha e a causa tem uma correção certa em um ajuste da aplicação, aparece **Correção pronta**, com o valor de antes e o de depois. Um clique corrige e publica.
+
+| Falha | Correção |
+|---|---|
+| Porta errada | a porta que o Dockerfile ou o código usa |
+| Health check com 404 | a rota de verificação que existe no código, ou a página inicial |
+| Faltou memória | o próximo degrau (512m, 1g, 2g, 4g) |
+| Branch que não existe | a branch principal |
+| Sem acesso ao repositório | usar a conta Git conectada |
+| `node --test pasta/` no Node 21 ou mais novo | o comando que acha os testes sozinho |
+
+A correção some se alguém mudar o ajuste ou publicar depois. Ela respeita o cadeado da Pipeline padrão (cap. 41), o `opshub.toml` e o que cada perfil pode mudar.
+
+### 48.4 Linguagens: as de fábrica e as que você cadastra
+
+Sem Dockerfile, o painel reconhece o projeto e monta a imagem: Node.js, Python, Java, Go, **C# e outros .NET, PHP, Ruby, Rust, C, C++, programa já compilado para Linux (como o do Delphi)** e site estático. A lista está em *Pipeline padrão, Linguagens*.
+
+**Uma linguagem nova** é cadastrada ali por um administrador, sem mexer no código do painel:
+
+1. **Nome** e **arquivos que identificam** o projeto, como `mix.exs` ou `*.nim`.
+2. **Como montar e ligar:** um Dockerfile com `{{PORT}}` e `{{HEALTH}}`, que o painel troca pelos valores de cada aplicação. Há exemplos de Deno, Perl e Dart, e um modelo comentado para qualquer outra.
+
+Vale na hora para todas as aplicações sem Dockerfile próprio. A cadastrada vem antes das de fábrica, então também serve para trocar o Dockerfile que o painel montaria.
+
+**O que não roda em container Linux** recebe uma explicação e o caminho, no guia e na pipeline: tela do Windows (Delphi VCL, WinForms, WPF), .NET Framework, Visual Basic 6 e aplicativo de celular.
+
+**Delphi:** o compilador só existe para Windows. Compile no seu computador para a plataforma *Linux 64-bit* e envie ao repositório o arquivo de `Linux64/Release`. O painel confere as bibliotecas e liga o programa.
+
+**Peso:** reconhecer um projeto de 3.000 arquivos leva menos de 1 ms quando a linguagem é conhecida, também com 40 linguagens cadastradas, e cerca de 20 ms quando não é. Quem tem Dockerfile próprio não passa por isso.
+
+### 48.5 Dependências atualizadas por pull request
+
+Na aba *Testes* da aplicação, seção **Dependências**. O painel procura pacotes com falha conhecida (base pública OSV), sobe para a menor versão que corrige e abre um **pull request** (merge request no GitLab).
+
+- **Não troca a versão principal,** que costuma quebrar o código. O que pede isso vai listado no pull request.
+- Atualiza sozinho: `requirements.txt`, npm (`package-lock.json`), Go e Cargo. Os outros gerenciadores não são alterados.
+- **Conferir toda semana** faz isso sem ninguém pedir e avisa quando há um pull request. Vem desligado.
+- Há no máximo um aberto por aplicação: o seguinte atualiza o mesmo. Se alguém acrescentar um commit nele, o painel não mexe mais ali e abre outro.
+- O painel nunca junta o pull request nem escreve na sua branch.
+
+### 48.6 Correção escrita pela IA
+
+Em *Integrações, Assistente de IA*, o administrador liga **Deixar a IA escrever a correção em um pull request**. Vem desligado, porque manda trechos do código para o provedor escolhido.
+
+- Nas publicações que falharam aparece **Pedir a correção à IA**, para administradores e desenvolvedores da equipe. Quem é de uma organização não vê.
+- **O que é enviado:** o fim do log, com os segredos retirados, a lista de arquivos e até oito arquivos ligados à falha. Nunca vão `.env`, chaves, arquivos do CI nem arquivo que pareça ter uma senha.
+- **O que volta:** trocas só nesses arquivos, ou um Dockerfile novo. Se a resposta fugir disso, nada é feito.
+- O resultado é sempre um pull request. **Nada é publicado** até uma pessoa ler e juntar.
+
+### 48.7 `tb up`: publicar pelo terminal
+
+Dentro da pasta do projeto, depois de um `tb login`:
+
+```bash
+tb up                          # mostra o que vai fazer, pergunta e publica
+tb up --yes --env-file .env    # sem perguntas, com as variáveis do arquivo
+tb up --push                   # envia antes os commits que faltam
+tb fix 42                      # aplica a correção pronta do deploy 42 e publica de novo
+```
+
+- Na primeira vez, cadastra tudo como no guia. Nas seguintes, publica as aplicações daquele repositório, branch e pasta.
+- O painel publica o que está no servidor Git. O `tb up` avisa do que ainda não tem commit ou não foi enviado.
+- O arquivo de variáveis só é lido se você pedir. Outras opções: `--name`, `--branch` e `--no-wait`. Para um repositório privado fora da conta conectada, use `TB_GIT_TOKEN`.
+
+### 48.8 O que foi testado e para quem desenvolve
+
+**Com Docker real, em 26/12/2026:** um projeto com frontend em Vite, backend em Node e PostgreSQL subiu com um `tb up` em 28 segundos, com teste, migração e backup, e a página leu os dados pelo backend. Também subiram projetos de C#, PHP, Ruby, Rust, C, C++, Deno e Dart, e um programa Linux já compilado, no lugar do que o Delphi gera.
+
+**Ainda não testado de verdade:** pull request em uma conta real do GitHub ou do GitLab, correção com um provedor de IA real, um programa gerado pelo Delphi, PHP e Ruby com PostgreSQL ou MySQL, e o exemplo de Perl.
+
+| Parte | Arquivo |
+|---|---|
+| Conta Git | `panel/gitaccount.py` |
+| Leitura do projeto | `panel/firststeps.py`, `panel/migratedetect.py`, `panel/testdetect.py` |
+| Projeto inteiro | `panel/projectsetup.py` |
+| Correção pronta | `panel/autofix.py` |
+| Linguagens | `panel/stackdetect.py`, `panel/stackmore.py`, `panel/stackrecipes.py` |
+| Pull requests | `panel/codechange.py`, `panel/depfix.py`, `panel/aifix.py` |
+
+Testes: `test_gitaccount.py`, `test_projectsetup.py`, `test_autofix.py`, `test_languages.py`, `test_codechange.py` e o `tb up` em `test_cli.py`.

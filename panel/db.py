@@ -108,6 +108,9 @@ CREATE TABLE IF NOT EXISTS test_runs(id INTEGER PRIMARY KEY, test_id INTEGER NOT
   total INTEGER DEFAULT 0, failed INTEGER DEFAULT 0, skipped INTEGER DEFAULT 0, note TEXT DEFAULT '', cases TEXT DEFAULT '[]', log TEXT DEFAULT '');
 CREATE INDEX IF NOT EXISTS ix_test_runs ON test_runs(test_id,id);
 CREATE INDEX IF NOT EXISTS ix_test_runs_app ON test_runs(app_id,deployment_id);
+CREATE TABLE IF NOT EXISTS code_changes(id INTEGER PRIMARY KEY, app_id INTEGER NOT NULL, kind TEXT NOT NULL, deployment_id INTEGER, status TEXT NOT NULL, branch TEXT DEFAULT '', sha TEXT DEFAULT '', number INTEGER,
+  url TEXT DEFAULT '', title TEXT DEFAULT '', detail TEXT DEFAULT '{}', created_by TEXT, created_at REAL, finished_at REAL);
+CREATE INDEX IF NOT EXISTS ix_code_changes ON code_changes(app_id,id);
 CREATE TABLE IF NOT EXISTS ansible_tasks(id INTEGER PRIMARY KEY, name TEXT UNIQUE NOT NULL, description TEXT DEFAULT '', repo_id INTEGER, playbook TEXT NOT NULL, mode TEXT NOT NULL, tags TEXT DEFAULT '[]', limit_hosts TEXT DEFAULT '[]',
   groups_map TEXT DEFAULT '{}', vars TEXT DEFAULT '[]', options TEXT DEFAULT '{}', schedule TEXT DEFAULT '', schedule_on INTEGER DEFAULT 0, last_fire TEXT DEFAULT '', next_id INTEGER, created_by TEXT, created_at REAL, updated_at REAL);
 CREATE TABLE IF NOT EXISTS ansible_queue(id INTEGER PRIMARY KEY, task_id INTEGER NOT NULL, actor TEXT, trigger TEXT, created_at REAL);
@@ -257,6 +260,8 @@ MIGRATIONS = [  # bancos criados na versão 1 ganham as colunas novas
     "ALTER TABLE services ADD COLUMN backup_skip TEXT",                      # pastas que não são copiadas (JSON); vazio = ninguém escolheu ainda
     "ALTER TABLE services ADD COLUMN last_backup_at REAL",
     "ALTER TABLE databases ADD COLUMN pitr_days INTEGER DEFAULT 0",      # por quantos dias dá para voltar a um minuto; 0 = desligado
+    "ALTER TABLE apps ADD COLUMN git_account INTEGER DEFAULT 0",             # o código pode ser baixado com o token de Integrações (quem escolheu o repositório podia usar a conta)
+    "ALTER TABLE apps ADD COLUMN deps_auto INTEGER DEFAULT 0",               # conferir dependências toda semana e abrir um pull request com as atualizações
     "ALTER TABLE apps ADD COLUMN alert_limits TEXT DEFAULT ''",              # avisos de uso desta aplicação (JSON); vazio = segue os gerais
 ]
 

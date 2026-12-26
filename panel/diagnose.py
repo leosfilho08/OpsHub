@@ -25,9 +25,11 @@ def own_service():
 
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
 RULES = [
+    ("not_linux", ("preflight",), r"não roda em container Linux: ", "Este projeto não roda em container Linux.",
+     ["Siga o caminho indicado acima, envie o commit e publique de novo.", "Se o projeto roda em Linux e o painel se enganou, acrescente um Dockerfile ao repositório: ele sempre vale no lugar do reconhecimento."]),
     ("no_dockerfile", ("preflight", "build"), r"Dockerfile n[ãa]o encontrado|failed to read dockerfile|unable to prepare context: .*Dockerfile|no such file or directory.*Dockerfile",
-     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go e sites estáticos).",
-     ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
+     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go, .NET, PHP, Ruby, Rust, C, C++, programas prontos para Linux e sites estáticos).",
+     ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se a linguagem é outra, um administrador pode cadastrá-la em Pipeline padrão, Linguagens, e publicar de novo.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e deploys seguidos esgotam esse limite.",
      ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nos próximos deploys; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça o deploy."]),
@@ -40,7 +42,7 @@ RULES = [
     ("net_timeout", None, r"Connection timed out|Operation timed out|timed out after|Failed to connect to [\w.-]+ port|Network is unreachable|No route to host|i/o timeout|Connection reset by peer|early EOF|RPC failed|The requested URL returned error: 5\d\d|TLS handshake timeout|HTTP/2 stream .* not closed cleanly",
      "A conexão com o servidor (Git, registry ou internet) demorou demais ou foi interrompida.",
      ["Costuma ser instabilidade passageira: refaça o deploy. O OpsHub já tenta de novo sozinho na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
-    ("git_branch", ("source",), r"Remote branch .* not found|couldn't find remote ref|fatal: invalid reference|pathspec .* did not match|origin/[\w./-]+' is not a commit|unknown revision",
+    ("git_branch", ("source",), r"Remote branch .* not found|couldn't find remote ref|fatal: invalid reference|--detach does not take a path argument|pathspec .* did not match|origin/[\w./-]+' is not a commit|unknown revision",
      "A branch (ou commit) configurada não existe no repositório.",
      ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se o deploy é de um commit específico, confira se ele não foi apagado por um force-push."]),
     ("git_rate", ("source", "ci"), r"rate limit|API rate|429|secondary rate", "O GitHub/GitLab limitou as requisições (rate limit).",
@@ -105,7 +107,7 @@ RULES = [
     ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar, Tipo e estratégia."]),
 ]
 # categoria e se vale tentar de novo sozinho (falha passageira)
-META = {"no_dockerfile": ("configuração", False), "dockerhub_rate": ("limite do Docker Hub", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
+META = {"not_linux": ("tecnologia", False), "no_dockerfile": ("configuração", False), "dockerhub_rate": ("limite do Docker Hub", False), "net_dns": ("rede", True), "net_tls": ("rede", False), "net_timeout": ("rede", True), "git_branch": ("repositório", False), "git_rate": ("repositório", True), "docker_daemon": ("infraestrutura", False),
         "secret_in_code": ("segurança", False), "sast_sca": ("segurança", False), "preflight_image": ("segurança", False), "integrity": ("segurança", False), "cve": ("segurança", False),
         "dockerfile_copy": ("build", False), "image_pull": ("rede", True), "npm_install": ("build", False), "test_cmd_path": ("testes", False), "pip_install": ("build", False), "maven_gradle": ("build", False),
         "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_5xx": ("aplicação", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
@@ -204,6 +206,9 @@ _HISTORY_FOUND = re.compile(r"segredo no HISTÓRICO do Git: (.+?) — (\S+) \(co
 def refine(r, preflight_log="", scan_log=""):
     """Troca a explicação genérica por uma específica quando um estágio anterior já mostrava o motivo (porta errada, app que não é site, segredo)."""
     m = r.get("matched")
+    if m == "not_linux":
+        r["cause"] = next((ln.split("não roda em container Linux: ", 1)[1] for ln in r["evidence"] if "não roda em container Linux: " in ln), r["cause"])
+        r["summary"] = f"{STAGE_LABEL['preflight']} falhou: {r['cause'].split('. ')[0]}"
     if m in ("wrong_port", "app_not_web") and _PORT_WARN.search(preflight_log or ""):
         cfg, exp = _PORT_WARN.search(preflight_log).groups()
         exp = ", ".join(x.strip() for x in exp.split(",") if x.strip())
@@ -395,6 +400,8 @@ class DiagnoseMixin:
         r = refine(r, (pf or {}).get("log") or "", (sc or {}).get("log") or "")
         if d["trigger"] == "rollback" and name in ("candidate", "deploy", "smoke"):
             r = self._rollback_diagnosis(d, name, r)
+        elif d["trigger"] != "rollback":
+            r["action"] = self.suggest_fix(d, r, name)
         prev = self.db.one("SELECT id FROM deployments WHERE app_id=? AND id<? AND status='success' AND trigger NOT IN ('rollback','scale','check') ORDER BY id DESC LIMIT 1", (d["app_id"], d["id"]))
         if prev:
             r["last_good"] = prev["id"]

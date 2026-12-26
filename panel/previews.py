@@ -153,8 +153,8 @@ class PreviewsMixin:
         if base:
             d["domain"] = f"{name}.{base}"
         pid = self.create_app(BOT, d)
-        self.db.x("UPDATE apps SET preview_of=?, pr_number=?, pr_title=?, client_id=?, custom_stages=?, pipeline_toml=? WHERE id=?",
-                  (parent["id"], n, pr.get("title", "")[:120], parent["client_id"], parent["custom_stages"], parent["pipeline_toml"], pid))
+        self.db.x("UPDATE apps SET preview_of=?, pr_number=?, pr_title=?, client_id=?, custom_stages=?, pipeline_toml=?, git_account=? WHERE id=?",
+                  (parent["id"], n, pr.get("title", "")[:120], parent["client_id"], parent["custom_stages"], parent["pipeline_toml"], parent["git_account"], pid))
         skipped = self._clone_envs(parent, pid)
         if o["db"]:
             dbname = f"{name}-db"[:40].strip("-")

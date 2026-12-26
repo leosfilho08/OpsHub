@@ -6,7 +6,7 @@ import { icon } from '../../core/icons.js';
 import { render } from '../../core/router.js';
 import { can } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
-import { badge, btn, empty, ext, field, item, menu, section, toast } from '../../core/ui.js';
+import { badge, btn, empty, ext, field, item, menu, section, toast, toggle } from '../../core/ui.js';
 
 const save = async (body, msg) => {
   if (await act(() => api('PUT', '/api/github', body), msg)) render();
@@ -125,6 +125,26 @@ const appsTable = apps =>
     none: empty('Nenhuma aplicação', 'Cadastre uma aplicação com repositório para ver o CI aqui.'),
   });
 
+/** Quem pode escolher repositórios com a conta da plataforma, sem colar um token por aplicação. */
+function accountSection(devs) {
+  const [row, on] = toggle(
+    'Desenvolvedores da equipe também podem usar',
+    'Desligado, só administradores. Quem usa enxerga a lista de repositórios que o token alcança, inclusive os privados.',
+    devs,
+  );
+  on.onchange = () =>
+    act(
+      () => api('PUT', '/api/git/account', { devs: on.checked }),
+      on.checked ? 'Desenvolvedores já podem escolher repositórios da conta' : 'Só administradores usam a conta',
+    );
+  return section(
+    'Escolher repositórios da conta',
+    'No guia de publicação, a lista de repositórios vem destes tokens, e as aplicações novas baixam o código com eles.',
+    row,
+    h('p', { class: 'hint mt3' }, 'Quem é de uma organização nunca vê a conta da plataforma. O que já foi publicado continua como está.'),
+  );
+}
+
 async function gitTab() {
   const g = await api('GET', '/api/github'),
     st = g.settings,
@@ -138,7 +158,7 @@ async function gitTab() {
       providerSection({
         id: 'github',
         name: 'GitHub',
-        text: 'Permissões do token: gravar “Commit statuses” e ler “Actions”, “Contents”, “Pull requests” e “Webhooks”.',
+        text: 'Permissões do token: gravar “Commit statuses”, “Contents” e “Pull requests”; ler “Actions” e “Webhooks”. Com “Contents” só de leitura, tudo funciona, menos os pull requests que o painel abre.',
         info: st.credential,
         isSet: st.token_set,
         key: 'token',
@@ -156,6 +176,7 @@ async function gitTab() {
         keyUrl: 'https://gitlab.com/-/user_settings/personal_access_tokens',
         extra: hostsField(gl.hosts || []),
       }),
+      can('admin') && accountSection(st.devs),
       section(
         'Como funciona',
         'O caminho de cada push até a produção.',

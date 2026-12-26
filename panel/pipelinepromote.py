@@ -25,7 +25,7 @@ class PromoteStages:
     def _bring_history(self, test, log):
         """O clone da produção acompanha o commit, para o histórico e a comparação entre versões. Sem o provedor de Git no ar, a promoção segue."""
         try:
-            gitops.sync(self.app["repo_url"], self.app["git_token"], test["branch"], self.repo, ref=self.dep["commit_sha"])
+            gitops.sync(self.app["repo_url"], self.p.clone_token(self.app), test["branch"], self.repo, ref=self.dep["commit_sha"])
         except gitops.GitError as e:
             log(f"⚠ histórico de commits não atualizado agora: {str(e)[:160]}")
             return

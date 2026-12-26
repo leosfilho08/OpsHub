@@ -202,7 +202,7 @@ class GitHubMixin:
     def github_settings(self):
         t = self.db.setting("github_token")
         g = self.db.setting("gitlab_token")
-        return {"token_set": bool(t), "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
+        return {"token_set": bool(t), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
                 "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
 
     def github_configure(self, actor, d):

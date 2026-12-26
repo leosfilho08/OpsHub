@@ -7,6 +7,7 @@ import { linked } from '../core/places.js';
 import { go } from '../core/router.js';
 import { EXTRA, S, can, isClient, isManager, orgCanCreate, staff } from '../core/state.js';
 import { alertBox, badge, btn, empty, field, head, toast } from '../core/ui.js';
+import { projectStep } from './start/project.js';
 import { repoStep } from './start/repo.js';
 import { publishStep } from './start/publish.js';
 
@@ -185,6 +186,8 @@ EXTRA.views.start = async parts => {
     api('POST', '/api/onboarding/seen').catch(() => {});
   }
   if (follow) return publishStep(parts[2], page);
+  if (parts[1] === 'projeto' && /^\d+(-\d+)*$/.test(parts[2] || ''))
+    return { node: await projectStep(parts[2].split('-').map(Number), page) };
   if (parts[1] === 'repo') return { node: repoStep(page) };
   if (parts[1] === 'pronto' && !isClient()) return { node: await starterStep() };
   return { node: await chooseStep() };

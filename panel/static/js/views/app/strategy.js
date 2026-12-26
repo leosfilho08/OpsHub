@@ -1,4 +1,5 @@
 /* Tipo da aplicação, estratégia de deploy, execuções de cron e previews de Pull Request. */
+import { fixBox } from './fix.js';
 import { act, api } from '../../core/api.js';
 import { fill, h } from '../../core/dom.js';
 import { ago, count, dur, when } from '../../core/format.js';
@@ -359,6 +360,7 @@ EXTRA.pipelineExtras = (d, a) => {
               ),
             )
           : null,
+        fixBox(d, r => go(r.deployment ? `#/apps/${a.id}/pipelines/${r.deployment}` : '#/apps/' + a.id)),
         g.evidence && g.evidence.length
           ? h(
               'details',

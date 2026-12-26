@@ -47,6 +47,24 @@ def register(route, panel):
     @route("PUT", "/api/github", "admin")
     def gh_put(ctx): return panel.github_configure(ctx.user, ctx.body)
 
+    @route("GET", "/api/languages", "dev")
+    def languages(ctx): return panel.languages(ctx.user)
+
+    @route("POST", "/api/languages", "admin")
+    def language_add(ctx): return panel.recipe_save(ctx.user, ctx.body or {})
+
+    @route("PUT", "/api/languages/{id}", "admin")
+    def language_put(ctx, id): return panel.recipe_save(ctx.user, ctx.body or {}, id)
+
+    @route("DELETE", "/api/languages/{id}", "admin")
+    def language_del(ctx, id): return panel.recipe_remove(ctx.user, id)
+
+    @route("GET", "/api/git/repos", "dev")
+    def git_repos(ctx): return panel.git_repos(ctx.user)
+
+    @route("PUT", "/api/git/account", "admin")
+    def git_account(ctx): return panel.git_account_share(ctx.user, bool(ctx.body.get("devs")))
+
     @route("POST", "/api/github/test", "admin")
     def gh_test(ctx): return panel.github_test(ctx.user, ctx.body)
 

@@ -204,6 +204,7 @@ class AppsMixin:
         if d.get("pipeline_follow") is not False:       # prévias e aplicativos do catálogo ficam fora do padrão
             self.follow_on_create(v)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
+        cols["git_account"] = self.account_for(actor, v["repo_url"])
         cols.setdefault("auto_deploy", 1)
         cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar o deploy por causa delas é escolha de cada aplicação
         cols.setdefault("trivy_block", 0)
@@ -239,6 +240,10 @@ class AppsMixin:
         self.test_env_guard(cur, v)
         self._check_kind(v, cur)
         self.follow_on_update(cur, v, d.get("pipeline_follow"))
+        if v.get("repo_url", cur["repo_url"]) != cur["repo_url"]:
+            v["git_account"] = self.account_for(actor, v["repo_url"])
+        elif d.get("git_account"):                  # “usar a conta conectada” em uma aplicação que já existia
+            v["git_account"] = self.account_for(actor, cur["repo_url"])
         moved = "client_id" in v and not cur["preview_of"]
         if moved:
             self.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
@@ -262,7 +267,7 @@ class AppsMixin:
             self.engine.for_server(pl["server"]).stop(pl["name"])
         if a["kind"] == "compose":
             self.compose_remove(a)
-        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "commits"):
+        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "commits", "code_changes"):
             self.db.x(f"DELETE FROM {t} WHERE app_id=?", (app_id,))
         for d in self.db.q("SELECT id FROM deployments WHERE app_id=?", (app_id,)):
             self.db.x("DELETE FROM stages WHERE deployment_id=?", (d["id"],))
@@ -318,7 +323,7 @@ class AppsMixin:
         v["env_group_ids"] = facts.groups(a)
         v["server_ids"] = [int(x) for x in (a["server_ids"] or "").split(",") if x]
         v["repo_url"] = gitops.redact_url(a["repo_url"])
-        v["has_git_token"] = bool(a["git_token"])
+        v["has_git_token"], v["git_account"] = bool(a["git_token"]), bool(a["git_account"])
         replicas = facts.replicas(a)
         v["url"] = self._app_url(a, replicas)
         if a["domain"]:

@@ -9,7 +9,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/integrations/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/integrations/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
 
 def as_json(data):
@@ -378,7 +378,9 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
     """O guia lê o repositório, cadastra com o que a pessoa conferiu, mostra a falha com a correção e termina no ar."""
     sent = []
     read = {"repo_url": "https://github.com/ana/loja", "branch": "main", "branches": ["main", "dev"], "name": "loja", "context_dir": ".", "folders": [], "found": True, "has_config": False, "kind": "web",
-            "compose": False, "dockerfile": False, "stack": {"name": "Node.js", "reason": "package.json"}, "container_port": 4000, "port_found": True, "health_path": "/", "test": None,
+            "compose": False, "dockerfile": False, "stack": {"id": "node", "name": "Node.js", "reason": "package.json"}, "container_port": 4000, "port_found": True, "health_path": "/", "test": None, "parts": [], "why_not": None,
+            "tests": [{"name": "Testes do Node.js", "image": "node:22-alpine", "command": "npm test", "dir": ".", "opens_app": False}],
+            "migration": {"tool": "Prisma", "command": "npx prisma migrate deploy", "at_start": False, "own_image": False},
             "env": [{"key": "LOG_LEVEL", "value": "info", "secret": False, "database": ""}, {"key": "DATABASE_URL", "value": "", "secret": True, "database": "postgres"}]}
     app = {"id": 9, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "context_dir": ".", "container_port": 4000, "health_path": "/", "has_git_token": False, "auto_deploy": 1,
            "repo_url": read["repo_url"], "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "failed"}}
@@ -396,10 +398,9 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
             route.fulfill(json=body() if callable(body) else body)
         return go
     page.route("**/api/repo/inspect", reply(read))
-    page.route("**/api/apps", lambda r: reply({"id": 9})(r) if r.request.method == "POST" else r.fallback())
+    page.route("**/api/projects", reply({"apps": [{"id": 9, "name": "loja"}], "databases": ["loja-db"], "notes": [], "deployment": 5}))
     page.route("**/api/apps/9", reply(lambda: app))
     page.route("**/api/apps/9/*", reply({"deployment": 5}))
-    page.route("**/api/databases", lambda r: reply({"id": 3})(r) if r.request.method == "POST" else r.fallback())
     page.route("**/api/deployments/5", reply(lambda: dep))
     login(page, panel_url)
     page.goto(panel_url + "/#/start")
@@ -408,11 +409,13 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
     page.keyboard.type("github.com/ana/loja")          # tecla por tecla: fill() não passa pelo teclado
     page.keyboard.press("Enter")
     page.wait_for_selector("text=Projeto reconhecido: Node.js", timeout=5000)
-    assert not page.get_by_label("DATABASE_URL", exact=True).is_visible()                  # o painel cria o banco e preenche
+    assert page.get_by_label("De onde vem DATABASE_URL").input_value() == "banco"          # o painel cria o banco e preenche
     page.get_by_role("button", name="Publicar", exact=True).click()
     page.wait_for_selector("text=loja não foi publicada", timeout=5000)
-    assert [(m, u) for m, u, _ in sent[1:]] == [("POST", "apps"), ("POST", "databases"), ("POST", "apps/9/databases"), ("PUT", "apps/9/env"), ("POST", "apps/9/deploy")]
-    assert sent[1][2]["container_port"] == 4000 and sent[4][2] == {"set": [{"key": "LOG_LEVEL", "value": "info", "secret": False}]}
+    assert [(m, u) for m, u, _ in sent[1:]] == [("POST", "projects")]
+    part = sent[1][2]["parts"][0]
+    assert part["container_port"] == 4000 and part["env"] == [{"key": "LOG_LEVEL", "value": "info", "secret": False}, {"key": "DATABASE_URL", "database": "postgres"}]
+    assert part["release_command"] == "npx prisma migrate deploy" and part["backup"] and part["tests"][0]["command"] == "npm test" and part["block_tests"] is False
     page.get_by_label("Caminho de verificação (health check)").fill("/ok")
     page.get_by_role("button", name="Tentar de novo").click()
     page.wait_for_selector("text=loja está no ar", timeout=5000)
@@ -1211,3 +1214,77 @@ def test_organization_follows_the_tests_without_changing_them(page, panel_url):
         page.evaluate(API, ["PATCH", "/api/users/ana.turma", {"client_id": None, "disabled": True}])
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
         page.evaluate(API, ["DELETE", f"/api/clients/{org}"])
+
+
+def test_project_with_two_parts_is_published_from_one_screen(page, panel_url):
+    """Escolher o repositório da conta, ver frontend e backend já ligados um ao outro e publicar tudo."""
+    sent = []
+
+    def part(path, port, env, **over):
+        return {"path": path, "name": "Node.js", "kind": "web", "compose": False, "dockerfile": False, "stack": {"id": "node", "name": "Node.js", "reason": "package.json"}, "container_port": port, "port_found": True,
+                "health_path": "/", "test": None, "env": env, "tests": [], "migration": None, **over}
+    front = part("front", 8080, [{"key": "VITE_API_URL", "value": "", "secret": True, "database": "", "uses": "back"}])
+    back = part("back", 4000, [{"key": "DATABASE_URL", "value": "", "secret": True, "database": "postgres", "uses": ""}])
+    read = {"repo_url": "https://github.com/ana/loja", "branch": "main", "branches": ["main"], "name": "loja", "context_dir": ".", "found": False, "has_config": False, "why_not": None, "parts": [back, front],
+            "folders": [{"path": "back", "name": "Node.js"}, {"path": "front", "name": "Node.js"}], "tests": [], "migration": None, "env": []}
+    repos = [{"provider": "GitHub", "name": f"ana/{n}", "url": f"https://github.com/ana/{n}", "private": True, "branch": "main", "updated_at": "2026", "app": None} for n in ("loja", *(f"r{i}" for i in range(12)))]
+    page.route("**/api/git/repos", lambda r: r.fulfill(json={"allowed": True, "connected": ["GitHub"], "repos": repos, "problems": []}))
+    page.route("**/api/repo/inspect", lambda r: r.fulfill(json=read))
+    page.route("**/api/projects", lambda r: (sent.append(r.request.post_data_json), r.fulfill(json={"apps": [{"id": 1, "name": "loja-back"}, {"id": 2, "name": "loja-front"}], "databases": [], "notes": [], "deployment": 1}))[1])
+    apps = [{"id": 1, "name": "loja-back", "kind": "web", "context_dir": "back", "url": "http://127.0.0.1:1", "last_deployment": {"id": 1, "status": "running"}},
+            {"id": 2, "name": "loja-front", "kind": "web", "context_dir": "front", "url": "http://127.0.0.1:2", "last_deployment": None}]
+    login(page, panel_url)
+    page.goto(panel_url + "/#/start/repo")
+    page.get_by_label("Buscar repositório").fill("loja")
+    page.get_by_role("button", name="ana/loja").click()
+    page.wait_for_selector("text=Achei 2 projetos")
+    assert not page.get_by_text("O repositório é privado").is_visible()                      # a conta conectada já baixa este
+    page.get_by_label("Publicar back").uncheck()
+    page.get_by_role("button", name="Publicar 1 parte").click()
+    page.wait_for_selector("text=VITE_API_URL usa o endereço de uma parte desmarcada")
+    page.get_by_label("Publicar back").check()
+    page.route("**/api/apps", lambda r: r.fulfill(json=apps))
+    page.get_by_role("button", name="Publicar tudo").click()
+    page.wait_for_selector("text=esperando a vez")
+    assert sent[0]["tag"] == "loja" and [p["env"][0] for p in sent[0]["parts"]] == [{"key": "DATABASE_URL", "database": "postgres"}, {"key": "VITE_API_URL", "uses": "loja-back"}]
+    assert page.errors == []
+
+
+def test_failed_publication_offers_the_ready_fix_and_the_ai(page, panel_url):
+    calls = []
+    app = {"id": 9, "name": "loja", "slug": "loja", "kind": "web", "branch": "main", "context_dir": ".", "container_port": 3000, "health_path": "/", "has_git_token": False, "auto_deploy": 1, "repo_url": "https://github.com/a/b",
+           "url": "http://127.0.0.1:13999", "current": None, "last_deployment": {"id": 5, "status": "failed"}}
+    dep = {"id": 5, "app_id": 9, "status": "failed", "approval": "", "note": "", "started_at": 1, "finished_at": 9, "stages": [{"name": "candidate", "label": "Candidato", "status": "failed", "started_at": 3, "finished_at": 9}],
+           "diagnosis": {"matched": "wrong_port", "cause": "A porta está errada.", "fix": ["Troque a porta."]}, "ai_fix": True,
+           "fix": {"field": "container_port", "label": "Porta do container", "before": 3000, "after": 4000, "why": "É a porta em que o projeto escuta."}}
+    change = {"id": 3, "kind": "ai", "deployment_id": 5, "status": "open", "number": 1, "url": "https://github.com/a/b/pull/1", "title": "Corrigir a porta", "created_by": "admin", "created_at": 1, "finished_at": 2, "detail": {"note": "Porta fixa."}}
+    page.route("**/api/apps/9", lambda r: r.fulfill(json=app))
+    page.route("**/api/deployments/5", lambda r: r.fulfill(json=dep))
+    page.route("**/api/apps/9/changes", lambda r: r.fulfill(json={"supported": True, "provider": "github", "auto": False, "changes": [change] if calls else []}))
+    page.route("**/api/deployments/5/*fix", lambda r: (calls.append(r.request.url.rsplit("/", 1)[1]), r.fulfill(json={"id": 3, "deployment": 6}))[1])
+    login(page, panel_url)
+    page.goto(panel_url + "/#/start/app/9")
+    page.wait_for_selector("text=Correção pronta: Porta do container, de 3000 para 4000")
+    page.get_by_role("button", name="Pedir a correção à IA").click()
+    page.wait_for_selector("text=Corrigir a porta", timeout=8000)
+    assert page.get_by_role("link", name="Abrir o pull request").get_attribute("href") == change["url"]
+    page.get_by_role("button", name="Corrigir e publicar de novo").click()
+    page.wait_for_function("() => true")
+    assert calls[0] == "ai-fix" and page.errors == []
+    # a página da pipeline oferece a mesma correção
+    page.goto(panel_url + "/#/apps/9/pipelines/5")
+    page.wait_for_selector("text=Correção pronta: Porta do container, de 3000 para 4000")
+
+
+def test_admin_registers_a_language_on_the_screen(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/pipeline/linguagens")
+    page.get_by_role("button", name="Cadastrar uma linguagem").click()
+    page.locator(".drawer").get_by_role("button", name="Dart").click()
+    page.locator(".drawer").get_by_role("button", name="Salvar").click()
+    page.wait_for_selector("text=Linguagem salva")
+    page.get_by_role("button", name="Editar", exact=True).wait_for()
+    row = page.evaluate(API, ["GET", "/api/languages", None])["recipes"][0]
+    assert row["name"] == "Dart" and row["files"] == ["pubspec.yaml"] and "dart compile exe" in row["dockerfile"]
+    page.evaluate(API, ["DELETE", "/api/languages/" + row["id"], None])
+    assert page.errors == []

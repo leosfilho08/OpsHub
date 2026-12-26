@@ -78,6 +78,8 @@ class DuplicateMixin:
                                       **{k: a[k] for k in ("kind", "schedule", "run_command", "compose_file", "compose_service")}, "pipeline_follow": False, **({"git_token": a["git_token"]} if keep_token else {})})
         try:
             cols = {k: a[k] for k in COPIED if k not in ("branch", "context_dir")}
+            if url == a["repo_url"]:
+                cols["git_account"] = a["git_account"]
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in cols)} WHERE id=?", (*cols.values(), cid))
             if a["kind"] != "compose":
                 for v in self.volumes(app_id):

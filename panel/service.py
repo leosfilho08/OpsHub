@@ -16,6 +16,7 @@ from .monversions import MonVersionsMixin
 from .observability import ObservabilityMixin
 from .offsite import OffsiteMixin
 from .github import GitHubMixin
+from .gitaccount import GitAccountMixin
 from .history import HistoryMixin
 from .ansiblecfg import AnsibleCfgMixin
 from .inbox import InboxMixin
@@ -38,6 +39,7 @@ from .versions import VersionsMixin
 from .pipedefaults import PipelineDefaultsMixin
 from .diagnose import DiagnoseMixin
 from .assistant import AssistantMixin
+from .autofix import AutoFixMixin
 from .credentials import CredentialsMixin
 from .actions import ActionsMixin
 from .jobs import JobsMixin
@@ -58,6 +60,7 @@ from .brand import BrandMixin
 from .accounts import AccountMixin
 from .prefs import PrefsMixin
 from .terminal import TerminalMixin
+from .stackrecipes import StackRecipesMixin
 from .storage import StorageMixin
 from .catalog import CatalogMixin
 from .catalogstack import CatalogStackMixin
@@ -79,6 +82,10 @@ from .apptests import AppTestsMixin
 from .deploys import DeploysMixin
 from .deployqueue import DeployQueueMixin
 from .duplicate import DuplicateMixin
+from .projectsetup import ProjectSetupMixin
+from .codechange import CodeChangeMixin
+from .depfix import DepFixMixin
+from .aifix import AiFixMixin
 from .servers import ServersMixin
 from .notifyconfig import NotifyConfigMixin
 from .databases import DatabasesMixin
@@ -90,7 +97,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, MonVersionsMixin, GitHubMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
+class Panel(UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, MonitorMixin, ObservabilityMixin, MonVersionsMixin, GitHubMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
 

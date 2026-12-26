@@ -41,6 +41,9 @@ def register(route, panel):
     @route("POST", "/api/repo/inspect", "dev", client="manager")
     def repo_inspect(ctx): return panel.repo_inspect(ctx.user, ctx.body or {})
 
+    @route("POST", "/api/projects", "dev")
+    def project_create(ctx): return panel.project_create(ctx.user, ctx.body or {})
+
     @route("POST", "/api/onboarding/dismiss", "admin")
     def onboarding_dismiss(ctx): return panel.onboarding_dismiss(ctx.user)
 

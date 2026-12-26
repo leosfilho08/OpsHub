@@ -27,7 +27,8 @@ Senhas de novo: `./scripts/opshub.sh password`. Outros sistemas, acesso de outro
 
 ## 2. Primeiro uso (10 minutos)
 1. Entre como `admin` e siga o guia que abre sozinho: ele vai da escolha do projeto até a aplicação no ar. Depois, o cartão **Primeiros passos** da Visão geral mostra o que falta.
-2. **Aplicações → Nova aplicação**: cole a URL do repositório (GitHub/GitLab, público ou com token em *Integrações*), escolha a branch e a porta do container.
+2. **Conecte o GitHub ou o GitLab uma vez** em *Integrações*. Depois, o guia mostra a lista de repositórios: escolha um e o painel lê o projeto, cria o banco, liga testes e migração e publica. Repositório público também pode ser colado pelo endereço.
+   Pelo terminal, dentro da pasta do projeto: `tb up` (manual, cap. 48.7).
 3. **Deploy**: o pipeline constrói a imagem, testa, sobe a **versão candidata**, confere a saúde e só então troca a produção. Se falhar, a versão atual continua no ar.
 4. **Na aplicação, Configurar → Geral**: clique em *Criar webhook* para publicar a cada commit. Antes, preencha o endereço do painel em *Rede → Domínios*.
 5. **Na mesma tela, Domínio e HTTPS**: digite o domínio; o assistente diz o que falta (DNS, portas 80/443, certificado).

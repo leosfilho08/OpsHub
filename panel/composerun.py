@@ -71,7 +71,7 @@ class ComposeRun(Run):
             refs.setdefault(img, f"serviço {name}")
         for name, b in self.plan["builds"].items():
             df = Path(b["dockerfile"])
-            stack = stackdetect.ensure_dockerfile(Path(b["context"]), df.name, self.app["container_port"], self.app["health_path"], web=name == self.plan["main"]) if not df.is_file() and Path(b["context"]).is_dir() else None
+            stack = stackdetect.ensure_dockerfile(Path(b["context"]), df.name, self.app["container_port"], self.app["health_path"], web=name == self.plan["main"], recipes=self.p.recipes()) if not df.is_file() and Path(b["context"]).is_dir() else None
             if stack:
                 log(f"✔ serviço {name}: sem Dockerfile; detectei {stack.name} e gerei um para este build")
             if not df.is_file():

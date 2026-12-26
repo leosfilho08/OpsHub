@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import compose, gitops, miniyaml, repoconfig, stackdetect
+from . import compose, gitops, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
 from .apps import ENVKEY, SLUG
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "test", "tests", "__tests__", "spec", "docs", "coverage", "venv", "__pycache__"}
@@ -149,11 +149,11 @@ def node_tests(root, folder):
     return {"image": "node:22-alpine", "command": f"{'npm ci' if lock else 'npm install'} && npm test"}
 
 
-def read_folder(root, folder):
+def read_folder(root, folder, recipes=()):
     """O que o painel sabe publicar nesta pasta; None quando não reconhece nada."""
     dockerfile = _text(root, folder / "Dockerfile")
     port, health, sure = guess_runtime(root, folder, dockerfile)
-    stack = None if dockerfile else stackdetect.detect(folder, port, health)
+    stack = None if dockerfile else stackdetect.detect(folder, port, health, recipes=recipes)
     has_compose = False
     try:
         doc = miniyaml.load(_text(root, compose.find_file(folder)))
@@ -164,20 +164,57 @@ def read_folder(root, folder):
         return None
     kind = "web" if dockerfile or stack else "compose"
     # na imagem gerada pelo painel a aplicação recebe PORT, e o site estático usa a porta que o painel escolher
-    return {"kind": kind, "compose": has_compose, "dockerfile": bool(dockerfile), "stack": {"name": stack.name, "reason": stack.reason} if stack else None,
+    return {"kind": kind, "compose": has_compose, "dockerfile": bool(dockerfile), "stack": {"id": stack.id, "name": stack.name, "reason": stack.reason} if stack else None,
             "container_port": port, "port_found": sure or bool(stack), "health_path": health, "test": node_tests(root, folder), "env": env_example(root, folder)}
 
 
-def candidate_folders(root):
+FRONT_NAME = re.compile(r"front|web|site|client|ui$|^app$", re.I)
+API_KEY = re.compile(r"(?:API|BACKEND|SERVER)(?:_|$).*(?:URL|URI|HOST|BASE|ENDPOINT|ORIGIN)|(?:API|BACKEND)$", re.I)
+FRONT_KEY = re.compile(r"FRONT|CLIENT_URL|CORS|ALLOWED_ORIGIN|SITE_URL|WEB_URL", re.I)
+
+
+def read_setup(root, folder, info):
+    """O que dá para ligar sozinho nesta pasta: os testes que só precisam do código, a migração do banco e a variável que ela usa."""
+    rel = "" if folder == root else folder.relative_to(root).as_posix() + "/"
+    tests = [{**t, "dir": (rel + t["dir"]).removesuffix("/.") if rel else t["dir"]} for t in testdetect.detect(folder)]
+    migration = None if info["kind"] == "compose" else migratedetect.detect(folder)
+    env = info["env"]
+    if migration and migration["env"] and migration["engine"]:
+        row = next((e for e in env if e["key"] == migration["env"]), None)
+        if row:
+            row["database"] = row["database"] or migration["engine"]
+        else:
+            env.insert(0, {"key": migration["env"], "value": "", "secret": True, "database": migration["engine"]})
+    return {**info, "env": env, "tests": tests, "migration": migration}
+
+
+def _is_front(part):
+    return bool(part["stack"] and part["stack"]["id"] in ("node-site", "static")) or bool(FRONT_NAME.search(part["path"].split("/")[-1]))
+
+
+def link_parts(parts):
+    """Num projeto com frontend e backend, as variáveis de um que pedem o endereço do outro. Só quando há um candidato só: na dúvida, a pessoa escolhe."""
+    fronts, backs = [p for p in parts if _is_front(p)], [p for p in parts if not _is_front(p)]
+    for part, others, wanted in [(p, backs, API_KEY) for p in fronts] + [(p, fronts, FRONT_KEY) for p in backs]:
+        for e in part["env"]:
+            e["uses"] = others[0]["path"] if len(others) == 1 and not e["database"] and wanted.search(e["key"]) else ""
+
+
+def candidate_folders(root, recipes=()):
     """Subpastas (até dois níveis) com algo que o painel sabe publicar: repositórios com frontend/ e backend/."""
+    return [{"path": p["path"], "name": p["name"]} for p in read_folders(root, recipes)]
+
+
+def read_folders(root, recipes=()):
+    """O mesmo de candidate_folders, com tudo o que foi lido de cada pasta."""
     out = []
     for level in ("*", "*/*"):
         for d in sorted(root.glob(level)):
             rel = d.relative_to(root)
             if len(out) < MAX_FOLDERS and d.is_dir() and not d.is_symlink() and not any(p in SKIP_DIRS or p.startswith(".") for p in rel.parts):
-                info = read_folder(root, d)
+                info = read_folder(root, d, recipes)
                 if info:
-                    out.append({"path": rel.as_posix(), "name": info["stack"]["name"] if info["stack"] else "Dockerfile" if info["dockerfile"] else "Docker Compose"})
+                    out.append({**info, "path": rel.as_posix(), "name": info["stack"]["name"] if info["stack"] else "Dockerfile" if info["dockerfile"] else "Docker Compose"})
     return out
 
 
@@ -239,6 +276,7 @@ class FirstStepsMixin:
                 raise self.Error("a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
             self.org_repo_guard(actor, url)
         token = str(d.get("git_token") or "").strip()[:500]
+        token = token or (self.account_token(url) if self.may_use_account(actor) else "")
         try:
             default, branches = gitops.remote_branches(url, token)
             branch = str(d.get("branch") or url_branch or default)
@@ -260,11 +298,18 @@ class FirstStepsMixin:
         folder = root / wanted
         if not compose.inside(root, folder) or not folder.is_dir():
             wanted, folder = ".", root
-        info = read_folder(root, folder.resolve())
-        folders = candidate_folders(root)
+        recipes = self.recipes()
+        info = read_folder(root, folder.resolve(), recipes)
+        parts = read_folders(root, recipes)
+        folders = [{"path": p["path"], "name": p["name"]} for p in parts]
         if not info and wanted == "." and len(folders) == 1:      # só há um projeto, dentro de uma pasta
             wanted = folders[0]["path"]
-            info = read_folder(root, root / wanted)
+            info = read_folder(root, root / wanted, recipes)
+        if info:
+            info, parts = read_setup(root, (root / wanted).resolve(), info), []
+        elif len(parts) > 1:                                       # vários projetos: a tela oferece publicar todos juntos
+            parts = [read_setup(root, root / p["path"], p) for p in parts]
+            link_parts(parts)
         toml = _text(root, root / (repoconfig.file_in(root) or repoconfig.FILENAME))
-        return {"context_dir": Path(wanted).as_posix(), "folders": folders, "found": bool(info), "has_config": bool(toml), **(info or {"kind": "web", "compose": False, "dockerfile": False, "stack": None,
-                "container_port": 3000, "port_found": False, "health_path": "/", "test": None, "env": []})}
+        return {"context_dir": Path(wanted).as_posix(), "folders": folders, "parts": parts if len(parts) > 1 else [], "found": bool(info), "why_not": None if info or folders else stackdetect.why_not(folder), "has_config": bool(toml), **(info or {"kind": "web", "compose": False, "dockerfile": False, "stack": None,
+                "container_port": 3000, "port_found": False, "health_path": "/", "test": None, "env": [], "tests": [], "migration": None})}

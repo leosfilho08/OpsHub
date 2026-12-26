@@ -14,7 +14,7 @@ class ChecksStages:
         a = self.app
 
         def source(log):
-            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], a["git_token"], a["branch"], self.repo, ref=self.dep["target_sha"] or None))
+            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(a["repo_url"], self.p.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
             self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
             self.sha7 = info["sha"][:7]
@@ -70,6 +70,18 @@ class ChecksStages:
             self._release(image)
         return image
 
+    def _public_env(self):
+        """Variáveis que o build do frontend grava no site (VITE_, NEXT_PUBLIC_…). Só essas entram no build: as outras ficam para quando o container roda."""
+        return {k: v for k, v in self._values().items() if stackdetect.PUBLIC_ENV.match(k)} if self.app["kind"] != "compose" else {}
+
+    def _build_env(self, df, log):
+        """As públicas que o Dockerfile declara com ARG. As que faltam viram um aviso: sem o ARG, o site sai sem o valor."""
+        declared = set(re.findall(r"(?mi)^\s*ARG\s+([A-Za-z_]\w*)", df.read_text(errors="ignore")))
+        public = self._public_env()
+        if missing := sorted(set(public) - declared):
+            log(f"ℹ {', '.join(missing[:8])}: para o site usar no build, acrescente ARG com esse nome no Dockerfile, antes do comando de build")
+        return {k: v for k, v in public.items() if k in declared}
+
     def _build(self, image):
         a = self.app
 
@@ -86,7 +98,7 @@ class ChecksStages:
                         raise StageFailed(e)
                     log("⚠ cache de build indisponível (login no registry falhou); seguindo sem cache")
                     cache = ""
-                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7}, config=cfg, cache_ref=cache)
+                ok, out = self.engine.build(image, ctx, df, {"APP_VERSION": self.sha7, **self._build_env(df, log)}, config=cfg, cache_ref=cache)
                 if ok and cache:
                     pok, pout = self.engine.push_cache(image, cache, config=cfg)
                     log("cache de build publicado em " + cache if pok else "⚠ não foi possível publicar o cache (o deploy segue): " + pout)
@@ -179,12 +191,15 @@ class ChecksStages:
             df = (ctx / a["dockerfile"]).resolve()
             if not str(ctx).startswith(str(root)) or not str(df).startswith(str(root)):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web") if ctx.is_dir() else None
+            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web", recipes=self.p.recipes(), public=sorted(self._public_env())) if ctx.is_dir() else None
             if stack:
                 log(f"✔ o repositório não tem Dockerfile; detectei {stack.name} (por {stack.reason}) e gerei um para este build:")
                 log("\n".join("    " + line for line in stack.dockerfile.splitlines()))
                 log("ℹ para ajustar o build, copie esse conteúdo para um arquivo Dockerfile no repositório: ele passa a valer no lugar do gerado")
             elif not df.is_file():
+                why = stackdetect.why_not(ctx) if ctx.is_dir() and a["dockerfile"] == "Dockerfile" else None
+                if why:
+                    raise StageFailed(f"não roda em container Linux: {why['title']}. {why['text']}")
                 raise StageFailed(f"Dockerfile não encontrado: {a['dockerfile']} (pasta {a['context_dir']}) e não reconheci a tecnologia do projeto; confira a configuração da pipeline")
             else:
                 log(f"✔ Dockerfile {a['dockerfile']} encontrado")

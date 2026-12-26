@@ -85,7 +85,24 @@ def register(route, panel):
     def dep_commits(ctx, id): return panel.deployment_history(int(id), ctx.user)
 
     @route("GET", "/api/deployments/{id}", "viewer", client="deployment")
-    def dep(ctx, id): return panel.deployment_view(int(id))
+    def dep(ctx, id):
+        d = panel.deployment_view(int(id))
+        return {**d, "fix": panel.fix_for(ctx.user, d), "ai_fix": panel.ai_fix_ready(ctx.user, d)}
+
+    @route("POST", "/api/deployments/{id}/fix", "dev", client="deployment")
+    def dep_fix(ctx, id): return panel.fix_apply(ctx.user, int(id))
+
+    @route("POST", "/api/deployments/{id}/ai-fix", "dev")
+    def dep_ai_fix(ctx, id): return panel.ai_fix_start(ctx.user, int(id))
+
+    @route("GET", "/api/apps/{id}/changes", "viewer")
+    def changes_get(ctx, id): return panel.changes(int(id))
+
+    @route("POST", "/api/apps/{id}/dependencies", "dev")
+    def deps_start(ctx, id): return panel.deps_start(ctx.user, int(id))
+
+    @route("PUT", "/api/apps/{id}/dependencies", "dev")
+    def deps_auto(ctx, id): return panel.deps_auto(ctx.user, int(id), bool((ctx.body or {}).get("auto")))
 
     @route("GET", "/api/apps/{id}/env", "viewer", client="app")
     def env_get(ctx, id): return panel.get_env(ctx.user, int(id), reveal=ctx.query.get("reveal") == "1")

@@ -4,8 +4,9 @@ import { fill, h } from '../core/dom.js';
 import { count } from '../core/format.js';
 import { icon } from '../core/icons.js';
 import { rename, render } from '../core/router.js';
-import { EXTRA, can } from '../core/state.js';
+import { EXTRA, can, staff } from '../core/state.js';
 import { dataTable } from '../core/table.js';
+import { languagesTab } from './languages.js';
 import {
   alertBox,
   badge,
@@ -431,6 +432,7 @@ function appsTab(d) {
 EXTRA.views.pipeline = async parts => {
   const d = await api('GET', '/api/pipeline-defaults'),
     onApps = parts[1] === 'aplicacoes',
+    onLanguages = parts[1] === 'linguagens' && staff('dev'),
     following = d.apps.filter(a => a.follow.length).length;
   const node = h(
     'div',
@@ -444,10 +446,11 @@ EXTRA.views.pipeline = async parts => {
       [
         ['#/pipeline', 'Configuração'],
         ['#/pipeline/aplicacoes', 'Aplicações', d.apps.length ? `${following} de ${d.apps.length}` : null],
-      ],
-      onApps ? '#/pipeline/aplicacoes' : '#/pipeline',
+        staff('dev') && ['#/pipeline/linguagens', 'Linguagens'],
+      ].filter(Boolean),
+      onApps ? '#/pipeline/aplicacoes' : onLanguages ? '#/pipeline/linguagens' : '#/pipeline',
     ),
-    onApps ? appsTab(d) : configTab(d, parts[1] === 'codigo'),
+    onLanguages ? await languagesTab() : onApps ? appsTab(d) : configTab(d, parts[1] === 'codigo'),
   );
   return { node };
 };

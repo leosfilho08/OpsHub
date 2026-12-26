@@ -1,55 +1,20 @@
 """Detecção de stack: quando o repositório não tem Dockerfile, descobre a tecnologia pelos arquivos e gera um.
 
 A ordem de `DETECTORS` é a ordem de decisão. Cada detector recebe um `Project` e devolve um `Stack`, ou None se não reconhecer o projeto;
-para dar suporte a outra tecnologia, basta escrever o detector e acrescentá-lo à lista.
+as tecnologias menos comuns ficam em stackmore.py, e as cadastradas pela tela (stackrecipes.py) valem antes de todas.
 O Dockerfile gerado vale só para aquele build (não é enviado ao repositório). Quando o repositório tem o seu, é sempre o dele que vale.
 """
 import json
 import re
-from dataclasses import dataclass
 from pathlib import Path
 
+from . import stackmore, stackrecipes
+from .stackbase import Project, Stack
+
+# Variáveis que as ferramentas de frontend leem no build e gravam nos arquivos do site: por natureza são públicas
+PUBLIC_ENV = re.compile(r"^(?:VITE|NEXT_PUBLIC|REACT_APP|VUE_APP|NUXT_PUBLIC|PUBLIC|GATSBY|EXPO_PUBLIC)_[A-Z0-9_]+$")
+GENERATED = "# Gerado pelo painel:"
 DOCKERIGNORE = ".git\n.env\n.env.*\nnode_modules\n__pycache__\n*.pyc\n.venv\nvenv\ntarget\n.next\n*.log\n"
-MAX_READ = 256 * 1024
-
-
-@dataclass(frozen=True)
-class Stack:
-    id: str
-    name: str        # como aparece para as pessoas
-    reason: str      # arquivo que levou à conclusão
-    dockerfile: str
-
-
-class Project:
-    """Leitura segura da pasta do código, com o que o Dockerfile precisa saber da aplicação."""
-
-    def __init__(self, root: Path, port: int, health_path: str, web: bool):
-        self.root, self.port, self.health, self.web = Path(root), int(port or 3000), health_path or "/", web
-
-    def has(self, name):
-        p = self.root / name
-        return p.is_file() and not p.is_symlink()
-
-    def first(self, *names):
-        return next((n for n in names if self.has(n)), None)
-
-    def read(self, name):
-        if not self.has(name):
-            return ""
-        with open(self.root / name, "rb") as f:
-            return f.read(MAX_READ).decode("utf-8", "ignore")
-
-    def footer(self, user, probe, cmd):
-        """Final comum a todas as imagens: versão, porta, usuário sem privilégios, health check e comando."""
-        out = ["ARG APP_VERSION=dev", f"ENV APP_VERSION=$APP_VERSION PORT={self.port}", f"USER {user}"]
-        if self.web:
-            out += [f"EXPOSE {self.port}", f"HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD {probe}"]
-        return "\n".join(out + ["CMD " + json.dumps(cmd)]) + "\n"
-
-    @property
-    def wget(self):
-        return f"wget -qO- http://127.0.0.1:{self.port}{self.health} || exit 1"
 
 
 def _nginx(p: Project, copy):
@@ -78,7 +43,8 @@ def detect_node(p: Project):
     else:
         install, run = ("npm ci" if p.has("package-lock.json") else "npm install"), "npm run"
     build = f"RUN {run} build\n" if "build" in scripts else ""
-    base = f"FROM node:22-alpine AS build\nWORKDIR /app\nCOPY . .\nRUN {install}\n{build}"
+    public = "".join(f"ARG {k}\nENV {k}=${k}\n" for k in p.public) if build else ""        # depois do install: trocar um valor não refaz os downloads
+    base = f"FROM node:22-alpine AS build\nWORKDIR /app\nCOPY . .\nRUN {install}\n{public}{build}"
     main = pkg.get("main") if isinstance(pkg.get("main"), str) and p.has(pkg["main"]) else None
     entry = main or p.first("server.js", "index.js", "app.js", "src/server.js", "src/index.js", "src/app.js")
     site = next((d for d in ("vite", "react-scripts", "@vue/cli-service") if d in deps), None)
@@ -179,24 +145,34 @@ def detect_static(p: Project):
     return None
 
 
-DETECTORS = (detect_node, detect_python, detect_java, detect_go, detect_static)
+DETECTORS = (*stackmore.FIRST, detect_node, detect_python, detect_java, detect_go, *stackmore.LAST, detect_static)
+# Nome e arquivos que levam a cada tecnologia, para as telas
+KNOWN = [{"name": n, "files": f} for n, f in (
+    ("Node.js, NestJS e Next.js", "package.json"), ("Python, Django, Flask e FastAPI", "requirements.txt, pyproject.toml ou manage.py"), ("Java e Spring Boot", "pom.xml ou build.gradle"), ("Go", "go.mod"),
+    ("C# e outros .NET", ".csproj, .fsproj ou .vbproj"), ("PHP e Laravel", "index.php ou public/index.php"), ("Ruby e Rails", "Gemfile"), ("Rust", "Cargo.toml"), ("C e C++", "CMakeLists.txt, Makefile ou arquivos .c e .cpp"),
+    ("Delphi e outros programas já compilados para Linux", "o programa gerado, como em Linux64/Release"), ("Site estático", "index.html"))]
 
 
-def detect(root, port=3000, health_path="/health", web=True):
-    project = Project(root, port, health_path, web)
-    return next((s for s in (d(project) for d in DETECTORS) if s), None)
+def detect(root, port=3000, health_path="/health", web=True, recipes=(), public=()):
+    project = Project(root, port, health_path, web, public)
+    return stackrecipes.detect(project, recipes) or next((s for s in (d(project) for d in DETECTORS) if s), None)
 
 
-def ensure_dockerfile(ctx: Path, dockerfile: str, port, health_path, web=True):
+def why_not(root):
+    """Por que um projeto não reconhecido não roda em container Linux ({title, text}), ou None se não der para dizer."""
+    return stackmore.why_not(Project(root, 3000, "/", True))
+
+
+def ensure_dockerfile(ctx: Path, dockerfile: str, port, health_path, web=True, recipes=(), public=()):
     """Gera o Dockerfile que falta e devolve a stack; None quando não há o que fazer (o arquivo já existe ou a stack é desconhecida).
 
     Só age no nome padrão: quem configurou outro caminho espera um arquivo próprio, e trocar por um gerado esconderia o erro."""
     target = ctx / dockerfile
     if dockerfile != "Dockerfile" or target.exists() or target.is_symlink():
         return None
-    stack = detect(ctx, port, health_path, web)
+    stack = detect(ctx, port, health_path, web, recipes, public)
     if stack:
-        target.write_text(f"# Gerado pelo painel: {stack.name}, detectado por {stack.reason}\n{stack.dockerfile}")
+        target.write_text(f"{GENERATED} {stack.name}, detectado por {stack.reason}\n{stack.dockerfile}")
         ignore = ctx / ".dockerignore"
         if not ignore.exists() and not ignore.is_symlink():
             ignore.write_text(DOCKERIGNORE)

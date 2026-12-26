@@ -150,6 +150,11 @@ Todo erro traz o motivo em português: `{"error": "já existe um deploy em andam
 | `GET /api/apps/{id}/deployments` | Só leitura | sim |
 | `GET /api/deployments/{id}/history` | Só leitura | sim |
 | `GET /api/deployments/{id}` | Só leitura | sim |
+| `POST /api/deployments/{id}/fix` | Desenvolvedor | sim |
+| `POST /api/deployments/{id}/ai-fix` | Desenvolvedor | não |
+| `GET /api/apps/{id}/changes` | Só leitura | não |
+| `POST /api/apps/{id}/dependencies` | Desenvolvedor | não |
+| `PUT /api/apps/{id}/dependencies` | Desenvolvedor | não |
 | `GET /api/apps/{id}/env` | Só leitura | sim |
 | `PUT /api/apps/{id}/env` | Desenvolvedor | sim |
 | `GET /api/apps/{id}/logs` | Desenvolvedor | sim |
@@ -456,6 +461,12 @@ Todo erro traz o motivo em português: `{"error": "já existe um deploy em andam
 | `GET /api/apps/{id}/ci-log/{job}` | Só leitura | sim |
 | `GET /api/github` | Só leitura | não |
 | `PUT /api/github` | Administrador | não |
+| `GET /api/languages` | Desenvolvedor | não |
+| `POST /api/languages` | Administrador | não |
+| `PUT /api/languages/{id}` | Administrador | não |
+| `DELETE /api/languages/{id}` | Administrador | não |
+| `GET /api/git/repos` | Desenvolvedor | não |
+| `PUT /api/git/account` | Administrador | não |
 | `POST /api/github/test` | Administrador | não |
 | `POST /api/webhooks/github/{id}` | Pública | não se aplica |
 | `POST /api/webhooks/gitlab/{id}` | Pública | não se aplica |
@@ -509,6 +520,7 @@ Todo erro traz o motivo em português: `{"error": "já existe um deploy em andam
 | `GET /api/onboarding` | Só leitura | sim |
 | `POST /api/onboarding/seen` | Só leitura | sim |
 | `POST /api/repo/inspect` | Desenvolvedor | só o Responsável |
+| `POST /api/projects` | Desenvolvedor | não |
 | `POST /api/onboarding/dismiss` | Administrador | não |
 | `GET /api/readiness` | Só leitura | não |
 | `GET /api/clients` | Desenvolvedor | não |

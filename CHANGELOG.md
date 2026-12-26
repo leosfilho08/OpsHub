@@ -6,6 +6,19 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Conta Git conectada uma vez:** escolha o repositório em uma lista, sem colar um token por aplicação.
+- **Projeto inteiro de uma vez:** frontend, backend e banco saem de uma tela só, já com o endereço de um no outro.
+- O guia liga sozinho os testes, a migração e o backup que o código já indica.
+- **Corrigir e publicar de novo:** quando a falha tem uma correção certa, um clique resolve.
+- **Mais linguagens sem Dockerfile:** C#, PHP, Ruby, Rust, C, C++ e programas prontos para Linux, como os do Delphi. Uma linguagem nova é cadastrada pela tela.
+- Projetos que só rodam no Windows recebem uma explicação e o caminho.
+- **Dependências com falha de segurança** atualizadas por pull request, a pedido ou toda semana.
+- **Correção escrita pela IA** em um pull request, para uma pessoa conferir. Vem desligada.
+- **`tb up`:** publica o projeto da pasta atual pelo terminal.
+- Variáveis públicas do frontend, como `VITE_`, agora chegam ao build do site.
+
 ## 2.2.0 (26/12/2026)
 
 - **Voltar o PostgreSQL a um minuto exato,** dentro de um prazo de 3 a 30 dias.

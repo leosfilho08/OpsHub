@@ -8,6 +8,7 @@ import { go, render } from '../../core/router.js';
 import { isClient, staff } from '../../core/state.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, ask, badge, btn, divider, empty, item, mark, menu, toast } from '../../core/ui.js';
+import { dependencies } from './dependencies.js';
 import { chooseTest, testForm } from './test-form.js';
 
 const STATE = {
@@ -382,7 +383,9 @@ async function tabTests(a, parts) {
   if (staff('dev') && parts[3] === 'novo') return { node: parts[4] ? testForm(a, d, null, parts[4]) : chooseTest(a, d), live: true };
   if (staff('dev') && t && !(t.locked && !staff('admin')))
     return { node: testForm(a, d, t, t.source === 'ready' ? t.kind : t.source, () => remove(a, t)), live: true };
-  return { node: listPage(a, d), poll: d.tests.some(x => active(x.last)) };
+  const list = listPage(a, d);
+  if (!isClient()) list.append(dependencies(a));
+  return { node: list, poll: d.tests.some(x => active(x.last)) };
 }
 
 export { tabTests };
