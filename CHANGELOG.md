@@ -8,6 +8,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **Logo nova,** uma nuvem em um traço só, do roxo ao azul, com o nome em letra própria. Fica legível na aba do navegador e no tema claro.
 - **README novo,** com imagens das telas e o passo a passo para instalar no Ubuntu, no Debian, no Fedora e no Windows.
 - O instalador aceita o Debian. Antes, parava com "Pensado para Ubuntu/Debian" no próprio Debian.
 - Logo depois de instalar, o diagnóstico não diz mais que falta o Docker quando ele já funciona.

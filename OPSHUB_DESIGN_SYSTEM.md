@@ -86,6 +86,7 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Código (TOML, YAML, JSON, shell) | `codeField({ value, label, lang, suggest, onChange })`, em `core/editor.js`. Nunca um `textarea` solto: o editor só é baixado quando aparece, e vira caixa de texto se faltar |
 | Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.js`: a linha embaixo do campo diz se segue e oferece voltar. Regra obrigatória: campo desligado (`std.locked(chave)`), ícone `lock` e o link para mudar em todas |
 | Uso ou andamento | `meter(percentual, rótulo)` |
+| Logo do OpsHub | Símbolo em `img/opshub.svg`; nome em `img/opshub-nome.svg`, pintado com a cor do texto (`.bn.word`); ícone da aba em `img/opshub-64.png`. O degradê é só da logo: botões e links usam `--acc` |
 | Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.js`: letra enquanto não há imagem e fundo que contrasta com o logo |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |

@@ -27,6 +27,8 @@
 .side-top{display:flex;align-items:center;gap:8px;padding:0 2px 12px 8px;min-height:44px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;font-size:15px;font-weight:600;letter-spacing:-.01em}
 .brand .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* o nome OpsHub é um desenho pintado com a cor do texto: vale para os dois temas e não carrega outra fonte */
+.brand .bn.word{flex:none;height:17px;aspect-ratio:4.05;font-size:0;background:currentColor;mask:url(../img/opshub-nome.svg) center/contain no-repeat;transform:translateY(2px)}
 .brand img.mark{width:28px;height:28px;border-radius:var(--rs);object-fit:contain}
 .brand img.logo{height:28px;width:auto;max-width:150px;object-fit:contain}
 .nav-q{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:32px;margin-bottom:12px;padding:4px 8px 4px 10px;border:1px solid var(--line);border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);cursor:pointer;transition:background var(--fast),color var(--fast)}
@@ -169,7 +171,8 @@
 .login{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
 .login .card{width:min(400px,100%);padding:32px;border-radius:12px}
 .login .brand.hero{flex-direction:column;justify-content:center;text-align:center;gap:14px;padding-bottom:16px;font-size:var(--t-2xl);letter-spacing:-.02em}
-.brand.hero img.mark{width:64px;height:64px;border-radius:14px}
+.brand.hero .bn.word{height:32px}
+.brand.hero img.mark{width:84px;height:84px;border-radius:14px}
 .brand.hero img.logo{height:44px;max-width:220px}
 .login .foot{margin-top:18px;font-size:var(--t-xs);color:var(--muted);text-align:center}
 .brandprev{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px dashed var(--line2);border-radius:var(--rs);background:var(--surface-2);min-height:62px}

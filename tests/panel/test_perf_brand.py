@@ -38,9 +38,9 @@ def get(url, **headers):
 def test_default_brand_is_opshub_with_logo(panel, admin, base):
     b = panel.brand()
     assert b["name"] == "OpsHub" and b["logo"] == "" and not b["custom"]
-    assert b["logo_url"] == "/img/opshub-96.png" and b["hero_url"] == "/img/opshub-320.png" and b["color"] == "#3F6AE0"
+    assert b["logo_url"] == "/img/opshub.svg" and b["hero_url"] == "/img/opshub.svg" and b["color"] == "#3F6AE0"
     st, hdr, body = get(base + b["logo_url"])
-    assert st == 200 and hdr["Content-Type"] == "image/png" and body[:8] == b"\x89PNG\r\n\x1a\n"
+    assert st == 200 and hdr["Content-Type"] == "image/svg+xml" and b"<svg" in body
     assert get(base + b["hero_url"])[0] == 200
     html = get(base + "/")[2].decode()
     assert "<title>OpsHub</title>" in html and 'href="/img/opshub-64.png"' in html and "/css/tokens.css" in html and "/js/main.js" in html
@@ -54,7 +54,7 @@ def test_custom_brand_still_editable_and_logo_overrides_default(panel, admin):
     panel.brand_set(admin, {"name": "Minha Marca", "color": "#7c3aed"})
     assert panel.brand()["name"] == "Minha Marca" and panel.brand()["custom"]
     r = panel.brand_reset(admin)
-    assert r["name"] == "OpsHub" and r["logo_url"] == "/img/opshub-96.png"
+    assert r["name"] == "OpsHub" and r["logo_url"] == "/img/opshub.svg"
 
 
 # ------------------------------------------------------------------ HTTP: gzip e cache

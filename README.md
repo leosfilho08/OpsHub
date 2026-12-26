@@ -1,8 +1,11 @@
 <div align="center">
 
-<img src="panel/static/img/opshub-320.png" alt="Logo do OpsHub" width="110">
-
-# OpsHub
+<h1>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-fundo-escuro.svg">
+<img src="docs/img/logo-fundo-claro.svg" alt="OpsHub" width="360">
+</picture>
+</h1>
 
 **Plataforma de deploy e automação de infraestrutura, em um só painel**
 

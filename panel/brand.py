@@ -6,7 +6,7 @@ import re
 import time
 
 DEFAULTS = {"name": "OpsHub", "tagline": "Deploy, pipelines e monitoramento da sua infraestrutura.", "color": "#3F6AE0", "logo_mode": "mark"}
-DEFAULT_LOGO, DEFAULT_HERO, DEFAULT_ICON = "/img/opshub-96.png", "/img/opshub-320.png", "/img/opshub-64.png"
+DEFAULT_LOGO, DEFAULT_HERO, DEFAULT_ICON = "/img/opshub.svg", "/img/opshub.svg", "/img/opshub-64.png"
 LOGO_MAX = 400_000
 COLOR_RX = re.compile(r"^#[0-9a-fA-F]{6}$")
 _SVG_BAD = re.compile(r"<\s*(script|foreignObject|iframe|object|embed|audio|video|link|meta|style\b[^>]*@import)|\bon[a-z]+\s*=|javascript:|<!DOCTYPE|<!ENTITY|(?:xlink:)?href\s*=\s*[\"']\s*(?!#|data:image/)", re.I)

@@ -323,8 +323,8 @@ S.brand = {
   name: 'OpsHub',
   tagline: '',
   logo: '',
-  logo_url: '/img/opshub-96.png',
-  hero_url: '/img/opshub-320.png',
+  logo_url: '/img/opshub.svg',
+  hero_url: '/img/opshub.svg',
   logo_mode: 'mark',
   color: '#3F6AE0',
   footer: '',
@@ -343,7 +343,8 @@ function brandEl(hero) {
         width: hero ? 64 : 28,
         height: hero ? 64 : 28,
       }),
-      h('span', { class: 'bn' }, b.name),
+      // sem marca própria, o nome aparece com o desenho da logo; o texto continua lá para o leitor de tela
+      h('span', { class: !b.logo && b.name === 'OpsHub' ? 'bn word' : 'bn' }, b.name),
     );
   }
   return el;
