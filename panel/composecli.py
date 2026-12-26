@@ -70,6 +70,24 @@ class ComposeCliMixin:
         rc, out, err = self._compose(["-p", project, "down", "--remove-orphans", "-t", "20"], 180)
         return rc == 0, (out + err).strip()[-800:]
 
+    def compose_here(self, workdir):
+        """{serviço: {"name", "image"}} dos containers que estão no ar e foram criados a partir desta pasta."""
+        rc, out = self._run(["ps", "--filter", f"label=com.docker.compose.project.working_dir={workdir}", "--format", '{{.Label "com.docker.compose.service"}}|{{.Names}}|{{.Image}}'], timeout=15)
+        rows = [line.split("|") for line in out.splitlines() if line.count("|") == 2] if rc == 0 else []
+        return {service: {"name": name, "image": image} for service, name, image in rows}
+
+    def compose_refresh(self, workdir, file, services, env):
+        """Baixa as imagens do arquivo e recria só o que mudou. Se não conseguir baixar, os containers atuais continuam no ar."""
+        base = ["--project-directory", str(workdir), "-f", str(workdir / file)]
+        rc, out, err = self._compose([*base, "pull", "--quiet", *services], 1800, env=env)
+        if rc == 0:
+            rc, out, err = self._compose([*base, "up", "-d", "--no-deps", *services], 300, env=env)
+        return rc == 0, (out + err).strip()
+
+    def container_env(self, name, key):
+        rc, out = self._run(["inspect", "-f", "{{range .Config.Env}}{{println .}}{{end}}", name], timeout=15)
+        return next((line[len(key) + 1:] for line in out.splitlines() if line.startswith(key + "=")), "") if rc == 0 else ""
+
     def container_started(self, name):
         rc, out = self._run(["inspect", "-f", "{{.State.StartedAt}}", name], timeout=15)
         return out.strip() if rc == 0 else ""

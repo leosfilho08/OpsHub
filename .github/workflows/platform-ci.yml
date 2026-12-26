@@ -38,8 +38,8 @@ jobs:
       - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opshub-overview.json'))"
       - name: promtool
         run: |
-          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v2.55.1 check rules /m/alerts.yml
-          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v2.55.1 check config /m/prometheus.yml || true
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.13.7 check rules /m/alerts.yml
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.13.7 check config --syntax-only /m/prometheus.yml
 
   shell:
     name: Shellcheck

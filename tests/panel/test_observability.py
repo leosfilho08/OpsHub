@@ -14,6 +14,7 @@ import yaml
 
 from helpers import deploy, new_app
 from panel.api import make_metrics_handler
+from panel.errors import PanelError
 from panel.observability import explain_scrape, fetch, is_metrics
 
 MON = Path(__file__).resolve().parents[2] / "monitoring"
@@ -238,6 +239,45 @@ def test_new_files_restart_only_our_containers_once(stack, engine, tmp_path):
     stack._apply_monitoring_files()
     stack._apply_monitoring_files()
     assert [h for h in engine.history if h[0] == "restart"] == [("restart", "monitoring-prometheus-1")]
+
+
+# ------------------------------------------------------------------ versões dos programas
+@pytest.fixture
+def running(stack, engine):
+    """Grafana numa versão antiga e Prometheus na do arquivo, os dois criados por esta pasta."""
+    from panel.monversions import wanted_images
+    stack.mon_dir, done = MON, []
+    now = {"grafana": "grafana/grafana:11.3.1", "prometheus": wanted_images((MON / "docker-compose.yml").read_text())["prometheus"]}
+    engine.compose_here = lambda folder: {s: {"name": f"monitoring-{s}-1", "image": i} for s, i in now.items()} if folder == MON else {}
+    engine.container_env = lambda name, key: "senha-do-grafana" if name == "monitoring-grafana-1" else ""
+    engine.compose_refresh = lambda folder, file, services, env: done.append((file, services, env)) or (True, "")
+    stack.refreshed = done
+    yield stack
+
+
+def test_versions_compare_the_file_with_what_is_running(running, admin):
+    from panel.monversions import NAMES, wanted_images
+    wanted = wanted_images((MON / "docker-compose.yml").read_text())
+    assert set(wanted) == set(NAMES) == set(yaml.safe_load((MON / "docker-compose.yml").read_text())["services"])
+    assert running.monitoring_versions(admin) == {"old": [{"name": "Grafana", "from": "11.3.1", "to": wanted["grafana"].split(":")[1]}], "running": False, "error": ""}
+
+
+def test_update_keeps_the_grafana_password_and_reports_failure(running, admin, engine):
+    running._mon_update_job("admin")
+    assert running.refreshed == [("docker-compose.yml", ["grafana", "prometheus"], {"GRAFANA_ADMIN_PASSWORD": "senha-do-grafana"})]
+    engine.compose_refresh = lambda *a: (False, "sem internet")
+    running._mon_update_job("admin")
+    assert running.monitoring_versions(admin)["error"] == "sem internet"
+    assert [r["detail"] for r in running.db.q("SELECT detail FROM audit WHERE action='monitoramento.versoes' ORDER BY id")] == ["", "sem internet"]
+
+
+def test_only_one_update_at_a_time_and_only_for_admins(running, admin):
+    running._mon_update = {"running": True, "error": ""}
+    with pytest.raises(PanelError, match="em andamento"):
+        running.monitoring_update(admin)
+    running.create_user(admin, "dev1", "Dev-Senha-12345", "dev", "")
+    with pytest.raises(PanelError):
+        running.monitoring_versions(running.db.one("SELECT * FROM users WHERE username='dev1'"))
 
 
 # ------------------------------------------------------------------ arquivos

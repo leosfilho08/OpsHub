@@ -389,6 +389,9 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedTestsMixin):
     def compose_container(self, workdir, service):
         return ""
 
+    def compose_here(self, workdir):
+        return {}
+
     def dump_to_file(self, container, args, dest, timeout=3600):
         import gzip
         with gzip.open(dest, "wb") as f:

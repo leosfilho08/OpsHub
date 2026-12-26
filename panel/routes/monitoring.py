@@ -52,6 +52,12 @@ def register(route, panel):
     @route("GET", "/api/monitoring/stack", "viewer")
     def mon_stack(ctx): return panel.monitoring_stack()
 
+    @route("GET", "/api/monitoring/versions", "admin")
+    def mon_versions(ctx): return panel.monitoring_versions(ctx.user)
+
+    @route("POST", "/api/monitoring/versions", "admin")
+    def mon_update(ctx): return panel.monitoring_update(ctx.user)
+
     @route("GET", "/api/logs/search", "dev")
     def logs_search(ctx):
         q = ctx.query

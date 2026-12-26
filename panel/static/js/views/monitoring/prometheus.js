@@ -5,6 +5,7 @@ import { ago, count } from '../../core/format.js';
 import { linked } from '../../core/places.js';
 import { dataTable } from '../../core/table.js';
 import { alertBox, badge, empty } from '../../core/ui.js';
+import { versions } from './versions.js';
 
 const STATE = {
   ok: ['success', 'funcionando'],
@@ -135,10 +136,11 @@ function summary({ programs: list, scrapes: reads, rules: all }) {
 }
 
 async function prometheus() {
-  const stack = await api('GET', '/api/monitoring/stack');
+  const [stack, news] = await Promise.all([api('GET', '/api/monitoring/stack'), versions()]);
   return h(
     'div',
     {},
+    news,
     h('div', { class: 'mb5' }, summary(stack)),
     programs(stack.programs),
     stack.scrapes && scrapes(stack.scrapes),
