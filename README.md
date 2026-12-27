@@ -40,8 +40,10 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 | ![Lista de pipelines, com as etapas e o resultado de cada uma](docs/img/pipelines.png) | ![Pipeline que falhou, mostrando a etapa e que a produção não foi alterada](docs/img/falha-explicada.png) |
 | **Monitoramento** | **Catálogo** |
 | ![Monitoramento da máquina e das aplicações](docs/img/monitoramento.png) | ![Catálogo de aplicativos e bancos prontos](docs/img/catalogo.png) |
+| **Aplicações em cartões** | **Bancos de dados em cartões** |
+| ![Aplicações em cartões, cada uma com o logo da tecnologia e a situação](docs/img/aplicacoes.png) | ![Bancos de dados em cartões, com o logo de cada motor](docs/img/bancos.png) |
 
-As imagens são da versão 2.4.1, com dados de exemplo.
+As imagens são das versões 2.4.1 a 2.7.0, com dados de exemplo.
 
 ## Instalar na sua máquina
 

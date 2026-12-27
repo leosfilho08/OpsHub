@@ -3,6 +3,7 @@ import type { Kid } from './types';
 import { fill, h } from './dom';
 import { icon } from './icons';
 import { decorateTables, empty, sel } from './ui';
+import { read, write } from './prefs';
 
 const STATE = new Map();
 const SIZES = [10, 25, 50, 100];
@@ -57,6 +58,8 @@ interface TableOptions {
   rowCls?: (row: any) => string;
   /** No celular: [id, nome] da linha, que passa a abrir com "Detalhes". */
   brief?: (row: any) => any[];
+  /** Com ela, a lista também pode ser vista em cartões; a escolha fica guardada neste navegador. */
+  card?: (row: any) => Kid;
 }
 
 function dataTable({
@@ -73,6 +76,7 @@ function dataTable({
   actions,
   rowCls,
   brief,
+  card,
 }: TableOptions) {
   filters = filters.filter(Boolean);
   if (!rows.length)
@@ -86,6 +90,8 @@ function dataTable({
   const st = STATE.get(key);
   if (!st.size) Object.assign(st, { size, sort: order || null });
   st.open ||= new Set();
+  const viewKey = 'tb_view_' + key,
+    inCards = () => !!card && read(viewKey) !== 'list';
   const wrap = h('div', { class: 'dt-w' }),
     foot = h('div', { class: 'dt-f' });
 
@@ -150,32 +156,33 @@ function dataTable({
           : c.name || h('span', { class: 'sr-only' }, 'Ações'),
       );
     };
-    const table = h(
-      'table',
-      {},
-      h('thead', {}, h('tr', {}, columns.map(headCell))),
+    const asTable = () =>
       h(
-        'tbody',
+        'table',
         {},
-        shown.map(r => {
-          const [id, label] = brief ? brief(r) : [],
-            open = brief && st.open.has(id);
-          const tr = h(
-            'tr',
-            { class: [rowCls && rowCls(r), brief && 'brief', open && 'open'].filter(Boolean).join(' ') || null },
-            columns.map((c, i) =>
-              h(
-                'td',
-                { class: [c.cls, brief && i && c.cls !== 'act' && (c.brief ? 'now' : 'extra')].filter(Boolean).join(' ') || null },
-                group(c.cell(r)),
+        h('thead', {}, h('tr', {}, columns.map(headCell))),
+        h(
+          'tbody',
+          {},
+          shown.map(r => {
+            const [id, label] = brief ? brief(r) : [],
+              open = brief && st.open.has(id);
+            const tr = h(
+              'tr',
+              { class: [rowCls && rowCls(r), brief && 'brief', open && 'open'].filter(Boolean).join(' ') || null },
+              columns.map((c, i) =>
+                h(
+                  'td',
+                  { class: [c.cls, brief && i && c.cls !== 'act' && (c.brief ? 'now' : 'extra')].filter(Boolean).join(' ') || null },
+                  group(c.cell(r)),
+                ),
               ),
-            ),
-          );
-          if (brief) tr.append(h('td', { class: 'brief-t' }, detailsBtn(tr, id, label, open)));
-          return tr;
-        }),
-      ),
-    );
+            );
+            if (brief) tr.append(h('td', { class: 'brief-t' }, detailsBtn(tr, id, label, open)));
+            return tr;
+          }),
+        ),
+      );
     const clear = h(
       'button',
       {
@@ -189,7 +196,15 @@ function dataTable({
       },
       'Limpar busca e filtros',
     );
-    fill(wrap, shown.length ? table : empty('Nada encontrado', 'Nenhum item combina com a busca e os filtros.', clear));
+    const body = () =>
+      inCards()
+        ? h(
+            'ul',
+            { class: 'tiles' },
+            shown.map(r => h('li', {}, card(r))),
+          )
+        : asTable();
+    fill(wrap, shown.length ? body() : empty('Nada encontrado', 'Nenhum item combina com a busca e os filtros.', clear));
     decorateTables(wrap);
     const move = (d, label, name, off) =>
       h(
@@ -223,6 +238,37 @@ function dataTable({
     );
   }
 
+  const viewPick = () => {
+    const box = h(
+      'div',
+      { class: 'seg views', role: 'group', 'aria-label': 'Como mostrar' },
+      [
+        ['cards', 'Cartões', 'grid'],
+        ['list', 'Lista', 'rows'],
+      ].map(([v, name, pic]) =>
+        h(
+          'button',
+          {
+            type: 'button',
+            'data-v': v,
+            title: 'Ver em ' + name.toLowerCase(),
+            'aria-label': name,
+            onclick: () => (write(viewKey, v), mark(), draw()),
+          },
+          icon(pic),
+        ),
+      ),
+    );
+    const mark = () =>
+      box.querySelectorAll('button').forEach(b => {
+        const on = (b.dataset.v === 'cards') === inCards();
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    mark();
+    return box;
+  };
+
   const q = h('input', { type: 'search', placeholder, 'aria-label': placeholder, value: st.q, autocomplete: 'off' });
   q.oninput = () => (Object.assign(st, { q: q.value, page: 0, only: '' }), draw());
   const picks = filters.map(f => {
@@ -232,14 +278,14 @@ function dataTable({
   });
   const tools = search && (rows.length > 5 || filters.length > 0 || st.q);
   const bar =
-    (title || tools || actions) &&
+    (title || tools || actions || card) &&
     h(
       'div',
       { class: 'dt-bar' },
       title && h('h2', {}, title),
       tools && h('div', { class: 'search' }, icon('search'), q),
       tools && picks,
-      actions && h('div', { class: 'row right' }, actions),
+      (actions || card) && h('div', { class: 'row right' }, actions, card && viewPick()),
     );
   draw();
   return h('div', { class: 'dt' }, bar, wrap, foot);

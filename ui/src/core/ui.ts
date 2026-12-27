@@ -132,10 +132,10 @@ const section = (title: Kid, sub?: Kid, ...body: Kid[]) =>
   );
 
 /** Faixa de indicadores: [nome, valor, detalhe, classe (ok, warn, bad), endereço] */
-const kpis = (label: string, items: any[]) =>
+const kpis = (label: string, items: any[], cls = '') =>
   h(
     'section',
-    { class: 'card kpis', 'aria-label': label },
+    { class: 'card kpis' + cls, 'aria-label': label },
     items
       .filter(Boolean)
       .map(([name, value, sub, cls, href]) =>

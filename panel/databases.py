@@ -10,6 +10,7 @@ from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .db import next_id
 from .errors import PanelError
 
+ENGINE_LOGOS = {k: f"/img/catalog/{f}.svg" for k, f in (("postgres", "postgresql"), ("mysql", "mysql"), ("mariadb", "mariadb"), ("mongo", "mongodb"), ("redis", "redis"))}
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
@@ -64,13 +65,13 @@ class DatabasesMixin:
         return {"id": sid, "name": r["name"], "path": r["path"]} if r else None
 
     def databases(self, actor):
-        rows = self.db.q("SELECT * FROM databases ORDER BY name")
+        rows, store = self.db.q("SELECT * FROM databases ORDER BY name"), self.store_logos()
         out = []
         for d in rows:
             links = self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],))
             out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": self.engine.status(d["container"]) if d["status"] != "error" else "error",
                         "host": d["container"], "inner_port": DB_ENGINES[d["engine"]]["port"], "env_name": DB_ENGINES[d["engine"]]["env"], "exposed": bool(d["origin"]) and json.loads(d["origin"])["expose"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "pitr_days": d["pitr_days"], "pitr": d["engine"] == "postgres" and not d["origin"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
-                        "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
+                        "logo": store.get(d["store_item"], ("", ""))[1] or ENGINE_LOGOS.get(d["engine"], ""), "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
                         "url_masked": re.sub(r"(://[^:]*:)[^@]+@", r"\1••••@", self.db_url(d))})
         return out
 

@@ -2,11 +2,12 @@
 import { svg } from './dom';
 import { num } from './format';
 
-const H = 120; // altura fixa; a largura acompanha o espaço disponível
+const TALL = 120, // altura fixa; a largura acompanha o espaço disponível
+  LOW = 72;
 
 /** SVG redesenhado na largura real do cartão: esticar o desenho pronto deformaria os números dos eixos. */
-function responsive(draw) {
-  const el = svg('svg', { class: 'chart' });
+function responsive(draw, H = TALL) {
+  const el = svg('svg', { class: 'chart' + (H === LOW ? ' low' : '') });
   const paint = W => {
     el.setAttribute('viewBox', `0 0 ${W} ${H}`);
     el.replaceChildren(...draw(W));
@@ -20,10 +21,12 @@ function responsive(draw) {
 }
 
 const bars = days => responsive(W => barsAt(days, W));
-const chart = (points, key, o = {}) => responsive(W => chartAt(points, key, o, W));
+/** `low`: gráfico baixo, para quando há vários lado a lado. */
+const chart = (points, key, o: Record<string, any> = {}) => responsive(W => chartAt(points, key, o, W), o.low ? LOW : TALL);
 
 function barsAt(days, W) {
-  const max = Math.max(1, ...days.map(d => d.ok + d.failed)),
+  const H = TALL,
+    max = Math.max(1, ...days.map(d => d.ok + d.failed)),
     bw = (W - 30) / days.length,
     el = [];
   days.forEach((d, i) => {
@@ -41,10 +44,11 @@ function barsAt(days, W) {
 }
 
 function chartAt(points, key, o, W) {
-  const pl = 34,
-    pb = 16,
+  const H = o.low ? LOW : TALL,
+    pl = 34,
+    pb = o.low ? 8 : 16,
     pt = 8;
-  if (!points.length) return [svg('text', { x: 8, y: 60 }, 'sem dados ainda (a cada ~15 s)')];
+  if (!points.length) return [svg('text', { x: 8, y: H / 2 }, 'sem dados ainda (a cada ~15 s)')];
   const el = [];
   const vals = points.map(p => p[key] || 0),
     max = o.max || Math.max(1, ...vals) * 1.15;
@@ -73,7 +77,7 @@ function chartAt(points, key, o, W) {
 
 function spark(points, key, color?) {
   const line = chartAt(points, key, { color }, 600).pop(); // só a linha, sem eixos nem área; pode esticar à vontade
-  const c = svg('svg', { class: 'spark', viewBox: `0 0 600 ${H}`, preserveAspectRatio: 'none' });
+  const c = svg('svg', { class: 'spark', viewBox: `0 0 600 ${TALL}`, preserveAspectRatio: 'none' });
   c.append(line);
   return c;
 }
@@ -82,7 +86,8 @@ function spark(points, key, color?) {
 const stacked = (points, colors: string[], say) => responsive(W => stackedAt(points, colors, say, W));
 
 function stackedAt(points, colors, say, W) {
-  const left = 34,
+  const H = TALL,
+    left = 34,
     foot = 16,
     top = Math.max(1, ...points.map(p => p.parts.reduce((a, b) => a + b, 0))),
     step = (W - left - 6) / points.length,

@@ -90,13 +90,15 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Uso ou andamento | `meter(percentual, rótulo)` |
 | Logo do OpsHub | Símbolo em `img/opshub.svg`; nome em `img/opshub-nome.svg`, pintado com a cor do texto (`.bn.word`); ícone da aba em `img/opshub-64.png`. O degradê é só da logo: botões e links usam `--acc` |
 | Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.ts`: letra enquanto não há imagem e fundo que contrasta com o logo |
+| Lista em cartões ou em linhas | `dataTable({ ..., card: linha => tile({...}) })`: o botão de troca aparece sozinho e guarda a escolha. `tile`, em `core/tile.ts`, traz logo, nome, situação, fatos e uma ação |
+| Logo de uma tecnologia | `img/tech/`, escolhido pelo servidor em `panel/apptech.py`; tecnologia nova entra em `NAMES` com um SVG de mesmo nome |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
 | Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |
 | Resultado de uma ação | `toast(texto, éErro)` |
 | Janela e painel lateral | `modal(...)`, `drawer(...)` |
 | Confirmar algo sem volta | `await ask(pergunta)`: o botão repete o verbo e fica vermelho |
-| Indicadores | `kpis(rótulo, itens)` |
+| Indicadores | `kpis(rótulo, itens)`. Na Visão geral, `lead` (três em destaque) e `minor` (os outros, em uma linha) |
 | Nada para mostrar | `empty(título, explicação, ...próximo passo)` |
 | Chave ou token | `credential({...})` cadastrada, `secret({...})` nova |
 

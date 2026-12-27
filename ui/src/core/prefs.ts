@@ -94,4 +94,4 @@ async function adoptPrefs() {
 
 paint();
 
-export { DEFAULTS, adoptPrefs, prefs, setPrefs };
+export { DEFAULTS, adoptPrefs, prefs, read, setPrefs, write };

@@ -142,8 +142,8 @@ function pendingList(todo, max = 5) {
   );
 }
 
-/** Os números, cada um com a frase que explica o que ele quer dizer. */
-function numbers(ov, apps, todo) {
+/** Três números em destaque, cada um com a frase que o explica, e os demais em uma linha menor. */
+function numbers(ov, apps) {
   const d = ov.dora,
     always = apps.filter(a => a.kind !== 'cron' && a.state !== 'stopped'),
     stopped = apps.filter(a => a.state === 'stopped').length,
@@ -155,7 +155,7 @@ function numbers(ov, apps, todo) {
     silent = published.length - live - checking,
     failed = d.deploys_30d - d.success_30d;
   const parts = list => list.filter(Boolean).join(', ');
-  return kpis('Resumo da plataforma', [
+  const main = [
     [
       'Aplicações no ar',
       `${live} de ${always.length}`,
@@ -168,8 +168,6 @@ function numbers(ov, apps, todo) {
       silent > 0 ? 'warn' : live ? 'ok' : '',
       '#/apps',
     ],
-    servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
-    ['Pendências', todo.length, todo.length ? 'na lista do alto' : 'nada pendente', todo.length ? 'bad' : ''],
     [
       'Publicações em 30 dias',
       d.deploys_30d,
@@ -180,7 +178,6 @@ function numbers(ov, apps, todo) {
           ])
         : 'nenhuma ainda',
     ],
-    ['Tempo para publicar', d.avg_pipeline_s == null ? null : dur(1, 1 + d.avg_pipeline_s), 'em média, do código ao ar'],
     !isClient() && [
       'Bancos de dados',
       ov.databases,
@@ -188,7 +185,17 @@ function numbers(ov, apps, todo) {
       ov.databases && !ov.last_backup ? 'warn' : '',
       ov.databases && !ov.last_backup ? '#/backups' : '#/databases',
     ],
-  ]);
+  ];
+  const more = [
+    servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
+    d.avg_pipeline_s != null && ['Tempo para publicar', dur(1, 1 + d.avg_pipeline_s), 'em média, do código ao ar'],
+  ].filter(Boolean);
+  return h(
+    'div',
+    { class: 'ov-n' },
+    kpis('Resumo da plataforma', main, ' lead'),
+    more.length > 0 && kpis('Outros números', more, ' minor'),
+  );
 }
 
 const WHAT = {

@@ -2330,7 +2330,7 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 
 - **Visão geral:** "Pendências" fica no alto. A logo e o nome no menu trazem de volta para cá. Quando falta só um dos primeiros passos, ele ocupa uma linha.
 - **Menu:** só o grupo da tela atual abre sozinho. Os que você abrir continuam abertos.
-- **Aplicações:** a lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.
+- **Aplicações:** abre em cartões (cap. 53.7). A lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.
 - **Etapas da pipeline:** passe o mouse, ou toque nas barrinhas, para ver o nome e o resultado de cada uma.
 - **Versões:** o motivo só aparece quando não é possível voltar.
 - **Testes:** o comando fica em "Ver o comando".
@@ -2665,3 +2665,13 @@ outro, dê um domínio e troque os endereços em *Variáveis*. Quem instalou ant
 
 *Cópias* mostra o que é copiado e o que falta, com o botão **Copiar o que falta**. *Histórico* tem os arquivos, para baixar ou restaurar.
 *Ajustes* guarda a cópia fora deste servidor e o teste de restauração.
+
+### 53.7 Aplicações e bancos em cartões
+
+*Aplicações* e *Bancos de dados* abrem em cartões, cada um com um logo, a situação e os dados principais. Clicar em qualquer ponto do cartão
+abre o item. Os dois botões ao lado dos filtros trocam entre cartões e lista, e a escolha fica guardada no navegador, uma para cada tela.
+
+- **De onde vem o logo:** o que foi instalado pelo Catálogo usa o logo do aplicativo. Nas outras aplicações, o painel olha os arquivos do código
+  que já baixou, como `package.json` e `requirements.txt`. Nada é executado nem buscado na internet.
+- **Apareceu só uma letra?** O painel ainda não baixou o código, ou não reconheceu a tecnologia. Depois da primeira publicação ele olha de novo.
+- **Para quem desenvolve:** `panel/apptech.py` e `ui/src/core/tile.ts`; testes em `test_apptech.py`. Os logos são do Devicon, com licença MIT.

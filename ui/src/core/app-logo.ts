@@ -23,7 +23,11 @@ function tone(img) {
   return mean < 0.36 ? ' ink-dark' : mean > 0.82 ? ' ink-light' : '';
 }
 
-export function appLogo(title, src) {
+// as listas se redesenham sozinhas: o logo que já apareceu uma vez entra direto, sem piscar a letra
+const seen = new Map<string, string>();
+
+export function appLogo(title, src?) {
+  if (seen.has(src)) return h('div', { class: 'cat-av on' + seen.get(src), 'aria-hidden': 'true' }, h('img', { alt: '', src }));
   const box = h('div', { class: 'cat-av', 'aria-hidden': 'true' }, h('span', {}, (title || '?').trim().charAt(0).toUpperCase()));
   if (src)
     box.append(
@@ -32,7 +36,8 @@ export function appLogo(title, src) {
         loading: 'lazy', // antes do src: assim só baixa o que está perto da tela
         decoding: 'async',
         onload: e => {
-          box.className = 'cat-av on' + tone(e.target);
+          seen.set(src, tone(e.target));
+          box.className = 'cat-av on' + seen.get(src);
           box.firstChild.remove();
         },
         onerror: e => e.target.remove(),

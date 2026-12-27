@@ -126,7 +126,7 @@ function hostCharts({ latest, series }, limits) {
       { class: 'metric' },
       h('div', { class: 'row between' }, h('span', { class: 'muted' }, name), h('span', { class: 'hint' }, detail)),
       h('b', { class: bad ? 't-bad' : '' }, value),
-      chart(points, key, { unit, max: unit === '%' ? 100 : undefined }),
+      chart(points, key, { low: true, unit, max: unit === '%' ? 100 : undefined }),
     );
   return h(
     'div',

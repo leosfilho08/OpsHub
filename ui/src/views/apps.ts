@@ -8,6 +8,7 @@ import { go } from '../core/router';
 import { can, EXTRA, isClient, orgCanCreate, staff } from '../core/state';
 import { secret } from '../core/secret';
 import { dataTable } from '../core/table';
+import { tile } from '../core/tile';
 import { badge, btn, crumbs, divider, empty, field, head, item, menuBtn, modal, section, segments, toast } from '../core/ui';
 import { composeFields } from './app/compose';
 import { servicesNote } from './catalog/on-air';
@@ -79,6 +80,43 @@ const GROUPS = [
   ['new', 'Não publicadas', ['new']],
 ];
 
+const lastPipeline = a =>
+  a.last_deployment
+    ? h(
+        'a',
+        {
+          class: 'mark quiet muted',
+          href: `#/apps/${a.id}/pipelines/${a.last_deployment.id}`,
+          title: outcomeText(a.last_deployment),
+        },
+        h('span', { class: 'st-' + outcome(a.last_deployment) }, stateIcon(outcome(a.last_deployment))),
+        h('span', {}, h('span', { class: 'sr-only' }, outcomeText(a.last_deployment) + ', '), ago(a.last_deployment.started_at)),
+      )
+    : h('span', { class: 'faint' }, 'nenhum');
+
+/** A aplicação como cartão, com o logo da tecnologia ou do aplicativo do Catálogo. */
+const appTile = (a, repo) =>
+  tile({
+    name: a.name,
+    href: '#/apps/' + a.id,
+    logo: a.face.logo,
+    kind: [a.face.name || KIND[a.kind] || a.kind, a.environment === 'test' && ', ambiente de teste'],
+    badge: badge(APP_STATE[a.state][0], APP_STATE[a.state][1]),
+    facts: [
+      a.domain ? ['Endereço', h('span', { class: 'clip', title: a.domain }, a.domain)] : null,
+      ['Repositório', h('span', { class: 'clip', title: `${repoPath(a.repo_url)}, branch ${a.branch}` }, repo)],
+      [
+        'Versão',
+        a.current ? h('span', { class: 'mono' }, sha7(a.current.commit_sha)) : h('span', { class: 'faint' }, 'ainda não publicada'),
+      ],
+      ['Último pipeline', lastPipeline(a)],
+      a.publish_window && a.publish_window.waiting && ['Próxima versão', 'na fila'],
+      a.org && !isClient() && ['Organização', a.org.name],
+    ],
+    tags: tagList(a.tags),
+    actions: appActions(a),
+  });
+
 async function viewApps() {
   const [apps, services] = await Promise.all([
     api('GET', '/api/apps'),
@@ -110,7 +148,8 @@ async function viewApps() {
       key: 'apps',
       rows: apps,
       brief: a => [a.id, a.name],
-      search: a => [a.name, a.repo_url, a.branch, a.domain, KIND[a.kind], orgOf(a), ...a.tags].join(' '),
+      card: a => appTile(a, repoText(a.repo_url)),
+      search: a => [a.name, a.face.name, a.repo_url, a.branch, a.domain, KIND[a.kind], orgOf(a), ...a.tags].join(' '),
       placeholder: 'Buscar por nome, repositório, domínio ou etiqueta',
       order: [0, 'asc'],
       filters: [
@@ -180,19 +219,7 @@ async function viewApps() {
         {
           name: 'Último pipeline',
           sort: a => (a.last_deployment ? a.last_deployment.started_at || 0 : 0),
-          cell: a =>
-            a.last_deployment
-              ? h(
-                  'a',
-                  {
-                    class: 'mark quiet muted',
-                    href: `#/apps/${a.id}/pipelines/${a.last_deployment.id}`,
-                    title: outcomeText(a.last_deployment),
-                  },
-                  h('span', { class: 'st-' + outcome(a.last_deployment) }, stateIcon(outcome(a.last_deployment))),
-                  h('span', {}, h('span', { class: 'sr-only' }, outcomeText(a.last_deployment) + ', '), ago(a.last_deployment.started_at)),
-                )
-              : h('span', { class: 'faint' }, 'nenhum'),
+          cell: lastPipeline,
         },
         { name: '', cls: 'act', cell: appActions },
       ].filter(Boolean),

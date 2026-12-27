@@ -43,6 +43,8 @@ const IC = {
 
   // ações
   plus: 'M12 5v14 M5 12h14',
+  grid: 'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+  rows: 'M4 6h16 M4 12h16 M4 18h16',
   search: 'M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14z M20 20l-4-4',
   more: 'M4 6h16 M4 12h16 M4 18h16',
   dots: 'M5 12h.01 M12 12h.01 M19 12h.01',

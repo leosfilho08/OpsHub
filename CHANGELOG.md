@@ -6,6 +6,14 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 2.7.0 (27/12/2026)
+
+- **Aplicações e Bancos de dados em cartões:** cada item aparece com o logo da tecnologia (Node.js, Python, PHP e outras), do banco ou do aplicativo do Catálogo. O botão ao lado dos filtros volta para a lista, e a escolha fica guardada no navegador.
+- **Visão geral mais direta:** três números em destaque, e os outros em uma linha menor. "Pendências" aparece só na lista do alto.
+- **Quadradinhos das publicações:** a legenda das cores foi para cima da tabela, e a dica do mouse diz o resultado e quando foi. "Espera aprovação" agora é um quadrado vazado.
+- **Mais espaço para a versão:** a mensagem do commit aparece mais na Visão geral, e inteira na dica do mouse.
+- **Monitoramento:** gráficos da máquina mais baixos, para as aplicações aparecerem antes.
+
 ## 2.6.2 (27/12/2026)
 
 - **Logo que leva ao início:** clicar na logo ou no nome, no alto do menu, abre a Visão geral.

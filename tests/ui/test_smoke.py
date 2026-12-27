@@ -45,6 +45,11 @@ def login(page, url, name="admin", password=ADMIN_PW):
     page.wait_for_selector("text=Visão geral", timeout=15000)
 
 
+def as_list(page, key="apps"):
+    """Mostra em lista, e não em cartões, como quem já fez essa escolha."""
+    page.evaluate("k => localStorage.setItem('tb_view_' + k, 'list')", key)
+
+
 def test_login_and_main_pages_without_js_errors(page, panel_url):
     login(page, panel_url)
     for r in ROUTES:
@@ -670,7 +675,7 @@ def test_catalog_services_appear_apart_from_applications(page, panel_url):
     page.route("**/api/services/on-air", lambda r: r.fulfill(json=services))
     login(page, panel_url)
     page.get_by_role("region", name="Pendências").get_by_text("Notas está fora do ar").wait_for(timeout=5000)
-    text = page.get_by_role("region", name="Resumo da plataforma").inner_text()
+    text = page.get_by_role("region", name="Outros números").inner_text()
     assert "1 de 2\nServiços do catálogo no ar\n1 fora do ar, 1 desligado" in text
     assert page.get_by_role("link", name="Abrir Jellyfin em outra aba").get_attribute("href") == "http://127.0.0.1:18096"
     page.goto(panel_url + "/#/apps")
@@ -1005,6 +1010,7 @@ def test_phone_shows_short_rows_and_one_main_action(page, panel_url):
     app = page.evaluate(API, ["POST", "/api/apps", {"name": "linha-curta", "repo_url": "https://github.com/acme/linha-curta.git"}])["id"]
     try:
         page.set_viewport_size({"width": 390, "height": 844})
+        as_list(page)
         page.goto(panel_url + "/#/apps")
         row = page.locator("tr.brief", has=page.get_by_role("link", name="linha-curta", exact=True))
         row.wait_for(timeout=10000)
@@ -1026,6 +1032,7 @@ def test_phone_shows_short_rows_and_one_main_action(page, panel_url):
 def test_app_list_by_organization(page, panel_url):
     """A coluna e o filtro só existem quando há aplicação de alguma organização."""
     login(page, panel_url)
+    as_list(page)
     ids = [page.evaluate(API, ["POST", "/api/apps", {"name": n, "repo_url": "https://github.com/acme/loja.git"}])["id"] for n in ("nossa-api", "site-da-padaria")]
     org = page.evaluate(API, ["POST", "/api/clients", {"name": "Padaria Alfa"}])["id"]
     try:
@@ -1280,9 +1287,9 @@ def test_one_search_looks_into_every_log(page, panel_url):
 
 
 def test_app_can_be_deleted_from_the_list(page, panel_url):
-    """Excluir fica por último no menu da linha e só vale depois de digitar o nome; cancelar não apaga nada."""
+    """Excluir fica por último no menu do cartão e só vale depois de digitar o nome; cancelar não apaga nada."""
     app = {"id": 7, "name": "loja", "state": "new", "kind": "web", "current": None, "sample": None, "awaiting_approval": [], "running_pipeline": False,
-           "recent": [], "tags": [], "last_deployment": None, "repo_url": "https://github.com/exemplo/loja", "branch": "main", "domain": ""}
+           "recent": [], "tags": [], "last_deployment": None, "repo_url": "https://github.com/exemplo/loja", "branch": "main", "domain": "", "face": {"name": "", "logo": ""}}
     apps, deleted = [app], []
 
     def one(route):
@@ -1295,7 +1302,7 @@ def test_app_can_be_deleted_from_the_list(page, panel_url):
     page.route("**/api/apps/7", one)
     login(page, panel_url)
     page.goto(panel_url + "/#/apps")
-    row = page.locator("#main tr", has=page.get_by_label("Mais ações de loja"))    # a Visão geral, que abre antes, também tem uma tabela de aplicações
+    row = page.locator("#main .tile", has=page.get_by_label("Mais ações de loja"))    # a Visão geral, que abre antes, tem uma tabela de aplicações
     last = row.locator(".menu-list > *").last
 
     def ask():
@@ -1644,3 +1651,31 @@ def test_installed_stack_is_marked_in_the_catalog(page, panel_url):
         card.get_by_role("link", name="Ver Checkmate").wait_for()
         page.screenshot(path=os.environ["SHOT"] + "/catalogo.png")
     assert page.errors == []
+
+
+def test_applications_and_databases_as_cards_or_as_a_list(page, panel_url):
+    """Cartões com o logo, que abrem ao clicar em qualquer ponto; a escolha entre cartões e lista continua valendo depois de recarregar."""
+    app = {"id": 1, "name": "loja", "state": "live", "kind": "web", "face": {"name": "Go", "logo": "/img/tech/go.svg"}, "repo_url": "https://x.example/ana/loja.git", "branch": "main", "domain": "", "tags": ["site"], "org": None,
+           "current": {"commit_sha": "abcdef1234", "commit_msg": "x"}, "sample": None, "awaiting_approval": [], "running_pipeline": False, "last_deployment": {"id": 3, "status": "success", "started_at": 1, "finished_at": 2}, "url": "http://127.0.0.1:1"}
+    db = {"id": 7, "name": "loja-db", "engine": "postgres", "status": "running", "host": "tb-db-loja-db", "inner_port": 5432, "port": 15000, "exposed": False, "storage": None, "links": [{"id": 1, "name": "loja"}],
+          "pitr": False, "pitr_days": 0, "logo": "/img/catalog/postgresql.svg"}
+    page.route("**/api/apps", lambda r: r.fulfill(json=[app]))
+    page.route("**/api/databases", lambda r: r.fulfill(json=[db]))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/databases")
+    card = page.locator(".tile", has_text="loja-db")
+    card.locator(".cat-av.on img").wait_for(timeout=5000)
+    assert "PostgreSQL" in card.inner_text() and card.get_by_role("link", name="loja", exact=True).get_attribute("href") == "#/apps/1"
+
+    page.goto(panel_url + "/#/apps")
+    card = page.locator(".tile", has_text="loja")
+    card.locator(".cat-av.on img").wait_for(timeout=5000)
+    assert "Go" in card.inner_text() and "abcdef1" in card.inner_text()
+    page.get_by_role("button", name="Lista", exact=True).click()
+    page.locator("#main tbody a", has_text="loja").first.wait_for(timeout=5000)
+    page.reload()
+    page.locator("#main tbody a", has_text="loja").first.wait_for(timeout=5000)
+    assert page.locator(".tile").count() == 0
+    page.get_by_role("button", name="Cartões").click()
+    card.locator("dt", has_text="Versão").click(force=True)          # um ponto sem link nenhum
+    page.wait_for_url("**/#/apps/1")

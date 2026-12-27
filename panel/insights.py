@@ -32,8 +32,8 @@ class InsightsMixin:
 
     def overview(self, actor):
         apps, recent = self.app_views(self.visible_apps(actor), actor), {}
-        for d in self.db.q(f"SELECT d.app_id,d.id,d.status,{WARNINGS} FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):      # nosec B608: WARNINGS é constante
-            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"], "warnings": d["warnings"]})
+        for d in self.db.q(f"SELECT d.app_id,d.id,d.status,d.started_at,{WARNINGS} FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):      # nosec B608: WARNINGS é constante
+            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"], "warnings": d["warnings"], "at": d["started_at"]})
         for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
             a["recent"] = recent.get(a["id"], [])
             a.update(self.app_trouble(a))

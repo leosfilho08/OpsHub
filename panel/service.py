@@ -73,6 +73,7 @@ from .storage import StorageMixin
 from .catalog import CatalogMixin
 from .catalogstack import CatalogStackMixin
 from .cataloginstall import CatalogInstallMixin
+from .apptech import AppTechMixin
 from .cataloginstalled import CatalogInstalledMixin
 from .serviceupdate import ServiceUpdateMixin
 from .services import ServicesMixin
@@ -117,7 +118,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppDomainsMixin, OffPageMixin, VisitsMixin, TunnelMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, ServerPageMixin, FilesMixin, NotifyConfigMixin, DatabasesMixin, DbPageMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitHubAppMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, CatalogInstalledMixin, ServicesMixin, ServiceUpdateMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
+class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppTechMixin, AppDomainsMixin, OffPageMixin, VisitsMixin, TunnelMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, ServerPageMixin, FilesMixin, NotifyConfigMixin, DatabasesMixin, DbPageMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitHubAppMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, CatalogInstalledMixin, ServicesMixin, ServiceUpdateMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     owns_work = True                # um comando no terminal ou o processo das telas abrem o banco sem encerrar o que está em andamento
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
@@ -149,6 +150,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppDomainsMixin, OffPageMixi
         self.notifier = Notifier(self.db)
         self._authx_init()
         self._catalog_init()
+        self._tech_init()
         self._adopt_catalog_databases()
         self._extvaults_init()
         self._health = {}

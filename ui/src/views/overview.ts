@@ -37,7 +37,7 @@ const bitGrid = (recent, appId, n = 8) => {
         'a',
         {
           href: `#/apps/${appId}/pipelines/${d.id}`,
-          title: `#${d.id}: ${resultText(d)}`,
+          title: `Publicação #${d.id}: ${resultText(d)}, ${ago(d.at)}`,
           tabindex: '-1',
         },
         h('i', { class: outcome(d) }),
@@ -105,10 +105,11 @@ const columns = pending => [
       h('a', { href: '#/apps/' + a.id }, a.name),
       h(
         'div',
-        { class: 'hint clip appmsg' },
-        a.current
-          ? ['Versão ', h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' ', a.current.commit_msg || '']
-          : 'Ainda não publicada',
+        {
+          class: 'hint clip appmsg',
+          title: a.current ? `Versão ${sha7(a.current.commit_sha)}: ${a.current.commit_msg || 'sem mensagem'}` : null,
+        },
+        a.current ? [h('span', { class: 'mono' }, sha7(a.current.commit_sha)), ' ', a.current.commit_msg || ''] : 'Ainda não publicada',
       ),
     ],
   },
@@ -119,7 +120,10 @@ const columns = pending => [
     cell: a => {
       const ld = a.last_deployment;
       return ld
-        ? [bitGrid(a.recent, a.id), h('div', { class: 'hint' }, `${resultText(ld)}, ${ago(ld.finished_at || ld.started_at)}`)]
+        ? [
+            bitGrid(a.recent, a.id),
+            h('div', { class: 'hint' }, `${warned(ld) ? 'com avisos' : resultText(ld)}, ${ago(ld.finished_at || ld.started_at)}`),
+          ]
         : h('span', { class: 'faint' }, 'nenhuma');
     },
   },
@@ -139,19 +143,24 @@ const columns = pending => [
   { name: '', cls: 'act', cell: a => appActions(a, pending.has(a.id)) },
 ];
 
-const legend = () =>
-  h(
+/** O que cada cor quer dizer, só com as que estão na lista. */
+const legend = apps => {
+  const there = new Set(apps.flatMap(a => a.recent.map(outcome)));
+  return h(
     'p',
-    { class: 'hint legend' },
-    'Cada quadrado é uma publicação, e a mais recente fica à direita:',
+    { class: 'hint legend', title: 'Cada quadrado é uma publicação, e a mais recente fica à direita' },
+    'Publicações:',
     [
       ['success', 'deu certo'],
       ['warning', 'deu certo, com avisos'],
       ['failed', 'falhou'],
       ['running', 'em andamento'],
       ['waiting', 'espera aprovação'],
-    ].map(([k, t]) => h('span', {}, h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: k })), t)),
+    ]
+      .filter(([k]) => there.has(k))
+      .map(([k, t]) => h('span', {}, h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: k })), t)),
   );
+};
 
 const nothingYet = () =>
   isClient() && !orgCanCreate()
@@ -178,6 +187,7 @@ async function viewOverview() {
     search: a => a.name,
     placeholder: 'Buscar aplicação',
     none: nothingYet(),
+    actions: apps.some(a => a.recent.length) && legend(apps),
   });
   const node = h(
     'div',
@@ -185,14 +195,9 @@ async function viewOverview() {
     head('Visão geral', 'Como estão as aplicações e o que está pendente agora', apps.length > 0 && newAppLink(!todo.some(t => t.main))),
     (apps.length > 0 || services) && pendingList(todo),
     await onboarding,
-    (apps.length > 0 || services) && numbers(ov, apps, todo),
+    (apps.length > 0 || services) && numbers(ov, apps),
     apps.length > 0
-      ? h(
-          'div',
-          { class: 'ov-main' },
-          h('div', {}, table, legend(), services && h('div', { class: 'mt5' }, services)),
-          activity(ov.activity),
-        )
+      ? h('div', { class: 'ov-main' }, h('div', {}, table, services && h('div', { class: 'mt5' }, services)), activity(ov.activity))
       : [table, services],
   );
   return { node, poll: true, every: ov.running_pipelines > 0 || apps.some(a => a.state === 'checking') ? 3000 : 20000 };

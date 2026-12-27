@@ -6,16 +6,24 @@
 .bits i.success{background:var(--green)}.bits i.checked{background:color-mix(in srgb,var(--green) 55%,var(--bit-empty))}
 .bits i.failed,.bits i.check_failed{background:var(--red)}
 .bits i.running,.bits i.queued{background:var(--blue)}
-.bits i.waiting,.bits i.warning{background:var(--amber)}
+.bits i.warning{background:var(--amber)}.bits i.waiting{background:none;box-shadow:inset 0 0 0 2px var(--amber)}   /* vazado: não se confunde com "deu certo, com avisos" */
 .bits i.running{animation:pulse 1.4s ease-in-out infinite}
 .bits a{line-height:0;border-radius:3px}.bits a:hover i{outline:2px solid var(--text);outline-offset:1px}
 .appmsg{max-width:36ch}
 @media(min-width:701px) and (max-width:1440px){.appmsg{max-width:20ch}}
 @media(min-width:701px) and (max-width:1240px){.appmsg{max-width:15ch}}
-.usage{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-variant-numeric:tabular-nums}.usage b{font-weight:500;color:var(--text)}
+.ov .appmsg{max-width:32ch}
+@media(min-width:701px) and (max-width:1240px){.ov .appmsg{max-width:21ch}}
+.usage{display:flex;flex-wrap:wrap;gap:2px 14px;color:var(--muted);font-variant-numeric:tabular-nums}.usage>span{white-space:nowrap}.usage b{font-weight:500;color:var(--text)}
 
 /* ── Visão geral ── */
-.ov>.kpis{margin-bottom:28px}
+.ov-n{margin-bottom:28px}
+.kpis.lead{grid-template-columns:repeat(3,minmax(0,1fr))}.kpis.lead .k{padding:18px 20px}.kpis.lead .k b{font-size:28px}
+.kpis.lead+.kpis.minor{margin-top:10px}
+.kpis.minor{display:flex;flex-wrap:wrap;gap:4px 28px;padding:0;border:0;background:none;box-shadow:none;overflow:visible}
+.kpis.minor .k{display:flex;flex-direction:row;align-items:baseline;gap:6px;margin:0;padding:2px 0;border:0}
+.kpis.minor .k b{font-size:var(--t-sm);line-height:1.5;letter-spacing:0}.kpis.minor a.k:hover{background:none;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:600px){.kpis.lead{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.kpis.lead .k{padding:14px 16px}.kpis.lead .k:first-child{grid-column:1/-1}}
 .ov h2 .cnt{display:inline-grid;place-items:center;min-width:20px;height:20px;margin-left:8px;padding:0 6px;border-radius:99px;background:color-mix(in srgb,var(--red) 14%,transparent);color:var(--red);font-size:11px;font-weight:600;vertical-align:1px}
 .ov-s{margin-bottom:32px}.ov-s>h2{margin:0 0 10px}
 .todo{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
@@ -29,7 +37,7 @@
 .ov-s details.more{margin-top:10px}.ov-s details.more>.todo{margin-top:10px}
 .ov-main{display:grid;gap:36px}
 .ov-main>*{min-width:0}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;margin:10px 0 0}.legend>span{display:inline-flex;align-items:center;gap:6px}
+.legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0}.legend>span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:10px;height:10px;border-radius:2px}
 .rank{list-style:none;margin:0;padding:0}.rank li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line)}.rank li span:last-child{white-space:nowrap;color:var(--muted)}
 .ov-act h2{margin:0 0 6px}

@@ -264,7 +264,7 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .pbar{height:6px;border-radius:99px;background:var(--bit-empty);overflow:hidden}
 .pbar i{display:block;height:100%;border-radius:99px;background:var(--acc-c)}
 .pbar.ok i{background:var(--green)}.pbar.warn i{background:var(--amber)}.pbar.bad i{background:var(--red)}
-.chart{display:block;width:100%;height:120px}
+.chart{display:block;width:100%;height:120px}.chart.low{height:72px}
 .chart text{font-size:10px;fill:var(--muted)}.chart line{stroke:var(--line)}
 .spark{width:100%;height:32px}
 
@@ -426,3 +426,23 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .bar .acts>.menu:not(.named){position:absolute;top:0;right:0}
   .bar:has(.acts>.menu:not(.named))>.grow{padding-right:44px}
 }
+
+/* ── listas em cartões ── */
+.tiles{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
+.tiles>li{display:grid;min-width:0;margin:0}
+.dt-w:has(>.tiles){border:0;overflow:visible}
+.tile{position:relative;display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.tile:hover{border-color:var(--line2)}
+.tile-h{display:flex;align-items:center;gap:12px;min-width:0}.tile-h .cat-av{width:44px;height:44px}.tile-h>:is(.badge,details){flex:none;align-self:flex-start}
+.tile-h>details{margin:-6px -6px 0 -8px}
+.tile .grow{flex:1;min-width:0}
+.tile h2{margin:0;font-size:var(--t);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile h2 a{color:var(--text)}
+/* aberto, o menu passa por cima dos cartões seguintes */
+.tile:has(details[open]){z-index:2}
+.tile h2 a::after{content:'';position:absolute;inset:0;border-radius:var(--r)}      /* o cartão inteiro abre o item; os outros links ficam por cima */
+.tile h2 a:focus-visible{outline:none}.tile h2 a:focus-visible::after{outline:2px solid var(--focus);outline-offset:2px}
+.tile :is(dd a,.tile-f :is(a.btn,details)){position:relative}
+.tile dl{display:grid;gap:6px;margin:0;font-size:var(--t-sm)}
+.tile dl>div{display:flex;gap:12px;min-width:0}.tile dt{flex:0 0 104px;color:var(--faint)}.tile dd{flex:1;min-width:0;margin:0}.tile dd .clip{display:block}
+.tile-f{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);min-height:44px}
+.views button{padding:2px 9px}.views svg{width:15px;height:15px}
