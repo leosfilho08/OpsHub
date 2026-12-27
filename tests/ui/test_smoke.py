@@ -700,6 +700,16 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     assert page.errors == []
 
 
+def test_the_version_beside_the_logo_opens_about(page, panel_url):
+    login(page, panel_url)
+    version = page.locator(".side-ver")
+    assert re.fullmatch(r"v\d+\.\d+\.\d+", version.inner_text())
+    version.click()
+    page.wait_for_selector("h2:has-text('Tecnologias')")
+    page.get_by_role("button", name="Recolher o menu").click()
+    assert not version.is_visible() and page.errors == []
+
+
 def test_the_logo_leads_to_the_overview(page, panel_url):
     login(page, panel_url)
     for rail in (False, True):                       # menu aberto e recolhido

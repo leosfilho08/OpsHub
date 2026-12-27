@@ -2681,6 +2681,7 @@ abre o item. Os dois botões ao lado dos filtros trocam entre cartões e lista, 
 *Configurações, Sobre* diz qual versão do painel está instalada, a data dela, se há atualização, com quais ferramentas o painel é feito e onde
 estão o manual e o código. **Copiar informações** leva as versões para a área de transferência, para colar quando pedir ajuda.
 
+- **Atalho:** o número pequeno ao lado da logo, no alto do menu, abre esta página. Só o administrador o vê, e ele some com o menu recolhido.
 - **Quem vê:** todos os que entram no painel veem as ferramentas e os links. As versões e o botão de copiar são só do administrador, porque uma
   versão antiga conhecida ajuda quem procura uma falha. Quem decide isso é o servidor, e não a tela.
 - **De onde vêm os números:** do próprio servidor, sem internet, relidos no máximo a cada 5 minutos. "Não está rodando" quer dizer que a ferramenta

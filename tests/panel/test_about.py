@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers import ADMIN_PW
 from panel import __version__, about
 from test_clientaccess import http, req  # noqa: F401  (http é uma fixture)
 
@@ -27,6 +28,11 @@ def test_only_the_administrator_gets_versions(panel, admin, people, name):
     assert "panel" not in r and all("version" not in t for t in r["made_with"])
     assert __version__ not in json.dumps(r) and panel.about(admin)["made_with"][0]["version"] not in json.dumps(r)
     assert [t["name"] for t in r["made_with"]] == [t["name"] for t in panel.about(admin)["made_with"]]
+
+
+def test_only_the_administrator_gets_the_number_beside_the_logo(http, panel, people):  # noqa: F811
+    got = {name: req(http, "GET", "/api/me", tok=panel.login(name, pw)[0])[1].get("version") for name, pw in (("admin", ADMIN_PW), *((n, PW) for n in people))}
+    assert got == {"admin": __version__, "leitora": None, "dev-casa": None, "dev-alfa": None}
 
 
 def test_the_administrator_sees_what_is_installed(panel, admin):

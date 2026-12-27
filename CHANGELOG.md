@@ -11,6 +11,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Nada deixa de funcionar:** a mudança para 3 marca o menu novo e o globo. A atualização é igual às outras.
 
 - **Menu lateral novo:** ícones coloridos, letra maior e mais espaço. Em telas altas todos os grupos começam abertos, e o que você abre ou fecha fica guardado. As cores também aparecem no menu do celular.
+- **Versão ao lado da logo:** o número do painel aparece pequeno no alto do menu e abre a página Sobre. Só para administradores.
 - **De onde vêm os acessos:** a aba Acessos, no Monitoramento, mostra em um globo que gira e em uma lista os países de quem abre as suas aplicações. Clique em um país para ir até ele, ou arraste o globo.
 - **Sem serviço externo:** o país é descoberto no próprio servidor, e o endereço de quem acessou não é guardado. Conta a partir desta versão, para acessos pelo domínio da aplicação.
 
