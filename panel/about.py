@@ -60,11 +60,15 @@ def system():
     return f"{name or platform.system()}, {platform.machine()}"
 
 
+def sees_versions(user):
+    return user["role"] == "admin" and user["client_id"] is None
+
+
 class AboutMixin:
     _about_versions = (0.0, None)
 
     def about(self, actor):
-        admin = actor["role"] == "admin" and actor["client_id"] is None
+        admin = sees_versions(actor)
         versions = self._versions() if admin else {}
         out = {"made_with": [{"id": key, "name": name, "why": why, "where": where, "logo": logo and f"/img/{logo}.svg", **({"version": versions[key]} if admin else {})}
                              for key, name, why, where, logo in MADE_WITH],

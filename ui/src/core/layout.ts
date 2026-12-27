@@ -251,7 +251,7 @@ function shell() {
     h(
       'aside',
       { class: 'side' },
-      h('div', { class: 'side-top' }, brandEl(), toggle),
+      h('div', { class: 'side-top' }, brandEl(), versionEl(), toggle),
       h(
         'button',
         {
@@ -333,6 +333,20 @@ S.brand = {
   color: '#3F6AE0',
   footer: '',
 };
+
+/** A versão ao lado do nome. O servidor só a informa ao administrador. */
+const versionEl = () =>
+  S.user.version &&
+  h(
+    'a',
+    {
+      class: 'side-ver',
+      href: '#/settings/sobre',
+      title: 'Versão do painel: abrir Sobre',
+      'aria-label': `Versão ${S.user.version}: abrir Sobre`,
+    },
+    'v' + S.user.version,
+  );
 
 /** Logo e nome. No menu, levam à Visão geral; no login (hero), são só a marca. */
 function brandEl(hero?) {
