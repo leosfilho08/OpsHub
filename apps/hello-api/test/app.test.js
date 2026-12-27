@@ -32,7 +32,16 @@ test('BREAK=true faz o health check falhar com 503', () =>
 
 test('GET /version', () =>
   withServer({ APP_VERSION: 'v9' }, async (base) => {
-    assert.equal((await (await fetch(base + '/version')).json()).version, 'v9');
+    const res = await fetch(base + '/version');
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { service: 'hello-api', version: 'v9' });
+  }));
+
+test('GET /version usa dev sem APP_VERSION', () =>
+  withServer({}, async (base) => {
+    assert.deepEqual(await (await fetch(base + '/version')).json(), {
+      service: 'hello-api', version: 'dev',
+    });
   }));
 
 test('/metrics expõe contadores em formato Prometheus', () =>

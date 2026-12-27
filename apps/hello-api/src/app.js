@@ -37,7 +37,7 @@ export function createApp(env = process.env) {
       case '/health':
         return broken ? send(503, { status: 'unhealthy' }) : send(200, { status: 'ok' });
       case '/version':
-        return send(200, { version });
+        return send(200, { service: 'hello-api', version });
       case '/metrics': {
         const lines = [
           '# HELP app_http_requests_total Total de requisições HTTP',
