@@ -44,7 +44,7 @@ export function tasksTable(cfg, repos, { tasks, running }) {
     search: t => [t.name, t.description, t.playbook, t.repo_name, modeName(t.mode)].join(' '),
     placeholder: 'Buscar modelo',
     order: [0, 'asc'],
-    actions: admin && tasks.length > 0 && btn('Novo modelo', create, 'pri', { icon: 'plus' }),
+    actions: admin && tasks.length > 0 && btn('Novo modelo', create, '', { icon: 'plus' }),
     none: empty(
       'Nenhum modelo ainda',
       'Salve uma execução pronta, como “Atualizar servidores”, para rodar com um clique ou num horário.',

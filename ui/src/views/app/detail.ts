@@ -44,6 +44,9 @@ async function reopen(a) {
   if (await act(() => api('PUT', `/api/apps/${a.id}/maintenance`, { on: false }), 'O site voltou')) render();
 }
 
+// abas que já têm o próprio botão principal
+const OWN_ACTION = ['services', 'tests', 'flow', 'env', 'dbs', 'environments', 'terminal', 'config'];
+
 /** O que está diferente do normal e se resolve com um clique: parada de propósito ou variável salva que ainda não vale. */
 function runningNotice(a) {
   const button = (label, run) => can('dev') && btn(label, run, 'sm', { disabled: working(a) });
@@ -83,6 +86,10 @@ async function viewApp(parts) {
     APP_STATE[a.state][1];
   const url = a.current && hasUrl(a) && (a.domain_url || a.url);
   const waitingTest = tab !== 'environments' && a.test_env && a.test_env.waiting; // na aba Ambientes o botão já está no cartão da produção
+  // um só botão azul: o da aba que tem ação própria, o da aprovação que espera ou, sem nenhum dos dois, o do alto da página
+  const pending = a.awaiting_approval && a.awaiting_approval[0],
+    own = OWN_ACTION.includes(tab),
+    main = own || pending ? '' : 'pri';
   const header = head(
     a.name,
     h(
@@ -133,14 +140,13 @@ async function viewApp(parts) {
     ),
     url && h('a', { class: 'btn desk-only', href: url, target: '_blank', rel: 'noopener' }, icon('external'), 'Abrir'),
     can('dev') &&
-      btn(publishLabel(a), () => publish(a), waitingTest ? 'desk-only' : 'pri', { disabled: a.running_pipeline && !testFirst(a) }),
+      btn(publishLabel(a), () => publish(a), waitingTest ? 'desk-only' : main, { disabled: a.running_pipeline && !testFirst(a) }),
     can('dev') &&
       waitingTest &&
-      btn('Promover para a produção', () => promote(a.id), 'pri', {
+      btn('Promover para a produção', () => promote(a.id), main, {
         disabled: a.running_pipeline,
       }),
   );
-  const pending = a.awaiting_approval && a.awaiting_approval[0];
   const waiting =
     pending && String(pending) !== parts[3]
       ? h(
@@ -150,7 +156,14 @@ async function viewApp(parts) {
             'warn',
             'Publicação aguardando aprovação',
             can('admin') ? 'Testes e segurança passaram. Revise para publicar.' : 'Somente um administrador pode aprovar.',
-            h('a', { class: 'btn sm', href: `#/apps/${id}/pipelines/${pending}` }, 'Abrir pipeline #' + pending),
+            h(
+              'a',
+              {
+                class: 'btn sm' + (can('admin') && !own ? ' pri' : ''),
+                href: `#/apps/${id}/pipelines/${pending}`,
+              },
+              'Abrir pipeline #' + pending,
+            ),
           ),
         )
       : null;

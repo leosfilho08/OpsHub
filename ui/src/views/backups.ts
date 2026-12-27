@@ -362,7 +362,9 @@ async function viewBackups(parts) {
     head(
       'Backups',
       'Cópias dos bancos, dos volumes das aplicações, dos serviços do catálogo e do próprio painel',
-      tab === 'copias' && missing.length > 0 && btn('Copiar o que falta', () => copyMissing(missing), 'pri'),
+      tab === 'copias' &&
+        missing.length > 0 &&
+        btn('Copiar o que falta', () => copyMissing(missing), rb && !rb.running && rb.missing.length ? '' : 'pri'),
     ),
     tabsNav(
       'Seções dos backups',

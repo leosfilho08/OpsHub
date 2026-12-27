@@ -95,7 +95,9 @@ class UpdaterMixin:
     def _news(self, branch, channel):
         """O que já foi baixado do repositório e ainda não está instalado. Não usa a rede: quem baixa é o Verificar."""
         to = releases.target(self._g, branch, channel)
-        found = {"ref": to["ref"], "latest": to["version"], "behind": to["behind"], "news": [], "changes": []}
+        found = {"ref": to["ref"], "latest": to["version"], "behind": to["behind"], "news": [], "changes": [], "unnumbered": 0}
+        if channel == releases.VERSIONS and not to["behind"]:
+            found["unnumbered"] = releases.target(self._g, branch, releases.EVERY)["behind"]
         if to["behind"]:
             found["news"] = releases.news(self._g, to["ref"], self.update_root)
         if to["behind"] and channel == releases.EVERY:

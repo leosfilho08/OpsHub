@@ -122,11 +122,33 @@ function available(u, box, reload) {
   );
 }
 
+/** Mudanças que já estão no repositório, mas ainda sem número de versão: dá para passar a recebê-las daqui mesmo. */
+function unnumbered(u, paint) {
+  return h(
+    'div',
+    { class: 'mt3' },
+    h(
+      'p',
+      { class: 'hint' },
+      `${count(u.unnumbered, 'mudança já está', 'mudanças já estão')} no repositório, sem número de versão. ` +
+        'Elas podem não ter passado em todos os testes ainda. O painel faz um backup antes e volta sozinho se a versão nova não abrir.',
+    ),
+    btn(
+      'Receber sem esperar a versão',
+      async () => {
+        const r = await act(() => api('PUT', '/api/update/channel', { channel: 'every' }), 'Este painel agora recebe cada mudança');
+        if (r) paint(r);
+      },
+      'sm',
+    ),
+  );
+}
+
 function nothingNew(u) {
   if (!u.checked_at) return 'Ainda não foi verificado se há versão nova.';
   const at = ` Verificado ${when(u.checked_at)}.`;
   if (u.channel === 'versions' && !u.latest) return `O repositório ainda não tem versão numerada na branch ${u.branch}.` + at;
-  return 'Não há nada novo para instalar.' + at;
+  return (u.unnumbered ? 'Não há versão nova.' : 'Não há nada novo para instalar.') + at;
 }
 
 function rollback(u, box, reload) {
@@ -176,6 +198,7 @@ function card(u, box, paint) {
         ' Há arquivos modificados à mão. Guarde-os (git stash) antes de atualizar.',
       ),
     u.behind > 0 ? available(u, box, reload) : h('p', { class: 'hint mt3' }, nothingNew(u)),
+    u.unnumbered > 0 && unnumbered(u, paint),
     u.running > 0 &&
       h(
         'p',

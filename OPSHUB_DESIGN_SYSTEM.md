@@ -149,7 +149,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Cor, raio ou sombra escritos fora de `tokens.css`. `style:` só para valor calculado, como a largura de uma barra.
 - Estilo de botão, tabela ou campo próprio de uma tela.
 - Cartão dentro de cartão. Gradiente, vidro, brilho ou sombra decorativa.
-- Mais de um botão principal na mesma área.
+- Mais de um botão principal na mesma área. Quando algo pede uma decisão, o azul fica com ela, e a ação do cabeçalho fica neutra. Em linha de tabela, nunca.
 - Botão sem ação ou dado inventado.
 
 ## 7. Checklist das páginas

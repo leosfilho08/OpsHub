@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 2.6.1 (27/12/2026)
+
+- **Um só botão azul por vez:** na Visão geral, "Nova aplicação" fica neutro quando algo espera a sua aprovação. O mesmo vale para as abas de cada aplicação, os Backups e os modelos do Ansible.
+- **Atualizar sem esperar a versão:** quando há mudanças no repositório ainda sem número, a tela de atualização avisa e mostra o botão "Receber sem esperar a versão".
+
 ## 2.6.0 (27/12/2026)
 
 - **Cancelar uma publicação:** o botão "Cancelar" encerra na hora o build, os testes ou a espera por aprovação, e a versão no ar continua. No terminal, `tb cancel <app>`. Backup, release e troca de réplica terminam antes; se a troca já tinha começado, a versão anterior volta.

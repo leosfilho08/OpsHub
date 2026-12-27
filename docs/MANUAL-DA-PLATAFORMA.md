@@ -2099,6 +2099,7 @@ Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele pa
 - *Diagnóstico, Atualização do painel* mostra a versão instalada, a próxima e **o que muda**, antes de instalar.
 - Uma versão só ganha número depois que **todos** os testes passam no GitHub.
 - No menu de três pontos: o que mudou em cada versão, voltar para a anterior e **Escolher o que receber**. Quem desenvolve o OpsHub pode escolher *Cada mudança, sem esperar a versão*.
+- Se já há mudanças na branch, mas ainda sem número, a tela avisa e mostra o botão **Receber sem esperar a versão**, que faz essa mesma escolha.
 - `./scripts/opshub.sh update` segue a mesma escolha.
 - Se o servidor já tem mudanças mais novas que a última versão, ele espera a próxima. Atualizar nunca volta o código.
 

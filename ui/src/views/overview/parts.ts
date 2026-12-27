@@ -78,7 +78,8 @@ function pendingItems(apps, services?) {
 
 const why = p => (p && p.cause ? sentence(p.cause) : 'O motivo está no log da publicação.');
 
-const pendingRow = t =>
+// main: só a primeira linha que pede uma decisão fica em azul
+const pendingRow = (t, main = false) =>
   h(
     'li',
     {},
@@ -99,7 +100,7 @@ const pendingRow = t =>
     t.href &&
       h(
         'a',
-        { class: 'btn sm' + (t.main ? ' pri' : ''), href: t.href },
+        { class: 'btn sm' + (main ? ' pri' : ''), href: t.href },
         t.action,
         h('span', { class: 'sr-only' }, ': ' + (t.name || t.app.name)),
       ),
@@ -116,18 +117,27 @@ function pendingList(todo, max = 5) {
       h('div', { class: 'todo-ok' }, icon('ok'), 'Tudo certo. Nada precisa de você agora.'),
     );
   const show = todo.length > max + 1 ? max : todo.length,
-    rest = todo.slice(show);
+    rest = todo.slice(show),
+    main = todo.find(t => t.main);
   return h(
     'section',
     { class: 'ov-s', 'aria-labelledby': 'todo-t' },
     title,
-    h('ul', { class: 'todo' }, todo.slice(0, show).map(pendingRow)),
+    h(
+      'ul',
+      { class: 'todo' },
+      todo.slice(0, show).map(t => pendingRow(t, t === main)),
+    ),
     rest.length > 0 &&
       h(
         'details',
         { class: 'more', id: 'todo-more' },
         h('summary', {}, `Ver mais ${rest.length}`),
-        h('ul', { class: 'todo' }, rest.map(pendingRow)),
+        h(
+          'ul',
+          { class: 'todo' },
+          rest.map(t => pendingRow(t, t === main)),
+        ),
       ),
   );
 }

@@ -58,7 +58,7 @@ function appActions(a, menuOnly = false) {
     a.state === 'waiting' && a.awaiting_approval && a.awaiting_approval.length
       ? h(
           'a',
-          { class: 'btn sm pri', href: `#/apps/${a.id}/pipelines/${a.awaiting_approval[0]}` },
+          { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${a.awaiting_approval[0]}` },
           can('admin') ? 'Revisar e aprovar' : 'Ver pipeline',
         )
       : busy
@@ -182,7 +182,7 @@ async function viewOverview() {
   const node = h(
     'div',
     { class: 'ov' },
-    head('Visão geral', 'Como estão as aplicações e o que precisa de você agora', apps.length > 0 && newAppLink()),
+    head('Visão geral', 'Como estão as aplicações e o que precisa de você agora', apps.length > 0 && newAppLink(!todo.some(t => t.main))),
     (apps.length > 0 || services) && pendingList(todo),
     await onboarding,
     (apps.length > 0 || services) && numbers(ov, apps, todo),

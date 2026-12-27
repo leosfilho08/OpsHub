@@ -108,6 +108,15 @@ def test_choosing_every_change_and_back(numbered, admin):
         numbered.update_channel_set(admin, {"channel": "nightly"})
 
 
+def test_changes_without_a_number_are_announced(numbered, admin):
+    assert numbered.update_check(admin)["unnumbered"] == 0
+    publish(numbered, msg="sem número")
+    st = numbered.update_check(admin)
+    assert st["behind"] == 0 and st["unnumbered"] == 1
+    st = numbered.update_channel_set(admin, {"channel": "every"})
+    assert st["behind"] == 1 and st["unnumbered"] == 0 and numbered.update_apply(admin, pw())["updated"]
+
+
 def test_a_version_from_another_branch_is_ignored(numbered, admin):
     sh(numbered.dev, "checkout", "-q", "-b", "teste")
     (numbered.dev / "panel" / "ok.py").write_text("X = 'teste'\n")
