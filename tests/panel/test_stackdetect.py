@@ -89,6 +89,13 @@ def test_worker_has_no_port_nor_http_healthcheck(tmp_path):
     assert "EXPOSE" not in s.dockerfile and "HEALTHCHECK" not in s.dockerfile
 
 
+@pytest.mark.parametrize("declared,expected", [("1.9", "1.23"), ("1.21", "1.21"), ("1.24.2", "1.24")])
+def test_go_version_is_compared_numerically(tmp_path, declared, expected):
+    ctx = make(tmp_path, {"go.mod": f"module exemplo\n\ngo {declared}\n", "main.go": "package main\n"})
+    stack = stackdetect.detect(ctx)
+    assert f"FROM golang:{expected}-alpine" in stack.dockerfile
+
+
 def test_pipeline_publishes_repo_without_dockerfile_and_then_respects_the_one_committed(panel, admin, repo):
     repo.commit("sem dockerfile", **{"Dockerfile": None, "package.json": json.dumps(PKG), "server.js": ""})
     aid = new_app(panel, admin, repo)

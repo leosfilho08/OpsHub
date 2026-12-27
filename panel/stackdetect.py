@@ -41,7 +41,7 @@ def detect_go(p: Project):
     if not p.has("go.mod"):
         return None
     m = re.search(r"(?m)^go\s+(\d+\.\d+)", p.read("go.mod"))
-    ver = m.group(1) if m and m.group(1) >= "1.21" and len(m.group(1)) == 4 else "1.23"
+    ver = m.group(1) if m and tuple(map(int, m.group(1).split('.'))) >= (1, 21) else "1.23"
     target = "."
     if not any("package main" in p.read(f.name) for f in p.root.glob("*.go")):
         cmds = sorted(d.name for d in p.root.glob("cmd/*") if d.is_dir() and re.fullmatch(r"[\w.-]+", d.name))
