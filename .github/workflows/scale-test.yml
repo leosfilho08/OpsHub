@@ -18,8 +18,8 @@ jobs:
         image: floci/floci:latest      # troque por localstack/localstack + LOCALSTACK_AUTH_TOKEN se preferirem
         ports: ["4566:4566"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: opentofu/setup-opentofu@v1
+      - uses: actions/checkout@v6
+      - uses: opentofu/setup-opentofu@v2
       - run: pip install awscli
       - name: Aguardar emulador
         run: |

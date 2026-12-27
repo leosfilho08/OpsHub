@@ -8,6 +8,14 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+## 2.4.3 (26/12/2026)
+
+- **Número da versão certo:** a 2.4.2 foi publicada com o código mais novo da develop, que ainda se chamava 2.4.1, e por isso o painel não a mostrava como nova. Quem está nela recebe esta normalmente.
+- **A página não fica mais em branco** quando a rede cai no meio da abertura: ela tenta de novo sozinha.
+- As verificações no GitHub deixaram o Node.js 20, que está sendo aposentado, e usam o Node.js 24. O modelo de pipeline que o painel oferece também.
+
+## 2.4.2 (26/12/2026)
+
 - **Servidor web em FastAPI,** no lugar do que vinha com o Python. Telas, endereços e a CLI continuam iguais. As bibliotecas novas são instaladas sozinhas na primeira partida, na pasta de dados e sem sudo. O servidor precisa alcançar `pypi.org`; sem isso, a atualização para e a versão atual continua no ar.
 - **Telas em TypeScript,** com os tipos conferidos a cada envio. O painel vem com as telas já compiladas: a primeira visita baixa a metade do que baixava (227 KB no lugar de 418) em 2 pedidos no lugar de 173. Nada novo para instalar.
 - **Descrição da API** no formato OpenAPI, em `/api/openapi.json`, para ferramentas como o Postman.

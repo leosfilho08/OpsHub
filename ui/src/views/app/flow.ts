@@ -158,7 +158,7 @@ async function tabFlow(a) {
     return L.join('\n');
   };
   const workflow = () =>
-    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O OpsHub espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "opshub/deploy" depois da publicação.`;
+    `name: CI\non:\n  push:\n    branches: [${f.branch.value || 'main'}]\n  pull_request:\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - run: ${f.test_command.value || 'echo "sem testes"'}\n# O OpsHub espera este CI terminar antes de publicar (opção "Exigir CI") e\n# marca o commit com o status "opshub/deploy" depois da publicação.`;
   const show = (title, text) =>
     modal(
       title,

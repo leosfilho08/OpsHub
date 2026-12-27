@@ -42,4 +42,7 @@ import './views/starters';
 import './views/storage';
 import './views/vaults';
 
+// o painel abriu depois de uma nova tentativa (boot.ts): o endereço volta ao normal
+if (location.search.startsWith('?tentativa=')) history.replaceState(null, '', location.pathname + location.hash);
+
 boot();

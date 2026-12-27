@@ -16,8 +16,8 @@ jobs:
     name: IaC (fmt, validate, scan de segurança)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: opentofu/setup-opentofu@v1
+      - uses: actions/checkout@v6
+      - uses: opentofu/setup-opentofu@v2
       - run: tofu fmt -check -recursive
         working-directory: infra/tofu
       - run: tofu init -backend=false -input=false && tofu validate
@@ -34,7 +34,7 @@ jobs:
     name: Validação do monitoramento
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: GRAFANA_ADMIN_PASSWORD=x docker compose -f monitoring/docker-compose.yml config -q
       - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opshub-overview.json'))"
       - name: promtool
@@ -46,6 +46,6 @@ jobs:
     name: Shellcheck
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: shellcheck infra/scripts/*.sh
       - run: shellcheck -S warning -e SC1090 scripts/*.sh      # SC1090: o arquivo .env só existe depois da instalação

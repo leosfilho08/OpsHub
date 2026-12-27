@@ -1535,3 +1535,18 @@ def test_variables_that_do_not_count_yet_and_a_pasted_env_file(page, panel_url):
         page.unroute(f"**/api/apps/{aid}")
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []
+
+
+def test_a_network_drop_while_opening_does_not_leave_a_blank_page(page, panel_url):
+    failed = []
+
+    def drop(route):
+        if len(failed) < 2:
+            failed.append(1)
+            return route.abort("connectionfailed")
+        return route.continue_()
+    page.route("**/app/main.js", drop)
+    page.goto(panel_url)
+    page.wait_for_selector("input[autocomplete=username]", timeout=15000)
+    assert len(failed) == 2 and "tentativa" not in page.url
+    page.errors.clear()
