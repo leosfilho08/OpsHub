@@ -7,10 +7,11 @@ import { keep, render } from '../../core/router';
 import { EXTRA, can, isClient } from '../../core/state';
 import { logView } from '../../core/logview';
 import { btn, copy, empty, item, menuBtn, segments } from '../../core/ui';
+import { visitsCard } from './visits';
 
 async function tabMetrics(a) {
   const hrs = Number(sessionStorage.getItem('tb_hours') || 6),
-    m = await api('GET', `/api/apps/${a.id}/metrics?hours=${hrs}`);
+    [m, visits] = await Promise.all([api('GET', `/api/apps/${a.id}/metrics?hours=${hrs}`), a.domain_url && visitsCard(a)]);
   const sel = h(
     'select',
     {
@@ -49,6 +50,7 @@ async function tabMetrics(a) {
       h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { unit: '' })),
       h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { max: 1.2 })),
     ),
+    visits,
   );
   return { node, poll: true, every: 15000 }; // as métricas são coletadas a cada ~15 s: atualizar a cada 3 s só redesenhava
 }

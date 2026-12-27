@@ -79,6 +79,7 @@ class BrandMixin:
         for k, v in upd.items():
             self.db.set_setting(k, v)
         self.db.audit(actor["username"], "marca.alterada", ",".join(sorted(k[6:] for k in upd)))
+        self.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
     def brand_logo_set(self, actor, data_b64, filename=""):
@@ -103,6 +104,7 @@ class BrandMixin:
         (d / f"logo.{ext}").write_bytes(raw)
         self.db.set_setting("brand_logo_v", hashlib.sha256(raw).hexdigest()[:10] + str(int(time.time()))[-4:])
         self.db.audit(actor["username"], "marca.logo_enviado", ext, f"{len(raw)} bytes {filename[:60]}")
+        self.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
     def brand_logo_clear(self, actor):
@@ -111,6 +113,7 @@ class BrandMixin:
             old.unlink(missing_ok=True)
         self.db.set_setting("brand_logo_v", "")
         self.db.audit(actor["username"], "marca.logo_removido")
+        self.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
     def brand_reset(self, actor):
@@ -119,6 +122,7 @@ class BrandMixin:
         for k in ("brand_name", "brand_tagline", "brand_color", "brand_logo_mode", "brand_footer"):
             self.db.set_setting(k, "")
         self.db.audit(actor["username"], "marca.restaurada")
+        self.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
     def brand_logo_file(self):

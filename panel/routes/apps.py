@@ -139,6 +139,12 @@ def register(route, panel):
     @route("PUT", "/api/apps/{id}/domains", "dev")
     def app_domains(ctx, id): return panel.set_app_domains(ctx.user, int(id), ctx.body or {})
 
+    @route("PUT", "/api/apps/{id}/maintenance", "dev", client="app")
+    def app_maintenance(ctx, id): return panel.set_maintenance(ctx.user, int(id), bool((ctx.body or {}).get("on")), (ctx.body or {}).get("text"))
+
+    @route("GET", "/api/apps/{id}/visits", "viewer", client="app")
+    def app_visits(ctx, id): return panel.app_visits(int(id), ctx.query.get("hours"))
+
     @route("PUT", "/api/apps/{id}/access", "dev")
     def app_access(ctx, id): return panel.set_app_password(ctx.user, int(id), ctx.body.get("user"), ctx.body.get("password"))
 

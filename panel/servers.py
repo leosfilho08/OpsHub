@@ -4,6 +4,7 @@ import time
 
 from . import legacy, proxy as proxymod
 from .errors import PanelError
+from .visits import LOG as VISITS_LOG
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 
@@ -245,6 +246,8 @@ class ServersMixin:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
             ups, weights = self.traffic_entry(a["id"], ups)
             auth = {"auth": (a["access_user"], a["access_hash"])} if a["access_user"] else {}
+            if a["maintenance_at"]:
+                auth["maintenance"] = self.maintenance_page(a)
             for domain, leads_to in self.app_domains(a):
                 out.append({"domain": domain, "leads_to": leads_to} if leads_to else
                            {"domain": domain, "upstreams": ups, "health_path": "" if a["store_item"] else a["health_path"], **({"weights": weights} if weights else {}), **auth})
@@ -264,7 +267,7 @@ class ServersMixin:
         pdir = self.cfg.data_dir / "proxy"
         pdir.mkdir(parents=True, exist_ok=True)
         f = pdir / "Caddyfile"
-        text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"))
+        text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"), self.down_page(), VISITS_LOG)
         f.write_text(text)
 
         def join():

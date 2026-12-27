@@ -19,12 +19,48 @@ def is_internal(d: str) -> bool:
     return d.endswith(INTERNAL)
 
 
-def render(entries, email=""):
-    """entries: [{"domain","upstreams":["host:porta",...],"health_path","auth":(usuário, resumo da senha)}] ou [{"domain","leads_to"}]."""
+# o que o registro de acessos guarda: nem quem acessou, nem os cabeçalhos, nem o que vem depois do "?"
+LOGS = """(opshub_log) {
+	log {
+		output file %s {
+			roll_size 24MiB
+			roll_keep 1
+		}
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>remote_ip delete
+				request>remote_port delete
+				request>client_ip delete
+				request>tls delete
+				request>uri regexp "\\?.*" ""
+				resp_headers delete
+				user_id delete
+			}
+		}
+	}
+}
+"""
+
+
+def _html(status, body, tab):
+    """Uma página pronta como resposta. O corpo vai entre crases, e offpage.py garante que não há nenhuma dentro dele."""
+    return [f"{tab}header Content-Type \"text/html; charset=utf-8\"", f"{tab}header Cache-Control no-store", f"{tab}header Retry-After 60", f"{tab}header -Server", f"{tab}respond `{body}` {status}"]
+
+
+def render(entries, email="", down="", log=""):
+    """entries: [{"domain","upstreams":["host:porta",...],"health_path","auth":(usuário, resumo da senha)}] ou [{"domain","leads_to"}].
+    `down`: página para quando a aplicação não responde. `log`: arquivo dos acessos. Com "maintenance" (uma página), o site não é chamado."""
     out = ["{"]
     if email:
         out.append(f"\temail {email}")
-    out += ["}", "", ":80 {", '\trespond "OpsHub: nenhuma aplicação neste domínio" 404', "}", ""]
+    out += ["}", ""]
+    if log:
+        out += [LOGS % log]
+    if down:
+        out += ["(opshub_down) {", "\thandle_errors {", "\t\t@down expression `{err.status_code} in [502, 503, 504]`", "\t\thandle @down {", *_html(503, down, "\t\t\t"), "\t\t}", "\t}", "}", ""]
+    out += [":80 {", '\trespond "OpsHub: nenhuma aplicação neste domínio" 404', "}", ""]
     for e in entries:
         d = e["domain"]
         if e.get("leads_to"):
@@ -40,6 +76,13 @@ def render(entries, email=""):
         out.append(f"{d} {{")
         if is_internal(d):
             out.append("\ttls internal")
+        if log:
+            out.append("\timport opshub_log")
+        if e.get("maintenance") and "`" not in e["maintenance"]:
+            out += [*_html(503, e["maintenance"], "\t"), "}", ""]
+            continue
+        if down:
+            out.append("\timport opshub_down")
         if e.get("auth"):
             user, made = e["auth"]
             if not ACCESS_USER.match(user) or not ACCESS_HASH.match(made):

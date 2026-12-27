@@ -270,7 +270,7 @@ class AppsMixin:
             self.engine.for_server(pl["server"]).stop(pl["name"])
         if a["kind"] == "compose":
             self.compose_remove(a)
-        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "commits", "code_changes"):
+        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "app_visits", "app_pages", "commits", "code_changes"):
             self.db.x(f"DELETE FROM {t} WHERE app_id=?", (app_id,))
         for d in self.db.q("SELECT id FROM deployments WHERE app_id=?", (app_id,)):
             self.db.x("DELETE FROM stages WHERE deployment_id=?", (d["id"],))
@@ -339,7 +339,7 @@ class AppsMixin:
         v["current"], v["last_deployment"], v["sample"] = cur, last, s = facts.current(a), facts.last(a), facts.sample(a)
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None, stopped=bool(a["stopped_at"]))
-        v["stopped_at"] = a["stopped_at"]
+        v["stopped_at"], v["maintenance_at"], v["maintenance_text"] = a["stopped_at"], a["maintenance_at"], a["maintenance_text"]
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
         v["tags"] = json.loads(facts.tags(a) or "[]")

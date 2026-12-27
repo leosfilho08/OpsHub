@@ -108,6 +108,22 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["exec", "tb-proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--force"], timeout=60)
         return rc == 0, out.strip()[-800:]
 
+    def read_proxy_log(self, path, since, limit):
+        """O que o proxy escreveu desde `since` = (arquivo, posição). Devolve (bytes, (arquivo, início da leitura)); (b"", None) se não há o que ler."""
+        rc, out = self._run(["exec", "tb-proxy", "stat", "-c", "%i %s", path], timeout=20)
+        if rc != 0:
+            return b"", None
+        file, size = (int(x) for x in out.split()[:2])
+        start = since[1] if since and since[0] == file and since[1] <= size else 0
+        start = max(start, size - limit)
+        if start == size:
+            return b"", (file, start)
+        try:
+            p = subprocess.run(["docker", "exec", "tb-proxy", "sh", "-c", f'tail -c +{start + 1} "$0" | head -c {size - start}', path], capture_output=True, timeout=60, env=self._env())
+        except (OSError, subprocess.TimeoutExpired):
+            return b"", None
+        return (p.stdout, (file, start)) if p.returncode == 0 else (b"", None)
+
     # ------------------------------------------------------------- utilidades
     def _run(self, args, timeout=900, input_=None, config=None):
         """`config`: pasta DOCKER_CONFIG isolada (credenciais de registry só durante um pipeline; nunca o ~/.docker do usuário)."""

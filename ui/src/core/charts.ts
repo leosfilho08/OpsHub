@@ -78,4 +78,46 @@ function spark(points, key, color?) {
   return c;
 }
 
-export { bars, chart, spark };
+/** Colunas empilhadas por hora. `say` diz em palavras o que a coluna mostra, para a dica do mouse. */
+const stacked = (points, colors: string[], say) => responsive(W => stackedAt(points, colors, say, W));
+
+function stackedAt(points, colors, say, W) {
+  const left = 34,
+    foot = 16,
+    top = Math.max(1, ...points.map(p => p.parts.reduce((a, b) => a + b, 0))),
+    step = (W - left - 6) / points.length,
+    gap = step > 8 ? 2 : step > 3 ? 1 : 0,
+    tall = H - foot - 10,
+    el = [];
+  for (const f of [0, 0.5, 1]) {
+    const y = 10 + tall * (1 - f);
+    if (f !== 0.5 || top > 1)
+      el.push(svg('line', { x1: left, x2: W - 6, y1: y, y2: y }), svg('text', { x: 2, y: y + 3 }, num(top * f, top < 10 ? 1 : 0)));
+  }
+  const every = Math.ceil(70 / step);
+  points.forEach((p, i) => {
+    const x = left + i * step;
+    let y = 10 + tall;
+    p.parts.forEach((v, k) => {
+      if (!v) return;
+      const high = Math.max(1, (tall * v) / top);
+      y -= high;
+      el.push(svg('rect', { x: x + gap / 2, y, width: Math.max(1, step - gap), height: high, fill: colors[k] }));
+    });
+    // a coluna inteira responde ao mouse, mesmo a que não tem quase nada desenhado
+    el.push(svg('rect', { x, y: 0, width: step, height: H - foot, fill: 'transparent' }, svg('title', {}, say(p))));
+    if (i % every === 0) {
+      const at = new Date(p.ts * 1000);
+      el.push(
+        svg(
+          'text',
+          { x, y: H - 3 },
+          points.length > 24 ? at.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : at.getHours() + 'h',
+        ),
+      );
+    }
+  });
+  return el;
+}
+
+export { bars, chart, spark, stacked };

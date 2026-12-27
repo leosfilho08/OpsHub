@@ -155,7 +155,7 @@ class BackgroundMixin:
                 time.sleep(0.01)
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
         self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
-        for clean in (self.db.shrink if not self._running else bool, self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup, self._leftovers):
+        for clean in (self.db.shrink if not self._running else bool, self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup, self.visits_cleanup, self._leftovers):
             try:
                 clean()
             except Exception:  # noqa: BLE001
@@ -172,7 +172,7 @@ class BackgroundMixin:
         """Aplicação fora do ar (2 amostras seguidas sem resposta, evita alarme falso) ou degradada (parte das réplicas)."""
         st = self._health.setdefault(a["id"], {"fails": 0})
         st["fails"] = st["fails"] + 1 if up == 0 else 0
-        self.set_alert(f"app.down:{a['id']}", st["fails"] >= 2, "critical", f"{a['name']} está fora do ar",
+        self.set_alert(f"app.down:{a['id']}", st["fails"] >= 2 and not a["maintenance_at"], "critical", f"{a['name']} está fora do ar",
                        self.app_situation(a, {"up": up, "total": total})[1], "health.down", "health.up")
         self.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
 
@@ -214,7 +214,7 @@ class BackgroundMixin:
                     log.exception("rotina %s falhou", fn.__name__)
                 finally:
                     self._ticking.discard(fn.__name__)
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.pitr_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.deps_tick, 3600), (self.service_updates_tick, 900), (self.queue_tick, QUEUE_SECONDS)):
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.visits_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.pitr_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.deps_tick, 3600), (self.service_updates_tick, 900), (self.queue_tick, QUEUE_SECONDS)):
             threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.backup_tick, self.offsite_tick, self.pitr_tick, self.heartbeat_tick, self.cron_tick, self.ansible_schedule_tick, self.tests_tick, self.queue_tick, self.deps_tick) else 1), daemon=True).start()
 
     # ------------------------------------------------------------------ modo econômico

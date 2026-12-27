@@ -11,6 +11,9 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Cancelar uma publicação:** o botão "Cancelar" encerra na hora o build, os testes ou a espera por aprovação, e a versão no ar continua. No terminal, `tb cancel <app>`. Backup, release e troca de réplica terminam antes; se a troca já tinha começado, a versão anterior volta.
 - **Angular, Astro, Docusaurus, Gatsby, SvelteKit e Nuxt sem Dockerfile:** o painel monta os arquivos prontos ou o servidor de produção. Antes rodava o servidor de desenvolvimento, e a página não abria.
 - **Projetos com Bun, uv e Poetry** são instalados com a própria ferramenta, nas versões travadas do projeto.
+- **Página de "voltamos já":** quando a aplicação não responde, o visitante vê um aviso com a sua marca, e não uma tela em branco.
+- **Modo manutenção:** em Configurar, Geral, você troca o site por um recado seu, e a aplicação continua rodando por trás.
+- **Acessos de cada aplicação** na aba Métricas: por hora, com os erros, as páginas mais lentas e as que mais falham. O painel não guarda quem acessou.
 
 ## 2.5.1 (26/12/2026)
 

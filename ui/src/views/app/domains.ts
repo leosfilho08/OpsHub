@@ -1,6 +1,7 @@
 /* Os endereços de uma aplicação e a senha pedida para abrir o site. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
+import { when } from '../../core/format';
 import { invalid, named } from '../../core/form';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
@@ -134,4 +135,37 @@ function accessSection(a) {
   );
 }
 
-export { accessSection, domainSection };
+function maintenanceSection(a) {
+  const on = !!a.maintenance_at,
+    text = h(
+      'textarea',
+      { rows: 2, maxlength: 400, placeholder: 'Estamos fazendo uma melhoria e voltamos em breve.' },
+      a.maintenance_text || '',
+    );
+  named({ text });
+  const save = async (turn, done) => {
+    if (await act(() => api('PUT', `/api/apps/${a.id}/maintenance`, { on: turn, text: text.value.trim() }), done)) render();
+  };
+  return section(
+    'Modo manutenção',
+    'O visitante vê um aviso com a sua marca no lugar do site. A aplicação continua rodando, e você pode publicar normalmente.',
+    h('p', {}, on ? [badge('warning', 'ligado'), ' desde ' + when(a.maintenance_at)] : badge('skipped', 'desligado')),
+    a.domain
+      ? field('Recado para o visitante', text, '', 'Diga quando o site volta, se souber.')
+      : h('p', { class: 'hint' }, 'O aviso aparece no endereço da aplicação. Cadastre um domínio antes.'),
+    can('dev') &&
+      a.domain &&
+      h(
+        'div',
+        { class: 'row mt4' },
+        on
+          ? [
+              btn('Tirar da manutenção', () => save(false, 'O site voltou'), 'pri'),
+              btn('Salvar o recado', () => save(true, 'Recado salvo')),
+            ]
+          : btn('Pôr em manutenção', () => save(true, 'O site está em manutenção')),
+      ),
+  );
+}
+
+export { accessSection, domainSection, maintenanceSection };

@@ -64,6 +64,11 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("proxy-up",))
         return True, "ok"
 
+    def read_proxy_log(self, path, since, limit):
+        data = self.shared["proxy"].get("log", b"")
+        start = since[1] if since else 0
+        return data[start:], (1, start)
+
     def reload_proxy(self):
         from pathlib import Path
         pr = self.shared["proxy"]

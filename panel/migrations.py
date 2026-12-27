@@ -53,6 +53,11 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
     (7, "versão nova dos aplicativos do Catálogo", _columns("services", "update_image TEXT DEFAULT ''", "update_checked REAL DEFAULT 0")),
     (8, "outros domínios e senha de acesso das aplicações", _columns("apps", "extra_domains TEXT DEFAULT ''", "access_user TEXT DEFAULT ''", "access_hash TEXT DEFAULT ''")),
     (9, "bancos instalados pelo Catálogo", _store_databases),
+    (10, "modo manutenção das aplicações", _columns("apps", "maintenance_at REAL", "maintenance_text TEXT DEFAULT ''")),
+    (11, "acessos das aplicações", ["""CREATE TABLE IF NOT EXISTS app_visits(app_id INTEGER NOT NULL, hour INTEGER NOT NULL, hits INTEGER DEFAULT 0, err4 INTEGER DEFAULT 0, err5 INTEGER DEFAULT 0,
+        ms REAL DEFAULT 0, PRIMARY KEY(app_id,hour)) WITHOUT ROWID""",
+        """CREATE TABLE IF NOT EXISTS app_pages(app_id INTEGER NOT NULL, day INTEGER NOT NULL, path TEXT NOT NULL, hits INTEGER DEFAULT 0, err5 INTEGER DEFAULT 0, ms REAL DEFAULT 0, ms_max REAL DEFAULT 0,
+        PRIMARY KEY(app_id,day,path)) WITHOUT ROWID"""]),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

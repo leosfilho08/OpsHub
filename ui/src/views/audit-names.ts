@@ -42,6 +42,8 @@ const NAMES = {
   'app.exportada': 'Exportou a configuração da aplicação',
   'app.importada': 'Importou uma aplicação',
   'app.reiniciada': 'Reiniciou a aplicação',
+  'app.manutencao_ligada': 'Pôs o site em manutenção',
+  'app.manutencao_desligada': 'Tirou o site da manutenção',
   'app.ligada': 'Ligou a aplicação',
   'app.parada': 'Parou a aplicação',
   'app.removida': 'Removeu a aplicação',

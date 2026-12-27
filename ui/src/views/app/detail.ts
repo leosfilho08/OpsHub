@@ -1,7 +1,7 @@
 /* Página de uma aplicação: cabeçalho, estado e a aba escolhida (a lista delas está em sections.js). */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
-import { APP_STATE, ago, hasUrl, sha7 } from '../../core/format';
+import { APP_STATE, ago, when, hasUrl, sha7 } from '../../core/format';
 import { go, render } from '../../core/router';
 import { EXTRA, can, isClient, isManager, staff } from '../../core/state';
 import { icon } from '../../core/icons';
@@ -40,6 +40,10 @@ async function stop(a) {
   if (await act(() => api('POST', `/api/apps/${a.id}/stop`), 'Aplicação parada')) render();
 }
 
+async function reopen(a) {
+  if (await act(() => api('PUT', `/api/apps/${a.id}/maintenance`, { on: false }), 'O site voltou')) render();
+}
+
 /** O que está diferente do normal e se resolve com um clique: parada de propósito ou variável salva que ainda não vale. */
 function runningNotice(a) {
   const button = (label, run) => can('dev') && btn(label, run, 'sm', { disabled: working(a) });
@@ -49,6 +53,13 @@ function runningNotice(a) {
       'Parada de propósito',
       `Parou ${ago(a.stopped_at)}. Os dados e as variáveis continuam guardados.`,
       button('Ligar', () => start(a)),
+    );
+  if (a.maintenance_at)
+    return alertBox(
+      'warn',
+      'Em manutenção',
+      `Quem abre o endereço vê o aviso desde ${when(a.maintenance_at)}.`,
+      can('dev') && btn('Tirar da manutenção', () => reopen(a), 'sm'),
     );
   const names = a.env_waiting || [];
   if (!names.length) return null;
