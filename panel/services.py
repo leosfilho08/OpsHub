@@ -4,6 +4,7 @@ import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from .hostedvault import ITEM_KEY
 from . import legacy
 from .compose import DB_PORTS
 from .storage import is_temporary
@@ -65,7 +66,7 @@ class ServicesMixin:
             st = self.engine.status(r["container"]) if r["status"] != "error" else "error"
             out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "wanted": r["status"] == "running", "is_db": bool(r["is_db"]),
                         "source": r["source"], "logo": logos.get((r["source"], r["item_key"]), ""), "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
-                        "web": self._service_web(r, ports, st), "domain": r["domain"] or "", "created_at": r["created_at"],
+                        "web": self._service_web(r, ports, st), "domain": r["domain"] or "", "has_files": (r["mounts"] or "[]") != "[]" and r["item_key"] != ITEM_KEY, "update": r["update_image"] or "", "update_checked": r["update_checked"] or 0, "created_at": r["created_at"],
                         "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
         return out
 
@@ -90,8 +91,8 @@ class ServicesMixin:
         r = self._svc(sid)
         if action not in ("start", "stop", "restart"):
             raise self.Error("ação inválida")
-        if self.db.one("SELECT 1 FROM catalog_installs WHERE name=? AND kind='move' AND status IN ('queued','running')", (r["name"],)):
-            raise self.Error("os dados deste serviço estão sendo copiados; espere terminar", 409)
+        if self.db.one("SELECT 1 FROM catalog_installs WHERE name=? AND kind IN ('move','update') AND status IN ('queued','running')", (r["name"],)):
+            raise self.Error("há uma mudança em andamento neste serviço; espere terminar", 409)
         self._svc_web.pop(sid, None)
         if action in ("start", "restart") and self.engine.status(r["container"]) == "absent":
             ok, out = self._service_start(r)

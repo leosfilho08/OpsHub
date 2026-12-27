@@ -19,6 +19,8 @@ from .enginepitr import PitrEngineMixin
 from .enginelogs import DockerLogsMixin
 from .enginenet import NetworksCliMixin
 from .enginetests import TestRunsMixin
+from .enginefiles import FilesMixin
+from .hostusage import parse_usage, read_command
 from .imagepull import ImagePullMixin
 
 
@@ -32,7 +34,7 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
                  ("UNAUTHORIZED", "o registry recusou o login; cadastre o acesso em Integrações, Docker Hub e registries"))
 
 
-class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
+class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
     def __init__(self, network=legacy.NAME, host=None, name="local"):
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
@@ -186,6 +188,23 @@ class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixi
         rc, out = self._run(["image", "inspect", "-f", "{{.Id}}", image], timeout=20)
         return out.strip() if rc == 0 and out.strip().startswith("sha256:") else None
 
+    def container_image(self, name):
+        """O Id da imagem com que o container foi criado; "" se ele não existe."""
+        rc, out = self._run(["inspect", "-f", "{{.Image}}", name], timeout=20)
+        return out.strip() if rc == 0 and out.strip().startswith("sha256:") else ""
+
+    def container_digests(self, name):
+        """Os resumos, no registry, da imagem que o container usa. No Docker atual, o próprio Id já é um deles."""
+        ident = self.container_image(name)
+        rc, out = self._run(["image", "inspect", "-f", "{{range .RepoDigests}}{{println .}}{{end}}", ident or "-"], timeout=20)
+        return {ident, *(x.rpartition("@")[2] for x in out.split() if "@sha256:" in x)} if rc == 0 else set()
+
+    def remote_digest(self, ref):
+        """O resumo atual de uma imagem no registry, sem baixar nada; "" se não deu para perguntar."""
+        rc, out = self._run(["buildx", "imagetools", "inspect", ref, "--format", "{{.Manifest.Digest}}"], timeout=40)
+        m = re.search(r"^sha256:[0-9a-f]{64}$", out.strip(), re.M)
+        return m[0] if rc == 0 and m else ""
+
     def sbom_image(self, image):
         """SBOM CycloneDX da imagem com Syft ou Trivy, se instalados. → (texto JSON | None, ferramenta)."""
         for tool, cmd in (("syft", ["syft", image, "-o", "cyclonedx-json", "-q"]), ("trivy", ["trivy", "image", "--quiet", "--format", "cyclonedx", image])):
@@ -259,6 +278,11 @@ class DockerEngine(CopiesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixi
         rc, out = self._run_raw(["ssh-keygen", "-l", "-F", host if int(port) == 22 else f"[{host}]:{port}"], timeout=10)
         m = re.search(r"SHA256:\S+", out)
         return m[0] if rc == 0 and m else ""
+
+    def host_usage(self, server, root="/"):
+        """Processador, memória e disco da outra máquina, por SSH (serverpage.py). None se ela não respondeu no formato esperado."""
+        rc, out = self._run_raw(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-p", str(server["ssh_port"]), "-l", server["ssh_user"], "--", server["host"], read_command(root)], timeout=20)
+        return parse_usage(out) if rc == 0 else None
 
     def ensure_net(self, name):
         rc, _ = self._run(["network", "inspect", name], timeout=15)

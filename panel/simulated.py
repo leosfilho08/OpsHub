@@ -10,11 +10,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import legacy, simulated_db
 from .simulated_compose import SimulatedComposeMixin
+from .simulated_files import SimulatedFilesMixin
 from .simulated_pitr import SimulatedPitrMixin
 from .simulated_tests import SimulatedTestsMixin
 
 
-class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsMixin):
+class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsMixin):
     def __init__(self, name="local", shared=None):
         self.name = name
         self.images = {}          # imagem -> {"broken","wrong_version","sha"}
@@ -154,15 +155,32 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
         return ok, why
 
     def tag(self, src, dst):
-        if src not in self.images:
+        found = self.images.get(src) or next((m for m in self.images.values() if m.get("id") == src), None)
+        if not found:
             return False
-        self.images[dst] = dict(self.images[src])
+        self.images[dst] = dict(found)
         self.history.append(("tag", src, dst))
         return True
 
     def image_fingerprint(self, image):
         m = self.images.get(image)
         return {"layers": [m.get("content") or m.get("id")]} if m else None
+
+    def host_usage(self, server, root="/"):
+        """Uma máquina de mentira, com medidas que mudam pouco."""
+        n = len(self.containers)
+        return self.shared.get("host_usage", {}).get(server["name"], {"cpu": 12.0 + n, "load1": 0.4, "uptime": 1_036_800, "cores": 4, "mem_total_mb": 7963.0, "mem_used_mb": 2100.0 + 180 * n, "disk_total_gb": 78.6, "disk_used_gb": 31.2})
+
+    def container_image(self, name):
+        return (self.dbs.get(name) or self.containers.get(name) or {}).get("image_id") or self.image_id((self.dbs.get(name) or {}).get("image", "")) \
+            or ("sha256:" + hashlib.sha256(self.dbs[name]["image"].encode()).hexdigest() if name in self.dbs else "")
+
+    def container_digests(self, name):
+        return {self.container_image(name)} - {""}
+
+    def remote_digest(self, ref):
+        """`shared["registry_now"]`: o conteúdo novo de uma imagem no registry simulado."""
+        return self.shared.get("registry_now", {}).get(ref) or "sha256:" + hashlib.sha256(ref.encode()).hexdigest()
 
     def image_id(self, image):
         m = self.images.get(image)

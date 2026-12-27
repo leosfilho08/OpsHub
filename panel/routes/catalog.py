@@ -94,6 +94,12 @@ def register(route, panel):
     @route("POST", "/api/services/{id}/move", "admin")
     def svc_move(ctx, id): return {"id": panel.service_move_start(ctx.user, int(id), ctx.body.get("storage_id"))}
 
+    @route("POST", "/api/services/updates", "admin")
+    def svc_news(ctx): return panel.services_check_updates(ctx.user)
+
+    @route("POST", "/api/services/{id}/update", "admin")
+    def svc_update(ctx, id): return {"id": panel.service_update_start(ctx.user, int(id))}
+
     @route("GET", "/api/services/{id}/logs", "admin")
     def svc_logs(ctx, id): return panel.service_logs(ctx.user, int(id))
 

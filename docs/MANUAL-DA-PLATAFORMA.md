@@ -304,7 +304,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 ---
 
-### 6.2 A página de um banco
+### 6.3 A página de um banco
 
 Em *Bancos de dados*, o nome abre a página do banco. **Resumo** mostra tamanho, memória, conexões, quem usa e a última cópia. **Tabelas** (ou coleções, ou chaves) mostra o que há nele; para o administrador, o nome abre as primeiras linhas. **Consulta** aceita um comando que só lê, até 200 linhas e 15 segundos.
 
@@ -631,6 +631,20 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 **Limites:** oito aplicativos de vários serviços foram instalados de verdade (cap. 16.1); os outros foram convertidos e conferidos, mas não executados um a um.
 
 ---
+
+### 13.7 Atualizar um aplicativo do Catálogo
+
+Em *Catálogo → Instalados*, o menu de cada aplicativo tem **Atualizar**. O selo **versão nova** aparece quando a loja passou a indicar um número maior da mesma imagem, ou quando a versão instalada (`latest`, `15`) ganhou outro conteúdo no registry. O painel pergunta uma vez por dia, sem baixar nada, e **Procurar atualizações** pergunta na hora.
+
+A ordem é sempre esta: baixar a versão nova com a atual no ar, copiar os dados, trocar o container e conferir se ele continua ligado. Se havia uma página respondendo antes, ela precisa responder de novo em até 3 minutos. Se algo falhar, a versão anterior e os dados de antes voltam sozinhos, e o aviso diz o motivo. A cópia fica em *Backups* como "Antes de atualizar". Pastas que você tirou do backup do aplicativo também ficam fora desta cópia.
+
+Aplicativos com vários containers são aplicações, e bancos têm a própria página: os dois se atualizam por lá. O cofre hospedado pelo painel não entra nesta atualização.
+
+### 13.8 Abrir os arquivos de uma pasta guardada
+
+Só para administradores. Na aplicação, em *Configurar → Geral → Volumes → Ver os arquivos*; no Catálogo, em *Instalados*, menu do aplicativo, *Arquivos*. Dá para andar pelas pastas, ver textos de até 256 KB, baixar um arquivo ou a pasta inteira (`.tar.gz`) e enviar um arquivo de até 10 GB, se houver espaço no servidor do painel. Um arquivo com o mesmo nome só é trocado depois de uma pergunta. O enviado fica com o dono da pasta, ou com o dono e a permissão do que substituiu. Abrir, ver, baixar e enviar ficam na Auditoria, com o caminho.
+
+Cada operação roda em um container descartável e sem rede, que só enxerga aquela pasta. Um atalho para fora dela não alcança o servidor. Apagar pela tela não existe de propósito: para isso, use o Terminal da aplicação.
 
 ## 14. DevSecOps: segurança antes do build (shift-left)
 
@@ -1391,6 +1405,12 @@ No GHCR o login é o usuário do GitHub com um token que tenha a permissão `wri
 
 ### 29.3 Kubernetes com registry privado
 Se o cluster usa um registry cadastrado com login, o painel cria o Secret `opshub-registry` no namespace e os pods passam a baixar a imagem com ele.
+
+### 29.3-A A página de um servidor
+
+Em *Infraestrutura → Servidores*, o nome abre a página da máquina: processador, memória, disco, há quanto tempo está ligada e os containers, com de quem é cada um. As medidas vêm de uma conexão SSH só, na hora em que a página abre, e nada é instalado lá. *Neste computador* mostra o mesmo da máquina do painel. Em um cluster aparecem só as aplicações e o consumo delas.
+
+**Corrigir o cadastro** serve para quando a mesma máquina mudou de endereço, usuário ou porta. O painel testa o endereço novo antes de salvar e recusa se as aplicações que rodam no servidor não estiverem lá.
 
 ### 29.4 Servidores com versões diferentes do Docker
 O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a mesma imagem. Por isso a conferência de integridade compara também o **conteúdo** (camadas e configuração). Conteúdo diferente continua bloqueado.

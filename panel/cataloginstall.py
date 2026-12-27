@@ -11,10 +11,11 @@ from . import inbox
 from .catalogart import logo_url
 from .imagepull import friendly
 
-STEPS = {"image": "Baixar a imagem", "container": "Criar o container", "check": "Conferir se ficou no ar", "deploy": "Publicar a aplicação", "copy": "Copiar os dados"}
+STEPS = {"image": "Baixar a imagem", "container": "Criar o container", "check": "Conferir se ficou no ar", "deploy": "Publicar a aplicação", "copy": "Copiar os dados", "save": "Guardar uma cópia dos dados"}
 WEIGHT = {"service": (("image", 80), ("container", 8), ("check", 12)), "app": (("image", 60), ("deploy", 40))}
 WEIGHT["database"] = WEIGHT["service"]
 WEIGHT["move"] = (("copy", 85), ("check", 15))
+WEIGHT["update"] = (("image", 55), ("save", 20), ("container", 5), ("check", 20))
 ACTIVE = ("queued", "running")
 KEEP_DAYS = 7
 PARALLEL = 2
@@ -32,8 +33,9 @@ class CatalogInstallMixin:
         self._inst_live, self._inst_stop, self._inst_mu, self._inst_slots = {}, set(), threading.Lock(), threading.Semaphore(PARALLEL)
         if not self.owns_work:
             return
-        self.db.x("UPDATE catalog_installs SET status='failed', finished_at=?, error=? WHERE status IN ('queued','running')",
-                  (time.time(), "o painel foi reiniciado no meio da instalação"))
+        self.db.x("UPDATE catalog_installs SET status='failed', finished_at=?, error=CASE kind WHEN 'update' THEN ? ELSE ? END WHERE status IN ('queued','running')",
+                  (time.time(), "o painel foi reiniciado no meio da atualização; se o serviço estiver desligado, ligue e tente de novo (os dados de antes estão em Backups)",
+                   "o painel foi reiniciado no meio da instalação"))
         self.db.x("DELETE FROM catalog_installs WHERE finished_at IS NOT NULL AND finished_at<?", (time.time() - KEEP_DAYS * 86400,))
 
     # ------------------------------------------------------------------ pedir, ver, cancelar
@@ -112,6 +114,8 @@ class CatalogInstallMixin:
                 raise self.Error("esta instalação já terminou", 409)
             if r["kind"] == "move":
                 raise self.Error("a cópia não pode ser interrompida no meio; espere terminar", 409)
+            if r["kind"] == "update" and r["step"] != "image":
+                raise self.Error("a troca já começou e não pode parar no meio; se a versão nova não ligar, a anterior volta sozinha", 409)
             if r["step"] != "image":
                 raise self.Error("o download já acabou e o container está sendo criado; espere terminar e, se quiser, remova o serviço", 409)
             self._inst_stop.add(iid)
@@ -123,7 +127,7 @@ class CatalogInstallMixin:
             r = self._install_row(iid)
             if r["status"] not in ("failed", "cancelled"):
                 raise self.Error("só dá para repetir uma instalação que falhou ou foi cancelada", 409)
-            if r["kind"] != "move" and not self._install_target(r):
+            if r["kind"] not in ("move", "update") and not self._install_target(r):
                 p = json.loads(r["payload"])
                 self.install_check(p["item"], p["d"])
             self.db.x("UPDATE catalog_installs SET status='queued', step=?, error='', result='', finished_at=NULL WHERE id=?", (WEIGHT[r["kind"]][0][0], iid))
@@ -179,9 +183,10 @@ class CatalogInstallMixin:
         self._inst_live.pop(iid, None)
         self._inst_stop.discard(iid)
         if status != "cancelled":
-            ok, moved, about = status == "done", r["kind"] == "move", f"catalog:{r['name']}"
+            ok, about = status == "done", f"catalog:{r['name']}"
+            done, failed = {"move": ("mudou de local", "não mudou de local"), "update": ("atualizado", "não foi atualizado")}.get(r["kind"], ("instalado", "não foi instalado"))
             inbox.settle(self.db, about)
-            inbox.record(self.db, "catalog.installed" if ok else "catalog.failed", r["title"] + ((" mudou de local" if ok else " não mudou de local") if moved else " instalado" if ok else " não foi instalado"), "" if ok else error, "#/catalog/installed", about=about)
+            inbox.record(self.db, "catalog.installed" if ok else "catalog.failed", f"{r['title']} {done if ok else failed}", "" if ok else error, "#/catalog/installed", about=about)
 
     def _install_target(self, r):
         """O que já foi criado com esse nome: (tipo, id) ou None. O nome é único, então é desta instalação."""
@@ -195,6 +200,8 @@ class CatalogInstallMixin:
         iid, p = r["id"], json.loads(r["payload"])
         if r["kind"] == "move":
             return self._install_move(iid, r["name"], p["storage_id"])
+        if r["kind"] == "update":
+            return self._install_update(iid, r["name"], p["image"], actor["username"], stopped)
         item, target = p["item"], self._install_target(r)
         images = list(dict.fromkeys(s["image"] for s in item["stack"]["services"])) if item["stack"] else [item["image"]]
         self._install_step(iid, "image", "Conectando ao registry")
@@ -235,7 +242,7 @@ class CatalogInstallMixin:
     def _install_ports(self, sid):
         return [{"host": x["host_port"], "container": x["container_port"], "proto": x["proto"]} for x in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY host_port", (sid,))]
 
-    def _install_pull(self, iid, ref, index, count, stopped):
+    def _install_pull(self, iid, ref, index, count, stopped, fresh=False):
         self._install_log(iid, f"Baixando {ref}")
         rate = {"at": time.time(), "bytes": 0, "speed": 0.0}
 
@@ -252,7 +259,7 @@ class CatalogInstallMixin:
         if ok:
             return
         self._install_log(iid, out)
-        if self.engine.image_exists(ref):
+        if not fresh and self.engine.image_exists(ref):
             self._install_log(iid, "Não deu para atualizar a imagem; segue com a que já está neste servidor.")
             return
         raise self.Error(f"não consegui baixar {ref}: {friendly(out)}", 502)

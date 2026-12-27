@@ -21,7 +21,7 @@ def file_sha(path):
     return h.hexdigest()
 
 
-AUTO_TRIGGERS = ("pre-deploy", "pre-rollback", "pre-restore")  # feitos sozinhos antes de uma mudança
+AUTO_TRIGGERS = ("pre-deploy", "pre-rollback", "pre-restore", "pre-update")  # feitos sozinhos antes de uma mudança
 MOMENT = "pitr"  # o estado de um minuto escolhido no passado (pitr.py): não conta como o último backup do banco
 KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada publicação ocuparia mais disco para sempre
 

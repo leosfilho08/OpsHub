@@ -358,3 +358,10 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .dbrows th{position:sticky;top:0;background:var(--surface)}
 .dbrows td{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
 .dbrows td:focus,.dbrows td:hover{white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* arquivos de uma pasta guardada */
+.files-at{display:flex;flex-wrap:wrap;margin-bottom:12px;overflow-wrap:anywhere}
+.files-at>*+*::before{content:'/';margin:0 6px;color:var(--muted);font-weight:400}
+.file{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--line)}
+.file>svg{flex:none;color:var(--muted)}
+.file .when{margin-left:12px;display:inline-block;min-width:92px;text-align:right}

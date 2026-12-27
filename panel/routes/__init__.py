@@ -14,9 +14,13 @@ class Picture(tuple):
     """(conteúdo, tipo) de uma imagem que o navegador pode guardar; vazia quando não há o que mostrar (204)."""
 
 
-from . import account, apps, automation, catalog, databases, devsecops, git, infrastructure, monitoring, platform, vaults  # noqa: E402  (os módulos usam as classes acima)
+class Attachment(tuple):
+    """(arquivo temporário, nome) para baixar. O arquivo é apagado depois de enviado."""
 
-MODULES = (account, apps, databases, catalog, infrastructure, automation, devsecops, git, monitoring, platform, vaults)
+
+from . import account, apps, automation, catalog, databases, devsecops, files, git, infrastructure, monitoring, platform, vaults  # noqa: E402  (os módulos usam as classes acima)
+
+MODULES = (account, apps, databases, files, catalog, infrastructure, automation, devsecops, git, monitoring, platform, vaults)
 
 
 def register_all(route, panel):

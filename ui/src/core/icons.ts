@@ -47,6 +47,8 @@ const IC = {
   more: 'M4 6h16 M4 12h16 M4 18h16',
   dots: 'M5 12h.01 M12 12h.01 M19 12h.01',
   edit: 'M4 20h4L19 9l-4-4L4 16z M13 7l4 4',
+  folder: 'M3 6h6l2 2h10v11H3z',
+  file: 'M6 3h8l4 4v14H6z M14 3v4h4',
   trash: 'M4 7h16 M9 7V4h6v3 M6 7l1 14h10l1-14 M10 11v6 M14 11v6',
   copy: 'M9 9h11v11H9z M15 9V4H4v11h5',
   download: 'M12 3v12 M7 10l5 5 5-5 M4 20h16',

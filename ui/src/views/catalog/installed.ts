@@ -5,7 +5,8 @@ import { fill, h } from '../../core/dom';
 import { bytes } from '../../core/format';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
-import { alertBox, ask, badge, btn, divider, empty, field, item, menu, modal } from '../../core/ui';
+import { alertBox, ask, badge, btn, divider, empty, field, item, menu, modal, toast } from '../../core/ui';
+import { browseFiles } from '../files';
 import { addPlace } from '../storage';
 import { address, openLink, setExpose } from './access';
 import { bar, describe, follow, installs, openInstall, watch } from './live';
@@ -94,6 +95,28 @@ async function move(s) {
   );
 }
 
+async function update(s) {
+  const why = !s.update
+    ? 'O painel baixa de novo a versão instalada e troca se ela tiver mudado.'
+    : s.update === s.image
+      ? 'Esta versão recebeu correções desde que você instalou.'
+      : `Hoje está em ${s.image} e vai para ${s.update}.`;
+  const ok = await ask(
+    `Atualizar ${s.title || s.name}? ${why} Os dados são copiados antes, e o serviço fica fora do ar durante a troca. Se a versão nova não ligar, a anterior volta sozinha.`,
+    { ok: 'Atualizar' },
+  );
+  const r = ok && (await act(() => api('POST', `/api/services/${s.id}/update`)));
+  if (r) follow(r.id);
+}
+
+async function lookForUpdates() {
+  const r = await act(() => api('POST', '/api/services/updates'));
+  if (!r) return;
+  const failed = r.unknown ? ` Não deu para conferir ${r.unknown}.` : '';
+  toast((r.found ? (r.found === 1 ? 'Há 1 atualização.' : `Há ${r.found} atualizações.`) : 'Nenhuma versão nova.') + failed);
+  render();
+}
+
 function service(s) {
   const [cls, label] = STATE[s.status] || (s.wanted ? ['failed', 'fora do ar'] : ['skipped', 'desligado']);
   const on = s.status === 'running',
@@ -116,6 +139,7 @@ function service(s) {
         'div',
         { class: 'row' },
         badge(cls, label),
+        s.update && on && badge('info', 'versão nova'),
         s.expose && badge('warning', 'aberto na rede'),
         admin && (on ? openLink(s) : btn('Ligar', again(s))),
         admin &&
@@ -124,6 +148,8 @@ function service(s) {
             item('logs', 'Ver registro', () => logs(s)),
             item('eye', 'Variáveis e senhas', () => reveal(s)),
             item('globe', s.expose ? 'Fechar acesso pela rede' : 'Liberar para a rede', () => expose(s)),
+            on && item('upload', s.update ? 'Atualizar para a versão nova' : 'Atualizar', () => update(s)),
+            s.has_files && item('logs', 'Arquivos', () => browseFiles('service', s.id)),
             s.storage && item('download', 'Mudar os dados de local', () => move(s)),
             divider(),
             on && item('refresh', 'Reiniciar', action('restart', 'Reiniciado')),
@@ -217,6 +243,7 @@ export async function tabInstalled() {
   return h(
     'div',
     { 'data-waiting': list.some(s => s.status === 'running' && s.web && !s.web.ready) },
+    can('admin') && list.length > 0 && h('div', { class: 'row end mb3' }, btn('Procurar atualizações', lookForUpdates, 'sm')),
     now,
     list.length
       ? ready

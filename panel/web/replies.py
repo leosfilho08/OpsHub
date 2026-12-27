@@ -1,8 +1,10 @@
 """Respostas do painel."""
 import gzip
 import json
+import os
 
-from starlette.responses import Response
+from starlette.background import BackgroundTask
+from starlette.responses import FileResponse, Response
 
 from .. import security
 from ..assets import compressible
@@ -46,6 +48,12 @@ def picture(found, cache):
     if not data:
         return Response(status_code=204, headers={"Cache-Control": "no-store"})
     return Response(data, 200, {"Cache-Control": cache, "Content-Security-Policy": PICTURE_CSP}, ctype)
+
+
+def attachment(found):
+    """Um arquivo para salvar, nunca para abrir no navegador. O temporário some depois do envio."""
+    path, name = found
+    return FileResponse(path, 200, {"Cache-Control": "no-store", "Content-Security-Policy": PICTURE_CSP}, "application/octet-stream", BackgroundTask(os.unlink, path), filename=name)
 
 
 def static(visit, assets, path, brand_head, csp):

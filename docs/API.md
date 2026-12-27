@@ -287,6 +287,16 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `POST /api/backups/{id}/restore` | Administrador | não |
 | `DELETE /api/backups/{id}` | Administrador | não |
 
+### Arquivos das pastas guardadas
+
+| Pedido | Perfil mínimo | Contas de organização |
+|---|---|---|
+| `GET /api/files/{kind}/{id}` | Administrador | não |
+| `GET /api/files/{kind}/{id}/list` | Administrador | não |
+| `GET /api/files/{kind}/{id}/text` | Administrador | não |
+| `GET /api/files/{kind}/{id}/download` | Administrador | não |
+| `POST /api/files/{kind}/{id}/upload` | Administrador | não |
+
 ### Catálogo de aplicações prontas e serviços instalados
 
 | Pedido | Perfil mínimo | Contas de organização |
@@ -316,6 +326,8 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `POST /api/services/{id}/domain` | Administrador | não |
 | `GET /api/services/{id}/domain-check` | Administrador | não |
 | `POST /api/services/{id}/move` | Administrador | não |
+| `POST /api/services/updates` | Administrador | não |
+| `POST /api/services/{id}/update` | Administrador | não |
 | `GET /api/services/{id}/logs` | Administrador | não |
 | `POST /api/services/{id}/reveal` | Administrador | não |
 | `DELETE /api/services/{id}` | Administrador | não |
@@ -327,6 +339,8 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `GET /api/servers` | Só leitura | não |
 | `POST /api/servers` | Administrador | não |
 | `POST /api/servers/{id}/check` | Desenvolvedor | não |
+| `GET /api/servers/{id}/page` | Desenvolvedor | não |
+| `PUT /api/servers/{id}` | Administrador | não |
 | `DELETE /api/servers/{id}` | Administrador | não |
 | `GET /api/proxy` | Só leitura | não |
 | `PUT /api/proxy` | Administrador | não |

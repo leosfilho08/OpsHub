@@ -82,12 +82,19 @@ class ServersMixin:
 
     HOST = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 
-    def add_server(self, actor, name, host, ssh_user, ssh_port=22):
-        self.require(actor, "admin")
-        name = name.strip().lower()
+    def _server_name(self, name):
+        name = str(name).strip().lower()
         if not SLUG.match(name):
             raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
-        host, ssh_user = host.strip(), ssh_user.strip()
+        return name
+
+    def _server_name_free(self, name, server_id=0):
+        if self.db.one("SELECT id FROM servers WHERE name=? AND id<>?", (name, server_id)):
+            raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
+
+    def _server_fields(self, name, host, ssh_user, ssh_port):
+        """O cadastro de uma máquina com Docker, conferido campo a campo."""
+        name, host, ssh_user = self._server_name(name), str(host).strip(), str(ssh_user).strip()
         if not self.HOST.match(host) or host.startswith("-"):
             raise PanelError("endereço do servidor inválido (nome DNS ou IP)", 400, {"field": "host"})
         if not re.match(r"^[a-z_][a-z0-9_-]{0,31}$", ssh_user):
@@ -98,11 +105,15 @@ class ServersMixin:
             raise PanelError("porta SSH inválida", 400, {"field": "ssh_port"})
         if not 1 <= ssh_port <= 65535:
             raise PanelError("porta SSH inválida", 400, {"field": "ssh_port"})
-        if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
-            raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
-        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (name, host, ssh_user, ssh_port, time.time()))
-        key = self.engine.trust_host(host, ssh_user, ssh_port)
-        self.db.audit(actor["username"], "servidor.adicionado", name, f"{ssh_user}@{host}:{ssh_port}" + (f" chave {key}" if key else ""))
+        return {"name": name, "host": host, "ssh_user": ssh_user, "ssh_port": ssh_port}
+
+    def add_server(self, actor, name, host, ssh_user, ssh_port=22):
+        self.require(actor, "admin")
+        f = self._server_fields(name, host, ssh_user, ssh_port)
+        self._server_name_free(f["name"])
+        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES(?,?,?,?,?)", (*f.values(), time.time()))
+        key = self.engine.trust_host(f["host"], f["ssh_user"], f["ssh_port"])
+        self.db.audit(actor["username"], "servidor.adicionado", f["name"], f"{f['ssh_user']}@{f['host']}:{f['ssh_port']}" + (f" chave {key}" if key else ""))
         self.check_server(actor, sid)
         return sid
 
@@ -110,12 +121,9 @@ class ServersMixin:
     KUBE_REG = re.compile(r"^[a-z0-9][a-z0-9.:/_-]{0,200}$")
     KUBE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
-    def add_cluster(self, actor, d):
-        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de publicação."""
-        self.require(actor, "admin")
-        name = str(d.get("name", "")).strip().lower()
-        if not SLUG.match(name):
-            raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
+    def _cluster_fields(self, d):
+        """O cadastro de um cluster Kubernetes, conferido campo a campo."""
+        name = self._server_name(d.get("name", ""))
         ctx = str(d.get("context", "")).strip()
         if not self.KUBE_CTX.match(ctx):
             raise PanelError("contexto do kubeconfig inválido (veja: kubectl config get-contexts)", 400, {"field": "context"})
@@ -136,11 +144,15 @@ class ServersMixin:
         iss = str(d.get("issuer", "")).strip()
         if iss and not self.KUBE_NAME.match(iss):
             raise PanelError("ClusterIssuer inválido", 400, {"field": "issuer"})
-        if self.db.one("SELECT id FROM servers WHERE name=?", (name,)):
-            raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
-        sid = self.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at,kind,kube_context,kube_namespace,kube_registry,kube_load_mode,kube_ingress_class,kube_issuer) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
-                        (name, ctx, "-", 0, time.time(), "kubernetes", ctx, ns, reg, mode, ing, iss))
-        self.db.audit(actor["username"], "cluster.adicionado", name, f"contexto={ctx} namespace={ns}")
+        return {"name": name, "host": ctx, "kube_context": ctx, "kube_namespace": ns, "kube_registry": reg, "kube_load_mode": mode, "kube_ingress_class": ing, "kube_issuer": iss}
+
+    def add_cluster(self, actor, d):
+        """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de publicação."""
+        self.require(actor, "admin")
+        f = {**self._cluster_fields(d), "ssh_user": "-", "ssh_port": 0, "created_at": time.time(), "kind": "kubernetes"}
+        self._server_name_free(f["name"])
+        sid = self.db.x(f"INSERT INTO servers({','.join(f)}) VALUES({','.join('?' * len(f))})", tuple(f.values()))      # nosec B608 (colunas fixas)
+        self.db.audit(actor["username"], "cluster.adicionado", f["name"], f"contexto={f['kube_context']} namespace={f['kube_namespace']}")
         self.check_server(actor, sid)
         return sid
 

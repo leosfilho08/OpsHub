@@ -11,6 +11,9 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Página de cada banco,** com o tamanho, a memória, as conexões, as tabelas e as aplicações que o usam. O administrador vê as primeiras linhas de uma tabela e faz consultas em uma conta que só lê. Cada leitura fica na Auditoria.
 - **Trocar a senha de um banco** pela tela: o painel cria outra, troca no banco e reinicia as aplicações vinculadas.
 - **Trazer um banco de fora:** escolha a versão ao criar e importe um arquivo do `pg_dump`, `mysqldump`, `mongodump` ou do Redis, de até 10 GB. Antes, o painel guarda o que havia; se o arquivo não servir, os dados voltam.
+- **Atualizar os aplicativos do Catálogo:** um selo mostra quando há versão nova. O painel copia os dados, troca e confere; se a nova não ligar, a anterior volta com os dados de antes.
+- **Página de cada servidor:** processador, memória, disco e containers na hora, também deste computador. O cadastro agora pode ser corrigido, e um endereço novo só é salvo se responder e for da mesma máquina.
+- **Arquivos das pastas guardadas:** o administrador abre a pasta de uma aplicação ou de um aplicativo do Catálogo, vê textos, baixa um arquivo ou a pasta toda e envia outros. Tudo fica na Auditoria.
 - PostgreSQL 14 a 18, MySQL 8.0 e 8.4, MariaDB 10.11 a 11, MongoDB 6 a 8 e Redis 7 e 8 na lista de versões.
 
 ## 2.4.3 (26/12/2026)

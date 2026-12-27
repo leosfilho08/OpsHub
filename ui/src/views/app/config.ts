@@ -5,6 +5,7 @@ import { h } from '../../core/dom';
 import { go, render } from '../../core/router';
 import { EXTRA, can } from '../../core/state';
 import { badge, btn, field, iconBtn, section } from '../../core/ui';
+import { browseFiles } from '../files';
 import { edited } from '../../core/unsaved';
 import { removeApp } from './remove';
 
@@ -134,6 +135,14 @@ function volumesSection(a) {
         { class: 'row mt4' },
         btn('Salvar volumes', save, 'pri'),
         btn('Adicionar volume', () => add(), '', { icon: 'plus' }),
+      ),
+    can('admin') &&
+      a.volumes.length > 0 &&
+      a.current_deployment_id &&
+      h(
+        'p',
+        { class: 'mt4' },
+        btn('Ver os arquivos', () => browseFiles('app', a.id), '', { icon: 'eye' }),
       ),
   );
 }

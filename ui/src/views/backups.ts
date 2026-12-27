@@ -16,6 +16,7 @@ const TRIGGER = {
   schedule: 'Agendado',
   'pre-deploy': 'Antes de publicar',
   'pre-rollback': 'Antes de voltar versão',
+  'pre-update': 'Antes de atualizar',
   'pre-restore': 'Antes de restaurar',
   offsite: 'Trazido de fora',
   pitr: 'Momento escolhido',

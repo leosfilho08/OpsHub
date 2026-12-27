@@ -13,7 +13,7 @@ from .. import __version__, routes as routes_pkg
 from ..assets import Assets
 from ..errors import PanelError
 from ..logs import get_logger
-from ..routes import Picture, Redirect
+from ..routes import Attachment, Picture, Redirect
 from . import replies, terminal
 from .gate import Gate, Limits, Refused, Visit, disk_full
 
@@ -96,6 +96,8 @@ class Routes:
             return replies.redirect(str(found))
         if isinstance(found, Picture):
             return replies.picture(found, "private, max-age=604800")
+        if isinstance(found, Attachment):
+            return replies.attachment(found)
         return replies.send(visit, 200, replies.session_reply(visit, found) if visit.path in SESSION_PATHS else found)
 
 

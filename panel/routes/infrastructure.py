@@ -13,6 +13,12 @@ def register(route, panel):
     @route("POST", "/api/servers/{id}/check", "dev")
     def servers_check(ctx, id): return panel.check_server(ctx.user, int(id))
 
+    @route("GET", "/api/servers/{id}/page", "dev")
+    def servers_page(ctx, id): return panel.server_page(ctx.user, int(id))
+
+    @route("PUT", "/api/servers/{id}", "admin")
+    def servers_edit(ctx, id): return panel.server_edit(ctx.user, int(id), ctx.body or {})
+
     @route("DELETE", "/api/servers/{id}", "admin")
     def servers_del(ctx, id):
         panel.delete_server(ctx.user, int(id))

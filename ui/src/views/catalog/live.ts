@@ -43,7 +43,7 @@ export function describe(i) {
   const p = i.progress || {};
   if (i.stopping) return 'Cancelando…';
   if (i.status === 'queued') return 'Na fila: espera outra instalação terminar';
-  if (i.status === 'done') return i.kind === 'move' ? 'Dados no local novo' : 'Instalado e no ar';
+  if (i.status === 'done') return { move: 'Dados no local novo', update: 'Na versão mais nova' }[i.kind] || 'Instalado e no ar';
   if (i.status !== 'running') return i.error;
   if (i.step !== 'image' || !p.layers) return p.message ? p.message + '…' : 'Começando…';
   const many = p.count > 1 ? ` (imagem ${p.index} de ${p.count})` : '';
@@ -70,6 +70,13 @@ export function bar(i) {
   );
 }
 
+// Instalar, mudar os dados de disco e atualizar usam o mesmo acompanhamento; só as palavras mudam.
+const KIND = {
+  install: { now: 'Instalando ', done: 'instalado', stop: 'Cancelar instalação', stays: 'a instalação continua' },
+  move: { now: 'Mudando os dados de ', done: 'dados no local novo', stop: 'Cancelar', stays: 'a cópia continua' },
+  update: { now: 'Atualizando ', done: 'na versão mais nova', stop: 'Cancelar atualização', stays: 'a atualização continua' },
+};
+
 /* ---------- consulta ao servidor ---------- */
 async function refresh() {
   clearTimeout(timer);
@@ -87,7 +94,7 @@ async function refresh() {
   }
   const ended = list.filter(i => !live(i) && ['queued', 'running'].includes(before.get(i.id)));
   for (const i of ended) {
-    if (i.status === 'done') toast(`${i.title}: ${i.kind === 'move' ? 'dados no local novo' : 'instalado'}`);
+    if (i.status === 'done') toast(`${i.title}: ${(KIND[i.kind] || KIND.install).done}`);
     if (i.status === 'failed') toast(`${i.title}: não deu certo`, true);
   }
   eachWatcher(w => w.fn());
@@ -112,7 +119,7 @@ function drawDock() {
     return;
   }
   if (!dock) {
-    dock = h('section', { class: 'dock', 'aria-label': 'Instalações em andamento' });
+    dock = h('section', { class: 'dock', 'aria-label': 'Aplicativos em andamento' });
     document.body.append(dock);
     document.documentElement.classList.add('has-dock');
   }
@@ -122,13 +129,13 @@ function drawDock() {
     h(
       'div',
       { class: 'dock-h' },
-      h('b', {}, show.some(live) ? 'Instalando' : 'Instalação com problema'),
+      h('b', {}, show.some(live) ? 'Em andamento' : 'Não deu certo'),
       h(
         'button',
         {
           class: 'btn sm',
           'data-k': 'hide',
-          title: 'A instalação continua; veja em Catálogo, Instalados',
+          title: 'O trabalho continua; veja em Catálogo, Instalados',
           onclick: () => {
             hidden = true;
             drawDock();
@@ -185,6 +192,14 @@ function finished(d) {
           '. Quando tiver conferido que está tudo certo, pode apagar essa pasta.',
         ),
       ),
+    r.updated_to &&
+      h(
+        'p',
+        {},
+        r.same
+          ? 'Já era a versão mais nova. Nada mudou.'
+          : 'A versão nova está no ar. A cópia feita antes fica em Backups, caso precise voltar os dados.',
+      ),
     gen.length > 0 && passwords(gen),
     r.hidden_passwords && h('p', { class: 'hint' }, `As senhas criadas aparecem só para ${d.created_by}, que fez a instalação.`),
     r.kind === 'database' && h('p', {}, 'É um banco integrado: a senha, a URL e o backup ficam em Bancos de dados.'),
@@ -220,11 +235,8 @@ export function openInstall(id) {
     asked = 0;
 
   const paint = async d => {
-    fill(
-      title,
-      (d.kind === 'move' ? 'Mudando os dados de ' : d.status === 'done' ? 'Pronto: ' : live(d) ? 'Instalando ' : 'Não terminou: ') +
-        d.title,
-    );
+    const words = KIND[d.kind] || KIND.install;
+    fill(title, (d.status === 'done' ? 'Pronto: ' : live(d) ? words.now : 'Não terminou: ') + d.title);
     fill(
       top,
       h('div', { class: 'prow' }, bar(d), h('b', {}, d.status === 'running' && (d.progress || {}).unmeasured ? '' : d.percent + '%')),
@@ -245,13 +257,13 @@ export function openInstall(id) {
   const buttons = async d => {
     if (live(d))
       return [
-        h('p', { class: 'hint' }, 'Pode sair desta tela ou fechar o navegador: a instalação continua.'),
+        h('p', { class: 'hint' }, `Pode sair desta tela ou fechar o navegador: ${(KIND[d.kind] || KIND.install).stays}.`),
         d.step === 'image' &&
           !d.stopping &&
           h(
             'button',
             { class: 'btn', onclick: () => act(() => api('POST', `/api/catalog/installs/${id}/cancel`)).then(refresh) },
-            'Cancelar instalação',
+            (KIND[d.kind] || KIND.install).stop,
           ),
         h('button', { class: 'btn pri', 'data-esc': '', onclick: close }, 'Continuar usando o painel'),
       ];

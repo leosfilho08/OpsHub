@@ -28,7 +28,7 @@ from .vault import Vault
 THERE = (
     "start_deploy", "start_rollback", "start_scale", "start_promotion", "restart_app", "stop_app", "start_app", "sync_proxy", "run_job", "restore_backup", "database_password", "database_import",
     "_claim", "release", "start_test", "test_cancel", "ai_fix_start", "deps_start", "infra_action",
-    "install_item", "install_start", "service_move_start", "install_cancel", "install_retry",
+    "install_item", "install_start", "service_move_start", "service_update_start", "install_cancel", "install_retry",
     "ansible_start", "ansible_cancel", "ansible_jobs", "ansible_tasks", "ansible_task_run", "ansible_file_save", "ansible_file_delete",
     "ansible_repo_add", "ansible_repo_delete", "ansible_repo_news", "ansible_repo_sync", "ansible_repo_update",
     "pitr_set", "pitr_back", "pitr_drop_state", "restore_test_now", "offsite_fetch", "offsite_off", "offsite_save", "offsite_send_now",
