@@ -254,11 +254,17 @@ class ServersMixin:
         for s in self.db.q("SELECT s.domain,s.container,s.domain_port,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id "
                            "WHERE s.domain!='' AND s.domain_port IN (0,p.container_port) AND p.proto='tcp' ORDER BY s.name"):
             out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "" if s["domain_port"] else "/alive"})
-        return out
+        inside = self.tunnel_hosts()
+        return [{**e, "tunnel": True} if e["domain"] in inside else e for e in out]
 
     _proxy_loaded = None        # o Caddyfile que o proxy está usando; None = não se sabe
 
     def sync_proxy(self, force=False, reload=False, settle=0):
+        done = self._sync_proxy(force, reload, settle)
+        self.tunnel_follow()
+        return done
+
+    def _sync_proxy(self, force, reload, settle):
         """Deixa o proxy igual aos domínios cadastrados. Só recarrega quando algo mudou: cada recarga do Caddy pode derrubar uma conexão
         que acabou de chegar, e publicar uma versão nova não muda o arquivo. `reload`: recarrega mesmo assim, para
         o proxy largar as conexões guardadas. `settle`: segundos a esperar antes de uma recarga."""

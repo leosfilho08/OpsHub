@@ -104,6 +104,17 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
     def remove_proxy(self):
         self._run(["rm", "-f", "tb-proxy"], timeout=30)
 
+    def ensure_tunnel(self, token):
+        """O programa que liga este computador à Cloudflare. Só conversa com o proxy, pela rede do Docker; nenhuma porta é aberta."""
+        self._run(["rm", "-f", "tb-tunel"], timeout=30)
+        with env_file({"TUNNEL_TOKEN": token}) as ef:
+            rc, out = self._run(["run", "-d", "--name", "tb-tunel", "--network", self.network, "--restart", "unless-stopped", *self._log_args(), "--memory", "256m", "--cap-drop", "ALL",
+                                 "--security-opt", "no-new-privileges", "--read-only", "--env-file", ef, "cloudflare/cloudflared:latest", "tunnel", "--no-autoupdate", "run"], timeout=300)
+        return rc == 0, out.strip()[-800:]
+
+    def remove_tunnel(self):
+        self._run(["rm", "-f", "tb-tunel"], timeout=30)
+
     def reload_proxy(self):
         rc, out = self._run(["exec", "tb-proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--force"], timeout=60)
         return rc == 0, out.strip()[-800:]

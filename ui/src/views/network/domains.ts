@@ -9,6 +9,7 @@ import { dataTable } from '../../core/table';
 import { alertBox, ask, badge, btn, empty, ext, field, item, menu, modal, section, skeleton } from '../../core/ui';
 import { domainReport } from '../domain-check';
 import { addressSection } from './address';
+import { takeDomain, tunnelSection } from './tunnel';
 
 const input = (value, attrs) => h('input', { value: value ?? '', disabled: !can('admin'), ...attrs });
 const may = r => can(r.kind === 'app' ? 'dev' : 'admin');
@@ -130,6 +131,7 @@ async function verify(r) {
 const CERT = { invalid: ['failed', 'com problema'], none: ['warning', 'ainda não emitido'], unreachable: ['warning', 'não respondeu'] };
 
 function certificate(r) {
+  if (r.tunnel) return 'da Cloudflare';
   if (r.internal) return 'local, só para teste';
   const kind = r.cluster ? 'do cluster' : 'automático',
     c = r.cert;
@@ -143,7 +145,9 @@ function certificate(r) {
   ];
 }
 
-function situation(r, px) {
+function situation(r, px, tunnel) {
+  if (tunnel.on && tunnel.taken[r.domain])
+    return [badge('warning', 'não abre pelo túnel'), h('div', { class: 'hint wrap' }, `O DNS aponta para ${tunnel.taken[r.domain]}`)];
   if (r.cluster) return [badge('info', 'pelo cluster'), h('div', { class: 'hint' }, 'O Kubernetes atende este domínio')];
   if (!px.enabled) return [badge('warning', 'não abre'), h('div', { class: 'hint' }, 'O proxy está desligado')];
   if (!r.live)
@@ -151,14 +155,17 @@ function situation(r, px) {
       badge('warning', 'não abre'),
       h('div', { class: 'hint' }, r.kind === 'app' ? 'Ainda não foi publicada' : 'O serviço está desligado'),
     ];
-  return px.running ? badge('success', 'encaminhado') : [badge('failed', 'não abre'), h('div', { class: 'hint' }, 'O proxy parou')];
+  if (r.tunnel && !['healthy', 'degraded'].includes(tunnel.status))
+    return [badge('warning', 'conectando'), h('div', { class: 'hint' }, 'O túnel ' + tunnel.word)];
+  if (r.tunnel && px.running) return [badge('success', 'no ar'), h('div', { class: 'hint' }, 'pelo túnel')];
+  return px.running ? badge('success', 'no ar') : [badge('failed', 'não abre'), h('div', { class: 'hint' }, 'O proxy parou')];
 }
 
 async function tabDomains() {
-  const { proxy: px, domains, free, panel } = await api('GET', '/api/network/domains');
+  const { proxy: px, tunnel, domains, free, panel } = await api('GET', '/api/network/domains');
   const open = free.filter(may),
     add = open.length > 0 && btn('Dar um domínio', () => edit(open, px), px.enabled ? 'pri' : '', { icon: 'plus' });
-  const site = r => `https://${r.domain}${px.https_port === 443 || r.cluster ? '' : ':' + px.https_port}`;
+  const site = r => `https://${r.domain}${px.https_port === 443 || r.cluster || r.tunnel ? '' : ':' + px.https_port}`;
   const list = dataTable({
     key: 'domains',
     rows: domains,
@@ -183,7 +190,7 @@ async function tabDomains() {
         ],
       },
       { name: 'Certificado', sort: r => (r.cert && r.cert.expires_at) || 0, cell: certificate },
-      { name: 'Situação', cell: r => situation(r, px) },
+      { name: 'Situação', cell: r => situation(r, px, tunnel) },
       {
         name: '',
         cls: 'act',
@@ -194,6 +201,10 @@ async function tabDomains() {
               menu(
                 'Ações de ' + r.domain,
                 !r.internal && item('check', 'Verificar', () => verify(r)),
+                tunnel.on &&
+                  tunnel.taken[r.domain] &&
+                  can('admin') &&
+                  item('globe', 'Apontar para o túnel', () => takeDomain(r.domain, tunnel)),
                 r.main === false
                   ? item('edit', 'Mudar na aplicação', null, { href: `#/apps/${r.id}/config` })
                   : [item('edit', 'Trocar', () => edit([r], px)), item('trash', 'Remover domínio', () => clear(r), { danger: true })],
@@ -208,10 +219,11 @@ async function tabDomains() {
       add,
     ),
   });
-  const proxy = h('div', { class: 'sections' }, proxySection(px), addressSection(panel));
+  const proxy = h('div', { class: 'sections' }, tunnelSection(tunnel), proxySection(px), addressSection(panel));
   return {
     actions: [domains.length > 0 && add],
     body: h('div', { class: 'stack' }, px.enabled ? [list, proxy] : [proxy, list]),
+    poll: tunnel.on && tunnel.status !== 'healthy',
   };
 }
 

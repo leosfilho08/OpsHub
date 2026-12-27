@@ -167,6 +167,8 @@ class HookWizardMixin:
             ok_all = ok_all and (ok is not False)
             steps.append({"key": key, "ok": ok, "title": title, "detail": detail, "fix": fix})
 
+        if d in self.tunnel_hosts():
+            return self._tunnel_steps(d, step, steps, lambda: ok_all)
         server_ip = (self.db.setting("public_ip") or "").strip() or self.public_ip_fn()
         step("ip", bool(server_ip), "IP público deste servidor", server_ip or "não foi possível descobrir (sem internet?)",
              "" if server_ip else "Não deu para descobrir o IP público. Confira a internet do servidor.")

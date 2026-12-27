@@ -43,7 +43,7 @@ class CertWatchMixin:
         out, public = {}, lambda d: proxymod.valid_domain(d) and not proxymod.is_internal(d)
         px = self.proxy_status()
         if px["running"]:
-            out = {e["domain"]: ("127.0.0.1", px["https_port"]) for e in self.proxy_entries() if public(e["domain"])}
+            out = {e["domain"]: ("127.0.0.1", px["https_port"]) for e in self.proxy_entries() if public(e["domain"]) and not e.get("tunnel")}      # no túnel, o certificado é da Cloudflare
         for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND server_ids!=''"):
             if public(a["domain"]) and self.placements(a, persist=False)[0][0].get("k8s"):
                 out[a["domain"]] = (a["domain"], 443)

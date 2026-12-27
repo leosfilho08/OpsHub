@@ -350,6 +350,10 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `DELETE /api/servers/{id}` | Administrador | não |
 | `GET /api/proxy` | Só leitura | não |
 | `PUT /api/proxy` | Administrador | não |
+| `POST /api/tunnel/zones` | Administrador | não |
+| `POST /api/tunnel` | Administrador | não |
+| `DELETE /api/tunnel` | Administrador | não |
+| `POST /api/tunnel/take` | Administrador | não |
 | `GET /api/network/ports` | Só leitura | não |
 | `PUT /api/network/expected` | Administrador | não |
 | `GET /api/network/settings` | Só leitura | não |

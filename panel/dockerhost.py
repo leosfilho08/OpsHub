@@ -48,6 +48,7 @@ class DockerHostMixin:
         for s in self.db.q("SELECT id,name,title,container FROM services"):
             m[s["container"]] = {"kind": "service", "id": s["id"], "name": s["title"] or s["name"]}
         m["tb-proxy"] = {"kind": "proxy", "id": 0, "name": "Proxy HTTPS (Caddy)"}
+        m["tb-tunel"] = {"kind": "proxy", "id": 0, "name": "Túnel da Cloudflare"}
         return m
 
     def docker_overview(self):

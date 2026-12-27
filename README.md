@@ -185,6 +185,7 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 | chamar o OpsHub de outro programa | [API](docs/API.md) |
 | saber o que mudou | [CHANGELOG](CHANGELOG.md) |
 | trabalhar no projeto | [CONTRIBUTING](CONTRIBUTING.md) |
+| avisar de uma falha de segurança | [SECURITY](SECURITY.md) |
 
 O que já foi testado com programas de verdade, e o que ainda falta, está no capítulo 16 do manual. Os textos de cada fase do projeto ficam em [docs/historico](docs/historico/).
 

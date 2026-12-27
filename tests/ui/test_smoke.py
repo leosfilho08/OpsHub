@@ -308,6 +308,32 @@ def test_what_was_never_copied_is_copied_with_one_button(page, panel_url):
     assert page.errors == []
 
 
+def test_the_tunnel_is_turned_on_step_by_step(page, panel_url):
+    login(page, panel_url)
+    calls, on = [], {"on": True, "status": "healthy", "word": "ligado", "zones": ["casa.com.br"], "hosts": ["loja.casa.com.br"], "taken": {}, "error": "", "deep": []}
+
+    def answer(route):
+        calls.append((route.request.method, route.request.url.split("/api/")[1], route.request.post_data_json))
+        route.fulfill(json=["casa.com.br"] if route.request.url.endswith("/zones") else on)
+
+    def overview(route):
+        real = route.fetch().json()
+        route.fulfill(json={**real, "tunnel": on if len(calls) > 1 else {"on": False}})
+    page.route("**/api/tunnel**", answer)
+    page.route("**/api/tunnel/zones", answer)
+    page.route("**/api/network/domains", overview)
+    page.goto(panel_url + "/#/network/dominios")
+    page.get_by_role("button", name="Começar").click()
+    drawer = page.locator(".drawer")
+    drawer.get_by_label("Chave da Cloudflare").fill("abc")
+    drawer.get_by_role("button", name="Conferir a chave").click()
+    drawer.get_by_text("A chave funciona").wait_for(timeout=5000)
+    drawer.get_by_role("button", name="Ligar o túnel").click()
+    page.get_by_text("No ar pelo túnel").wait_for(timeout=5000)
+    assert calls == [("POST", "tunnel/zones", {"token": "abc"}), ("POST", "tunnel", {"token": "abc", "zone": "casa.com.br"})]
+    assert page.errors == []
+
+
 def test_telegram_channel_finds_who_receives(page, panel_url):
     login(page, panel_url)
     saved = []

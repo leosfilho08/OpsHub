@@ -57,6 +57,7 @@
 50. Limites, carga e recuperação
 51. Revisão de segurança
 52. Projetos reconhecidos, versão da linguagem e logs
+53. Fora do ar, manutenção, acessos e publicar a partir de casa
 
 ---
 
@@ -159,6 +160,8 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `monitor.py`, `usagealerts.py`, `certwatch.py`, `heartbeat.py`, `observability.py`, `monversions.py`, `checks.py`, `notify.py`, `telegram.py`, `actions.py` | Métricas, situação do Prometheus e do Grafana, alertas (os de uso e de HTTPS no cap. 47.7), verificações contínuas, notificações (webhook/e-mail) e links de ação seguros. |
 | `github.py`, `ansible.py`, `infra.py` | GitHub (status no commit, CI como porta de qualidade), monitoramento do Ansible, OpenTofu/Terraform. |
 | `proxy.py` | Gera o Caddyfile: domínio por aplicação, HTTPS automático, balanceamento. |
+| `offpage.py`, `visits.py` | A página que o visitante vê quando o site não atende, o modo manutenção e a contagem dos acessos. |
+| `tunnel.py` | O túnel da Cloudflare, para publicar sem abrir portas. |
 | `clients.py`, `statuspage.py`, `orgs.py`, `orgnet.py`, `clientaccess.py`, `brand.py`, `diagram.py`, `diagnose.py`, `dockerhost.py` | Organizações, pessoas, rede separada e página de status pública (cap. 31); marca (white label); diagrama; diagnóstico de falhas; gerenciador dos containers Docker da máquina. |
 | `websocket.py`, `terminal.py` | WebSocket (RFC 6455) escrito à mão e o terminal web (cap. 9). |
 | `aws.py`, `simulated_aws.py`, `migration.py` | Cliente AWS mínimo com assinatura SigV4, emulador AWS em memória e o ambiente de migração (cap. 11). |
@@ -1671,7 +1674,7 @@ Fica em *Administração, Integrações*. A primeira aba lista todas as contas c
 
 Outros ajustes também foram para perto do que mudam:
 
-- **Cópia do backup fora do servidor:** em *Backups*.
+- **Cópia do backup fora do servidor:** em *Backups, Ajustes*.
 - **Limites de CPU, memória e disco:** em *Configurações, Avisos*, junto do que avisar.
 - **Endereço do painel:** em *Rede, Domínios*.
 
@@ -2232,7 +2235,7 @@ A correção some se alguém mudar o ajuste ou publicar depois. Ela respeita o c
 
 ### 48.4 Linguagens: as de fábrica e as que você cadastra
 
-Sem Dockerfile, o painel reconhece o projeto e monta a imagem: Node.js, Python, Java, Go, **C# e outros .NET, PHP, Ruby, Rust, C, C++, programa já compilado para Linux (como o do Delphi)** e site estático. A lista está em *Pipeline padrão, Linguagens*.
+Sem Dockerfile, o painel reconhece o projeto e monta a imagem: Node.js, Python, Java, Go, **C# e outros .NET, PHP, Ruby, Rust, C, C++, programa já compilado para Linux (como o do Delphi)** e site estático. A lista está em *Pipeline padrão, Linguagens*. Em Node.js, ele também conhece **Angular, Astro, Docusaurus, Gatsby, SvelteKit, Nuxt e Next.js**, e os projetos que usam **Bun**; em Python, os que usam **uv** e **Poetry** (cap. 52).
 
 **Uma linguagem nova** é cadastrada ali por um administrador, sem mexer no código do painel:
 
@@ -2316,6 +2319,11 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 | sucesso com avisos | foi publicada, mas uma etapa passou com ressalvas. O log da etapa diz quais |
 | pulada | a etapa não rodou. Em um rollback é o normal: a versão já estava pronta e não precisa ser construída de novo |
 | nunca, em Backups | ainda não existe cópia. "Copiar agora" faz a primeira |
+| no ar | está funcionando. Vale para aplicações, bancos, containers e servidores |
+| verificação de saúde | o endereço que o painel visita para saber se a aplicação responde. Em inglês, *health check* |
+| voltar de versão | pôr no ar uma versão anterior, sem construir de novo. Em inglês, *rollback* |
+| sem porta | programa que fica ligado sem ter página, como quem processa uma fila. Em inglês, *worker* |
+| conferência | a última visita à aplicação depois da troca. Em inglês, *smoke test* |
 
 ### 49.3 Onde cada coisa está
 
@@ -2556,7 +2564,20 @@ Sem Dockerfile, o OpsHub monta a imagem com a versão que o projeto pede:
 As regras estão em `panel/langversions.py`. O mesmo arquivo guarda até quando cada imagem padrão recebe correções. O teste
 `test_no_default_image_is_about_to_stop_receiving_fixes` falha 45 dias antes da primeira data: é a hora de subir a versão.
 
+### Projetos em Node.js
+
+| Projeto | O que o OpsHub publica |
+|---|---|
+| Vite, Angular, Astro, Docusaurus, Gatsby, Create React App | os arquivos prontos, servidos pelo Nginx. Um endereço interno do site abre direto |
+| Next.js, Nuxt, SvelteKit, Angular e Astro com servidor | o servidor de produção do próprio projeto |
+| Express, NestJS e outros | o comando `start` do `package.json` |
+
+Com `bun.lock`, o projeto é instalado e ligado com o **Bun**. O **SvelteKit** com `adapter-auto` passa a usar o `adapter-node` só dentro da
+imagem; o repositório não muda. As receitas ficam em `panel/stacknode.py`.
+
 ### Projetos em Python
+
+Com `uv.lock`, o painel instala com o **uv**; com `poetry.lock`, com o **Poetry**. Nos dois casos valem as versões travadas pelo projeto.
 
 `panel/stackpython.py` reconhece Django, Flask, FastAPI, Streamlit, Gradio e Dash, cada um com o comando que ele precisa. Se nada no código
 atende pedidos pela rede, como num robô do Telegram, o guia já marca **Programa em segundo plano**. A pessoa pode trocar.
@@ -2594,3 +2615,52 @@ Desde a versão que trocou o servidor do Python pelo FastAPI, medido na mesma m�
 
 As bibliotecas ocupam cerca de 25 MB em `PANEL_DATA/bibliotecas` e ficam guardadas para a versão atual e a anterior. Para instalar antes de
 reiniciar, use `python3 -m panel libs`. Em um servidor sem saída para `pypi.org`, aponte `PIP_INDEX_URL` para um espelho no arquivo de ambiente.
+
+---
+
+## 53. Fora do ar, manutenção, acessos e publicar a partir de casa
+
+### 53.1 O que o visitante vê quando o site não responde
+
+Se a aplicação parar, o proxy mostra uma página de "voltamos já" com o nome, o logo e a cor de *Configurações, Marca*. Ela se atualiza
+sozinha e aparece mesmo com o painel desligado, porque vai pronta para o proxy. Só vale para quem entra pelo domínio.
+
+### 53.2 Modo manutenção
+
+Em *Configurar, Geral* da aplicação, **Entrar em manutenção** troca o site por um recado seu, de até 400 letras. A aplicação continua ligada,
+dá para publicar normalmente, e o alerta de "fora do ar" fica quieto. Os buscadores recebem o código 503, que quer dizer "volte depois".
+
+### 53.3 Acessos de cada aplicação
+
+A aba *Métricas* mostra os acessos por hora, os que deram erro, as páginas mais lentas e as que mais falham. A conta vem do registro do
+proxy, então só entra quem usou o domínio. O painel guarda totais: nem o endereço de quem acessou, nem o que vem depois do `?`.
+
+### 53.4 Publicar na internet a partir de casa
+
+Serve para quem não tem IP fixo ou não pode abrir portas no roteador. Um programa da Cloudflare, no container `tb-tunel`, abre a conexão de
+dentro para fora, e os visitantes chegam por ela.
+
+1. Coloque o seu domínio na Cloudflare. O plano grátis basta.
+2. Crie uma chave em *My Profile, API Tokens* com as permissões **Account, Cloudflare Tunnel, Edit**; **Zone, DNS, Edit**; e **Zone, Zone, Read**.
+3. Em *Rede, Domínios*, em **Publicar a partir de casa**, clique em *Começar*, cole a chave, escolha o domínio e ligue.
+
+Daí em diante, basta dar a uma aplicação um endereço do seu domínio, como `loja.seudominio.com.br`: o painel cria o registro DNS e o apaga
+quando a aplicação deixa de usar o endereço.
+
+- **Se o domínio já aponta para outro lugar,** nada muda sozinho. Ele aparece com um aviso, e a troca está no menu dele: *Apontar para o túnel*.
+- **Ao desligar,** o painel apaga da Cloudflare só o que criou lá.
+- **Limites:** os acessos passam pela Cloudflare; no plano grátis, cada envio vai até 100 MB, e o certificado cobre só um nome antes do
+  domínio (`app.seudominio.com.br`, e não `a.b.seudominio.com.br`).
+- **A chave e o segredo do túnel** ficam cifrados. O endereço do painel não vai para a internet: só os domínios das aplicações.
+- **Testado:** o caminho inteiro contra uma Cloudflare simulada, e o proxy e o programa do túnel de verdade. **Falta** o teste com uma conta real.
+
+### 53.5 Aplicativos do Catálogo que chamam outro serviço
+
+Alguns aplicativos têm uma tela que fala com outro serviço direto do navegador, em um endereço como `http://localhost:5000`. Na instalação, o
+painel abre uma porta para esse serviço e escreve o endereço certo nas variáveis. Os endereços valem no computador do OpsHub: para usar de
+outro, dê um domínio e troque os endereços em *Variáveis*. Quem instalou antes da 2.6.0 precisa instalar de novo.
+
+### 53.6 Backups em três abas
+
+*Cópias* mostra o que é copiado e o que falta, com o botão **Copiar o que falta**. *Histórico* tem os arquivos, para baixar ou restaurar.
+*Ajustes* guarda a cópia fora deste servidor e o teste de restauração.

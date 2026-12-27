@@ -82,6 +82,13 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return False, "Cannot connect to the Docker daemon (simulado)"
         return self.docker_ok, "fake-1.0"
 
+    def ensure_tunnel(self, token):
+        self.ext["tb-tunel"] = {"image": "cloudflare/cloudflared:latest", "state": "running", "ports": ""}
+        return True, "ok"
+
+    def remove_tunnel(self):
+        self.ext.pop("tb-tunel", None)
+
     def remove_proxy(self):
         self.shared["proxy"]["running"] = False
 
@@ -570,6 +577,8 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.dbs.pop(name, None)
 
     def status(self, name):
+        if name == "tb-tunel":
+            return self.ext.get(name, {}).get("state", "absent")
         if name == "tb-proxy":
             return "running" if self.shared["proxy"]["running"] else "missing"
         return self.cstate.get(name, "running") if name in self.containers or name in self.dbs else "absent"

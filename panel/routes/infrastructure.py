@@ -32,6 +32,18 @@ def register(route, panel):
         b = ctx.body or {}
         return panel.proxy_configure(ctx.user, bool(b.get("enabled")), b.get("http_port", 80), b.get("https_port", 443), str(b.get("email", "")))
 
+    @route("POST", "/api/tunnel/zones", "admin")
+    def tunnel_zones(ctx): return panel.tunnel_zones(ctx.user, ctx.body.get("token"))
+
+    @route("POST", "/api/tunnel", "admin")
+    def tunnel_start(ctx): return panel.tunnel_start(ctx.user, ctx.body.get("token"), str(ctx.body.get("zone") or ""))
+
+    @route("DELETE", "/api/tunnel", "admin")
+    def tunnel_stop(ctx): return panel.tunnel_stop(ctx.user)
+
+    @route("POST", "/api/tunnel/take", "admin")
+    def tunnel_take(ctx): return panel.tunnel_take(ctx.user, str(ctx.body.get("domain") or ""))
+
     @route("GET", "/api/network/ports", "viewer")
     def net_ports(ctx): return panel.ports_overview()
 

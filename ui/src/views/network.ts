@@ -19,7 +19,7 @@ const address = tab => '#/network' + (tab === 'portas' ? '' : '/' + tab);
 EXTRA.views.network = async parts => {
   const tab = VIEW[parts[1]] ? parts[1] : 'portas';
   if (tab === 'redes' && parts[2]) return { node: await networkPage(decodeURIComponent(parts[2])) };
-  const { body, actions = [] } = await VIEW[tab]();
+  const { body, actions = [], poll = false } = await VIEW[tab]();
   return {
     node: h(
       'div',
@@ -32,5 +32,7 @@ EXTRA.views.network = async parts => {
       ),
       body,
     ),
+    poll,
+    every: 5000,
   };
 };

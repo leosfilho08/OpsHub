@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.6.0 (27/12/2026)
 
 - **Cancelar uma publicação:** o botão "Cancelar" encerra na hora o build, os testes ou a espera por aprovação, e a versão no ar continua. No terminal, `tb cancel <app>`. Backup, release e troca de réplica terminam antes; se a troca já tinha começado, a versão anterior volta.
 - **Angular, Astro, Docusaurus, Gatsby, SvelteKit e Nuxt sem Dockerfile:** o painel monta os arquivos prontos ou o servidor de produção. Antes rodava o servidor de desenvolvimento, e a página não abria.
@@ -21,6 +21,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Disco cheio contado do jeito certo:** o espaço reservado ao sistema não aparece mais como livre, na tela do servidor e no alerta.
 - **Uma palavra só para cada coisa:** o que funciona está "no ar" em todas as telas, e termos como rollback, worker, health check e smoke test ganharam nome em português.
 - No celular, o título em "Últimas publicações" aparece inteiro, e os quadrados dos testes ficaram fáceis de tocar.
+- **Publicar na internet a partir de casa:** em Rede, Domínios, um passo a passo liga um túnel da Cloudflare. Não precisa de IP fixo nem de abrir portas no roteador, e o painel cuida do DNS de cada aplicação.
+- **Preparado para ficar público:** o arquivo `SECURITY.md` diz como avisar de uma falha em particular.
 
 ## 2.5.1 (26/12/2026)
 

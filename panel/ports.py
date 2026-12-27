@@ -262,5 +262,8 @@ class PortsMixin:
                 free.append(row)
         px = self.proxy_status()
         px.pop("domains")
+        tunnel = self.tunnel_view(fresh=True)
+        for r in out:
+            r["tunnel"] = r["domain"] in tunnel.get("hosts", [])
         url = self.db.setting("public_url")
-        return {"proxy": px, "domains": out, "free": free, "panel": {"url": url, "local": local_address(url)}}
+        return {"proxy": px, "tunnel": tunnel, "domains": out, "free": free, "panel": {"url": url, "local": local_address(url)}}
