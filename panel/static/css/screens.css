@@ -389,3 +389,21 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .made>li:first-child{border-top:0}
 .made .grow{flex:1;min-width:0}
 .made+h3{margin-top:20px}
+
+/* ── Monitoramento, Acessos: o globo e a lista de países ── */
+.world{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);align-items:center;gap:16px 48px;margin-top:12px}
+.world.flat{grid-template-columns:minmax(0,1fr)}
+.globe{display:grid;justify-items:center;gap:8px;min-height:384px;align-content:center}
+.globe canvas{width:min(340px,100%);aspect-ratio:1;border-radius:50%;cursor:grab;touch-action:pan-y;color:var(--logo-a);text-decoration-color:var(--logo-b);caret-color:var(--logo-mark);
+  background:radial-gradient(circle at 34% 28%,color-mix(in srgb,var(--logo-a) 24%,var(--surface)),color-mix(in srgb,var(--logo-b) 12%,var(--surface)) 72%);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--logo-a) 35%,transparent),0 0 32px -8px color-mix(in srgb,var(--logo-a) 45%,transparent)}
+.globe canvas:active{cursor:grabbing}
+.lands{list-style:none;margin:0;padding:0}
+.lands li{margin:0}
+.lands li>*{all:unset;box-sizing:border-box;display:grid;grid-template-columns:20px minmax(0,200px) minmax(40px,1fr) 60px 40px;align-items:center;gap:12px;width:100%;min-height:38px;padding:4px 8px;border-radius:var(--rs);font-variant-numeric:tabular-nums}
+.lands button{cursor:pointer}.lands button:hover{background:var(--hover)}.lands button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.lands :is(b,.hint){text-align:right}
+.flag{display:grid;place-items:center;width:20px;height:20px;border-radius:50%;color:var(--muted)}
+.share{height:4px;border-radius:4px;background:var(--neutral-bg);overflow:hidden}.share i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,var(--logo-a),var(--logo-b))}
+@media(max-width:900px){.world{grid-template-columns:minmax(0,1fr)}.globe{min-height:0}.lands li>*{min-height:44px}}
+@media(max-width:600px){.lands li>*{grid-template-columns:20px minmax(0,1fr) auto 40px;padding-inline:0}.share{display:none}}

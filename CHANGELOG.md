@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 2.9.0 (27/12/2026)
+
+- **Menu lateral novo:** ícones coloridos, letra maior e mais espaço. Em telas altas todos os grupos começam abertos, e o que você abre ou fecha fica guardado. As cores também aparecem no menu do celular.
+- **De onde vêm os acessos:** a aba Acessos, no Monitoramento, mostra em um globo que gira e em uma lista os países de quem abre as suas aplicações. Clique em um país para ir até ele, ou arraste o globo.
+- **Sem serviço externo:** o país é descoberto no próprio servidor, e o endereço de quem acessou não é guardado. Conta a partir desta versão, para acessos pelo domínio da aplicação.
+
 ## 2.8.0 (27/12/2026)
 
 - **Página Sobre:** em Configurações, mostra a versão do painel, se há atualização, com quais tecnologias ele é feito e os links do manual e do GitHub. As versões aparecem só para administradores.

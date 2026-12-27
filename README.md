@@ -43,7 +43,11 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 | **Aplicações em cartões** | **Bancos de dados em cartões** |
 | ![Aplicações em cartões, cada uma com o logo da tecnologia e a situação](docs/img/aplicacoes.png) | ![Bancos de dados em cartões, com o logo de cada motor](docs/img/bancos.png) |
 
-As imagens são das versões 2.4.1 a 2.7.0, com dados de exemplo.
+**De onde vêm os acessos:** um globo mostra os países de quem abre as suas aplicações, descobertos no próprio servidor.
+
+![Globo com os países dos acessos e a lista com a quantidade de cada um](docs/img/acessos.png)
+
+As imagens são das versões 2.4.1 a 2.9.0, com dados de exemplo.
 
 ## Instalar na sua máquina
 
@@ -73,7 +77,7 @@ sudo apt update && sudo apt install -y git gh     # no Fedora: sudo dnf install 
 gh auth login                                     # escolha GitHub.com, HTTPS e "Login with a web browser"
 ```
 
-Depois, baixe a branch `develop`, que é onde o OpsHub está. Para achar o endereço, clique no botão verde **Code** no topo da página do repositório e copie o que aparece em **HTTPS**.
+Depois, baixe a branch `develop`, que recebe primeiro cada versão nova. Para achar o endereço, clique no botão verde **Code** no topo da página do repositório e copie o que aparece em **HTTPS**.
 
 ```bash
 cd ~
@@ -168,7 +172,6 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 | O que aconteceu | O que fazer |
 |---|---|
 | `Repository not found` ou pedido de senha no `git clone` | Rode `gh auth login` e confira se a sua conta tem acesso ao repositório |
-| A pasta baixada só tem o `README.md` | Faltou `-b develop`. Dentro da pasta, rode `git checkout develop` |
 | `permission denied` ao falar com o Docker | Saia da sessão do Linux e entre de novo. No Windows, veja se o Docker Desktop está aberto e se o Ubuntu está ligado em *WSL Integration* |
 | `Address already in use` | A porta já tem dono. Se o painel já é um serviço, use `make up` em vez de `make panel`. Se for outro programa, feche-o |
 | O Grafana não abre logo depois de instalar | Espere cerca de 1 minuto: ele demora mais que o painel na primeira vez |

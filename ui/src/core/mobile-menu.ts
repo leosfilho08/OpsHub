@@ -1,6 +1,6 @@
 /* Celular: barra fixa embaixo com o uso do dia a dia e o menu em tela cheia com todo o resto. */
 import { h } from './dom';
-import { icon } from './icons';
+import { icon, tile } from './icons';
 import { logout } from './session';
 import { EXTRA, S, isClient } from './state';
 import { ROLE } from './format';
@@ -84,7 +84,7 @@ function openMenu(sections, screens) {
         'aria-current': has(n) ? 'page' : null,
         onclick: pick,
       },
-      icon(n[0]),
+      tile(n[0]),
       h('span', {}, h('b', {}, n[1]), h('small', {}, n[2])),
     );
   const groups = sections.map(([name, items], i) => {
@@ -119,7 +119,7 @@ function openMenu(sections, screens) {
       h(
         'div',
         {},
-        last.map(n => h('a', { href: n[0], onclick: pick }, icon(n[0]), n[1])),
+        last.map(n => h('a', { href: n[0], onclick: pick }, tile(n[0]), n[1])),
       ),
     );
   // a busca é a mesma do computador; ela ocupa o lugar do menu e fecha com o mesmo "voltar"

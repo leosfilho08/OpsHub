@@ -5,8 +5,20 @@ import { h } from '../../core/dom';
 import { count, num } from '../../core/format';
 import { render } from '../../core/router';
 import { segments } from '../../core/ui';
+import { placeName } from '../monitoring/visits';
 
 const KEY = 'tb_visits_hours';
+const lands = list =>
+  h(
+    'div',
+    {},
+    h('h3', {}, 'De onde vieram'),
+    h(
+      'ul',
+      { class: 'rank' },
+      list.map(p => h('li', {}, h('span', { class: 'clip' }, placeName(p.code)), h('span', {}, count(p.hits, 'acesso', 'acessos')))),
+    ),
+  );
 const time = ms => (ms >= 1000 ? num(ms / 1000, 1) + ' s' : num(ms, 0) + ' ms');
 
 const pages = (title, list, value) =>
@@ -86,6 +98,7 @@ async function visitsCard(a) {
               v.failing.length
                 ? pages('Páginas com erro', v.failing, p => count(p.err5, 'erro', 'erros'))
                 : pages('Páginas mais abertas', v.top, p => count(p.hits, 'acesso', 'acessos')),
+              v.countries.length > 0 && lands(v.countries),
             ),
             h(
               'p',

@@ -83,6 +83,7 @@ const IC = {
   send: 'M21 3L3 10.5l7 3 3 7.5z M21 3L10 13.5',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21a8 8 0 0 1 16 0',
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
+  home: 'M4 11l8-7 8 7 M6 9.5V20h12V9.5 M10 20v-6h4v6',
   globe: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M3 12h18 M12 3c5 5 5 13 0 18 M12 3c-5 5-5 13 0 18',
   terminal: 'M4 5h16v14H4z M8 10l3 2.5L8 15 M13 15h3',
   spark: 'M12 3l2 6.5L20.5 12 14 14l-2 7-2-7-6.5-2L10 9.5z',
@@ -146,4 +147,43 @@ const icon = (name: string, size?: number) => {
 
 const stateIcon = (status: string, size?: number) => icon(STATE_ICON[status] || 'clock', size);
 
-export { IC, icon, stateIcon };
+/* Cor de cada item do menu. A mesma cor volta no celular, para a pessoa achar pelo lugar e pela cor; os tons estão em tokens.css. */
+const TINT = {
+  '#/': 'blue',
+  '#/inbox': 'red',
+  '#/apps': 'indigo',
+  '#/databases': 'orange',
+  '#/catalog': 'pink',
+  '#/pipeline': 'purple',
+  '#/groups': 'teal',
+  '#/vaults': 'teal',
+  '#/monitoring': 'green',
+  '#/backups': 'blue',
+  '#/diagram': 'purple',
+  '#/security': 'green',
+  '#/checks': 'green',
+  '#/devsecops': 'green',
+  '#/audit': 'gray',
+  '#/servers': 'indigo',
+  '#/docker': 'blue',
+  '#/network': 'teal',
+  '#/storage': 'orange',
+  '#/ansible': 'purple',
+  '#/infra': 'purple',
+  '#/migration': 'purple',
+  '#/org': 'blue',
+  '#/users': 'blue',
+  '#/clients': 'blue',
+  '#/access': 'blue',
+  '#/integrations': 'pink',
+};
+
+/** Ícone branco em um quadradinho colorido, para o menu. */
+const tile = (href: string) => {
+  const box = document.createElement('span');
+  box.className = 'ni ' + (TINT[href] || 'gray');
+  box.append(icon(href));
+  return box;
+};
+
+export { IC, icon, stateIcon, tile };

@@ -530,6 +530,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `GET /readyz` | Pública | não se aplica |
 | `GET /metrics` | Pública | não se aplica |
 | `GET /api/monitoring` | Só leitura | não |
+| `GET /api/monitoring/visits` | Só leitura | não |
 | `GET /api/monitoring/stack` | Só leitura | não |
 | `GET /api/monitoring/versions` | Administrador | não |
 | `POST /api/monitoring/versions` | Administrador | não |

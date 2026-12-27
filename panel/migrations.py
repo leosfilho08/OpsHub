@@ -59,6 +59,8 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
         """CREATE TABLE IF NOT EXISTS app_pages(app_id INTEGER NOT NULL, day INTEGER NOT NULL, path TEXT NOT NULL, hits INTEGER DEFAULT 0, err5 INTEGER DEFAULT 0, ms REAL DEFAULT 0, ms_max REAL DEFAULT 0,
         PRIMARY KEY(app_id,day,path)) WITHOUT ROWID"""]),
     (12, "portas de outros serviços de uma aplicação Compose", _columns("apps", "doors TEXT DEFAULT ''")),
+    (13, "países dos acessos", ["""CREATE TABLE IF NOT EXISTS app_countries(app_id INTEGER NOT NULL, day INTEGER NOT NULL, country TEXT NOT NULL, hits INTEGER DEFAULT 0,
+        PRIMARY KEY(app_id,day,country)) WITHOUT ROWID"""]),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

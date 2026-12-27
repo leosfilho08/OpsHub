@@ -1,4 +1,5 @@
 """O arquivo do proxy lido por um Caddy de verdade: vários endereços, o www que leva ao principal e a senha."""
+import json
 import socket
 import subprocess
 import time
@@ -40,7 +41,9 @@ def test_real_proxy_shows_a_page_when_the_site_is_down_and_writes_the_visits(tag
     assert code == "503" and "Voltamos já" in body and "color-scheme:light dark" in body
     text = docker("exec", proxy, "cat", LOG)
     assert "segredo123" not in text and "remote_ip" not in text and "User-Agent" not in text
-    hours, pages = tally(text.splitlines())
+    came = [json.loads(x)["request"]["client_ip"] for x in text.splitlines()]
+    assert came and all(ip.endswith((".0", "::")) for ip in came)            # o fim do endereço já não é escrito
+    hours, pages, nets = tally(text.splitlines())
     assert sum(v[2] for (h, _), v in hours.items() if h == "a.localhost") >= 1 and {p for h, _, p in pages if h == "a.localhost"} >= {"/index.html", "/nao-existe", "/x"}
 
 

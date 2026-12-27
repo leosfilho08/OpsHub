@@ -2686,3 +2686,20 @@ estão o manual e o código. **Copiar informações** leva as versões para a á
 - **De onde vêm os números:** do próprio servidor, sem internet, relidos no máximo a cada 5 minutos. "Não está rodando" quer dizer que a ferramenta
   está desligada ou não foi encontrada; o *Diagnóstico* explica como resolver.
 - **Para quem desenvolve:** `panel/about.py` e `ui/src/views/settings/about.ts`; testes em `test_about.py`.
+
+### 53.9 De onde vêm os acessos
+
+*Monitoramento*, aba *Acessos*, mostra os países de quem abre as aplicações, hoje, em 7 ou em 30 dias. O globo gira uma volta e para. Dá para
+arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A aba *Métricas* de cada aplicação tem a mesma lista, sem o globo.
+
+- **O que é contado:** os acessos que chegam pelo domínio, com o proxy ligado, a partir da versão 2.9.0. São acessos, e não pessoas: uma página
+  com dez imagens conta onze.
+- **Rede local:** acesso de dentro da sua casa ou empresa não tem país, e aparece com esse nome. No Docker Desktop, todos podem aparecer assim,
+  porque o Docker esconde o endereço de quem chega.
+- **Privacidade:** o proxy já escreve o endereço sem o fim (200.147.3.41 vira 200.147.3.0). O painel usa esse começo para achar o país, soma um e
+  esquece. Nada é enviado para fora.
+- **Quando erra:** com VPN aparece o país da VPN. Se o domínio passa pela Cloudflare sem o túnel do OpsHub, aparece o país da Cloudflare.
+- **Consumo:** a tabela de países ocupa 0,5 MB no disco e uns 7 MB de memória, só enquanto soma, uma vez por minuto e se houve acesso. O globo tem
+  4 KB, baixa só nessa aba e não gasta nada parado, fora da vista ou com a aba escondida. Com "Menos movimento", ele não gira sozinho.
+- **Para quem desenvolve:** `panel/geoip.py`, `panel/visits.py`, `ui/src/globe.ts` e `ui/src/views/monitoring/visits.ts`. A tabela é da DB-IP, com
+  licença CC BY 4.0, e o link para ela na tela é obrigatório. Para trocar por uma mais nova: `scripts/geo/build.py`.

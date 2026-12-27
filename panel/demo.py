@@ -6,6 +6,7 @@ import tempfile
 import time
 from pathlib import Path
 
+from . import visits
 from .api import serve
 from .config import Config
 from .service import Panel
@@ -275,6 +276,16 @@ def seed_logs(p: Panel):
         p.engine.write_log(name, "INFO pedido 4187 gravado na segunda tentativa", now - 535 + a["id"])
 
 
+def seed_visits(p: Panel):
+    """Acessos de vários países nas aplicações com domínio, para o globo do Monitoramento."""
+    p.db.set_setting("proxy_enabled", "1")
+    today = visits.local_day(time.time())
+    came = {"BR": 1840, "US": 960, "PT": 512, "DE": 341, "AR": 298, "GB": 260, "IN": 214, "FR": 180, "JP": 122, "CA": 95, "AU": 61, "ZA": 38, "local": 74, "": 9}
+    for a in p.db.q("SELECT id FROM apps WHERE domain!=''"):
+        p.db.many("INSERT OR REPLACE INTO app_countries(app_id,day,country,hits) VALUES(?,?,?,?)",
+                  [(a["id"], today - back, c, 1 + n * (7 + (a["id"] + back) % 5) // 70) for back in range(30) for c, n in came.items()])
+
+
 def main():
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
@@ -293,6 +304,7 @@ def main():
     seed_vault(p, {"username": "admin", "role": "admin"})
     seed_environments(p, {"username": "admin", "role": "admin"}, tmp / "repo-demo")
     seed_logs(p)
+    seed_visits(p)
     srv = serve(p)
     p.start_background()
     print(f"\nModo DEMONSTRAÇÃO (Docker simulado)  →  http://{cfg.bind}:{cfg.port}\nUsuário: admin   Senha: {PASSWORD}\nCtrl+C para sair.")

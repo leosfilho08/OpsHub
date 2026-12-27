@@ -20,6 +20,7 @@ await rm(out, { recursive: true, force: true });
 const parts = await Promise.all([
   context({ ...common, entryPoints: ['src/main.ts'], format: 'esm' }),
   context({ ...common, entryPoints: ['src/boot.ts'], format: 'iife' }),
+  context({ ...common, entryPoints: ['src/globe.ts'], format: 'iife' }), // só a aba Acessos do Monitoramento baixa este
 ]);
 await Promise.all(parts.map(p => (watch ? p.watch() : p.rebuild())));
 if (!watch) await Promise.all(parts.map(p => p.dispose()));

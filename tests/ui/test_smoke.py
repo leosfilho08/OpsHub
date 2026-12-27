@@ -9,7 +9,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/backups/historico", "#/backups/ajustes", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/settings/sobre", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/settings/sobre", "#/monitoring/acessos", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
 
 def as_json(data):
@@ -109,6 +109,31 @@ def test_update_card_shows_the_next_version_and_what_changed(page, panel_url):
     page.locator(".modal").get_by_role("button", name="Salvar").click()
     card.get_by_text("3 mudanças novas").wait_for()
     assert sent == [{"channel": "every"}] and "abc1234 uma mudança" in card.inner_text()
+    assert page.errors == []
+
+
+def test_the_globe_spins_stops_and_goes_to_a_country(page, panel_url):
+    seen = {"proxy": True, "table_from": "12/2026", "apps": [{"id": 1, "name": "loja"}],
+            "places": [{"code": "BR", "hits": 30}, {"code": "JP", "hits": 9}, {"code": "local", "hits": 2}]}
+    login(page, panel_url)
+    page.route("**/api/monitoring/visits*", lambda r: r.fulfill(**as_json(seen)))
+    page.goto(panel_url + "/#/monitoring/acessos")
+    page.get_by_role("img", name="Globo com 2 países").wait_for(timeout=10000)
+    shot = lambda: page.evaluate("document.querySelector('.globe canvas').toDataURL()")
+    page.wait_for_timeout(400)
+    a = shot()
+    page.wait_for_timeout(600)
+    assert shot() != a                                                  # gira sozinho
+    page.get_by_role("button", name="Parar").click()
+    a = shot()
+    page.wait_for_timeout(400)
+    assert shot() == a and page.get_by_role("button", name="Girar").is_visible()
+    page.get_by_role("button", name="Japão").click()
+    page.wait_for_timeout(1500)
+    assert shot() != a and page.locator(".lands li").count() == 3 and page.get_by_text("Rede local").is_visible()
+    page.evaluate("document.documentElement.dataset.motion = 'reduce'")
+    page.get_by_role("button", name="30 dias").click()                  # quem pediu menos movimento vê o globo parado
+    page.get_by_role("button", name="Girar").wait_for()
     assert page.errors == []
 
 
@@ -560,7 +585,7 @@ def test_side_menu_bar_only_shows_while_in_use(page, panel_url):
     """Parado, o menu não mostra a barra, e a borda avisa que há mais itens; ao rolar, a barra volta sem mover os ícones."""
     page.set_viewport_size({"width": 1280, "height": 500})
     login(page, panel_url)
-    page.evaluate("""() => localStorage.setItem('tb_nav', JSON.stringify(Object.fromEntries([...document.querySelectorAll('.ng')].map(g => [g.dataset.g, true]))))""")
+    page.evaluate("""() => localStorage.setItem('tb_menu', JSON.stringify(Object.fromEntries([...document.querySelectorAll('.ng')].map(g => [g.dataset.g, true]))))""")
     page.reload()                                                              # todos os grupos abertos: não cabem na tela
     thumb = "() => getComputedStyle(document.getElementById('nav'), '::-webkit-scrollbar-thumb').backgroundColor"
     left = "() => document.querySelector('#nav .ng a').getBoundingClientRect().left"
@@ -589,7 +614,7 @@ def test_menu_items_and_row_buttons_stay_aligned(page, panel_url):
         """() => { const width = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().width; };
           return [...document.querySelectorAll('.ng.open')].flatMap(g => [...g.querySelectorAll('a')].filter(a => {
             const name = a.querySelector('.lb');
-            return a.getBoundingClientRect().right > g.getBoundingClientRect().right - 4 || width(name) > name.getBoundingClientRect().width;
+            return a.getBoundingClientRect().right > g.getBoundingClientRect().right || width(name) > name.getBoundingClientRect().width;
           }).map(a => a.textContent)); }"""
     )
     edges = page.evaluate(
@@ -1001,6 +1026,7 @@ def test_addresses_without_a_screen_say_what_happened(page, panel_url):
 
 
 def test_menu_opens_only_the_current_group_and_remembers_the_others(page, panel_url):
+    page.set_viewport_size({"width": 1280, "height": 720})                   # em tela alta, todos começam abertos
     login(page, panel_url)
     opened = lambda: page.locator("#nav .ng-h[aria-expanded=true]").all_inner_texts()
     page.goto(panel_url + "/#/databases")

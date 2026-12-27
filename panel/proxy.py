@@ -22,7 +22,8 @@ def is_internal(d: str) -> bool:
     return d.endswith(INTERNAL)
 
 
-# o que o registro de acessos guarda: nem quem acessou, nem os cabeçalhos, nem o que vem depois do "?"
+# o que o registro de acessos guarda: nem quem acessou, nem os cabeçalhos, nem o que vem depois do "?". Do endereço fica só o começo, o
+# suficiente para saber o país (geoip.py): 200.147.3.41 vira 200.147.3.0
 LOGS = """(opshub_log) {
 	log {
 		output file %s {
@@ -35,7 +36,7 @@ LOGS = """(opshub_log) {
 				request>headers delete
 				request>remote_ip delete
 				request>remote_port delete
-				request>client_ip delete
+				request>client_ip ip_mask 24 48
 				request>tls delete
 				request>uri regexp "\\?.*" ""
 				resp_headers delete

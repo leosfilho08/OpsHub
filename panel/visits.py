@@ -1,16 +1,19 @@
-"""Acessos de cada aplicação, lidos do registro do proxy: quantos por hora, quantos erros e quais páginas demoram.
+"""Acessos de cada aplicação, lidos do registro do proxy: quantos por hora, quantos erros, quais páginas demoram e de que países vêm.
 
 O proxy escreve uma linha por acesso em um arquivo que ele mesmo troca quando enche. O painel lê só o que chegou desde a última vez, soma e esquece:
-não guarda de quem foi o acesso, nem o que vem depois do "?" no endereço, que pode ter um código ou uma senha."""
+não guarda de quem foi o acesso (o endereço já chega sem o fim, vira o nome do país e some), nem o que vem depois do "?" no endereço, que pode ter um código ou uma senha."""
 import json
 import re
 import time
+
+from . import geoip
+from . import proxy as proxymod
 
 LOG = "/data/opshub/acessos.log"
 READ_MAX = 16 << 20              # por vez; com mais que isso acumulado, começa do fim: melhor perder um pedaço que travar
 PATHS_MAX = 150                  # páginas diferentes por aplicação e dia; o resto entra em OTHERS
 OTHERS = "(outras)"
-KEEP_HOURS, KEEP_PAGES = 30 * 24, 7
+KEEP_HOURS, KEEP_PAGES, KEEP_COUNTRIES = 30 * 24, 7, 30
 SLOW_MIN = 3                     # uma página aberta uma vez só não diz se é lenta
 ID = re.compile(r"^(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|(?=[\w-]*\d)(?=[\w-]*[A-Za-z])[\w-]{20,})$")
 ASSET = re.compile(r"\.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|txt|xml|webmanifest|mp4)$", re.I)
@@ -24,9 +27,15 @@ def shape(path):
     return "/".join(":id" if ID.match(x) else x for x in path.split("/"))[:160] or "/"
 
 
+def local_day(ts):
+    """O número do dia no relógio deste servidor, para "hoje" virar à meia-noite daqui."""
+    return int((ts + time.localtime(ts).tm_gmtoff) // 86400)
+
+
 def tally(lines):
-    """{(endereço, hora): [acessos, erros 4xx, erros 5xx, ms]} e {(endereço, dia, página): [acessos, erros 5xx, ms, maior ms]}."""
-    hours, pages = {}, {}
+    """{(endereço, hora): [acessos, erros 4xx, erros 5xx, ms]}, {(endereço, dia, página): [acessos, erros 5xx, ms, maior ms]} e
+    {(endereço, dia, rede de onde veio): acessos}."""
+    hours, pages, nets = {}, {}, {}
     for line in lines:
         try:
             r = json.loads(line)
@@ -44,7 +53,10 @@ def tally(lines):
         p[1] += status >= 500
         p[2] += ms
         p[3] = max(p[3], ms)
-    return hours, pages
+        if net := r["request"].get("client_ip"):
+            key = (host, local_day(ts), str(net))
+            nets[key] = nets.get(key, 0) + 1
+    return hours, pages, nets
 
 
 class VisitsMixin:
@@ -54,6 +66,7 @@ class VisitsMixin:
         """Soma o que chegou desde a última leitura."""
         if self.db.setting("proxy_enabled") != "1":
             return
+        self._log_as_expected()
         now, where = self.engine.read_proxy_log(LOG, self._visits_at or self._visits_saved(), READ_MAX)
         if where is None:
             return
@@ -63,6 +76,12 @@ class VisitsMixin:
             self._visits_add(now[:cut].decode("utf-8", "replace").splitlines())
         self.db.set_setting("visits_at", json.dumps(self._visits_at))
 
+    def _log_as_expected(self):
+        """Depois de uma atualização do painel, o proxy ainda usa o arquivo da versão anterior, que pode registrar menos."""
+        file = self.cfg.data_dir / "proxy" / "Caddyfile"
+        if file.is_file() and proxymod.LOGS % LOG not in file.read_text(encoding="utf-8"):
+            self.sync_proxy()
+
     def _visits_saved(self):
         try:
             return tuple(json.loads(self.db.setting("visits_at") or "null") or ()) or None
@@ -70,7 +89,7 @@ class VisitsMixin:
             return None
 
     def _visits_add(self, lines):
-        hours, pages = tally(lines)
+        hours, pages, nets = tally(lines)
         owner = {d: a["id"] for a in self.db.q("SELECT * FROM apps WHERE domain!=''") for d, leads_to in self.app_domains(a) if not leads_to}
         self.db.many("INSERT INTO app_visits(app_id,hour,hits,err4,err5,ms) VALUES(?,?,?,?,?,?) ON CONFLICT(app_id,hour) DO UPDATE SET hits=hits+excluded.hits, err4=err4+excluded.err4, "
                      "err5=err5+excluded.err5, ms=ms+excluded.ms", [(owner[h], hour, *v) for (h, hour), v in hours.items() if h in owner])
@@ -88,10 +107,31 @@ class VisitsMixin:
         self.db.many("INSERT INTO app_pages(app_id,day,path,hits,err5,ms,ms_max) VALUES(?,?,?,?,?,?,?) ON CONFLICT(app_id,day,path) DO UPDATE SET hits=hits+excluded.hits, err5=err5+excluded.err5, "
                      "ms=ms+excluded.ms, ms_max=max(ms_max,excluded.ms_max)", rows)
 
+        self._countries_add({(owner[host], day, net): n for (host, day, net), n in nets.items() if host in owner})
+
+    def _countries_add(self, nets):
+        if not nets:
+            return
+        table, rows = geoip.Countries(), {}
+        found = {net: table.find(net) for net in {net for _, _, net in nets}}
+        for (app_id, day, net), n in nets.items():
+            key = (app_id, day, found[net])
+            rows[key] = rows.get(key, 0) + n
+        self.db.many("INSERT INTO app_countries(app_id,day,country,hits) VALUES(?,?,?,?) ON CONFLICT(app_id,day,country) DO UPDATE SET hits=hits+excluded.hits", [(*k, n) for k, n in rows.items()])
+
     def visits_cleanup(self):
         now = time.time()
         self.db.x("DELETE FROM app_visits WHERE hour<?", (int(now // 3600) - KEEP_HOURS,))
         self.db.x("DELETE FROM app_pages WHERE day<?", (int(now // 86400) - KEEP_PAGES,))
+        self.db.x("DELETE FROM app_countries WHERE day<=?", (local_day(now) - KEEP_COUNTRIES,))
+
+    def visits_map(self, days=7, app_id=None):
+        """De onde vêm os acessos de todas as aplicações, ou de uma: [{code, hits}] do maior para o menor. "local" é a rede daqui, e "" o que a tabela não conhece."""
+        since = local_day(time.time()) - max(1, min(int(days or 7), KEEP_COUNTRIES))
+        one = [self.get_app(int(app_id))["id"]] if app_id else []
+        rows = self.db.q(f"SELECT country code, SUM(hits) hits FROM app_countries WHERE day>? {'AND app_id=?' if one else ''} GROUP BY country ORDER BY hits DESC, country", (since, *one))
+        return {"proxy": self.db.setting("proxy_enabled") == "1", "places": rows, "table_from": geoip.DATA_FROM,
+                "apps": self.db.q("SELECT id, name FROM apps WHERE domain!='' ORDER BY name")}
 
     def app_visits(self, app_id, hours=24):
         """O que a aba Métricas mostra. Os horários sem acesso aparecem com zero."""
@@ -104,6 +144,7 @@ class VisitsMixin:
         day = int(time.time() // 86400) - (hours - 1) // 24
         pages = [{"path": r["path"], "hits": r["hits"], "err5": r["err5"], "ms": round(r["ms"] / r["hits"], 1), "ms_max": round(r["ms_max"], 1)}
                  for r in self.db.q("SELECT path, SUM(hits) hits, SUM(err5) err5, SUM(ms) ms, MAX(ms_max) ms_max FROM app_pages WHERE app_id=? AND day>=? GROUP BY path", (app_id, day))]
-        return {"why": why, "points": points, "hits": total["hits"], "err4": total["err4"], "err5": total["err5"], "ms": round(total["ms"] / total["hits"], 1) if total["hits"] else None,
+        days = -(-hours // 24)
+        return {"why": why, "countries": self.visits_map(days, app_id)["places"][:8], "points": points, "hits": total["hits"], "err4": total["err4"], "err5": total["err5"], "ms": round(total["ms"] / total["hits"], 1) if total["hits"] else None,
                 "slow": sorted((p for p in pages if p["hits"] >= SLOW_MIN), key=lambda p: -p["ms"])[:8], "failing": sorted((p for p in pages if p["err5"]), key=lambda p: -p["err5"])[:8],
                 "top": sorted(pages, key=lambda p: -p["hits"])[:8]}

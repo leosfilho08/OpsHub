@@ -48,6 +48,12 @@
   --src-ci:light-dark(#0b6b80,#5cc2d6);  /* pipeline do GitHub ou do GitLab; a do OpsHub usa a cor da marca */
   --danger:light-dark(#b3322a,#c13c34);           /* botão que confirma uma ação sem volta, com texto branco */
 
+  /* quadradinhos do menu: o ícone é branco, e todo tom passa de 3:1 com ele */
+  --t-blue:#2f7bf0;--t-indigo:#6461e0;--t-purple:#9b55d8;--t-pink:#d6498f;--t-red:#e0483f;--t-orange:#d0700f;--t-green:#238f52;--t-teal:#128797;--t-gray:#6f7684;
+
+  /* os tons da logo, usados no globo dos acessos: a terra vai do primeiro ao segundo, e o terceiro marca os países */
+  --logo-a:light-dark(#7c3aed,#b097fa);--logo-b:light-dark(#3b6cf5,#5b86ff);--logo-mark:light-dark(#7c3aed,#c4b0ff);
+
   /* forma e movimento */
   --r-s:5px;--rs:6px;--r:8px;
   --shadow-pop:light-dark(0 8px 24px -6px rgb(16 24 40/.16),0 8px 28px -6px rgb(0 0 0/.55));

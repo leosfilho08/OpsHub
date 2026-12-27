@@ -2,7 +2,7 @@
 import type { Role } from './types';
 import { api } from './api';
 import { h } from './dom';
-import { icon } from './icons';
+import { icon, tile } from './icons';
 import { tabBar } from './mobile-menu';
 import { adoptPrefs } from './prefs';
 import { logout } from './session';
@@ -151,13 +151,13 @@ const write = (key, value) => {
 
 const navOpen = () => {
   try {
-    return JSON.parse(localStorage.getItem('tb_nav') || '{}');
+    return JSON.parse(localStorage.getItem('tb_menu') || '{}');
   } catch {
     return {};
   }
 };
 
-const navSave = o => write('tb_nav', JSON.stringify(o));
+const navSave = o => write('tb_menu', JSON.stringify(o));
 
 const initials = n =>
   (n || '?')
@@ -169,9 +169,12 @@ const initials = n =>
     .toUpperCase() || '?';
 
 const navLink = ([href, name, tip, tabs]) =>
-  h('a', { href, 'data-h': href, 'data-in': tabs.map(t => t[0]).join(' '), 'data-tip': tip }, icon(href), h('span', { class: 'lb' }, name));
+  h('a', { href, 'data-h': href, 'data-in': tabs.map(t => t[0]).join(' '), 'data-tip': tip }, tile(href), h('span', { class: 'lb' }, name));
 
-// Só o grupo da tela atual começa aberto, para o menu caber em telas baixas; os que a pessoa abre ficam lembrados
+// Onde o menu inteiro cabe, os grupos começam abertos; em tela baixa, só o da tela atual. O que a pessoa abre ou fecha fica lembrado
+const ROOMY = matchMedia('(min-height: 940px)');
+const startsOpen = (saved, name) => saved[name] ?? ROOMY.matches;
+
 function groupedNav() {
   const open = navOpen(),
     here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
@@ -181,7 +184,7 @@ function groupedNav() {
   return sections.map(([name, all], i) => {
     const list = all.filter(n => n[1] !== FOOT.name);
     if (!list.length) return null;
-    const isOpen = open[name] === true || has(list) || (lost && !i);
+    const isOpen = startsOpen(open, name) || has(list) || (lost && !i);
     const box = h('div', { class: 'ng' + (isOpen ? ' open' : ''), 'data-g': name });
     const btn = h(
       'button',
@@ -205,12 +208,12 @@ function groupedNav() {
   });
 }
 
-/** Ao trocar de tela: abre o grupo em que ela está e fecha os outros, menos os que a pessoa abriu e quer sempre à vista. */
+/** Ao trocar de tela: abre o grupo em que ela está, e os outros voltam a como a pessoa deixou. */
 function showGroup() {
   const open = navOpen();
   const lost = !document.querySelector('.side a.on');
   document.querySelectorAll<HTMLElement>('#nav .ng').forEach((box, i) => {
-    const on = open[box.dataset.g] === true || !!box.querySelector('a.on') || (lost && !i);
+    const on = startsOpen(open, box.dataset.g) || !!box.querySelector('a.on') || (lost && !i);
     box.classList.toggle('open', on);
     box.firstElementChild.setAttribute('aria-expanded', String(on));
   });

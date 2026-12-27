@@ -145,6 +145,7 @@ const SPOTS: any[][] = [
   ['#/catalog/installed', 'Instalados', 'Catálogo', 'servicos programas abrir', admin],
   ['#/catalog/sources', 'Fontes', 'Catálogo', 'lojas casaos portainer', admin],
   ['#/monitoring/logs', 'Buscar nos logs', 'Monitoramento', 'procurar log erro mensagem todas aplicacoes', () => can('dev') && !isClient()],
+  ['#/monitoring/acessos', 'De onde vêm os acessos', 'Monitoramento', 'pais mapa globo mundo visitas visitantes trafego', team],
   ['#/monitoring/grafana', 'Grafana', 'Monitoramento', 'graficos dashboard', team],
   ['#/monitoring/prometheus', 'Prometheus', 'Monitoramento', 'metricas coleta', team],
   ['#/devsecops/apps', 'Segurança por aplicação', 'Regras de segurança', 'vulnerabilidades sbom', admin],

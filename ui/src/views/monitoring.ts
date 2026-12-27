@@ -11,6 +11,7 @@ import { servicesKpi, servicesTable } from './catalog/on-air';
 import { logs } from './monitoring/logs';
 import { password, powerCard, turnOn } from './monitoring/power';
 import { prometheus } from './monitoring/prometheus';
+import { visits } from './monitoring/visits';
 
 const muted = text => h('span', { class: 'muted' }, text);
 const SITUATION = {
@@ -272,6 +273,7 @@ async function central(hours) {
 }
 
 const TABS: any[][] = [
+  ['acessos', 'Acessos', visits],
   ['logs', 'Logs', logs],
   ['grafana', 'Grafana', grafana],
   ['prometheus', 'Prometheus', prometheus],
