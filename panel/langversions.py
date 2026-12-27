@@ -7,6 +7,7 @@ import re
 
 NODE, PYTHON, PHP = "22", "3.12", "8.3"
 NGINX, ALPINE = "nginxinc/nginx-unprivileged:1.30-alpine", "alpine:3.23"
+BUN = "oven/bun:1.3-alpine"
 # da preferida para a menos provável: num intervalo como ">=18", vale a primeira que serve
 NODES = (NODE, "24", "26", "20", "18", "25", "23", "21", "19", "16", "14")
 PYTHONS = (PYTHON, "3.13", "3.14", "3.11", "3.10", "3.9", "3.8")

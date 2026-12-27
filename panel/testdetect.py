@@ -6,7 +6,7 @@ import json
 import re
 from pathlib import Path
 
-from . import langversions
+from . import langversions, stackpython
 from .stackdetect import Project
 from .words import count
 
@@ -48,6 +48,9 @@ def node(p: Project):
         install, run = "npm install -g pnpm@9 && pnpm install --frozen-lockfile", "pnpm test"
     elif p.has("yarn.lock"):
         install, run = "yarn install --frozen-lockfile", "yarn test"
+    bun = p.first("bun.lock", "bun.lockb") and not p.first("package-lock.json", "pnpm-lock.yaml", "yarn.lock")
+    if bun:
+        install, run = "bun install --frozen-lockfile", "bun run test"
     out = []
     if "@playwright/test" in deps:
         ver = _pinned(p, pkg, "@playwright/test", "1.66.0")
@@ -59,7 +62,7 @@ def node(p: Project):
             run = f"npx vitest run --reporter=default --reporter=junit --outputFile.junit={JUNIT}"
         elif script.strip() == "node --test":
             run = f"node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination={JUNIT}"
-        out.append(_suggest("Testes do Node.js", f"node:{langversions.node(p)}-alpine", f"{install} && {run}", f"script test do package.json: {script[:60]}"))
+        out.append(_suggest("Testes do Bun" if bun else "Testes do Node.js", langversions.BUN if bun else f"node:{langversions.node(p)}-alpine", f"{install} && {run}", f"script test do package.json: {script[:60]}"))
     return out
 
 
@@ -67,18 +70,23 @@ def python(p: Project):
     tests = [f for d in ("tests", "test", ".") for f in (p.root / d).glob("test_*.py") if f.is_file()]
     marker = p.first("pytest.ini", "conftest.py", "tests/conftest.py") or ("tests" if tests else "")
     if p.has("manage.py") and not marker:
-        return [_suggest("Testes do Django", f"python:{langversions.python(p)}-slim", f"{_pip(p)}python manage.py test", "manage.py")]
+        return [_suggest("Testes do Django", f"python:{langversions.python(p)}-slim", f"{_pip(p)} manage.py test", "manage.py")]
     if not marker and "[tool.pytest" not in p.read("pyproject.toml"):
         return []
-    return [_suggest("pytest", f"python:{langversions.python(p)}-slim", f"{_pip(p, 'pytest')}python -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
+    return [_suggest("pytest", f"python:{langversions.python(p)}-slim", f"{_pip(p, 'pytest')} -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
 
 
 def _pip(p, *extra):
+    """Instala o que o teste precisa e termina no Python que enxerga isso."""
+    if p.has("uv.lock"):
+        return f"pip install -q '{stackpython.UV}' && uv run --frozen {' '.join(f'--with {x} ' for x in extra)}python"
+    if p.has("poetry.lock"):
+        return f"pip install -q '{stackpython.POETRY}' && poetry install -q --no-interaction --no-root && poetry run python"
     files = [f"-r {f}" for f in ("requirements.txt", "requirements-dev.txt", "requirements-test.txt") if p.has(f)]
     if not files and re.search(r"(?m)^\[(project|build-system)\]", p.read("pyproject.toml")):
         files = ["."]
     what = " ".join([*files, *extra])
-    return f"pip install -q {what} && " if what else ""
+    return f"pip install -q {what} && python" if what else "python"
 
 
 def java(p: Project):

@@ -3,6 +3,7 @@ import json
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import langversions
 from .compose import inside
 
 MAX_READ = 256 * 1024
@@ -57,3 +58,14 @@ class Project:
     @property
     def wget(self):
         return f"wget -qO- http://127.0.0.1:{self.port}{self.health} || exit 1"
+
+
+def nginx(p: Project, copy, pages=False):
+    """Site estático em Nginx sem privilégios; o caminho de saúde sempre responde. Endereço sem arquivo cai no index.html, que é como um site de uma
+    página só funciona; com `pages`, é a página 404 do próprio site."""
+    health = f"  location = {p.health} {{ access_log off; return 200 \"ok\"; }}\n" if p.health != "/" else ""
+    find = "  error_page 404 /404.html;\n  location / { try_files $uri $uri.html $uri/ =404; }\n" if pages else "  location / { try_files $uri $uri/ /index.html; }\n"
+    conf = f"server {{\n  listen {p.port};\n  root /usr/share/nginx/html;\n  absolute_redirect off;\n{health}{find}}}\n"
+    lines = "".join(f"    {json.dumps(line)} \\\n" for line in conf.splitlines()).replace("$", "\\$")
+    return (f"FROM {langversions.NGINX}\nUSER 0\nRUN printf '%s\\n' \\\n{lines}    > /etc/nginx/conf.d/default.conf\n"
+            f"{copy}\n" + p.footer("101", p.wget, ["nginx", "-g", "daemon off;"]))

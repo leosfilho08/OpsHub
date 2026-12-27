@@ -7,6 +7,7 @@ from .stackbase import KEEP, Project, Stack
 
 _APP = r"(?m)^(\w+)(?:\s*:\s*[\w.]+)?\s*=\s*(?:\w+\.)?%s\("
 MAINS = ("main.py", "app.py", "server.py", "wsgi.py", "bot.py", "run.py", "app/main.py", "src/main.py", "src/app.py")
+VENV, UV, POETRY = "/app/.venv", "uv==0.14.0", "poetry>=2.1,<3"
 PAGES = ("streamlit_app.py", "Home.py", "home.py")
 # quem atende pedidos pela rede; sem nada disto, o programa roda em segundo plano
 SERVES = re.compile(r"\b(?:flask|fastapi|django|starlette|aiohttp\.web|aiohttp\s+import\s+web|tornado|bottle|sanic|falcon|cherrypy|quart|uvicorn|gunicorn|hypercorn|waitress|streamlit|gradio|dash|nicegui|panel|bokeh|"
@@ -72,16 +73,37 @@ def _screens(p, needs, files):
     return None
 
 
+def _tool(p):
+    """uv e Poetry instalam as versões travadas em um ambiente próprio: (etapas, comando para instalar mais um pacote) ou None.
+
+    Primeiro tentam instalar também o próprio projeto; quando ele não é um pacote (várias pastas soltas, por exemplo), ficam só as dependências."""
+    toml, path = p.read("pyproject.toml"), f'ENV PATH="{VENV}/bin:$PATH"'
+    if p.has("uv.lock") and toml:
+        sync = "uv sync --frozen --no-dev"
+        env = f"ENV UV_PYTHON=/usr/local/bin/python3 UV_LINK_MODE=copy UV_NO_CACHE=1 VIRTUAL_ENV={VENV}"
+        return [f"RUN pip install --no-cache-dir {UV}", env, f"RUN {sync} || {sync} --no-install-project", path], "uv pip install"
+    if p.has("poetry.lock") or re.search(r"(?m)^\[tool\.poetry(?:\.dependencies)?\]", toml):
+        add = "poetry install --only main --no-interaction --no-cache"
+        own = "" if re.search(r"(?m)^\s*package-mode\s*=\s*false", toml) else " && (poetry install --only-root --no-interaction || echo 'aviso: o projeto não é um pacote; ficam só as dependências')"
+        return [f"RUN python -m venv /opt/poetry && /opt/poetry/bin/pip install --no-cache-dir '{POETRY}' && ln -s /opt/poetry/bin/poetry /usr/local/bin/poetry",
+                "ENV POETRY_VIRTUALENVS_IN_PROJECT=true", f"RUN {add} --no-root{own}", path], f"/opt/poetry/bin/pip --python {VENV}/bin/python install --no-cache-dir"
+    return None
+
+
 def detect_python(p: Project):
     marker = p.first("requirements.txt", "pyproject.toml", "manage.py", *PAGES, "main.py", "app.py", "bot.py")
     if not marker:
         return None
     install, server, cmd, steps, keeps, name, serves = [], "", None, "", "", "Python", True
     needs = p.read("requirements.txt") + p.read("pyproject.toml")
-    if p.has("requirements.txt"):
+    tool, add = _tool(p) or ([], "pip install --no-cache-dir")
+    if tool:
+        install += tool
+    elif p.has("requirements.txt"):
         install.append("RUN pip install --no-cache-dir -r requirements.txt")
     elif p.has("pyproject.toml") and re.search(r"(?m)^\[(project|build-system)\]", p.read("pyproject.toml")):
-        install.append("RUN pip install --no-cache-dir .")
+        # com várias pastas na raiz, o projeto não vira pacote: aí valem só as dependências que ele declara
+        install.append(f"RUN pip install --no-cache-dir . || (pip install --no-cache-dir {UV} && uv pip install --system --no-cache -r pyproject.toml)")
     if p.has("manage.py"):
         name = "Django"
         server, cmd, steps, keeps = _django(p)
@@ -102,7 +124,7 @@ def detect_python(p: Project):
         cmd = ["python", files[0]]
         serves = bool(SERVES.search(needs) or any(SERVES.search(p.read(f)) for f in files))
     if server:
-        install.append(f"RUN pip install --no-cache-dir {server}")
+        install.append(f"RUN {add} {server}")
     probe = f"python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:{p.port}{p.health}', timeout=3)\" || exit 1"
     own = f" && chown -R 10001 {KEEP}" if keeps else ""
     return Stack("python", name, marker, f"FROM python:{version(p)}-slim\nWORKDIR /app\nENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1\nCOPY . .\n" + "".join(i + "\n" for i in install) + steps
