@@ -1,4 +1,5 @@
 """GitHub, GitLab, webhooks, histórico de commits e CI."""
+from . import Redirect
 
 
 def register(route, panel):
@@ -64,6 +65,21 @@ def register(route, panel):
 
     @route("PUT", "/api/git/account", "admin")
     def git_account(ctx): return panel.git_account_share(ctx.user, bool(ctx.body.get("devs")))
+
+    @route("GET", "/api/github/app", "admin")
+    def gh_app(ctx): return panel.github_app_state(ctx.user)
+
+    @route("POST", "/api/github/app", "admin")
+    def gh_app_start(ctx): return panel.github_app_start(ctx.user, ctx.body.get("owner"), ctx.headers.get("origin", ""))
+
+    @route("DELETE", "/api/github/app", "admin")
+    def gh_app_del(ctx): return panel.github_app_remove(ctx.user)
+
+    @route("GET", "/api/github/app/created")
+    def gh_app_created(ctx): return Redirect(panel.github_app_created(ctx.query.get("code", ""), ctx.query.get("state", "")))
+
+    @route("GET", "/api/github/app/installed")
+    def gh_app_installed(ctx): return Redirect("/#/integrations/codigo")        # a tela pergunta ao GitHub quais repositórios foram escolhidos
 
     @route("POST", "/api/github/test", "admin")
     def gh_test(ctx): return panel.github_test(ctx.user, ctx.body)

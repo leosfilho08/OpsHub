@@ -496,6 +496,11 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `DELETE /api/languages/{id}` | Administrador | não |
 | `GET /api/git/repos` | Desenvolvedor | não |
 | `PUT /api/git/account` | Administrador | não |
+| `GET /api/github/app` | Administrador | não |
+| `POST /api/github/app` | Administrador | não |
+| `DELETE /api/github/app` | Administrador | não |
+| `GET /api/github/app/created` | Pública | não se aplica |
+| `GET /api/github/app/installed` | Pública | não se aplica |
 | `POST /api/github/test` | Administrador | não |
 | `POST /api/webhooks/github/{id}` | Pública | não se aplica |
 | `POST /api/webhooks/gitlab/{id}` | Pública | não se aplica |

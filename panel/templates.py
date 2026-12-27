@@ -261,11 +261,12 @@ class TemplatesMixin:
         m = re.match(r"^([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100})$", gh_repo)
         if not m:
             raise self.Error("repositório GitHub no formato dono/nome")
-        tok = self.db.setting("github_token")
-        if not tok:
-            raise self.Error("configure o token do GitHub (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
-        gh = GitHub(tok, self.github_transport)
         owner, repo = m.group(1), m.group(2)
+        tok = ("" if create else self.github_app_token(owner, repo)) or self.db.setting("github_token")
+        if not tok:
+            raise self.Error("para criar o repositório, o painel precisa de um token (Integrações, GitHub e GitLab); com o GitHub conectado pelo botão, crie o repositório vazio lá e autorize-o" if create
+                             else "conecte o GitHub ou cadastre um token (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
+        gh = GitHub(tok, self.github_transport)
         if create:
             st0, who, _ = gh.whoami()
             who = who if st0 == 200 and isinstance(who, dict) else {}

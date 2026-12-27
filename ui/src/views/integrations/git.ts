@@ -7,6 +7,7 @@ import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { badge, btn, empty, ext, field, item, menu, section, toast, toggle } from '../../core/ui';
+import { githubApp } from './github-app';
 
 const save = async (body, msg) => {
   if (await act(() => api('PUT', '/api/github', body), msg)) render();
@@ -20,10 +21,8 @@ const test = provider => async () => {
 /** Situação para quem não administra: só se há token, sem os detalhes da credencial */
 const plainState = set => badge(set ? 'info' : 'skipped', set ? 'credencial cadastrada' : 'não configurado');
 
-function providerSection({ id, name, text, info, isSet, key, placeholder, keyUrl, extra }: Record<string, any>) {
-  return section(
-    name,
-    text,
+function providerSection({ id, name, text, info, isSet, key, placeholder, keyUrl, button, extra }: Record<string, any>) {
+  const token = [
     h('p', {}, info ? credentialState(info) : plainState(isSet)),
     can('admin') &&
       info &&
@@ -39,6 +38,13 @@ function providerSection({ id, name, text, info, isSet, key, placeholder, keyUrl
         removeText: `Remover o token do ${name}? O status nos commits e a leitura do CI param até você cadastrar outro.`,
       }),
     !isSet && can('admin') && h('p', { class: 'hint mt3' }, 'Crie o token em ', ext(keyUrl, name), '.'),
+    can('admin') && h('p', { class: 'hint mt3' }, text),
+  ];
+  return section(
+    name,
+    'O painel usa esta conta para baixar o código, mostrar o resultado nos commits e ler o CI.',
+    button,
+    button ? h('details', { class: 'more', open: isSet }, h('summary', {}, 'Usar um token no lugar'), token) : token,
     extra,
   );
 }
@@ -157,6 +163,7 @@ async function gitTab() {
       { class: 'sections' },
       providerSection({
         id: 'github',
+        button: can('admin') && githubApp(st.app_set),
         name: 'GitHub',
         text: 'Permissões do token: gravar “Commit statuses”, “Contents” e “Pull requests”; ler “Actions” e “Webhooks”. Com “Contents” só de leitura, tudo funciona, menos os pull requests que o painel abre.',
         info: st.credential,

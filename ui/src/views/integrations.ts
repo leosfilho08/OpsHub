@@ -38,7 +38,7 @@ const STATE = {
   codigo: async () => {
     const st = (await api('GET', '/api/github')).settings,
       gl = st.gitlab || {};
-    const on = [st.token_set && 'GitHub', gl.token_set && 'GitLab'].filter(Boolean),
+    const on = [(st.token_set || st.app_set) && 'GitHub', gl.token_set && 'GitLab'].filter(Boolean),
       failed = [st.credential, gl.credential].find(c => c && c.saved && c.last_test && !c.last_test.ok && !c.last_test.soft);
     return [on, failed ? credentialState(failed) : connected(on)];
   },

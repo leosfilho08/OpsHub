@@ -16,6 +16,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Arquivos das pastas guardadas:** o administrador abre a pasta de uma aplicação ou de um aplicativo do Catálogo, vê textos, baixa um arquivo ou a pasta toda e envia outros. Tudo fica na Auditoria.
 - **Mais de um endereço por aplicação:** cada um abre o mesmo site ou leva ao principal, como o `www`.
 - **Senha para abrir o site,** pedida pelo proxy antes de o acesso chegar à aplicação. Boa para o ambiente de teste.
+- **Conectar o GitHub por um botão,** em Integrações: você confirma no GitHub e escolhe os repositórios lá. O acesso vale 1 hora por vez e só para o que você escolheu. O token continua como opção.
 - PostgreSQL 14 a 18, MySQL 8.0 e 8.4, MariaDB 10.11 a 11, MongoDB 6 a 8 e Redis 7 e 8 na lista de versões.
 
 ## 2.4.3 (26/12/2026)

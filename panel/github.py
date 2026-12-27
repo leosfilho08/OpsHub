@@ -155,7 +155,8 @@ class GitHubMixin:
     def github_token(self, app=None):
         if self._only_own_token(app):
             return app["git_token"] or ""
-        return self.db.setting("github_token") or (app["git_token"] if app and app["git_token"] else "")
+        repo = parse_repo(app["repo_url"]) if app else None
+        return (self.github_app_token(*repo) if repo else "") or self.db.setting("github_token") or (app["git_token"] if app and app["git_token"] else "")
 
     def gitlab_hosts(self):
         return gitlab.parse_hosts(self.db.setting("gitlab_hosts"))
@@ -174,7 +175,7 @@ class GitHubMixin:
     def git_token(self, info, app=None):
         """Token para falar com a API do provedor. O token global do GitLab só vai para gitlab.com/hosts cadastrados."""
         if info["kind"] == "github":
-            return self.github_token(app)
+            return self.github_token(app) or ("" if app else self.github_app_token(info["owner"], info["repo"]))
         if gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()) and not self._only_own_token(app):
             return self.db.setting("gitlab_token") or (app["git_token"] if app and app["git_token"] else "")
         return app["git_token"] if app and app["git_token"] else ""
@@ -209,7 +210,7 @@ class GitHubMixin:
     def github_settings(self):
         t = self.db.setting("github_token")
         g = self.db.setting("gitlab_token")
-        return {"token_set": bool(t), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
+        return {"token_set": bool(t), "app_set": bool(self.db.setting("github_app_id")), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
                 "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
 
     def github_configure(self, actor, d):

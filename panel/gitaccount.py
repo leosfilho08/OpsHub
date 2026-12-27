@@ -31,7 +31,7 @@ class GitAccountMixin:
         if not info:
             return ""
         if info["kind"] == "github":
-            return self.db.setting("github_token")
+            return self.github_app_token(info["owner"], info["repo"]) or self.db.setting("github_token")
         return self.db.setting("gitlab_token") if gitlab.host_trusts_global_token(info["host"], self.gitlab_hosts()) else ""
 
     def clone_token(self, app):
@@ -63,7 +63,7 @@ class GitAccountMixin:
         out = {"allowed": self.may_use_account(actor), "connected": [], "repos": [], "problems": []}
         if not out["allowed"]:
             return out
-        sources = [("GitHub", lambda: self._github_repos(self.db.setting("github_token")))] if self.db.setting("github_token") else []
+        sources = [("GitHub", self._github_all_repos)] if self.db.setting("github_token") or self.db.setting("github_app_id") else []
         if self.db.setting("gitlab_token"):
             for host in self.gitlab_hosts() or [gitlab.DEFAULT_HOST]:
                 sources.append((f"GitLab ({host})", lambda host=host: self._gitlab_repos(self.db.setting("gitlab_token"), host)))
@@ -98,10 +98,19 @@ class GitAccountMixin:
                 break
         return 200, rows
 
-    def _github_repos(self, token):
-        st, rows = self._pages(GitHub(token, self.github_transport), "/user/repos?sort=pushed")
-        return st, [{"provider": "github", "name": r["full_name"], "url": f"https://github.com/{r['full_name']}", "private": bool(r.get("private")),
-                     "branch": r.get("default_branch") or "main", "updated_at": r.get("pushed_at") or ""} for r in rows if r.get("full_name") and not r.get("archived")]
+    def _github_all_repos(self):
+        """Os do aplicativo conectado pelo botão e os do token, sem repetir."""
+        token, app = self.db.setting("github_token"), self.db.setting("github_app_id")
+        st, rows = self.github_app_repos() if app else (200, [])
+        if token:
+            other, more = self._pages(GitHub(token, self.github_transport), "/user/repos?sort=pushed")
+            st, rows = other if st == 200 else st, [*rows, *more]
+        return st, self._github_rows({r["full_name"]: r for r in rows if r.get("full_name")}.values())
+
+    @staticmethod
+    def _github_rows(rows):
+        return [{"provider": "github", "name": r["full_name"], "url": f"https://github.com/{r['full_name']}", "private": bool(r.get("private")),
+                     "branch": r.get("default_branch") or "main", "updated_at": r.get("pushed_at") or ""} for r in rows if not r.get("archived")]
 
     def _gitlab_repos(self, token, host):
         st, rows = self._pages(gitlab.GitLab(token, host, self.github_transport), "/projects?membership=true&archived=false&order_by=last_activity_at")

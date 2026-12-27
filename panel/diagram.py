@@ -100,7 +100,7 @@ class DiagramMixin:
         """Resumo honesto do que está realmente integrado (lido do banco, sem chamadas de rede)."""
         db = self.db
         now = time.time()
-        gh = bool(db.setting("github_token") or db.setting("gitlab_token"))
+        gh = bool(db.setting("github_token") or db.setting("github_app_id") or db.setting("gitlab_token"))
         apps = db.q("SELECT id,repo_url,domain FROM apps WHERE preview_of IS NULL")
         smp = db.one("SELECT MAX(ts) t FROM host_samples")["t"]
         ansible = db.one("SELECT status,started_at FROM ansible_runs ORDER BY id DESC LIMIT 1")
