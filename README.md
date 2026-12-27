@@ -47,7 +47,7 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 
 ![Globo com os países dos acessos e a lista com a quantidade de cada um](docs/img/acessos.png)
 
-As imagens são das versões 2.4.1 a 2.9.0, com dados de exemplo.
+As imagens são das versões 2.4.1 a 3.0.0, com dados de exemplo.
 
 ## Instalar na sua máquina
 
