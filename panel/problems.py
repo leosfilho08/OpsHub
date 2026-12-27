@@ -4,10 +4,11 @@ O código do problema vai junto com cada linha da caixa de entrada; quem lê agr
 projeto: a falha está no sistema da imagem base, e publicar de novo com a base atualizada costuma bastar."""
 import re
 
-BASE, PACKAGE = "imagem-base", "pacote"
+BASE, PACKAGE, READY = "imagem-base", "pacote", "imagem-pronta"
 TITLES = {
     BASE: "A imagem base tem falhas já corrigidas",
     PACKAGE: "Um pacote do projeto tem falha crítica já corrigida",
+    READY: "Uma imagem pronta que o projeto usa tem falha crítica já corrigida",
     "source": "O código foi baixado com ressalvas",
     "preflight": "A pré-verificação deixou avisos",
     "scan": "A análise do código deixou avisos",

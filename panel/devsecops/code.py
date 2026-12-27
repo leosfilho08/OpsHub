@@ -130,7 +130,7 @@ def scan_history(repo: Path, patterns, max_commits=400, max_bytes=30_000_000, ti
                     continue
                 for label, rx in patterns:
                     m = rx.search(line)
-                    if m and not security.is_placeholder(m.group(0)):
+                    if m and not security.is_placeholder(m.group(0)) and not security.is_example(label, path):
                         k = (label, path)
                         if k not in seen:
                             seen[k] = {"type": label, "file": path, "commit": sha[:10]}

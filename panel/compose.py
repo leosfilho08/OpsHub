@@ -318,6 +318,8 @@ class _Builder:
         out["restart"] = "no" if name in once else (s.get("restart") if str(s.get("restart") or "no") != "no" else "unless-stopped")
         if main:
             out["ports"] = [{"host_ip": "127.0.0.1", "target": self.o["port"], "published": str(self.o["host_port"]), "protocol": "tcp"}]
+        elif mine := [d for d in self.o["doors"] if d["service"] == name]:       # a tela deste aplicativo o chama direto do navegador
+            out["ports"] = [{"host_ip": "127.0.0.1", "target": d["port"], "published": str(d["host_port"]), "protocol": "tcp"} for d in mine]
         elif s.get("ports"):
             self.note(f"serviço {name}: as portas ficam só na rede interna (os outros serviços o acessam pelo nome {name})")
         if s.get("build"):
@@ -395,7 +397,7 @@ class _Builder:
         return out, once
 
 
-def build_document(doc, *, slug, main, image, port, host_port, env, root, files_dir, memory="512m", cpus="1", side_memory="512m", env_missing=()):
+def build_document(doc, *, slug, main, image, port, host_port, env, root, files_dir, memory="512m", cpus="1", side_memory="512m", env_missing=(), doors=()):
     """Do compose resolvido (`docker compose config`) para o documento que o painel aplica.
 
     Devolve dict: doc, builds {serviço: context/dockerfile/args/target}, pulls {serviço: imagem}, volumes [{name,path}],
@@ -405,7 +407,7 @@ def build_document(doc, *, slug, main, image, port, host_port, env, root, files_
         raise ComposeError("o compose não tem nenhum serviço ativo")
     if len(services) > MAX_SERVICES:
         raise ComposeError(f"o compose tem {len(services)} serviços; o máximo é {MAX_SERVICES}")
-    b = _Builder(doc, slug=slug, main=main, image=image, port=port, host_port=host_port, env=env, root=root, files_dir=files_dir, memory=memory, cpus=cpus, side_memory=side_memory, env_missing=set(env_missing))
+    b = _Builder(doc, slug=slug, main=main, image=image, port=port, host_port=host_port, env=env, root=root, files_dir=files_dir, memory=memory, cpus=cpus, side_memory=side_memory, env_missing=set(env_missing), doors=doors)
     out, once = b.run()
     return {"doc": out, "builds": b.builds, "pulls": b.pulls, "volumes": b.mounted, "notes": b.notes, "secret_env": b.secret_env, "copies": sorted(b.copies),
             "services": [{"name": n, "container": container(slug, n, main), "once": n in once, "main": n == main} for n in services]}

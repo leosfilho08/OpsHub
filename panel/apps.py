@@ -25,7 +25,8 @@ class AppsMixin:
         """Porta livre na faixa de `kind` (Rede, Ajustes). `offset` afasta os containers de teste uns dos outros."""
         first, last = self.port_range(kind)
         used = ({r["host_port"] for r in self.db.q("SELECT host_port FROM apps")} | {r["port"] for r in self.db.q("SELECT port FROM databases")}
-                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")} | self._temp_ports | set(self.reserved_ports()))
+                | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")}
+                | {d["host_port"] for a in self.db.q("SELECT doors FROM apps WHERE doors!=''") for d in self.app_doors(a)} | self._temp_ports | set(self.reserved_ports()))
         for p in range(first + offset if first + offset <= last else first, last + 1):
             if p not in used and port_free(p):
                 return p

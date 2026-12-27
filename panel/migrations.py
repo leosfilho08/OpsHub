@@ -58,6 +58,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
         ms REAL DEFAULT 0, PRIMARY KEY(app_id,hour)) WITHOUT ROWID""",
         """CREATE TABLE IF NOT EXISTS app_pages(app_id INTEGER NOT NULL, day INTEGER NOT NULL, path TEXT NOT NULL, hits INTEGER DEFAULT 0, err5 INTEGER DEFAULT 0, ms REAL DEFAULT 0, ms_max REAL DEFAULT 0,
         PRIMARY KEY(app_id,day,path)) WITHOUT ROWID"""]),
+    (12, "portas de outros serviços de uma aplicação Compose", _columns("apps", "doors TEXT DEFAULT ''")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

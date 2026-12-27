@@ -17,10 +17,12 @@ import urllib.request
 
 from . import legacy, miniyaml
 from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
+from .errors import PanelError
 from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
 from .db import next_id
 
 
+READER = "2"         # aumente quando a conversão de um item da loja mudar (catalogspec.py, catalogstack.py)
 PRIVATE_URL = re.compile(r"^https?://(192\.168|10|172\.(1[6-9]|2\d|3[01]))(\.\d{1,3}){2,3}(:\d+)?/?$", re.I)
 LONG_KEY = re.compile(r"(SECRET|KEY|SALT)(_BASE)?$", re.I)      # chaves de assinatura costumam exigir 32 bytes ou mais
 
@@ -145,6 +147,17 @@ class CatalogMixin(CatalogArtMixin):
         self.db.audit(actor["username"], "catalogo.fonte_atualizada", r["name"], f"{len(items)} itens")
         ok = sum(1 for _, s in items if not s["unsupported"])
         return {"items": len(items), "installable": ok}
+
+    def catalog_tick(self):
+        """Quando o painel passa a ler as lojas de outro jeito, busca de novo as que já estavam carregadas. Uma tentativa por versão da leitura."""
+        if self.db.setting("catalog_reader") == READER:
+            return
+        self.db.set_setting("catalog_reader", READER)
+        for r in self.db.q("SELECT id FROM catalog_sources WHERE builtin=0 AND enabled=1 AND id IN (SELECT source_id FROM catalog_items)"):
+            try:
+                self.catalog_refresh({"username": "sistema", "role": "admin"}, r["id"])
+            except PanelError:
+                pass            # fica o que já estava, e o motivo aparece na tela das lojas
 
     def catalog_page(self, q="", source="", only_db=False, blocked=False, offset=0, limit=60):
         """Uma página da vitrine: as lojas somam mais de mil itens, então quem filtra é o banco."""

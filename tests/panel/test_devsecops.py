@@ -256,3 +256,11 @@ def test_mesmo_segredo_apontado_por_duas_ferramentas_vira_um_achado():
     known = [mk("secrets", "embutido", "cfg.py:1"), mk("history", "embutido", "cfg.py (commit 0872d87722)")]
     extra = [mk("secrets", "gitleaks", "cfg.py:1"), mk("secrets", "gitleaks", "cfg.py:9"), mk("secrets", "trivy", "cfg.py:9"), mk("history", "gitleaks", "cfg.py:1 (commit 0872d87722)"), mk("sast", "a", "x:1"), mk("sast", "b", "x:1")]
     assert [f["loc"] for f in ds.drop_repeated_secrets(known, extra)] == ["cfg.py:9", "x:1", "x:1"]
+
+
+def test_example_values_are_not_a_leak_but_a_real_key_is(tmp_path):
+    git(tmp_path, "init", "-q", "-b", "main")
+    mk(tmp_path, {".env.example": 'DATABASE_URL=postgres://app:trocar-depois@db:5432/app\nAPI_KEY="coloque-aqui-a-sua"\n', "docker-compose.yml": "url: postgres://postgres:postgres@db/app\n",
+                  "config/database.sample.yml": 'password: "minhasenhalocal"\n', "real.yml": 'password: "Kq82-xPz9-Lm"\n', "chaves.env.example": "K=ghp_" + "a1B2" * 9 + "\n"})
+    git(tmp_path, "add", "-A"); git(tmp_path, "commit", "-q", "-m", "x")
+    assert {f["file"] for f in security.scan_secrets(tmp_path)} == {"real.yml", "chaves.env.example"} == {f["file"] for f in ds.scan_history(tmp_path, security.SECRET_PATTERNS)[0]}

@@ -335,7 +335,7 @@ def normalize_compose(doc, folder=""):
                 warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
     if len(svcs) > 1 or svc.get("entrypoint"):
         from .catalogstack import convert
-        return finish(convert(doc, spec, main=main, port=xc.get("port_map")))
+        return finish(convert(doc, spec, main=str(xc.get("main") or ""), port=xc.get("port_map")))
     try:
         service_risks(svc)
         if svc.get("sysctls"):

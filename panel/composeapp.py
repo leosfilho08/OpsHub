@@ -97,8 +97,13 @@ class ComposeAppMixin:
             port = ports[0]
         env = {**env, "PORT": str(port)} if adopt and "PORT" not in self.compose_env(a) else env
         plan = compose.build_document(doc, slug=a["slug"], main=main, image=image, port=port, host_port=self.compose_port(a), env=env, root=src, files_dir=self.compose_dir(a) / "files",
-                                      memory=a["memory"], cpus=a["cpus"], env_missing=missing)
+                                      memory=a["memory"], cpus=a["cpus"], env_missing=missing, doors=self.app_doors(a))
         return {**plan, "main": main, "port": port, "warnings": [w for w in msg.splitlines() if w]}
+
+    @staticmethod
+    def app_doors(a):
+        """Portas de outros serviços que o navegador precisa alcançar: [{service, port, host_port}] (catalogstack.py)."""
+        return json.loads(a.get("doors") or "[]")
 
     def compose_port(self, a):
         return self.placements(a, persist=False)[0][0]["port"]

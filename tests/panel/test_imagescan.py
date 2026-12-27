@@ -83,3 +83,16 @@ def test_sbom_comes_from_the_image_when_there_is_no_lockfile(panel, admin, repo,
     row = panel.db.one("SELECT components, sbom_source FROM artifacts WHERE deployment_id=?", (d["id"],))
     assert row == {"components": 1, "sbom_source": "trivy"}
     assert [c["name"] for c in panel.sbom_get(admin, d["id"])["components"]] == ["openssl"]
+
+
+def test_a_flaw_in_a_ready_image_is_not_blamed_on_the_project(panel, admin, repo):
+    from helpers import new_app
+    from panel import pipeline, problems
+    aid = new_app(panel, admin, repo)
+    panel.db.x("UPDATE apps SET trivy=1, trivy_block=1 WHERE id=?", (aid,))
+    did = panel._new_deployment(panel.get_app(aid), "manual", "admin", ["security"])
+    run, said = pipeline.Run(panel, did), []
+    run.engine.scan_image = lambda ref: (False, "CVE-1 crítica", True) if ref == "postgres:16" else (True, "limpa", True)
+    run._stage("security", lambda log: "warning" if run._scan_cves({"web": "tb/web:1", "banco": "postgres:16"}, lambda m: (said.append(m), log(m)), ready={"banco": "postgres:16"}) else None)
+    assert run._cves == {"pronta"} and any("banco (imagem pronta postgres:16): CVE-1" in x for x in said) and any("não é do seu código" in x for x in said)
+    assert problems.READY in run._problems() and problems.PACKAGE not in run._problems()

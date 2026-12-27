@@ -205,11 +205,25 @@ SECRET_PATTERNS = [
 PLACEHOLDER = re.compile(r"(?i)(change[-_ ]?me|example|exemplo|placeholder|your[-_ ]|<[^>]+>|\$\{|\{\{|xxxx|\*{4}|dummy|sample|password123|senha123|todo|fixme)")
 
 
+# valores que todo projeto usa na máquina de quem programa: postgres:postgres@, user:password@…
+COMMON = re.compile(r"(?i)://(?:([^:/@\s]+):\1|[^:/@\s]*:(?:password|passwd|postgres|mysql|root|secret|senha|admin|teste?|pass|guest|1234\d*))@")
+SAME = re.compile(r"(\w)\1{11}")          # ghp_aaaaaaaaaaaa: ninguém tem uma chave assim
+EXAMPLE_FILE = re.compile(r"(?i)(?:^|[._-])(?:example|exemplo|sample|template|dist)(?:[._-]|$)")
+GUESSED = {"URL de banco com senha", "Senha fixa no código"}         # reconhecidos pelo jeito da linha; os outros têm formato próprio e são sempre de verdade
+
+
 def is_placeholder(text: str) -> bool:
-    return bool(PLACEHOLDER.search(text))
+    return bool(PLACEHOLDER.search(text) or COMMON.search(text) or SAME.search(text))
+
+
+def is_example(label, path):
+    """Um arquivo de exemplo (.env.example) mostra o formato do valor, não o valor. Uma chave de formato conhecido vale mesmo ali."""
+    return label in GUESSED and bool(EXAMPLE_FILE.search(Path(path).name))
+
+
 SKIP_DIRS = {".git", "node_modules", ".venv", "__pycache__", "vendor", "dist", "build"}
 SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".woff", ".woff2", ".ico", ".lock", ".md", ".rst"}
-SKIP_NAMES = {"package-lock.json", ".env.example", ".env.sample", ".env.template", ".env.dist"}
+SKIP_NAMES = {"package-lock.json"}
 
 
 def scan_secrets(root: Path, limit_files=3000):
@@ -231,7 +245,7 @@ def scan_secrets(root: Path, limit_files=3000):
                 continue
             for label, rx in SECRET_PATTERNS:
                 for m in rx.finditer(text):
-                    if is_placeholder(m.group(0)):
+                    if is_placeholder(m.group(0)) or is_example(label, f):
                         continue
                     line = text.count("\n", 0, m.start()) + 1
                     findings.append({"file": str(p.relative_to(root)), "line": line, "type": label})

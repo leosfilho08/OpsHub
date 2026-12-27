@@ -66,3 +66,20 @@ def test_variavel_que_falta_aparece_pelo_nome():
 
 def test_erro_desconhecido_mostra_a_linha():
     assert "deu ruim" in diagnose.analyze("candidate", "Error: deu ruim na partida")["cause"]
+
+
+@pytest.mark.parametrize("stage,log,rule,says", [
+    ("build", "npm warn tar TAR_ENTRY_ERROR ENOSPC: no space left on device, write\nnpm error A complete log of this run", "disk", "espaço em disco"),
+    ("preflight", "✔ imagem base python:3.12-slim: cópia local reaproveitada (sem consultar o registry)\n✘ pouco espaço em disco (0.2 GB livres); o build falharia no meio", "disk", "espaço em disco"),
+    ("build", "npm error code SELF_SIGNED_CERT_IN_CHAIN\nnpm error request to https://registry.npmjs.org/x failed, reason: self-signed certificate in certificate chain", "net_tls", "certificado"),
+    ("build", "> x@1.0.0 build\n> bun run build.ts\n\nsh: bun: not found\nnpm error Lifecycle script `build` failed", "no_program", "«bun»"),
+    ("build", "/bin/sh: 1: poetry: not found", "no_program", "«poetry»"),
+    ("build", "error: Multiple top-level packages discovered in a flat-layout: ['app', 'data'].\nERROR: Failed to build", "py_folders", "várias pastas"),
+    ("candidate", "  VITE v8.0.0  ready in 300 ms\n  ➜  Local:   http://localhost:5173/\n  ➜  Network: use --host to expose\nhealth check / não ficou saudável em 45s (último status: sem resposta)", "dev_server", "localhost"),
+    ("candidate", "[SUCCESS] Docusaurus website is running at: http://localhost:3000/\nhealth check / não ficou saudável em 45s", "dev_server", "localhost"),
+    ("candidate", " * Running on all addresses (0.0.0.0)\n * Running on http://127.0.0.1:5000\nhealth check / não ficou saudável em 45s", "wrong_port", "não respondeu"),
+    ("candidate", "candidato iniciado em 127.0.0.1:23000; aguardando health check /\nhealth check / não ficou saudável em 45s", "wrong_port", "não respondeu"),
+    ("build", "npm error code ERESOLVE\nnpm error ERESOLVE unable to resolve dependency tree", "npm_install", "dependências do Node")])
+def test_the_real_cause_comes_first(stage, log, rule, says):
+    r = diagnose.analyze(stage, log)
+    assert r["matched"] == rule and says in r["cause"] and r["evidence"]

@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from . import proxy as proxymod
+from . import compose, proxy as proxymod
 from .checks import _is_public
 from .notifyconfig import local_address
 
@@ -98,6 +98,7 @@ class PortsMixin:
         for a in self.db.q("SELECT * FROM apps WHERE kind IN ('web','compose')"):
             out += [(pl["name"], {"kind": "app", "id": a["id"], "name": a["name"]}, pl["port"], a["container_port"], "tcp") for pl in self.placements(a, persist=False)[0] if not pl["server"] and pl["port"]] \
                 if not a["server_ids"] else []
+            out += [(compose.container(a["slug"], d["service"], a["compose_service"]), {"kind": "app", "id": a["id"], "name": a["name"]}, d["host_port"], d["port"], "tcp") for d in self.app_doors(a)]
         out += [(d["container"], {"kind": "database", "id": d["id"], "name": d["name"]}, d["port"], None, "tcp") for d in self.db.q("SELECT * FROM databases WHERE port>0")]
         for r in self.db.q("SELECT s.id,s.name,s.title,s.container,p.* FROM services s JOIN service_ports p ON p.service_id=s.id"):
             out.append((r["container"], {"kind": "service", "id": r["id"], "name": r["title"] or r["name"]}, r["host_port"], r["container_port"], r["proto"]))

@@ -184,13 +184,15 @@ class ChecksStages:
             if not ran:
                 log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({out}); a publicação segue")
                 return True         # a causa é do Trivy ou da rede: tentar nas outras imagens daria no mesmo
-            log(f"{'✔' if ok else '⚠'} {name}: {out}")
+            log(f"{'✔' if ok else '⚠'} {name}{f' (imagem pronta {ref})' if name in ready else ''}: {out}")
             if not ok and a["trivy_block"] and name not in ready:
                 raise StageFailed(f"vulnerabilidades CRITICAL encontradas ({name})")
             warn = warn or not ok
             if not ok:
-                self._cves |= getattr(out, "origins", set()) or {"pacote"}
+                self._cves |= {"pronta"} if name in ready else getattr(out, "origins", set()) or {"pacote"}
         if warn:
+            if "pronta" in self._cves:
+                log("a falha de uma imagem pronta não é do seu código: troque a versão dela no arquivo do Compose quando sair uma corrigida")
             log("a publicação segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia a publicação» em Configuração")
         return warn
 

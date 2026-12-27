@@ -14,6 +14,9 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Página de "voltamos já":** quando a aplicação não responde, o visitante vê um aviso com a sua marca, e não uma tela em branco.
 - **Modo manutenção:** em Configurar, Geral, você troca o site por um recado seu, e a aplicação continua rodando por trás.
 - **Acessos de cada aplicação** na aba Métricas: por hora, com os erros, as páginas mais lentas e as que mais falham. O painel não guarda quem acessou.
+- **Aplicativos do Catálogo com o endereço certo:** a tela recebe a porta de verdade, e o serviço que ela chama pelo navegador, como o do Checkmate, também fica acessível. Vale para as próximas instalações: o que já existe precisa ser instalado de novo.
+- **Causa certa da falha:** disco cheio, certificado da rede, programa que não existe na imagem, projeto Python com várias pastas e servidor que só atende em localhost têm agora a sua explicação.
+- **Menos alarme falso:** valores de exemplo (`.env.example`) não contam mais como senha vazada, e a falha de uma imagem pronta do Compose não aparece como sendo do seu projeto.
 
 ## 2.5.1 (26/12/2026)
 

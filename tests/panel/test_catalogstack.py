@@ -160,3 +160,50 @@ def test_installed_stack_shows_in_the_store_and_among_the_installed(panel, admin
     assert [r["name"] for r in panel.installed_elsewhere(admin)] == ["meu-blog"]        # a loja saiu, o aplicativo não
     panel.delete_app(admin, aid)
     assert panel.installed_elsewhere(admin) == [] and panel.installed_from_store() == {}
+
+
+# ------------------------------------------------------------------ endereços que o navegador abre
+TWO = """
+services:
+  server:
+    image: api:1
+    environment: {CLIENT: "http://localhost:3084", CORS: "http://localhost:3084,http://localhost:9999", BACKEND_INTERNAL_URL: "http://localhost:8884"}
+    ports: ["8884:8080"]
+    depends_on: [db]
+  web:
+    image: tela:1
+    environment: {API: "http://localhost:8884/v1", SOCKET: "${SOCKET:-ws://127.0.0.1:8884}", DOMINIO: "${DOMINIO:-localhost:3084}"}
+    ports: ["3084:3000"]
+  db: {image: "postgres:16", ports: ["5432:5432"]}
+"""
+
+
+def test_the_screen_and_the_service_it_calls_get_the_real_ports(panel, admin, monkeypatch):
+    s = convert(TWO)
+    st = s["stack"]
+    assert (st["main"], st["port"]) == ("web", 3000), "a tela é a que tem nome de tela, e não a API"
+    assert st["doors"] == {"3084": ["web", 3000], "8884": ["server", 8080]}
+    assert not any("só a porta da tela" in w for w in s["warnings"])
+    monkeypatch.setattr(panel, "start_deploy", lambda *a: 1)
+    panel._catalog_store(panel.db.one("SELECT id FROM catalog_sources WHERE kind='casaos' LIMIT 1")["id"], [("dois", s)])
+    aid = panel.catalog_install(admin, panel.db.one("SELECT id FROM catalog_items WHERE key='dois'")["id"], {"name": "dois"})["id"]
+    a, env = panel.get_app(aid), panel.effective_env(aid)
+    door, = panel.app_doors(a)
+    screen, api = a["host_port"], door["host_port"]
+    assert (door["service"], door["port"]) == ("server", 8080) and screen != api != panel.free_port("apps")
+    assert env["API"] == f"http://localhost:{api}/v1" and env["SOCKET"] == f"ws://localhost:{api}" and env["DOMINIO"] == f"localhost:{screen}"
+    assert env["CLIENT"] == f"http://localhost:{screen}" and env["CORS"] == f"http://localhost:{screen},http://localhost:9999"
+    assert 'BACKEND_INTERNAL_URL: "http://localhost:8884"' in st["compose"], "endereço interno é o do próprio container"
+    doc = {"services": {n: {"image": x["image"], "ports": [{"target": p}]} for (n, p), x in zip((("server", 8080), ("web", 3000), ("db", 5432)), st["services"])}}
+    plan = compose.build_document(doc, slug="dois", main="web", image="tela:1", port=3000, host_port=screen, env={}, root="/tmp", files_dir="/tmp", doors=panel.app_doors(a))["doc"]["services"]
+    assert plan["server"]["ports"] == [{"host_ip": "127.0.0.1", "target": 8080, "published": str(api), "protocol": "tcp"}] and "ports" not in plan["db"]
+    assert any(r["port"] == api and r["name"] == "dois" for r in panel.port_rows())
+
+
+def test_stores_are_read_again_once_when_the_reading_changes(panel, monkeypatch):
+    asked = []
+    sid = panel.db.one("SELECT id FROM catalog_sources WHERE kind='casaos' LIMIT 1")["id"]
+    panel._catalog_store(sid, [("blog", convert(BLOG))])
+    monkeypatch.setattr(panel, "catalog_refresh", lambda actor, s: asked.append(s))
+    panel.catalog_tick(); panel.catalog_tick()
+    assert asked == [sid]

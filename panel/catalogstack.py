@@ -19,6 +19,9 @@ FILE = re.compile(r"\.(conf|cnf|ya?ml|json|toml|ini|env|sh|sql|js|py|xml|cfg|txt
 FLAG = re.compile(r"^(|yes|no|true|false|on|off|none|null|\d{1,5}|/.*)$", re.I)
 COPY = ("command", "entrypoint", "working_dir", "user", "stop_signal", "stop_grace_period", "init", "read_only", "shm_size", "ulimits", "healthcheck", "stdin_open", "tty", "cap_drop",
         "platform", "extra_hosts", "tmpfs", "mem_limit", "cpus", "pids_limit", "restart")
+LOCAL = re.compile(r"(?<![\w.@-])(?:localhost|127\.0\.0\.1|0\.0\.0\.0):(\d{2,5})(?!\d)")      # endereço que só vale no computador de quem abriu a página
+INSIDE = re.compile(r"INTERNAL|LISTEN|BIND|HEALTH|PROBE", re.I)                             # variáveis em que "localhost" é o próprio container mesmo
+SCREEN, BEHIND = re.compile(r"web|client|front|ui$|dashboard", re.I), re.compile(r"api|server|back|worker", re.I)
 PASSWORD = re.compile(r"(PASS|PASSWD|PASSWORD|PWD)(_\d+)?$", re.I)
 
 
@@ -212,7 +215,8 @@ class _Stack:
             raise CatalogError("nenhum serviço abre uma porta para visitas; o painel não teria o que mostrar")
         # sem indicação da loja: o serviço de que ninguém depende costuma ser a tela
         needed = {d for s in services.values() for d in s.get("depends_on") or []}
-        first = next((n for n in cands if n not in needed), cands[0])
+        free = [n for n in cands if n not in needed] or cands
+        first = next((n for n in free if SCREEN.search(n) and not BEHIND.search(n)), free[0]) if BEHIND.search(free[0]) else free[0]
         prefer = [p for p in web[first] if p in (80, 8080, 3000, 8000, 5000)]
         return first, (prefer or web[first])[0]
 
@@ -250,6 +254,28 @@ class _Stack:
             self.spec["warnings"].append("a senha padrão da loja foi mantida em " + ", ".join(sorted(kept)) + "; troque-a depois de instalar.")
         return {var: value for value, var in made.items()}
 
+    def addresses(self, services, raw, main, port):
+        """Endereços "localhost:porta" escritos no arquivo da loja. Eles são abertos pelo navegador de quem usa, então precisam da porta de verdade.
+
+        Devolve ({porta da loja: [serviço, porta do container]} das que alguém chama, [variáveis criadas]). A instalação troca uma porta pela outra."""
+        public = {pub: [n, p] for n, s in raw.items() for pub, p, proto in self.ports(s) if pub.isdigit() and proto == "tcp" and p not in compose.DB_PORTS}
+        doors, made = {}, {}
+        for s in services.values():
+            for k, v in list((s.get("environment") or {}).items()):
+                if INSIDE.search(k):
+                    continue
+                shown = self.var(v)
+                hit = [p for p in LOCAL.findall(shown) if p in public]
+                doors.update({p: public[p] for p in hit})
+                if not hit or "$" in v:
+                    continue
+                name, n = re.sub(r"\W", "_", k), 2           # escrito no arquivo: vira variável, para a pessoa também poder trocar por um domínio
+                while name in self.defaults and self.defaults[name] != v or name in KNOWN or made.get(name, v) != v:
+                    name, n = f"{re.sub(chr(92) + 'W', '_', k)}_{n}", n + 1
+                made[name] = v
+                s["environment"][k] = "${" + name + "}"
+        return {p: d for p, d in doors.items() if services[d[0]].get("network_mode") is None}, made
+
     def run(self):
         raw = {str(k): v for k, v in (self.doc.get("services") or {}).items() if isinstance(v, dict)}
         if not raw:
@@ -265,7 +291,8 @@ class _Stack:
         if services[main].get("network_mode"):
             raise CatalogError(f"o serviço principal ({main}) usa a rede de outro serviço")
         found = self.secrets(services)
-        extra = sum(1 for n, s in raw.items() for _, p, proto in self.ports(s) if (n, p) != (main, port) and (proto == "udp" or n == main))
+        doors, made = self.addresses(services, raw, main, port)
+        extra = sum(1 for n, s in raw.items() for _, p, proto in self.ports(s) if (n, p) != (main, port) and [n, p] not in doors.values() and (proto == "udp" or n == main))
         if extra:
             self.spec["warnings"].append("só a porta da tela fica acessível de fora; as outras portas deste aplicativo valem apenas entre os serviços dele.")
         doc = {"services": services}
@@ -274,7 +301,9 @@ class _Stack:
         used = variables(services)
         env = [dict(name=k, label=k, default=KNOWN[k], preset=True, secret=False) for k in KNOWN if k in used]
         for k, (_, need) in used.items():
-            if k not in KNOWN:
+            if k in made:
+                env.append(dict(name=k, label=k, default=made[k], preset=True, secret=False))
+            elif k not in KNOWN:
                 val = found.get(k, self.defaults.get(k, ""))
                 secret = bool(SECRET_NAME.search(k)) and not (val and FLAG.match(val))
                 fresh = secret and (val.lower() in WEAK or k in found and (PASSWORD.search(k) or len(val) < 16))      # senha publicada pela loja: cada instalação ganha a sua
@@ -282,7 +311,7 @@ class _Stack:
         public = sorted(e["name"] for e in env if e["secret"] and e["default"])
         if public:
             self.spec["warnings"].append("a loja publica um valor padrão para " + ", ".join(public) + "; troque antes de instalar se for uso de verdade.")
-        return {"compose": "\n".join(dump(doc)) + "\n", "files": self.files, "main": main, "port": port,
+        return {"compose": "\n".join(dump(doc)) + "\n", "files": self.files, "main": main, "port": port, "doors": doors,
                 "services": [{"name": n, "image": self.var(s["image"])} for n, s in services.items()], "volumes": sorted(self.volumes.values())}, env
 
 
@@ -319,6 +348,29 @@ class CatalogStackMixin:
             raise self.Error("já existem dados guardados de uma instalação anterior com esse nome, e as senhas novas não abririam o banco antigo; use outro nome ou marque a opção de apagar os dados antigos", 409)
         return old
 
+    def stack_addresses(self, aid, stack, env):
+        """O endereço que a loja sugere vira o de verdade. A tela que chama outro serviço do aplicativo ganha uma porta para ele."""
+        host, extra, real = self.get_app(aid)["host_port"], [], {}
+        for pub, (service, port) in (stack.get("doors") or {}).items():
+            if (service, port) == (stack["main"], stack["port"]):
+                real[pub] = host
+                continue
+            old = next((d for d in extra if (d["service"], d["port"]) == (service, port)), None)
+            if not old:
+                with self._mu:
+                    old = {"service": service, "port": port, "host_port": self.free_port("apps")}
+                    extra.append(old)
+                    self.db.x("UPDATE apps SET doors=? WHERE id=?", (json.dumps(extra), aid))
+            real[pub] = old["host_port"]
+
+        def one(name, v):
+            if not INSIDE.search(name):
+                v, n = LOCAL.subn(lambda m: f"localhost:{real[m[1]]}" if m[1] in real else m[0], v)
+                if not n or not any(str(p) in v for p in real.values()):
+                    v = re.sub(r"^(https?://)(localhost|127\.0\.0\.1)(:\d+)?(?=/|$)", rf"\g<1>localhost:{host}", v)
+            return v
+        return {k: one(k, v) for k, v in env.items()}
+
     def stack_install(self, actor, item, name, env, generated, discard=False):
         """Cria uma aplicação Docker Compose com o compose convertido e já publica."""
         stack, old = item["stack"], self.stack_check(item, name, env, discard)
@@ -331,8 +383,7 @@ class CatalogStackMixin:
         aid = self._create_app_managed(actor, {"name": name, "repo_url": str(repo), "kind": "compose", "compose_file": "compose.yaml", "compose_service": stack["main"],
                                                "container_port": stack["port"], "health_path": "/", "memory": "1g", "pipeline_follow": False})
         self.db.x("UPDATE apps SET store_item=? WHERE id=?", (f"{item['source']}/{item['key']}", aid))
-        port = self.get_app(aid)["host_port"]
-        env = {k: re.sub(r"^(https?://)(localhost|127\.0\.0\.1)(:\d+)?(?=/|$)", rf"\g<1>localhost:{port}", v) for k, v in env.items()}      # o endereço que a loja sugere vira o endereço de verdade
+        env = self.stack_addresses(aid, stack, env)
         secret = {e["name"] for e in item["env"] if e.get("secret")}
         self.set_env(actor, aid, [{"key": k, "value": v, "secret": k in secret} for k, v in env.items() if v != ""])
         self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} ({len(stack['services'])} serviços)")

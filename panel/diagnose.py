@@ -30,13 +30,15 @@ RULES = [
     ("no_dockerfile", ("preflight", "build"), r"Dockerfile n[ãa]o encontrado|failed to read dockerfile|unable to prepare context: .*Dockerfile|no such file or directory.*Dockerfile",
      "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go, .NET, PHP, Ruby, Rust, C, C++, programas prontos para Linux e sites estáticos).",
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se a linguagem é outra, um administrador pode cadastrá-la em Pipeline padrão, Linguagens, e publicar de novo.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
+    ("disk", ("preflight", "build", "test", "candidate", "deploy", "backup"), r"no space left on device|ENOSPC|pouco espaço em disco", "Acabou o espaço em disco da máquina.",
+     ["Em Containers, use a limpeza de imagens e do cache de build que ninguém usa.", "Veja em Monitoramento o que ocupa o disco e reduza a guarda de backups e logs.", "Se o projeto é grande, aumente o disco do servidor."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e publicações seguidas esgotam esse limite.",
      ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nas próximas publicações; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça a publicação."]),
     ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
      "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
      ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
-    ("net_tls", None, r"SSL certificate problem|certificate verify failed|x509: certificate (signed by unknown|has expired|is not valid)|unable to get local issuer certificate|SSL_ERROR|TLS handshake (error|failure)",
+    ("net_tls", None, r"SSL certificate problem|certificate verify failed|x509: certificate (signed by unknown|has expired|is not valid)|(?:unable to get (?:local )?issuer|self[- ]signed) certificate|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY_LEAF)|CERT_HAS_EXPIRED|CERTIFICATE_VERIFY_FAILED|invalid peer certificate|UnknownIssuer|SSL_ERROR|TLS handshake (error|failure)",
      "Falha de certificado/TLS ao falar com o servidor (certificado desconhecido, vencido ou rede que intercepta HTTPS).",
      ["Confira a data e hora da máquina do painel (certificado “vencido” costuma ser relógio errado): `timedatectl`.", "Em rede de empresa/escola com inspeção de HTTPS, instale o certificado da rede: `sudo cp ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.", "Nunca desligue a verificação (`sslVerify=false`): isso abre a porta para interceptação."]),
     ("net_timeout", None, r"Connection timed out|Operation timed out|timed out after|Failed to connect to [\w.-]+ port|Network is unreachable|No route to host|i/o timeout|Connection reset by peer|early EOF|RPC failed|The requested URL returned error: 5\d\d|TLS handshake timeout|HTTP/2 stream .* not closed cleanly",
@@ -70,6 +72,13 @@ RULES = [
     ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
      "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
      ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale na próxima publicação."]),
+    ("no_program", ("build", "test", "release", "candidate", "deploy"), r"(?:sh|bash)(?::(?: line)? ?\d+)?: ([\w@./-]+): (?:command )?not found|exec: \"([^\"]+)\": executable file not found",
+     "Um comando do projeto usa um programa que não existe na imagem.",
+     ["Se o programa é uma ferramenta do projeto, acrescente-a às dependências e envie o commit.", "Com Dockerfile próprio, instale o programa nele ou troque a imagem da linha FROM por uma que já o traga.", "Nos testes, confira a imagem de teste em Configurar, Pipeline."]),
+    ("py_folders", ("build", "test"), r"Multiple top-level (?:packages|modules) discovered in a flat-layout|Unable to determine which files to ship",
+     "O projeto em Python tem várias pastas na raiz, e o instalador não sabe qual delas é o pacote.",
+     ["Sem Dockerfile no repositório, o OpsHub instala só as dependências: apague o Dockerfile, se ele não for necessário, e publique de novo.", "Com Dockerfile próprio, instale as dependências em vez do projeto: `pip install -r requirements.txt` ou `uv sync --no-install-project`.",
+      "Se o projeto deve mesmo virar um pacote, diga a pasta em `[tool.setuptools] packages = [\"minha_pasta\"]`."]),
     ("lang_version", None, r"Composer detected issues in your platform|Your Composer dependencies require a PHP version|requires a different Python|Unsupported engine|EBADENGINE.*\n.*npm (?:ERR|error)|The engine \"node\" is incompatible|PHP Parse error: |syntax error, unexpected (?:token|identifier)|requires go >= ",
      "A versão da linguagem na imagem não é a que o projeto pede.",
      ["Diga a versão no projeto e publique de novo: `.nvmrc` (Node), `.python-version` (Python) ou `php` em `require` no composer.json (PHP).", "Com Dockerfile próprio, troque a versão na linha FROM."]),
@@ -104,6 +113,11 @@ RULES = [
     ("py_missing_main", ("candidate", "deploy", "smoke"), r"ModuleNotFoundError: No module named '([\w.]+)'",
      "O programa usa uma biblioteca que não foi instalada.",
      ["Acrescente a biblioteca ao requirements.txt e envie o commit. O nome dela está no log acima.", "Confira se o nome do pacote é o mesmo do import: `import cv2` pede `opencv-python-headless`, por exemplo."]),
+    ("dev_server", ("candidate", "deploy", "smoke"), r"^(?![\s\S]*(?:Network:\s+https?://\d|all addresses \(0\.0\.0\.0\)))[\s\S]*?(?:(?:Local|Local URL):\s+https?://(?:localhost|127\.0\.0\.1)|use --host to expose|website is running at:? ?.?https?://localhost|"
+     r"(?:Running|running|listening|started) (?:on|at):? ?https?://(?:localhost|127\.0\.0\.1))",
+     "O programa ligou, mas só atende dentro do próprio container (localhost). Costuma ser o servidor de desenvolvimento.",
+     ["Sem Dockerfile no repositório, o OpsHub já monta a versão de produção de Vite, Angular, Astro, Docusaurus, SvelteKit, Nuxt e Next.js: publique de novo.", "Com Dockerfile próprio, use o comando de produção no CMD, e não o de desenvolvimento.",
+      "Se é um servidor seu, faça-o escutar em 0.0.0.0 e na porta da variável PORT."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",
@@ -117,7 +131,6 @@ RULES = [
     ("toml", ("source",), rf"({legacy.NAME}|{legacy.OLD})\.toml|seção desconhecida|chave desconhecida", "O arquivo opshub.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
     ("approval", ("approval",), r"rejeitado|tempo de aprovação", "A publicação não foi aprovada a tempo (ou foi rejeitada).", ["Peça a um administrador para aprovar em Pipelines, e refaça a publicação."]),
-    ("disk", ("build", "candidate", "deploy"), r"no space left on device", "Acabou o espaço em disco da máquina.", ["Libere espaço: `docker system prune -a --volumes` (cuidado: remove imagens não usadas).", "Veja o disco em Monitoramento e reduza retenção de backups."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
     ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar, Tipo e estratégia."]),
 ]
@@ -128,7 +141,7 @@ META = {"not_linux": ("tecnologia", False), "no_dockerfile": ("configuração", 
         "test_failed": ("testes", False), "oom": ("recursos", False), "port_in_use": ("infraestrutura", False), "wrong_port": ("configuração", False), "app_5xx": ("aplicação", False), "app_not_web": ("configuração", False), "db_conn": ("configuração", False),
         "streamlit": ("configuração", False), "file_db": ("banco de dados", False), "lang_version": ("configuração", False), "laravel_key": ("configuração", False), "py_missing_main": ("aplicação", False),
         "missing_env": ("configuração", False), "migration": ("banco de dados", False), "git_auth": ("repositório", False), "toml": ("configuração", False), "ci_gate": ("CI", False),
-        "approval": ("aprovação", False), "disk": ("recursos", False), "perm": ("build", False), "canary": ("publicação", False)}
+        "approval": ("aprovação", False), "disk": ("recursos", False), "no_program": ("build", False), "py_folders": ("build", False), "dev_server": ("configuração", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
 STAGE_LABEL = {"source": "Código", "ci": "CI", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "approval": "Aprovação", "backup": "Backup",
                "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "canary": "Canário", "bluegreen": "Blue/green"}
@@ -194,6 +207,10 @@ def analyze(stage, log, note=""):
         _, rid, cause, fixes, m = best
         if rid == "net_dns":
             cause, fixes = _net_refine(text, cause, fixes)
+        if rid == "no_program" and (name := m[1] or m[2]):
+            cause = f"O projeto chama o programa «{name}», que não existe na imagem."
+            if name in ("bun", "bunx"):
+                fixes = ["Envie o arquivo bun.lock do projeto: com ele, o OpsHub usa a imagem do Bun sozinho.", *fixes[1:]]
         if rid == "missing_env" and (name := _ENV_NAME.search(text)):
             cause, fixes = f"O projeto pede a variável {name[1] or name[2]}, e ela não foi cadastrada.", [f"Cadastre {name[1] or name[2]} em Variáveis e bancos e publique de novo.", *fixes[1:]]
         pat = re.compile(RULES[[r[0] for r in RULES].index(rid)][2], re.I)
