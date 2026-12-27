@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 2.6.2 (27/12/2026)
+
+- **Logo que leva ao início:** clicar na logo ou no nome, no alto do menu, abre a Visão geral.
+- **"Pendências" na Visão geral:** é o novo nome de "Precisa de você", na lista e nos números.
+
 ## 2.6.1 (27/12/2026)
 
 - **Um só botão azul por vez:** na Visão geral, "Nova aplicação" fica neutro quando algo espera a sua aprovação. O mesmo vale para as abas de cada aplicação, os Backups e os modelos do Ansible.

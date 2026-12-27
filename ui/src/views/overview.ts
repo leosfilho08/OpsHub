@@ -92,7 +92,7 @@ function appActions(a, menuOnly = false) {
   );
 }
 
-// quem está no ar primeiro; o que falhou já aparece em "Precisa de você"
+// quem está no ar primeiro; o que falhou já aparece em "Pendências"
 const ORDER = ['live', 'scheduled', 'checking', 'running', 'waiting', 'down', 'failed', 'stopped', 'new'];
 const byState = a => ORDER.indexOf(a.state);
 const metric = (label, value) => h('span', {}, label, ' ', h('b', {}, value));
@@ -182,7 +182,7 @@ async function viewOverview() {
   const node = h(
     'div',
     { class: 'ov' },
-    head('Visão geral', 'Como estão as aplicações e o que precisa de você agora', apps.length > 0 && newAppLink(!todo.some(t => t.main))),
+    head('Visão geral', 'Como estão as aplicações e o que está pendente agora', apps.length > 0 && newAppLink(!todo.some(t => t.main))),
     (apps.length > 0 || services) && pendingList(todo),
     await onboarding,
     (apps.length > 0 || services) && numbers(ov, apps, todo),

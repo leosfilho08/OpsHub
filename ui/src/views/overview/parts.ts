@@ -106,15 +106,15 @@ const pendingRow = (t, main = false) =>
       ),
   );
 
-/** "Precisa de você": cada linha diz o que houve, o motivo e o próximo passo. */
+/** "Pendências": cada linha diz o que houve, o motivo e o próximo passo. */
 function pendingList(todo, max = 5) {
-  const title = h('h2', { id: 'todo-t' }, 'Precisa de você', todo.length > 0 && h('span', { class: 'cnt' }, todo.length));
+  const title = h('h2', { id: 'todo-t' }, 'Pendências', todo.length > 0 && h('span', { class: 'cnt' }, todo.length));
   if (!todo.length)
     return h(
       'section',
       { class: 'ov-s', 'aria-labelledby': 'todo-t' },
       title,
-      h('div', { class: 'todo-ok' }, icon('ok'), 'Tudo certo. Nada precisa de você agora.'),
+      h('div', { class: 'todo-ok' }, icon('ok'), 'Tudo certo. Nenhuma pendência agora.'),
     );
   const show = todo.length > max + 1 ? max : todo.length,
     rest = todo.slice(show),
@@ -169,7 +169,7 @@ function numbers(ov, apps, todo) {
       '#/apps',
     ],
     servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
-    ['Precisam de você', todo.length, todo.length ? 'na lista do alto' : 'nada pendente', todo.length ? 'bad' : ''],
+    ['Pendências', todo.length, todo.length ? 'na lista do alto' : 'nada pendente', todo.length ? 'bad' : ''],
     [
       'Publicações em 30 dias',
       d.deploys_30d,

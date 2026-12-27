@@ -636,7 +636,7 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
         route.fulfill(json={**data, "apps": [app], "activity": [{"id": 9, "app_id": 1, "app": "loja", "status": "failed", "trigger": "manual", "finished_at": 2, "started_at": 1, "commit_msg": ""}]})
     page.route("**/api/overview", broken)
     login(page, panel_url)
-    todo = page.get_by_role("region", name="Precisa de você")
+    todo = page.get_by_role("region", name="Pendências")
     todo.wait_for(timeout=5000)
     assert "loja não foi publicada" in todo.inner_text() and "A branch configurada não existe" in todo.inner_text()
     assert todo.get_by_role("link", name="Ver como resolver").get_attribute("href") == "#/apps/1/pipelines/9"
@@ -650,15 +650,26 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     assert page.errors == []
 
 
+def test_the_logo_leads_to_the_overview(page, panel_url):
+    login(page, panel_url)
+    for rail in (False, True):                       # menu aberto e recolhido
+        page.goto(panel_url + "/#/backups")
+        page.wait_for_selector("h1:has-text('Backups')")
+        if rail:
+            page.get_by_role("button", name="Recolher o menu").click()
+        page.get_by_role("link", name="OpsHub: ir para a Visão geral").click()
+        page.wait_for_selector("h1:has-text('Visão geral')")
+
+
 def test_catalog_services_appear_apart_from_applications(page, panel_url):
-    """Com serviços e nenhuma aplicação: número próprio, lista com Abrir, e o que parou vai para "Precisa de você"."""
+    """Com serviços e nenhuma aplicação: número próprio, lista com Abrir, e o que parou vai para "Pendências"."""
     def svc(i, title, up):
         return {"id": i, "name": title.lower(), "title": title, "up": up, "cpu": 1.0, "mem_mb": 50, "domain": "", "expose": False, "web": {"port": 18096, "scheme": "http", "ready": True} if up else None}
     services = {"list": [svc(1, "Jellyfin", 1), svc(2, "Notas", 0)], "off": 1}
     page.route("**/api/overview", lambda r: r.fulfill(json={**r.fetch().json(), "apps": [], "services": services}))
     page.route("**/api/services/on-air", lambda r: r.fulfill(json=services))
     login(page, panel_url)
-    page.get_by_role("region", name="Precisa de você").get_by_text("Notas está fora do ar").wait_for(timeout=5000)
+    page.get_by_role("region", name="Pendências").get_by_text("Notas está fora do ar").wait_for(timeout=5000)
     text = page.get_by_role("region", name="Resumo da plataforma").inner_text()
     assert "1 de 2\nServiços do catálogo no ar\n1 fora do ar, 1 desligado" in text
     assert page.get_by_role("link", name="Abrir Jellyfin em outra aba").get_attribute("href") == "http://127.0.0.1:18096"

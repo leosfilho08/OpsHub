@@ -26,6 +26,7 @@
 .side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:16px 12px 12px;min-width:0}
 .side-top{display:flex;align-items:center;gap:8px;padding:0 2px 12px 8px;min-height:44px}
 .brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;font-size:15px;font-weight:600;letter-spacing:-.01em}
+a.brand,a.brand:hover{color:inherit;text-decoration:none}
 .brand .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* o nome OpsHub é um desenho pintado com a cor do texto: vale para os dois temas e não carrega outra fonte */
 .brand .bn.word{flex:none;height:17px;aspect-ratio:4.05;font-size:0;background:currentColor;mask:url(../img/opshub-nome.svg) center/contain no-repeat;transform:translateY(2px)}

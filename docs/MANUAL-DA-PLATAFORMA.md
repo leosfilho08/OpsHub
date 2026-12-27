@@ -2328,7 +2328,7 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 
 ### 49.3 Onde cada coisa está
 
-- **Visão geral:** "Precisa de você" fica no alto. Quando falta só um dos primeiros passos, ele ocupa uma linha.
+- **Visão geral:** "Pendências" fica no alto. A logo e o nome no menu trazem de volta para cá. Quando falta só um dos primeiros passos, ele ocupa uma linha.
 - **Menu:** só o grupo da tela atual abre sozinho. Os que você abrir continuam abertos.
 - **Aplicações:** a lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.
 - **Etapas da pipeline:** passe o mouse, ou toque nas barrinhas, para ver o nome e o resultado de cada uma.

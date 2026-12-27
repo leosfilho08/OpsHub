@@ -13,7 +13,7 @@ import { divider, item } from './ui';
 
 // [endereço, nome, para que serve, quem vê]. A explicação aparece na dica e também é encontrada pela busca rápida
 const NAV = [
-  ['#/', 'Visão geral', 'Como estão as aplicações e o que precisa de você'],
+  ['#/', 'Visão geral', 'Como estão as aplicações e o que está pendente'],
   ['#/inbox', 'Notificações', 'Avisos de publicações, falhas, alertas e backups'],
   ['#/apps', 'Aplicações', 'Publicar e acompanhar cada site, API ou serviço'],
   ['#/pipeline', 'Pipeline padrão', 'As etapas e regras que as aplicações seguem ao publicar'],
@@ -331,9 +331,12 @@ S.brand = {
   footer: '',
 };
 
+/** Logo e nome. No menu, levam à Visão geral; no login (hero), são só a marca. */
 function brandEl(hero?) {
   const b = S.brand,
-    el = h('div', { class: 'brand' + (hero ? ' hero' : '') });
+    el = hero
+      ? h('div', { class: 'brand hero' })
+      : h('a', { class: 'brand', href: '#/', title: 'Ir para a Visão geral', 'aria-label': `${b.name}: ir para a Visão geral` });
   if (b.logo && b.logo_mode === 'wordmark') el.append(h('img', { class: 'logo', src: b.logo, alt: b.name }));
   else {
     el.append(
