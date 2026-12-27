@@ -6,6 +6,10 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Cancelar uma publicação:** o botão "Cancelar" encerra na hora o build, os testes ou a espera por aprovação, e a versão no ar continua. No terminal, `tb cancel <app>`. Backup, release e troca de réplica terminam antes; se a troca já tinha começado, a versão anterior volta.
+
 ## 2.5.1 (26/12/2026)
 
 - **Instalados mostra tudo o que veio do Catálogo:** aplicativos com vários serviços, como o Checkmate, e bancos integrados não apareciam na aba. O que já estava instalado aparece ao atualizar.

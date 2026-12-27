@@ -1,9 +1,10 @@
 """Pipeline de publicação em estágios (como o GitLab): fonte → teste → build → segurança → candidato → deploy → smoke."""
+import contextlib
 import json
 import time
 from datetime import datetime
 
-from . import devsecops as ds, diagnose, inbox, problems, repoconfig, rollout
+from . import devsecops as ds, diagnose, halt, inbox, problems, repoconfig, rollout
 from .db import ident
 from .environments import PRODUCTION_ONLY
 from .pipelinebase import CHECK_STAGES, http_get, promote_names, STAGE_LABELS, stage_names, StageFailed, wait_healthy
@@ -14,6 +15,7 @@ from .pipelinetests import TestStages
 from .workqueue import Postponed
 
 LOG_KEEP = 30000        # caracteres de log guardados por estágio (o final do log é o que importa)
+FIRM = ("backup", "release", "deploy")     # cortar no meio deixaria um backup, uma migração do banco ou uma réplica pela metade
 ENV_SECONDS = 600       # idade máxima dos segredos lidos do cofre dentro de uma publicação (uma aprovação pode demorar horas)
 BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "security"]
 
@@ -37,6 +39,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.scan_result = {}
         self.image_id = None
         self._env, self._env_marks = None, {}
+        self.stop = panel.deploy_stop(dep_id)
         self._cves = set()              # de onde vêm as falhas da imagem: "base" ou "pacote"
         self.policy = panel.effective_policy(self.app)
 
@@ -59,17 +62,23 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.db.x("UPDATE stages SET status='running', started_at=? WHERE id=?", (time.time(), sid))
         status = "success"
         try:
-            res = fn(log)
+            with self.stop.firm() if name in FIRM else contextlib.nullcontext():
+                res = fn(log)
+            if self.stop.asked.is_set():
+                raise halt.Cancelled
             if res in ("skipped", "warning"):
                 status = res
-        except StageFailed as e:
-            log(f"✘ {e}")
-            status = "failed"
         except Exception as e:  # noqa: BLE001
-            log(f"✘ erro inesperado: {type(e).__name__}: {e}")
-            status = "failed"
+            if self.stop.asked.is_set():
+                log(f"⊘ publicação cancelada por {self.stop.who}")
+                status = "cancelled"
+            else:
+                log(f"✘ {e}" if isinstance(e, StageFailed) else f"✘ erro inesperado: {type(e).__name__}: {e}")
+                status = "failed"
         flush()
         self.db.x("UPDATE stages SET status=?, finished_at=? WHERE id=?", (status, time.time(), sid))
+        if status == "cancelled":
+            raise halt.Cancelled(self.stop.who)
         if status == "failed":
             raise StageFailed(name)
 
@@ -91,6 +100,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self._stage(name, lambda log: (log(why), "skipped")[1])
 
     def _finish(self, status, note=""):
+        if status == "cancelled":
+            self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
+            if self.dep["trigger"] not in ("scale", "check"):
+                self.p.github_report(self.app, self.id, "error", "publicação cancelada")
+            return
         if self.dep["trigger"] == "check":      # validação sem publicar: status próprio, sem status no GitHub nem notificação
             status = "checked" if status in ("success", "checked") else "check_failed"
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
@@ -239,10 +253,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             rt = self.p.runtime_for(self.app, e, log, local=e is self.engine)
         except self.p.Error as err:
             raise StageFailed(str(err)) from None
-        ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
-                          labels={"opshub.app": self.slug, "opshub.deployment": str(self.id)},
-                          memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
-                          command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, runtime=rt, **({"k8s": k8s} if k8s else {}))
+        with self.stop.firm():          # cortado no meio, o container nasceria sem ninguém para remover
+            ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
+                              labels={"opshub.app": self.slug, "opshub.deployment": str(self.id)},
+                              memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
+                              command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, runtime=rt, **({"k8s": k8s} if k8s else {}))
         if not ok:
             log(out)
             raise StageFailed(f"não foi possível iniciar o container {name}")
@@ -274,6 +289,9 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             self._deploy_and_smoke(image)
         except Postponed:
             pass                    # aftercrash.py recomeça quando o painel abrir
+        except halt.Cancelled as e:
+            self._traffic_cleanup()
+            self._on_cancel(str(e))
         except StageFailed as e:
             self._traffic_cleanup()
             self._on_failure(str(e))

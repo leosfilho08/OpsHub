@@ -145,6 +145,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `DELETE /api/apps/{id}/queue` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/queue/now` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/rollback` | Desenvolvedor | sim |
+| `POST /api/apps/{id}/deployments/{did}/cancel` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/restart` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/stop` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/start` | Desenvolvedor | sim |

@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 
 from .credentials import failure_kind
-from . import legacy, security
+from . import halt, legacy, security
 from .words import count
 
 API = "https://api.github.com"
@@ -316,7 +316,7 @@ class GitHubMixin:
                 return "failure", detail
             if time.time() >= end or self.stop_flag.is_set():
                 return "failure", f"tempo esgotado esperando o CI ({self.ci_timeout // 60} min): {detail}"
-            time.sleep(self.ci_poll)
+            halt.sleep(self.ci_poll)
 
     # ------------------------------------------------------------------ métricas e saúde do CI por aplicação
     def github_refresh(self, app):

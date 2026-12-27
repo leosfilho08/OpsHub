@@ -2,6 +2,7 @@
 import json
 import time
 
+from . import halt
 from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
 from .proxy import SETTLE_SECONDS
 from .stackbase import KEEP, KEEP_NAME
@@ -60,7 +61,7 @@ class ReleaseStages:
                     return
                 if r["approval"] == "rejected":
                     raise StageFailed(f"rejeitado por {r['approved_by']}")
-                time.sleep(0.1)
+                halt.sleep(0.1)
             self.db.x("UPDATE deployments SET approval='expired' WHERE id=?", (self.id,))
             raise StageFailed("tempo de aprovação esgotado")
 
@@ -117,7 +118,7 @@ class ReleaseStages:
             self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
             self._start(name, image, 0, log, noport=True)
-            time.sleep(self.p.worker_grace)
+            halt.sleep(self.p.worker_grace)
             st = self.engine.status(name)
             log(f"worker iniciado; estado após {self.p.worker_grace:g}s: {st}")
             try:
@@ -149,7 +150,7 @@ class ReleaseStages:
                 eng = self.engine.for_server(pl["server"])
                 if settle and i:
                     log(f"aguardando {SETTLE_SECONDS}s para o domínio voltar a usar a réplica anterior antes de trocar a próxima")
-                    time.sleep(SETTLE_SECONDS)
+                    halt.sleep(SETTLE_SECONDS)
                 self.touched.append(pl)
                 if pl.get("k8s"):
                     self._deploy_k8s(pl, eng, image, log, worker)
@@ -166,7 +167,7 @@ class ReleaseStages:
                 self.p.keep_logs(a, pl["name"], eng)
                 self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]))
                 if worker:
-                    time.sleep(self.p.worker_grace)
+                    halt.sleep(self.p.worker_grace)
                     if eng.status(pl["name"]) != "running":
                         log(eng.logs(pl["name"], 30))
                         raise StageFailed(f"worker {pl['name']} encerrou logo ao iniciar")
@@ -283,25 +284,30 @@ class ReleaseStages:
             self._containers_changed()
         return restored, len(self.touched), note
 
+    def _undo(self):
+        """Marca o que faltava como pulado e, se a produção foi tocada, volta a versão anterior em cada réplica. Devolve o que dizer sobre isso."""
+        self.db.x("UPDATE stages SET status='skipped' WHERE deployment_id=? AND status IN ('pending','running')", (self.id,))
+        row = self.db.one("SELECT status FROM stages WHERE deployment_id=? AND name='deploy'", (self.id,))
+        if not row or row["status"] not in ("success", "failed", "cancelled"):
+            return " · a produção não foi alterada"
+        restored, total, extra = self._restore()
+        if self.prev and self.prev.get("image"):
+            return extra + f" · rollback automático para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
+        return extra + " · sem versão anterior; containers removidos"
+
+    def _on_cancel(self, who):
+        """Alguém cancelou: nada a diagnosticar nem a avisar, só deixar no ar o que já estava."""
+        note = f"Cancelada por {who}" + self._undo()
+        if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name='release' AND status='success'", (self.id,)):
+            note += " · o comando de release já tinha terminado, e o que ele mudou no banco continua"
+        self.db.x("UPDATE deployments SET approval='expired' WHERE id=? AND approval='pending'", (self.id,))
+        self._finish("cancelled", note)
+
     def _on_failure(self, why):
-        """Falha: marca pendentes como ignorados; se a produção foi tocada, restaura a versão anterior em cada réplica."""
-        for s in self.db.q("SELECT id FROM stages WHERE deployment_id=? AND status IN ('pending','running')", (self.id,)):
-            self.db.x("UPDATE stages SET status='skipped' WHERE id=?", (s["id"],))
+        """Falha: explica a causa e, se a produção foi tocada, volta a versão anterior."""
         names = {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=?", (self.id,))}
-        deploy_row = self.db.one("SELECT status FROM stages WHERE deployment_id=? AND name='deploy'", (self.id,))
-        deploy_touched = bool(deploy_row) and deploy_row["status"] in ("success", "failed")
-        label = STAGE_LABELS.get(why, why)
-        note = f"Falhou em: {label}" if why in names else f"Falhou: {why}"
-        if not deploy_touched:
-            note += " · a produção não foi alterada"
+        note = (f"Falhou em: {STAGE_LABELS.get(why, why)}" if why in names else f"Falhou: {why}") + self._undo()
         a = self.app
-        if deploy_touched:
-            restored, total, extra = self._restore()
-            note += extra
-            if self.prev and self.prev.get("image"):
-                note += f" · rollback automático para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
-            else:
-                note += " · sem versão anterior; containers removidos"
         try:
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
             dep["note"] = note

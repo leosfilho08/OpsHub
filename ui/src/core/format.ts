@@ -24,7 +24,7 @@ const LABEL = {
 const warned = d => d.status === 'success' && (d.warnings || (d.stages || []).filter(s => s.status === 'warning').length) > 0;
 /** O estado de uma publicação para cor e ícone, e o mesmo em palavras. */
 const outcome = d => (warned(d) ? 'warning' : d.status);
-const outcomeText = d => (warned(d) ? 'sucesso com avisos' : LABEL[d.status] || d.status);
+const outcomeText = d => (warned(d) ? 'sucesso com avisos' : d.status === 'cancelled' ? 'cancelada' : LABEL[d.status] || d.status);
 
 const ago = ts => {
   if (!ts) return '—';

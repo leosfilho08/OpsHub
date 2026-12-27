@@ -376,6 +376,14 @@ class AppTestsMixin:
         stop.set()
         self.engine.stop_test(self._test_box(run_id))
 
+    def tests_stop(self, dep_id):
+        """A publicação foi cancelada: os testes dela param junto."""
+        for r in self.db.q("SELECT id FROM test_runs WHERE deployment_id=? AND status IN ('queued','running')", (dep_id,)):
+            stop = self._test_stops.get(r["id"])
+            if stop:
+                stop.set()
+                self.engine.stop_test(self._test_box(r["id"]))
+
     def _perform(self, t, place, rid, stop):
         if t["opens_app"] and not place.url:
             return Result("skipped", place.why or "a aplicação não está no ar")

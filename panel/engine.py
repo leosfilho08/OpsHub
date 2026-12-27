@@ -8,7 +8,7 @@ import shutil
 import socket
 import subprocess
 
-from . import legacy
+from . import halt, legacy
 from .errors import PanelError
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
@@ -112,7 +112,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
     def _run(self, args, timeout=900, input_=None, config=None):
         """`config`: pasta DOCKER_CONFIG isolada (credenciais de registry só durante um pipeline; nunca o ~/.docker do usuário)."""
         try:
-            p = subprocess.run(["docker", *(["--config", config] if config else []), *args], capture_output=True, text=True, timeout=timeout, input=input_, env=self._env())
+            p = halt.run(["docker", *(["--config", config] if config else []), *args], capture_output=True, text=True, timeout=timeout, input=input_, env=self._env())
         except FileNotFoundError:
             return 127, "docker não encontrado no PATH"
         except subprocess.TimeoutExpired:

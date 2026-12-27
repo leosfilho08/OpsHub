@@ -6,6 +6,8 @@ import threading
 import time
 from contextlib import contextmanager
 
+from . import halt
+
 YOUNG_SECONDS = 45          # um build recém-começado ainda não ocupou a memória dele: até lá, conta inteiro
 LOOK_SECONDS = 1
 OFFER_SECONDS = 0.2
@@ -67,6 +69,7 @@ class WorkQueue:
                         waiting(why)
                     if self.stop.is_set():
                         raise Postponed
+                    halt.check()
                     self._turn.wait(OFFER_SECONDS if offer else LOOK_SECONDS)
             finally:
                 self._line.remove(ticket)

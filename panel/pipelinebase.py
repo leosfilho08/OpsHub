@@ -4,6 +4,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from . import halt
+
 STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate", "deploy", "smoke"]
 MISSING_SECONDS = 20      # quanto tempo a rota do health check pode responder 404 antes de o painel desistir
 CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem publicar
@@ -60,7 +62,7 @@ def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <
             break
         pause = 0.2 if time.time() - start < 5 else 1
         missing = missing + pause if last == 404 else 0
-        time.sleep(pause)
+        halt.sleep(pause)
     if last == 404:
         log(f"a aplicação está no ar, mas não tem a rota {path} (404). Em Configuração, troque o caminho do health check por um que exista, como /")
         return False

@@ -13,6 +13,7 @@ import threading
 import time
 from urllib.parse import unquote, urlsplit
 
+from . import halt
 from .vault import AESGCM, VaultError, _unb64, require_aes
 
 PIECE = 1 << 20              # de um arquivo
@@ -169,6 +170,7 @@ class Channel:
                 self.got += 1
                 return data
             self._check()
+            halt.check()
 
     def send(self, message):
         self._push(json.dumps(message).encode())

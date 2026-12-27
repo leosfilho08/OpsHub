@@ -16,6 +16,8 @@ import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from . import halt
+
 LABEL = "opshub.tool"
 GIT_IMAGE = "alpine/git:v2.49.1"
 TOFU_IMAGE, TERRAFORM_IMAGE, TOFU_VERSION = "ghcr.io/opentofu/opentofu", "hashicorp/terraform", "1.10.6"
@@ -68,7 +70,7 @@ class Toolbox:
 
     def _docker(self, args, timeout, text=None):
         try:
-            p = subprocess.run(["docker", *args], capture_output=True, text=True, errors="replace", timeout=timeout, input=text, env=self.engine._env())
+            p = halt.run(["docker", *args], capture_output=True, text=True, errors="replace", timeout=timeout, input=text, env=self.engine._env())
         except FileNotFoundError:
             return 127, "o Docker não está instalado"
         except subprocess.TimeoutExpired:
@@ -139,7 +141,7 @@ class Toolbox:
         # os hooks e os filtros da máquina não existem lá dentro, e o usuário também não
         cmd, box, name = self.command(GIT_IMAGE, [*rules, *args], {"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", **lent}, write=[folder], cwd=folder, network=network)
         try:
-            return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=box, stdin=subprocess.DEVNULL)
+            return halt.run(cmd, capture_output=True, text=True, timeout=timeout, env=box, stdin=subprocess.DEVNULL)
         except subprocess.TimeoutExpired:
             self.drop(name)
             raise

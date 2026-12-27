@@ -110,6 +110,7 @@ const NAMES = {
   'convite.removido': 'Removeu um convite',
   'dependencias.automatico': 'Mudou a conferência de dependências',
   'deploy.aprovado': 'Aprovou a publicação',
+  'deploy.cancelado': 'Cancelou a publicação',
   'deploy.correcao_aplicada': 'Aplicou uma correção sugerida',
   'deploy.falhou': 'A publicação falhou',
   'deploy.fila_falhou': 'A publicação da fila falhou',

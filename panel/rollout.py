@@ -3,6 +3,8 @@
 import json
 import time
 
+from . import halt
+
 DEFAULT = {"steps": [10, 50], "step_seconds": 30, "probes": 20, "max_error_pct": 5.0, "max_latency_ms": 2000, "hold_seconds": 30}
 LIMITS = {"step_seconds": (0, 3600), "probes": (3, 500), "max_error_pct": (0, 100), "max_latency_ms": (10, 60000), "hold_seconds": (0, 3600)}
 
@@ -86,7 +88,7 @@ def probe(http_get, port, path, host, n, interval):
         if not 200 <= st < 400:
             errs += 1
         if interval and i < n - 1:
-            time.sleep(interval)
+            halt.sleep(interval)
     return errs, lat
 
 

@@ -257,6 +257,7 @@ Um erro no arquivo para a publicação na etapa *Código*, com a lista do que co
 ## 5. Rollback, versões e estratégias de publicação
 
 - **Rollback automático:** se o candidato não ficar saudável a produção não é tocada; se o smoke test falhar depois da troca, todas as réplicas voltam.
+- **Cancelar uma publicação:** abra a publicação em andamento, na aba *Pipelines*, e clique em *Cancelar* (ou `tb cancel minha-app`). O build, os testes e as esperas param na hora, e a versão no ar continua. Backup, comando de release e troca de réplica terminam antes de parar, para não ficarem pela metade; se a troca já tinha começado, a versão anterior volta sozinha. O que o release já mudou no banco continua mudado, e a publicação avisa. Quem cancelou fica na Auditoria.
 - **Rollback manual:** aba *Versões e rollback* → "Voltar para esta versão". **Reaproveita a imagem antiga** (sem rebuild, em segundos). Antes de voltar, o painel confere: a imagem ainda existe? as migrações de banco são compatíveis? (`versions.py`). Opção de fazer backup antes.
 - **Estratégias:** `rolling` (padrão), `canary` (a versão nova recebe uma fração do tráfego e sobe por etapas) e `bluegreen` (a nova sobe inteira e o tráfego troca de uma vez, com a antiga de reserva). Código em `rollout.py`.
 - **Troca sem queda pelo domínio:** a versão antiga recebe um pedido para encerrar e tem até 10 segundos para terminar o que estava respondendo. Com o proxy ligado, o painel espera 3 segundos entre uma réplica e a próxima, para o domínio voltar a usar a que acabou de subir. Com uma réplica só, quem chega no meio da troca espera até 5 segundos; se a aplicação demora mais que isso para subir, use duas réplicas.
@@ -399,6 +400,7 @@ tb apps
 tb status minha-app
 tb up                        # na pasta do projeto: cadastra, publica e mostra o endereço (cap. 48.7)
 tb deploy minha-app          # acompanha cada etapa até o fim
+tb cancel minha-app          # para a publicação em andamento
 tb rollback minha-app        # --version N escolhe a versão
 tb scale minha-app 3
 tb restart minha-app

@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 
+from . import halt
 from .engine_env import quoted_env_file
 
 
@@ -17,7 +18,7 @@ class ComposeCliMixin:
     def _compose(self, args, timeout, input_=None, env=None):
         """→ (código, stdout, stderr)"""
         try:
-            p = subprocess.run(["docker", "compose", *args], capture_output=True, text=True, timeout=timeout, input=input_, env={**self._compose_env(), **(env or {})})
+            p = halt.run(["docker", "compose", *args], capture_output=True, text=True, timeout=timeout, input=input_, env={**self._compose_env(), **(env or {})})
         except FileNotFoundError:
             return 127, "", "docker não encontrado no PATH"
         except subprocess.TimeoutExpired:

@@ -10,6 +10,8 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
+from . import halt
+
 
 class GitError(Exception):
     pass
@@ -75,7 +77,7 @@ def _run(args, cwd=None, timeout=180, env=None, folder=None):
         raise GitError("a cópia local do repositório foi alterada por fora; a próxima publicação baixa o código de novo")
     try:
         p = box.git([*SAFE, *args], env or {}, folder, timeout) if box and folder else None
-        p = p or subprocess.run(["git", *SAFE, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or _env())
+        p = p or halt.run(["git", *SAFE, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env or _env())
     except FileNotFoundError:
         raise GitError("git não está instalado")
     except subprocess.TimeoutExpired:

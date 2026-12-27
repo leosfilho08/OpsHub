@@ -69,9 +69,13 @@ class TestRunsMixin:
         history = ["-v", f"{mount}/.git:/src/.git:ro,z"] if os.path.isdir(f"{mount}/.git") else []
         args = ["run", "--rm", *(["--name", name] if name else []), "--label", f"{TEST_LABEL}=1", *self._confined(), *limit, "--cpu-shares", "512", "--pids-limit", "4096",
                 "--network", self._tests_network(), "-v", f"{mount}:/src:z", *history, "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"), image, "sh", "-c", command]
-        rc, out = self._run(args, timeout=timeout)
-        if rc == TIMED_OUT and name:        # parar de esperar não para o container
-            self._run(["rm", "-f", "-v", name], timeout=60)
+        ended = False
+        try:
+            rc, out = self._run(args, timeout=timeout)
+            ended = rc != TIMED_OUT
+        finally:
+            if name and not ended:          # parar de esperar não para o container
+                self._run(["rm", "-f", "-v", name], timeout=60)
         return rc == 0, out[-6000:]
 
     # ------------------------------------------------------------------ teste isolado

@@ -132,6 +132,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppDomainsMixin, DeploysMixi
         self._migration_init()
         self.started_at = time.time()
         self._running, self._restarting, self._mu = set(), set(), threading.Lock()
+        self._deploy_stops = {}          # publicação em andamento -> halt.Stop
         self._temp_ports = set()
         self._defaults_lock = threading.Lock()
         self.threads = []

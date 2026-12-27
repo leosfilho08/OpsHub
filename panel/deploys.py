@@ -5,9 +5,11 @@ import re
 import threading
 import time
 
-from . import composerun, gitops, pipeline
+from . import composerun, gitops, halt, pipeline
 from .db import ident
 from .errors import PanelError
+
+CANCELLING = "Cancelando: espera o passo atual terminar com segurança."
 
 
 class DeploysMixin:
@@ -39,13 +41,38 @@ class DeploysMixin:
     def _spawn(self, did, image_override=None):
         def go():
             try:
-                self._pipeline(did).execute(image_override)
+                with halt.bound(self.deploy_stop(did)):
+                    self._pipeline(did).execute(image_override)
             except Exception as e:  # noqa: BLE001
                 self.db.x("UPDATE deployments SET status='failed', finished_at=?, note=? WHERE id=?", (time.time(), f"erro interno: {e}", did))
                 self.release(self.db.one("SELECT app_id FROM deployments WHERE id=?", (did,))["app_id"])
+            finally:
+                self._deploy_stops.pop(did, None)
+        self.deploy_stop(did)
         t = threading.Thread(target=go, daemon=True, name=f"pipeline-{did}")
         t.start()
         self.threads.append(t)
+
+    def deploy_stop(self, did):
+        with self._mu:
+            return self._deploy_stops.setdefault(did, halt.Stop())
+
+    def deploy_cancel(self, actor, app_id, dep_id):
+        """Encerra uma publicação em andamento. A versão no ar continua; se a troca já tinha começado, a anterior volta."""
+        self.require(actor, "dev")
+        a = self.get_app(app_id)
+        d = self.db.one("SELECT status FROM deployments WHERE id=? AND app_id=?", (dep_id, app_id))
+        if not d:
+            raise PanelError("publicação não encontrada", 404)
+        stop = self._deploy_stops.get(dep_id)
+        if not stop or d["status"] not in ("queued", "running", "waiting"):
+            raise PanelError("esta publicação já terminou", 409)
+        if stop.asked.is_set():
+            return
+        self.db.audit(actor["username"], "deploy.cancelado", a["name"], f"#{dep_id}")
+        self.db.x("UPDATE deployments SET note=? WHERE id=?", (CANCELLING, dep_id))
+        stop.ask(actor["username"])
+        self.tests_stop(dep_id)
 
     def start_deploy(self, actor_name, app_id, trigger="manual", sha=None, direct=False):
         """`direct`: publica na produção mesmo quando ela só recebe versões promovidas do teste (urgência ou máquina reconstruída)."""
@@ -228,6 +255,7 @@ class DeploysMixin:
         if not d:
             raise PanelError("publicação não encontrada", 404)
         d["stages"] = self.db.q("SELECT id,ord,name,status,started_at,finished_at,log FROM stages WHERE deployment_id=? ORDER BY ord", (dep_id,))
+        d["cancelling"] = d["note"] == CANCELLING
         d["rollout"] = self.rollout_view(dep_id)
         d["diagnosis"] = json.loads(d["diagnosis"]) if d.get("diagnosis") else (self.diagnosis_for(dep_id) if d["status"] in ("failed", "check_failed") else None)
         for s in d["stages"]:

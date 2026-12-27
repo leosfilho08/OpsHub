@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .. import halt
 from .policy import finding
 
 FAILED = "⚠"          # começo das linhas de log de uma ferramenta instalada que não conseguiu verificar
@@ -28,7 +29,7 @@ def _last_line(text):
 
 def _run(cmd, runner, ok=(0,), timeout=300, env=None):
     try:
-        p = (runner or subprocess.run)(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
+        p = (runner or halt.run)(cmd, capture_output=True, text=True, timeout=timeout, env={**os.environ, **(env or {})})
     except subprocess.TimeoutExpired:
         raise ToolFailed(f"passou de {timeout} segundos") from None
     except OSError as e:

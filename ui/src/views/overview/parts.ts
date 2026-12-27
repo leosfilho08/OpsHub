@@ -16,6 +16,7 @@ const RESULT = {
   running: 'em andamento',
   queued: 'na fila',
   waiting: 'espera aprovação',
+  cancelled: 'cancelada',
 };
 
 /** O que está esperando a pessoa, do mais grave ao menos grave. Uma aplicação aparece uma vez só. */
@@ -191,6 +192,7 @@ const DEPLOY = {
   running: 'está sendo publicada',
   queued: 'está na fila',
   waiting: 'espera aprovação',
+  cancelled: 'teve a publicação cancelada',
 };
 const what = d =>
   warned(d) && !WHAT[d.trigger]

@@ -9,6 +9,7 @@ Uso rápido:
   tb up [--yes] [--env-file .env]         dentro da pasta do projeto: cadastra (na primeira vez), publica e mostra o endereço
   tb deploy <app> [--no-wait]             dispara o pipeline e acompanha até o fim
                   [--fila | --agora]      fora do horário de publicar: espera a abertura, ou sai já
+  tb cancel <app>                         para a publicação em andamento; a versão no ar continua
   tb rollback <app> [--version N]         volta para a versão anterior (ou para o deploy N)
   tb restart <app> | tb scale <app> N
   tb logs <app>                           últimas linhas de log
@@ -189,6 +190,17 @@ def cmd_deploy(a):
     st = follow(r["deployment"])
     print(f"{OK if st == 'success' else BAD} deploy #{r['deployment']}: {st}")
     return 0 if st == "success" else 1
+
+
+def cmd_cancel(a):
+    ap = resolve(a.app)
+    now = next((d for d in call("GET", f"/api/apps/{ap['id']}/deployments") if d["status"] in ("queued", "running", "waiting")), None)
+    if not now:
+        raise CliError("não há publicação em andamento")
+    call("POST", f"/api/apps/{ap['id']}/deployments/{now['id']}/cancel", {})
+    st = follow(now["id"])
+    print(f"{OK if st == 'cancelled' else BAD} deploy #{now['id']}: {st}")
+    return 0 if st == "cancelled" else 1
 
 
 # ------------------------------------------------------------------ tb up: da pasta do projeto ao endereço no ar
@@ -543,6 +555,7 @@ def parser():
     flag = {"action": "store_true"}
     add("up", cmd_up, (("--yes", "-y"), flag), (("--push",), flag), (("--no-wait",), flag), (("--name",), {}), (("--branch",), {}), (("--env-file",), {}), help="publica o projeto da pasta atual")
     add("fix", cmd_fix, (("deploy",), {"type": int}), help="aplica a correção sugerida para um deploy que falhou e publica de novo")
+    add("cancel", cmd_cancel, app)
     add("deploy", cmd_deploy, app, (("--no-wait",), {"action": "store_true"}), (("--fila",), {"action": "store_true"}), (("--agora",), {"action": "store_true"}))
     add("rollback", cmd_rollback, app, (("--version",), {"type": int}), (("--backup",), {"action": "store_true"}))
     add("restart", cmd_restart, app)

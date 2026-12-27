@@ -21,7 +21,7 @@ from helpers import new_app, wait_until
 ROOT = Path(__file__).resolve().parents[2]
 # a migração da AWS roda no processo das telas, e por isso a memória dela não está aqui
 OWNED = set(SEEN) | {"_mu", "_ans_current", "_ans_lock", "_ans_queue_mu", "_checks_last", "_inst_mu", "_inst_slots", "_offsite_retry", "_proxy_loaded", "_rebuild", "_restarting",
-                     "_test_git", "_test_slots", "_test_stops", "threads", "work"}
+                     "_deploy_stops", "_test_git", "_test_slots", "_test_stops", "threads", "work"}
 
 
 @pytest.fixture

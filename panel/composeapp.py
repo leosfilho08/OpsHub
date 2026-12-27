@@ -9,7 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
-from . import compose
+from . import compose, halt
 
 KEEP = 5            # versões guardadas por aplicação
 UP_TIMEOUT = 900    # inclui o tempo de uma migração de banco feita por um serviço do compose
@@ -144,7 +144,7 @@ class ComposeAppMixin:
                 return True, ", ".join(ok)
             if time.time() >= end:
                 return False, f"depois de {seconds:g}s ainda faltava: " + ", ".join(wait)
-            time.sleep(0.5)
+            halt.sleep(0.5)
 
     def compose_restart(self, a, cur, env):
         """Aplica as variáveis de agora. Se nada mudou, reinicia o serviço principal, que é o que quem clica espera."""

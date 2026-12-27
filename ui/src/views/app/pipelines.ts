@@ -6,7 +6,7 @@ import { LABEL, ago, dur, outcomeText, sha7 } from '../../core/format';
 import { keep, render } from '../../core/router';
 import { EXTRA, can } from '../../core/state';
 import { dataTable } from '../../core/table';
-import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
+import { alertBox, ask, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
 import { doRollback } from './detail';
 import { inTest } from './publish';
 import { providerFlow } from './provider-flow';
@@ -119,6 +119,12 @@ const REUSED = {
 
 const iconLink = (href, label) => h('a', { class: 'btn icon sm ghost', href, 'aria-label': label, title: label }, icon('back'));
 
+async function cancel(a, d) {
+  const kept = a.current_deployment_id ? ' A versão que está no ar continua.' : '';
+  if (!(await ask(`Cancelar a publicação #${d.id}?${kept}`))) return;
+  if (await act(() => api('POST', `/api/apps/${a.id}/deployments/${d.id}/cancel`), 'Cancelando a publicação')) render();
+}
+
 async function pipelineDetail(a, did) {
   const d = await api('GET', '/api/deployments/' + did),
     key = 'tb_stage_' + did;
@@ -201,13 +207,14 @@ async function pipelineDetail(a, did) {
         d.id !== a.current_deployment_id &&
         can('dev') &&
         btn('Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha)), 'sm'),
+      running && !d.cancelling && can('dev') && btn('Cancelar', () => cancel(a, d), 'sm', { icon: 'x' }),
     ),
     gate,
     unsent,
     d.approved_by &&
       d.approval !== 'pending' &&
       h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
-    d.note && h('div', { class: d.status === 'queued' ? 'note mb4' : 'note bad mb4' }, d.note),
+    d.note && h('div', { class: d.cancelling || ['queued', 'cancelled'].includes(d.status) ? 'note mb4' : 'note bad mb4' }, d.note),
     REUSED[d.trigger] &&
       h(
         'div',
