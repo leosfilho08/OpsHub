@@ -87,6 +87,7 @@ from .users import UsersMixin
 from .apps import AppsMixin
 from .apptests import AppTestsMixin
 from .deploys import DeploysMixin
+from .dbpage import DbPageMixin
 from .deployqueue import DeployQueueMixin
 from .duplicate import DuplicateMixin
 from .projectsetup import ProjectSetupMixin
@@ -107,7 +108,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
+class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, NotifyConfigMixin, DatabasesMixin, DbPageMixin, InsightsMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, ServicesMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     owns_work = True                # um comando no terminal ou o processo das telas abrem o banco sem encerrar o que está em andamento
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
@@ -129,6 +130,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, DeploysMixin, DeployQueueMix
         self._defaults_lock = threading.Lock()
         self.threads = []
         self._pitr_jobs = {}
+        self._db_busy, self._db_mu = set(), threading.Lock()
         self.health_timeout = 45
         self.worker_grace = 5
         self.traffic = {}

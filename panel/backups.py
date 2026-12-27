@@ -312,17 +312,30 @@ class BackupsMixin:
             return self.restore_service(r, user)
         return self._restore_app_volume(r, user)
 
-    def _restore_database(self, d, r, path, rename, user):
-        """PostgreSQL troca o banco inteiro no fim, e o Redis para enquanto recebe o arquivo; nos outros, quem grava precisa parar."""
+    def _swap_content(self, d, user, load):
+        """Guarda uma cópia do que o banco tem e troca o conteúdo com `load()`. PostgreSQL troca o banco inteiro no fim, e o Redis para enquanto
+        recebe o arquivo; nos outros, quem grava precisa parar. Devolve (cópia de segurança, quem não voltou ao ar)."""
         apps = self.db.q("SELECT a.* FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],)) if d["engine"] in dbengines.LIVE_RESTORE else []
+        undone = False
         with self.paused(apps) as lost:
             safety = self._backup_db(d, "pre-restore", user)
             if safety["status"] != "ok":
-                raise self.Error(f"não foi possível criar o backup de segurança antes de restaurar: {safety['note']}", 500)
-            ok, out = self.load_database_backup(d, path, rename)
-        self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok={ok}")
+                raise self.Error(f"não foi possível criar o backup de segurança, então nada mudou: {safety['note']}", 500)
+            ok, out = load()
+            if not ok and d["engine"] != "postgres":
+                undone = self.load_database_backup(d, self.cfg.backups_dir / safety["file"])[0]
         if not ok:
-            raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']} (pre-restore).", 500)
+            kept = "Os dados de antes foram mantidos." if undone or d["engine"] == "postgres" else f"O estado anterior está no backup #{safety['id']}."
+            raise self.Error(f"o banco recusou o arquivo: {out.strip()[-500:]}. {kept}", 500)
+        return safety, lost
+
+    def _restore_database(self, d, r, path, rename, user):
+        try:
+            safety, lost = self._swap_content(d, user, lambda: self.load_database_backup(d, path, rename))
+        except self.Error as e:
+            self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} falhou")
+            raise self.Error(f"restauração falhou: {e}", e.status) from None
+        self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok=True")
         self.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
         return self._restored(safety, lost)
 

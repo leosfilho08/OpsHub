@@ -241,6 +241,12 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `DELETE /api/apps/{id}/databases/{dbid}` | Desenvolvedor | não |
 | `GET /api/databases` | Só leitura | não |
 | `POST /api/databases` | Desenvolvedor | não |
+| `GET /api/databases/versions` | Só leitura | não |
+| `GET /api/databases/{id}/page` | Só leitura | não |
+| `POST /api/databases/{id}/rows` | Administrador | não |
+| `POST /api/databases/{id}/query` | Administrador | não |
+| `POST /api/databases/{id}/password` | Administrador | não |
+| `POST /api/databases/{id}/import` | Administrador | não |
 | `POST /api/databases/{id}/backup` | Desenvolvedor | não |
 | `GET /api/databases/{id}` | Só leitura | não |
 | `PUT /api/databases/{id}` | Administrador | não |

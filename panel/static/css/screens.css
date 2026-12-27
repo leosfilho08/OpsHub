@@ -352,3 +352,9 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .env-changes li{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;padding:9px 0;border-bottom:1px solid var(--line)}
 .env-changes .hint{margin:0 0 0 auto}
 @media(max-width:900px){.envs{grid-template-columns:minmax(0,1fr)}.env-arrow{justify-self:center;transform:rotate(90deg)}}
+
+/* ── resultado de uma consulta a um banco ── */
+.dbrows{max-height:60vh;overflow:auto}
+.dbrows th{position:sticky;top:0;background:var(--surface)}
+.dbrows td{max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--mono);font-size:12px}
+.dbrows td:focus,.dbrows td:hover{white-space:pre-wrap;overflow-wrap:anywhere}

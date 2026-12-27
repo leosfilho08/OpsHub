@@ -20,7 +20,7 @@ class DatabasesMixin:
 
     IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 
-    def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None):
+    def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None, version=""):
         """Cria o banco. Com `storage_id`, os dados ficam em <local>/opshub/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
@@ -31,7 +31,9 @@ class DatabasesMixin:
         if self.db.one("SELECT id FROM databases WHERE name=?", (name,)):
             raise PanelError("já existe um banco com esse nome", 409, {"field": "name"})
         spec = DB_ENGINES[engine_name]
-        image = image or spec["image"]
+        if version and version not in dbengines.VERSIONS[engine_name]:
+            raise PanelError(f"versão inválida (use uma destas: {', '.join(dbengines.VERSIONS[engine_name])})", 400, {"field": "version"})
+        image = image or dbengines.VERSIONS[engine_name].get(version) or spec["image"]
         mount = mount or spec["mount"]
         if not self.IMAGE_REF.match(image) or not re.match(r"^/[A-Za-z0-9._/-]{1,120}$", mount):
             raise PanelError("imagem ou pasta de dados inválida")
@@ -47,7 +49,7 @@ class DatabasesMixin:
                 raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
             data_base, volume = f"{loc['path']}/{folder}", f"{loc['path']}/{folder}/data"
         port = self.free_port("databases")
-        env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn})
+        env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn, "image": image})
         did = self.db.x(f"INSERT INTO databases(id,name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount) VALUES({next_id('databases', 'database')},?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount))
         ok, out = self.engine.start_db(container, image, env, volume, mount, port, spec["port"], cmd)

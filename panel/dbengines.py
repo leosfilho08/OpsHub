@@ -14,6 +14,14 @@ DB_ENGINES = {
     "mongo": dict(label="MongoDB", image="mongo:7", port=27017, mount="/data/db", scheme="mongodb", env="MONGODB_URI", ext="archive.gz"),
     "redis": dict(label="Redis", image="redis:7-alpine", port=6379, mount="/data", scheme="redis", env="REDIS_URL", ext="rdb"),
 }
+# A primeira é a sugerida. Trocar a versão de um banco que já existe exige exportar e importar: os arquivos de dados não são compatíveis.
+VERSIONS = {
+    "postgres": {"16": "postgres:16-alpine", "18": "postgres:18-alpine", "17": "postgres:17-alpine", "15": "postgres:15-alpine", "14": "postgres:14-alpine"},
+    "mysql": {"8.4": "mysql:8.4", "8.0": "mysql:8.0"},
+    "mariadb": {"11": "mariadb:11", "11.4": "mariadb:11.4", "10.11": "mariadb:10.11"},
+    "mongo": {"7": "mongo:7", "8": "mongo:8", "6": "mongo:6"},
+    "redis": {"7": "redis:7-alpine", "8": "redis:8-alpine"},
+}
 LIVE_RESTORE = ("mysql", "mariadb", "mongo")      # recebem o backup com o banco atendendo: uma gravação no meio estraga a restauração
 ENGINE_NAMES = ", ".join(DB_ENGINES)
 
@@ -74,7 +82,8 @@ def start_config(d):
     """(variáveis, comando) para criar o container de um banco novo."""
     user, pw, name = d["db_user"], d["db_password"], d["db_name"]
     if d["engine"] == "postgres":
-        return {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": name}, None
+        fixed = {"PGDATA": DB_ENGINES["postgres"]["mount"]} if re.match(r"postgres:(1[89]|[2-9]\d)", d.get("image") or "") else {}       # desde a 18, a imagem usa outra pasta
+        return {"POSTGRES_USER": user, "POSTGRES_PASSWORD": pw, "POSTGRES_DB": name, **fixed}, None
     if d["engine"] in ("mysql", "mariadb"):
         p = "MYSQL" if d["engine"] == "mysql" else "MARIADB"
         return {f"{p}_ROOT_PASSWORD": pw, f"{p}_DATABASE": name, f"{p}_USER": user, f"{p}_PASSWORD": pw}, None

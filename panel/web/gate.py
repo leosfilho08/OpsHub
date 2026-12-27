@@ -3,23 +3,35 @@ import asyncio
 import errno
 import hmac
 import ipaddress
+import os
+import shutil
 import sqlite3
 import time
 import uuid
 
 import h11
+from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 
 from .. import security
 from . import replies
 
 MAX_BODY = 1_000_000
+MAX_FILE = 10 << 30           # arquivos enviados por uma tela: cópia de um banco, arquivo de um volume
+SPARE = 500 << 20
+CHUNK = 4 << 20
+DISCARD = 64 << 20
 BODY_SECONDS = 65            # quem começa a mandar o corpo e para não segura a conexão para sempre
 DISK_FULL = "o disco do servidor está cheio e nada foi gravado. O que já está no ar continua. Libere espaço no servidor (docker system df mostra o que ocupa mais) e tente de novo"
 DEFAULT_HEADERS = ((b"x-content-type-options", b"nosniff"), (b"x-frame-options", b"DENY"), (b"referrer-policy", b"no-referrer"))
 GONE = (ConnectionError, TimeoutError, asyncio.TimeoutError, h11.LocalProtocolError)
 LIMITED = ("/api/", "/status/", "/brand/logo")
 NO_CSRF = ("/api/webhooks/", "/api/login", "/api/auth/")      # pedidos feitos antes de existir uma sessão, ou por outro servidor
+
+
+def room(folder):
+    """O maior arquivo que cabe: ele é recebido e depois preparado em outro, no mesmo disco."""
+    return min(MAX_FILE, max(0, (shutil.disk_usage(folder).free - SPARE) // 2))
 
 
 class Refused(Exception):
@@ -32,11 +44,11 @@ class Refused(Exception):
 
 class Visit:
     """Um pedido: quem é, de onde vem e o que mandou. É o `ctx` que as rotas recebem."""
-    __slots__ = ("method", "path", "headers", "query", "ip", "secure", "token", "csrf_error", "raw", "body", "user", "uid", "cookies", "status", "unread", "size")
+    __slots__ = ("method", "path", "headers", "query", "ip", "secure", "token", "csrf_error", "raw", "body", "user", "uid", "cookies", "status", "unread", "size", "file")
 
     def __init__(self, method, path, headers, ip, secure):
         self.method, self.path, self.headers, self.ip, self.secure = method, path, headers, ip, secure
-        self.query, self.raw, self.body, self.user, self.uid, self.cookies, self.status = {}, b"", {}, None, "-", [], 0
+        self.query, self.raw, self.body, self.user, self.uid, self.cookies, self.status, self.file = {}, b"", {}, None, "-", [], 0, ""
         size = headers.getlist("content-length")
         self.size = int(size[0]) if len(size) == 1 and size[0].isascii() and size[0].isdigit() else None if size else 0
         if "transfer-encoding" in headers:
@@ -74,6 +86,39 @@ class Visit:
             parts.append(message.get("body", b""))
             more = message.get("more_body", False)
         self.raw, self.unread = b"".join(parts), False
+
+
+    async def save(self, receive, folder):
+        """Grava o corpo em um arquivo da pasta, sem passar pela memória."""
+        if not self.size:
+            raise Refused(400, "escolha um arquivo")
+        if self.size > MAX_FILE:
+            raise Refused(413, f"arquivo grande demais (até {MAX_FILE >> 30} GB)")
+        if self.size > room(folder):
+            raise Refused(507, "não há espaço no servidor para receber e preparar este arquivo")
+        self.file, more, held = os.path.join(folder, f"envio-{uuid.uuid4().hex}"), True, []
+        with open(self.file, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)) as f:
+            while more:
+                message = await asyncio.wait_for(receive(), BODY_SECONDS)
+                if message["type"] == "http.disconnect":
+                    raise ConnectionResetError
+                held.append(message.get("body", b""))
+                more = message.get("more_body", False)
+                if not more or sum(map(len, held)) >= CHUNK:
+                    await run_in_threadpool(f.write, b"".join(held))
+                    held.clear()
+        self.unread = False
+
+
+    async def discard(self, receive):
+        """Recusado antes de ler: joga fora o começo do corpo, para um navegador que ainda está enviando conseguir ler o motivo."""
+        seen = 0
+        while self.unread and seen < DISCARD:
+            message = await asyncio.wait_for(receive(), BODY_SECONDS)
+            if message["type"] == "http.disconnect":
+                break
+            seen += len(message.get("body", b""))
+            self.unread = message.get("more_body", False)
 
 
 def same_origin(headers):

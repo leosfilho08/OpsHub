@@ -304,6 +304,14 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 ---
 
+### 6.2 A página de um banco
+
+Em *Bancos de dados*, o nome abre a página do banco. **Resumo** mostra tamanho, memória, conexões, quem usa e a última cópia. **Tabelas** (ou coleções, ou chaves) mostra o que há nele; para o administrador, o nome abre as primeiras linhas. **Consulta** aceita um comando que só lê, até 200 linhas e 15 segundos.
+
+- **Só leitura de verdade:** no PostgreSQL, no MySQL e no MariaDB a consulta entra com a conta `opshub_leitura`, que o próprio banco impede de mudar dados. No MongoDB só há busca com filtro, e no Redis só uma lista de comandos que leem. Cada leitura vai para a Auditoria com o texto da consulta (`dbquery.py`, `dbpage.py`).
+- **Trocar a senha:** o painel cria outra, troca no banco, recria o container com ela e reinicia as aplicações vinculadas, se a pessoa quiser. Quem copiou a senha à mão precisa receber a nova.
+- **Trazer um banco de fora:** crie o banco na mesma versão do servidor antigo, ou em uma mais nova, e use *Importar um arquivo*. Aceita `.sql`, `.sql.gz` e `.dump` (PostgreSQL), `.sql` e `.sql.gz` (MySQL e MariaDB), `.archive` e `.archive.gz` (MongoDB) e `.rdb` (Redis). Linhas de dono, permissão e nome de banco do outro servidor são retiradas. O conteúdo anterior vira um backup, que volta se o arquivo for recusado (`dbimport.py`).
+
 ## 7. Segurança
 
 | Camada | Como funciona | Arquivo |

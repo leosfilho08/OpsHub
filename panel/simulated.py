@@ -8,7 +8,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import legacy
+from . import legacy, simulated_db
 from .simulated_compose import SimulatedComposeMixin
 from .simulated_pitr import SimulatedPitrMixin
 from .simulated_tests import SimulatedTestsMixin
@@ -517,6 +517,9 @@ class SimulatedEngine(SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsM
     def exec(self, name, args, timeout=600, input_=None):
         if args[:2] == ["redis-cli", "SAVE"]:
             return True, "OK"
+        known = simulated_db.answer(args, input_)
+        if known:
+            return known
         return True, f"-- dump de {name} ({args[0]})\nCREATE TABLE t();\n"
 
     def terminal_command(self, name):

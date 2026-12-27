@@ -106,6 +106,9 @@ const SPOTS: any[][] = [
   ['#/access/captcha', 'Captcha no login', 'Acesso e login', 'robo turnstile recaptcha', admin],
   ['#/access/codigo', 'Código por e-mail', 'Acesso e login', 'duas etapas otp', admin],
   ['#/access/recuperacao', 'Recuperação de senha', 'Acesso e login', 'esqueci minha senha', admin],
+  ['#/databases', 'Consultar um banco', 'Bancos de dados', 'sql select query tabelas ver dados', admin],
+  ['#/databases', 'Importar um banco de fora', 'Bancos de dados', 'trazer dump sql arquivo migrar pg_dump mysqldump', admin],
+  ['#/databases', 'Trocar a senha de um banco', 'Bancos de dados', 'rotacionar credencial', admin],
   ['#/databases', 'Voltar um banco no tempo', 'Bancos de dados', 'restaurar minuto exato pitr wal postgres apagou tabela desfazer', team],
   ['#/doctor', 'Atualização do painel', 'Diagnóstico', 'atualizar versao nova git pull update', admin, 'Atualização do painel'],
   ['#/pipeline', 'Exigir aprovação em todas', 'Pipeline padrão', 'liberacao ci backup global geral aplicacoes', team, 'Liberação'],
@@ -355,7 +358,7 @@ function build() {
         sub: engineName(b.engine),
         icon: '#/databases',
         keys: 'banco database',
-        run: only('#/databases', 'databases', b.name),
+        run: () => (location.hash = '#/databases/' + b.id),
         boost: 1,
       },
       can('dev') && {

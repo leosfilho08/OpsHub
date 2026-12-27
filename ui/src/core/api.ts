@@ -82,6 +82,30 @@ async function request(method: Method, path: string, body?: unknown): Promise<an
   return data;
 }
 
+/** Envia um arquivo inteiro como corpo do pedido. `onSent` recebe quantos bytes já foram. */
+function upload(path: string, file: File, onSent: (sent: number) => void): Promise<any> {
+  return new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', path);
+    for (const [k, v] of Object.entries({ 'Content-Type': 'application/octet-stream', 'X-TB-Client': 'web', ...authHeaders() }))
+      x.setRequestHeader(k, v);
+    x.upload.onprogress = e => onSent(e.loaded);
+    x.upload.onload = () => onSent(file.size);
+    x.onerror = () => reject(new Error('o envio foi interrompido. Confira a internet e tente de novo'));
+    x.onload = () => {
+      let data: any = {};
+      try {
+        data = JSON.parse(x.responseText);
+      } catch {
+        /* resposta sem JSON: vale a mensagem padrão */
+      }
+      if (x.status < 300) return resolve(data);
+      reject(Object.assign(new Error(data.error || `o painel não conseguiu responder (erro ${x.status})`), { data, status: x.status }));
+    };
+    x.send(file);
+  });
+}
+
 /** Roda uma ação e mostra o erro no campo certo ou em um aviso. Devolve `undefined` se ela falhou. */
 const act = async <T>(fn: () => T | Promise<T>, okMsg?: string): Promise<T | undefined> => {
   try {
@@ -114,4 +138,4 @@ async function download(path: string, name: string) {
 const saveJson = (obj: unknown, name: string) => saveBlob(new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' }), name);
 const saveText = (name: string, text: string) => saveBlob(new Blob([text], { type: 'text/plain' }), name);
 
-export { act, api, authHeaders, download, saveJson, saveText, startSession, written };
+export { act, api, authHeaders, download, saveJson, saveText, startSession, upload, written };

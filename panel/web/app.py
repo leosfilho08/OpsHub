@@ -1,10 +1,12 @@
 """A aplicação FastAPI: rotas, quem pode chamar cada uma e a tradução dos erros."""
 import json
 import re
+from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Request
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 
 from .. import __version__, routes as routes_pkg
@@ -21,10 +23,14 @@ NOT_FOUND = "rota não encontrada"
 NO_STATUS_PAGE = "<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>"
 
 
+def _query(request):
+    return dict(parse_qsl(request.scope["query_string"].decode("latin-1"), keep_blank_values=True))
+
+
 async def read_visit(request: Request) -> Visit:
     """O pedido com a busca e o corpo já lidos."""
     visit = request.state.visit
-    visit.query = dict(parse_qsl(request.scope["query_string"].decode("latin-1"), keep_blank_values=True))
+    visit.query = _query(request)
     await visit.read(request.receive)
     if visit.raw and not visit.path.startswith("/api/webhooks/"):        # o webhook confere a assinatura do texto original
         try:
@@ -43,7 +49,7 @@ class Routes:
     def __init__(self, app, panel):
         self.app, self.panel, self.subject = app, panel, "Sessão"
 
-    def __call__(self, method, pattern, role=None, client=None):       # client: ver clientaccess.py (sem marca = fechado para clientes)
+    def __call__(self, method, pattern, role=None, client=None, upload=False):       # client: ver clientaccess.py (sem marca = fechado para clientes)
         def deco(fn):
             names = re.findall(r"\{(\w+)\}", pattern)
 
@@ -52,7 +58,22 @@ class Routes:
                 if role:
                     self._allow(visit, role, client, params, (method, pattern))
                 return self._answer(visit, fn(visit, **params))
-            self.app.add_api_route(pattern, endpoint, methods=[method], response_model=None, name=fn.__name__, summary=f"{method} {pattern}", tags=[self.subject], openapi_extra={
+
+            async def receiving(request: Request):
+                """O corpo é um arquivo: a permissão é conferida antes de receber, e o arquivo some no fim."""
+                visit, params = request.state.visit, request.path_params
+                visit.query = _query(request)
+                try:
+                    await run_in_threadpool(self._allow, visit, role, client, params, (method, pattern))
+                    await visit.save(request.receive, self.panel.cfg.data_dir)
+                    return await run_in_threadpool(lambda: self._answer(visit, fn(visit, **params)))
+                except (PanelError, Refused):
+                    await visit.discard(request.receive)
+                    raise
+                finally:
+                    if visit.file:
+                        Path(visit.file).unlink(missing_ok=True)
+            self.app.add_api_route(pattern, receiving if upload else endpoint, methods=[method], response_model=None, name=fn.__name__, summary=f"{method} {pattern}", tags=[self.subject], openapi_extra={
                 "parameters": [{"name": n, "in": "path", "required": True, "schema": {"type": "string"}} for n in names],
                 "x-perfil": role or "público", "x-organizacoes": bool(client), "security": [{"token": []}] if role else []})
             return fn

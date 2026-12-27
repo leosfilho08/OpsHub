@@ -1,4 +1,5 @@
 """Bancos de dados, backups e locais de armazenamento."""
+from .. import dbengines
 
 
 def register(route, panel):
@@ -20,7 +21,25 @@ def register(route, panel):
     def dbs(ctx): return panel.databases(ctx.user)
 
     @route("POST", "/api/databases", "dev")
-    def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")), ctx.body.get("storage_id") or None)}
+    def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")), ctx.body.get("storage_id") or None, version=str(ctx.body.get("version") or ""))}
+
+    @route("GET", "/api/databases/versions", "viewer")
+    def dbs_versions(ctx): return {k: list(v) for k, v in dbengines.VERSIONS.items()}
+
+    @route("GET", "/api/databases/{id}/page", "viewer")
+    def dbs_page(ctx, id): return panel.database_page(ctx.user, int(id))
+
+    @route("POST", "/api/databases/{id}/rows", "admin")
+    def dbs_rows(ctx, id): return panel.database_rows(ctx.user, int(id), str(ctx.body.get("table", "")), str(ctx.body.get("schema") or ""))
+
+    @route("POST", "/api/databases/{id}/query", "admin")
+    def dbs_query(ctx, id): return panel.database_query(ctx.user, int(id), str(ctx.body.get("query") or ""), str(ctx.body.get("collection") or ""))
+
+    @route("POST", "/api/databases/{id}/password", "admin")
+    def dbs_password(ctx, id): return panel.database_password(ctx.user, int(id), ctx.body.get("restart") is not False)
+
+    @route("POST", "/api/databases/{id}/import", "admin", upload=True)
+    def dbs_import(ctx, id): return panel.database_import(ctx.user, int(id), ctx.file, ctx.query.get("confirm", ""))
 
     @route("POST", "/api/databases/{id}/backup", "dev")
     def dbs_backup(ctx, id):

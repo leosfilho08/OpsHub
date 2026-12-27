@@ -8,6 +8,11 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **Página de cada banco,** com o tamanho, a memória, as conexões, as tabelas e as aplicações que o usam. O administrador vê as primeiras linhas de uma tabela e faz consultas em uma conta que só lê. Cada leitura fica na Auditoria.
+- **Trocar a senha de um banco** pela tela: o painel cria outra, troca no banco e reinicia as aplicações vinculadas.
+- **Trazer um banco de fora:** escolha a versão ao criar e importe um arquivo do `pg_dump`, `mysqldump`, `mongodump` ou do Redis, de até 10 GB. Antes, o painel guarda o que havia; se o arquivo não servir, os dados voltam.
+- PostgreSQL 14 a 18, MySQL 8.0 e 8.4, MariaDB 10.11 a 11, MongoDB 6 a 8 e Redis 7 e 8 na lista de versões.
+
 ## 2.4.3 (26/12/2026)
 
 - **Número da versão certo:** a 2.4.2 foi publicada com o código mais novo da develop, que ainda se chamava 2.4.1, e por isso o painel não a mostrava como nova. Quem está nela recebe esta normalmente.

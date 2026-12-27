@@ -1,11 +1,11 @@
 /* Bancos de dados: voltar um PostgreSQL a um minuto exato. */
-import { act, api } from '../core/api';
-import { clockLine } from '../core/clock';
-import { fill, h } from '../core/dom';
-import { ago, bytes, count } from '../core/format';
-import { render } from '../core/router';
-import { can } from '../core/state';
-import { alertBox, ask, btn, drawer, field, item, kv, menu, sel, toast } from '../core/ui';
+import { act, api } from '../../core/api';
+import { clockLine } from '../../core/clock';
+import { fill, h } from '../../core/dom';
+import { ago, bytes, count } from '../../core/format';
+import { render } from '../../core/router';
+import { can } from '../../core/state';
+import { alertBox, ask, btn, drawer, field, item, kv, menu, sel, toast } from '../../core/ui';
 
 const days = n => count(n, 'dia', 'dias');
 

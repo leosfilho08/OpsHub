@@ -15,7 +15,7 @@ def collect(module):
     """[(método, caminho, perfil, marca de organização)] de um módulo de rotas, sem criar um painel."""
     seen = []
 
-    def route(method, path, role=None, client=None):
+    def route(method, path, role=None, client=None, upload=False):
         return lambda fn: seen.append((method, path, role, client)) or fn
     module.register(route, None)
     return seen
