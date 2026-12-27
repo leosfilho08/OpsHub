@@ -371,7 +371,7 @@ def test_running_install_follows_the_person_to_other_pages(page, panel_url):
     page.route("**/api/catalog/installs/7", lambda r: r.fulfill(json={**job, "log": "Baixando", "result": {}}))
     login(page, panel_url)
     page.goto(panel_url + "/#/apps")
-    dock = page.get_by_role("region", name="Instalações em andamento")
+    dock = page.get_by_role("region", name="Aplicativos em andamento")
     dock.wait_for(timeout=5000)
     assert "43%" in dock.inner_text() and "100 MB de 200 MB" in dock.inner_text() and "10 MB/s" in dock.inner_text()
     dock.get_by_role("button", name="Jellyfin").click()

@@ -176,13 +176,13 @@ def find_command(d, collection, wanted):
 
 
 def usage_command(d):
-    """Tamanho, conexões, versão e tabelas, em uma pergunta só."""
+    """Tamanho, conexões, versão e tabelas, em uma pergunta só. O `jsonb` do PostgreSQL deixa a resposta em uma linha; o `json` quebra a cada tabela."""
     if d["engine"] == "postgres":
         return _psql(d["db_user"], d, "-qAt"), """SELECT json_build_object('version', current_setting('server_version'), 'bytes', pg_database_size(current_database()),
  'connections', (SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()), 'max_connections', current_setting('max_connections')::int,
  'tables', (SELECT coalesce(json_agg(t), '[]') FROM (SELECT n.nspname AS schema, c.relname AS name, greatest(s.n_live_tup, c.reltuples::bigint, 0) AS rows, pg_total_relation_size(c.oid) AS bytes
   FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace LEFT JOIN pg_stat_user_tables s ON s.relid=c.oid
-  WHERE c.relkind IN ('r','p','m') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' ORDER BY 4 DESC LIMIT 500) t));"""
+  WHERE c.relkind IN ('r','p','m') AND n.nspname NOT IN ('pg_catalog','information_schema') AND n.nspname NOT LIKE 'pg_toast%' ORDER BY 4 DESC LIMIT 500) t))::jsonb;"""
     if d["engine"] in SQL:
         return _mysql(d, "-N", "-B", "--raw"), f"""SELECT CONCAT('v\t', VERSION()); SELECT CONCAT('c\t', COUNT(*)) FROM information_schema.processlist WHERE db={_text(d['db_name'])}; SELECT CONCAT('m\t', @@max_connections);
 SELECT 't', HEX(table_name), COALESCE(table_rows,0), COALESCE(data_length+index_length,0) FROM information_schema.tables WHERE table_schema={_text(d['db_name'])} AND table_type='BASE TABLE' ORDER BY 4 DESC LIMIT 500;"""

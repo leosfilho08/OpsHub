@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 2.5.0 (26/12/2026)
 
 - **Página de cada banco,** com o tamanho, a memória, as conexões, as tabelas e as aplicações que o usam. O administrador vê as primeiras linhas de uma tabela e faz consultas em uma conta que só lê. Cada leitura fica na Auditoria.
 - **Trocar a senha de um banco** pela tela: o painel cria outra, troca no banco e reinicia as aplicações vinculadas.

@@ -102,6 +102,8 @@ def test_page_query_password_and_import(panel, admin, tag, engine, version, tmp_
     path.write_bytes((panel.cfg.backups_dir / row["file"]).read_bytes())
     junk = {"mongo": "b.sobra.insertOne({a: 1}); b.clientes.deleteMany({})", "redis": "FLUSHALL"}.get(engine, "CREATE TABLE sobra(a INT); DELETE FROM clientes;")
     tell(panel, d, junk)
+    if engine != "redis":
+        assert sorted(t["name"] for t in panel.database_page(admin, d["id"])["usage"]["tables"]) == ["clientes", "sobra"]
     if engine == "mariadb":                                  # o backup do painel leva o nome do banco; o mysqldump comum não
         text = gzip.decompress(path.read_bytes()).decode()
         path.write_text(text)

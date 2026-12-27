@@ -58,7 +58,7 @@ def tag():
     code = "t" + uuid.uuid4().hex[:7]
     yield code
     for what, find, drop in (("container", ["ps", "-aq", "--filter", f"name={code}"], ["rm", "-f", "-v"]), ("volume", ["volume", "ls", "-q", "--filter", f"name={code}"], ["volume", "rm", "-f"]),
-                             ("imagem", ["images", "-q", "--filter", f"reference=*/*{code}*"], ["rmi", "-f"]), ("rede", ["network", "ls", "-q", "--filter", f"name={code}"], ["network", "rm"])):
+                             ("imagem", ["images", "-q", "--filter", f"reference=*/*{code}*", "--filter", f"reference=*/{code}/*"], ["rmi", "-f"]), ("rede", ["network", "ls", "-q", "--filter", f"name={code}"], ["network", "rm"])):
         found = sorted(set(docker(*find).split()))
         if found:
             docker(*drop, *found)

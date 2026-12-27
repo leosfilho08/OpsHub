@@ -28,7 +28,11 @@ function importFile(d) {
       ['mysql', 'mariadb', 'mongo'].includes(d.engine) &&
         d.links.length > 0 &&
         h('p', { class: 'muted' }, 'As aplicações vinculadas saem do ar durante a importação e voltam sozinhas.'),
-      field('Arquivo', file, '', `${d.accepts ? 'Aceita ' + d.accepts + '. ' : ''}Para criar no servidor de origem: \`${HOW[d.engine]}\``),
+      field('Arquivo', file, '', [
+        d.accepts ? `Aceita ${d.accepts}. ` : '',
+        'Para criar no servidor de origem: ',
+        h('code', {}, HOW[d.engine]),
+      ]),
       field(`Digite “${d.name}” para confirmar`, typed),
       status,
     ),
