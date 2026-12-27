@@ -10,6 +10,7 @@ import { languagesTab } from './languages';
 import { alertBox, badge, btn, empty, field, head, item, mark, menu, modal, section, segments, tabsNav, toast, toggle } from '../core/ui';
 import { edited, unsaved } from '../core/unsaved';
 import { codeEditor } from './app/code-editor';
+import { saveSeen } from '../core/conflict';
 import { settingName, settingValue } from './app/inherit';
 import { MAX_STAGES, planPreview, stageEditor } from './app/stage-editor';
 import { strategyFields } from './app/strategy-fields';
@@ -269,7 +270,7 @@ function configTab(d, startInCode) {
     paintMode();
   }
   const store = async data => {
-    const r = await act(() => api('PUT', '/api/pipeline-defaults', data));
+    const r = await saveSeen('PUT', '/api/pipeline-defaults', { ...data, seen: d.updated_at }, '');
     if (!r) return false;
     toast(r.apps ? `Padrão salvo. Muda em ${count(r.apps, ...PLURAL)} na próxima publicação` : 'Padrão salvo. Nenhuma aplicação mudou');
     render();

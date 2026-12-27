@@ -53,7 +53,7 @@ class ReleaseStages:
             self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
             log("⏸ testes e segurança passaram; aguardando um administrador aprovar a publicação em produção")
             end = time.time() + self.p.approval_timeout
-            while time.time() < end and not self.p.stop_flag.is_set():
+            while True:
                 r = self.db.one("SELECT approval, approved_by FROM deployments WHERE id=?", (self.id,))
                 if r["approval"] == "approved":
                     self.db.x("UPDATE deployments SET status='running' WHERE id=?", (self.id,))
@@ -61,9 +61,12 @@ class ReleaseStages:
                     return
                 if r["approval"] == "rejected":
                     raise StageFailed(f"rejeitado por {r['approved_by']}")
+                if r["approval"] != "pending":
+                    raise StageFailed("tempo de aprovação esgotado")
+                # uma resposta dada no último instante vale: só expira se ainda estiver pendente
+                if (time.time() >= end or self.p.stop_flag.is_set()) and self.db.count_x("UPDATE deployments SET approval='expired' WHERE id=? AND approval='pending'", (self.id,)):
+                    raise StageFailed("tempo de aprovação esgotado")
                 halt.sleep(0.1)
-            self.db.x("UPDATE deployments SET approval='expired' WHERE id=?", (self.id,))
-            raise StageFailed("tempo de aprovação esgotado")
 
         def approval(log):
             try:

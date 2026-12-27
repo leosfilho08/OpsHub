@@ -127,7 +127,7 @@ def register(route, panel):
 
     @route("PUT", "/api/apps/{id}/env", "dev", client="app")
     def env_put(ctx, id):
-        panel.set_env(ctx.user, int(id), ctx.body.get("set", []), ctx.body.get("delete", []))
+        panel.set_env(ctx.user, int(id), ctx.body.get("set", []), ctx.body.get("delete", []), ctx.body.get("seen"))
         return {"ok": True}
 
     @route("GET", "/api/apps/{id}/env/history", "viewer", client="app")
@@ -170,7 +170,7 @@ def register(route, panel):
     def pc_check(ctx): return panel.pipeline_code_check(ctx.body.get("code", ""))
 
     @route("PUT", "/api/apps/{id}/pipeline-code", "dev")
-    def pc_put(ctx, id): return panel.pipeline_code_set(ctx.user, int(id), ctx.body.get("code", ""))
+    def pc_put(ctx, id): return panel.pipeline_code_set(ctx.user, int(id), ctx.body.get("code", ""), ctx.body.get("seen"))
 
     @route("GET", "/api/pipeline-defaults", "viewer")
     def pd_get(ctx): return panel.pipeline_defaults_view()

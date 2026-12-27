@@ -237,7 +237,9 @@ class DeploysMixin:
             raise PanelError("publicação não encontrada", 404)
         if d["approval"] != "pending":
             raise PanelError("esta publicação não está aguardando aprovação", 409)
-        self.db.x("UPDATE deployments SET approval=?, approved_by=? WHERE id=?", ("approved" if approve else "rejected", actor["username"], dep_id))
+        # só grava se ainda ninguém respondeu: duas respostas no mesmo instante passam pela leitura acima, mas só uma passa por aqui
+        if not self.db.count_x("UPDATE deployments SET approval=?, approved_by=? WHERE id=? AND approval='pending'", ("approved" if approve else "rejected", actor["username"], dep_id)):
+            raise PanelError("outra pessoa já respondeu a esta publicação; recarregue a página", 409)
         self.db.audit(actor["username"], "deploy.aprovado" if approve else "deploy.rejeitado", f"#{dep_id}")
 
     def prune_images(self, app_id, keep=10):

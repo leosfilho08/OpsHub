@@ -140,6 +140,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppTechMixin, AppDomainsMixi
         self._deploy_stops = {}          # publicação em andamento -> halt.Stop
         self._temp_ports = set()
         self._defaults_lock = threading.Lock()
+        self._edit_mu = threading.RLock()        # conferir a versão lida e gravar, sem ninguém no meio
         self.threads = []
         self._pitr_jobs = {}
         self._gh_app_init()

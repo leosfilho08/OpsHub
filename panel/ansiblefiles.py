@@ -11,6 +11,7 @@ import time
 
 from . import gitops, miniyaml
 from .ansiblerepos import LOCAL_RX, SKIP_DIRS, find_playbooks
+from .editrev import changed_meanwhile, rev_of
 
 MAX_FILES, MAX_FILE = 200, 200_000
 NAME_RX = re.compile(r"(?!.*(?:^|/)\.)[A-Za-z0-9_][\w./ +@-]{0,150}\.(ya?ml|j2|conf|cfg|ini|json|sh|txt|service)")
@@ -97,7 +98,7 @@ class AnsibleFilesMixin:
                 text = None
         if text is None:
             raise self.Error("arquivo não encontrado. Se o painel foi restaurado de um backup, atualize o repositório", 404)
-        return {"path": path, "content": text[:MAX_FILE], "cut": len(text) > MAX_FILE, "editable": not r["url"], "runs_local": bool(LOCAL_RX.search(text))}
+        return {"path": path, "rev": rev_of(text), "content": text[:MAX_FILE], "cut": len(text) > MAX_FILE, "editable": not r["url"], "runs_local": bool(LOCAL_RX.search(text))}
 
     def ansible_file_check(self, actor, d):
         self.require(actor, "dev")
@@ -129,6 +130,7 @@ class AnsibleFilesMixin:
         if was and was != path:
             self._ans_in_use(rid, was, "renomear")
         with self._ans_busy():
+            self._ans_file_unchanged(rid, was, d.get("seen"))
             if was and was != path:
                 self.db.x("DELETE FROM ansible_files WHERE repo_id=? AND path=?", (rid, was))
             self.db.x("INSERT INTO ansible_files(repo_id,path,content,updated_by,updated_at) VALUES(?,?,?,?,?) ON CONFLICT(repo_id,path) DO UPDATE SET content=excluded.content,updated_by=excluded.updated_by,updated_at=excluded.updated_at",
@@ -137,13 +139,24 @@ class AnsibleFilesMixin:
         self.db.audit(actor["username"], "ansible.playbooks.salvo", r["name"], path if was in ("", path) else f"{was} para {path}")
         return {"path": path, "sha": self._ans_repo(rid)["sha"]}
 
-    def ansible_file_delete(self, actor, rid, path):
+    def _ans_file_unchanged(self, rid, path, seen):
+        """`seen`: o `rev` do arquivo que a tela abriu. Apagado ou salvo por outra pessoa desde então, não grava por cima."""
+        if not seen or not path:
+            return
+        text = next((f["content"] for f in self._ans_files(rid) if f["path"] == path), None)
+        if text is None:
+            raise changed_meanwhile(f"{path} foi removido ou renomeado")
+        if rev_of(text) != seen:
+            raise changed_meanwhile(f"{path} mudou")
+
+    def ansible_file_delete(self, actor, rid, path, seen=""):
         self.require(actor, "admin")
         r = self._ans_local(rid)
         if not any(f["path"] == path for f in self._ans_files(rid)):
             raise self.Error("arquivo não encontrado", 404)
         self._ans_in_use(rid, path, "remover")
         with self._ans_busy():
+            self._ans_file_unchanged(rid, path, seen)
             self.db.x("DELETE FROM ansible_files WHERE repo_id=? AND path=?", (rid, path))
             self._ans_local_refresh(rid, actor, f"{path} removido")
         self.db.audit(actor["username"], "ansible.playbooks.removido", r["name"], path)

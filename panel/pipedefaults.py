@@ -10,6 +10,7 @@ import json
 
 from . import pipecode, repoconfig, rollout
 from .db import ident
+from .editrev import changed_meanwhile
 
 # ajuste: colunas que ele ocupa em `apps`
 GROUPS = {"auto_deploy": ("auto_deploy",), "deploy_window": ("deploy_window",), "tests": (), "custom_stages": ("custom_stages",), "trivy": ("trivy",), "trivy_block": ("trivy_block",), "require_ci": ("require_ci",),
@@ -269,7 +270,11 @@ class PipelineDefaultsMixin:
 
     def pipeline_defaults_set(self, actor, d):
         self.require(actor, "admin")
+        d = dict(d) if isinstance(d, dict) else d
+        seen = d.pop("seen", False) if isinstance(d, dict) else False       # False: não veio (None é "nunca foi salvo")
         with self._defaults_lock:
+            if seen is not False and seen != self.db.setting_at(SETTING):
+                raise changed_meanwhile("a Pipeline padrão mudou")
             old, new, plan, text = self._defaults_plan(d)
             self.db.set_setting(SETTING, json.dumps(new))
             self.db.set_setting(CODE, text or self._defaults_code(new))

@@ -111,7 +111,7 @@ def register(route, panel):
     def anr_file_put(ctx, id): return panel.ansible_file_save(ctx.user, int(id), ctx.body or {})
 
     @route("DELETE", "/api/ansible/repos/{id}/file", "admin")
-    def anr_file_del(ctx, id): return panel.ansible_file_delete(ctx.user, int(id), ctx.query.get("path", ""))
+    def anr_file_del(ctx, id): return panel.ansible_file_delete(ctx.user, int(id), ctx.query.get("path", ""), ctx.query.get("seen", ""))
 
     @route("POST", "/api/ansible/check", "dev")
     def anr_check(ctx): return panel.ansible_file_check(ctx.user, ctx.body or {})

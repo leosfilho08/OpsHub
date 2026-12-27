@@ -1,5 +1,6 @@
 /* Aba Configurar pipeline (formulário e código). */
 import { act, api } from '../../core/api';
+import { saveSeen } from '../../core/conflict';
 import { h } from '../../core/dom';
 import { named } from '../../core/form';
 import { go, render } from '../../core/router';
@@ -113,7 +114,7 @@ async function tabFlow(a) {
   const hours = windowField(a.deploy_window, { disabled: dis || std.locked('deploy_window'), onChange: () => std.own('deploy_window') });
   const save = async () => {
     if (hours.missing()) return void toast(hours.missing(), true);
-    const b: Record<string, any> = { ...std.asked(), deploy_window: hours.read() };
+    const b: Record<string, any> = { ...std.asked(), deploy_window: hours.read(), seen: a.pipeline_rev };
     if (!fixed.has('custom_stages')) b.custom_stages = stages.read();
     for (const k of [
       'branch',
@@ -130,7 +131,7 @@ async function tabFlow(a) {
     if (!fixed.has('container_port')) b.container_port = Number(f.container_port.value);
     for (const k of ['trivy', 'trivy_block', 'auto_deploy', 'require_approval', 'backup_before_deploy', 'require_ci'])
       if (!fixed.has(k)) b[k] = f[k].checked;
-    if (await act(() => api('PATCH', '/api/apps/' + a.id, b), 'Pipeline salvo. Vale a partir da próxima publicação')) {
+    if (await saveSeen('PATCH', '/api/apps/' + a.id, b, 'Pipeline salvo. Vale a partir da próxima publicação')) {
       render();
       return true;
     }
@@ -201,8 +202,8 @@ async function tabFlow(a) {
   const saveCode = async () => {
     const r = await editor.check();
     if (!r || !r.ok) return toast('Corrija os erros antes de salvar', true);
-    if (await act(() => api('PUT', `/api/apps/${a.id}/pipeline-code`, { code: editor.read() }), 'Código salvo. Vale na próxima publicação'))
-      render();
+    const body = { code: editor.read(), seen: pc.rev };
+    if (await saveSeen('PUT', `/api/apps/${a.id}/pipeline-code`, body, 'Código salvo. Vale na próxima publicação')) render();
   };
   const codeSection = section(
     'Como código',

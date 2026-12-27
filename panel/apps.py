@@ -12,11 +12,16 @@ from .appstate import app_state
 from .db import ident, next_id
 from .engine import port_free
 from .appdomains import extras
+from .editrev import changed_meanwhile, rev_of
 from .errors import PanelError
 from .secretvault import is_ref
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+
+# o que o formulário da tela Pipeline mostra e grava
+PIPELINE_FIELDS = ("branch", "context_dir", "dockerfile", "health_path", "test_image", "test_command", "memory", "cpus", "release_command", "container_port", "trivy", "trivy_block",
+                   "auto_deploy", "require_approval", "backup_before_deploy", "require_ci", "deploy_window", "custom_stages", "pipeline_follow", "pipeline_toml")
 
 
 class AppsMixin:
@@ -235,7 +240,20 @@ class AppsMixin:
             raise PanelError("esta aplicação já foi publicada: para trocar entre Docker Compose e outro tipo, crie uma aplicação nova", 409)
 
     def update_app(self, actor, app_id, d):
+        """`seen`: o `pipeline_rev` que a tela Pipeline leu. Sem ele (API, linha de comando, ajustes de um campo só), grava direto."""
         self.require(actor, "dev")
+        if d.get("seen") is None:
+            return self._update_app(actor, app_id, d)
+        with self._edit_mu:
+            if d["seen"] != self.pipeline_rev(self.get_app(app_id)):
+                raise changed_meanwhile("os ajustes da pipeline desta aplicação mudaram")
+            return self._update_app(actor, app_id, d)
+
+    @staticmethod
+    def pipeline_rev(a):
+        return rev_of([a[c] for c in PIPELINE_FIELDS])
+
+    def _update_app(self, actor, app_id, d):
         cur = self.get_app(app_id)
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self.test_env_guard(cur, v)
@@ -340,6 +358,8 @@ class AppsMixin:
         v["current"], v["last_deployment"], v["sample"] = cur, last, s = facts.current(a), facts.last(a), facts.sample(a)
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None, stopped=bool(a["stopped_at"]))
+        if full:
+            v["pipeline_rev"] = self.pipeline_rev(a)
         v["stopped_at"], v["maintenance_at"], v["maintenance_text"] = a["stopped_at"], a["maintenance_at"], a["maintenance_text"]
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
@@ -362,11 +382,26 @@ class AppsMixin:
         if reveal:
             self.require(actor, "admin")
             self.db.audit(actor["username"], "env.revelada", str(app_id))
-        rows = self.db.q("SELECT key,value,secret FROM envs WHERE app_id=? ORDER BY key", (app_id,))
-        return [{"key": r["key"], "value": r["value"] if (reveal or not r["secret"] or is_ref(r["value"])) else "••••••••", "secret": bool(r["secret"]), "vault": is_ref(r["value"])} for r in rows]
+        rows = self.db.q("SELECT key,value,secret,updated_at FROM envs WHERE app_id=? ORDER BY key", (app_id,))
+        return [{"key": r["key"], "value": r["value"] if (reveal or not r["secret"] or is_ref(r["value"])) else "••••••••", "secret": bool(r["secret"]), "vault": is_ref(r["value"]), "at": r["updated_at"]} for r in rows]
 
-    def set_env(self, actor, app_id, items, delete=()):
+    def set_env(self, actor, app_id, items, delete=(), seen=None):
+        """`seen`: {nome: `at` que a tela leu, ou None para variável nova}. Se outra pessoa mudou uma delas, nada é gravado."""
         self.require(actor, "dev")
+        with self._edit_mu:
+            self._env_unchanged(app_id, seen or {}, set(delete))
+            self._set_env(actor, app_id, items, delete)
+
+    def _env_unchanged(self, app_id, seen, delete):
+        if not isinstance(seen, dict):
+            raise PanelError("versão lida inválida")
+        now = {r["key"]: r["updated_at"] for r in self.db.q("SELECT key,updated_at FROM envs WHERE app_id=?", (app_id,))}
+        # apagar o que outra pessoa já apagou não é conflito
+        stale = sorted(k for k, at in seen.items() if now.get(k) != at and not (k in delete and k not in now))
+        if stale:
+            raise changed_meanwhile(f"{', '.join(stale[:5])} {'mudou' if len(stale) == 1 else 'mudaram'}")
+
+    def _set_env(self, actor, app_id, items, delete):
         a = self.get_app(app_id)
         old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
         for it in items:

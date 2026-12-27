@@ -97,7 +97,8 @@ function pickSecret(vaults, onPick) {
    Devolve {node, add, changes(), rows()}; `changes` é o corpo que a API espera. */
 function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   const body = h('tbody'),
-    removed = [];
+    removed = [],
+    base = new Map<string, any>(); // o que veio do servidor: só vai de volta o que a pessoa mudou
   const add = (key = '', value = '', secret = true, named = key) => {
     const name = h('input', { value: named, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
       val = h('input', { value, placeholder: 'valor', class: 'mono', 'aria-label': `Valor de ${named || 'nova variável'}` }),
@@ -173,6 +174,8 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
     return { added, changed };
   };
   const load = list => {
+    base.clear();
+    list.forEach(r => base.set(r.key, r));
     body.replaceChildren();
     list.forEach(r => add(r.key, r.value, r.secret));
   };
@@ -182,7 +185,16 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
     merge,
     load,
     rows: current,
-    changes: () => ({ set: current(), delete: removed.filter(k => !current().some(r => r.key === k)) }),
+    changes: () => {
+      const rows = current(),
+        set = rows.filter(r => {
+          const was = base.get(r.key);
+          return !was || was.value !== r.value || !!was.secret !== r.secret;
+        }),
+        gone = removed.filter(k => !rows.some(r => r.key === k));
+      // `seen` diz ao servidor o que esta tela leu: se outra pessoa mudou a mesma variável, ele não grava por cima
+      return { set, delete: gone, seen: Object.fromEntries([...set.map(r => r.key), ...gone].map(k => [k, base.get(k)?.at ?? null])) };
+    },
     saved: () => (removed.length = 0),
     node: h(
       'table',

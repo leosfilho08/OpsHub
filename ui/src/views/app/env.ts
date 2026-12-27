@@ -1,5 +1,6 @@
 /* Abas Variáveis e Bancos vinculados. */
 import { act, api } from '../../core/api';
+import { saveSeen } from '../../core/conflict';
 import { h } from '../../core/dom';
 import { codeField } from '../../core/editor';
 import { ago, count, engineName } from '../../core/format';
@@ -59,7 +60,7 @@ async function tabEnv(a) {
     writable = vaults.filter(v => v.can_write),
     local = rows.filter(r => !r.vault && r.value);
   const save = async () => {
-    if (!(await act(() => api('PUT', `/api/apps/${a.id}/env`, table.changes()), 'Variáveis salvas'))) return;
+    if (!(await saveSeen('PUT', `/api/apps/${a.id}/env`, table.changes(), 'Variáveis salvas'))) return;
     table.saved();
     if (a.current && (await ask('Reiniciar agora para aplicar?'))) await act(() => api('POST', `/api/apps/${a.id}/restart`), 'Reiniciado');
     render();

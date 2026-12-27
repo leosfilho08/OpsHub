@@ -58,6 +58,7 @@
 51. Revisão de segurança
 52. Projetos reconhecidos, versão da linguagem e logs
 53. Fora do ar, manutenção, acessos e publicar a partir de casa
+54. Duas pessoas ao mesmo tempo
 
 ---
 
@@ -2704,3 +2705,20 @@ arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A ab
   4 KB, baixa só nessa aba e não gasta nada parado, fora da vista ou com a aba escondida. Com "Menos movimento", ele não gira sozinho.
 - **Para quem desenvolve:** `panel/geoip.py`, `panel/visits.py`, `ui/src/globe.ts` e `ui/src/views/monitoring/visits.ts`. A tabela é da DB-IP, com
   licença CC BY 4.0, e o link para ela na tela é obrigatório. Para trocar por uma mais nova: `scripts/geo/build.py`.
+
+---
+
+## 54. Duas pessoas ao mesmo tempo
+
+**O que é.** Duas pessoas com o painel aberto não desfazem o trabalho uma da outra sem aviso.
+
+- **Aprovação:** cada publicação aceita uma resposta. Quem responde depois vê que outra pessoa já respondeu.
+- **Pipeline, Pipeline padrão e playbooks:** se algo mudou depois que você abriu a tela, nada é salvo. A mensagem pergunta se quer recarregar; em
+  *Continuar aqui*, o que você digitou fica na tela para copiar.
+- **Variáveis:** o painel grava só o que você mudou. Ele recusa apenas quando outra pessoa mudou, criou ou apagou **a mesma** variável.
+- **Ainda sem esse aviso:** configuração e servidores do Ansible, volumes e variáveis comuns. Nas variáveis comuns, só vai o que você mudou, mas na
+  mesma variável vale a última gravação.
+- **API:** a conferência é opcional. O campo `seen` leva o `pipeline_rev` da aplicação, o `rev` do código ou do playbook, o `updated_at` da Pipeline
+  padrão ou, nas variáveis, `{"NOME": at}`. Sem ele, grava direto, como antes.
+- **Para quem desenvolve:** `panel/editrev.py`, `ui/src/core/conflict.ts` e `tests/panel/test_concurrency.py`.
+

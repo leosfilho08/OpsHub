@@ -1,5 +1,6 @@
 /* Ansible: os arquivos de um conjunto de playbooks com o editor de código. O que veio do Git abre só para leitura. */
 import { act, api } from '../../core/api';
+import { saveSeen } from '../../core/conflict';
 import { fill, h } from '../../core/dom';
 import { codeField } from '../../core/editor';
 import { ago, count, sha7 } from '../../core/format';
@@ -33,6 +34,7 @@ function editorPane(repo, file, isNew) {
   const key = `${repo.id}/${isNew ? NEW : file.path}`,
     draft = drafts.get(key),
     canEdit = repo.local && can('admin'),
+    seen = draft ? draft.rev : file.rev, // a versão em que o texto da tela se baseia
     path = h('input', {
       value: draft?.path ?? file.path,
       class: 'mono',
@@ -61,15 +63,15 @@ function editorPane(repo, file, isNew) {
     );
   };
   const changed = () => {
-    if (dirty()) drafts.set(key, { path: path.value, content: code.read() });
+    if (dirty()) drafts.set(key, { path: path.value, content: code.read(), rev: seen });
     else drafts.delete(key);
     fill(state, dirty() && !isNew && mark('warn', 'Não salvo'));
     clearTimeout(timer);
     timer = setTimeout(check, 350);
   };
   const save = async () => {
-    const body = { path: path.value.trim(), was: isNew ? '' : file.path, content: code.read() };
-    const r = await act(() => api('PUT', `/api/ansible/repos/${repo.id}/file`, body), 'Playbook salvo');
+    const body = { path: path.value.trim(), was: isNew ? '' : file.path, content: code.read(), seen };
+    const r = await saveSeen('PUT', `/api/ansible/repos/${repo.id}/file`, body, 'Playbook salvo', () => drafts.delete(key));
     if (!r) return false;
     drafts.delete(key);
     if (isNew || r.path !== file.path) go(fileHref(repo.id, r.path));
@@ -78,8 +80,8 @@ function editorPane(repo, file, isNew) {
   };
   const remove = async () => {
     if (!(await ask(`Remover ${file.path}? O texto não fica guardado em outro lugar.`))) return;
-    if (!(await act(() => api('DELETE', `/api/ansible/repos/${repo.id}/file?path=${encodeURIComponent(file.path)}`), 'Arquivo removido')))
-      return;
+    const url = `/api/ansible/repos/${repo.id}/file?path=${encodeURIComponent(file.path)}&seen=${file.rev}`;
+    if (!(await saveSeen('DELETE', url, undefined, 'Arquivo removido', () => drafts.delete(key)))) return;
     drafts.delete(key);
     go(`${HOME}/${repo.id}`);
   };

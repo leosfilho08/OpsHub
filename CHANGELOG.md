@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Aprovação com uma resposta só:** se um administrador aprova e outro rejeita no mesmo instante, vale a primeira resposta e a segunda pessoa é avisada.
+- **Duas pessoas editando:** nas telas Pipeline, Pipeline padrão, Variáveis e nos playbooks, o painel não grava por cima do que outra pessoa mudou depois que você abriu a tela. Ele avisa e você escolhe quando recarregar.
+- **Variáveis:** ao salvar, só vai o que você mudou. Duas pessoas podem editar variáveis diferentes ao mesmo tempo.
+
 ## 3.0.1 (27/12/2026)
 
 - **Menu lateral em blocos:** cada categoria voltou a ter o fundo arredondado e um espaço até a próxima, também com o menu recolhido. As letras estão maiores.

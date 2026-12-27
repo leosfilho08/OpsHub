@@ -4,6 +4,7 @@ import time
 
 from . import gitops, pipecode, pipeline, repoconfig
 from .words import count
+from .editrev import changed_meanwhile, rev_of
 
 
 class VersionsMixin:
@@ -114,7 +115,7 @@ class VersionsMixin:
     def pipeline_code_get(self, app_id):
         a = self.get_app(app_id)
         code = a["pipeline_toml"] or ""
-        return {"code": code, "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": bool(repoconfig.file_in(self.cfg.repos_dir / a["slug"]))}
+        return {"code": code, "rev": rev_of(code), "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": bool(repoconfig.file_in(self.cfg.repos_dir / a["slug"]))}
 
     def pipeline_code_check(self, text):
         try:
@@ -125,7 +126,7 @@ class VersionsMixin:
         return {"ok": True, "errors": [], "problems": [], "stages": eff, "applies": sorted(k for k in cfg if k != "stages"),
                 "values": {k: v for k, v in cfg.items() if not k.startswith("_") and k != "repo_env"}}
 
-    def pipeline_code_set(self, actor, app_id, text):
+    def pipeline_code_set(self, actor, app_id, text, seen=None):
         self.require(actor, "dev")
         self.test_env_guard(self.get_app(app_id), ("pipeline_toml",))
         text = str(text)
@@ -133,6 +134,9 @@ class VersionsMixin:
             r = self.pipeline_code_check(text)
             if not r["ok"]:
                 raise self.Error("; ".join(r["errors"]))
-        self.db.x("UPDATE apps SET pipeline_toml=? WHERE id=?", (text, app_id))
+        with self._edit_mu:
+            if seen is not None and seen != rev_of(self.get_app(app_id)["pipeline_toml"] or ""):
+                raise changed_meanwhile("o código da pipeline mudou")
+            self.db.x("UPDATE apps SET pipeline_toml=? WHERE id=?", (text, app_id))
         self.db.audit(actor["username"], "pipeline.codigo", str(app_id), f"{len(text)} caracteres")
         return {"ok": True}
