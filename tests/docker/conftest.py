@@ -4,8 +4,10 @@ Ficam fora do `pytest` comum (pytest.ini), porque baixam imagens e ocupam a máq
 Tudo o que é criado leva um código sorteado no nome, e só o que tem esse código é apagado no fim. Sem Docker, os testes são pulados;
 no GitHub, OPSHUB_REAL_DOCKER=1 faz a falta do Docker virar erro."""
 import os
+import socket
 import subprocess
 import sys
+import time
 import uuid
 from pathlib import Path
 
@@ -102,3 +104,31 @@ def page(repo, text, health="ok"):
     if health:
         (repo.path / "www" / "health").write_text(health)
     return repo.commit(text)
+
+
+@pytest.fixture
+def shelf(tag, tmp_path):
+    """Um registry só deste teste; devolve uma função que publica nele um conteúdo novo com o mesmo nome."""
+    name, port = f"{tag}-registry", docker_port()
+    docker("run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:5000", "registry:2")
+    ref = f"localhost:{port}/{tag}/app:1"
+
+    def publish(dockerfile):
+        (tmp_path / "Dockerfile").write_text(dockerfile)
+        docker("build", "--provenance=false", "-t", f"{ref}-obra", str(tmp_path))
+        docker("tag", f"{ref}-obra", ref)
+        for _ in range(20):
+            if "digest:" in docker("push", ref):
+                break
+            time.sleep(0.5)
+        else:
+            raise AssertionError(docker("push", ref))
+        docker("rmi", ref, f"{ref}-obra")
+        return ref
+    yield publish
+
+
+def docker_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]

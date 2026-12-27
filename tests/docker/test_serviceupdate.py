@@ -3,41 +3,10 @@ import json
 import time
 import urllib.request
 
-import pytest
-
-from conftest import docker, in_box
+from conftest import docker, docker_port, in_box
 
 PAGE = 'FROM busybox:1.36\nCMD ["sh","-c","%s"]\n'
 SERVE = "echo %s > /data/versao; httpd -f -p 8080 -h /data"
-
-
-@pytest.fixture
-def shelf(tag, tmp_path):
-    """Um registry só deste teste; devolve uma função que publica nele um conteúdo novo com o mesmo nome."""
-    name, port = f"{tag}-registry", docker_port()
-    docker("run", "-d", "--name", name, "-p", f"127.0.0.1:{port}:5000", "registry:2")
-    ref = f"localhost:{port}/{tag}/app:1"
-
-    def publish(command):
-        (tmp_path / "Dockerfile").write_text(PAGE % command)
-        docker("build", "--provenance=false", "-t", f"{ref}-obra", str(tmp_path))
-        docker("tag", f"{ref}-obra", ref)
-        for _ in range(20):
-            if "digest:" in docker("push", ref):
-                break
-            time.sleep(0.5)
-        else:
-            raise AssertionError(docker("push", ref))
-        docker("rmi", ref, f"{ref}-obra")
-        return ref
-    yield publish
-
-
-def docker_port():
-    import socket
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
 
 
 def finish(panel, admin, iid):
@@ -52,7 +21,7 @@ def finish(panel, admin, iid):
 def test_update_and_return_with_a_real_registry(panel, tag, shelf, tmp_path):
     admin = dict(panel.db.one("SELECT * FROM users WHERE username='admin'"))
     panel.update_web_seconds = 15
-    ref = shelf(SERVE % "um")
+    ref = shelf(PAGE % (SERVE % "um"))
     data, port = tmp_path / "opshub" / "dados", docker_port()
     data.mkdir(parents=True)
     docker("pull", ref)
@@ -69,7 +38,7 @@ def test_update_and_return_with_a_real_registry(panel, tag, shelf, tmp_path):
             return r.read().decode().strip()
     assert page() == "meus dados" and panel.services_check_updates(admin) == {"found": 0, "unknown": 0}
 
-    shelf(SERVE % "dois")
+    shelf(PAGE % (SERVE % "dois"))
     assert panel.services_check_updates(admin) == {"found": 1, "unknown": 0}
     done = finish(panel, admin, panel.service_update_start(admin, sid))
     assert done["status"] == "done", done["error"] + done["log"]
@@ -78,7 +47,7 @@ def test_update_and_return_with_a_real_registry(panel, tag, shelf, tmp_path):
 
     works = panel.engine.container_image(box)
     for broken in ("echo estragado > /data/index.html; exit 1", "echo estragado > /data/index.html; sleep 600"):   # cai, e fica ligado sem página
-        shelf(broken)
+        shelf(PAGE % broken)
         bad = finish(panel, admin, panel.service_update_start(admin, sid))
         assert bad["status"] == "failed" and "A anterior voltou, com os dados de antes" in bad["error"], bad["error"] + bad["log"]
         for _ in range(20):
