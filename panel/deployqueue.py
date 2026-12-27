@@ -78,16 +78,22 @@ class DeployQueueMixin:
         return {"queued": True, "opens_at": opens} if opens else {"deployment": self.start_promotion(actor, app_id, backup_first)}
 
     def auto_deploy(self, source, app_id, trigger, sha="", msg=""):
-        """Commit novo: publica, ou deixa na fila se for fora do horário ou se já houver uma publicação em andamento."""
+        """Commit novo: publica, ou deixa na fila se for fora do horário ou se já houver uma publicação em andamento.
+        Devolve False quando o commit já tinha chegado (webhook reenviado, ou webhook e leitura da branch ao mesmo tempo)."""
         a = self.get_app(app_id)
         if a["stopped_at"]:
             return None                 # parada de propósito: o commit é visto pela leitura da branch depois que alguém ligar
+        # marcar e conferir num comando só: de dois avisos no mesmo instante, um passa
+        if sha and not self.db.count_x("UPDATE apps SET last_seen_sha=? WHERE id=? AND COALESCE(last_seen_sha,'')<>?", (sha, app_id, sha)):
+            return False
         state = self.window_state(a)
         if not (app_id in self._running or app_id in self._restarting or state and not state["open"]):
             try:
                 return self.start_deploy(source, app_id, trigger)
             except PanelError as e:
                 if not e.extra.get("busy"):         # outra começou neste instante: o commit espera a vez, sem se perder
+                    if trigger == "webhook":        # não saiu: reenviar o aviso no GitHub tenta de novo
+                        self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=? AND last_seen_sha=?", (a["last_seen_sha"], app_id, sha))
                     raise
         self._enqueue(a, trigger=trigger, actor=source, sha="", seen=sha, msg=msg)
         return None
@@ -139,11 +145,18 @@ class DeployQueueMixin:
         kind = {"direct": "manual"}.get(row["trigger"], row["trigger"])
         return self.start_deploy(row["actor"], row["app_id"], kind, sha=row["target_sha"] or None, direct=row["trigger"] == "direct")
 
+    def _already_live(self, app, sha):
+        dep = sha and self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (app["current_deployment_id"],))
+        return bool(dep) and dep["commit_sha"] == sha
+
     def queue_tick(self):
         for row in self.db.q("SELECT * FROM deploy_queue ORDER BY created_at"):
             app = self.get_app(row["app_id"])
             state = self.window_state(app)
             if row["app_id"] in self._running or row["app_id"] in self._restarting or state and not state["open"]:
+                continue
+            if row["trigger"] in ("poll", "webhook") and self._already_live(app, row["sha"]):
+                self._dequeue(row["app_id"], row["created_at"])       # a publicação anterior já baixou este commit
                 continue
             try:
                 self._start_queued(row)

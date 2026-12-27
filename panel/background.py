@@ -58,6 +58,8 @@ class BackgroundMixin:
             return {"ok": True, "msg": "publicação automática desligada"}
         commit = payload.get("head_commit") or (payload.get("commits") or [{}])[-1]
         did = self.auto_deploy(provider, target["id"], "webhook", str(payload.get("after") or "")[:40], str((commit or {}).get("message") or "").split("\n")[0])
+        if did is False:
+            return {"ok": True, "msg": "este commit já tinha chegado; nada a fazer"}
         return {"ok": True, "deployment": did} if did else {"ok": True, "msg": "na fila: publica quando chegar a vez"}
 
     # ------------------------------------------------------------------ rotinas em segundo plano
@@ -187,7 +189,6 @@ class BackgroundMixin:
             if not a["last_seen_sha"]:
                 self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (head, a["id"]))
             elif head != a["last_seen_sha"]:
-                self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (head, a["id"]))
                 try:
                     self.auto_deploy("github-poll", a["id"], "poll", head)
                 except PanelError:

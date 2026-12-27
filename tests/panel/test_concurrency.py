@@ -1,5 +1,7 @@
 """Duas pessoas ao mesmo tempo: uma resposta por aprovação, e nenhuma tela antiga grava por cima do que outra pessoa mudou."""
 import hashlib
+import hmac
+import json
 import threading
 
 import pytest
@@ -232,3 +234,30 @@ def test_old_passwords_still_work_and_get_the_new_format(panel):
     new = panel.db.one("SELECT pass_hash FROM users WHERE username='admin'")["pass_hash"]
     assert new.startswith("pbkdf2$600000$") and security.verify_password(ADMIN_PW, new) and not security.needs_rehash(new)
     panel.login("admin", ADMIN_PW)
+
+
+def test_mesmo_commit_nao_publica_duas_vezes(panel, admin, repo):
+    aid = new_app(panel, admin, repo, auto_deploy=True)
+    deploy(panel, aid)
+    panel.poll_once()
+    sha = repo.commit("novo")
+    body = json.dumps({"ref": "refs/heads/main", "after": sha}).encode()
+    sig = "sha256=" + hmac.new(panel.get_app(aid)["webhook_secret"].encode(), body, hashlib.sha256).hexdigest()
+    send = lambda: panel.webhook(aid, {"X-GitHub-Event": "push", "X-Hub-Signature-256": sig}, body)
+    send()
+    panel.poll_once()                       # sem esperar o webhook baixar o código
+    assert send()["msg"].startswith("este commit já tinha chegado")
+    for _ in range(3):
+        assert panel.wait_idle(30)
+        panel.queue_tick()
+    assert [d["commit_sha"] for d in panel.db.q("SELECT commit_sha FROM deployments WHERE app_id=? AND trigger<>'manual'", (aid,))] == [sha]
+
+
+def test_commit_na_fila_que_ja_saiu_nao_publica_de_novo(panel, admin, repo):
+    aid = new_app(panel, admin, repo, auto_deploy=True)
+    deploy(panel, aid)
+    sha = panel.db.one("SELECT commit_sha FROM deployments WHERE app_id=?", (aid,))["commit_sha"]
+    panel._enqueue(panel.get_app(aid), trigger="webhook", actor="github", seen=sha)
+    panel.queue_tick()
+    assert panel.wait_idle(30) and panel.queued_at(aid) is None
+    assert len(panel.db.q("SELECT 1 FROM deployments WHERE app_id=?", (aid,))) == 1

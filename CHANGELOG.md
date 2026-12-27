@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **O mesmo commit não publica duas vezes:** um webhook reenviado, ou o webhook e a leitura da branch no mesmo instante, geram uma publicação só. Para publicar de novo o mesmo commit, use o botão de publicar.
+- **Backups:** dois pedidos no mesmo instante não recebem mais o mesmo nome de arquivo.
+- **Pipeline de exemplo:** disparar à mão fora da `main` constrói e verifica a imagem, sem publicá-la no registro.
+
 ## 3.0.2 (27/12/2026)
 
 - **Aprovação com uma resposta só:** se um administrador aprova e outro rejeita no mesmo instante, vale a primeira resposta e a segunda pessoa é avisada.

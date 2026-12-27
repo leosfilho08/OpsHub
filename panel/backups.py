@@ -3,6 +3,7 @@ import gzip
 import hashlib
 import os
 import re
+import secrets
 import shutil
 import sqlite3
 import time
@@ -31,14 +32,9 @@ class BackupsMixin:
     def _slot(self, kind, ref_id, ref_name, trigger, user, ext):
         ts = time.strftime("%Y%m%d-%H%M%S")
         name = re.sub(r"[^a-z0-9-]", "-", ref_name.lower())
-        # nome único mesmo com dois backups no mesmo milissegundo (o backup de segurança
-        # "pre-restore" nunca pode sobrescrever o arquivo que está sendo restaurado)
-        n = 0
-        while True:
-            fname = f"{kind}-{name}-{ts}-{int(time.time() * 1000) % 1000:03d}{'' if not n else f'-{n}'}.{ext}"
-            if not (self.cfg.backups_dir / fname).exists() and not self.db.one("SELECT 1 FROM backups WHERE file=?", (fname,)):
-                break
-            n += 1
+        # o número sorteado no final separa dois pedidos no mesmo milissegundo, inclusive em processos diferentes:
+        # o backup de segurança "pre-restore" nunca pode sobrescrever o arquivo que está sendo restaurado
+        fname = f"{kind}-{name}-{ts}-{int(time.time() * 1000) % 1000:03d}-{secrets.randbelow(10 ** 8):08d}.{ext}"
         bid = self.db.x("INSERT INTO backups(kind,ref_id,ref_name,file,status,trigger,created_by,created_at) VALUES(?,?,?,?,?,?,?,?)",
                         (kind, ref_id, ref_name, fname, "running", trigger, user, time.time()))
         return bid, self.cfg.backups_dir / fname

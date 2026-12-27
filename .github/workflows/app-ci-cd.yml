@@ -35,7 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event_name != 'pull_request'
     env:
-      PUBLISH: ${{ github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch' }}
+      PUBLISH: ${{ github.ref == 'refs/heads/main' }}
     outputs:
       tag: ${{ steps.vars.outputs.tag }}
     steps:
