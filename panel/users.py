@@ -28,6 +28,8 @@ class UsersMixin:
             self._login_failed(username, ip, key)
             self.db.audit(username, "login.falhou", "", "", ip)
             raise PanelError("usuário ou senha inválidos", 401)
+        if security.needs_rehash(u["pass_hash"]):        # com a senha certa em mãos, ela passa para o formato novo
+            self.db.x("UPDATE users SET pass_hash=? WHERE id=? AND pass_hash=?", (security.hash_password(password), u["id"], u["pass_hash"]))
         if u["totp_enabled"]:
             # a senha já foi conferida (e o captcha, se exigido, consumido): o ticket permite mandar só o código na etapa seguinte
             if not code:

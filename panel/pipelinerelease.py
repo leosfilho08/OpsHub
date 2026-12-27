@@ -45,6 +45,18 @@ class ReleaseStages:
                 raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")
         self._stage("release", release)
 
+    def _after_restart(self, log):
+        """Um reinício começado enquanto a aprovação esperava termina antes: os dois trocariam os mesmos containers."""
+        said, since = False, time.time()
+        while True:
+            with self.p._mu:
+                if self.app["id"] not in self.p._restarting:
+                    return
+            if not said and time.time() - since > 0.5:          # o log só é regravado de tempos em tempos: falar antes disso não aparece
+                log("⏳ esperando o reinício da aplicação terminar")
+                said = True
+            halt.sleep(0.2)
+
     def _approval(self):
         about = f"approval:{self.id}"
 
@@ -58,6 +70,7 @@ class ReleaseStages:
                 if r["approval"] == "approved":
                     self.db.x("UPDATE deployments SET status='running' WHERE id=?", (self.id,))
                     log(f"✔ aprovado por {r['approved_by']}")
+                    self._after_restart(log)
                     return
                 if r["approval"] == "rejected":
                     raise StageFailed(f"rejeitado por {r['approved_by']}")

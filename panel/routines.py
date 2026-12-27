@@ -34,7 +34,7 @@ THERE = (
     "ansible_repo_add", "ansible_repo_delete", "ansible_repo_news", "ansible_repo_sync", "ansible_repo_update",
     "pitr_set", "pitr_back", "pitr_drop_state", "restore_test_now", "offsite_fetch", "offsite_off", "offsite_save", "offsite_send_now",
     "heartbeat_save", "heartbeat_off", "monitoring_update", "monitoring_start", "monitoring_stop", "rebuild_start", "rebuild_status", "rebuild_alert", "rescan_start", "run_checks", "_publish_in_turn")
-SEEN = {"_running": set(), "_health": {}, "traffic": {}, "_temp_ports": set(), "_pitr_jobs": {}, "_inst_live": {}, "_inst_stop": set(), "_heartbeat": None,
+SEEN = {"_running": set(), "_restarting": set(), "_health": {}, "traffic": {}, "_temp_ports": set(), "_pitr_jobs": {}, "_inst_live": {}, "_inst_stop": set(), "_heartbeat": None,
         "_restoring": None, "_offsite": None, "_mon_update": None, "_port_state": {}}
 SEEN_SECONDS = 0.2           # uma tela lê a mesma lista dezenas de vezes
 TOUCH_SECONDS = 30

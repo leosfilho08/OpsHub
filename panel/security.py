@@ -10,16 +10,30 @@ from pathlib import Path
 ROLES = {"viewer": 1, "dev": 2, "admin": 3}
 
 
+ROUNDS = 600_000              # o que a OWASP recomenda para PBKDF2-HMAC-SHA256
+OLD_ROUNDS = 200_000          # senhas guardadas antes não dizem o número: pbkdf2$sal$resumo
+
+
 def hash_password(pw: str, salt: bytes | None = None) -> str:
     salt = salt or os.urandom(16)
-    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, 200_000)
-    return f"pbkdf2${salt.hex()}${dk.hex()}"
+    dk = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt, ROUNDS)
+    return f"pbkdf2${ROUNDS}${salt.hex()}${dk.hex()}"
+
+
+def _parts(stored: str) -> tuple[int, str, str]:
+    _, *rest = stored.split("$")
+    rounds, salt, dk = rest if len(rest) == 3 else (OLD_ROUNDS, *rest)
+    return int(rounds), salt, dk
+
+
+def needs_rehash(stored: str) -> bool:
+    return _parts(stored)[0] < ROUNDS
 
 
 def verify_password(pw: str, stored: str) -> bool:
     try:
-        _, salt, dk = stored.split("$")
-        calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), 200_000)
+        rounds, salt, dk = _parts(stored)
+        calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), bytes.fromhex(salt), rounds)
         return hmac.compare_digest(calc.hex(), dk)
     except Exception:
         return False

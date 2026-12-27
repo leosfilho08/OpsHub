@@ -1,11 +1,13 @@
 """Duas pessoas ao mesmo tempo: uma resposta por aprovação, e nenhuma tela antiga grava por cima do que outra pessoa mudou."""
+import hashlib
 import threading
 
 import pytest
 
+from panel import security
 from panel.errors import PanelError
 
-from helpers import deploy, new_app, wait_until
+from helpers import ADMIN_PW, deploy, new_app, wait_until
 
 DEV = {"id": 2, "username": "bia", "role": "dev", "client_id": None}
 
@@ -120,3 +122,113 @@ def test_playbook(panel, admin):
     seen = panel.ansible_file(admin, rid, "a.yml")["rev"]
     panel.ansible_file_delete(admin, rid, "a.yml", seen)
     conflict(lambda: save(book("ana"), seen))     # removido por outra pessoa não ressurge
+
+
+# ---------------------------------------------------------------- reinício, publicação e fila
+@pytest.fixture
+def slow_restart(panel, admin, repo, engine, monkeypatch):
+    """Uma aplicação no ar e um reinício parado no meio: (id, seguir, o reinício)."""
+    aid = new_app(panel, admin, repo, auto_deploy=True)
+    deploy(panel, aid)
+    inside, go, start = threading.Event(), threading.Event(), type(engine).start
+
+    def slow(self, *a, **k):
+        if threading.current_thread().name == "reinicio":
+            inside.set()
+            go.wait(20)
+        return start(self, *a, **k)
+    monkeypatch.setattr(type(engine), "start", slow)
+    t = threading.Thread(target=panel.restart_app, args=(admin, aid), name="reinicio")
+
+    def begin():
+        t.start()
+        assert inside.wait(10)
+
+    def finish():
+        go.set()
+        t.join(20)
+    yield aid, begin, finish
+    go.set()
+
+
+def queued(panel):
+    return panel.db.q("SELECT trigger,sha FROM deploy_queue")
+
+
+def test_nothing_publishes_during_a_restart_and_commits_wait(panel, admin, repo, slow_restart):
+    aid, begin, finish = slow_restart
+    begin()
+    with pytest.raises(PanelError, match="reiniciando"):
+        panel.start_deploy("teste", aid)
+    sha = repo.commit("chegou durante o reinício")
+    assert panel.auto_deploy("github", aid, "webhook", sha, "novo") is None
+    panel.queue_tick()                                   # ocupada: continua na fila, sem virar falha
+    assert queued(panel) == [{"trigger": "webhook", "sha": sha}]
+    finish()
+    panel.queue_tick()
+    assert panel.wait_idle(30) and not queued(panel)
+    assert panel.deployment_view(panel.get_app(aid)["current_deployment_id"])["commit_sha"] == sha
+
+
+def test_approval_during_a_restart_waits_for_it(panel, admin, repo, slow_restart):
+    aid, begin, finish = slow_restart
+    panel.update_app(admin, aid, {"require_approval": True})
+    repo.commit("precisa de aprovação")
+    did = panel.start_deploy("teste", aid)
+    wait_until(lambda: panel.db.one("SELECT approval FROM deployments WHERE id=?", (did,))["approval"] == "pending")
+    begin()
+    panel.approve_deployment(admin, did)
+    wait_until(lambda: "esperando o reinício" in panel.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='approval'", (did,))["log"], seconds=20)
+    finish()
+    assert panel.wait_idle(30) and panel.deployment_view(did)["status"] == "success"
+
+
+@pytest.mark.parametrize("busy", ["_running", "_restarting"])
+def test_taken_at_the_same_instant_stays_in_the_queue(panel, admin, repo, monkeypatch, busy):
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+    sha = repo.commit("na fila")
+    panel._enqueue(panel.get_app(aid), trigger="poll", actor="github", sha=sha)
+    start = panel._start_queued
+
+    def taken(row):
+        getattr(panel, busy).add(aid)                    # entre a conferência da fila e o começo
+        try:
+            return start(row)
+        finally:
+            getattr(panel, busy).discard(aid)
+    monkeypatch.setattr(panel, "_start_queued", taken)
+    panel.queue_tick()
+    assert queued(panel) == [{"trigger": "poll", "sha": sha}]
+
+
+@pytest.mark.parametrize("chosen", [True, False])
+def test_publish_now_keeps_the_commit_that_arrived_meanwhile(panel, admin, repo, monkeypatch, chosen):
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+    sha = repo.commit("escolhido")
+    panel._enqueue(panel.get_app(aid), trigger="manual", actor="ana", sha=sha if chosen else "")
+    start, later = panel._start_queued, []
+
+    def meanwhile(row):
+        did = start(row)
+        later.append(repo.commit("chegou no meio"))
+        panel.auto_deploy("github", aid, "webhook", later[0], "novo")
+        return did
+    monkeypatch.setattr(panel, "_start_queued", meanwhile)
+    panel.queue_now(admin, aid)
+    assert queued(panel) == [{"trigger": "webhook", "sha": later[0]}]
+    assert panel.wait_idle(30)
+
+
+def test_old_passwords_still_work_and_get_the_new_format(panel):
+    salt = bytes(16)
+    old = f"pbkdf2${salt.hex()}${hashlib.pbkdf2_hmac('sha256', ADMIN_PW.encode(), salt, 200_000).hex()}"
+    panel.db.x("UPDATE users SET pass_hash=? WHERE username='admin'", (old,))
+    with pytest.raises(PanelError):
+        panel.login("admin", "errada-mesmo-1")
+    assert panel.db.one("SELECT pass_hash FROM users WHERE username='admin'")["pass_hash"] == old
+    panel.login("admin", ADMIN_PW)
+    new = panel.db.one("SELECT pass_hash FROM users WHERE username='admin'")["pass_hash"]
+    assert new.startswith("pbkdf2$600000$") and security.verify_password(ADMIN_PW, new) and not security.needs_rehash(new)
+    panel.login("admin", ADMIN_PW)

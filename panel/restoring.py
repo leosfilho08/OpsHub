@@ -30,7 +30,7 @@ class RestoringMixin:
         with contextlib.ExitStack() as held:
             for a in apps:           # nenhuma publicação ou reinício pode religar a aplicação no meio
                 held.enter_context(self._restart_slot(a["id"]))
-                self._claim(a["id"])
+                self._claim(a["id"], holding=True)
                 held.callback(self.release, a["id"])
             users = self.engine.volume_users(volume) if volume else []
             boxes = [b for a in apps for b in self._boxes(a) if not (b[0] is self.engine and b[1] in users)] + [(self.engine, name) for name in users]

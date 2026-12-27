@@ -83,10 +83,14 @@ class DeployQueueMixin:
         if a["stopped_at"]:
             return None                 # parada de propósito: o commit é visto pela leitura da branch depois que alguém ligar
         state = self.window_state(a)
-        if app_id in self._running or state and not state["open"]:
-            self._enqueue(a, trigger=trigger, actor=source, sha="", seen=sha, msg=msg)
-            return None
-        return self.start_deploy(source, app_id, trigger)
+        if not (app_id in self._running or app_id in self._restarting or state and not state["open"]):
+            try:
+                return self.start_deploy(source, app_id, trigger)
+            except PanelError as e:
+                if not e.extra.get("busy"):         # outra começou neste instante: o commit espera a vez, sem se perder
+                    raise
+        self._enqueue(a, trigger=trigger, actor=source, sha="", seen=sha, msg=msg)
+        return None
 
     # ------------------------------------------------------------------ a fila
     def _enqueue(self, app, *, trigger, actor, sha="", source=None, backup_first=False, seen="", msg=""):
@@ -114,13 +118,17 @@ class DeployQueueMixin:
             raise PanelError("não há versão na fila", 404)
         self._hold(actor, a, True, False)
         did = self._start_queued(row)
-        self._dequeue(app_id)
+        self._dequeue(app_id, row["created_at"])         # só o que foi publicado: um commit que chegou no meio continua esperando
         return {"deployment": did}
 
-    def _dequeue(self, app_id):
-        found = self.db.one("SELECT 1 FROM deploy_queue WHERE app_id=?", (app_id,))
-        self.db.x("DELETE FROM deploy_queue WHERE app_id=?", (app_id,))
-        return bool(found)
+    def queued_at(self, app_id):
+        row = self.db.one("SELECT created_at FROM deploy_queue WHERE app_id=?", (app_id,))
+        return row["created_at"] if row else None
+
+    def _dequeue(self, app_id, created_at=None):
+        """Com `created_at`, só tira aquele pedido: outro que tenha tomado o lugar dele continua."""
+        only, args = (" AND created_at=?", (app_id, created_at)) if created_at else ("", (app_id,))
+        return bool(self.db.count_x("DELETE FROM deploy_queue WHERE app_id=?" + only, args))
 
     def _start_queued(self, row):
         who = {"username": row["actor"], "role": "admin", "client_id": None}
@@ -135,11 +143,13 @@ class DeployQueueMixin:
         for row in self.db.q("SELECT * FROM deploy_queue ORDER BY created_at"):
             app = self.get_app(row["app_id"])
             state = self.window_state(app)
-            if row["app_id"] in self._running or state and not state["open"]:
+            if row["app_id"] in self._running or row["app_id"] in self._restarting or state and not state["open"]:
                 continue
             try:
                 self._start_queued(row)
             except PanelError as e:
+                if e.extra.get("busy"):         # outra publicação ou reinício começou neste instante: continua na fila
+                    continue
                 self.db.audit("fila", "deploy.fila_falhou", app["name"], str(e)[:200])
                 self.notifier.send("deploy.failed", f"{app['name']}: a versão que esperava na fila não saiu", str(e), link=f"#/apps/{app['id']}/pipelines", app_id=app["id"], about=f"deploy:{app['id']}")
             self.db.x("DELETE FROM deploy_queue WHERE app_id=? AND created_at=?", (row["app_id"], row["created_at"]))      # se outra entrou no meio, ela fica

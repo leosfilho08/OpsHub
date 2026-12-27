@@ -17,10 +17,13 @@ class DeploysMixin:
         with self._mu:
             self._running.discard(app_id)
 
-    def _claim(self, app_id):
+    def _claim(self, app_id, holding=False):
+        """`holding`: quem pede já segura a vez do reinício desta aplicação (restauração de backup)."""
         with self._mu:
             if app_id in self._running:
-                raise PanelError("já existe um pipeline em andamento para esta aplicação", 409)
+                raise PanelError("já existe um pipeline em andamento para esta aplicação", 409, {"busy": True})
+            if app_id in self._restarting and not holding:
+                raise PanelError("a aplicação está reiniciando; tente de novo em alguns segundos", 409, {"busy": True})
             self._running.add(app_id)
 
     def _stages_for(self, a, trigger=""):
@@ -87,6 +90,7 @@ class DeploysMixin:
             stages = [x for x in stages if x in pipeline.CHECK_STAGES or x not in pipeline.STAGE_LABELS][:20]
         if trigger != "check":
             self.guard_missing_volumes(a)
+        waiting = self.queued_at(app_id)          # o que já esperava antes de esta começar; o que chegar depois continua na fila
         self._claim(app_id)
         try:
             did = self._new_deployment(a, trigger, actor_name, stages)
@@ -96,8 +100,8 @@ class DeploysMixin:
             self.release(app_id)
             raise
         self.db.audit(actor_name, "deploy.iniciado" if trigger != "check" else "pipeline.validacao", a["name"], f"#{did} ({trigger})" + (f" commit {sha[:7]}" if sha else ""))
-        if trigger != "check" and not sha:
-            self._dequeue(app_id)          # o que esperava na fila sai junto: esta publicação já leva a versão mais nova
+        if trigger != "check" and not sha and waiting:
+            self._dequeue(app_id, waiting)          # o que esperava na fila sai junto: esta publicação já leva a versão mais nova
         self._spawn(did)
         return did
 
@@ -153,9 +157,8 @@ class DeploysMixin:
     def _restart_slot(self, app_id):
         """Um reinício ao mesmo tempo que um pipeline (ou outro reinício) disputaria os mesmos containers e portas.
         Pipeline pausado à espera de aprovação não impede: ele não está mexendo em nada."""
-        busy = app_id in self.busy_apps()
-        with self._mu:
-            if busy or app_id in self._restarting:
+        with self._mu:         # conferir e reservar juntos: ninguém começa no meio
+            if app_id in self.busy_apps() or app_id in self._restarting:
                 raise PanelError("já existe um pipeline ou reinício em andamento para esta aplicação", 409)
             self._restarting.add(app_id)
         try:
@@ -167,16 +170,17 @@ class DeploysMixin:
     def restart_app(self, actor, app_id):
         """Aplica novas variáveis/bancos reiniciando todas as réplicas com a mesma imagem."""
         self.require(actor, "dev")
-        a = self.get_app(app_id)
-        cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
-        if not cur:
+        if not self.get_app(app_id)["current_deployment_id"]:
             raise PanelError("a aplicação ainda não foi publicada", 409)
-        marks, env = self.env_marks(app_id), {**self.runtime_env(app_id), **self.version_env(cur)}
-        env.setdefault("PORT", str(a["container_port"]))
-        act, _ = self.placements(a, persist=False)
         fails = []
-        pol = self.effective_policy(a)
         with self._restart_slot(app_id):
+            # lido já com a vez reservada: uma publicação que acabou agora há pouco não pode voltar para a versão anterior
+            a = self.get_app(app_id)
+            cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],))
+            marks, env = self.env_marks(app_id), {**self.runtime_env(app_id), **self.version_env(cur)}
+            env.setdefault("PORT", str(a["container_port"]))
+            act, _ = self.placements(a, persist=False)
+            pol = self.effective_policy(a)
             if a["kind"] == "compose":
                 try:
                     self.compose_restart(a, cur, env)
@@ -211,6 +215,8 @@ class DeploysMixin:
         if a["kind"] == "compose":
             raise PanelError("aplicação Docker Compose roda com uma cópia, neste computador")
         if change:
+            if a["current_deployment_id"] and (app_id in self._running or app_id in self._restarting):
+                raise PanelError("há uma publicação ou um reinício em andamento; tente de novo quando terminar", 409)      # nada muda pela metade
             v = self._validate_app(change, partial=True)
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in v)} WHERE id=?", (*v.values(), app_id))
             a = self.get_app(app_id)

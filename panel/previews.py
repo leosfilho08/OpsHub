@@ -137,7 +137,7 @@ class PreviewsMixin:
                 self._preview_deploy(pid)
             else:
                 self.db.x("UPDATE apps SET pr_title=? WHERE id=?", (pr.get("title", "")[:120], p["id"]))
-                if sha and sha != p["last_seen_sha"] and p["id"] not in self._running:
+                if sha and sha != p["last_seen_sha"] and p["id"] not in self._running and p["id"] not in self._restarting:      # ocupada: a próxima passada pega
                     self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (sha, p["id"]))
                     self._preview_deploy(p["id"])
                     res["updated"].append(n)

@@ -2716,6 +2716,10 @@ arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A ab
 - **Pipeline, Pipeline padrão e playbooks:** se algo mudou depois que você abriu a tela, nada é salvo. A mensagem pergunta se quer recarregar; em
   *Continuar aqui*, o que você digitou fica na tela para copiar.
 - **Variáveis:** o painel grava só o que você mudou. Ele recusa apenas quando outra pessoa mudou, criou ou apagou **a mesma** variável.
+- **Reinício e publicação:** enquanto a aplicação reinicia, publicar, voltar versão e mudar réplicas são recusados. Uma publicação que esperava
+  aprovação e é aprovada nesse meio espera o reinício terminar. Um commit que chega entra na fila e sai quando der.
+- **Senhas:** são guardadas com 600 mil repetições de PBKDF2. As antigas (200 mil) continuam valendo e são regravadas no próximo acesso com senha.
+  Uma conta já regravada não entra em um painel anterior ao 3.0.2: se precisar voltar de versão, redefina a senha.
 - **Ainda sem esse aviso:** configuração e servidores do Ansible, volumes e variáveis comuns. Nas variáveis comuns, só vai o que você mudou, mas na
   mesma variável vale a última gravação.
 - **API:** a conferência é opcional. O campo `seen` leva o `pipeline_rev` da aplicação, o `rev` do código ou do playbook, o `updated_at` da Pipeline

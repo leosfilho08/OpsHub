@@ -293,6 +293,7 @@ class EnvironmentsMixin:
         self.guard_missing_volumes(a)
         if backup_first:
             self.backup_app_data(a, "pre-deploy", actor["username"], why="antes de promover a versão do teste")
+        waiting = self.queued_at(app_id)
         self._claim(app_id)
         try:
             did = self._new_deployment(a, "promote", actor["username"], self._stages_for(a, "promote"), sha=dep["commit_sha"], msg=dep["commit_msg"], author=dep["commit_author"])
@@ -301,6 +302,7 @@ class EnvironmentsMixin:
             self.release(app_id)
             raise
         self.db.audit(actor["username"], "deploy.promovido", a["name"], f"#{did}: versão {(dep['commit_sha'] or '')[:7]} do teste (#{dep['id']})")
-        self._dequeue(app_id)
+        if waiting:
+            self._dequeue(app_id, waiting)
         self._spawn(did)
         return did
