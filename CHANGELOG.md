@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.0.1 (27/12/2026)
+
+- **Menu lateral em blocos:** cada categoria voltou a ter o fundo arredondado e um espaço até a próxima, também com o menu recolhido. As letras estão maiores.
+- **Projetos em Go:** a versão do Go é comparada como número. Um projeto que pede a 1.9 não é mais confundido com um mais novo que a 1.21.
+
 ## 3.0.0 (27/12/2026)
 
 - **Nada deixa de funcionar:** a mudança para 3 marca o menu novo e o globo. A atualização é igual às outras.
