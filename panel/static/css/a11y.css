@@ -1,0 +1,80 @@
+/* Acessibilidade escolhida pela pessoa (Configurações → Acessibilidade). Carregada por último.
+   Cada opção é um atributo data-* no <html>, posto por boot.js e js/core/prefs.js; sem atributo, vale o visual padrão. */
+
+/* ── tamanho do texto: amplia a interface inteira, como o zoom do navegador ── */
+html[data-text="110"]{--z:1.1}
+html[data-text="125"]{--z:1.25}
+html[data-text="150"]{--z:1.5}
+html[data-text] body{zoom:var(--z)}
+html[data-text] body .side{height:calc(100vh / var(--z))}
+html[data-text] body,html[data-text] .shell,html[data-text] .login{min-height:calc(100vh / var(--z))}
+html[data-text] .modal .card{max-height:calc(90vh / var(--z))}
+@media(max-width:900px){
+  html[data-text="150"]{--z:1.3}                             /* em tela estreita, mais que isso cortaria botões */
+}
+
+/* ── letra e espaço ── */
+html[data-font=readable] body,html[data-font=readable] body :is(input,select,textarea,button){font-family:"Atkinson Hyperlegible",Verdana,"DejaVu Sans","Segoe UI",sans-serif}
+html[data-font=readable] body :is(.mono,code,pre,.log){font-family:ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace}
+html[data-spacing=wide] body{line-height:1.75;letter-spacing:.035em;word-spacing:.12em}
+html[data-spacing=wide] body :is(p,li){margin-bottom:1em}
+html[data-spacing=wide] body td{padding-top:14px;padding-bottom:14px}
+
+/* ── alto contraste ── */
+html[data-contrast=high] .nav::-webkit-scrollbar-thumb{background-color:var(--scroll)!important} /* aqui a barra do menu fica sempre à vista */
+html[data-contrast=high]{
+  --scroll:var(--muted);--scroll-h:var(--text);
+  --bg:light-dark(#fff,#000);--surface:light-dark(#fff,#0a0b0e);--side:light-dark(#fff,#0a0b0e);--surface-2:light-dark(#f1f3f6,#16181d);--raised:light-dark(#fff,#101217);--inp:var(--surface);
+  --text:light-dark(#000,#fff);--muted:light-dark(#2b2f36,#d8dde5);--faint:var(--muted);--line:light-dark(#6b7280,#828b9b);--line2:light-dark(#3a404a,#b4bcc9);
+  --green:light-dark(#0a5228,#7be8ab);--red:light-dark(#8f1710,#ffaaa3);--blue:light-dark(#143ba8,#b3d0ff);--amber:light-dark(#6b4000,#ffd069);--purple:light-dark(#4c1d95,#dccbff);
+  --link:light-dark(#143ba8,#b3d0ff);--focus:light-dark(#143ba8,#ffd069)}
+html[data-contrast=high] body .badge{border:1px solid currentColor}
+html[data-contrast=high] body ::placeholder{color:var(--muted);opacity:1}
+
+/* ── links, foco, movimento e tamanho dos botões ── */
+html[data-links=underline] body .main a:not(.btn):not(.badge):not(.k){text-decoration:underline!important;text-underline-offset:3px}
+html[data-focus=strong] body :focus-visible:not(h1){outline:4px solid var(--focus);outline-offset:3px;box-shadow:0 0 0 9px color-mix(in srgb,var(--focus) 30%,transparent)}
+html[data-motion=reduce] *,html[data-motion=reduce] ::before,html[data-motion=reduce] ::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+html[data-targets=large] body :is(.btn,.btn.sm){min-height:46px;padding-left:18px;padding-right:18px}
+html[data-targets=large] body :is(input:not([type=checkbox],[type=radio]),select){min-height:46px}
+html[data-targets=large] body :is(input[type=checkbox],input[type=radio]){width:22px!important;height:22px}
+html[data-targets=large] .seg button{min-height:44px;min-width:60px}
+html[data-targets=large] body .tabs a{padding:13px 16px}
+html[data-targets=large] body :is(.nav a,.ng-h){min-height:46px}
+
+/* ── efeito ao passar o mouse, separado por tipo de elemento (o "suave" é o visual padrão) ── */
+html{--hv:var(--acc-c)}
+html[data-hv-color=blue]{--hv:var(--blue)}
+html[data-hv-color=green]{--hv:var(--green)}
+html[data-hv-color=amber]{--hv:var(--amber)}
+html[data-hv-color=purple]{--hv:var(--purple)}
+@media(hover:hover){
+  html[data-hv-btn=none] body .btn:hover{background:var(--surface);border-color:var(--line2);transform:none;box-shadow:none}
+  html[data-hv-btn=none] body .btn.pri:hover{background:var(--acc-c);border-color:var(--acc-c)}
+  html[data-hv-btn=strong] body .btn:hover:not(:disabled){background:color-mix(in srgb,var(--hv) 26%,var(--surface));border-color:var(--hv);box-shadow:0 0 0 2px var(--hv);transform:none}
+  html[data-hv-btn=strong] body .btn.pri:hover:not(:disabled){background:var(--acc-c);box-shadow:0 0 0 2px var(--surface),0 0 0 6px var(--hv)}
+  html[data-hv-btn=strong] body .seg button:hover{background:color-mix(in srgb,var(--hv) 26%,var(--surface));color:var(--text)}
+  html[data-hv-btn=outline] body :is(.btn,.seg button):hover:not(:disabled){outline:3px solid var(--hv);outline-offset:2px}
+
+  html[data-hv-link=none] body .main a:not(.btn):hover{text-decoration-thickness:1px}
+  html[data-hv-link=none] body .main a[class]:not(.btn):hover{text-decoration:none}
+  html[data-hv-link=strong] body .main a:not(.btn):not(.card):hover,html[data-hv-link=strong] body .linkish:hover{background:color-mix(in srgb,var(--hv) 24%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--hv) 24%,transparent);border-radius:3px;color:var(--text);text-decoration:underline!important;text-decoration-thickness:2px!important}
+  html[data-hv-link=outline] body .main a:not(.btn):hover,html[data-hv-link=outline] body .linkish:hover{outline:3px solid var(--hv);outline-offset:2px;border-radius:3px}
+
+  html[data-hv-row=none] body tbody tr:hover{background:none}
+  html[data-hv-row=none] body :is(.card,.node,.pick,.mp-n):hover{transform:none;box-shadow:none}
+  html[data-hv-row=strong] body tbody tr:hover{background:color-mix(in srgb,var(--hv) 16%,var(--surface));box-shadow:inset 4px 0 0 var(--hv)}
+  html[data-hv-row=strong] body :is(.node,.pick,.mp-n):hover{background:color-mix(in srgb,var(--hv) 12%,var(--surface));border-color:var(--hv)}
+  html[data-hv-row=outline] body tbody tr:hover{outline:3px solid var(--hv);outline-offset:-3px}
+  html[data-hv-row=outline] body :is(.node,.pick,.mp-n):hover{outline:3px solid var(--hv);outline-offset:1px}
+
+  html[data-hv-nav=none] body .nav a:not(.on):hover{background:none}
+  html[data-hv-nav=strong] body .nav a:hover{background:color-mix(in srgb,var(--hv) 26%,transparent);color:var(--text);box-shadow:inset 5px 0 0 var(--hv)}
+  html[data-hv-nav=outline] body .nav a:hover{outline:3px solid var(--hv);outline-offset:-3px}
+}
+
+/* ── dicas (js/core/tips.js) ── */
+.tip{position:fixed;z-index:400;max-width:min(340px,calc(100vw - 16px));padding:7px 11px;border-radius:var(--rs);background:light-dark(#1a1c21,#2a2f3a);color:#fff;border:1px solid var(--line2);
+  font:500 calc(12.5px * var(--z,1))/1.45 var(--sans);overflow-wrap:anywhere;white-space:pre-line;box-shadow:var(--shadow-pop)}
+.tip[hidden]{display:none}
+html[data-tip-size=large] .tip{font-size:calc(17px * var(--z,1));padding:10px 14px;max-width:min(440px,calc(100vw - 16px))}

@@ -1,0 +1,181 @@
+/* OpsHub Design System 3/5: estrutura da página. Menu lateral, cabeçalho, abas da página e celular. */
+.shell{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+#offline{position:fixed;z-index:60;bottom:calc(16px + var(--sab));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 24px);padding:10px 14px;border:1px solid var(--amber);border-radius:var(--r);background:var(--raised);color:var(--text);font-size:var(--t-sm);box-shadow:var(--shadow-pop)}
+.main{min-width:0;padding:24px 40px 72px}
+.main>*{max-width:1400px;margin-inline:auto}
+
+/* cabeçalho da página */
+.bar{display:flex;align-items:flex-start;gap:12px 24px;flex-wrap:wrap;margin-bottom:24px;padding-bottom:18px;border-bottom:1px solid var(--line)}
+.bar:has(+.tabs){border-bottom:0;padding-bottom:0;margin-bottom:14px}
+.bar .grow{flex:1 1 320px}
+.bar .muted{margin-top:2px;overflow-wrap:anywhere}
+.bar .acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px;font-size:var(--t-sm);color:var(--muted)}
+.crumbs a{color:var(--muted)}.crumbs a:hover{color:var(--text)}
+.crumbs svg{width:14px;height:14px;opacity:.6}
+
+/* abas do item do menu, acima do título: telas parecidas que dividem um item (`hub` em js/core/layout.js) */
+.hub{display:flex;gap:4px;margin-bottom:18px;overflow-x:auto;scrollbar-width:none}
+.hub a{flex:none;display:flex;align-items:center;min-height:30px;padding:4px 10px;border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);font-weight:500;white-space:nowrap;transition:background var(--fast),color var(--fast)}
+.hub a:hover{background:var(--hover);color:var(--text);text-decoration:none}
+.hub a.on{background:var(--acc-soft);color:var(--text)}
+.hub a:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+@media(pointer:coarse){.hub a{min-height:44px;padding-inline:14px}}
+
+/* menu lateral */
+.side{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;background:var(--side);border-right:1px solid var(--line);padding:16px 12px 12px;min-width:0}
+.side-top{display:flex;align-items:center;gap:8px;padding:0 2px 12px 8px;min-height:44px}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1;font-size:15px;font-weight:600;letter-spacing:-.01em}
+a.brand,a.brand:hover{color:inherit;text-decoration:none}
+.brand .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* o nome OpsHub é um desenho pintado com a cor do texto: vale para os dois temas e não carrega outra fonte */
+.brand .bn.word{flex:none;height:17px;aspect-ratio:4.05;font-size:0;background:currentColor;mask:url(../img/opshub-nome.svg) center/contain no-repeat;transform:translateY(2px)}
+.brand img.mark{width:28px;height:28px;border-radius:var(--rs);object-fit:contain}
+.brand img.logo{height:28px;width:auto;max-width:150px;object-fit:contain}
+.nav-q{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:32px;margin-bottom:12px;padding:4px 8px 4px 10px;border:1px solid var(--line);border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);cursor:pointer;transition:background var(--fast),color var(--fast)}
+.nav-q:hover{background:var(--hover);color:var(--text)}
+.nav-q:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.nav-q svg{flex:none;width:14px;height:14px}
+.nav-q .lb{flex:1}
+.nav{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable;margin:0 -12px 0 -4px;padding:0 6px 0 4px}
+/* a barra do menu fica na beirada, fora dos ícones, com o lugar dela sempre reservado.
+   Só aparece com o mouse no menu ou enquanto ele rola; parado, a borda esmaecida avisa que há mais itens */
+.nav::-webkit-scrollbar{width:6px}
+.nav::-webkit-scrollbar-thumb{border-width:1px}
+@media(min-width:901px){
+  .nav:is(:hover,.moving){overflow-y:scroll} /* sem mudar algo do layout, o Chromium não repinta a barra */
+  .nav:not(:hover,.moving)::-webkit-scrollbar-thumb{background-color:transparent}
+  @supports not selector(::-webkit-scrollbar){.nav:not(:hover,.moving){scrollbar-color:transparent transparent}}
+  .nav{--up:0px;--down:0px;mask-image:linear-gradient(transparent,#000 var(--up),#000 calc(100% - var(--down)),transparent)}
+  .nav.more-up{--up:28px}.nav.more-down{--down:28px}
+}
+.ng{margin-top:14px}.ng:first-child{margin-top:2px}
+.ng-h{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:26px;padding:3px 10px 3px 8px;font-size:var(--t-xs);font-weight:500;color:var(--muted);transition:color var(--fast);cursor:pointer;border-radius:var(--rs)}
+.ng-h:hover{color:var(--text)}
+.ng-h:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+.ng-h svg{color:var(--faint);width:14px;height:14px;transition:transform .15s;transform:rotate(-90deg)}
+.ng.open .ng-h svg{transform:none}
+.ng-b{display:none}
+.ng.open .ng-b{display:grid;grid-template-columns:minmax(0,1fr);gap:1px} /* nome comprido não alarga a coluna */
+.nav a{position:relative;scroll-margin:40px;display:flex;align-items:center;gap:10px;min-height:34px;padding:5px 8px;border-radius:var(--r);color:var(--text);font-size:var(--t);font-weight:450;letter-spacing:-.006em;transition:background var(--fast)}
+.nav a .lb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav a:hover{background:var(--hover);text-decoration:none}
+.nav a.on{background:var(--acc-soft);font-weight:600}
+/* o quadradinho colorido do menu, no computador e no celular */
+.ni{display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:var(--rs);background:var(--t-gray);color:#fff;box-shadow:inset 0 0 0 1px rgb(255 255 255/.1)}
+.ni svg{width:14px;height:14px;stroke-width:2}
+.ni.blue{background:var(--t-blue)}.ni.indigo{background:var(--t-indigo)}.ni.purple{background:var(--t-purple)}.ni.pink{background:var(--t-pink)}.ni.red{background:var(--t-red)}
+.ni.orange{background:var(--t-orange)}.ni.green{background:var(--t-green)}.ni.teal{background:var(--t-teal)}
+.nbadge{margin-left:auto;min-width:20px;height:20px;padding:0 6px;border-radius:99px;display:inline-grid;place-items:center;font-size:11px;font-style:normal;font-weight:600;font-variant-numeric:tabular-nums;background:var(--neutral-bg);color:var(--text);border:1px solid var(--line2)}
+.nbadge.crit{background:#c4281c;border-color:#c4281c;color:#fff}
+
+/* Configurações: fora da lista que rola, sempre à vista */
+.nav.foot{flex:none;margin:8px 0 0;padding:8px 0 0;border-top:1px solid var(--line);overflow:visible;mask-image:none}
+.nav.foot+.user{margin-top:2px;padding-top:0;border-top:0}
+
+/* quem está no painel: um botão só, que abre conta, acessibilidade, tema e sair */
+.user{position:relative;margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}
+.user>summary{list-style:none;display:flex;align-items:center;gap:10px;padding:7px 8px;border-radius:var(--rs);cursor:pointer;transition:background var(--fast)}
+.user>summary::-webkit-details-marker{display:none}
+.user>summary:hover,.user[open]>summary{background:var(--hover)}
+.user .wm{min-width:0;flex:1;line-height:1.35}
+.user .wm b,.user .wm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.user .wm span{font-size:var(--t-xs);color:var(--muted)}
+.user>summary>svg{width:16px;height:16px;color:var(--muted)}
+.user .menu-list{max-width:none;left:0;right:0;top:auto;bottom:calc(100% + 6px)}
+.user .menu-list .seg{display:flex;margin:2px 4px 6px}.user .menu-list .seg button{flex:1;padding-inline:4px}
+.av{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:var(--t-xs);font-weight:600;background:var(--acc-soft);color:color-mix(in srgb,var(--link) 80%,var(--text))}
+.av[style*=background]{color:#fff}
+
+/* até a altura de um monitor Full HD: linhas mais juntas, para o menu caber sem rolar */
+@media(min-width:901px) and (max-height:1110px){
+  .shell:not(.rail) .ng+.ng{margin-top:7px}
+  .shell:not(.rail) #nav .ng-h{min-height:22px;padding-block:1px}
+  .shell:not(.rail) #nav a{min-height:28px;padding-block:3px}
+}
+
+/* menu recolhido: só ícones, com o nome na dica */
+@media(min-width:901px){
+  .shell.rail{grid-template-columns:68px minmax(0,1fr)}
+  .rail .side-top{flex-direction:column;padding:0 0 12px;gap:10px}
+  .rail .brand{flex:none}.rail .brand img.logo{max-width:40px}
+  .rail :is(.brand .bn,.nav-q .lb,.nav-q kbd,.ng-h,.nav a .lb,.user .wm,.user>summary>svg){display:none}
+  .rail .nav-q{justify-content:center;min-height:38px;padding:8px}.rail .nav-q svg{width:16px;height:16px}
+  .rail .ng-b{display:grid;grid-template-columns:minmax(0,1fr);gap:1px}
+  .rail .ng+.ng{margin-top:6px;padding-top:6px;border-top:1px solid var(--line)}.rail .side{padding-inline:10px}
+  .rail .ni{width:26px;height:26px}.rail .ni svg{width:16px;height:16px}
+  .rail .side .nav a{justify-content:center;padding:5px;min-height:36px}
+  .rail .nav a .nbadge{position:absolute;top:1px;right:1px;min-width:16px;height:16px;padding:0 4px;font-size:10px}
+  .rail .user>summary{justify-content:center;padding:6px}
+  .rail .user .menu-list{right:auto;width:232px}
+}
+
+/* celular: barra fixa embaixo com o uso do dia a dia (js/core/mobile-menu.js) */
+.tabbar{display:none}
+@media(max-width:900px){
+  .shell{grid-template-columns:minmax(0,1fr)}
+  #offline{bottom:calc(78px + var(--sab))}
+  .main{padding:calc(20px + var(--sat)) 16px calc(96px + var(--sab))}
+  .side{display:none}
+  .tabbar{position:fixed;inset:auto 0 0;z-index:40;display:flex;gap:2px;padding:5px 6px calc(5px + var(--sab));background:var(--side);border-top:1px solid var(--line);container-type:inline-size}
+  /* cada item tem a largura do próprio nome e divide a sobra por igual: nomes compridos nunca encostam */
+  .tabbar>*{all:unset;box-sizing:border-box;position:relative;flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:50px;padding:5px 3px;border-radius:var(--rs);color:var(--muted);cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .tabbar svg{width:21px;height:21px}
+  .tabbar .lb{font-size:clamp(10px,3vw,12px);font-weight:500;line-height:1.2;white-space:nowrap;text-align:center}
+  .tabbar .lb::after{content:attr(data-l);display:block;height:0;overflow:hidden;visibility:hidden;font-weight:600}
+  .tabbar .on{color:var(--link)}.tabbar .on .lb{font-weight:600}
+  .tabbar>*:active{background:var(--hover)}
+  .tabbar>*:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
+  .tabbar .nbadge{position:absolute;top:1px;left:calc(50% + 4px);margin:0;min-width:17px;height:17px;padding:0 4px;font-size:10px}
+  /* sem espaço para os cinco nomes (texto ampliado em tela estreita): só o atual fica escrito */
+  @container (max-width:250px){.tabbar>:not(.on) .lb{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}}
+  .bar{margin-bottom:20px}
+  .bar .acts{width:100%}.bar .acts>.btn{flex:1 1 auto}
+  @media(min-width:601px){.bar .acts{justify-content:flex-start}.bar .acts>.btn{flex:none;min-width:160px}}
+}
+
+/* celular: menu em tela cheia, uma coluna, com só a seção da página atual aberta */
+.modal.mm{padding:0;background:var(--bg);place-items:stretch}
+.modal.mm>.card{box-sizing:border-box;width:100%!important;max-width:none;height:100%;max-height:none!important;margin:0;padding:calc(8px + var(--sat)) 16px calc(16px + var(--sab));border:0;border-radius:0;background:var(--bg);box-shadow:none;overflow-y:auto;overscroll-behavior:contain}
+.mm header{position:sticky;top:calc(-8px - var(--sat));z-index:1;display:flex;align-items:center;justify-content:space-between;margin:0 -16px;padding:8px 8px 8px 16px;background:var(--bg)}
+.mm header h2{margin:0;font-size:var(--t-lg)}
+.mm header .btn{width:44px;height:44px}
+.mm-s{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;width:100%;min-height:44px;margin:4px 0 20px;padding:0 13px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--inp);color:var(--muted);font-size:16px;cursor:pointer}
+.mm-s:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.mm-s svg{flex:none;width:16px;height:16px}
+.mm-r{margin-bottom:20px}.mm-r h3{margin:0 0 8px;color:var(--muted);font-size:var(--t-sm);font-weight:500}
+.mm-r>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px}
+.mm-r a{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 12px;border:1px solid var(--line2);border-radius:var(--r);color:var(--text);font-size:var(--t-sm);font-weight:500;line-height:1.3}
+.mm-g{border-top:1px solid var(--line)}
+.mm-g h3{margin:0}
+.mm-g h3 button{all:unset;box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;padding:0 4px;color:var(--text);font-size:15px;font-weight:600;cursor:pointer}
+.mm-g h3 button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;border-radius:var(--rs)}
+.mm-g h3 svg{width:18px;height:18px;color:var(--muted)}
+.mm-g.open h3 svg:first-of-type,.mm-g:not(.open) h3 svg:last-of-type,.mm-g:not(.open)>div{display:none}
+.mm-g>div{padding-bottom:10px}
+.mm-g a{display:flex;align-items:center;gap:14px;min-height:52px;padding:8px 10px;border-radius:var(--rs);color:var(--text)}
+.mm-g a:hover,.mm-r a:hover{text-decoration:none;background:var(--hover)}
+.mm-g .ni{width:30px;height:30px;border-radius:var(--r)}.mm-g .ni svg{width:18px;height:18px}
+.mm-g a b{display:block;font-weight:500}
+.mm-g a small,.mm footer small{display:block;color:var(--muted);font-size:var(--t-xs);line-height:1.4}
+.mm-g a.on{background:var(--acc-soft)}.mm-g a.on b{font-weight:600}
+.mm footer{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding-top:16px;border-top:1px solid var(--line)}
+.mm footer>div{flex:1 1 110px;min-width:0}
+.mm footer .btn{min-height:44px}
+
+/* entrada no painel */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px 16px}
+.login .card{width:min(400px,100%);padding:32px;border-radius:12px}
+.login .brand.hero{flex-direction:column;justify-content:center;text-align:center;gap:14px;padding-bottom:16px;font-size:var(--t-2xl);letter-spacing:-.02em}
+.brand.hero .bn.word{height:32px}
+.brand.hero img.mark{width:84px;height:84px;border-radius:14px}
+.brand.hero img.logo{height:44px;max-width:220px}
+.login .foot{margin-top:18px;font-size:var(--t-xs);color:var(--muted);text-align:center}
+.brandprev{display:flex;gap:12px;align-items:center;padding:12px 14px;border:1px dashed var(--line2);border-radius:var(--rs);background:var(--surface-2);min-height:62px}
+.brandprev img{max-height:36px;max-width:200px;object-fit:contain}
+.brandprev .sw{width:28px;height:28px;border-radius:7px;flex:none}
+
+/* fatos curtos embaixo do título */
+.facts{display:inline-flex;flex-wrap:wrap;gap:4px 16px;align-items:center}
+.facts .mark{align-items:center}.facts .mark svg{margin:0}.facts .dot{margin-right:3px}
+@media(max-width:900px){.bar .acts:has(>details.menu:only-child){flex:none;width:auto}}

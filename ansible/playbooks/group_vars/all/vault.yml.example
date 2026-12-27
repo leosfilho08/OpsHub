@@ -1,0 +1,13 @@
+---
+# Copie para vault.yml e CIFRE:   ansible-vault encrypt playbooks/group_vars/all/vault.yml
+# Rode com:  ansible-playbook playbooks/site.yml --ask-vault-pass     (ou --vault-password-file ~/.vault-pass)
+# O arquivo cifrado pode ir para o Git; a senha do vault NUNCA (.vault-pass está no .gitignore).
+vault_panel_admin_password: "troque-por-uma-senha-forte-1A"
+vault_grafana_admin_password: "troque-por-outra-senha-forte"
+vault_panel_repo_token: ""           # só se o repositório do painel for privado (token com leitura do código)
+vault_panel_api_token: ""            # opcional: token de API para cadastrar os workers no painel
+vault_backup_restic_password: ""     # só se backup_enabled
+vault_backup_s3_access_key: ""
+vault_backup_s3_secret_key: ""
+vault_k3s_token: ""                  # só se k3s_enabled
+vault_registry_password: ""            # só se registry_enabled (12+ caracteres)

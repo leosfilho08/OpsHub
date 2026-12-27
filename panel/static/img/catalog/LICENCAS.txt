@@ -1,0 +1,5 @@
+Logos dos bancos e aplicativos que vêm com o painel. As marcas são dos seus donos e aparecem só para identificar cada produto.
+
+memcached.svg: github.com/gilbarbara/logos, licença CC0 1.0.
+mysql.svg: github.com/devicons/devicon, licença MIT.
+Os demais: github.com/homarr-labs/dashboard-icons, licença Apache 2.0 (www.apache.org/licenses/LICENSE-2.0).

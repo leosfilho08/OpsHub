@@ -1,0 +1,7 @@
+---
+opshub_name: opshub
+monitoring_dir: "/opt/{{ opshub_name }}/monitoring"
+# Quanto tempo o Prometheus guarda as métricas (menos tempo = menos disco)
+monitoring_retention: 15d
+# Defina no vault (vault_grafana_admin_password) ou pela tela do OpsHub
+grafana_admin_password: ""

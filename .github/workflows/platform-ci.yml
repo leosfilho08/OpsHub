@@ -1,0 +1,51 @@
+name: Plataforma — CI (IaC, monitoramento, scripts)
+
+# O painel tem o panel-tests.yml e o Ansible, o ansible-ci.yml. Aqui fica o resto, só quando algum destes arquivos muda.
+on:
+  push:
+    branches: [main, develop]
+    paths: ["infra/**", "monitoring/**", "scripts/**", ".github/workflows/platform-ci.yml"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  iac:
+    name: IaC (fmt, validate, scan de segurança)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: opentofu/setup-opentofu@v2
+      - run: tofu fmt -check -recursive
+        working-directory: infra/tofu
+      - run: tofu init -backend=false -input=false && tofu validate
+        working-directory: infra/tofu
+      - name: Trivy (misconfiguração de IaC)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.36.0
+        with:
+          scan-type: config
+          scan-ref: infra/tofu
+          severity: CRITICAL,HIGH
+          exit-code: "0"   # informativo: o lab usa 0.0.0.0/0 de propósito; em produção troque para 1
+
+  monitoring:
+    name: Validação do monitoramento
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: GRAFANA_ADMIN_PASSWORD=x docker compose -f monitoring/docker-compose.yml config -q
+      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opshub-overview.json'))"
+      - name: promtool
+        run: |
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.13.7 check rules /m/alerts.yml
+          docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.13.7 check config --syntax-only /m/prometheus.yml
+
+  shell:
+    name: Shellcheck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - run: shellcheck infra/scripts/*.sh
+      - run: shellcheck -S warning -e SC1090 scripts/*.sh      # SC1090: o arquivo .env só existe depois da instalação

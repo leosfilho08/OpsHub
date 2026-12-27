@@ -1,0 +1,4 @@
+// Gerenciado pelo OpsHub/Ansible
+Unattended-Upgrade::Automatic-Reboot "{{ 'true' if common_unattended_reboot | bool else 'false' }}";
+Unattended-Upgrade::Automatic-Reboot-Time "{{ common_unattended_reboot_time }}";
+Unattended-Upgrade::Remove-Unused-Dependencies "true";

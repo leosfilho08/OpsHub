@@ -1,0 +1,6 @@
+---
+- name: Reiniciar o painel
+  ansible.builtin.systemd:
+    name: "{{ panel_service }}"
+    state: restarted
+    daemon_reload: true

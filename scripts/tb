@@ -1,0 +1,581 @@
+#!/usr/bin/env python3
+"""tb — linha de comando do OpsHub (só biblioteca padrão do Python).
+
+Uso rápido:
+  tb login http://127.0.0.1:8090          pede usuário/senha (e código 2FA, se houver) e guarda um token de API
+  tb whoami | tb logout
+  tb apps                                 lista as aplicações
+  tb status <app>                         última versão, réplicas e estado
+  tb up [--yes] [--env-file .env]         dentro da pasta do projeto: cadastra (na primeira vez), publica e mostra o endereço
+  tb deploy <app> [--no-wait]             dispara o pipeline e acompanha até o fim
+                  [--fila | --agora]      fora do horário de publicar: espera a abertura, ou sai já
+  tb cancel <app>                         para a publicação em andamento; a versão no ar continua
+  tb rollback <app> [--version N]         volta para a versão anterior (ou para o deploy N)
+  tb restart <app> | tb scale <app> N
+  tb logs <app>                           últimas linhas de log
+  tb env <app>                            lista as variáveis (segredos aparecem mascarados)
+  tb shell <app> [--replica N]            terminal dentro do container (admin; pede a senha de novo)
+
+O token fica em ~/.config/opshub/config.json (permissão 0600). Variáveis TB_URL e TB_TOKEN têm prioridade.
+Acesso remoto sem expor o painel: ssh -N -L 8090:127.0.0.1:8090 usuario@servidor  (veja o capítulo 10 do manual).
+"""
+import argparse
+import base64
+import contextlib
+import getpass
+import json
+import os
+import re
+import select
+import socket
+import ssl
+import struct
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+CFG_DIR = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+CFG = os.path.join(CFG_DIR, "opshub", "config.json")
+OLD_CFG = os.path.join(CFG_DIR, "terabits", "config.json")      # nome anterior do projeto: quem já tinha entrado não precisa entrar de novo
+OK, BAD = "\033[32m✔\033[0m", "\033[31m✘\033[0m"
+
+
+class CliError(Exception):
+    pass
+
+
+def load():
+    try:
+        with open(CFG if os.path.exists(CFG) else OLD_CFG) as f:
+            c = json.load(f)
+    except (OSError, ValueError):
+        c = {}
+    return os.environ.get("TB_URL") or c.get("url", ""), os.environ.get("TB_TOKEN") or c.get("token", "")
+
+
+def save(url, token):
+    os.makedirs(os.path.dirname(CFG), mode=0o700, exist_ok=True)
+    fd = os.open(CFG, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"url": url, "token": token}, f)
+    os.chmod(CFG, 0o600)
+
+
+def call(method, path, body=None, url=None, token=None, raw=False, timeout=60):
+    u0, t0 = load()
+    url, token = (url or u0).rstrip("/"), token if token is not None else t0
+    if not url:
+        raise CliError("sem endereço do painel: rode 'tb login http://127.0.0.1:8090'")
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url + path, data=data, method=method, headers={"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            txt = r.read().decode()
+            return txt if raw else (json.loads(txt) if txt else {})
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode()).get("error", "")
+        except Exception:  # noqa: BLE001
+            msg = ""
+        if "captcha" in (msg or ""):
+            msg += " — o login por linha de comando não resolve captcha: aguarde 15 minutos, entre pelo painel web ou use um token de API (TB_TOKEN)"
+        if e.code == 401 and token:
+            msg = (msg or "não autorizado") + " — sessão/token expirou? rode 'tb login' de novo"
+        raise CliError(f"{e.code}: {msg or e.reason}") from None
+    except urllib.error.URLError as e:
+        raise CliError(f"não consegui falar com {url}: {e.reason}") from None
+
+
+def resolve(ref):
+    """Aceita id numérico, slug ou nome."""
+    apps = call("GET", "/api/apps")
+    for a in apps:
+        if str(a["id"]) == str(ref) or a["slug"] == ref or a["name"] == ref:
+            return a
+    raise CliError(f"aplicação '{ref}' não encontrada (use 'tb apps')")
+
+
+def table(rows, head):
+    cols = [max(len(str(x)) for x in [h] + [r[i] for r in rows]) for i, h in enumerate(head)]
+    out = ["  ".join(h.ljust(w) for h, w in zip(head, cols)), "  ".join("-" * w for w in cols)]
+    out += ["  ".join(str(c).ljust(w) for c, w in zip(r, cols)) for r in rows]
+    return "\n".join(out)
+
+
+# ------------------------------------------------------------------ comandos
+def cmd_login(a):
+    url = a.url.rstrip("/")
+    user = a.user or input("Usuário: ")
+    pw = os.environ.get("TB_PASSWORD") or getpass.getpass("Senha: ")
+    code = a.code or ""
+    while True:
+        try:
+            r = call("POST", "/api/login", {"username": user, "password": pw, "code": code}, url=url, token="")
+            break
+        except CliError as e:
+            if "duas etapas" in str(e) and not code and sys.stdin.isatty():
+                code = input("Código de verificação (2FA): ").strip()
+                continue
+            raise
+    t = call("POST", "/api/tokens", {"label": a.label or f"tb@{socket.gethostname()}"}, url=url, token=r["token"])["token"]
+    try:
+        call("POST", "/api/logout", {}, url=url, token=r["token"])      # a sessão do login não é mais necessária
+    except CliError:
+        pass
+    save(url, t)
+    print(f"{OK} conectado a {url} como {r['user']['username']} ({r['user']['role']}). Token de API guardado em {CFG} (vale 90 dias).")
+
+
+def cmd_logout(a):
+    try:
+        call("POST", "/api/logout", {})
+    except CliError:
+        pass
+    for path in (CFG, OLD_CFG):
+        with contextlib.suppress(OSError):
+            os.remove(path)
+    print("Token removido deste computador.")
+
+
+def cmd_whoami(a):
+    m = call("GET", "/api/me")
+    print(f"{m.get('username')} ({m.get('role')}) em {load()[0]}")
+
+
+def cmd_apps(a):
+    apps = call("GET", "/api/apps")
+    print(table([[x["id"], x["slug"], x["kind"], x["replicas"], x["domain"] or "-", x["strategy"], "sim" if x["current_deployment_id"] else "não"] for x in apps], ["ID", "APP", "TIPO", "RÉPL.", "DOMÍNIO", "ESTRATÉGIA", "NO AR"]))
+
+
+def cmd_status(a):
+    ap = resolve(a.app)
+    ds = call("GET", f"/api/apps/{ap['id']}/deployments")
+    print(f"{ap['slug']}  réplicas={ap['replicas']}  estratégia={ap['strategy']}  domínio={ap['domain'] or '-'}")
+    print(table([[d["id"], d["status"], d["trigger"], (d.get("commit_sha") or "")[:7], (d.get("commit_msg") or "")[:48]] for d in ds[:8]], ["DEPLOY", "ESTADO", "ORIGEM", "COMMIT", "MENSAGEM"]))
+
+
+def follow(dep_id, timeout=1800):
+    seen, end = {}, time.time() + timeout
+    while time.time() < end:
+        d = call("GET", f"/api/deployments/{dep_id}")
+        for s in d["stages"]:
+            if seen.get(s["name"]) != s["status"] and s["status"] not in ("pending",):
+                seen[s["name"]] = s["status"]
+                mark = {"success": OK, "failed": BAD}.get(s["status"], "…")
+                print(f"  {mark} {s.get('label') or s['name']:<24} {s['status']}")
+        if d["status"] in ("success", "failed", "rejected", "cancelled"):
+            if d["status"] != "success":
+                for s in d["stages"]:
+                    if s["status"] == "failed":
+                        print("\n".join("      " + ln for ln in (s["log"] or "").strip().splitlines()[-12:]))
+            return d["status"]
+        if d["status"] == "pending_approval":
+            print("  … aguardando aprovação de um administrador (painel → Deploys)")
+        time.sleep(1.5)
+    raise CliError("tempo esgotado acompanhando o deploy")
+
+
+def cmd_deploy(a):
+    ap = resolve(a.app)
+    r = call("POST", f"/api/apps/{ap['id']}/deploy", {"queue": a.fila, "now": a.agora})
+    if r.get("queued"):
+        print(f"{OK} na fila: sai {time.strftime('%d/%m às %H:%M', time.localtime(r['opens_at']))}, a próxima abertura do horário de publicar")
+        return 0
+    print(f"deploy #{r['deployment']} de {ap['slug']} iniciado")
+    if a.no_wait:
+        return 0
+    st = follow(r["deployment"])
+    print(f"{OK if st == 'success' else BAD} deploy #{r['deployment']}: {st}")
+    return 0 if st == "success" else 1
+
+
+def cmd_cancel(a):
+    ap = resolve(a.app)
+    now = next((d for d in call("GET", f"/api/apps/{ap['id']}/deployments") if d["status"] in ("queued", "running", "waiting")), None)
+    if not now:
+        raise CliError("não há publicação em andamento")
+    call("POST", f"/api/apps/{ap['id']}/deployments/{now['id']}/cancel", {})
+    st = follow(now["id"])
+    print(f"{OK if st == 'cancelled' else BAD} deploy #{now['id']}: {st}")
+    return 0 if st == "cancelled" else 1
+
+
+# ------------------------------------------------------------------ tb up: da pasta do projeto ao endereço no ar
+def git(*args):
+    """Saída de um comando do git na pasta atual, ou None se ele falhar."""
+    try:
+        p = subprocess.run(["git", *args], capture_output=True, text=True, timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def https_url(url):
+    """git@github.com:ana/loja.git → https://github.com/ana/loja.git: o painel baixa por HTTPS, com o token cadastrado nele. Usuário e senha não vão junto."""
+    m = re.match(r"^(?:ssh://)?[\w.-]+@([\w.-]+)(?::\d+/|[:/])(.+)$", url)
+    return f"https://{m[1]}/{m[2]}" if m else re.sub(r"^(https?://)[^/@]+@", r"\1", url)
+
+
+def same_repo(url):
+    return re.sub(r"(\.git)?/*$", "", https_url(url)).lower()
+
+
+def ask(question, yes):
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        raise CliError("sem terminal para perguntar: use --yes para aceitar o que o painel sugeriu")
+    return input(f"{question} [S/n] ").strip().lower() in ("", "s", "sim", "y")
+
+
+def local_project(a):
+    """(endereço do repositório, branch, pasta) da pasta atual, com a branch já enviada ao servidor Git."""
+    if git("rev-parse", "--show-toplevel") is None:
+        raise CliError("esta pasta não é um repositório Git; rode 'tb up' dentro da pasta do projeto")
+    url, branch = git("remote", "get-url", "origin"), a.branch or git("rev-parse", "--abbrev-ref", "HEAD")
+    if not url:
+        raise CliError("o repositório não tem o remoto 'origin'; crie-o no GitHub ou no GitLab e rode: git remote add origin <endereço>")
+    if not branch or branch == "HEAD":
+        raise CliError("você não está em uma branch; escolha uma com --branch")
+    if git("status", "--porcelain"):
+        print("  ! há mudanças sem commit: elas não entram nesta publicação")
+    ahead = git("rev-list", "--count", f"origin/{branch}..{branch}")
+    if ahead is None or ahead != "0":
+        what = "a branch ainda não foi enviada" if ahead is None else f"há {ahead} commit(s) que ainda não foram enviados"
+        if (a.yes and not a.push) or not ask(f"  {what}. Enviar agora com git push?", a.push):
+            if ahead is None:
+                raise CliError(f"envie a branch antes: git push -u origin {branch} (ou use --push)")
+            print(f"  ! {what}: o painel publica o que está no servidor Git")
+        elif git("push", "-u", "origin", branch) is None:
+            raise CliError("o git push falhou; rode-o à mão para ver o motivo")
+    return https_url(url), branch, (git("rev-parse", "--show-prefix") or "").strip("/") or "."
+
+
+def env_from(path):
+    if not path:
+        return {}
+    try:
+        with open(path, encoding="utf-8") as f:
+            lines = f.read().splitlines()
+    except OSError as e:
+        raise CliError(f"não consegui ler {path}: {e.strerror}") from None
+    found = (re.match(r"^\s*(?:export\s+)?([A-Za-z_]\w*)\s*=\s*(.*)$", ln) for ln in lines)
+    return {m[1]: m[2].strip().strip("\"'") for m in found if m}
+
+
+def plan_part(r, name, values, names):
+    """Uma parte do projeto como o painel espera, e o resumo que a pessoa confirma."""
+    mig = r.get("migration") or {}
+    release = mig.get("command") if mig and not mig.get("own_image") else ""
+    env, missing, does = [], [], []
+    for e in r["env"]:
+        if values.get(e["key"]):
+            env.append({"key": e["key"], "value": values[e["key"]], "secret": e["secret"]})
+        elif e.get("database"):
+            env.append({"key": e["key"], "database": e["database"]})
+            does.append(f"banco {e['database']} em {e['key']}")
+        elif e.get("uses"):
+            env.append({"key": e["key"], "uses": names[e["uses"]]})
+        elif e["value"]:
+            env.append({"key": e["key"], "value": e["value"], "secret": False})
+        else:
+            missing.append(e["key"])
+    tests = [t for t in r["tests"] if not t["opens_app"]]
+    does += [f"testes ({', '.join(t['name'] for t in tests)}), só avisam"] * bool(tests) + [f"migração: {release}"] * bool(release) + ["backup antes de publicar"] * bool(mig)
+    what = r["stack"]["name"] if r["stack"] else "Docker Compose" if r["kind"] == "compose" else "Dockerfile do projeto"
+    print(f"  {OK} {name}: {what}, porta {r['container_port']}, health check {r['health_path']}")
+    for line in does:
+        print(f"      + {line}")
+    if missing:
+        print(f"      ! sem valor: {', '.join(missing)} (use --env-file, ou preencha depois em Variáveis)")
+    return {"name": name, "context_dir": r["context_dir"], "kind": r["kind"], "container_port": r["container_port"], "health_path": r["health_path"] if r["kind"] != "compose" else "/",
+            "env": env, "tests": tests, "release_command": release, "backup": bool(mig)}
+
+
+def new_project(a, url, branch, folder):
+    body = {"repo_url": url, "branch": branch, "context_dir": folder, "git_token": os.environ.get("TB_GIT_TOKEN", "")}
+    r = call("POST", "/api/repo/inspect", body, timeout=180)
+    parts = r["parts"] or ([r] if r["found"] else [])
+    if not parts:
+        why = r.get("why_not")
+        raise CliError(f"{why['title']}. {why['text']}" if why else "não reconheci a tecnologia deste projeto; acrescente um Dockerfile ou cadastre a linguagem no painel, em Pipeline padrão, Linguagens")
+    base = a.name or r["name"]
+    names = {p.get("path", folder): f"{base[:26]}-{p['path'].split('/')[-1]}".lower().replace("_", "-") if r["parts"] else base for p in parts}
+    values = env_from(a.env_file)
+    known = {e["key"] for p in parts for e in p["env"]}
+    made = [plan_part({"context_dir": p.get("path"), **p}, names[p.get("path", folder)], values, names) for p in parts]
+    for part in made:           # o que está no arquivo e o projeto não declara vai para todas as partes
+        part["env"] += [{"key": k, "value": v, "secret": True} for k, v in values.items() if k not in known and v]
+    if not ask("Publicar assim?", a.yes):
+        return None
+    return call("POST", "/api/projects", {"repo_url": r["repo_url"], "branch": r["branch"], "git_token": body["git_token"], "tag": base if len(made) > 1 else "", "parts": made}, timeout=600)
+
+
+def follow_app(app):
+    """Espera a publicação começar (as partes de um projeto saem em turnos) e a acompanha."""
+    end = time.time() + 1800
+    while time.time() < end:
+        v = call("GET", f"/api/apps/{app['id']}")
+        if v["last_deployment"]:
+            print(f"{v['slug']}: deploy #{v['last_deployment']['id']}")
+            st = follow(v["last_deployment"]["id"])
+            v = call("GET", f"/api/apps/{app['id']}")
+            print(f"{OK if st == 'success' else BAD} {v['slug']}: {v.get('domain_url') or v['url'] if st == 'success' else st}")
+            if st != "success":
+                show_cause(v["last_deployment"]["id"])
+            return st == "success"
+        time.sleep(1.5)
+    raise CliError("a publicação não começou; veja no painel")
+
+
+def show_cause(dep_id):
+    d = call("GET", f"/api/deployments/{dep_id}")
+    g, fix = d.get("diagnosis") or {}, d.get("fix")
+    if g.get("cause"):
+        print(f"  Causa provável: {g['cause']}")
+    if fix:
+        print(f"  Correção pronta: {fix['label']}{' de ' + str(fix['before']) if fix['before'] else ''} para {fix['after'] if fix['field'] != 'git_account' else 'a conta conectada'}. Aplique com: tb fix {dep_id}")
+    for line in [] if fix else g.get("fix") or []:
+        print(f"  - {line}")
+
+
+def cmd_up(a):
+    url, branch, folder = local_project(a)
+    print(f"{url} ({branch}{'' if folder == '.' else ', pasta ' + folder})")
+    mine = [x for x in call("GET", "/api/apps") if not x.get("environment") and not x.get("preview_of") and same_repo(x["repo_url"]) == same_repo(url) and x["branch"] == branch
+            and (folder == "." or x["context_dir"] == folder)]
+    if mine:
+        for x in mine:
+            r = call("POST", f"/api/apps/{x['id']}/deploy", {})
+            if r.get("queued"):
+                print(f"{OK} {x['slug']} na fila, para a próxima abertura do horário de publicar")
+                x["queued"] = True
+        mine = [x for x in mine if not x.get("queued")]
+    else:
+        done = new_project(a, url, branch, folder)
+        if done is None:
+            print("Nada foi criado.")
+            return 0
+        if done.get("queued"):
+            print(f"{OK} cadastrado e na fila: publica na próxima abertura do horário de publicar")
+            return 0
+        mine = done["apps"]
+    if a.no_wait:
+        print(f"{OK} publicação iniciada: " + ", ".join(x.get("slug") or x["name"] for x in mine))
+        return 0
+    return 0 if all([follow_app(x) for x in mine]) else 1
+
+
+def cmd_fix(a):
+    r = call("POST", f"/api/deployments/{a.deploy}/fix", {})
+    print(f"{OK} {r['fixed']['label']} corrigido")
+    if r.get("queued"):
+        print("a publicação ficou na fila, para a próxima abertura do horário de publicar")
+        return 0
+    st = follow(r["deployment"])
+    print(f"{OK if st == 'success' else BAD} deploy #{r['deployment']}: {st}")
+    if st != "success":
+        show_cause(r["deployment"])
+    return 0 if st == "success" else 1
+
+
+def cmd_rollback(a):
+    ap = resolve(a.app)
+    r = call("POST", f"/api/apps/{ap['id']}/rollback", {"deployment_id": a.version, "backup_first": a.backup})
+    print(f"rollback #{r['deployment']} iniciado")
+    st = follow(r["deployment"])
+    print(f"{OK if st == 'success' else BAD} rollback: {st}")
+    return 0 if st == "success" else 1
+
+
+def cmd_restart(a):
+    call("POST", f"/api/apps/{resolve(a.app)['id']}/restart", {})
+    print(f"{OK} reiniciado")
+
+
+def cmd_scale(a):
+    ap = resolve(a.app)
+    r = call("POST", f"/api/apps/{ap['id']}/scale", {"replicas": a.n})
+    st = follow(r["deployment"])
+    print(f"{OK if st == 'success' else BAD} escala para {a.n} réplica(s): {st}")
+    return 0 if st == "success" else 1
+
+
+def cmd_logs(a):
+    print(call("GET", f"/api/apps/{resolve(a.app)['id']}/logs").get("logs", ""))
+
+
+def cmd_env(a):
+    for e in call("GET", f"/api/apps/{resolve(a.app)['id']}/env"):
+        print(f"{e['key']}={e.get('value', '')}")      # o painel já devolve os segredos mascarados
+
+
+# ------------------------------------------------------------------ terminal (WebSocket RFC 6455, cliente mínimo)
+def ws_connect(base, ticket):
+    u = urllib.parse.urlparse(base)
+    port = u.port or (443 if u.scheme == "https" else 80)
+    s = socket.create_connection((u.hostname, port), timeout=15)
+    if u.scheme == "https":
+        s = ssl.create_default_context().wrap_socket(s, server_hostname=u.hostname)
+    key = base64.b64encode(os.urandom(16)).decode()
+    s.sendall((f"GET /ws/terminal?ticket={urllib.parse.quote(ticket)} HTTP/1.1\r\nHost: {u.netloc}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+               f"Sec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n").encode())
+    buf = b""
+    while b"\r\n\r\n" not in buf:
+        c = s.recv(4096)
+        if not c:
+            break
+        buf += c
+    head, _, rest = buf.partition(b"\r\n\r\n")
+    if b" 101 " not in head.split(b"\r\n")[0]:
+        raise CliError("o painel recusou a conexão do terminal: " + head.split(b"\r\n")[0].decode(errors="ignore"))
+    s.settimeout(None)
+    return s, rest
+
+
+def ws_frame(opcode, payload):
+    mask, n = os.urandom(4), len(payload)
+    head = bytes([0x80 | opcode]) + (bytes([0x80 | n]) if n < 126 else bytes([0x80 | 126]) + struct.pack(">H", n) if n < 65536 else bytes([0x80 | 127]) + struct.pack(">Q", n))
+    return head + mask + bytes(c ^ mask[i % 4] for i, c in enumerate(payload))
+
+
+def ws_parse(buf):
+    """Extrai quadros completos do buffer → (lista de (opcode, payload), resto)."""
+    out = []
+    while len(buf) >= 2:
+        n = buf[1] & 0x7F
+        off = 2
+        if n == 126:
+            if len(buf) < 4:
+                break
+            n, off = struct.unpack(">H", buf[2:4])[0], 4
+        elif n == 127:
+            if len(buf) < 10:
+                break
+            n, off = struct.unpack(">Q", buf[2:10])[0], 10
+        if len(buf) < off + n:
+            break
+        out.append((buf[0] & 0x0F, buf[off:off + n]))
+        buf = buf[off + n:]
+    return out, buf
+
+
+def cmd_shell(a):
+    import signal
+    import termios
+    import tty
+    ap = resolve(a.app)
+    pw = os.environ.get("TB_PASSWORD") or getpass.getpass("Confirme sua senha: ")
+    code = a.code or ""
+    body = {"password": pw, "code": code, "replica": a.replica}
+    try:
+        t = call("POST", f"/api/apps/{ap['id']}/terminal/ticket", body)
+    except CliError as e:
+        if "incorretos" in str(e) and not code and sys.stdin.isatty():
+            body["code"] = input("Código 2FA: ").strip()
+            t = call("POST", f"/api/apps/{ap['id']}/terminal/ticket", body)
+        else:
+            raise
+    sock, rest = ws_connect(load()[0], t["ticket"])
+    sys.stderr.write(f"conectado a {t['container']} ({t['where']}). Tudo o que sai é gravado; Ctrl-D encerra.\r\n")
+
+    def size():
+        try:
+            c, r = os.get_terminal_size()
+        except OSError:
+            c, r = 80, 24
+        return json.dumps({"t": "resize", "cols": c, "rows": r}).encode()
+
+    sock.sendall(ws_frame(1, size()))
+    tty_ok = sys.stdin.isatty()
+    old = termios.tcgetattr(sys.stdin) if tty_ok else None
+    signal.signal(signal.SIGWINCH, lambda *_: sock.sendall(ws_frame(1, size())))
+    buf, code_out = rest, 0
+    try:
+        if tty_ok:
+            tty.setraw(sys.stdin.fileno())
+        while True:
+            frames, buf = ws_parse(buf)
+            for op, pl in frames:
+                if op == 2:
+                    os.write(1, pl)
+                elif op == 1:
+                    try:
+                        m = json.loads(pl)
+                    except ValueError:
+                        continue
+                    if m.get("t") == "exit":
+                        return code_out
+                elif op == 8:
+                    return code_out
+                elif op == 9:
+                    sock.sendall(ws_frame(10, pl))
+            r, _, _ = select.select([sys.stdin, sock], [], [], 30)
+            if sys.stdin in r:
+                d = os.read(sys.stdin.fileno(), 4096)
+                if not d:
+                    sock.sendall(ws_frame(8, b""))
+                    return code_out
+                sock.sendall(ws_frame(2, d))
+            if sock in r:
+                c = sock.recv(65536)
+                if not c:
+                    return code_out
+                buf += c
+    finally:
+        if tty_ok:
+            termios.tcsetattr(sys.stdin, termios.TCSADRAIN, old)
+        sys.stderr.write("\r\nsessão encerrada.\r\n")
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def parser():
+    p = argparse.ArgumentParser(prog="tb", description="CLI do OpsHub")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add(name, fn, *args, **kw):
+        sp = sub.add_parser(name, help=kw.get("help"))
+        for a in args:
+            sp.add_argument(*a[0], **a[1])
+        sp.set_defaults(fn=fn)
+        return sp
+
+    app = (("app",), {})
+    add("login", cmd_login, (("url",), {}), (("--user", "-u"), {}), (("--code",), {}), (("--label",), {}), help="entra e guarda um token de API")
+    add("logout", cmd_logout, help="apaga o token deste computador (e o revoga no painel)")
+    add("whoami", cmd_whoami)
+    add("apps", cmd_apps, help="lista as aplicações")
+    add("status", cmd_status, app)
+    flag = {"action": "store_true"}
+    add("up", cmd_up, (("--yes", "-y"), flag), (("--push",), flag), (("--no-wait",), flag), (("--name",), {}), (("--branch",), {}), (("--env-file",), {}), help="publica o projeto da pasta atual")
+    add("fix", cmd_fix, (("deploy",), {"type": int}), help="aplica a correção sugerida para um deploy que falhou e publica de novo")
+    add("cancel", cmd_cancel, app)
+    add("deploy", cmd_deploy, app, (("--no-wait",), {"action": "store_true"}), (("--fila",), {"action": "store_true"}), (("--agora",), {"action": "store_true"}))
+    add("rollback", cmd_rollback, app, (("--version",), {"type": int}), (("--backup",), {"action": "store_true"}))
+    add("restart", cmd_restart, app)
+    add("scale", cmd_scale, app, (("n",), {"type": int}))
+    add("logs", cmd_logs, app)
+    add("env", cmd_env, app)
+    add("shell", cmd_shell, app, (("--replica",), {"type": int, "default": 0}), (("--code",), {}))
+    return p
+
+
+def main(argv=None):
+    a = parser().parse_args(argv)
+    try:
+        return a.fn(a) or 0
+    except CliError as e:
+        print(f"{BAD} {e}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())

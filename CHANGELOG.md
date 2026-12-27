@@ -1,0 +1,199 @@
+# O que mudou no OpsHub
+
+Cada versão tem um número: o primeiro muda quando algo deixa de ser compatível, o segundo quando entra função nova e o terceiro quando
+é só correção. O painel lê este arquivo para mostrar o que vem na próxima atualização.
+
+Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
+Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
+
+## 2.9.0 (27/12/2026)
+
+- **Menu lateral novo:** ícones coloridos, letra maior e mais espaço. Em telas altas todos os grupos começam abertos, e o que você abre ou fecha fica guardado. As cores também aparecem no menu do celular.
+- **De onde vêm os acessos:** a aba Acessos, no Monitoramento, mostra em um globo que gira e em uma lista os países de quem abre as suas aplicações. Clique em um país para ir até ele, ou arraste o globo.
+- **Sem serviço externo:** o país é descoberto no próprio servidor, e o endereço de quem acessou não é guardado. Conta a partir desta versão, para acessos pelo domínio da aplicação.
+
+## 2.8.0 (27/12/2026)
+
+- **Página Sobre:** em Configurações, mostra a versão do painel, se há atualização, com quais tecnologias ele é feito e os links do manual e do GitHub. As versões aparecem só para administradores.
+- **Copiar informações:** na mesma página, um botão copia as versões para colar quando pedir ajuda, sem endereço, nomes ou senhas.
+
+## 2.7.0 (27/12/2026)
+
+- **Aplicações e Bancos de dados em cartões:** cada item aparece com o logo da tecnologia (Node.js, Python, PHP e outras), do banco ou do aplicativo do Catálogo. O botão ao lado dos filtros volta para a lista, e a escolha fica guardada no navegador.
+- **Visão geral mais direta:** três números em destaque, e os outros em uma linha menor. "Pendências" aparece só na lista do alto.
+- **Quadradinhos das publicações:** a legenda das cores foi para cima da tabela, e a dica do mouse diz o resultado e quando foi. "Espera aprovação" agora é um quadrado vazado.
+- **Mais espaço para a versão:** a mensagem do commit aparece mais na Visão geral, e inteira na dica do mouse.
+- **Monitoramento:** gráficos da máquina mais baixos, para as aplicações aparecerem antes.
+
+## 2.6.2 (27/12/2026)
+
+- **Logo que leva ao início:** clicar na logo ou no nome, no alto do menu, abre a Visão geral.
+- **"Pendências" na Visão geral:** é o novo nome de "Precisa de você", na lista e nos números.
+
+## 2.6.1 (27/12/2026)
+
+- **Um só botão azul por vez:** na Visão geral, "Nova aplicação" fica neutro quando algo espera a sua aprovação. O mesmo vale para as abas de cada aplicação, os Backups e os modelos do Ansible.
+- **Atualizar sem esperar a versão:** quando há mudanças no repositório ainda sem número, a tela de atualização avisa e mostra o botão "Receber sem esperar a versão".
+
+## 2.6.0 (27/12/2026)
+
+- **Cancelar uma publicação:** o botão "Cancelar" encerra na hora o build, os testes ou a espera por aprovação, e a versão no ar continua. No terminal, `tb cancel <app>`. Backup, release e troca de réplica terminam antes; se a troca já tinha começado, a versão anterior volta.
+- **Angular, Astro, Docusaurus, Gatsby, SvelteKit e Nuxt sem Dockerfile:** o painel monta os arquivos prontos ou o servidor de produção. Antes rodava o servidor de desenvolvimento, e a página não abria.
+- **Projetos com Bun, uv e Poetry** são instalados com a própria ferramenta, nas versões travadas do projeto.
+- **Página de "voltamos já":** quando a aplicação não responde, o visitante vê um aviso com a sua marca, e não uma tela em branco.
+- **Modo manutenção:** em Configurar, Geral, você troca o site por um recado seu, e a aplicação continua rodando por trás.
+- **Acessos de cada aplicação** na aba Métricas: por hora, com os erros, as páginas mais lentas e as que mais falham. O painel não guarda quem acessou.
+- **Aplicativos do Catálogo com o endereço certo:** a tela recebe a porta de verdade, e o serviço que ela chama pelo navegador, como o do Checkmate, também fica acessível. Vale para as próximas instalações: o que já existe precisa ser instalado de novo.
+- **Causa certa da falha:** disco cheio, certificado da rede, programa que não existe na imagem, projeto Python com várias pastas e servidor que só atende em localhost têm agora a sua explicação.
+- **Menos alarme falso:** valores de exemplo (`.env.example`) não contam mais como senha vazada, e a falha de uma imagem pronta do Compose não aparece como sendo do seu projeto.
+- **Backups em três abas:** Cópias, Histórico e Ajustes. O botão "Copiar o que falta" copia de uma vez tudo o que nunca foi copiado.
+- **Disco cheio contado do jeito certo:** o espaço reservado ao sistema não aparece mais como livre, na tela do servidor e no alerta.
+- **Uma palavra só para cada coisa:** o que funciona está "no ar" em todas as telas, e termos como rollback, worker, health check e smoke test ganharam nome em português.
+- No celular, o título em "Últimas publicações" aparece inteiro, e os quadrados dos testes ficaram fáceis de tocar.
+- **Publicar na internet a partir de casa:** em Rede, Domínios, um passo a passo liga um túnel da Cloudflare. Não precisa de IP fixo nem de abrir portas no roteador, e o painel cuida do DNS de cada aplicação.
+- **Preparado para ficar público:** o arquivo `SECURITY.md` diz como avisar de uma falha em particular.
+
+## 2.5.1 (26/12/2026)
+
+- **Instalados mostra tudo o que veio do Catálogo:** aplicativos com vários serviços, como o Checkmate, e bancos integrados não apareciam na aba. O que já estava instalado aparece ao atualizar.
+- **O Catálogo mostra o que você já tem:** no lugar de "Instalar" fica "Ver", com o nome dado na instalação. Para ter mais de um, use "Instalar outra cópia".
+
+## 2.5.0 (26/12/2026)
+
+- **Página de cada banco,** com o tamanho, a memória, as conexões, as tabelas e as aplicações que o usam. O administrador vê as primeiras linhas de uma tabela e faz consultas em uma conta que só lê. Cada leitura fica na Auditoria.
+- **Trocar a senha de um banco** pela tela: o painel cria outra, troca no banco e reinicia as aplicações vinculadas.
+- **Trazer um banco de fora:** escolha a versão ao criar e importe um arquivo do `pg_dump`, `mysqldump`, `mongodump` ou do Redis, de até 10 GB. Antes, o painel guarda o que havia; se o arquivo não servir, os dados voltam.
+- **Atualizar os aplicativos do Catálogo:** um selo mostra quando há versão nova. O painel copia os dados, troca e confere; se a nova não ligar, a anterior volta com os dados de antes.
+- **Página de cada servidor:** processador, memória, disco e containers na hora, também deste computador. O cadastro agora pode ser corrigido, e um endereço novo só é salvo se responder e for da mesma máquina.
+- **Arquivos das pastas guardadas:** o administrador abre a pasta de uma aplicação ou de um aplicativo do Catálogo, vê textos, baixa um arquivo ou a pasta toda e envia outros. Tudo fica na Auditoria.
+- **Mais de um endereço por aplicação:** cada um abre o mesmo site ou leva ao principal, como o `www`.
+- **Senha para abrir o site,** pedida pelo proxy antes de o acesso chegar à aplicação. Boa para o ambiente de teste.
+- **Conectar o GitHub por um botão,** em Integrações: você confirma no GitHub e escolhe os repositórios lá. O acesso vale 1 hora por vez e só para o que você escolheu. O token continua como opção.
+- PostgreSQL 14 a 18, MySQL 8.0 e 8.4, MariaDB 10.11 a 11, MongoDB 6 a 8 e Redis 7 e 8 na lista de versões.
+
+## 2.4.3 (26/12/2026)
+
+- **Número da versão certo:** a 2.4.2 foi publicada com o código mais novo da develop, que ainda se chamava 2.4.1, e por isso o painel não a mostrava como nova. Quem está nela recebe esta normalmente.
+- **A página não fica mais em branco** quando a rede cai no meio da abertura: ela tenta de novo sozinha.
+- As verificações no GitHub deixaram o Node.js 20, que está sendo aposentado, e usam o Node.js 24. O modelo de pipeline que o painel oferece também.
+
+## 2.4.2 (26/12/2026)
+
+- **Servidor web em FastAPI,** no lugar do que vinha com o Python. Telas, endereços e a CLI continuam iguais. As bibliotecas novas são instaladas sozinhas na primeira partida, na pasta de dados e sem sudo. O servidor precisa alcançar `pypi.org`; sem isso, a atualização para e a versão atual continua no ar.
+- **Telas em TypeScript,** com os tipos conferidos a cada envio. O painel vem com as telas já compiladas: a primeira visita baixa a metade do que baixava (227 KB no lugar de 418) em 2 pedidos no lugar de 173. Nada novo para instalar.
+- **Descrição da API** no formato OpenAPI, em `/api/openapi.json`, para ferramentas como o Postman.
+- **A versão da linguagem é a que o projeto pede:** o painel lê `.nvmrc`, `engines`, `.python-version`, `requires-python`, `composer.json` e `composer.lock`. Antes, era sempre Node 22, Python 3.12 e PHP 8.3, e um Laravel novo não subia.
+- **Streamlit, Gradio e Dash** sobem sozinhos, sem Dockerfile.
+- **Robôs e programas sem página** são reconhecidos, e o guia oferece "Programa em segundo plano".
+- **Django e Laravel com o banco em arquivo (SQLite):** o guia guarda o arquivo fora da imagem, então os dados continuam depois de cada publicação. O CSS do admin do Django também aparece.
+- **Variáveis no guia:** as que pedem atenção ficam abertas e as que já servem ficam recolhidas. As chaves são criadas na hora, e o modo de teste do projeto troca para produção.
+- **Quando a publicação falha,** a tela mostra as últimas linhas que a aplicação escreveu, com o erro em destaque, e diz o nome da variável que falta. O diagnóstico conhece mais cinco causas.
+- **Aba Logs nova:** hora local, cor para avisos e erros, filtro por tipo e por palavra, e botão de pausar. Cabe no celular.
+- **Variável que ainda não vale:** depois de mudar uma variável, um grupo ou um banco, a aplicação mostra quais ainda não chegaram ao container, com o botão Reiniciar. Dá para colar um arquivo `.env` inteiro e ver quem mudou o quê, sem os valores.
+- **Parar e Ligar** no menu Ações da aplicação. Parada de propósito não conta como queda, não gera aviso e não religa com um commit novo.
+- **"Publicar" em todas as telas,** no lugar de "deploy". Os comandos da CLI e o `opshub.toml` continuam iguais.
+- **Uma notificação por problema,** com a lista de aplicações em que ele aparece, no lugar de uma por publicação. O que vem da imagem base fica separado, com o botão "Atualizar imagem base". Quem já leu não lê de novo a cada publicação, e o aviso se resolve sozinho quando o problema some.
+- **Ansible com 4 abas,** no lugar de 8: Situação, Executar, Playbooks e Configuração. As pendências ficam só em Situação, cada uma com o botão Resolver, que abre o ponto exato.
+- **Regras de login em um lugar só:** tudo em Pessoas e acesso, Acesso e login. O login com o Google saiu de Integrações, e a exigência de duas etapas saiu de Configurações. Os endereços antigos continuam abrindo.
+- **Ligar o monitoramento pela tela:** um botão Ligar em Monitoramento sobe o Grafana e o Prometheus com os painéis prontos, e outro desliga sem perder o histórico. A senha do Grafana é criada pelo painel.
+- **Tokens de API com limite:** cada token só lê, só publica uma aplicação ou faz tudo o que a conta pode, por 7, 30, 90 ou 365 dias. A lista mostra o último uso e avisa quando está perto de vencer.
+- **Aviso na página de status:** escreva sobre uma manutenção marcada ou um problema, com início e fim. Ele sai sozinho no fim e pode aparecer na página de uma organização ou de todas.
+- Acabou o alarme falso de "capacidades extras" com o Docker 29.
+- Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
+- Contas de organização não veem mais links para telas que não podem abrir.
+- **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opshub.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
+- A troca da chave mestra não perde nada se a máquina desligar no meio. Quem guarda a chave em `PANEL_MASTER_KEY` troca com `python3 -m panel master-key --rotate`.
+- **Se o painel cair no meio de uma publicação,** ela vira falha com o motivo e a versão anterior volta sozinha. Antes, ficava "em andamento" para sempre, e a aplicação podia continuar fora do ar.
+- **O banco do painel se atualiza em passos numerados:** cada mudança roda uma vez, inteira ou nada, com uma cópia guardada antes. `python -m panel migrations` mostra o que já foi aplicado.
+- **Disco cheio:** o painel explica o que aconteceu, em vez de mostrar "erro interno".
+- **Publicações juntas não esgotam mais a memória.** A que não cabe na memória livre espera na fila, a tela diz por quê, e ela começa sozinha. O ajuste é `PANEL_BUILD_MEMORY_MB`.
+- **Banco do painel até 4 vezes menor** e telas com menos consultas: o Monitoramento com 100 aplicações passou de 346 para 35. Na primeira hora depois de atualizar, o painel compacta o histórico, e as telas podem esperar cerca de 1 segundo.
+- **Atualizar o painel não interrompe mais uma publicação.** As publicações e as rotinas de fundo rodam em um processo próprio, que termina o trabalho enquanto as telas reiniciam. Usa cerca de 50 MB a mais; `PANEL_ROUTINES_PROCESS=0` desliga. Atualize esta vez pelo terminal, com `./scripts/opshub.sh update`, para o serviço passar a permitir isso.
+- **Outras máquinas podem construir (opcional).** Com um Redis e `python3 -m panel builder` em cada máquina, os testes e o build saem do servidor do painel, e a imagem volta pronta. Se a máquina ou o Redis cair, o painel termina sozinho. Passo a passo no manual, capítulo 50.7.
+- **Um comando no terminal não dá mais por interrompido** um playbook, um teste ou uma instalação em andamento.
+- **Uma aplicação travada não atrasa mais a leitura das outras** no Monitoramento.
+- **Mudou:** o comando de release e as tarefas agendadas têm limite de 2 GB de memória, ou o da aplicação, se for maior. O ajuste é `PANEL_RELEASE_MEMORY`.
+- **Git, playbooks de fora e OpenTofu rodam em containers próprios,** sem acesso ao painel nem ao Docker (MANUAL, 51.1). Não é mais preciso instalar o Ansible ou o OpenTofu para usar os seus repositórios. Na primeira vez, o painel baixa as imagens.
+- **Mudou:** um playbook de fora com `hosts: localhost` age dentro do container, e não mais na máquina do painel. Para configurar a própria máquina, ponha-a na lista de servidores do Ansible. `PANEL_TOOLS_ISOLATED=0` volta ao modo anterior.
+- **Testes de carga** no repositório: `python -m tests.load`. O manual traz os limites medidos (capítulo 50).
+- **Revisão de segurança** da execução de comandos, das organizações, das permissões e dos endereços que o painel visita (MANUAL, capítulo 51). Atualize se você usa organizações ou publica código de outras pessoas.
+- **Mudou para organizações:** um repositório novo entra só por `https://`, e um privado precisa do token próprio da aplicação, também para mostrar o CI. As aplicações que já estavam cadastradas continuam publicando.
+- **Mudou para o perfil Desenvolvedor:** parar e reiniciar um container que não foi criado pelo OpsHub agora é só para administrador.
+- `/metrics` responde ao token de métricas e à equipe. Contas de organização não veem mais.
+
+## 2.4.1 (26/12/2026)
+
+- **Logo nova,** uma nuvem em um traço só, do roxo ao azul, com o nome em letra própria. Fica legível na aba do navegador e no tema claro.
+- **README novo,** com imagens das telas e o passo a passo para instalar no Ubuntu, no Debian, no Fedora e no Windows.
+- O instalador aceita o Debian. Antes, parava com "Pensado para Ubuntu/Debian" no próprio Debian.
+- Logo depois de instalar, o diagnóstico não diz mais que falta o Docker quando ele já funciona.
+- Ligar o monitoramento antes do painel não esconde mais a senha do primeiro acesso.
+- **Restaurar um banco dentro de um Docker Compose** agora para o banco antes de trocar os arquivos. Antes, a tela dizia "Restaurado", os dados não voltavam e o banco podia não ligar mais.
+- **MongoDB, MySQL e MariaDB:** as aplicações vinculadas param durante a restauração e voltam sozinhas. Uma gravação no meio deixava a restauração incompleta.
+- **Backup de um banco removido** pode ser restaurado em outro do mesmo tipo.
+- Um banco novo não herda mais os backups de um removido.
+- Se a restauração de um volume falha, os dados de antes voltam. Se o banco ou a aplicação não liga depois, a tela avisa.
+
+## 2.4.0 (26/12/2026)
+
+- **Telas mais fáceis de usar,** a partir de um relatório com 30 pontos (MANUAL, capítulo 49).
+- **O erro aparece no campo que precisa de correção,** e não só em um aviso no canto.
+- Sem acesso, aplicação que não existe e endereço errado têm cada um a sua explicação, com um caminho para sair dali.
+- **"Precisa de você" vem primeiro** na Visão geral. Uma aplicação sem a primeira leitura aparece como "verificando", e não como "sem resposta".
+- **"Sucesso com avisos" em amarelo** quando uma etapa passou com ressalvas. Rollback mostra "pulada" nas etapas que não precisou refazer.
+- **Auditoria em palavras,** com o nome da aplicação. O código continua na busca e no arquivo exportado.
+- **Botão "Resolver"** em cada item da segurança: abre a tela certa ou o passo a passo do servidor.
+- Backups mostram o que nunca foi copiado, com "Copiar agora" na linha.
+- Promover diz o destino e mostra a versão que vai e a que está no ar.
+- Notificações do mesmo dia com a mesma ressalva ficam juntas. Falhas continuam uma a uma.
+- **Celular:** aplicações em linhas curtas, uma ação principal por tela e filtros recolhidos.
+- **Internet lenta ou fora do ar:** a tela continua com os últimos dados e volta a se atualizar sozinha.
+- A página da pipeline avisa quando a imagem **não foi para o registry**. Antes, só aparecia "sucesso" e a falha ficava escondida no log.
+
+## 2.3.1 (26/12/2026)
+
+- O quadro do GitHub e do GitLab diz **por que não abriu**: token recusado, sem permissão, repositório não encontrado, limite de consultas ou site fora do ar.
+- Um GitLab próprio que não foi cadastrado agora recebe a explicação de como cadastrar.
+- O tempo da pipeline do GitLab conta só enquanto havia job rodando. Antes, somava os dias de espera.
+
+## 2.3.0 (26/12/2026)
+
+- **Conta Git conectada uma vez:** escolha o repositório em uma lista, sem colar um token por aplicação.
+- **Projeto inteiro de uma vez:** frontend, backend e banco saem de uma tela só, já com o endereço de um no outro.
+- O guia liga sozinho os testes, a migração e o backup que o código já indica.
+- **Corrigir e publicar de novo:** quando a falha tem uma correção certa, um clique resolve.
+- **Mais linguagens sem Dockerfile:** C#, PHP, Ruby, Rust, C, C++ e programas prontos para Linux, como os do Delphi. Uma linguagem nova é cadastrada pela tela.
+- Projetos que só rodam no Windows recebem uma explicação e o caminho.
+- **Dependências com falha de segurança** atualizadas por pull request, a pedido ou toda semana.
+- **Correção escrita pela IA** em um pull request, para uma pessoa conferir. Vem desligada.
+- **`tb up`:** publica o projeto da pasta atual pelo terminal.
+- Variáveis públicas do frontend, como `VITE_`, agora chegam ao build do site.
+
+## 2.2.0 (26/12/2026)
+
+- **Voltar o PostgreSQL a um minuto exato,** dentro de um prazo de 3 a 30 dias.
+- Restaurar um PostgreSQL não deixa mais o banco pela metade quando o backup tem defeito, nem sobras de depois do backup.
+- A lista de aplicações mostra a organização de cada uma e filtra por ela.
+- As pessoas de uma organização acompanham os resultados dos testes das aplicações dela.
+- Publicar uma versão nova não recarrega mais o proxy sem necessidade. A recarga podia derrubar uma conexão, e a publicação com domínio termina 3 segundos antes.
+- Cada versão do OpsHub passa também por testes com Docker de verdade antes de sair.
+- O Grafana gasta menos da metade da memória, porque só liga as fontes de dados que o OpsHub usa. O manual (cap. 8) mostra como ligar as outras.
+- **Documentação em um lugar só:** guia rápido, instalação, manual e uma página nova da API, com todas as rotas.
+
+## 2.1.0 (26/12/2026)
+
+- **Versões numeradas:** a atualização instala só versões que passaram em todos os testes e mostra antes o que muda.
+- **Atualização que volta sozinha:** a versão nova é ensaiada com uma cópia do banco. Se ela não abrir, o painel volta para a de antes.
+- **Telegram** como canal de aviso, ao lado de WhatsApp, e-mail e Slack.
+- **Cópia fora do servidor:** bancos, volumes e o painel vão cifrados para um armazenamento compatível com S3 ou para outro servidor.
+- **Backup dos serviços do Catálogo** e um teste mensal que restaura cada backup num container separado.
+- **Avisos por aplicação** de memória, CPU e resposta lenta, e aviso de certificado HTTPS perto de vencer.
+- **Aviso quando o próprio OpsHub cai,** por um serviço de fora.
+- Aviso antes de sair de uma tela com mudanças não salvas.
+- O Diagrama cabe inteiro em telas de notebook.
+- O número ao lado de Notificações não conta mais o que já foi decidido.
+- Grafana e Prometheus atualizados para versões com suporte.
+
+## 2.0.0 (13/12/2026)
+
+- Painel com aplicações, bancos de dados, Catálogo, pipelines, monitoramento, backups e organizações.

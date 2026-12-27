@@ -1,0 +1,20 @@
+{
+  "name": "opshub-editor",
+  "private": true,
+  "description": "Fonte do editor de código do painel. O resultado fica em panel/static/vendor/editor.js; o painel não precisa do Node para rodar.",
+  "license": "MIT",
+  "dependencies": {
+    "@codemirror/autocomplete": "6.20.4",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/legacy-modes": "6.5.5",
+    "@codemirror/lint": "6.9.8",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@lezer/highlight": "1.2.5"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

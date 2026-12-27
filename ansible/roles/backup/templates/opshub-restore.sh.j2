@@ -1,0 +1,38 @@
+#!/bin/bash
+# Gerenciado pelo OpsHub/Ansible. Traz os dados do painel do backup externo para esta máquina e reconstrói tudo.
+#   opshub-restore --list        mostra as cópias disponíveis
+#   opshub-restore [ID]          restaura a cópia indicada (ou a mais recente)
+# Os dados atuais não são apagados: ficam em {{ panel_data_dir }}.antes-<data>.
+set -euo pipefail
+set -a; . /etc/opshub/backup.env; set +a
+[ "${1:-}" = "--list" ] && exec restic snapshots --tag opshub
+data="{{ panel_data_dir }}"; snap="${1:-latest}"
+[ -d "$data" ] || { echo "$data não existe: rode o playbook nesta máquina antes" >&2; exit 1; }
+work="$(mktemp -d "$(dirname "$data")/.opshub-restore.XXXXXX")"; trap 'rm -rf "$work"' EXIT
+
+echo "1/4 baixando a cópia ($snap)"
+restic restore "$snap" --tag opshub --target "$work" --quiet
+db="$(find "$work" -name panel.db -not -path "$work$data/*" | head -1)"
+[ -n "$db" ] && [ -d "$work$data" ] || { echo "a cópia não contém os dados do painel" >&2; exit 1; }
+test "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = "ok" || { echo "o banco do painel na cópia está corrompido" >&2; exit 1; }
+mv "$db" "$work$data/data/panel.db"
+
+echo "2/4 trocando os dados do painel"
+systemctl stop {{ panel_service }}
+old="$data.antes-$(date +%Y%m%d-%H%M%S)"
+mv "$data" "$old"
+mv "$work$data" "$data"
+chown -R "{{ panel_user }}:{{ panel_user }}" "$data"
+
+echo "3/4 reconstruindo bancos, volumes e aplicações (pode levar alguns minutos)"
+rc=0
+systemd-run --quiet --wait --pipe --collect -p User="{{ panel_user }}" -p WorkingDirectory="{{ panel_dir }}" \
+  -p EnvironmentFile="{{ panel_env_dir }}/panel.env" /usr/bin/python3 -m panel rebuild || rc=$?
+
+echo "4/4 ligando o painel"
+# o token das métricas também voltou do backup: o Prometheus passa a usar o mesmo (gravar por dentro mantém o arquivo montado no container)
+token="{{ monitoring_dir | default(panel_dir ~ '/monitoring') }}/panel.token"
+if [ -f "$token" ] && [ -f "$data/metrics.token" ]; then cat "$data/metrics.token" > "$token"; fi
+systemctl start {{ panel_service }}
+echo "Pronto. Entre com o usuário e a senha de antes. Os dados que estavam nesta máquina ficaram em $old (apague quando não precisar)."
+exit "$rc"

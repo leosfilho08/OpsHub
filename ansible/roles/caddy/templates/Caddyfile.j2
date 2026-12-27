@@ -1,0 +1,19 @@
+# Gerenciado pelo OpsHub/Ansible
+{
+{% if caddy_email | length > 0 %}
+	email {{ caddy_email }}
+{% endif %}
+}
+
+{{ caddy_domain }} {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:{{ panel_port }}
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+{% if caddy_hsts | bool %}
+		Strict-Transport-Security "max-age=31536000"
+{% endif %}
+		-Server
+	}
+}

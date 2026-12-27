@@ -1,0 +1,8 @@
+#!/bin/bash
+# Servidor de aplicação: só precisa de Docker. O OpsHub o gerencia por SSH (Docker remoto).
+set -euxo pipefail
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -y
+apt-get install -y curl ca-certificates fail2ban unattended-upgrades
+curl -fsSL https://get.docker.com | sh
+systemctl enable --now docker

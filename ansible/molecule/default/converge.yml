@@ -1,0 +1,13 @@
+---
+- name: Converge (papéis de base, sem o que exige hardware real)
+  hosts: all
+  become: true
+  vars:
+    admin_cidr: 198.51.100.7/32
+    allow_open_ssh: false
+    timezone: America/Recife
+    common_auditd: false           # auditd e sysctl do kernel não funcionam dentro de container
+    common_sysctl_hardening: false
+    docker_install_method: apt
+  roles:
+    - common

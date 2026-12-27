@@ -1,0 +1,76 @@
+/* Configurações, em abas. Os cartões ficam em views/settings/. */
+import { act, api } from '../core/api';
+import { h } from '../core/dom';
+import { named } from '../core/form';
+import { EXTRA, can, isClient } from '../core/state';
+import { themeSeg } from '../core/theme';
+import { btn, field, head, section, tabsNav } from '../core/ui';
+import { aboutCards } from './settings/about';
+import { accessibilityCards } from './settings/accessibility';
+import { notifyCards } from './settings/notify';
+import { tokensCard } from './settings/tokens';
+
+// Senha, aparência, sessões e tokens: igual para a equipe e para quem é de um cliente
+function accountCards() {
+  const old = h('input', { type: 'password', autocomplete: 'current-password' }),
+    nw = h('input', { type: 'password', autocomplete: 'new-password' });
+  named({ old, new: nw });
+  const change = async () => {
+    if (await act(() => api('POST', '/api/me/password', { old: old.value, new: nw.value }), 'Senha alterada')) old.value = nw.value = '';
+  };
+  return [
+    section(
+      'Senha',
+      'Ao trocar, as outras sessões são encerradas.',
+      h(
+        'div',
+        { class: 'form' },
+        field('Senha atual', old),
+        field('Nova senha', nw, '', '10 ou mais caracteres, com maiúscula, minúscula e número.'),
+      ),
+      h('div', { class: 'mt4' }, btn('Alterar senha', change, 'pri')),
+    ),
+    EXTRA.loginCard && EXTRA.loginCard(),
+    EXTRA.accountCard(),
+    tokensCard(),
+    section(
+      'Aparência',
+      'O escuro é o padrão. Automático segue o tema do seu computador.',
+      themeSeg(),
+      h('p', { class: 'hint mt3' }, h('a', { href: '#/settings/acessibilidade' }, 'Tamanho do texto, contraste e efeito do mouse')),
+    ),
+  ];
+}
+
+const team = () => !isClient();
+const admin = () => team() && can('admin');
+
+// Cada aba tem endereço próprio (#/settings/<id>) e só busca o que ela mostra: [id, nome, explicação, quem vê, conteúdo, duas colunas com amostra?]
+const TABS: any[][] = [
+  ['conta', 'Minha conta', 'Senha, sessões e tokens de API', () => true, accountCards],
+  ['acessibilidade', 'Acessibilidade', 'Tamanho do texto, contraste, efeito do mouse e dicas', () => true, accessibilityCards, true],
+  ['avisos', 'Avisos', 'O que o painel avisa e os limites que disparam os alertas', team, notifyCards],
+  ['terminal', 'Terminal web', 'Quem pode abrir o terminal dos containers e por quanto tempo', admin, () => EXTRA.terminalCard()],
+  ['marca', 'Marca', 'Nome, logo e cores', admin, () => EXTRA.brandCard()],
+  ['sobre', 'Sobre', 'Versão, tecnologias e projeto', () => true, aboutCards],
+];
+
+async function viewSettings(parts) {
+  const tabs = TABS.filter(t => t[3]());
+  const cur = tabs.find(t => t[0] === (parts && parts[1])) || tabs[0];
+  const cards = await cur[4]();
+  const node = h(
+    'div',
+    {},
+    head(isClient() ? 'Minha conta' : 'Configurações', cur[2]),
+    tabsNav(
+      'Seções das configurações',
+      tabs.map(t => ['#/settings/' + t[0], t[1]]),
+      '#/settings/' + cur[0],
+    ),
+    h('div', { class: cur[5] ? 'grid settings' : 'sections' }, cards),
+  );
+  return { node };
+}
+
+export { viewSettings };

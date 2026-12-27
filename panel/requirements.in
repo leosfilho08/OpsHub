@@ -1,0 +1,4 @@
+# O que o painel usa direto; as demais vêm junto. A biblioteca cryptography fica de fora: os instaladores a trazem do sistema.
+fastapi
+uvicorn
+wsproto

@@ -1,0 +1,89 @@
+"""Diagnóstico do ambiente ("doctor"): confere se as ferramentas que o painel chama (git, docker, ssh, ansible…) estão instaladas e respondendo, se a internet
+e o disco estão ok, e diz o comando exato para corrigir cada falta. Nunca executa nada além de `<ferramenta> --version`."""
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+
+from . import vault
+from .redislink import Lost
+
+# (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
+TOOLS = [
+    ("git", "baixar o código dos repositórios", True, ["--version"], "sudo apt install -y git"),
+    ("docker", "construir e rodar as aplicações", True, ["--version"], "curl -fsSL https://get.docker.com | sudo sh && sudo usermod -aG docker $USER"),
+    ("ssh", "falar com os servidores (workers) e o terminal por aplicação", False, ["-V"], "sudo apt install -y openssh-client"),
+    ("ansible-playbook", "configurar servidores (Ansible)", False, ["--version"], "sudo apt install -y ansible"),
+    ("tofu", "provisionar infraestrutura (Infraestrutura como código)", False, ["version"], "https://opentofu.org/docs/intro/install/"),
+    ("kubectl", "publicar em Kubernetes", False, ["version", "--client"], "sudo snap install kubectl --classic"),
+    ("restic", "backups com cópia externa", False, ["version"], "sudo apt install -y restic"),
+    ("caddy", "HTTPS automático (proxy)", False, ["version"], "https://caddyserver.com/docs/install#debian-ubuntu-raspbian"),
+    ("trivy", "varredura de vulnerabilidades das imagens", False, ["--version"], "https://trivy.dev/latest/getting-started/installation/"),
+    ("gitleaks", "varredura de segredos no código", False, ["version"], "https://github.com/gitleaks/gitleaks#installing"),
+    ("semgrep", "análise de código inseguro", False, ["--version", "--disable-version-check"], "pipx install semgrep"),
+    ("cosign", "conferir a assinatura das imagens base", False, ["version"], "https://docs.sigstore.dev/cosign/system_config/installation/"),
+]
+
+
+def _version_line(text):
+    """A linha com o número da versão (o cosign escreve um desenho antes dela); sem número, a primeira com texto."""
+    lines = [ln.strip()[:90] for ln in (text or "").splitlines() if ln.strip()]
+    return next((ln for ln in lines if re.search(r"\d+\.\d+", ln)), lines[0] if lines else "")
+
+
+def default_run(cmd):
+    """(rc, saída) de um comando curto, sem shell."""
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=6, stdin=subprocess.DEVNULL)
+        return r.returncode, (r.stdout or r.stderr)
+    except (OSError, subprocess.SubprocessError) as e:
+        return 127, str(e)
+
+
+def default_dns(host):
+    try:
+        socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
+        return True
+    except OSError:
+        return False
+
+
+class DoctorMixin:
+    which_fn = staticmethod(shutil.which)
+    run_fn = staticmethod(default_run)
+    resolves_fn = staticmethod(default_dns)
+
+    def doctor(self):
+        items = []
+
+        def add(group, name, ok, detail="", fix="", required=False):
+            items.append({"group": group, "name": name, "ok": bool(ok), "detail": detail, "fix": "" if ok else fix, "required": required})
+
+        v = sys.version_info
+        add("Sistema", "Python 3.10 ou mais novo", v >= (3, 10), f"{v.major}.{v.minor}.{v.micro}", "sudo apt install -y python3", True)
+        add("Sistema", "Biblioteca de criptografia (AES-256-GCM)", vault.available(), "", "sudo apt install -y python3-cryptography", True)
+        for name, why, req, vcmd, fix in TOOLS:
+            path = self.which_fn(name)
+            if not path:
+                add("Ferramentas", name, False, f"não encontrado — serve para {why}" + ("" if req else " (opcional)"), fix, req)
+                continue
+            rc, out = self.run_fn([path, *vcmd])
+            add("Ferramentas", name, rc == 0, _version_line(out) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale", req)
+        ok, info = self.engine.available()
+        add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
+            "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)
+        add("Rede", "Resolve nomes na internet (github.com)", self.resolves_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
+        if self.farm.on:
+            try:
+                found = self.farm.machines()
+                add("Rede", "Máquinas de build ligadas à fila (Redis)", found, ", ".join(m["name"] for m in found) or "nenhuma ligada: as publicações são construídas neste servidor",
+                    "em cada máquina, com PANEL_REDIS_URL e PANEL_QUEUE_KEY iguais às do painel: python3 -m panel builder")
+            except Lost as e:
+                add("Rede", "Máquinas de build ligadas à fila (Redis)", False, f"{e}; as publicações são construídas neste servidor", "confira PANEL_REDIS_URL e se o Redis está ligado")
+        du = shutil.disk_usage(self.cfg.data_dir)
+        add("Disco", "Pasta de dados com escrita e 2 GB livres", os.access(self.cfg.data_dir, os.W_OK) and du.free > 2 * 1024 ** 3, f"{du.free / 1024 ** 3:.1f} GB livres em {self.cfg.data_dir}",
+            "libere espaço (docker system prune) ou aponte PANEL_DATA_DIR para um disco maior", True)
+        bad = [i for i in items if not i["ok"]]
+        return {"items": items, "required_missing": sum(1 for i in bad if i["required"]), "optional_missing": sum(1 for i in bad if not i["required"]), "ok": not any(i["required"] for i in bad)}

@@ -1,0 +1,86 @@
+---
+- name: Docker já instalado?
+  ansible.builtin.stat:
+    path: /usr/bin/docker
+  register: docker_bin
+
+- name: Raiz de dados atual do Docker
+  ansible.builtin.command: docker info --format '{% raw %}{{.DockerRootDir}}{% endraw %}'
+  register: docker_root_now
+  changed_when: false
+  failed_when: false
+  when: docker_bin.stat.exists
+
+- name: Aviso - mudar docker_data_root num servidor em uso não é feito aqui
+  ansible.builtin.debug:
+    msg: "docker_data_root ignorado: o Docker já usa {{ docker_root_now.stdout }}. Migre os dados manualmente ou use um servidor novo."
+  when:
+    - docker_data_root | length > 0
+    - docker_bin.stat.exists
+    - docker_root_now.stdout | default('') != docker_data_root
+
+- name: Repositório apt oficial do Docker
+  when: docker_install_method == 'apt'
+  block:
+    - name: Pré-requisitos
+      ansible.builtin.apt:
+        name: [ca-certificates, gnupg, python3-debian]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+    - name: Repositório oficial do Docker (formato deb822, chave verificada)
+      ansible.builtin.deb822_repository:
+        name: docker
+        types: [deb]
+        uris: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}"
+        suites: ["{{ docker_apt_release | default(ansible_facts['distribution_release'], true) }}"]
+        components: [stable]
+        architectures: ["{{ 'arm64' if ansible_facts['architecture'] == 'aarch64' else 'amd64' }}"]
+        signed_by: "https://download.docker.com/linux/{{ ansible_facts['distribution'] | lower }}/gpg"
+        state: present
+    - name: Instalar Docker Engine, Compose e Buildx
+      ansible.builtin.apt:
+        name:
+          - "docker-ce{{ ('=5:' + docker_version + '*') if docker_version | length > 0 else '' }}"
+          - docker-ce-cli
+          - containerd.io
+          - docker-buildx-plugin
+          - docker-compose-plugin
+        state: present
+        update_cache: true
+        allow_downgrade: "{{ docker_version | length > 0 }}"
+
+- name: Instalador oficial (método script)
+  when: docker_install_method == 'script'
+  block:
+    - name: Baixar o instalador oficial do Docker
+      ansible.builtin.get_url:
+        url: https://get.docker.com
+        dest: /tmp/get-docker.sh
+        mode: "0755"
+      changed_when: false
+    - name: Instalar o Docker (somente se ainda não existir)
+      ansible.builtin.command: sh /tmp/get-docker.sh
+      args:
+        creates: /usr/bin/docker
+
+- name: Diretório de configuração do Docker
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+- name: daemon.json (rotação de logs, live-restore)
+  ansible.builtin.template:
+    src: daemon.json.j2
+    dest: /etc/docker/daemon.json
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Aplicar configuração do Docker
+
+- name: Docker ativo no boot
+  ansible.builtin.service:
+    name: docker
+    state: started
+    enabled: true

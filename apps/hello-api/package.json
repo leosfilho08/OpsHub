@@ -1,0 +1,12 @@
+{
+  "name": "hello-api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Aplicação de exemplo (stack Node.js) usada para demonstrar o pipeline",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": { "node": ">=20" }
+}

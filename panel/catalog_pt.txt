@@ -1,0 +1,900 @@
+# Descrições em português dos aplicativos que as lojas só descrevem em inglês: chave do título|texto.
+# A chave é o título em minúsculas, com hífens e sem o que vier entre parênteses. Ver panel/catalogart.py.
+2fauth|Guarda os códigos de verificação em duas etapas e os abre em qualquer navegador, no lugar do Google Authenticator.
+activepieces|Automatiza tarefas de marketing, vendas e operações ligando um serviço ao outro.
+actual|Controle de finanças pessoais rápido e com foco em privacidade.
+actual-budget|Orçamento pessoal pelo método dos envelopes, com privacidade e sincronização entre aparelhos.
+adguard|Bloqueia anúncios e rastreadores em todos os aparelhos da rede, sem instalar nada neles.
+adguard-home|Bloqueia anúncios e rastreadores em todos os aparelhos da rede, sem instalar nada neles.
+adguardhome|Bloqueia anúncios e rastreadores em todos os aparelhos da rede, sem instalar nada neles.
+adguardhome-sync|Copia a configuração do AdGuard Home para outras instâncias dele.
+adminer|Administra bancos de dados pelo navegador, em um único arquivo PHP.
+affine|Espaço de trabalho com documentos, quadro branco e tabelas na mesma página.
+agent-box|Ambiente remoto com agentes de IA para programar, aberto pelo navegador como um terminal.
+ai-marketplace-monitor|Vigia o Facebook Marketplace, avalia cada anúncio com IA e avisa quando aparece um bom negócio.
+airsonic|Toca a sua coleção de músicas pelo navegador, de qualquer lugar.
+airsonic-advanced|Toca a sua coleção de músicas pelo navegador, de qualquer lugar. Versão com mais recursos do Airsonic.
+aldine|Editor de LaTeX em grupo e em tempo real, alternativa ao Overleaf.
+alist|Reúne seus discos na nuvem em um só lugar e permite abri-los pelo navegador.
+alist-sync|Sincroniza os armazenamentos ligados ao Alist, com tela web.
+alpine-xfce4-novnc|Área de trabalho Linux leve (Alpine com XFCE) aberta pelo navegador.
+altus|Cliente de WhatsApp para computador com temas e várias contas.
+anaconda3|Ambiente de ciência de dados e aprendizado de máquina com Jupyter Lab.
+anchor|Bloco de notas que funciona mesmo sem internet.
+ansible-semaphore|Interface web para rodar e agendar tarefas do Ansible.
+anythingllm|Converse com os seus próprios documentos usando o modelo de IA que preferir.
+anyviz-cloud-adaptor|Liga equipamentos industriais (OPC-UA, Modbus, Siemens e outros) à nuvem AnyViz.
+apache-answer|Site de perguntas e respostas para comunidades e equipes, com votos, etiquetas e reputação.
+apache-httpd|Servidor web Apache, um dos mais usados do mundo.
+apache-kafka|Cluster de três nós do Apache Kafka para filas e eventos, com tela de administração.
+apprise-api|Envia notificações para dezenas de serviços por uma única API.
+appsmith|Monta painéis internos e telas administrativas com pouco código.
+appwrite|Backend pronto para aplicativos: usuários, banco de dados, arquivos e funções.
+arcane|Administra containers, imagens, redes e volumes do Docker por uma tela simples.
+archisteamfarm|Coleta cartas da Steam em várias contas ao mesmo tempo.
+archivebox|Guarda cópias de páginas da internet para consultar depois.
+ardour|Estúdio de gravação e edição de áudio com várias faixas.
+aria2-pro|Gerenciador de downloads Aria2 já configurado, pronto para receber tarefas.
+ariang|Tela web que facilita o uso do gerenciador de downloads aria2.
+asciinema-shmolf|Grava e reproduz sessões de terminal.
+asobeast|Acompanha a posição dos seus aplicativos na App Store e no Google Play, com concorrentes e avaliações.
+atrium|Portal de clientes para agências e autônomos: andamento, arquivos, tarefas e faturas.
+audacity|Gravador e editor de áudio com várias faixas, fácil de usar.
+audiobookshelf|Servidor de audiolivros e podcasts que lembra onde você parou.
+audiomuse-ai|Analisa a sua coleção de músicas com IA e monta listas de reprodução.
+audiosilo|Servidor de audiolivros com tocador no navegador e aplicativos para iOS e Android.
+aurral|Busca artistas e os adiciona à sua coleção de músicas do Lidarr.
+authelia|Login único com verificação em duas etapas para proteger os seus aplicativos.
+authentik|Servidor de identidade: um só login para todos os seus aplicativos.
+autobrr|Automatiza downloads de torrents a partir de regras e filtros.
+azahar|Emulador de Nintendo 3DS baseado no Citra.
+azuracast|Estação de rádio pela internet completa, com programação e transmissão.
+azure-pipelines-agent|Agente que executa as pipelines do Azure DevOps na sua própria máquina.
+babybuddy|Registra sono, mamadas e trocas de fralda do bebê para prever do que ele precisa.
+bagisto|Loja virtual completa em Laravel, com catálogo, carrinho e várias moedas.
+baikal|Servidor leve de calendários e contatos (CalDAV e CardDAV).
+bambustudio|Fatiador para impressoras 3D, com projetos e ajustes da Bambu Lab.
+baserow|Banco de dados em forma de planilha, sem programar. Alternativa ao Airtable.
+bazarr|Baixa e organiza legendas para os filmes e séries do Radarr e do Sonarr.
+beaver-habit-tracker|Acompanha hábitos sem metas: marque os dias e veja sequências e mapa de calor.
+beaverhabittracker|Acompanha hábitos sem metas: marque os dias e veja o seu progresso.
+beets|Organiza a coleção de músicas e corrige as informações dos arquivos.
+bentopdf|Ferramentas para PDF com foco em privacidade.
+beszel|Monitora servidores e containers com histórico e alertas, gastando pouco.
+bitcoin-knots|Carteira e nó completo da rede Bitcoin.
+bitwarden-rs|Cofre de senhas leve, compatível com os aplicativos do Bitwarden.
+blade-of-agony|Jogo de tiro da Segunda Guerra com história, inspirado em Wolfenstein e Doom.
+blender|Modelagem, animação e efeitos em 3D.
+blinko|Captura ideias rápidas e as organiza com ajuda de IA.
+boinc|Empresta a força do seu computador para pesquisas científicas.
+booksonic|Servidor de audiolivros para ouvir no computador ou no Android.
+bookstack|Wiki para escrever documentação organizada em livros e capítulos.
+brave|Navegador rápido que bloqueia anúncios e rastreadores.
+briefing|Chamadas de vídeo em grupo, diretas e seguras.
+broadlink-manager|Controla aparelhos Broadlink pelo navegador.
+budibase|Cria aplicativos internos com pouco ou nenhum código.
+bugsink|Recebe os erros dos seus sistemas, compatível com as bibliotecas do Sentry.
+buildkite-agent|Agente que executa as tarefas do Buildkite na sua própria máquina.
+buzz|Espaço de conversa em que pessoas e agentes de IA dividem as mesmas salas.
+bytebase|Planeja, revisa e aplica mudanças em bancos de dados, com histórico completo.
+caddy|Servidor web que cuida do HTTPS sozinho.
+cairn|Página com a lista dos serviços que você hospeda e o estado de cada um.
+cal-com|Página de agendamento de reuniões, pessoal ou de equipe. Alternativa ao Calendly.
+calibre|Gerencia e converte a sua biblioteca de livros digitais.
+calibre-web|Navegue, leia e baixe os livros da sua biblioteca do Calibre pelo navegador.
+calligra|Pacote de escritório e desenho do KDE.
+calpal|Agendamento de horários no seu próprio servidor.
+campfire|Bate-papo em grupo da 37signals: salas, mensagens diretas, arquivos e busca.
+cantinarr|Pedidos de filmes, séries, livros e músicas e administração do servidor de mídia em um só lugar.
+cardigann|Adiciona indexadores ao Sonarr, SickRage e CouchPotato.
+casdoor|Servidor de login único (OAuth, OIDC, SAML) com tela para usuários e organizações.
+cashpilot|Administra serviços de renda passiva, como compartilhar internet e armazenamento.
+castopod|Hospeda e publica os seus podcasts.
+certimate|Emite, renova e distribui certificados SSL automaticamente.
+change-detection|Avisa quando uma página da internet muda.
+changedetection-io|Avisa quando uma página da internet muda.
+chartdb|Desenha o diagrama do seu banco de dados a partir de uma consulta.
+chatbot-ui|Tela de conversa para modelos de IA.
+chatgpt-next-web|Tela de conversa para o ChatGPT, em qualquer aparelho.
+chatwoot|Atendimento ao cliente com caixa de entrada única: site, e-mail e redes sociais.
+checkcle|Monitora servidores, aplicações e serviços em tempo real.
+checkmate|Monitora sites e servidores e avisa quando algo cai.
+chevereto|Site próprio para hospedar e compartilhar imagens.
+chibisafe|Envio e compartilhamento de arquivos com API rápida.
+chiefonboarding|Organiza a chegada de novos funcionários, pelo painel ou pelo Slack.
+chowdown|Livro de receitas feito com arquivos de texto simples.
+chromadb|Banco de dados vetorial para aplicações de IA. Não tem senha própria: use só na rede interna.
+chrome|Navegador do Google aberto pelo navegador.
+chromium|Navegador de código aberto que serve de base ao Chrome.
+chrony-ntp|Servidor de hora para manter os relógios da rede certos.
+clamav|Antivírus de código aberto para procurar arquivos maliciosos.
+clickhouse-cluster|Cluster de três nós do ClickHouse, banco para análise de grandes volumes de dados.
+clipboard-bridge|Copie em um aparelho e cole em outro.
+cloud-commander|Gerenciador de arquivos no navegador, com terminal e editor.
+cloudbeaver|Administra vários tipos de banco de dados pelo navegador.
+cloudflare-ddns|Atualiza o DNS da Cloudflare quando o IP da sua internet muda.
+cloudreve|Nuvem de arquivos própria, com links para compartilhar, prévias e WebDAV.
+clumoove|Migra e sincroniza arquivos entre serviços de nuvem.
+cockpit-shmolf|Gerenciador de conteúdo que entrega tudo por API.
+cockroachdb|Banco SQL distribuído que continua no ar mesmo se um nó cair.
+code-server|VS Code completo no navegador, com terminal e extensões.
+code-server-shmolf|VS Code no navegador, para programar de qualquer aparelho.
+codex|Organiza e lê quadrinhos digitais no navegador.
+codiad|Editor de código no navegador, leve e com poucos requisitos.
+cognee|Memória para agentes de IA: transforma documentos e conversas em um grafo pesquisável.
+commafeed|Leitor de RSS no estilo do Google Reader, com atalhos e regras.
+commandbox|Linha de comando e servidor para ColdFusion (CFML).
+contentbox|Gerenciador de conteúdo modular para sites.
+contrack|CRM pessoal: contatos, notas, lembretes e histórico de conversas.
+convertx|Converte arquivos entre centenas de formatos.
+convex|Backend pronto: banco de dados em tempo real, funções e tarefas agendadas.
+coolify|Publica sites, aplicativos e bancos no seu servidor. Alternativa ao Heroku.
+cops|Acesso web e OPDS à sua biblioteca do Calibre.
+copyparty|Transforma quase qualquer aparelho em servidor de arquivos.
+couchpotato|Baixa automaticamente os filmes da sua lista de desejos.
+craft-apps|Conjunto de programas de criação: imagem, vetor, vídeo e mais.
+crafty|Administra servidores de Minecraft pelo navegador.
+cratedb|Banco SQL distribuído para grandes volumes de dados.
+cronicle|Agendador de tarefas com tela web, histórico, repetição e alertas.
+crowdsec-web-ui|Tela web para acompanhar alertas e bloqueios do CrowdSec.
+cryptofolio|Acompanha a sua carteira de criptomoedas.
+cryptpad|Documentos, planilhas e apresentações em grupo, com criptografia de ponta a ponta.
+cura|Prepara modelos para impressão 3D, com centenas de ajustes.
+cyberchef|Codifica, decodifica, criptografa e analisa dados combinando operações.
+daapd|Servidor de músicas compatível com iTunes, AirPlay e rádio pela internet.
+dagu|Agendador de fluxos de tarefas em YAML, com tela web e sem dependências.
+darktable|Organiza e revela fotos em RAW.
+dashdot|Painel bonito com o uso de processador, memória e disco do servidor.
+dashmachine|Página inicial com atalhos para os seus aplicativos.
+dashy|Página inicial configurável que reúne todos os seus serviços.
+databag|Mensageiro descentralizado que roda no seu servidor.
+databasus|Backups agendados e criptografados de vários bancos de dados, com restauração em um clique.
+datadog-agent|Coleta métricas e eventos do servidor para o Datadog.
+davinci-postgres-server|Banco PostgreSQL na versão exigida pelo DaVinci Resolve para projetos em grupo.
+davos|Procura arquivos novos em servidores FTP e os baixa automaticamente.
+dawarich|Histórico dos lugares por onde você passou, no mapa. Alternativa à Linha do Tempo do Google.
+dbgate|Administra PostgreSQL, MySQL, MongoDB, Redis e outros bancos pelo navegador.
+ddclient|Mantém o seu endereço de DNS dinâmico atualizado.
+ddns-go|Atualiza o DNS sozinho quando o IP da sua internet muda.
+ddns-updater|Atualiza o DNS sozinho quando o IP da sua internet muda.
+deemix|Baixa músicas do Deezer.
+deluge|Cliente BitTorrent leve, controlado pelo navegador.
+deluge-openvpn|Cliente BitTorrent Deluge que só funciona com a VPN ligada.
+dify|Cria assistentes, agentes e fluxos com IA em um editor visual.
+digikam|Organiza, edita e classifica a sua coleção de fotos.
+directus|Gerenciador de conteúdo com API pronta sobre o seu banco de dados.
+diskover|Indexa os arquivos dos seus discos para busca e análise de espaço.
+dispatcharr|Administra canais de IPTV e grava a programação.
+docker-compose-maker|Ajuda a montar arquivos docker-compose.yaml para os seus serviços.
+docker-container-stats|Mostra o uso atual e o histórico de cada container.
+docker-registry|Registry próprio para guardar imagens do Docker, com senha.
+dockge|Administra arquivos Docker Compose em uma tela simples.
+docmost|Wiki e base de conhecimento moderna para equipes.
+documenso|Assinatura eletrônica de documentos. Alternativa ao DocuSign.
+documize|Base de conhecimento e documentação para empresas.
+docuseal|Cria, preenche e assina documentos on-line. Alternativa ao DocuSign.
+dogwalk|Jogo curto e interativo do Blender Studio em que você é um cachorrão na neve.
+dokemon|Sobe composes, controla containers, limpa imagens e mostra registros.
+dokku|Publica aplicações com um git push, como um Heroku no seu servidor.
+dokuwiki|Wiki simples que guarda tudo em arquivos, sem banco de dados.
+dolibarr|ERP e CRM para pequenas empresas: orçamentos, pedidos, faturas, estoque e projetos.
+dolphin|Emulador de GameCube e Wii.
+domoticz|Automação residencial: monitora e controla luzes, sensores e medidores.
+donetick|Divide e agenda as tarefas da casa, com rodízio, pontos e lembretes.
+doplarr-rs|Robô do Discord para pedir filmes e séries.
+dosbox-staging|Roda programas e jogos antigos de MS-DOS.
+dossier|Acompanha vagas de emprego e adapta currículo e carta a cada uma com IA.
+doublecommander|Gerenciador de arquivos com dois painéis lado a lado.
+dradis|Colaboração e relatórios para equipes de segurança da informação.
+draw-io|Desenha fluxogramas, diagramas de rede e UML no navegador.
+drawdb|Desenha o diagrama do banco de dados e exporta em SQL.
+droppy|Servidor de arquivos com tela web simples.
+drupal|Gerenciador de conteúdo para sites e portais.
+duckdns|Mantém um endereço gratuito do DuckDNS apontando para a sua internet.
+duckstation|Emulador de PlayStation 1.
+duplicacy|Backup criptografado para vários serviços de nuvem, sem guardar arquivos repetidos.
+duplicati|Backup criptografado dos seus arquivos na nuvem, com agendamento.
+easy-appointments|Página em que o cliente escolhe o serviço e marca o horário sozinho.
+ech0|Microblog pessoal para textos curtos, fotos, músicas e links.
+eclipse-mosquitto|Servidor de mensagens MQTT para sensores e automação.
+eclipse-mosquitto-mqtt|Servidor de mensagens MQTT leve para sensores e automação.
+eden|Emulador experimental de Nintendo Switch.
+elasticsearch|Motor de busca e análise para grandes volumes de dados.
+emby|Reúne seus vídeos, músicas, fotos e TV ao vivo e os transmite para qualquer tela.
+embystat|Calcula estatísticas do seu servidor Emby.
+emqx-open-source-mqtt-broker|Servidor de mensagens MQTT para internet das coisas e indústria.
+espocrm|CRM para clientes e vendas: contatos, oportunidades, reuniões e e-mails.
+etherpad|Editor de texto em grupo, em tempo real.
+eufy-security-ws|Liga as câmeras e sensores da Eufy a outros sistemas de automação.
+evcc|Carrega o carro elétrico com a sobra da energia solar ou na hora mais barata.
+excalidraw|Quadro branco para desenhar diagramas com jeito de feitos à mão.
+excaliself|Excalidraw com contas, pastas, busca e edição em grupo.
+ezbookkeeping|Finanças pessoais com contas, moedas, recibos e gráficos.
+factorio-server|Servidor dedicado do jogo Factorio.
+fail2ban|Bloqueia endereços que erram a senha muitas vezes.
+faster-whisper|Transforma fala em texto com o modelo Whisper, de forma mais rápida.
+feed2toot|Publica no Mastodon as novidades de feeds RSS.
+feedcord|Envia notícias de feeds RSS para o Discord.
+feishin|Tocador de música para servidores Navidrome, Jellyfin e OpenSubsonic.
+fenrus|Página inicial personalizada com os seus serviços.
+ferdi-server|Servidor do Ferdi, que reúne vários mensageiros em um só aplicativo.
+ferdium|Reúne vários mensageiros em um só aplicativo.
+ferret|Inventário da casa: fotos, códigos de barras, garantias e manutenção.
+fetchcord|Mostra as informações do seu sistema no perfil do Discord.
+ffmpeg|Converte e processa vídeo e áudio pela linha de comando.
+file-browser|Gerenciador de arquivos no navegador.
+filebrowser|Envie, organize, edite e compartilhe arquivos pelo navegador.
+filebrowser-latest|Gerenciador de arquivos no navegador, na versão mais recente.
+filebrowser-s6|Gerenciador de arquivos no navegador, com escolha do usuário dono dos arquivos.
+filegator|Gerencia arquivos e pastas pelo navegador, com vários usuários.
+filepizza|Envia arquivos direto de um navegador para outro.
+filerun|Nuvem própria para acessar e compartilhar fotos, vídeos e arquivos.
+filestash|Gerenciador de arquivos no estilo do Dropbox para qualquer armazenamento.
+filezilla|Cliente de FTP, FTPS e SFTP.
+firefly-iii|Controle completo das finanças pessoais.
+firefox|Navegador Firefox, da Mozilla.
+fireshare|Compartilha clipes de jogos e vídeos por links próprios.
+fizzy|Quadro kanban simples e rápido, da 37signals.
+flagsmith|Liga e desliga funções dos seus aplicativos por ambiente ou grupo de usuários.
+flame-dashboard|Página inicial leve com atalhos para os seus serviços.
+flaresolverr|Ajuda outros programas a passar pela proteção da Cloudflare.
+flatnotes|Notas em Markdown sem distração, com busca, etiquetas e sem banco de dados.
+flexget|Automatiza downloads e organização de torrents, séries e podcasts.
+floating-license-server|Servidor de licenças para os produtos Softing edgeConnector.
+flood|Cliente qBittorrent com a tela do Flood e VPN opcional.
+flowise|Monta agentes e fluxos de IA arrastando blocos.
+flowiseai|Monta fluxos de IA arrastando blocos, sem programar.
+fluxdown|Gerenciador de downloads com tela web para HTTP, FTP, torrent e vídeos.
+flycast|Emulador de Dreamcast e dos fliperamas Naomi e Atomiswave.
+foldingathome|Empresta o seu computador para pesquisas de doenças com simulação de proteínas.
+fontego|Espaço para agentes de IA de máquinas diferentes trabalharem e conversarem juntos.
+forgejo|Hospeda repositórios Git com revisão de código, tarefas e CI/CD.
+forgejo-runner|Executa as automações (Actions) do Forgejo ou do Codeberg.
+foundryvtt|Mesa virtual para jogar RPG com os amigos.
+foundryvtt-server|Mesa virtual para jogar RPG com os amigos.
+freeboard|Monta painéis com dados de sensores e APIs.
+freecad|Modelagem 3D para peças, engenharia e arquitetura.
+freescout|Central de atendimento por e-mail com caixa compartilhada.
+freshrss|Leitor de feeds RSS leve e rápido.
+frigate-nvr|Grava câmeras de segurança e reconhece pessoas e objetos com IA, tudo local.
+funkwhale|Rede social para ouvir e compartilhar músicas e podcasts.
+fusion|Leitor de RSS leve.
+fuuz-device-gateway|Liga máquinas e controladores industriais à nuvem Fuuz.
+gaps|Descobre quais filmes faltam nas coleções do seu Plex.
+garage|Armazenamento de arquivos compatível com S3, leve e feito em Rust.
+gathio|Cria páginas de eventos simples, sem cadastro e com privacidade.
+gatus|Página de estado com testes automáticos dos seus serviços.
+gazee|Leitor de quadrinhos digitais no navegador.
+ghost|Plataforma de blog e boletins por e-mail.
+ghostfolio|Acompanha investimentos e patrimônio.
+gimp|Editor de imagens e retoque de fotos.
+gitea|Hospeda repositórios Git com revisão de código e pacotes, gastando pouco.
+github-actions-runner|Executa os workflows do GitHub Actions na sua própria máquina.
+github-desktop|Aplicativo do GitHub para trabalhar com repositórios sem linha de comando.
+gitlab-ce|Plataforma completa de desenvolvimento: Git, tarefas, revisão e CI/CD.
+gitlab-runner|Executa as pipelines do GitLab na sua própria máquina.
+gitqlient|Cliente gráfico de Git.
+glance|Painel que junta notícias, vídeos, clima e outros feeds em uma página.
+glances|Monitora processador, memória, disco e rede do servidor.
+glitchtip|Acompanha erros dos seus sistemas, compatível com o Sentry e mais leve.
+glpi|Inventário de equipamentos e central de chamados de TI.
+go-socks5-proxy|Proxy SOCKS5 simples, com senha opcional.
+gocostweb|Controle mensal de gastos pessoais, fixos e variáveis.
+gokapi|Compartilha arquivos que expiram por prazo ou número de downloads.
+gopeed|Gerenciador de downloads para HTTP, BitTorrent e Magnet.
+gotenberg|API que converte e junta documentos em PDF.
+gotify|Recebe mensagens dos seus sistemas e envia notificações em tempo real.
+gotosocial|Servidor de rede social leve, compatível com o Mastodon.
+grafana|Painéis e gráficos para métricas de qualquer banco de dados.
+grafana-dashboard|Painéis e gráficos interativos para as suas métricas.
+grafana-stack|Grafana, Prometheus e Loki juntos: painéis, métricas e registros.
+grav|Cria sites rápidos a partir de arquivos, sem banco de dados.
+grist|Planilha que funciona como banco de dados, com fórmulas em Python e gráficos.
+grocy|Controla a despensa, a lista de compras e as tarefas da casa.
+guacamole|Acesso remoto a computadores (RDP, VNC e SSH) pelo navegador.
+gzdoom|Versão moderna do motor do Doom, com gráficos melhores e suporte a modificações.
+habridge|Faz a Alexa enxergar outros aparelhos como se fossem lâmpadas Philips Hue.
+halo|Cria sites e blogs com editor visual, temas e extensões.
+handbrake|Converte vídeos para formatos que funcionam em qualquer aparelho.
+hasty-paste|Compartilha trechos de texto, de forma rápida e mínima.
+hasura|Cria uma API GraphQL instantânea sobre o PostgreSQL.
+hauk|Compartilha a sua localização em tempo real por um link.
+headphones|Baixa músicas automaticamente por Usenet e torrent.
+healthchecks|Avisa quando uma tarefa agendada deixa de rodar.
+hedgedoc|Escreve notas em Markdown em grupo, em tempo real.
+heimdall|Página inicial com atalhos para os seus sites e aplicativos.
+helium|Navegador baseado no Chromium com privacidade e bloqueio de anúncios.
+hermes|Agente de IA com memória, habilidades e painel web.
+hermes-agent|Agente de IA que lembra, aprende e trabalha para você pelo navegador ou por mensagens.
+hfs|Compartilha arquivos do seu computador pelo navegador.
+hishtory-server|Histórico de comandos do terminal com busca, sincronizado entre máquinas.
+hoarder|Guarda links, notas e imagens e os etiqueta com IA. Hoje se chama Karakeep.
+homarr|Página inicial simples com todos os serviços do seu servidor.
+homarr-secured|Página inicial com todos os serviços do seu servidor, protegida por senha.
+homeassistant|Automação residencial com controle local e foco em privacidade.
+homebox|Inventário das coisas da casa.
+homebridge|Faz aparelhos sem HomeKit funcionarem no app Casa da Apple.
+homechart|Organiza a vida da família: orçamento, agenda, refeições e tarefas.
+homedex|Inventário do seu laboratório: serviços, máquinas, portas, domínios e mudanças.
+homelable|Desenha o mapa da sua rede e mostra o que está no ar.
+homepage|Página inicial rápida com os seus serviços e informações deles.
+homer|Página inicial simples, configurada por um arquivo YAML.
+hrconvert2|Converte e compartilha arquivos em dezenas de formatos.
+htpcmanager|Reúne em uma tela os programas do seu servidor de mídia.
+httpd|Servidor web Apache.
+huginn|Cria agentes que vigiam sites e agem por você.
+hugo|Gera sites estáticos muito rápido.
+hydra2|Busca em vários indexadores de Usenet de uma vez.
+i-hate-money|Divide as despesas de um grupo e mostra quem deve a quem.
+immich|Backup e galeria das fotos e vídeos do celular. Alternativa ao Google Fotos.
+immich-power-tools|Ferramentas para organizar muitas fotos do Immich de uma vez.
+immich-shmolf|Backup das fotos e vídeos do celular no seu servidor.
+index-tts|Transforma texto em fala com voz natural, usando IA.
+inductive-automation-ignition-gateway|Plataforma Ignition para supervisão e automação industrial.
+infisical|Cofre de senhas e chaves para equipes, com versões e ambientes.
+infisical-shmolf|Guarda e distribui senhas e configurações entre a equipe.
+influxdb|Banco de dados para métricas e séries temporais.
+influxdb-1-8-10|Banco de dados para métricas e eventos ao longo do tempo (versão 1.8).
+influxdb-for-edge|Banco de dados de séries temporais para rodar perto dos equipamentos.
+influxdb-telegraf|InfluxDB com o Telegraf: guarda e coleta métricas.
+influxdb-v1|Banco de dados para métricas e séries temporais (versão 1).
+influxdb-v2|Banco de dados para métricas e séries temporais (versão 2).
+inkscape|Desenho vetorial profissional.
+intellij-idea|Ambiente de programação da JetBrains para Java e Kotlin.
+invidious|Assista ao YouTube por uma tela mais leve e privada.
+invoice-ninja|Faturas, despesas e tarefas para autônomos e empresas.
+iobroker|Junta aparelhos de casa inteligente de marcas diferentes.
+iperf|Mede a velocidade da rede entre dois computadores.
+ironfunctions|Plataforma para rodar funções sem cuidar de servidores.
+it-tools|Coleção de ferramentas úteis para quem programa.
+jackett|Leva as buscas de outros programas a centenas de sites de torrent.
+jdownloader|Gerenciador de downloads JDownloader.
+jdownloader2|Gerenciador de downloads gratuito, com fila e links em lote.
+jellyfin|Servidor de filmes, séries, músicas e fotos, gratuito e sem conta em terceiros.
+jellyfin-accounts|Cria contas no Jellyfin e no Emby por convite.
+jellymeme|Encontra uma fala nos seus filmes do Jellyfin e gera o GIF.
+jellyseer|Pedidos de filmes e séries para o Jellyfin, Emby e Plex.
+jellyseerr|Pedidos de filmes e séries para o Jellyfin, Emby e Plex.
+jellystat|Estatísticas do Jellyfin e do Emby: quem assistiu, o quê e quando.
+jenkins|Automatiza testes, builds e deploys.
+joomla|Gerenciador de conteúdo para criar sites.
+joplin|Notas e tarefas organizadas em cadernos e sincronizadas.
+jotty-page|Listas e notas em Markdown, com quadros kanban e compartilhamento.
+jump|Página inicial simples e rápida para o seu servidor.
+jupyterlab|Cadernos de Python no navegador para analisar dados.
+kali-linux|Sistema Linux para testes de segurança e hacking ético.
+kanboard|Quadro kanban simples, com subtarefas, tempo e automações.
+kaneo|Gestão de projetos para equipes pequenas, com kanban e Gantt.
+kapowarr|Monta e organiza a sua coleção de quadrinhos.
+karakeep|Guarda links, notas e imagens, com cópia das páginas e etiquetas por IA.
+kasm-workspaces|Abre áreas de trabalho e aplicativos pelo navegador.
+kavita|Servidor de mangás, quadrinhos e livros digitais.
+kdenlive|Editor de vídeo completo, do KDE.
+keepassxc|Gerenciador de senhas em arquivo local criptografado.
+kener|Página de estado que testa os seus sites e mostra incidentes.
+kestra|Orquestra fluxos de trabalho e de dados, escritos como código.
+keycloak|Servidor de identidade: login único, login social e permissões.
+kicad|Projeta circuitos eletrônicos e placas.
+kilo|Agente de IA para programar, em modo servidor.
+kimai|Controle de horas trabalhadas para autônomos e empresas.
+kinetirx|Gestão de farmácia e clínica: vendas, estoque, pacientes e contas.
+kitchenowl|Lista de compras e receitas compartilhadas com a família.
+kiwix|Leia a Wikipédia e outros sites sem internet.
+klaxon|Verifica sites com frequência e avisa quando mudam.
+klipper-testing-mainsail-moonraker|Ambiente de testes do Klipper, firmware de impressoras 3D, com tela web.
+kodi-headless|Kodi sem tela, para manter a biblioteca atualizada.
+koillection|Cataloga coleções de qualquer coisa: livros, DVDs, selos, jogos.
+kometa|Personaliza capas e coleções da sua biblioteca de mídia.
+komga|Servidor de mangás, quadrinhos e livros digitais.
+kong-gateway|Porta de entrada para as suas APIs, com rotas, limites e segurança.
+krita|Pintura digital profissional e gratuita.
+kumbara|Orçamento pessoal que organiza os lançamentos do banco para você.
+label-studio|Marca e classifica textos, imagens, áudios e vídeos para treinar IA.
+langflow|Monta aplicações de IA com agentes e documentos em um editor visual.
+langfuse|Acompanha, avalia e mede o custo de aplicações com IA.
+lazylibrarian|Segue autores e organiza livros digitais e audiolivros.
+lazytainer|Pausa containers sem uso e os liga quando alguém acessa.
+ldap-auth|Protege páginas do nginx com login por LDAP.
+leaka|Descreva um teste em palavras e a IA o executa no navegador, com capturas de tela.
+leantime|Gestão de projetos feita para quem não é gerente de projetos.
+let-s-encrypt|Servidor nginx com certificados SSL gratuitos e renovação automática.
+let-s-encrypt-swag|Servidor nginx com certificados SSL gratuitos e renovação automática.
+letta|Servidor de agentes de IA com memória que permanece.
+librechat|Conversa com vários modelos de IA em uma só tela.
+libredb-studio|Administra vários tipos de banco de dados pelo navegador.
+libreddit|Leia o Reddit por uma tela leve e privada.
+libreoffice|Pacote de escritório completo: textos, planilhas e apresentações.
+libresonic|Toca a sua coleção de músicas pelo navegador.
+librespeed|Teste de velocidade da internet, leve e no seu servidor.
+libretranslate|Tradutor de textos e documentos que roda no seu servidor, com API.
+librewolf|Firefox modificado para mais privacidade e segurança.
+lidarr|Gerencia e completa a sua coleção de músicas.
+lidify|Transmite a sua coleção de músicas e podcasts, com cara de Spotify.
+lidify-full|Transmite a sua coleção de músicas e podcasts, com cara de Spotify. Versão completa.
+life-console|Planejador que mostra o que fazer agora, com blocos de tempo e metas.
+limnoria|Robô de IRC em Python, com muitas extensões.
+linkace|Arquivo de links com listas, etiquetas e notas.
+linkding|Gerenciador de favoritos mínimo e rápido.
+linkstack|Página com todos os seus links. Alternativa ao Linktree.
+linkwarden|Guarda, anota e preserva páginas da internet em grupo.
+listmonk|Envia boletins e administra listas de e-mail, com alto desempenho.
+litellm|Um só endereço para usar modelos de IA de vários fornecedores.
+litmus-edge|Coleta e processa dados de máquinas industriais em tempo real.
+litmus-edge-digital-factory-demo|Demonstração do Litmus Edge com uma fábrica digital.
+littlelink-server|Página com todos os seus links. Alternativa ao Linktree.
+livebook|Cadernos interativos em Elixir, com gráficos, tabelas e mapas.
+livekit|Servidor de voz e vídeo em tempo real para aplicativos.
+livekit-agents|Agente de voz com IA que participa de salas do LiveKit.
+liveswitch|Servidor de vídeo e voz ao vivo LiveSwitch com banco e cache.
+lldap|Servidor de usuários LDAP simples, com tela web.
+lm-studio|Roda modelos de IA no seu computador, com privacidade.
+local-deep-research|Pesquisa um assunto, lê as fontes e escreve um relatório com citações.
+loggifly|Vigia os registros dos containers e avisa quando aparece uma palavra escolhida.
+logto|Telas de login prontas para os seus aplicativos. Alternativa ao Auth0.
+lollypop|Tocador de músicas moderno e leve.
+luanti|Plataforma de jogos em blocos, antes chamada Minetest.
+lubelogger|Registra manutenção, combustível e gastos dos seus carros.
+lunalytics|Monitora sites e serviços e avisa quando caem.
+lychee|Galeria para enviar, organizar e compartilhar fotos.
+lynxprompt|Administra arquivos de instruções para assistentes de IA.
+lyrionmusicserver|Servidor de música para aparelhos Squeezebox.
+maestrohub|Liga dados industriais de várias máquinas por fluxos visuais.
+magento-2|Plataforma de loja virtual.
+magicmirror|Transforma um espelho em painel com agenda, clima e notícias.
+mail-archiver|Guarda cópias dos seus e-mails em um arquivo com busca.
+mailpile|Cliente de e-mail com busca rápida e criptografia.
+mailpit|Captura os e-mails do ambiente de testes, sem enviá-los a ninguém.
+maintainerr|Remove da biblioteca de mídia o que ninguém assiste, conforme as suas regras.
+maloja|Registra as músicas que você ouve e mostra estatísticas.
+mame|Emulador de fliperamas e consoles antigos.
+manawg|Organiza a república: despesas, limpeza, compras e conversa.
+manubes-edge-node|Liga a produção industrial à nuvem Manubes, sem programar.
+manyfold|Organiza a sua coleção de modelos para impressão 3D.
+mariadb|Banco de dados relacional compatível com o MySQL.
+mariadb-galera|Cluster MariaDB de três nós: todos aceitam gravação e qualquer um pode cair.
+mariadb-replication|MariaDB com um servidor principal e uma cópia só para leitura.
+marimo|Cadernos de Python que se atualizam sozinhos e viram arquivos .py.
+markopolis|Publica as suas notas do Obsidian como site.
+marreta|Remove barreiras de acesso e elementos que atrapalham a leitura.
+mastodon|Servidor da rede social Mastodon.
+mathesar|Edita tabelas do PostgreSQL como uma planilha, sem SQL.
+matomo|Estatísticas de visitas do seu site. Alternativa ao Google Analytics.
+mattermost|Bate-papo para equipes, com canais, chamadas e integrações.
+mautic|Automação de marketing: campanhas, e-mails e contatos.
+mayan-edms|Cofre eletrônico para guardar e encontrar documentos.
+maybe|Controle de finanças pessoais e patrimônio.
+mcmyadmin-2|Painel para administrar servidores de Minecraft.
+mealie|Livro de receitas com planejamento de refeições e lista de compras.
+medama|Estatísticas de sites sem cookies.
+mediaelch|Organiza informações e capas de filmes e séries para o Kodi.
+medusa|Motor de loja virtual para montar a sua própria vitrine.
+meilisearch|Motor de busca rápido para o seu site ou aplicativo.
+melonds|Emulador de Nintendo DS.
+memos|Notas rápidas, leve e gratuito.
+mermaid-live-editor|Editor de diagramas Mermaid com prévia ao vivo.
+meshcentral|Acessa e administra computadores à distância pelo navegador.
+metabase|Painéis e perguntas sobre os seus dados, sem precisar de SQL.
+metube|Baixa vídeos do YouTube e de outros sites pelo navegador.
+microsoft-oms-agent|Agente que envia dados do Linux ao Microsoft Operations Management Suite.
+midarr|Servidor de mídia leve e minimalista.
+minecraft-server|Servidor de Minecraft Java, com suporte a Paper, Fabric e Forge.
+mineos|Administra servidores de Minecraft pelo navegador.
+minetest|Servidor do Minetest, alternativa livre ao Minecraft.
+miniflux|Leitor de RSS minimalista.
+minio|Armazenamento de arquivos compatível com o S3 da Amazon.
+minisatip|Transmite sinal de TV digital pela rede (SAT>IP).
+modmanager|Baixa modificações para os containers do LinuxServer.io.
+modrinth|Abre o Minecraft e mantém as modificações atualizadas.
+mongo|Banco de dados de documentos MongoDB.
+mongodb-replica-set|MongoDB com três cópias, que continua no ar se uma cair.
+monica|CRM pessoal para lembrar da vida de amigos e família.
+moodle|Plataforma de cursos e aulas on-line.
+mosquitto|Servidor de mensagens MQTT leve para sensores e automação.
+motioneye|Tela web para câmeras de vigilância com detecção de movimento.
+mozilla-syncserver|Sincroniza o Firefox pelo seu próprio servidor.
+msedge|Navegador da Microsoft.
+mstream|Servidor pessoal de músicas para ouvir de qualquer lugar.
+mullvad-browser|Navegador com foco em privacidade, da Mullvad com o Projeto Tor.
+musicbrainz|Cópia própria da enciclopédia de músicas MusicBrainz.
+muximux|Portal leve que reúne os seus aplicativos em uma página.
+myip|Mostra o seu IP, a localização dele e testes da conexão.
+mylar|Baixa e organiza quadrinhos digitais automaticamente.
+mylar3|Baixa e organiza quadrinhos digitais automaticamente.
+mysql|O banco de dados relacional de código aberto mais popular.
+mysql-innodb-cluster|MySQL com três nós, que continua no ar se um cair.
+mysql-workbench|Modela, consulta e administra bancos MySQL.
+n8n|Automatiza tarefas ligando centenas de serviços, com ou sem código.
+nametag|CRM pessoal para as pessoas da sua vida.
+nats-cluster|Sistema de mensagens leve e muito rápido, em cluster.
+navidrome|Servidor de músicas compatível com aplicativos do Subsonic.
+neko|Cria salas para assistir e navegar junto com outras pessoas.
+netalertx|Avisa quando um aparelho desconhecido entra na sua rede.
+netboot-xyz|Inicia computadores pela rede com instaladores e utilitários.
+netbox|Documenta redes, endereços IP e equipamentos do data center.
+nextcloud|Nuvem própria para arquivos, fotos, agenda e contatos.
+nextcloudstack|Nextcloud, a nuvem própria para arquivos, já com banco MySQL.
+nexterm|Acessa servidores por SSH, VNC e RDP pelo navegador.
+nginx|Servidor web, proxy reverso e balanceador de carga.
+nginx-proxy-manager|Leva domínios aos seus serviços, com SSL gratuito e tela simples.
+nginx-proxy-manager-v2-with-sqlite-and-goaccess-charts|Leva domínios aos seus serviços, com SSL gratuito e gráficos de acesso.
+nginx-proxy-manager-v2-with-sqllite|Leva domínios aos seus serviços, com SSL gratuito. Usa SQLite.
+nginx-proxy-manager-v3-devel-not-ready-for-use|Versão 3 em desenvolvimento do Nginx Proxy Manager. Ainda não serve para uso real.
+ngircd|Servidor de IRC leve para redes pequenas.
+nitter|Leia o Twitter por uma tela leve e privada.
+nocobase|Monta sistemas internos sem programar: tabelas, telas e fluxos.
+nocodb|Transforma um banco de dados em planilha inteligente. Alternativa ao Airtable.
+node-red|Automatiza aparelhos e serviços ligando blocos em um fluxo.
+nodebb|Fórum moderno, com respostas ao vivo, conversa e grupos.
+nodejs|Plataforma para rodar JavaScript no servidor.
+nogon|Busca no texto completo das páginas que você já visitou.
+nomacs|Visualizador de imagens que abre também RAW e PSD.
+notediscovery|Notas em Markdown em pastas comuns, com busca, links e grafo.
+ntfy|Envia notificações para o celular ou computador com um simples pedido HTTP.
+nut-server|Acompanha o nobreak ligado ao servidor.
+nutify|Monitora a saúde e o desempenho do nobreak.
+nuts|Servidor do Network UPS Tools, para acompanhar nobreaks.
+nzbfast|Baixa arquivos da Usenet, compatível com a API do SABnzbd.
+nzbget|Baixa arquivos da Usenet gastando pouco do computador.
+nzbhydra2|Busca em vários indexadores de Usenet de uma vez.
+obsidian|Notas em Markdown ligadas entre si.
+odoo|Gestão empresarial completa: vendas, estoque, contabilidade, projetos e site.
+ollama|Roda modelos de IA no seu próprio servidor.
+omada-eap-controller|Administra pontos de acesso Wi-Fi TP-Link Omada.
+ombi|Pedidos de filmes e séries para o seu servidor de mídia.
+omnitools|Mais de cem ferramentas para imagens, PDF, vídeo, áudio e texto.
+onedev|Servidor Git com tarefas, revisão de código e CI/CD.
+onlyoffice|Edita textos, planilhas, apresentações e PDF em grupo.
+opc-router|Liga controladores industriais, bancos e outros sistemas sem programar.
+open-mercato|Base para criar CRM, ERP e loja virtual com ajuda de IA.
+open-notebook|Caderno de pesquisa com IA para PDFs, páginas e vídeos. Alternativa ao NotebookLM.
+open-webui|Tela de conversa para modelos de IA locais ou na nuvem.
+openamt|Administra à distância computadores com Intel AMT.
+openbudgeteer|Orçamento pessoal pelo método dos baldes, inspirado no YNAB.
+openclaw|Assistente pessoal de IA que roda nos seus aparelhos.
+openfaas|Roda funções sem cuidar de servidores.
+opengist|Compartilha trechos de código, como o GitHub Gist.
+openlist|Reúne seus discos na nuvem e permite abri-los pelo navegador.
+openobserve|Registros, métricas e rastros em um só lugar, gastando pouco.
+openshot|Editor de vídeo gratuito e fácil.
+openspeedtest|Mede a velocidade da rede pelo navegador.
+openssh-server|Acesso SSH isolado, sem abrir o servidor inteiro.
+opentodo|Lista de tarefas que funciona sem internet e sincroniza os aparelhos.
+openvpn-access-server|Servidor de VPN com tela de administração.
+openvpn-as|Servidor de VPN com tela de administração.
+opera|Navegador Opera, baseado no Chromium.
+opnform|Cria formulários bonitos. Alternativa ao Typeform.
+opodsync|Sincroniza os seus podcasts entre aparelhos.
+oracle-database-free|Banco de dados Oracle na edição gratuita.
+orcaslicer|Fatiador para impressoras 3D de filamento.
+organizr|Reúne os seus serviços em abas de uma única página.
+organizr-v2|Reúne os seus serviços em abas de uma única página.
+ory-kratos|Sistema de identidade e login para desenvolvedores.
+oscam|Lê cartões de TV digital para liberar canais assinados.
+outline|Base de conhecimento bonita e rápida para equipes.
+overseerr|Pedidos de filmes e séries para o Plex.
+owncast|Transmissão ao vivo própria, com bate-papo. Alternativa à Twitch.
+owncloud|Nuvem própria para sincronizar e compartilhar arquivos.
+pairdrop|Envia arquivos entre aparelhos próximos, como o AirDrop.
+paperless-ai|Etiqueta e conversa com os documentos do Paperless-ngx usando IA.
+paperless-ngx|Digitaliza, organiza e encontra os seus documentos em papel.
+papra|Arquivo de recibos, contratos e documentos, com busca no texto.
+parseable|Guarda e consulta registros de sistemas usando SQL.
+part-db|Inventário de componentes eletrônicos, com gavetas, fornecedores e preços.
+passbolt|Gerenciador de senhas feito para equipes.
+passky-client|Gerenciador de senhas simples e leve (tela do usuário).
+passky-server|Gerenciador de senhas simples e leve (servidor).
+password-pusher|Envia senhas e arquivos por links que expiram.
+pcsx2|Emulador de PlayStation 2.
+pdfding|Organiza, lê e edita PDFs no navegador.
+peanut|Acompanha nobreaks e avisa quando falta energia.
+pelorus|Permite que um agente de IA enxergue e use uma área de trabalho.
+penpot|Design e protótipos de telas em equipe. Alternativa ao Figma.
+penpot-http-shmolf|Design e protótipos de telas em equipe. Alternativa ao Figma.
+peppermint|Central de atendimento para acompanhar e resolver chamados.
+percona-server|Versão do MySQL com mais informações de desempenho, totalmente compatível.
+percona-xtradb-cluster|Cluster MySQL em que todos os nós aceitam gravação.
+petio|Pedidos e avaliações de filmes e séries para o Plex.
+pgadmin|Administra bancos PostgreSQL pelo navegador.
+phoenix|Acompanha e avalia aplicações com IA em um só container.
+photoprism|Organiza e encontra as suas fotos com ajuda de IA.
+photoshow|Transforma uma pasta de fotos em galeria web.
+phpipam|Controla endereços IP, sub-redes e VLANs.
+phpmyadmin|Administra bancos MySQL e MariaDB pelo navegador.
+pi-alert|Avisa quando um aparelho desconhecido entra na sua rede.
+pi-hole|Bloqueia anúncios e rastreadores em toda a rede.
+pi-hole-doh-dot|Bloqueia anúncios em toda a rede e criptografa as consultas de DNS.
+pi-hole-unbound|Bloqueia anúncios em toda a rede, com servidor de DNS próprio.
+picoshare|Envia qualquer arquivo e devolve um link direto.
+pidgin|Conversa em várias redes de mensagens ao mesmo tempo.
+pinchflat|Baixa automaticamente canais e listas do YouTube.
+pingvin|Compartilha arquivos por link. Alternativa ao WeTransfer.
+pingvin-share|Compartilha arquivos por link. Alternativa ao WeTransfer.
+piper|Transforma texto em fala com voz natural, sem internet.
+piwigo|Galeria de fotos para publicar e organizar álbuns.
+plane|Gestão de projetos, tarefas e planejamento. Alternativa ao Jira.
+planka|Quadro kanban em tempo real. Alternativa ao Trello.
+plantuml-server|Gera diagramas a partir de texto.
+plausible|Estatísticas de sites leves e sem cookies.
+plesk|Painel para hospedar e administrar sites.
+plex|Organiza vídeos, músicas e fotos e os transmite para TVs e celulares.
+plex-requests|Pedidos simples de filmes e séries para o Plex.
+plextraktsync|Sincroniza filmes, séries e notas entre o Trakt e o Plex.
+plone|Gerenciador de conteúdo seguro para sites e portais.
+pocketbase|Backend completo em um container: banco, login, arquivos e painel.
+podfetch|Baixa e sincroniza podcasts.
+portainer-agent|Permite que o Portainer administre todo o cluster Swarm.
+portainer-tools|Cria e hospeda a sua própria loja de modelos do Portainer.
+poste-io|Servidor de e-mail completo, com antivírus, antispam e webmail.
+postgresql|Banco de dados relacional avançado de código aberto.
+postiz|Agenda publicações nas redes sociais. Alternativa ao Buffer.
+ppsspp|Emulador de PSP.
+prefect|Orquestra e acompanha fluxos escritos em Python.
+prestashop|Loja virtual completa, com vários idiomas e moedas.
+priceghost|Acompanha preços de produtos e avisa quando baixam.
+pritunl|Servidor de VPN para empresas. Precisa de um MongoDB à parte.
+privatebin|Compartilha textos criptografados: nem o servidor consegue ler.
+pro-mosquitto-with-management-center|Mosquitto comercial para MQTT, com central de administração.
+projectsend|Envia arquivos para clientes, cada um com o seu acesso.
+protonmail-bridge|Usa o Proton Mail em programas de e-mail comuns. Versão não oficial.
+prowlarr|Administra os indexadores do Sonarr, Radarr e outros em um só lugar.
+proxitok|Veja o TikTok por uma tela leve e privada.
+psitransfer|Compartilha arquivos por link, de forma simples.
+pulse|Monitora Proxmox, Docker, Kubernetes e servidores em uma página.
+pumperly|Planeja rotas com preços de combustível e recarga em tempo real.
+pve-exporter|Leva as métricas do Proxmox VE para o Prometheus.
+pwndrop|Entrega arquivos por HTTP e WebDAV, para testes de segurança ou uso privado.
+pycharm|Ambiente de programação da JetBrains para Python.
+pydio|Compartilha e sincroniza arquivos entre pessoas e equipes.
+pydio-cells|Compartilhamento de arquivos para organizações.
+pyload|Gerenciador de downloads leve, com tela web.
+pyload-ng|Gerenciador de downloads leve, com tela web.
+qbittorrent|Cliente BitTorrent controlado pelo navegador.
+qdirstat|Mostra o que está ocupando espaço no disco.
+qdrant|Banco de dados vetorial para busca e IA. Vem sem senha: use só na rede interna.
+qemu-static|Permite rodar imagens de outros tipos de processador.
+qflood|qBittorrent com a tela do Flood e VPN opcional.
+quassel-core|Mantém você conectado ao IRC, mesmo com o computador desligado.
+quassel-irc|Cliente de IRC que se liga a um servidor sempre no ar.
+qui|Tela rápida e moderna para o qBittorrent.
+rabbitmq|Fila de mensagens confiável entre sistemas.
+rackula|Desenha a organização do seu rack de equipamentos.
+radarr|Encontra, baixa e organiza filmes.
+raneto|Base de conhecimento feita de arquivos Markdown.
+raspberry-pi-docker-monitor|Monitora o Raspberry Pi e os containers com o Grafana.
+rawtherapee|Revela e ajusta fotos em RAW.
+rclone-config-backup|Copia e sincroniza arquivos com serviços de nuvem.
+reach-me-out|Página com o seu perfil, links, contato e QR code.
+reactive-resume|Cria currículos bonitos, com privacidade.
+readarr|Encontra e organiza livros digitais.
+readeck|Guarda páginas para ler depois, com destaques e busca.
+real-debrid-torrent-client|Baixa torrents pelo serviço Real-Debrid.
+rechvix|Faturas, CRM, estoque e contabilidade para Índia, Espanha, Reino Unido e EUA.
+redis|Banco de dados em memória para cache e filas.
+redis-cluster|Redis dividido entre vários nós.
+redis-sentinel|Redis com troca automática quando o servidor principal cai.
+redmine|Gestão de projetos e tarefas.
+redpanda|Fila de eventos compatível com o Kafka, em cluster e com painel.
+registry|Guarda imagens do Docker e faz cache do Docker Hub.
+reitti|Histórico de localização no mapa, no seu próprio servidor.
+remmina|Acessa computadores à distância por vários protocolos.
+remotely|Controle remoto de computadores e execução de scripts.
+replayhaven|Arquivo de clipes de jogos, com nomes dados por IA.
+resilio-sync|Sincroniza arquivos direto entre os seus aparelhos.
+retroarch|Reúne emuladores e jogos clássicos em uma só tela.
+retroarch-web|Emulador de jogos antigos no navegador.
+reveal-js|Cria apresentações em HTML.
+rocket-chat|Bate-papo para organizações, com controle dos dados.
+romm|Organiza e joga a sua coleção de jogos antigos.
+roundcube|Leitor de e-mail pelo navegador.
+rpcs3|Emulador de PlayStation 3.
+rport|Acesso e administração remota de computadores.
+rsnapshot|Faz cópias periódicas de arquivos, guardando só o que mudou.
+rss-bridge|Cria feeds RSS para sites que não têm.
+rsshub|Cria feeds RSS de quase qualquer site.
+rust-desk|Servidor próprio para acesso remoto com o RustDesk.
+rustdesk|Acesso remoto a computadores. Alternativa ao TeamViewer.
+rustfs|Armazenamento compatível com S3, feito em Rust. Alternativa ao MinIO.
+rutorrent|Cliente de torrent rTorrent com tela web.
+ryot|Registra filmes, séries, livros, músicas e treinos em um só lugar.
+sabnzbd|Baixa arquivos da Usenet, de forma simples.
+saleor|Motor de loja virtual com API GraphQL e painel para a equipe.
+scality-s3|Servidor compatível com o S3 da Amazon.
+scummvm|Roda jogos clássicos de aventura, se você tiver os arquivos deles.
+searxng|Busca em vários buscadores ao mesmo tempo, sem rastrear você.
+seawise-io-agent|Compartilha seus aplicativos sem abrir portas no roteador. Exige conta gratuita.
+seerr|Pedidos de filmes e séries para Jellyfin, Plex e Emby.
+sematext-docker-agent|Envia registros, métricas e eventos do Docker ao Sematext.
+series-troxide|Acompanha as séries que você assiste.
+servas|Gerenciador de favoritos.
+sftpgo|Servidor de arquivos por SFTP e web, com armazenamento em S3.
+shaarli|Guarda e compartilha links, sem banco de dados.
+shadowbroker|Mapa em tempo real com informações públicas de acontecimentos no mundo.
+shadps4|Emulador de PlayStation 4, ainda em fase inicial.
+shiori|Gerenciador de favoritos simples, inspirado no Pocket.
+shlink|Encurtador de links no seu domínio, com estatísticas e QR code.
+shotcut|Editor de vídeo gratuito.
+sickchill|Encontra e organiza episódios das suas séries.
+sickgear|Encontra e organiza episódios de séries e animes.
+sickrage|Encontra e baixa episódios novos das suas séries.
+signal|Mensageiro com criptografia de ponta a ponta.
+signal-proxy|Ajuda pessoas a usar o Signal onde ele é bloqueado.
+sillytavern|Conversa com personagens de IA e cria histórias longas.
+silverbullet|Notas em Markdown programáveis, com links, tarefas e consultas.
+silverstripe|Gerenciador de conteúdo e base para criar sites.
+sitewatcher|Monitora sites e certificados, com página de estado.
+siyuan|Notas em blocos que se ligam entre si, com grafo e notas diárias.
+siyuan-note|Base de conhecimento pessoal e privada.
+smokeping|Mostra a demora e as falhas da rede em gráficos.
+snapdrop|Envia arquivos entre aparelhos da mesma rede.
+snapotter|Ferramentas para imagens, vídeos, áudios e PDFs.
+snappymail|Leitor de e-mail pelo navegador, leve e completo.
+snibox|Guarda trechos de código com etiquetas e busca.
+snipe-it|Controla equipamentos e licenças: quem está com o quê.
+snippet-box|Organiza os seus trechos de código.
+socket-proxy|Limita o que outros programas podem fazer no Docker.
+softing-sdex-suite|Liga controladores e máquinas industriais a sistemas de TI.
+solidping|Monitora sites, servidores e serviços, com página de estado e alertas.
+solidtime|Controle de horas moderno.
+solr|Plataforma de busca para empresas.
+sonarr|Encontra, baixa e organiza episódios de séries.
+sorba-sde|Coleta e analisa dados industriais perto das máquinas.
+sparkyfitness|Acompanha alimentação, exercícios, sono e medidas do corpo.
+speedtest-tracker|Mede a internet de hora em hora e mostra em gráfico.
+spliit|Divide despesas de viagens e grupos, sem cadastro.
+spoolman|Controla os rolos de filamento da impressora 3D.
+spotdl|Baixa as músicas das suas listas do Spotify a partir do YouTube.
+spotube|Toca as listas do Spotify usando áudio do YouTube.
+sql-server|Banco de dados Microsoft SQL Server para containers Windows.
+sqlitebrowser|Cria, edita e consulta bancos SQLite.
+sshwifty|Acesso SSH e Telnet pelo navegador.
+stalwart-mail-server|Servidor de e-mail completo, com administração pelo navegador.
+stars-organizer|Organiza os repositórios que você marcou com estrela no GitHub.
+statping|Página de estado para os seus sites e aplicações.
+steam|Loja e biblioteca de jogos da Valve.
+stirling-pdf|Junta, divide, converte e edita PDFs no seu servidor.
+stirling-pdf-shmolf|Junta, divide, converte e edita PDFs no seu servidor.
+stump|Servidor de quadrinhos, mangás e livros digitais.
+submify|Recebe formulários e arquivos dos seus sites por API.
+suggestarr|Sugere filmes e séries pelo que você já assistiu.
+supabase|Backend completo sobre PostgreSQL: login, API, arquivos e tempo real.
+supabase-lite|Versão reduzida do Supabase: PostgreSQL, login e API.
+supabase-nano|Supabase ajustado para caber em 1 GB de memória.
+supabase-pico|O mínimo do Supabase, em 512 MB: PostgreSQL, login e API.
+super-productivity|Lista de tarefas com controle de tempo, ligada a Jira, GitHub e GitLab.
+superset|Painéis e gráficos sobre quase qualquer banco de dados.
+sure|Controle de finanças pessoais.
+surrealdb|Banco de dados que junta documentos, grafos e tempo real.
+swag|Servidor nginx com certificados SSL automáticos e proteção contra invasão.
+swarm-monitoring|Monitora o cluster Swarm com Prometheus e Grafana.
+swing-music|Toca a sua coleção de músicas em uma tela bonita.
+synclounge|Assista ao Plex junto com amigos, em sincronia.
+syncthing|Sincroniza pastas direto entre os seus aparelhos.
+syslog-ng|Recebe, filtra e encaminha registros de vários sistemas.
+systemprompt|Controla o uso de IA na empresa: regras, limites e auditoria.
+tabby|Terminal configurável para SSH, serial e Telnet.
+tailscale|Liga os seus aparelhos em uma rede privada segura.
+tandoor|Organiza receitas, refeições e listas de compras.
+taskingai|Plataforma para criar e rodar agentes de IA.
+tautulli|Estatísticas e avisos do seu servidor Plex.
+tdarr|Converte bibliotecas inteiras de vídeo para economizar espaço.
+teable|Planilha com a força de um banco de dados.
+technitium-dns|Servidor de DNS próprio, com tela de administração.
+teedy|Organiza documentos digitalizados, com busca no texto.
+tei-embeddings|Transforma textos em vetores para busca com IA.
+tela|Wiki de equipe em Markdown, com edição em grupo.
+telegram|Mensageiro Telegram para computador.
+teleport|Acesso seguro e único a servidores, clusters e bancos.
+temporal|Executa fluxos de código que continuam mesmo depois de falhas.
+termix|Terminal SSH no navegador, com servidores salvos, túneis e editor.
+terraria-server|Servidor dedicado do jogo Terraria.
+terraria-server-shmolf|Servidor dedicado do jogo Terraria.
+thelounge|Cliente de IRC web que fica sempre conectado.
+threadfin|Organiza listas M3U de canais de TV para o servidor de mídia.
+thunderbird|E-mail, agenda e contatos da Mozilla.
+tiddlywiki|Caderno pessoal em forma de wiki, sem ordem fixa.
+timescale-db|Banco de dados de séries temporais sobre o PostgreSQL.
+timetagger|Controle de tempo com linha interativa e relatórios.
+tiny-tiny-rss|Leitor de feeds RSS pelo navegador.
+tinymediamanager|Organiza informações e capas de filmes e séries.
+tolgee|Traduz os textos do seu aplicativo em equipe.
+tooljet|Monta sistemas internos com pouco código.
+tosibox-lock-for-container|Conexão segura para equipamentos industriais Tosibox.
+traefik|Proxy reverso que encontra os seus containers sozinho.
+traggo|Controle de tempo baseado em etiquetas.
+transfer-sh|Envia arquivos pela linha de comando e devolve um link.
+transmission|Cliente BitTorrent leve.
+transmission-openvpn|Cliente BitTorrent que só funciona com a VPN ligada.
+trek|Planeja viagens dia a dia, com mapa, reservas e orçamento.
+trilium|Base de conhecimento pessoal em árvore de notas.
+trip|Guarda lugares no mapa e planeja viagens.
+trudesk|Central de atendimento e chamados.
+tubearchivist|Guarda e organiza vídeos do YouTube no seu servidor.
+tududi|Organiza áreas, projetos, tarefas e notas.
+tvheadend|Recebe, transmite e grava canais de TV.
+twenty-crm|CRM moderno e configurável. Alternativa ao Salesforce.
+twingate|Conector do Twingate para acessar a sua rede de fora com segurança.
+twitch-points-miner|Acumula pontos de canal da Twitch por você.
+typebot|Cria formulários em forma de conversa.
+typesense|Motor de busca instantânea que tolera erros de digitação.
+ubooquity|Servidor leve de quadrinhos e livros digitais.
+ubuntu|Sistema Linux Ubuntu.
+umami|Estatísticas de sites simples e sem cookies.
+umami-is|Estatísticas de sites simples e sem cookies.
+ungoogled-chromium|Chromium sem ligação com os serviços do Google.
+unifi-controller|Administra a rede Wi-Fi e os equipamentos UniFi.
+unifi-network-application|Administra a rede Wi-Fi e os equipamentos UniFi.
+unifi-video|Vigilância com câmeras UniFi Video.
+unleash|Liga e desliga funções do sistema aos poucos e por grupo de usuários.
+unmanic|Converte e padroniza a sua biblioteca de vídeos.
+upload-assistant|Prepara e envia lançamentos para rastreadores privados.
+upsnap|Liga computadores da rede à distância.
+uptime-kuma|Monitora sites e serviços e avisa quando caem.
+urbackup|Backup de computadores da rede, de arquivos e do disco inteiro.
+urlwatch|Vigia páginas da internet e avisa quando mudam.
+uscis-tracker|Acompanha o andamento do pedido de green card nos EUA.
+usesend|Envia e-mails de sistema e campanhas por API.
+valheim-server|Servidor dedicado do jogo Valheim, com modificações.
+valkey|Banco em memória compatível com o Redis, da Linux Foundation.
+valkey-cluster|Valkey dividido entre vários nós, cada um com cópia.
+valkey-sentinel|Valkey com troca automática quando o principal cai.
+vaultwarden|Cofre de senhas leve, compatível com os aplicativos do Bitwarden.
+vdfusion|Encontra vídeos repetidos pelo conteúdo, não pelo nome.
+veloren-server|Servidor de um RPG em blocos, livre e para vários jogadores.
+verdaccio|Registro npm próprio, com cache dos pacotes públicos.
+vikunja|Organiza tarefas em listas, kanban e calendário.
+vivaldi|Navegador bem configurável, com e-mail embutido.
+vlc|Toca quase qualquer vídeo ou música.
+vlmcsd-kms|Substituto do servidor de ativação KMS da Microsoft.
+vocechat|Bate-papo próprio para colocar no seu site.
+vscode|Editor de código da Microsoft, em versão completa.
+vscodium|VS Code sem a telemetria da Microsoft.
+vscodium-web|VS Code livre, aberto direto no navegador.
+wakapi|Mede o tempo que você passa programando, por projeto e linguagem.
+wallabag|Guarda artigos para ler depois.
+wallos|Controla assinaturas e avisa antes de renovarem.
+warracker|Guarda garantias e recibos e avisa antes de vencerem.
+watcharr|Lista do que você assistiu e quer assistir, com notas.
+wbo|Quadro branco para desenhar em grupo, ao vivo.
+web-check|Mostra o que há de público sobre qualquer site: DNS, segurança e tecnologias.
+web-sync|Agenda e administra cópias com rsync.
+webcord|Cliente do Discord com mais privacidade.
+webdav|Compartilha arquivos pela rede por WebDAV.
+webgrabplus|Monta o guia de programação dos seus canais de TV.
+webstation|Área de trabalho no navegador pronta para emuladores.
+webtop|Área de trabalho Linux completa no navegador.
+webtrees|Árvore genealógica da família, feita em grupo.
+weixin|Mensageiro chinês WeChat.
+weknora|Entende documentos complexos e responde perguntas com IA.
+wger|Acompanha treinos, alimentação e peso.
+whisparr|Gerenciador de coleção de filmes adultos.
+whoogle|Resultados do Google sem anúncios nem rastreamento.
+wikijs|Wiki moderna, leve e completa.
+winegui|Administra programas do Windows que rodam no Linux com o Wine.
+wireguard-server|Servidor de VPN rápido, com tela simples.
+wireshark|Analisa o tráfego da rede em detalhes.
+wishlist|Lista de desejos que faz você esperar antes de comprar.
+wizarr|Convida pessoas para o seu Jellyfin, Plex ou Emby.
+woodpecker-ci|CI/CD simples e extensível, feito para containers.
+wordpress|Cria sites e blogs. Já vem com banco MySQL.
+wowza|Servidor de transmissão de vídeo.
+wps-office|Pacote de escritório leve, compatível com o Microsoft Office.
+writebook|Escreve e publica livros e manuais na web, da 37signals.
+xbackbone|Envia e compartilha arquivos, compatível com o ShareX.
+xemu|Emulador do primeiro Xbox.
+xwiki|Wiki para empresas, com muitas extensões.
+yaak|Testa e organiza chamadas a APIs REST, GraphQL e gRPC.
+yamtrack|Registra filmes, séries, animes, jogos e livros.
+your-spotify|Mostra estatísticas do que você ouve no Spotify.
+yourls|Encurtador de links próprio, com estatísticas.
+youtubedl-material|Baixa vídeos do YouTube em uma tela moderna.
+yuvomi|Planejador da família: tarefas, agenda, compras e orçamento.
+zabbix-mcp-server|Dá a assistentes de IA acesso à API do Zabbix.
+zen|Navegador baseado no Firefox, com privacidade e visual próprio.
+zerodotemail|Cliente de e-mail com IA e foco em privacidade.
+zipline|Hospeda arquivos e capturas de tela, com encurtador de links.
+zitadel|Servidor de identidade moderno, com login por passkey.
+znc|Mantém a sua conexão de IRC sempre ativa.
+zotero|Coleta, organiza e cita referências de pesquisa.
+ztnet|Administra redes ZeroTier no seu próprio servidor.
+zulivio|CRM e gestão de equipe: presença, tarefas e relatórios.
+zus-am|Fóruns privados para grupos de amigos.

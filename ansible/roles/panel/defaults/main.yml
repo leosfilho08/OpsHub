@@ -1,0 +1,25 @@
+---
+# Nome usado no usuário, no serviço e nas pastas. O site.yml troca pelo anterior nos servidores instalados antes da mudança de nome.
+opshub_name: opshub
+panel_user: "{{ opshub_name }}"
+panel_service: "{{ opshub_name }}-panel"
+panel_dir: "/opt/{{ opshub_name }}"
+panel_data_dir: "/var/lib/{{ opshub_name }}"
+panel_env_dir: "/etc/{{ opshub_name }}"
+# De onde o servidor baixa o código: o mesmo repositório desta pasta, sem a senha que estiver no endereço
+panel_repo_url: >-
+  {{ lookup('ansible.builtin.pipe', 'git -C ' ~ (playbook_dir | quote) ~ ' config --get remote.origin.url || true')
+     | regex_replace('^(?=git@)', 'https://') | regex_replace('//[^@/]+@', '//') | regex_replace(':(?=[^/0-9])', '/') }}
+# Fixe uma TAG ou um COMMIT em produção (uma branch muda a cada push e torna o deploy imprevisível)
+panel_repo_version: develop
+panel_port: 8090
+# O painel escuta só neste endereço. Para acessar de fora use túnel SSH ou o Caddy (papel caddy) com domínio.
+panel_bind: 127.0.0.1
+# Métricas para o Prometheus (somente /metrics, protegido por token) no IP da ponte do Docker
+panel_metrics_bind: 172.17.0.1
+panel_metrics_port: 9101
+# Modo econômico: com ninguém usando, as rotinas de fundo rodam N vezes mais espaçadas (1 desliga)
+panel_eco_idle_factor: 3
+# Obrigatório: senha do admin inicial (10+ caracteres, maiúscula, minúscula e número) — use o vault
+panel_admin_password: ""
+panel_admin_user: admin
