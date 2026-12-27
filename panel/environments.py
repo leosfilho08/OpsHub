@@ -62,7 +62,7 @@ class EnvironmentsMixin:
         if cur:
             st = self._stage_status(cur["id"])
             cur.update(tests=st.get("test", "skipped"), security=st.get("security", "skipped"))
-        return {**{k: v[k] for k in ("id", "name", "state", "url", "branch", "replicas", "running_pipeline", "last_deployment")}, "domain_url": v.get("domain_url", ""), "kind": a["kind"], "current": cur}
+        return {**{k: v[k] for k in ("id", "name", "state", "url", "branch", "replicas", "running_pipeline", "last_deployment")}, "domain_url": v.get("domain_url", ""), "access_user": v["access_user"], "kind": a["kind"], "current": cur}
 
     def _linked_engine(self, app_id):
         r = self.db.one("SELECT d.engine FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=? ORDER BY d.id LIMIT 1", (app_id,))

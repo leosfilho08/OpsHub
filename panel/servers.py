@@ -190,7 +190,7 @@ class ServersMixin:
         g = self.db.setting
         return {"enabled": g("proxy_enabled") == "1", "http_port": int(g("proxy_http_port") or 80), "https_port": int(g("proxy_https_port") or 443), "email": g("proxy_email"),
                 "running": self.engine.status("tb-proxy") == "running" if g("proxy_enabled") == "1" else False,
-                "domains": [{"app": a["name"], "domain": a["domain"], "internal": proxymod.is_internal(a["domain"])} for a in self.db.q("SELECT name,domain FROM apps WHERE domain!='' ORDER BY name")]}
+                "domains": [{"app": a["name"], "domain": d, "internal": proxymod.is_internal(d)} for a in self.db.q("SELECT name,domain,extra_domains FROM apps WHERE domain!='' ORDER BY name") for d, _ in self.app_domains(a)]}
 
     def _proxy_ports_free(self, ports):
         """O Docker só diz 'port is already allocated'; aqui a pessoa fica sabendo quem está com a porta."""
@@ -244,7 +244,10 @@ class ServersMixin:
             for pl in act:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
             ups, weights = self.traffic_entry(a["id"], ups)
-            out.append({"domain": a["domain"], "upstreams": ups, "health_path": "" if a["store_item"] else a["health_path"], **({"weights": weights} if weights else {})})
+            auth = {"auth": (a["access_user"], a["access_hash"])} if a["access_user"] else {}
+            for domain, leads_to in self.app_domains(a):
+                out.append({"domain": domain, "leads_to": leads_to} if leads_to else
+                           {"domain": domain, "upstreams": ups, "health_path": "" if a["store_item"] else a["health_path"], **({"weights": weights} if weights else {}), **auth})
         for s in self.db.q("SELECT s.domain,s.container,s.domain_port,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id "
                            "WHERE s.domain!='' AND s.domain_port IN (0,p.container_port) AND p.proto='tcp' ORDER BY s.name"):
             out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "" if s["domain_port"] else "/alive"})

@@ -33,6 +33,8 @@ const NAMES = {
   'ansible.segredo.revelado': 'Mostrou um segredo do Ansible',
   'ansible.segredos': 'Mudou os segredos do Ansible',
   'app.alterada': 'Mudou a configuração da aplicação',
+  'app.dominios': 'Mudou os endereços da aplicação',
+  'app.senha_de_acesso': 'Mudou a senha para abrir o site',
   'app.criada': 'Criou a aplicação',
   'app.criada_do_template': 'Criou a aplicação de um projeto pronto',
   'app.duplicada': 'Duplicou a aplicação',

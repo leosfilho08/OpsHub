@@ -7,6 +7,7 @@ import { icon } from '../../core/icons';
 import { render } from '../../core/router';
 import { EXTRA, can, isClient, staff } from '../../core/state';
 import { alertBox, ask, badge, btn, empty, ext, field, item, mark, menuBtn, section, sel, toast, toggle } from '../../core/ui';
+import { accessSection } from './domains';
 import { changesList, promote, publish } from './publish';
 
 const DB = [
@@ -150,6 +151,7 @@ function settings(a, d) {
           '.',
         ),
     ),
+    !dis && accessSection(d.test),
     !dis &&
       h(
         'div',

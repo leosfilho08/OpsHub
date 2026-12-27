@@ -171,6 +171,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         n = len(self.containers)
         return self.shared.get("host_usage", {}).get(server["name"], {"cpu": 12.0 + n, "load1": 0.4, "uptime": 1_036_800, "cores": 4, "mem_total_mb": 7963.0, "mem_used_mb": 2100.0 + 180 * n, "disk_total_gb": 78.6, "disk_used_gb": 31.2})
 
+    def hash_password(self, password):
+        return "$2a$14$" + hashlib.sha256(password.encode()).hexdigest()[:53]
+
     def container_image(self, name):
         return (self.dbs.get(name) or self.containers.get(name) or {}).get("image_id") or self.image_id((self.dbs.get(name) or {}).get("image", "")) \
             or ("sha256:" + hashlib.sha256(self.dbs[name]["image"].encode()).hexdigest() if name in self.dbs else "")

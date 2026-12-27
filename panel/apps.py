@@ -11,6 +11,7 @@ from .appfacts import AppFacts
 from .appstate import app_state
 from .db import ident, next_id
 from .engine import port_free
+from .appdomains import extras
 from .errors import PanelError
 from .secretvault import is_ref
 
@@ -172,10 +173,9 @@ class AppsMixin:
             if dom:
                 if not proxymod.valid_domain(dom):
                     raise PanelError("domínio inválido (ex.: app.exemplo.com.br ou meu-app.localhost)", 400, {"field": "domain"})
-                other = self.db.one("SELECT name FROM apps WHERE domain=? AND id!=?", (dom, d.get("_app_id", 0)))
-                other = other or self.db.one("SELECT name FROM services WHERE domain=?", (dom,))
+                other = self.domain_owner(dom, d.get("_app_id", 0))
                 if other:
-                    raise PanelError(f"o domínio já está em uso por {other['name']}", 409, {"field": "domain"})
+                    raise PanelError(f"o domínio já está em uso por {other}", 409, {"field": "domain"})
             out["domain"] = dom
         if need("memory"):
             if not re.match(r"^\d+[mg]$", str(d["memory"])):
@@ -247,6 +247,9 @@ class AppsMixin:
         moved = "client_id" in v and not cur["preview_of"]
         if moved:
             self.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
+        if "domain" in v:           # o principal novo pode ser um dos outros endereços; sem principal, os outros saem junto
+            left = [x for x in extras(cur) if x["domain"] != v["domain"]] if v["domain"] else []
+            v["extra_domains"] = json.dumps(left) if left else ""
         if v:
             sv = {k: (self.db.seal(x) if k == "git_token" and x else x) for k, x in v.items()}
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
@@ -329,6 +332,7 @@ class AppsMixin:
         v["url"] = self._app_url(a, replicas)
         if a["domain"]:
             v["domain_url"] = f"https://{a['domain']}"
+        v["other_domains"], v["access_user"] = extras(a), a["access_user"]
         v["replica_list"] = [{"idx": r["idx"], "server": r["name"] or "local", "port": r["host_port"]} for r in replicas]
         v["awaiting_approval"] = facts.waiting(a)
         v["running_pipeline"] = a["id"] in self._running

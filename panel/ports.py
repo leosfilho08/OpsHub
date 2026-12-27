@@ -247,7 +247,8 @@ class PortsMixin:
             row = {"kind": "app", "id": a["id"], "name": a["name"], "domain": a["domain"], "live": bool(a["current_deployment_id"]), "ports": [], "port": a["container_port"]}
             if a["domain"]:
                 cluster = bool(self.placements(a, persist=False)[0][0].get("k8s"))
-                out.append({**row, "internal": proxymod.is_internal(a["domain"]), "cluster": cluster, "cert": self.cert_of(a["domain"])})
+                for domain, leads_to in self.app_domains(a):
+                    out.append({**row, "domain": domain, "main": domain == a["domain"], "leads_to": leads_to, "locked": bool(a["access_user"]), "internal": proxymod.is_internal(domain), "cluster": cluster, "cert": self.cert_of(domain)})
             else:
                 free.append(row)
         vaults = {r["service_id"] for r in self.db.q("SELECT service_id FROM secret_vaults WHERE service_id IS NOT NULL")}

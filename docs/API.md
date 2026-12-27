@@ -165,6 +165,8 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PUT /api/apps/{id}/env` | Desenvolvedor | sim |
 | `GET /api/apps/{id}/env/history` | Só leitura | sim |
 | `GET /api/apps/{id}/logs` | Desenvolvedor | sim |
+| `PUT /api/apps/{id}/domains` | Desenvolvedor | não |
+| `PUT /api/apps/{id}/access` | Desenvolvedor | não |
 | `GET /api/apps/{id}/domain-check` | Desenvolvedor | não |
 | `GET /api/apps/{id}/versions` | Só leitura | sim |
 | `GET /api/apps/{id}/rollback-plan` | Só leitura | sim |

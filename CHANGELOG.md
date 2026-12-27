@@ -14,6 +14,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Atualizar os aplicativos do Catálogo:** um selo mostra quando há versão nova. O painel copia os dados, troca e confere; se a nova não ligar, a anterior volta com os dados de antes.
 - **Página de cada servidor:** processador, memória, disco e containers na hora, também deste computador. O cadastro agora pode ser corrigido, e um endereço novo só é salvo se responder e for da mesma máquina.
 - **Arquivos das pastas guardadas:** o administrador abre a pasta de uma aplicação ou de um aplicativo do Catálogo, vê textos, baixa um arquivo ou a pasta toda e envia outros. Tudo fica na Auditoria.
+- **Mais de um endereço por aplicação:** cada um abre o mesmo site ou leva ao principal, como o `www`.
+- **Senha para abrir o site,** pedida pelo proxy antes de o acesso chegar à aplicação. Boa para o ambiente de teste.
 - PostgreSQL 14 a 18, MySQL 8.0 e 8.4, MariaDB 10.11 a 11, MongoDB 6 a 8 e Redis 7 e 8 na lista de versões.
 
 ## 2.4.3 (26/12/2026)

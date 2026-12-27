@@ -53,7 +53,7 @@ class HostedVaultMixin:
         if domain:
             if not proxymod.valid_domain(domain):
                 raise self.Error("domínio inválido (ex.: cofre.exemplo.com.br)")
-            if self.db.one("SELECT 1 FROM apps WHERE domain=?", (domain,)) or self.db.one("SELECT 1 FROM services WHERE domain=? AND id<>?", (domain, sid)):
+            if self.domain_owner(domain, service_id=sid):
                 raise self.Error("este domínio já está em uso", 409)
         return domain
 

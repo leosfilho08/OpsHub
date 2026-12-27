@@ -1,12 +1,10 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
-import { invalid, named } from '../../core/form';
 import { num, pct } from '../../core/format';
 import { linked } from '../../core/places';
 import { EXTRA, can, isClient } from '../../core/state';
-import { alertBox, badge, btn, drawer, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui';
-import { domainReport } from '../domain-check';
+import { badge, btn, drawer, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui';
 
 EXTRA.hookCard = (a, details) => {
   const box = h('div', {}, skeleton(2));
@@ -44,37 +42,6 @@ EXTRA.hookCard = (a, details) => {
     'Publicar na hora do commit',
     'Sem webhook, o painel consulta o repositório a cada minuto. Com ele, publica na hora; o painel precisa abrir pela internet.',
     box,
-  );
-};
-
-EXTRA.domainCard = a => {
-  const out = h('div', { class: 'mt4', role: 'status' });
-  const dom = h('input', {
-    value: a.domain || '',
-    placeholder: 'app.suaempresa.com.br',
-    inputmode: 'url',
-    autocomplete: 'off',
-    disabled: !can('dev'),
-  });
-  named({ domain: dom });
-  const save = () => act(() => api('PATCH', '/api/apps/' + a.id, { domain: dom.value.trim() }), 'Domínio salvo');
-  const verify = async () => {
-    if (!dom.value.trim()) {
-      return invalid(dom, 'Informe o domínio antes de verificar, por exemplo app.suaempresa.com.br');
-    }
-    fill(out, skeleton(3));
-    try {
-      fill(out, domainReport(await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(dom.value.trim()))));
-    } catch (e) {
-      fill(out, alertBox('bad', 'Não foi possível verificar', e.message));
-    }
-  };
-  return section(
-    'Domínio e HTTPS',
-    'Verificar confere o DNS, as portas 80 e 443 e o certificado.',
-    field('Domínio', dom, '', 'Vazio tira o domínio. O certificado é automático com o proxy ligado.'),
-    h('div', { class: 'row mt4' }, can('dev') && btn('Salvar domínio', save, 'pri'), btn('Verificar', verify)),
-    out,
   );
 };
 

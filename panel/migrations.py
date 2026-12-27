@@ -44,6 +44,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
     (6, "avisos na página de status", ["""CREATE TABLE IF NOT EXISTS status_notices(id INTEGER PRIMARY KEY, client_id INTEGER, title TEXT NOT NULL, text TEXT DEFAULT '',
         starts_at REAL NOT NULL, ends_at REAL NOT NULL, created_by TEXT DEFAULT '')"""]),
     (7, "versão nova dos aplicativos do Catálogo", _columns("services", "update_image TEXT DEFAULT ''", "update_checked REAL DEFAULT 0")),
+    (8, "outros domínios e senha de acesso das aplicações", _columns("apps", "extra_domains TEXT DEFAULT ''", "access_user TEXT DEFAULT ''", "access_hash TEXT DEFAULT ''")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

@@ -804,7 +804,8 @@ def test_playbook_is_written_in_the_code_editor(page, panel_url):
     page.keyboard.press("Control+s")
     page.wait_for_selector("text=Playbook salvo", timeout=5000)
     page.wait_for_url("**/responde.yml", timeout=5000)
-    assert page.locator(".code-files a.on").inner_text().startswith("responde.yml") and page.locator(".cm-content").inner_text().rstrip().endswith("ansible.builtin.debug:")
+    page.locator(".code-files a.on", has_text="responde.yml").wait_for(timeout=5000)      # o endereço muda um instante antes da lista
+    assert page.locator(".cm-content").inner_text().rstrip().endswith("ansible.builtin.debug:")
     page.route("**/vendor/editor.js", lambda r: r.abort())
     page.reload()
     plain = page.locator("textarea.code")

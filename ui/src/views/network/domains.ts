@@ -166,7 +166,14 @@ async function tabDomains() {
     search: r => r.domain + ' ' + r.name,
     placeholder: 'Buscar domínio',
     columns: [
-      { name: 'Domínio', sort: r => r.domain, cell: r => ext(site(r), r.domain) },
+      {
+        name: 'Domínio',
+        sort: r => r.domain,
+        cell: r => [
+          ext(site(r), r.domain),
+          (r.leads_to || r.locked) && h('div', { class: 'hint' }, r.leads_to ? 'leva a ' + r.leads_to : 'pede senha para abrir'),
+        ],
+      },
       {
         name: 'O que abre',
         sort: r => r.name,
@@ -187,8 +194,9 @@ async function tabDomains() {
               menu(
                 'Ações de ' + r.domain,
                 !r.internal && item('check', 'Verificar', () => verify(r)),
-                item('edit', 'Trocar', () => edit([r], px)),
-                item('trash', 'Remover domínio', () => clear(r), { danger: true }),
+                r.main === false
+                  ? item('edit', 'Mudar na aplicação', null, { href: `#/apps/${r.id}/config` })
+                  : [item('edit', 'Trocar', () => edit([r], px)), item('trash', 'Remover domínio', () => clear(r), { danger: true })],
               ),
       },
     ],

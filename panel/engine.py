@@ -95,6 +95,12 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                              "caddy:2-alpine"], timeout=300)
         return rc == 0, out.strip()[-800:]
 
+    def hash_password(self, password):
+        """O resumo (bcrypt) que o proxy usa para conferir uma senha. A senha vai pela entrada, nunca na linha de comando."""
+        rc, out = self._run(["run", "--rm", "-i", "--network", "none", "caddy:2-alpine", "caddy", "hash-password"], timeout=300, input_=password + "\n")
+        found = re.search(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}", out)
+        return found[0] if rc == 0 and found else ""
+
     def remove_proxy(self):
         self._run(["rm", "-f", "tb-proxy"], timeout=30)
 

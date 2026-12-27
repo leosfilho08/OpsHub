@@ -365,3 +365,6 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .file{display:flex;align-items:center;gap:12px;min-height:44px;border-top:1px solid var(--line)}
 .file>svg{flex:none;color:var(--muted)}
 .file .when{margin-left:12px;display:inline-block;min-width:92px;text-align:right}
+.addresses>.row{margin-top:12px;flex-wrap:nowrap}
+.addresses select{width:auto}
+@media(max-width:600px){.addresses>.row{flex-wrap:wrap}.addresses>.row>.grow{flex-basis:100%}.addresses select{flex:1}}

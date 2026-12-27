@@ -131,6 +131,12 @@ def register(route, panel):
     @route("GET", "/api/apps/{id}/logs", "dev", client="app")
     def logs(ctx, id): return {"logs": panel.app_logs(int(id))}
 
+    @route("PUT", "/api/apps/{id}/domains", "dev")
+    def app_domains(ctx, id): return panel.set_app_domains(ctx.user, int(id), ctx.body or {})
+
+    @route("PUT", "/api/apps/{id}/access", "dev")
+    def app_access(ctx, id): return panel.set_app_password(ctx.user, int(id), ctx.body.get("user"), ctx.body.get("password"))
+
     @route("GET", "/api/apps/{id}/domain-check", "dev")
     def app_domain_check(ctx, id): return panel.domain_check(int(id), str(ctx.query.get("domain", "")))
 

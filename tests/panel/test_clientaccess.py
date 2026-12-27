@@ -83,7 +83,7 @@ def test_every_route_without_mark_is_closed(panel, admin, two):
     from panel import routes as pkg
     seen, user = [], two["alfa"]["user"]
 
-    def route(method, pattern, role=None, client=None):
+    def route(method, pattern, role=None, client=None, upload=False):
         return lambda fn: seen.append((method, pattern, role, client)) or fn
     pkg.register_all(route, panel)
     closed = [r for r in seen if r[2] and not r[3]]

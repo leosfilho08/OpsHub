@@ -210,7 +210,7 @@ class AppConfigMixin:
         url = repo_url or d.get("repo_url", "")
         body = {"name": name or d.get("name", ""), "repo_url": url, **{k: d[k] for k in (*self.EXPORT_KEYS, "tags") if k in d and d[k] is not None}}
         notes = []
-        if body.get("domain") and self.db.one("SELECT 1 FROM apps WHERE domain=?", (body["domain"].lower(),)):
+        if body.get("domain") and self.domain_owner(body["domain"].lower()):
             notes.append(f"o domínio {body['domain']} já pertence a outra aplicação e não foi copiado")
             body["domain"] = ""
         aid = self.create_app(actor, body)
