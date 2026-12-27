@@ -17,7 +17,7 @@ function numbers(a, s, jobs) {
   const running = [
     'Situação',
     APP_STATE[a.state][1],
-    s.health.why || (a.replicas > 1 ? `${now ? now.up : '?'} de ${a.replicas} réplicas respondem` : now ? 'respondendo' : ''),
+    s.health.why || (a.replicas > 1 ? `${now ? now.up : '?'} de ${a.replicas} réplicas no ar` : ''),
     { success: 'ok', failed: 'bad', warning: 'warn' }[APP_STATE[a.state][0]],
   ];
   const version = [
@@ -109,7 +109,7 @@ const deployRow = (a, d) =>
       h('a', { class: 'clip block', href: `#/apps/${a.id}/pipelines/${d.id}` }, `#${d.id} `, d.commit_msg || 'sem mensagem'),
       h('span', { class: 'hint' }, [d.commit_author, ago(d.finished_at || d.started_at)].filter(Boolean).join(', ')),
     ),
-    d.trigger === 'rollback' && badge('skipped', 'rollback' + (d.rollback_of ? ` para #${d.rollback_of}` : '')),
+    d.trigger === 'rollback' && badge('skipped', d.rollback_of ? `voltou para #${d.rollback_of}` : 'volta de versão'),
     d.current && badge('info', inTest(a) ? 'no teste' : 'no ar'),
   );
 

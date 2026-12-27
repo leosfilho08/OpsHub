@@ -83,7 +83,7 @@ def test_deploy_follow_scale_and_rollback(panel, env, repo):
     repo.commit("v2 pela CLI")
     r = run(["deploy", "demo-app"])
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "Smoke test" in r.stdout and "deploy #" in r.stdout and "success" in r.stdout
+    assert "Conferência" in r.stdout and "deploy #" in r.stdout and "success" in r.stdout
     r = run(["scale", "demo-app", "2"])
     assert r.returncode == 0 and "2 réplica" in r.stdout
     r = run(["rollback", "demo-app"])

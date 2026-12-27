@@ -64,17 +64,17 @@ const SPOTS: any[][] = [
     'Se o próprio OpsHub cair',
   ],
   [
-    '#/backups',
+    '#/backups/ajustes',
     'Cópia fora deste servidor',
-    'Backups',
+    'Backups, Ajustes',
     'externa nuvem s3 aws r2 backblaze minio disco rede pasta servidor senha folha recuperacao',
     admin,
     'Cópia fora deste servidor',
   ],
   [
-    '#/backups',
+    '#/backups/ajustes',
     'Teste de restauração',
-    'Backups',
+    'Backups, Ajustes',
     'ensaio conferir voltar recuperar mensal semanal automatico',
     admin,
     'Teste de restauração',
@@ -170,7 +170,7 @@ const APP_TABS: any[][] = [
   ['config', 'Configurar', 'geral dominio replicas volumes repositorio ajustes', a => team() && a.environment !== 'test'],
   ['flow', 'Etapas do pipeline', 'configurar testes build aprovacao', a => team() && a.environment !== 'test'],
 ];
-const CONTAINER = { running: 'rodando', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
+const CONTAINER = { running: 'no ar', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
 
 const DATA: Record<string, any> = {
   user: '',

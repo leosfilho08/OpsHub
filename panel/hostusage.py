@@ -23,9 +23,9 @@ def parse_usage(text):
         (i0, t0), (i1, t1) = map(_cpu, stat.splitlines()[-2:])
         m = {k: int(v.split()[0]) for k, v in (x.split(":", 1) for x in mem.splitlines() if ":" in x)}
         avg, up = load.splitlines()[:2]
-        size, used = (int(x) for x in disk.splitlines()[-1].split()[-5:-3])
+        used, free = (int(x) for x in disk.splitlines()[-1].split()[-4:-2])          # usado + livre: parte do tamanho pode estar reservada ao sistema
         return {"cpu": round(100 * (1 - (i1 - i0) / max(1, t1 - t0)), 1), "load1": float(avg.split()[0]), "uptime": int(float(up.split()[0])), "cores": int(cores),
                 "mem_total_mb": round(m["MemTotal"] / 1024, 1), "mem_used_mb": round((m["MemTotal"] - m.get("MemAvailable", m.get("MemFree", 0))) / 1024, 1),
-                "disk_total_gb": round(size / 2**20, 2), "disk_used_gb": round(used / 2**20, 2)}
+                "disk_total_gb": round((used + free) / 2**20, 2), "disk_used_gb": round(used / 2**20, 2)}
     except (ValueError, IndexError, KeyError):
         return None

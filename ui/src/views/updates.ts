@@ -177,7 +177,11 @@ function card(u, box, paint) {
       ),
     u.behind > 0 ? available(u, box, reload) : h('p', { class: 'hint mt3' }, nothingNew(u)),
     u.running > 0 &&
-      h('p', { class: 'hint' }, count(u.running, 'pipeline rodando', 'pipelines rodando') + '. Dá para atualizar quando terminar.'),
+      h(
+        'p',
+        { class: 'hint' },
+        count(u.running, 'publicação em andamento', 'publicações em andamento') + '. Dá para atualizar quando terminar.',
+      ),
   ];
 }
 

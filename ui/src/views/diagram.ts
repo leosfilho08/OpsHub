@@ -158,7 +158,7 @@ async function viewDiagram() {
         if (e.key === 'Escape' && ui.selected) close();
       },
     },
-    head('Diagrama', 'O que está rodando e como tudo se liga'),
+    head('Diagrama', 'O que está no ar e como tudo se liga'),
     h(
       'div',
       { class: 'mp-tools' },

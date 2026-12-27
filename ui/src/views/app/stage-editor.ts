@@ -19,8 +19,8 @@ const LABELS = {
   candidate: 'Candidato',
   canary: 'Canário',
   bluegreen: 'Blue-green',
-  deploy: 'Deploy',
-  smoke: 'Smoke test',
+  deploy: 'Colocar no ar',
+  smoke: 'Conferência',
   verify: 'Testes depois de publicar',
 };
 

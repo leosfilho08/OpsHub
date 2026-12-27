@@ -76,7 +76,12 @@ function usageAlerts(a, { own, general }, reload) {
         {},
         h('p', { class: 'muted' }, 'O aviso sai depois de 5 minutos seguidos acima do limite. Vazio segue o limite geral; 0 desliga.'),
         fields.map(([k, input, name]) =>
-          field(name, input, '', k === 'ms' && 'Medido no health check. Acima de 2 segundos, a aplicação já conta como fora do ar.'),
+          field(
+            name,
+            input,
+            '',
+            k === 'ms' && 'Medido na verificação de saúde. Acima de 2 segundos, a aplicação já conta como fora do ar.',
+          ),
         ),
       ),
       {

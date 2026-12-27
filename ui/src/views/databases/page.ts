@@ -9,7 +9,7 @@ import { changePassword, dbMenu, limits, linkTo, path, reveal } from './actions'
 import { queryTab, tablesTab, word } from './data';
 import { importFile } from './import';
 
-const STATE = { running: 'rodando', exited: 'parado', absent: 'sem container', error: 'sem container' };
+const STATE = { running: 'no ar', exited: 'parado', absent: 'sem container', error: 'sem container' };
 
 const memory = mb => bytes(mb * 1048576);
 

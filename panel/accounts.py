@@ -191,12 +191,12 @@ class AccountMixin:
         interval = int(g("panel_backup_every_h") or 24)
         last = float(g("panel_last_backup") or 0)
         add("Continuidade", "Backup recente do banco do painel", last and now - last < interval * 3600 * 2, "faça um backup agora (Backups) e confira a agenda", "crit", "#/backups")
-        add("Continuidade", "Cópia dos backups fora desta máquina", bool((g("offsite") or g("panel_backup_copy_to")) and not g("offsite_error")), "ligue a cópia fora do servidor em Backups", "crit", "#/backups")
+        add("Continuidade", "Cópia dos backups fora desta máquina", bool((g("offsite") or g("panel_backup_copy_to")) and not g("offsite_error")), "ligue a cópia fora do servidor em Backups, Ajustes", "crit", "#/backups/ajustes")
         dbs = self.db.q("SELECT name, backup_every_h, last_backup_at FROM databases")
         stale = [d["name"] for d in dbs if not d["last_backup_at"] or now - d["last_backup_at"] > (d["backup_every_h"] or 24) * 3600 * 2]
         add("Continuidade", "Backups dos bancos de dados em dia", not stale, "sem backup recente: " + ", ".join(stale[:4]), go="#/backups")
         du = shutil.disk_usage(self.cfg.data_dir)
-        add("Continuidade", "Espaço livre em disco acima de 15%", du.free / du.total > 0.15, f"restam {du.free / du.total:.0%} livres", go="#/docker")
+        add("Continuidade", "Espaço livre em disco acima de 15%", du.free / (du.used + du.free) > 0.15, f"restam {du.free / (du.used + du.free):.0%} livres", go="#/docker")
         # operação
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit", steps=("No servidor, rode `sudo systemctl status docker` e leia o motivo", "Ligue de novo com `sudo systemctl restart docker`", "Volte aqui e confira"))

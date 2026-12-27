@@ -15,7 +15,7 @@ import { stagePanel } from './stage-panel';
 
 const origin = d =>
   d.trigger === 'rollback'
-    ? 'rollback' + (d.rollback_of ? ' para #' + d.rollback_of : '')
+    ? 'volta de versão' + (d.rollback_of ? ' para #' + d.rollback_of : '')
     : {
         scale: 'escala',
         check: 'validação, sem publicar',

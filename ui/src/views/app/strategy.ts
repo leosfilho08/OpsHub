@@ -13,8 +13,8 @@ import { strategyFields } from './strategy-fields';
 import { alertBox, ask, badge, btn, empty, ext, field, item, kpis, mark, menu, modal, section, sel, toast, toggle } from '../../core/ui';
 
 const KIND_INFO = {
-  web: 'Site ou API: tem porta e health check.',
-  worker: 'Processo contínuo sem porta, como um consumidor de fila. O painel acompanha o container.',
+  web: 'Site ou API: tem porta e verificação de saúde (health check).',
+  worker: 'Processo contínuo sem porta (worker), como um consumidor de fila. O painel acompanha o container.',
   cron: 'Roda no horário marcado e termina. Tem histórico e aviso de falha.',
   compose: 'Vários containers descritos no docker-compose.yml do repositório. Veja a aba Serviços.',
 };
@@ -26,7 +26,7 @@ EXTRA.handlers.deploy = async a => {
   const kind = (f.kind = sel(
     [
       ['web', 'Web'],
-      ['worker', 'Worker'],
+      ['worker', 'Sem porta'],
       ['cron', 'Tarefa agendada (cron)'],
       ['compose', 'Docker Compose'],
     ],
@@ -375,7 +375,7 @@ EXTRA.pipelineExtras = (d, a) => {
           h('button', { class: 'btn sm', onclick: () => EXTRA.netCheck(a) }, 'Testar conexão do repositório'),
         g.last_good &&
           staff('dev') &&
-          h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, 'Ver versões para rollback'),
+          h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, 'Ver versões anteriores'),
         g.ai
           ? h(
               'div',

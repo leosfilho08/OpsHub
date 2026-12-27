@@ -9,7 +9,7 @@ import { badge, ext } from '../../core/ui';
 import { providerName } from './provider-flow';
 
 const NAMES = {
-  running: 'rodando',
+  running: 'em andamento',
   queued: 'na fila',
   success: 'passou',
   failed: 'falhou',
@@ -154,7 +154,7 @@ EXTRA.ciCard = appId => {
         { class: 'row' },
         h('h2', { class: 'm0' }, 'CI do repositório'),
         h('span', { class: 'muted' }, `${providerName(r.provider)} · ${r.repo} · ${r.branch}`),
-        r.running > 0 && badge('running', r.running + ' rodando'),
+        r.running > 0 && badge('running', r.running + ' em andamento'),
       ),
       rows,
       h(

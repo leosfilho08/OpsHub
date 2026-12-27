@@ -198,7 +198,7 @@ export function serverView(nodes, onPick) {
         'Bancos de dados',
         dbs.map(d => card(d, onPick)),
       ),
-      !here.length && !dbs.length && h('p', { class: 'muted mb0' }, 'Nada rodando aqui.'),
+      !here.length && !dbs.length && h('p', { class: 'muted mb0' }, 'Nada no ar aqui.'),
     );
   };
   const nowhere = apps.filter(a => !a.servers.length);

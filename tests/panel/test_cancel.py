@@ -105,7 +105,7 @@ def test_cancel_during_the_switch_brings_the_previous_version_back(panel, admin,
     panel.start_deploy("admin", aid)
     assert panel.wait_idle(30)
     st, note, stages = status(panel, did[0])
-    assert st == "cancelled" and stages["deploy"] == "cancelled" and f"rollback automático para a publicação #{before} (1/1 réplicas ok)" in note
+    assert st == "cancelled" and stages["deploy"] == "cancelled" and f"volta automática para a publicação #{before} (1/1 réplicas ok)" in note
     assert panel.get_app(aid)["current_deployment_id"] == before
 
 

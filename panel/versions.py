@@ -58,14 +58,14 @@ class VersionsMixin:
             if snap.get("container_port") != a["container_port"]:
                 add("fail", f"A porta do container mudou ({snap.get('container_port')} → {a['container_port']})", "A versão antiga espera outra porta. Ajuste a porta antes ou reconstrua o commit.")
             if snap.get("health_path") != a["health_path"]:
-                add("warn", f"O health check mudou ({snap.get('health_path')} → {a['health_path']})", "A versão antiga pode não responder no caminho atual; o smoke test vai validar.")
+                add("warn", f"A verificação de saúde mudou ({snap.get('health_path')} → {a['health_path']})", "A versão antiga pode não responder no caminho atual; a conferência vai dizer.")
             gone = sorted(set(snap.get("env_keys", [])) - set(self.effective_env(app_id)) - {"PORT", "APP_VERSION"})
             if gone:
                 add("warn", "Variáveis que a versão usava foram removidas: " + ", ".join(gone[:6]), "Recrie-as em Variáveis se a versão antiga depender delas.")
             else:
                 add("ok", "Variáveis de ambiente compatíveis")
         else:
-            add("warn", "Sem registro da configuração daquela época", "Versão publicada antes do registro de configuração; a validação será feita pelo health check e smoke test.")
+            add("warn", "Sem registro da configuração daquela época", "Versão publicada antes do registro de configuração; a validação será feita pela verificação de saúde e pela conferência.")
         later = self.migrations_after(app_id, dep_id)
         if later:
             add("warn", count(len(later), "migração de banco rodou", "migrações de banco rodaram") + " depois desta versão", "O banco pode estar mais novo que o código antigo. Marque \"fazer backup antes\" e confira a compatibilidade.")
@@ -75,7 +75,7 @@ class VersionsMixin:
             add("ok" if b and time.time() - b["created_at"] < 86400 else "warn", f"Banco {d['name']}: " + (("último backup há menos de 1 h" if time.time() - b["created_at"] < 3600 else f"último backup há {int((time.time() - b['created_at']) / 3600)} h") if b else "sem backup"), "" if b and time.time() - b["created_at"] < 86400 else "Faça um backup antes de voltar.")
         off = [s["name"] for s in self.db.q("SELECT s.name FROM replicas r JOIN servers s ON s.id=r.server_id WHERE r.app_id=? AND s.status='offline'", (app_id,))]
         add("fail" if off else "ok", "Fora do ar: " + ", ".join(off) if off else "Servidores das réplicas online", "Volte quando estiverem online." if off else "")
-        add("ok", "Validação durante o rollback", "Container candidato → health check → troca uma réplica por vez → smoke test; se falhar, volta sozinho.")
+        add("ok", "Conferência durante a troca", "O painel liga a versão, espera ela responder, troca uma réplica por vez e confere de novo. Se falhar, volta sozinho.")
         return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep_id}
 
     def rollback_overview(self, app_id):

@@ -31,7 +31,7 @@ def read_host(path="/"):
         used_mb = (mem["MemTotal"] - mem.get("MemAvailable", mem.get("MemFree", 0))) / 1024
         du = shutil.disk_usage(path)
         return {"cpu": cpu, "load1": round(os.getloadavg()[0], 2), "mem_used_mb": round(used_mb, 1), "mem_total_mb": round(total_mb, 1),
-                "disk_used_gb": round(du.used / 2**30, 2), "disk_total_gb": round(du.total / 2**30, 2)}
+                "disk_used_gb": round(du.used / 2**30, 2), "disk_total_gb": round((du.used + du.free) / 2**30, 2)}      # o que dá para usar: parte do disco pode estar reservada ao sistema
     except Exception:  # noqa: BLE001
         return None
 

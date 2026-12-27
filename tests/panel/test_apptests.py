@@ -217,7 +217,7 @@ def test_failed_test_after_publishing_brings_the_old_version_back(panel, admin, 
     repo.commit("quebra", TESTFAIL="1")
     bad = deploy(panel, app)
     assert bad["status"] == "failed" and stage(bad, "smoke")["status"] == "success" and stage(bad, "verify")["status"] == "failed"
-    assert "rollback automático" in bad["note"] and panel.get_app(app)["current_deployment_id"] == good
+    assert "volta automática" in bad["note"] and panel.get_app(app)["current_deployment_id"] == good
     assert last(panel, app, tid)["status"] == "failed"
 
 

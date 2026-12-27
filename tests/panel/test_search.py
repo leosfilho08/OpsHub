@@ -59,7 +59,7 @@ def test_every_shortcut_points_to_a_real_place():
     spots = re.findall(r"'(#/[^']+)',\s*'([^']+)',\s*'[^']*',\s*'[^']*',\s*(?:\(\) => .+?|\w+),?\s*(?:'([^']+)',?\s*)?\]", block)
     assert len(spots) == block.count("'#/") > 35
     menu = set(re.findall(r"\['(#/[a-z]*)'", (JS / "core/layout.ts").read_text(encoding="utf-8")))
-    files = {"settings": "views/settings.ts", "devsecops": "views/devsecops.ts", "catalog": "views/catalog.ts", "monitoring": "views/monitoring.ts", "pipeline": "views/pipeline.ts", "ansible": "views/ansible/common.ts", "network": "views/network.ts", "integrations": "views/integrations.ts", "access": "views/access.ts"}
+    files = {"backups": "views/backups.ts", "settings": "views/settings.ts", "devsecops": "views/devsecops.ts", "catalog": "views/catalog.ts", "monitoring": "views/monitoring.ts", "pipeline": "views/pipeline.ts", "ansible": "views/ansible/common.ts", "network": "views/network.ts", "integrations": "views/integrations.ts", "access": "views/access.ts"}
     views = "\n".join(p.read_text(encoding="utf-8") for p in (JS / "views").rglob("*.ts") if p.name != "search.ts")
     for address, name, title in spots:
         root, _, tab = address[2:].partition("/")

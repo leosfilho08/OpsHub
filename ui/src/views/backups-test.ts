@@ -47,7 +47,7 @@ function restoreTestSection(r) {
     'Teste de restauração',
     'O painel abre o último backup de cada item para saber se ele volta mesmo. Bancos são restaurados em um banco temporário, apagado no fim. Nada do que está no ar é tocado.',
     r.items.some(t => !t.ok) &&
-      alertBox('bad', 'Há backup que não restaura', 'Veja o motivo na lista acima, faça um backup novo e teste de novo.'),
+      alertBox('bad', 'Há backup que não restaura', 'Veja o motivo em Cópias, faça um backup novo e teste de novo.'),
     kv({
       Testar: every,
       Resultado: result(r),

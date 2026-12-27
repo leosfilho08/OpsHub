@@ -7,7 +7,7 @@ import urllib.request
 import pytest
 from conftest import ADMIN_PW
 
-ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/audit", "#/users", "#/docker", "#/databases",
+ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/backups/historico", "#/backups/ajustes", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
           "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
@@ -226,7 +226,7 @@ def test_alert_channels_page_opens_each_channel(page, panel_url):
 
 def test_offsite_copy_is_turned_on_and_offers_the_recovery_sheet(page, panel_url, tmp_path):
     login(page, panel_url)
-    page.goto(panel_url + "/#/backups")
+    page.goto(panel_url + "/#/backups/ajustes")
     page.get_by_role("button", name="Ligar cópia").click()
     drawer = page.locator(".drawer")
     drawer.get_by_role("button", name="Pasta", exact=True).click()
@@ -277,10 +277,34 @@ def test_service_folders_are_chosen_and_restore_tests_are_shown(page, panel_url)
     assert "Escolhido: 2 KB" in drawer.inner_text()
     drawer.get_by_role("button", name="Salvar").click()
     drawer.wait_for(state="detached", timeout=5000)
+    page.goto(panel_url + "/#/backups/ajustes")
     page.get_by_label("De quanto em quanto tempo testar").select_option("7")
     page.get_by_role("button", name="Testar todos agora").click()
     page.wait_for_timeout(300)
     assert calls == [("PUT", "services/7/backup", {"every_h": 24, "keep": 3, "skip": ["/media", "/cache"]}), ("PUT", "backups/test/policy", {"every_d": 7}), ("POST", "backups/test", {})]
+    assert page.errors == []
+
+
+def test_what_was_never_copied_is_copied_with_one_button(page, panel_url):
+    login(page, panel_url)
+    calls = []
+
+    def overview(route):
+        real = route.fetch().json()
+        db = {"id": 5, "engine": "postgres", "every_h": 24, "keep": 7, "pitr_days": 0}
+        real["overview"].update(databases=[{**db, "name": "loja", "last": None}, {**db, "id": 6, "name": "blog", "last": None}],
+                                panel={"every_h": 24, "keep": 7, "last": 1}, apps=[], services=[], vault=None)
+        route.fulfill(json=real)
+    page.route("**/api/backups", overview)
+    page.route("**/api/databases/*/backup", lambda r: (calls.append(r.request.url.split("/api/")[1]), r.fulfill(json={"ok": True})))
+    page.goto(panel_url + "/#/backups")
+    page.get_by_role("button", name="Copiar o que falta").click()
+    page.wait_for_timeout(600)
+    assert calls == ["databases/5/backup", "databases/6/backup"]
+    for tab in ("Histórico", "Ajustes"):
+        page.get_by_role("link", name=tab).click()
+        page.wait_for_function("t => document.querySelector('.tabs a.on').textContent.startsWith(t)", arg=tab)
+        assert page.get_by_role("button", name="Copiar o que falta").count() == 0
     assert page.errors == []
 
 
@@ -425,7 +449,7 @@ def test_guide_goes_from_the_repository_to_the_live_application(page, panel_url)
     part = sent[1][2]["parts"][0]
     assert part["container_port"] == 4000 and part["env"] == [{"key": "LOG_LEVEL", "value": "info", "secret": False}, {"key": "DATABASE_URL", "database": "postgres"}]
     assert part["release_command"] == "npx prisma migrate deploy" and part["backup"] and part["tests"][0]["command"] == "npm test" and part["block_tests"] is False
-    page.get_by_label("Caminho de verificação (health check)").fill("/ok")
+    page.get_by_label("Caminho da verificação de saúde").fill("/ok")
     page.get_by_role("button", name="Tentar de novo").click()
     page.wait_for_selector("text=loja está no ar", timeout=5000)
     assert next(b for m, u, b in sent if m == "PATCH")["health_path"] == "/ok"
@@ -1479,7 +1503,7 @@ def test_the_backup_of_a_removed_database_asks_where_to_restore(page, panel_url)
         route.fulfill(json={"ok": True, "safety_backup": 9})
     page.route("**/api/backups", overview)
     page.route("**/api/backups/5/restore", restored)
-    page.goto(panel_url + "/#/backups")
+    page.goto(panel_url + "/#/backups/historico")
 
     def choose(name):
         dots = page.locator(f"summary[aria-label='Ações do backup de {name}']")

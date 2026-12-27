@@ -63,7 +63,7 @@ export const quickConfig = n => {
     rows.push(
       field('Domínio', (f.domain = h('input', { value: c.domain || '', placeholder: 'app.empresa.com.br' }))),
       field('Porta do container', (f.container_port = h('input', { type: 'number', value: c.container_port }))),
-      field('Health check', (f.health_path = h('input', { value: c.health_path }))),
+      field('Verificação de saúde', (f.health_path = h('input', { value: c.health_path }))),
       field(
         'Estratégia de publicação',
         (f.strategy = sel(

@@ -29,7 +29,7 @@ const NAV = [
   ['#/devsecops', 'Regras de segurança', 'DevSecOps: o que é verificado e o que impede uma publicação', 'admin'],
   ['#/vaults', 'Cofres de segredos', 'Senhas e chaves guardadas em um cofre', 'admin'],
   ['#/servers', 'Servidores', 'Máquinas que rodam as aplicações'],
-  ['#/docker', 'Containers', 'Tudo o que o Docker está rodando nesta máquina'],
+  ['#/docker', 'Containers', 'Tudo o que o Docker mantém no ar nesta máquina'],
   ['#/storage', 'Armazenamento', 'Discos e pastas onde bancos e programas guardam os dados', 'admin'],
   ['#/network', 'Rede', 'Portas abertas, redes entre containers e domínios com HTTPS'],
   ['#/infra', 'Infraestrutura como código', 'Criar servidores e redes com OpenTofu ou Terraform', 'dev'],

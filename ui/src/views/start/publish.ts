@@ -137,7 +137,7 @@ function failed(a, d, page) {
       field('Branch', f.branch),
       field('Pasta do projeto', f.context_dir, '', 'Um ponto é a raiz.'),
       a.kind === 'web' && field('Porta em que a aplicação escuta', f.container_port),
-      field('Caminho de verificação (health check)', f.health_path, '', 'Precisa responder 200.'),
+      field('Caminho da verificação de saúde', f.health_path, '', 'Precisa responder 200.'),
       git && field('Token de acesso', token),
     ),
     h(

@@ -9,7 +9,7 @@ import { badge, chk, field, item, menu, modal, section } from '../core/ui';
 EXTRA.starters = async () => {
   const list = await api('GET', '/api/starters').catch(() => []);
   if (!list.length) return null;
-  const KIND = { web: 'web', worker: 'worker', cron: 'cron', compose: 'compose' };
+  const KIND = { web: 'web', worker: 'sem porta', cron: 'cron', compose: 'compose' };
   const open = t => {
     const name = h('input', { placeholder: 'minha-api', value: '' }),
       gh = h('input', { placeholder: 'dono/repositorio (opcional)' }),

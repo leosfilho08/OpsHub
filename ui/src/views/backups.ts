@@ -1,11 +1,11 @@
 /* Backups de bancos, volumes e do painel. */
 import { act, api, download } from '../core/api';
 import { h } from '../core/dom';
-import { ago, bytes, engineName, when } from '../core/format';
+import { ago, bytes, count, engineName, when } from '../core/format';
 import { render } from '../core/router';
 import { can } from '../core/state';
 import { dataTable } from '../core/table';
-import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal } from '../core/ui';
+import { ask, badge, btn, divider, drawer, empty, field, head, item, kpis, menu, modal, tabsNav, toast } from '../core/ui';
 import { offsiteSection } from './backups-offsite';
 import { rebuildSection } from './backups-rebuild';
 import { serviceBackup } from './backups-service';
@@ -125,7 +125,7 @@ function sources(o) {
     schedule: schedule(d),
     on: !!d.every_h,
     last: d.last ? d.last.created_at : 0,
-    backup: can('dev') && (() => run(() => api('POST', `/api/databases/${d.id}/backup`), 'Backup criado')),
+    call: can('dev') && (() => api('POST', `/api/databases/${d.id}/backup`)),
     policy: can('dev') && (() => editPolicy(d, d.name, `/api/databases/${d.id}/backup-policy`)),
   }));
   const volumes = o.apps
@@ -139,7 +139,7 @@ function sources(o) {
       schedule: schedule(o.volumes),
       on: !!o.volumes.every_h,
       last: a.last || 0,
-      backup: can('dev') && (() => run(() => api('POST', `/api/apps/${a.id}/backup-volumes`), 'Volumes salvos')),
+      call: can('dev') && (() => api('POST', `/api/apps/${a.id}/backup-volumes`)),
       policy: can('admin') && (() => editPolicy(o.volumes, 'Vale para os volumes de todas as aplicações', '/api/backups/volumes/policy')),
     }));
   const panel = {
@@ -149,7 +149,7 @@ function sources(o) {
     schedule: schedule(o.panel),
     on: !!o.panel.every_h,
     last: o.panel.last || 0,
-    backup: can('admin') && (() => run(() => api('POST', '/api/backups/panel'), 'Backup do painel criado')),
+    call: can('admin') && (() => api('POST', '/api/backups/panel')),
   };
   const services = o.services.map(s => ({
     kind: 'service',
@@ -160,7 +160,7 @@ function sources(o) {
     schedule: schedule(s),
     on: !!s.every_h,
     last: s.last || 0,
-    backup: can('admin') && (() => run(() => api('POST', `/api/services/${s.id}/backup`), 'Backup criado')),
+    call: can('admin') && (() => api('POST', `/api/services/${s.id}/backup`)),
     policy: can('admin') && (() => serviceBackup(s)),
     policyLabel: 'Escolher pastas e agenda',
   }));
@@ -174,14 +174,18 @@ function sources(o) {
     on: true,
     last: o.vault.last || 0,
   };
-  return [panel, ...dbs, ...volumes, ...services, vault].filter(Boolean).map(s => ({ ...s, tests: testsOf(o.restore, s.kind, s.id) }));
+  return [panel, ...dbs, ...volumes, ...services, vault].filter(Boolean).map(s => ({
+    ...s,
+    tests: testsOf(o.restore, s.kind, s.id),
+    backup: s.call && (() => run(s.call, 'Backup criado')),
+  }));
 }
 
-const sourcesTable = o =>
+const sourcesTable = list =>
   dataTable({
     key: 'backup-sources',
     title: 'O que é copiado',
-    rows: sources(o),
+    rows: list,
     search: s => `${s.name} ${s.detail} ${KIND[s.kind]}`,
     placeholder: 'Buscar',
     columns: [
@@ -287,52 +291,86 @@ const historyTable = (items, dbs) =>
       },
       { name: '', cls: 'act', cell: b => historyMenu(b, dbs) },
     ],
-    none: empty('Nenhum backup ainda', 'Use “Copiar agora” em um item da lista de cima.'),
+    none: empty('Nenhum backup ainda', 'Os backups feitos aparecem aqui, com o tamanho e o motivo de cada um.'),
   });
 
-async function viewBackups() {
-  const [r, outside, rb] = await Promise.all([
-    api('GET', '/api/backups'),
-    can('admin') ? api('GET', '/api/offsite') : null,
-    can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
-  ]);
-  const o = r.overview,
-    failed = r.items.filter(b => b.status !== 'ok').length,
-    unscheduled = o.databases.filter(d => !d.every_h).length,
-    never = sources(o)
-      .filter(s => !s.last)
-      .map(s => s.name),
-    last = r.items.find(b => b.status === 'ok');
-  const node = h(
+/** Copia o que nunca foi copiado, um item de cada vez. O que falhar não impede os outros. */
+async function copyMissing(missing) {
+  const stops = missing.filter(s => s.kind === 'volume' || s.kind === 'service').map(s => s.name);
+  if (
+    stops.length &&
+    !(await ask(`Enquanto são copiados, estes param por alguns instantes: ${stops.join(', ')}. Copiar agora?`, { ok: 'Copiar' }))
+  )
+    return;
+  for (const [i, s] of missing.entries()) {
+    toast(`Copiando ${s.name} (${i + 1} de ${missing.length})`);
+    await act(s.call);
+  }
+  render();
+}
+
+const TABS = [
+  ['copias', 'Cópias'],
+  ['historico', 'Histórico'],
+  ['ajustes', 'Ajustes'],
+];
+const address = tab => '#/backups' + (tab === 'copias' ? '' : '/' + tab);
+
+/** O que é copiado, com o que falta à vista */
+function copies(o, items) {
+  const list = sources(o),
+    never = list.filter(s => !s.last),
+    off = list.filter(s => !s.on).length,
+    last = items.find(b => b.status === 'ok');
+  return h(
     'div',
     {},
-    head('Backups', 'Cópias dos bancos, dos volumes das aplicações, dos serviços do catálogo e do próprio painel'),
-    rebuildSection(rb),
     kpis('Resumo dos backups', [
-      ['Em disco', bytes(o.total_bytes)],
       [
         'Último backup',
         last ? ago(last.created_at) : 'nunca',
         last ? (last.kind === 'panel' ? 'do próprio painel' : 'de ' + last.ref_name) : null,
       ],
-      [
-        'Nunca copiados',
-        never.length,
-        never.length ? never.slice(0, 2).join(', ') + (never.length > 2 ? ` e mais ${never.length - 2}` : '') : 'tudo tem cópia',
-        never.length ? 'warn' : '',
-      ],
-      [
-        'Bancos sem agenda',
-        unscheduled,
-        !o.databases.length ? 'nenhum banco ainda' : unscheduled ? 'ligue a agenda deles' : 'todos agendados',
-        unscheduled ? 'warn' : '',
-      ],
-      ['Falhas no histórico', failed, null, failed ? 'bad' : ''],
+      ['Sem nenhuma cópia', never.length, never.length ? 'use “Copiar o que falta”' : 'tudo tem cópia', never.length ? 'warn' : ''],
+      ['Sem agenda', off, off ? 'só são copiados à mão' : 'tudo é copiado sozinho', off ? 'warn' : ''],
+      ['Em disco', bytes(o.total_bytes)],
     ]),
-    sourcesTable(o),
-    h('p', { class: 'hint mt3 mb6' }, 'Enquanto um volume ou um serviço é copiado, quem usa ele para por alguns instantes.'),
-    outside && h('div', { class: 'sections mb6' }, offsiteSection(outside), restoreTestSection(o.restore)),
-    historyTable(r.items, o.databases),
+    sourcesTable(list),
+    h('p', { class: 'hint mt3' }, 'Enquanto um volume ou um serviço é copiado, quem usa ele para por alguns instantes.'),
+  );
+}
+
+async function viewBackups(parts) {
+  const tabs = TABS.filter(([k]) => k !== 'ajustes' || can('admin')),
+    tab = tabs.some(([k]) => k === parts[1]) ? parts[1] : 'copias';
+  const [r, outside, rb] = await Promise.all([
+    api('GET', '/api/backups'),
+    can('admin') && tab === 'ajustes' ? api('GET', '/api/offsite') : null,
+    can('admin') ? api('GET', '/api/rebuild').catch(e => ({ running: false, missing: [], steps: [], error: e.message })) : null,
+  ]);
+  const o = r.overview,
+    failed = r.items.filter(b => b.status !== 'ok').length,
+    missing = sources(o).filter(s => !s.last && s.backup);
+  const body = {
+    copias: () => copies(o, r.items),
+    historico: () => historyTable(r.items, o.databases),
+    ajustes: () => h('div', { class: 'sections' }, offsiteSection(outside), restoreTestSection(o.restore)),
+  }[tab];
+  const node = h(
+    'div',
+    {},
+    head(
+      'Backups',
+      'Cópias dos bancos, dos volumes das aplicações, dos serviços do catálogo e do próprio painel',
+      tab === 'copias' && missing.length > 0 && btn('Copiar o que falta', () => copyMissing(missing), 'pri'),
+    ),
+    tabsNav(
+      'Seções dos backups',
+      tabs.map(([k, name]) => [address(k), name, k === 'historico' && failed ? count(failed, 'falha', 'falhas') : null]),
+      address(tab),
+    ),
+    tab === 'copias' && rebuildSection(rb),
+    body(),
   );
   return (rb && rb.running) || (outside && outside.running) || o.restore.running ? { node, poll: true, every: 3000 } : { node };
 }

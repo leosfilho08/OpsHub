@@ -47,7 +47,7 @@ function strategyFields(
     input('max_error_pct', 'Erro máximo (%)', 'Acima disso a publicação é cancelada.'),
     input('max_latency_ms', 'Latência máxima p95 (ms)'),
     input('hold_seconds', 'Observação final (s)'),
-    probe && input('probe_path', 'Caminho testado', 'Só desta aplicação. Vazio usa o health check.', 'text'),
+    probe && input('probe_path', 'Caminho testado', 'Só desta aplicação. Vazio usa o da verificação de saúde.', 'text'),
   );
   const refresh = () => {
     box.hidden = pick.value === 'rolling';

@@ -164,7 +164,7 @@ async function tabVersions(a) {
       h(
         'p',
         { class: 'hint mt3' },
-        'Antes de voltar, o painel confere imagem, porta, health check, variáveis, migrações e backup. A troca é réplica a réplica e se desfaz sozinha se falhar.',
+        'Antes de voltar, o painel confere imagem, porta, verificação de saúde, variáveis, migrações e backup. A troca é réplica a réplica e se desfaz sozinha se falhar.',
       ),
     ),
     poll: a.running_pipeline,

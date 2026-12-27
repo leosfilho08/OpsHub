@@ -208,7 +208,7 @@ def test_versao_quebrada_volta_sozinha_e_rollback(panel, admin, app, crepo, engi
     one = deploy(panel, app)
     crepo.commit("quebra", **{"web/BREAK": "x"})
     d = deploy(panel, app)
-    assert d["status"] == "failed" and "rollback automático" in d["note"]
+    assert d["status"] == "failed" and "volta automática" in d["note"]
     assert engine.containers["tb-loja"]["image"] == one["image"]
     crepo.commit("conserta", **{"web/BREAK": None})
     two = deploy(panel, app)

@@ -30,7 +30,7 @@ async function viewAction(parts) {
       h(
         'div',
         { class: 'mt3' },
-        h('h3', {}, 'Verificações do rollback'),
+        h('h3', {}, 'Verificações antes de voltar'),
         h(
           'div',
           {},

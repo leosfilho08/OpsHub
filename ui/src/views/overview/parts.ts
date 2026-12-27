@@ -154,7 +154,7 @@ function numbers(ov, apps, todo) {
         checking > 0 && `${checking} verificando`,
         never > 0 && count(never, 'nunca publicada', 'nunca publicadas'),
         stopped > 0 && count(stopped, 'parada', 'paradas'),
-      ]) || (live ? 'todas respondendo' : 'nenhuma publicada'),
+      ]) || (live ? 'todas no ar' : 'nenhuma publicada'),
       silent > 0 ? 'warn' : live ? 'ok' : '',
       '#/apps',
     ],

@@ -168,7 +168,7 @@ function partForm(p, name, others = []) {
         '',
         p.port_found ? 'Encontrada no projeto.' : 'Não achei no projeto. Confira no seu código.',
       ),
-      field('Caminho de verificação (health check)', health, '', 'Precisa responder 200 para a versão entrar no ar. A página inicial é /.'),
+      field('Caminho da verificação de saúde', health, '', 'Precisa responder 200 para a versão entrar no ar. A página inicial é /.'),
     ),
   );
   const setKind = v => {

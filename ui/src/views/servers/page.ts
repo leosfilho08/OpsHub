@@ -68,7 +68,7 @@ async function viewServer(id) {
       {},
       crumbs(['#/servers', 'Servidores'], [null, sv.name]),
       head(
-        [sv.name, ' ', badge(on ? 'success' : 'failed', on ? 'respondendo' : 'sem resposta')],
+        [sv.name, ' ', badge(on ? 'success' : 'failed', on ? 'no ar' : 'sem resposta')],
         local ? 'A máquina onde o painel está instalado' : isCluster(sv) ? 'Cluster Kubernetes' : 'Máquina com Docker, por SSH',
         !local && menuBtn('Ações', ...serverItems(sv)),
       ),

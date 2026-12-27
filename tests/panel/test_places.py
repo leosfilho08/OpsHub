@@ -19,12 +19,13 @@ def test_every_place_has_a_real_address():
     catalog = dict(re.findall(r"^    \['([a-z]+)', '([^']+)'", (JS / "views/catalog.ts").read_text(encoding="utf-8"), re.M))
     network = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/network.ts").read_text(encoding="utf-8"), re.M))
     integrations = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/integrations.ts").read_text(encoding="utf-8"), re.M))
+    backups = dict(re.findall(r"^  \['([a-z]+)', '([^']+)'", (JS / "views/backups.ts").read_text(encoding="utf-8"), re.M))
     assert len(PLACES) > 10
     for name, address in PLACES:
         root, _, tab = address[2:].partition("/")
         assert "#/" + root in menu, name
         if tab:
-            assert name.split(", ", 1)[1] == {"settings": settings, "devsecops": devsecops, "catalog": catalog, "network": network, "integrations": integrations}[root][tab]
+            assert name.split(", ", 1)[1] == {"settings": settings, "devsecops": devsecops, "catalog": catalog, "network": network, "backups": backups, "integrations": integrations}[root][tab]
 
 
 def test_moved_screens_still_open():

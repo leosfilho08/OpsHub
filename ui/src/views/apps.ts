@@ -68,7 +68,7 @@ async function exportAll() {
   if (x) saveJson(x, 'opshub-painel.json');
 }
 
-const KIND = { web: 'Web', worker: 'Worker', cron: 'Agendada', compose: 'Compose' };
+const KIND = { web: 'Web', worker: 'Sem porta', cron: 'Agendada', compose: 'Compose' };
 const NO_ORG = '-';
 const orgOf = a => (a.org ? a.org.name : '');
 const GROUPS = [
@@ -231,7 +231,7 @@ async function viewNewApp() {
     dock.hidden = tomlBox.hidden = false;
     dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile;
     tomlBox.textContent = '# opshub.toml sugerido (na raiz do repositório)\n' + t.opshub_toml;
-    toast('Porta, health check e testes preenchidos para ' + t.name);
+    toast('Porta, verificação de saúde e testes preenchidos para ' + t.name);
   };
   const preset = () => {
     const values = {
@@ -327,7 +327,12 @@ async function viewNewApp() {
         dockerfile,
         composeOnly,
         field('Porta do container', inp('container_port', '3000', '3000', 'number')),
-        field('Caminho do health check', inp('health_path', '/health', '/health'), '', 'Precisa responder 200 para a versão entrar no ar.'),
+        field(
+          'Caminho da verificação de saúde',
+          inp('health_path', '/health', '/health'),
+          '',
+          'Precisa responder 200 para a versão entrar no ar.',
+        ),
       ),
       dock,
       tomlBox,

@@ -67,6 +67,6 @@ def test_real_collection_feeds_the_warnings_and_removing_the_app_closes_them(pan
     for _ in range(8):
         clock[0] += 40
         panel.sample_once()
-    assert [x["key"] for x in panel.alerts()["active"]] == [f"app.usage.mem:{app}"]
+    assert [x["key"] for x in panel.alerts()["active"] if x["key"] != "host.disk"] == [f"app.usage.mem:{app}"]
     panel.delete_app(admin, app)
-    assert not panel.alerts()["active"]
+    assert not [x for x in panel.alerts()["active"] if x["key"] != "host.disk"]

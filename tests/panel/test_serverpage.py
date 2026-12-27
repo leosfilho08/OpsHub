@@ -24,7 +24,7 @@ Filesystem 1024-blocks Used Available Capacity Mounted on
 
 def test_reading_the_answer_of_another_machine():
     u = parse_usage(ANSWER)
-    assert u == {"cpu": 50.0, "load1": 0.52, "uptime": 90061, "cores": 4, "mem_total_mb": 8000.0, "mem_used_mb": 4000.0, "disk_total_gb": 100.0, "disk_used_gb": 50.0}
+    assert u == {"cpu": 50.0, "load1": 0.52, "uptime": 90061, "cores": 4, "mem_total_mb": 8000.0, "mem_used_mb": 4000.0, "disk_total_gb": 95.0, "disk_used_gb": 50.0}      # os 5 GB reservados ao sistema não contam: ninguém pode usá-los
     for bad in ("", "sh: head: not found", ANSWER.replace("MemTotal", "x"), ANSWER.split("\n\n4")[0]):
         assert parse_usage(bad) is None
     assert "/var/lib/docker " in read_command("/var/lib/docker") and "rm" not in read_command("/; rm -rf /") and "df -Pk / " in read_command("/$(x)")

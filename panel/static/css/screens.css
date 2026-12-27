@@ -120,9 +120,9 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .steps-menu li svg{display:block}
 @media(pointer:coarse),(max-width:900px){.steps-menu>summary{min-height:44px}.steps-menu .chain i{height:10px}}
 /* o alvo do clique tem 24 px; o quadradinho desenhado dentro dele é menor */
-.chain.runs{gap:0}
-.chain.runs a{display:grid;place-items:center;width:24px;height:24px;margin-inline:-5px;border-radius:2px}
-.chain.runs a::before{content:"";width:10px;height:14px;border-radius:2px;background:var(--bit-empty)}
+.chain.runs{gap:0;flex-wrap:wrap}
+.chain.runs a{display:grid;place-items:center;width:24px;height:24px;border-radius:2px}
+.chain.runs a::before{content:"";width:18px;height:14px;border-radius:2px;background:var(--bit-empty)}
 .chain.runs a.success::before{background:var(--green)}.chain.runs a.failed::before{background:var(--red)}.chain.runs a.running::before{background:var(--blue)}
 .chain.runs a:is(:hover,:focus-visible){outline:2px solid var(--focus);outline-offset:1px}
 .page-row{flex-wrap:nowrap}.page-row>input:first-child{flex:0 1 220px}.page-row>input+input{flex:1}@media(max-width:700px){.page-row{flex-wrap:wrap}.page-row>input:first-child{flex:1}.page-row>input+input{order:1;flex-basis:100%}.run-head>.grow{flex-basis:100%}}
@@ -310,7 +310,8 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 
 /* Resumo da aplicação: últimas publicações */
 .deps{list-style:none;margin:0;padding:0}.deps li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
-.deps li>.badge:first-child{flex:none;min-width:84px;justify-content:center}.deps li:last-child{padding-bottom:0}
+.deps li>.badge:first-child{flex:none;min-width:84px;justify-content:center}.deps li:last-child{padding-bottom:0}.deps .clip{white-space:normal}
+@media(max-width:640px){.deps li{flex-wrap:wrap}.deps li>.grow{order:1;flex:1 0 100%}}      /* no celular, o título da publicação ocupa a linha inteira */
 
 /* Auditoria, ação por link e telas de entrada */
 .filters-top{display:flex;align-items:flex-end;gap:8px}.filters-top>.fld{flex:1}

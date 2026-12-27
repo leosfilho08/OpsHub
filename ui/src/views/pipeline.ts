@@ -183,7 +183,7 @@ function settingsForm(v, off, onChange) {
       h(
         'p',
         { class: 'muted' },
-        'Branch, pasta, Dockerfile, porta e health check. Um opshub.toml no repositório vale mais do que o padrão e do que os ajustes da tela, menos no que é obrigatório.',
+        'Branch, pasta, Dockerfile, porta e verificação de saúde. Um opshub.toml no repositório vale mais do que o padrão e do que os ajustes da tela, menos no que é obrigatório.',
       ),
     ),
   );

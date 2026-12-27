@@ -79,7 +79,8 @@ async function viewApp(parts) {
     parent = inTest(a) ? await api('GET', '/api/apps/' + a.preview_of) : null;
   const dot = { live: 'ok', scheduled: 'ok', running: 'run', checking: 'run', waiting: 'wait', down: 'bad', failed: 'bad' }[a.state] || '';
   const phrase =
-    { live: 'no ar e saudável', down: hasUrl(a) ? 'sem resposta no health check' : 'o processo parou' }[a.state] || APP_STATE[a.state][1];
+    { live: 'no ar e saudável', down: hasUrl(a) ? 'não responde à verificação de saúde' : 'o processo parou' }[a.state] ||
+    APP_STATE[a.state][1];
   const url = a.current && hasUrl(a) && (a.domain_url || a.url);
   const waitingTest = tab !== 'environments' && a.test_env && a.test_env.waiting; // na aba Ambientes o botão já está no cartão da produção
   const header = head(
@@ -187,7 +188,7 @@ async function viewApp(parts) {
 
 async function doRollback(appId, depId, label) {
   if (!(await ask(depId ? `Voltar a aplicação para a versão ${label}?` : 'Voltar para a versão anterior que funcionou?'))) return;
-  act(() => api('POST', `/api/apps/${appId}/rollback`, depId ? { deployment_id: depId } : {}), 'Rollback iniciado').then(
+  act(() => api('POST', `/api/apps/${appId}/rollback`, depId ? { deployment_id: depId } : {}), 'Voltando de versão').then(
     r => r && go(`#/apps/${appId}/pipelines/${r.deployment}`),
   );
 }

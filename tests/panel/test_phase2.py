@@ -223,7 +223,7 @@ def test_failed_replica_rolls_back_all(panel, admin, repo, engine):
     assert run(panel, aid)["status"] == "success"
     repo.commit("v2 quebra a segunda réplica", BREAK_ON_REPLICA="tb-demo-app-r1")
     d = run(panel, aid)
-    assert d["status"] == "failed" and "rollback automático" in d["note"] and "2/2" in d["note"]
+    assert d["status"] == "failed" and "volta automática" in d["note"] and "2/2" in d["note"]
     cur = panel.get_app(aid)["current_deployment_id"]
     assert cur is not None and cur != d["id"]
     prev_img = panel.db.one("SELECT image FROM deployments WHERE id=?", (cur,))["image"]

@@ -65,7 +65,7 @@ const DEFAULT_WORDS = {
 };
 
 const SECTIONS = {
-  app: 'porta e health check',
+  app: 'porta e verificação de saúde',
   build: 'pasta e Dockerfile',
   deploy: 'liberação e publicação',
   env: 'variáveis comuns, nunca segredos',

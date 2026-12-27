@@ -69,7 +69,11 @@ export function hostsBlock(cfg, onChange) {
       tbody,
       inv.length
         ? inv.map(row)
-        : h('tr', {}, h('td', { colspan: 6 }, empty('Nenhum servidor', 'Adicione o servidor de controle (OpsHub) e os workers.'))),
+        : h(
+            'tr',
+            {},
+            h('td', { colspan: 6 }, empty('Nenhum servidor', 'Adicione o servidor de controle (OpsHub) e os servidores de aplicação.')),
+          ),
     );
   draw();
   const test = async () => {

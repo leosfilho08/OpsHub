@@ -15,7 +15,7 @@ const STATE = {
   passed: ['success', 'passou'],
   failed: ['failed', 'falhou'],
   error: ['failed', 'não rodou'],
-  running: ['running', 'rodando'],
+  running: ['running', 'em andamento'],
   queued: ['running', 'na fila'],
   canceled: ['skipped', 'cancelado'],
   skipped: ['skipped', 'não se aplica'],

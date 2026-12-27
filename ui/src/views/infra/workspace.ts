@@ -252,7 +252,7 @@ export async function viewInfraWs(id) {
       can('admin') &&
         r.outputs.some(o => o.name === 'worker_public_ips') &&
         btn(
-          'Cadastrar workers como servidores do painel',
+          'Cadastrar as máquinas como servidores do painel',
           async () => {
             const x = await act(() => api('POST', `/api/infra/${id}/action`, { action: 'register-servers' }));
             if (x)
@@ -267,7 +267,7 @@ export async function viewInfraWs(id) {
   };
   const outputsCard = section(
     'Resultado',
-    'As saídas do código, como IPs e o endereço do balanceador. Os workers criados podem virar servidores do painel com um clique.',
+    'As saídas do código, como IPs e o endereço do balanceador. As máquinas criadas podem virar servidores do painel com um clique.',
     w.has_state
       ? [
           h('p', { class: 'muted mb3' }, count(outs.resources.length, 'recurso gerenciado', 'recursos gerenciados') + ' no estado.'),

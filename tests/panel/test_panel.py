@@ -95,7 +95,7 @@ def test_smoke_failure_triggers_automatic_rollback(panel, admin, repo):
     repo.commit("versão que mente", WRONGVERSION="1")
     bad = deploy(panel, aid)
     assert bad["status"] == "failed" and stages(bad)["smoke"] == "failed"
-    assert "rollback automático" in bad["note"]
+    assert "volta automática" in bad["note"]
     assert served_version(panel, aid) == good["commit_sha"][:7]
 
 

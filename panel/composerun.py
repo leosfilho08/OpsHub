@@ -173,7 +173,7 @@ class ComposeRun(Run):
         def smoke(log):
             st, _, ms = http_get(pl["port"], a["health_path"])
             if not self.p.code_ok(a, st):
-                raise StageFailed(f"smoke test falhou: {a['health_path']} devolveu {st or 'nada'}")
+                raise StageFailed(f"conferência falhou: {a['health_path']} devolveu {st or 'nada'}")
             log(f"✔ {a['health_path']} respondeu {st} em {ms:.0f} ms")
             ok, msg = self.p.compose_wait(a, self._services(), 5)
             if not ok:

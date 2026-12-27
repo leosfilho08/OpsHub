@@ -82,7 +82,7 @@ function appActions(a, menuOnly = false) {
       deploy && item('play', 'Publicar', deploy, { disabled: busy }),
       failed && url && item('external', 'Abrir aplicação', null, { href: url }),
       item('logs', 'Ver logs', null, { href: `#/apps/${a.id}/logs` }),
-      item('history', 'Versões e rollback', null, { href: `#/apps/${a.id}/versions` }),
+      item('history', 'Versões', null, { href: `#/apps/${a.id}/versions` }),
       item('activity', 'Métricas', null, { href: `#/apps/${a.id}/metrics` }),
       staff('dev') && !a.preview_of && item('copy', 'Duplicar', () => duplicateApp(a)),
       staff('dev') && !a.preview_of && item('tag', 'Etiquetas', () => editTags(a)),

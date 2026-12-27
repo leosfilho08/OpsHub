@@ -25,6 +25,7 @@ const PLACES = {
   'Acesso e login': ['#/access', 'admin'],
   'Cofres de segredos': ['#/vaults', 'admin'],
   'Variáveis comuns': ['#/groups', 'viewer'],
+  'Backups, Ajustes': ['#/backups/ajustes', 'admin'],
   'Catálogo, Instalados': ['#/catalog/installed', 'admin'],
 };
 const RX = new RegExp('(' + Object.keys(PLACES).join('|') + '|`[^`]+`)');

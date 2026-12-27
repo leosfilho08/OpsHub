@@ -47,7 +47,7 @@ async function tabMetrics(a) {
       { class: 'grid g2' },
       h('div', { class: 'card' }, h('h3', {}, 'CPU (%)'), chart(m, 'cpu', { unit: '%' })),
       h('div', { class: 'card' }, h('h3', {}, 'Memória (MB)'), chart(m, 'mem_mb', { unit: '' })),
-      h('div', { class: 'card' }, h('h3', {}, 'Latência do health check (ms)'), chart(m, 'latency_ms', { unit: '' })),
+      h('div', { class: 'card' }, h('h3', {}, 'Tempo de resposta (ms)'), chart(m, 'latency_ms', { unit: '' })),
       h('div', { class: 'card' }, h('h3', {}, 'Saudável (1 = sim)'), chart(m, 'healthy', { max: 1.2 })),
     ),
     visits,

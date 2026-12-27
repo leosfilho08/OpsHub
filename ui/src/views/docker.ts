@@ -8,7 +8,7 @@ import { alertBox, ask, badge, btn, divider, empty, head, item, kpis, menu, moda
 import { editLimits } from './container-limits';
 
 const DCK = { data: null, busy: new Set(), timer: null };
-const STATE = { running: 'rodando', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
+const STATE = { running: 'no ar', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
 const OWNER = { app: 'Aplicação', database: 'Banco', service: 'Catálogo', proxy: 'Proxy', monitoring: 'Monitoramento' };
 // o estado muda na hora; o servidor confirma em seguida
 const NEXT = { pause: 'paused', unpause: 'running', stop: 'exited', start: 'running', restart: 'running' };
@@ -122,7 +122,7 @@ async function viewDocker() {
       summary,
       kpis('Resumo dos containers', [
         ['Total', counts.total],
-        ['Rodando', counts.running],
+        ['No ar', counts.running],
         ['Parados', counts.stopped],
         ['Fora do painel', counts.external],
       ]),
@@ -140,7 +140,7 @@ async function viewDocker() {
             id: 'state',
             label: 'Todos os estados',
             options: [
-              ['on', 'Rodando'],
+              ['on', 'No ar'],
               ['off', 'Parados ou pausados'],
             ],
             test: (c, v) => (c.state === 'running') === (v === 'on'),

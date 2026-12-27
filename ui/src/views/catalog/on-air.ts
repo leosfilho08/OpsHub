@@ -28,7 +28,7 @@ function servicesKpi(sv, href?) {
   return [
     'Serviços do catálogo no ar',
     `${on} de ${sv.list.length}`,
-    notes.join(', ') || 'todos respondendo',
+    notes.join(', ') || 'todos no ar',
     down ? 'warn' : on ? 'ok' : '',
     href,
   ];

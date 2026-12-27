@@ -9,9 +9,9 @@ const TAGLAB = {
   caddy: 'HTTPS (Caddy)',
   monitoring: 'Monitoramento',
   backup: 'Backup',
-  worker: 'Workers',
+  worker: 'Servidores de aplicação',
   k3s: 'Kubernetes',
-  register: 'Cadastro dos workers',
+  register: 'Cadastro dos servidores de aplicação',
 };
 
 export const MODES = [
@@ -23,7 +23,7 @@ export const MODES = [
 export const modeName = k => (MODES.find(m => m[0] === k) || [k, k])[1];
 
 const STATUS = {
-  running: ['running', 'rodando'],
+  running: ['running', 'em andamento'],
   success: ['success', 'ok'],
   failed: ['failed', 'falhou'],
   cancelled: ['skipped', 'cancelada'],

@@ -95,12 +95,12 @@ RULES = [
     ("port_in_use", ("candidate", "deploy"), r"address already in use|EADDRINUSE|porta indisponível|port is already allocated|bind: address already in use",
      "A porta já está sendo usada por outro processo/container.", ["Veja a página Verificações automáticas (conflito de portas) e Containers para achar quem usa a porta.", "Pare o container que sobrou ou escolha outra porta."]),
     ("app_not_web", ("candidate", "deploy", "smoke"), r"EOFError|EOF when reading a line|Escolha uma op[cç][aã]o|Press (Enter|any key)|Digite |Enter your ",
-     "Este programa parece ser de terminal (ele ficou esperando alguém digitar), não um site: por isso nunca respondeu ao health check.",
-     ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para worker (fica rodando, sem porta) ou cron (roda numa agenda).", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo worker."]),
+     "Este programa parece ser de terminal (ele ficou esperando alguém digitar), não um site: por isso nunca respondeu à verificação de saúde.",
+     ["Se ele não atende por HTTP, em Configuração mude o Tipo da aplicação para Sem porta (fica ligada) ou Agendada.", "Se deveria ser um site, o `CMD` do Dockerfile precisa iniciar o servidor web (ex.: flask/uvicorn/node server.js) e não o menu de terminal.", "Para só conferir que o código funciona, deixe os testes automáticos como critério e use o tipo Sem porta."]),
     ("health_404", ("candidate", "deploy", "smoke"), r"está no ar, mas não tem a rota",
-     "A aplicação subiu, mas o caminho do health check não existe nela.", ["Em Configuração, troque o caminho do health check por um que exista (/ serve para a maioria dos sites).", "Ou crie a rota na aplicação, respondendo 200 (ex.: GET /health)."]),
+     "A aplicação subiu, mas o caminho da verificação de saúde não existe nela.", ["Em Configuração, troque o caminho da verificação de saúde por um que exista (/ serve para a maioria dos sites).", "Ou crie a rota na aplicação, respondendo 200 (ex.: GET /health)."]),
     ("app_5xx", ("candidate", "deploy", "smoke"), r"último status: 5\d\d",
-     "A aplicação subiu e respondeu, mas com erro interno (5xx).", ["Veja os logs do container no final deste estágio: a causa costuma estar ali.", "Confira se o banco, as variáveis e as tabelas que ela usa existem.", "Se o caminho do health check consulta o banco, um banco fora do ar também dá esse erro."]),
+     "A aplicação subiu e respondeu, mas com erro interno (5xx).", ["Veja os logs do container no final deste estágio: a causa costuma estar ali.", "Confira se o banco, as variáveis e as tabelas que ela usa existem.", "Se o caminho da verificação de saúde consulta o banco, um banco fora do ar também dá esse erro."]),
     ("streamlit", ("candidate", "deploy", "smoke"), r"streamlit run |missing ScriptRunContext",
      "Este é um projeto Streamlit, e ele não liga com `python arquivo.py`.",
      ["Sem Dockerfile no repositório, o OpsHub monta o Streamlit sozinho: publique de novo.", "Com Dockerfile próprio, troque o CMD por: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0"]),
@@ -119,7 +119,7 @@ RULES = [
      ["Sem Dockerfile no repositório, o OpsHub já monta a versão de produção de Vite, Angular, Astro, Docusaurus, SvelteKit, Nuxt e Next.js: publique de novo.", "Com Dockerfile próprio, use o comando de produção no CMD, e não o de desenvolvimento.",
       "Se é um servidor seu, faça-o escutar em 0.0.0.0 e na porta da variável PORT."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
-     "A aplicação subiu, mas não respondeu ao health check.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho do health check (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
+     "A aplicação subiu, mas não respondeu à verificação de saúde.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho da verificação de saúde (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
     ("db_conn", ("candidate", "deploy", "smoke", "release"), r"ECONNREFUSED|Connection refused|could not connect to server|password authentication failed|getaddrinfo ENOTFOUND|Can't connect to MySQL|no pg_hba",
      "A aplicação não conseguiu conectar a um serviço (banco/cache) na inicialização.", ["Vincule o banco à aplicação (aba Variáveis e bancos) e confira o nome da variável (ex.: DATABASE_URL).", "Confirme que o container do banco está rodando (página Bancos de dados).", "Em senha incorreta, revele a URL do banco e compare com a variável da aplicação."]),
     ("missing_env", ("candidate", "deploy", "smoke", "release"), r"(is not set|is required|não definid[ao]|undefined variable|Missing required (env|environment)|KeyError: '[A-Z_]+')",
@@ -144,7 +144,7 @@ META = {"not_linux": ("tecnologia", False), "no_dockerfile": ("configuração", 
         "approval": ("aprovação", False), "disk": ("recursos", False), "no_program": ("build", False), "py_folders": ("build", False), "dev_server": ("configuração", False), "perm": ("build", False), "canary": ("publicação", False)}
 TRANSIENT_RX = re.compile("|".join(r[2] for r in RULES if META.get(r[0], ("", False))[1]), re.I)
 STAGE_LABEL = {"source": "Código", "ci": "CI", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "approval": "Aprovação", "backup": "Backup",
-               "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "canary": "Canário", "bluegreen": "Blue/green"}
+               "release": "Release", "candidate": "Candidato", "deploy": "Colocar no ar", "smoke": "Conferência", "verify": "Testes depois de publicar", "canary": "Canário", "bluegreen": "Blue/green"}
 ERR_LINE = re.compile(r"✘|\b(error|erro|fatal|failed|falhou|exception|denied|refused|panic|traceback)\b", re.I)
 
 
@@ -426,7 +426,7 @@ class DiagnoseMixin:
         fix = [f"Na tela Backups, restaure o backup do banco feito antes de publicar #{later[0]} ({time.strftime('%d/%m às %H:%M', time.localtime(saved['created_at']))}) e volte a versão logo em seguida. O que foi gravado depois dele se perde; o painel guarda antes uma cópia do banco atual." if saved
                else "Não há backup do banco de antes dessa migração. Ligue \"backup antes de publicar\" para ter um nas próximas vezes.",
                "Ou corrija o problema na versão nova e publique de novo: assim nenhum dado se perde.",
-               "Para as próximas: primeiro crie a coluna nova e só apague ou renomeie a antiga em uma publicação seguinte. Assim o rollback continua funcionando."]
+               "Para as próximas: primeiro crie a coluna nova e só apague ou renomeie a antiga em uma publicação seguinte. Assim dá para voltar de versão."]
         return {**r, "matched": "rollback_db", "cause": cause, "fix": fix, "category": "banco de dados", "confidence": "média", "summary": f"{STAGE_LABEL.get(stage, stage)} falhou: {cause}"[:300]}
 
     def _compute_diagnosis(self, d):

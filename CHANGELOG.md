@@ -17,6 +17,10 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Aplicativos do Catálogo com o endereço certo:** a tela recebe a porta de verdade, e o serviço que ela chama pelo navegador, como o do Checkmate, também fica acessível. Vale para as próximas instalações: o que já existe precisa ser instalado de novo.
 - **Causa certa da falha:** disco cheio, certificado da rede, programa que não existe na imagem, projeto Python com várias pastas e servidor que só atende em localhost têm agora a sua explicação.
 - **Menos alarme falso:** valores de exemplo (`.env.example`) não contam mais como senha vazada, e a falha de uma imagem pronta do Compose não aparece como sendo do seu projeto.
+- **Backups em três abas:** Cópias, Histórico e Ajustes. O botão "Copiar o que falta" copia de uma vez tudo o que nunca foi copiado.
+- **Disco cheio contado do jeito certo:** o espaço reservado ao sistema não aparece mais como livre, na tela do servidor e no alerta.
+- **Uma palavra só para cada coisa:** o que funciona está "no ar" em todas as telas, e termos como rollback, worker, health check e smoke test ganharam nome em português.
+- No celular, o título em "Últimas publicações" aparece inteiro, e os quadrados dos testes ficaram fáceis de tocar.
 
 ## 2.5.1 (26/12/2026)
 

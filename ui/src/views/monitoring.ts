@@ -225,9 +225,7 @@ const deploys = (d, backups) =>
 const onAirNote = (total, up, waiting) => {
   const silent = total - up - waiting;
   if (!total) return 'nenhuma publicada';
-  return (
-    [silent > 0 && `${silent} sem resposta`, waiting > 0 && `${waiting} verificando`].filter(Boolean).join(', ') || 'todas respondendo'
-  );
+  return [silent > 0 && `${silent} sem resposta`, waiting > 0 && `${waiting} verificando`].filter(Boolean).join(', ') || 'todas no ar';
 };
 
 async function central(hours) {
@@ -253,7 +251,7 @@ async function central(hours) {
       [
         'Pipeline médio',
         d.avg_pipeline_s ? num(d.avg_pipeline_s) + ' s' : '—',
-        d.mttr_s ? `recuperação média de ${dur(1, 1 + d.mttr_s)}` : count(d.rollbacks, 'rollback', 'rollbacks'),
+        d.mttr_s ? `recuperação média de ${dur(1, 1 + d.mttr_s)}` : count(d.rollbacks, 'volta de versão', 'voltas de versão'),
       ],
     ]),
     active.length > 0 &&

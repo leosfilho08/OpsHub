@@ -164,7 +164,7 @@ const mapping = inv => {
   const of = (list, test) => list.filter(test).length;
   const small = d => ['redis', 'mongo'].includes(d.engine);
   const counts = {
-    'Aplicações (web e worker)': of(inv.apps, a => a.kind !== 'cron'),
+    Aplicações: of(inv.apps, a => a.kind !== 'cron'),
     'Cron jobs': of(inv.apps, a => a.kind === 'cron'),
     'Bancos PostgreSQL, MySQL e MariaDB': of(inv.databases, d => !small(d)),
     'Bancos Redis e MongoDB': of(inv.databases, small),

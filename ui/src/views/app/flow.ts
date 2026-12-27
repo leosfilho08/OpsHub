@@ -306,7 +306,7 @@ async function tabFlow(a) {
           'div',
           { class: 'form' },
           own('Porta do container', 'container_port'),
-          own('Health check', 'health_path'),
+          own('Verificação de saúde', 'health_path'),
           limit('memory', 'Memória', 'Por exemplo 512m.'),
           limit('cpus', 'CPUs', 'Por exemplo 1 ou 0.5.'),
         ),

@@ -77,8 +77,8 @@ function relation(d, ci, jobs) {
           `As duas rodam ao mesmo tempo, e a publicação não espera o ${who}: ele pode publicar antes de os testes de lá terminarem.`,
         ]
       : d.status === 'success'
-        ? ['warning', `A versão já foi ao ar sem esperar o ${who}, que ainda está rodando${doing}.`]
-        : ['running', `A publicação terminou sem trocar a versão. O ${who} ainda está rodando${doing}.`];
+        ? ['warning', `A versão já foi ao ar sem esperar o ${who}, que ainda não terminou${doing}.`]
+        : ['running', `A publicação terminou sem trocar a versão. O ${who} ainda não terminou${doing}.`];
   if (state === 'failed' || state === 'cancelled') {
     if (going) return ['warning', `O ${who} ${ended}, mas a publicação segue, porque não está configurada para esperar.`];
     if (d.status === 'success')

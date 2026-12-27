@@ -10,7 +10,7 @@ STAGES = ["source", "preflight", "scan", "test", "build", "security", "candidate
 MISSING_SECONDS = 20      # quanto tempo a rota do health check pode responder 404 antes de o painel desistir
 CHECK_STAGES = ("source", "preflight", "scan", "test", "build", "security")     # o que roda numa validação sem publicar
 STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": "Análise do código", "test": "Testes", "build": "Build", "security": "Segurança", "publish": "Registry",
-                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Deploy", "smoke": "Smoke test", "verify": "Testes depois de publicar", "promote": "Versão do teste"}
+                "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Colocar no ar", "smoke": "Conferência", "verify": "Testes depois de publicar", "promote": "Versão do teste"}
 
 
 def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling", publish=False, after=False):
@@ -64,7 +64,7 @@ def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <
         missing = missing + pause if last == 404 else 0
         halt.sleep(pause)
     if last == 404:
-        log(f"a aplicação está no ar, mas não tem a rota {path} (404). Em Configuração, troque o caminho do health check por um que exista, como /")
+        log(f"a aplicação está no ar, mas não tem a rota {path} (404). Em Configuração, troque o caminho da verificação de saúde por um que exista, como /")
         return False
     log(f"health check {path} não ficou saudável em {seconds}s (último status: {last or 'sem resposta'})")
     return False

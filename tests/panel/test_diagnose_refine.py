@@ -22,7 +22,7 @@ def test_porta_errada_diz_qual_porta_usar():
 def test_programa_de_terminal_nao_e_site():
     r = diagnose.refine(diagnose.analyze("candidate", CAND_TERMINAL), PF_NO_EXPOSE)
     assert r["matched"] == "app_not_web"
-    assert "worker" in " ".join(r["fix"])
+    assert "Sem porta" in " ".join(r["fix"])
 
 
 def test_sem_expose_mas_sem_sinal_de_terminal_continua_porta_errada():

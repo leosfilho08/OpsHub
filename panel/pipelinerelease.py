@@ -186,11 +186,11 @@ class ReleaseStages:
                 if worker:
                     eng = self.engine.for_server(pl["server"])
                     if eng.status(pl["name"]) != "running":
-                        raise StageFailed(f"smoke test falhou: worker {pl['name']} não está rodando")
+                        raise StageFailed(f"conferência falhou: worker {pl['name']} não está rodando")
                     log(f"✔ {pl['name']} rodando")
                     continue
                 if not wait_healthy(pl["port"], a["health_path"], self.p.health_timeout, log, host=pl["host"]):
-                    raise StageFailed(f"smoke test falhou em {pl['name']}")
+                    raise StageFailed(f"conferência falhou em {pl['name']}")
                 st, body, ms = http_get(pl["port"], "/version", host=pl["host"])
                 if st == 200:
                     try:
@@ -229,12 +229,12 @@ class ReleaseStages:
         a = self.app
         if worker:
             if eng.status(pl["name"]) != "running":
-                raise StageFailed(f"smoke test falhou: worker {pl['name']} não está rodando")
+                raise StageFailed(f"conferência falhou: worker {pl['name']} não está rodando")
             log(f"✔ {pl['name']} rodando")
             return
         st, _, ms = eng.probe(pl["name"], a["container_port"], a["health_path"])
         if not 200 <= st < 400:
-            raise StageFailed(f"smoke test falhou em {pl['name']} (health check pelo API server)")
+            raise StageFailed(f"conferência falhou em {pl['name']} (health check pelo API server)")
         st, body, ms2 = eng.probe(pl["name"], a["container_port"], "/version")
         if st == 200:
             try:
@@ -292,7 +292,7 @@ class ReleaseStages:
             return " · a produção não foi alterada"
         restored, total, extra = self._restore()
         if self.prev and self.prev.get("image"):
-            return extra + f" · rollback automático para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
+            return extra + f" · volta automática para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
         return extra + " · sem versão anterior; containers removidos"
 
     def _on_cancel(self, who):
