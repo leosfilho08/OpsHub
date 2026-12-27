@@ -12,6 +12,9 @@ def register(route, panel):
         n = {k: int(g(k)) if str(g(k) or "").isdigit() else d for k, d in (("offset", 0), ("limit", 60))}
         return panel.catalog_page(g("q", "")[:100], g("source", ""), g("db") == "1", g("blocked") == "1", **n)
 
+    @route("GET", "/api/catalog/installed", "viewer")
+    def cat_installed(ctx): return panel.installed_elsewhere(ctx.user)
+
     @route("GET", "/api/catalog/settings", "admin")
     def cat_settings(ctx): return panel.catalog_settings(ctx.user)
 
@@ -33,7 +36,9 @@ def register(route, panel):
     def cat_source_refresh(ctx, id): return panel.catalog_refresh(ctx.user, int(id))
 
     @route("GET", "/api/catalog/items/{id}", "viewer")
-    def cat_item(ctx, id): return panel.catalog_item(int(id))
+    def cat_item(ctx, id):
+        i = panel.catalog_item(int(id))
+        return dict(i, installed=panel.installed_from_store().get(f"{i['source']}/{i['key']}", []))
 
     @route("GET", "/api/catalog/logo/{id}", "viewer")
     def cat_logo(ctx, id): return Picture(panel.catalog_logo(int(id)) or ())

@@ -150,3 +150,16 @@ def test_command_shows_without_changing(tmp_path, monkeypatch, capsys):
     DB(tmp_path / "panel.db")
     cli.main(None)
     assert "[aplicada] 1 formato inicial" in capsys.readouterr().out
+
+
+def test_databases_installed_before_are_recognized_as_from_the_store(tmp_path):
+    path = tmp_path / "p.db"
+    db = DB(path)
+    for name, at in (("loja", 100), ("maria", 100), ("manual", 100), ("refeito", 300)):
+        db.x("INSERT INTO databases(name,engine,created_at) VALUES(?,'postgres',?)", (name, at))
+    for name, detail in (("loja", "casaos-oficial/postgresql (integrado)"), ("maria", "embutido/mariadb mariadb:11 em ssd"), ("refeito", "embutido/postgres (integrado)")):
+        db.x("INSERT INTO audit(ts,user,action,target,detail) VALUES(200,'ana','catalogo.instalado',?,?)", (name, detail))
+    db.x("ALTER TABLE databases DROP COLUMN store_item")
+    db.x("DELETE FROM schema_migrations WHERE version=9")
+    rows = {r["name"]: r["store_item"] for r in DB(path).q("SELECT name, store_item FROM databases")}
+    assert rows == {"loja": "casaos-oficial/postgresql", "maria": "embutido/mariadb", "manual": "", "refeito": ""}       # o último foi criado à mão, depois, com o nome de um antigo

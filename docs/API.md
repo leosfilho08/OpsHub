@@ -305,6 +305,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 |---|---|---|
 | `GET /api/catalog` | Só leitura | não |
 | `GET /api/catalog/page` | Só leitura | não |
+| `GET /api/catalog/installed` | Só leitura | não |
 | `GET /api/catalog/settings` | Administrador | não |
 | `PUT /api/catalog/settings` | Administrador | não |
 | `GET /api/catalog/sources` | Administrador | não |

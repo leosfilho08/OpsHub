@@ -6,7 +6,7 @@ import { render } from '../../core/router';
 import { btn, copy, modal } from '../../core/ui';
 
 const HERE = /^(localhost|127\.0\.0\.1|\[::1\])$/;
-const atServer = () => HERE.test(location.hostname);
+export const atServer = () => HERE.test(location.hostname);
 
 // Endereço que funciona no navegador de quem está olhando, ou '' se este computador não alcança o serviço.
 export function address(s) {
@@ -56,21 +56,16 @@ function explain(s) {
   );
 }
 
+export const openAt = (url, name, cls = '') =>
+  h(
+    'a',
+    { class: 'btn ' + cls, href: url, target: '_blank', rel: 'noopener noreferrer', 'aria-label': `Abrir ${name} em outra aba` },
+    icon('external'),
+    'Abrir',
+  );
+
 export function openLink(s, cls = '') {
   if (!s.web && !s.domain) return null;
   const url = address(s);
-  return url
-    ? h(
-        'a',
-        {
-          class: 'btn ' + cls,
-          href: url,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          'aria-label': `Abrir ${s.title || s.name} em outra aba`,
-        },
-        icon('external'),
-        'Abrir',
-      )
-    : h('button', { class: 'btn ' + cls, onclick: () => explain(s) }, 'Como abrir');
+  return url ? openAt(url, s.title || s.name, cls) : h('button', { class: 'btn ' + cls, onclick: () => explain(s) }, 'Como abrir');
 }

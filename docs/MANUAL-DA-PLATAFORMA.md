@@ -606,6 +606,8 @@ O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro
 
 **Abrir a página.** Em *Instalados*, o botão **Abrir** leva à tela do serviço: o painel descobre qual das portas responde como página. Se só o servidor tem acesso e você está em outro computador, o botão explica os dois caminhos (liberar para a rede ou usar um túnel SSH). *Liberar para a rede* e *Fechar acesso* recriam o container com os mesmos dados.
 
+**O que aparece em Instalados.** Tudo o que veio do Catálogo: serviços, aplicativos com vários serviços (botão *Ver a aplicação*) e bancos integrados (*Ver o banco*). No Catálogo, um item já instalado mostra **Ver** no lugar de *Instalar* e o nome de cada instalação; *Instalar outra cópia* cria mais uma, com outro nome. A marca vale para o item daquela loja: o mesmo aplicativo em outra loja continua com *Instalar*.
+
 **Dados em pasta temporária.** `/var/tmp` não é mais aceito como local novo, porque o sistema pode apagar arquivos antigos dali. Quem já instalou lá vê um aviso com *Mudar os dados de local*: o serviço para, os dados são copiados, ele volta no local novo e a **cópia antiga não é apagada**.
 
 | API (administrador) | O que faz |

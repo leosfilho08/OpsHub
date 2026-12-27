@@ -141,3 +141,22 @@ def test_community_stores_are_added_once(panel, admin):
     panel.catalog_source_remove(admin, names["portainer-comunidade"])
     panel._catalog_init()
     assert "portainer-comunidade" not in {s["name"] for s in panel.catalog_sources(admin)}
+
+
+def test_installed_stack_shows_in_the_store_and_among_the_installed(panel, admin, stack_item, monkeypatch):
+    """Vira uma aplicação, mas continua sendo um aplicativo do Catálogo para quem instalou."""
+    monkeypatch.setattr(panel, "start_deploy", lambda *a: 1)
+    card = lambda: next(i for i in panel.catalog_page()["items"] if i["id"] == stack_item)      # noqa: E731
+    assert card()["installed"] == [] and panel.installed_elsewhere(admin) == []
+    aid = panel.catalog_install(admin, stack_item, {"name": "meu-blog"})["id"]
+    assert card()["installed"] == [{"kind": "app", "id": aid, "name": "meu-blog", "ok": False}]       # a publicação ainda não terminou
+    panel.db.x("UPDATE apps SET current_deployment_id=1 WHERE id=?", (aid,))
+    assert card()["installed"][0]["ok"]
+    panel.db.x("UPDATE apps SET current_deployment_id=NULL WHERE id=?", (aid,))
+    title = card()["title"]
+    row, = panel.installed_elsewhere(admin)
+    assert (row["kind"], row["id"], row["name"], row["title"], row["url"]) == ("app", aid, "meu-blog", title, "")       # ainda sem versão no ar: nada para abrir
+    panel.db.x("DELETE FROM catalog_items WHERE id=?", (stack_item,))
+    assert [r["name"] for r in panel.installed_elsewhere(admin)] == ["meu-blog"]        # a loja saiu, o aplicativo não
+    panel.delete_app(admin, aid)
+    assert panel.installed_elsewhere(admin) == [] and panel.installed_from_store() == {}

@@ -1551,3 +1551,35 @@ def test_a_network_drop_while_opening_does_not_leave_a_blank_page(page, panel_ur
     page.wait_for_selector("input[autocomplete=username]", timeout=15000)
     assert len(failed) == 2 and "tentativa" not in page.url
     page.errors.clear()
+
+
+def test_installed_stack_is_marked_in_the_catalog(page, panel_url):
+    """O que tem vários serviços vira aplicação: aparece em Instalados, e o Catálogo troca Instalar por Ver assim que termina."""
+    mine = [{"kind": "app", "id": 9, "name": "checkmate", "ok": True}, {"kind": "app", "id": 10, "name": "checkmate-2", "ok": False}]
+    state = {"done": False}
+    item = {"id": 1, "key": "checkmate", "title": "Checkmate", "description": "Monitora sites.", "category": "", "logo": "", "image": "", "is_db": False, "unsupported": "", "stack": True, "source": "loja"}
+    job = {"id": 7, "name": "checkmate", "title": "Checkmate", "item_id": 1, "kind": "app", "status": "running", "step": "deploy", "error": "", "created_by": "admin", "created_at": 0, "finished_at": None,
+           "ref_kind": "app", "ref_id": 9, "percent": 70, "stopping": False, "steps": [], "progress": {}}
+    have = lambda: mine if state["done"] else []            # noqa: E731
+    page.route("**/api/catalog/page?*", lambda r: r.fulfill(json={"items": [{**item, "installed": have()}], "total": 1, "hidden": 0, "sources": ["loja"]}))
+    page.route("**/api/catalog/items/1", lambda r: r.fulfill(json={**item, "installed": have(), "env": [], "ports": [], "volumes": [], "warnings": []}))
+    page.route("**/api/catalog/installs", lambda r: r.fulfill(json=[{**job, "status": "done" if state["done"] else "running"}]))
+    page.route("**/api/catalog/installed", lambda r: r.fulfill(json=[{**mine[0], "title": "Checkmate", "logo": "", "state": "live", "services": 3, "url": "http://127.0.0.1:18200"}]))
+    login(page, panel_url)
+    page.goto(panel_url + "/#/catalog")
+    card = page.locator(".cat-card", has_text="Checkmate")
+    card.get_by_role("button", name="70%").wait_for(timeout=5000)
+    state["done"] = True
+    assert card.get_by_role("link", name="Ver Checkmate").get_attribute("href", timeout=8000) == "#/apps/9"
+    assert "Instalado: checkmate" in card.inner_text() and "A instalação não terminou: checkmate-2" in card.inner_text() and card.get_by_role("button", name="Instalar Checkmate", exact=True).count() == 0
+    page.goto(panel_url + "/#/catalog/installed")
+    row = page.locator(".svc", has_text="Checkmate")
+    row.wait_for(timeout=5000)
+    assert row.get_by_role("link", name="Abrir Checkmate em outra aba").get_attribute("href") == "http://127.0.0.1:18200"
+    assert row.get_by_role("link", name="Ver a aplicação").get_attribute("href") == "#/apps/9" and page.get_by_text("Nada instalado").count() == 0
+    if os.environ.get("SHOT"):
+        page.screenshot(path=os.environ["SHOT"] + "/instalados.png")
+        page.goto(panel_url + "/#/catalog")
+        card.get_by_role("link", name="Ver Checkmate").wait_for()
+        page.screenshot(path=os.environ["SHOT"] + "/catalogo.png")
+    assert page.errors == []

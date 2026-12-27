@@ -2,13 +2,14 @@
 import { act, api } from '../../core/api';
 import { appLogo } from '../../core/app-logo';
 import { fill, h } from '../../core/dom';
-import { bytes } from '../../core/format';
+import { APP_STATE, bytes, count, ENGINES } from '../../core/format';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { alertBox, ask, badge, btn, divider, empty, field, item, menu, modal, toast } from '../../core/ui';
+import { STATE as DB_STATE } from '../databases/page';
 import { browseFiles } from '../files';
 import { addPlace } from '../storage';
-import { address, openLink, setExpose } from './access';
+import { address, atServer, openAt, openLink, setExpose } from './access';
 import { bar, describe, follow, installs, openInstall, watch } from './live';
 
 const STATE = {
@@ -203,6 +204,38 @@ function service(s) {
   );
 }
 
+// Aplicativo com vários serviços ou banco integrado: aparece aqui e é cuidado na página dele.
+function elsewhere(x) {
+  const app = x.kind === 'app';
+  const [cls, label] = app ? APP_STATE[x.state] : [x.state === 'running' ? 'success' : 'failed', DB_STATE[x.state] || x.state];
+  const url = app && x.state !== 'stopped' && (atServer() || !/^https?:\/\/127\./.test(x.url)) ? x.url : '';
+  const what = app ? count(x.services, 'serviço', 'serviços') : ENGINES[x.engine] || x.engine;
+  return h(
+    'article',
+    { class: 'it svc', 'data-name': x.name },
+    h(
+      'div',
+      { class: 'it-h' },
+      appLogo(x.title, x.logo),
+      h(
+        'div',
+        { class: 'grow' },
+        h('h2', { class: 'm0' }, x.title),
+        url
+          ? h('a', { class: 'svc-url', href: url, target: '_blank', rel: 'noopener noreferrer' }, url)
+          : h('span', { class: 'hint' }, `${x.name} · ${what}`),
+      ),
+      h(
+        'div',
+        { class: 'row' },
+        badge(cls, label),
+        url && openAt(url, x.title),
+        h('a', { class: 'btn', href: (app ? '#/apps/' : '#/databases/') + x.id }, app ? 'Ver a aplicação' : 'Ver o banco'),
+      ),
+    ),
+  );
+}
+
 // O andamento é redesenhado a cada segundo; o logo fica o mesmo para não piscar.
 const logos = new Map();
 const logoOf = i => logos.get(i.id) || logos.set(i.id, appLogo(i.title, i.logo)).get(i.id);
@@ -226,9 +259,9 @@ const running = i =>
   );
 
 export async function tabInstalled() {
-  const list = await api('GET', '/api/services');
+  const [list, others] = await Promise.all([api('GET', '/api/services'), api('GET', '/api/catalog/installed')]);
   const now = h('div', { class: 'items mb4' }),
-    ready = h('div', { class: 'items' }, list.map(service));
+    ready = h('div', { class: 'items' }, [list.map(service), others.map(elsewhere)]);
   watch(now, () => {
     const show = installs().filter(i => i.status !== 'done');
     const held = now.contains(document.activeElement);
@@ -242,10 +275,14 @@ export async function tabInstalled() {
   });
   return h(
     'div',
-    { 'data-waiting': list.some(s => s.status === 'running' && s.web && !s.web.ready) },
+    {
+      'data-waiting':
+        list.some(s => s.status === 'running' && s.web && !s.web.ready) ||
+        others.some(x => ['running', 'checking'].includes(x.state) && x.kind === 'app'),
+    },
     can('admin') && list.length > 0 && h('div', { class: 'row end mb3' }, btn('Procurar atualizações', lookForUpdates, 'sm')),
     now,
-    list.length
+    list.length || others.length
       ? ready
       : !installs().some(i => i.status !== 'done') &&
           empty(
@@ -253,14 +290,5 @@ export async function tabInstalled() {
             'Escolha um aplicativo ou banco.',
             h('a', { class: 'btn pri', href: '#/catalog' }, 'Abrir catálogo'),
           ),
-    h(
-      'p',
-      { class: 'hint mt4' },
-      'Não achou? Bancos instalados pelo catálogo ficam em ',
-      h('a', { href: '#/databases' }, 'Bancos de dados'),
-      ', e aplicativos com vários serviços ficam em ',
-      h('a', { href: '#/apps' }, 'Aplicações'),
-      '.',
-    ),
   );
 }

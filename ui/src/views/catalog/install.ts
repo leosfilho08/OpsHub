@@ -121,7 +121,11 @@ export async function installDialog(it) {
     );
   }
   const clean = slug(d.title.replace(/\(.*?\)/g, ''));
-  const name = h('input', { value: clean.length > 2 ? clean : slug(d.key), autocomplete: 'off', spellcheck: false });
+  const free = clean.length > 2 ? clean : slug(d.key),
+    used = d.installed.map(x => x.name);
+  let nth = 2;
+  while (used.includes(free + '-' + nth)) nth++;
+  const name = h('input', { value: used.includes(free) ? free + '-' + nth : free, autocomplete: 'off', spellcheck: false });
   const env = envFields(d);
   const discard = h('input', { type: 'checkbox' });
   const access = !d.stack && !d.engine && !d.is_db && d.ports.length > 0;
@@ -250,28 +254,49 @@ export async function installDialog(it) {
 
 const PAGE = 60;
 
+const PLACE = { app: id => '#/apps/' + id, database: id => '#/databases/' + id, service: () => '#/catalog/installed' };
+
 const card = i => {
-  const foot = h('div', { class: 'cat-f' });
-  let shown;
-  if (!i.unsupported && can('admin'))
-    watch(foot, () => {
-      const job = activeFor(i.id);
-      const key = job ? job.percent + job.status : '';
-      if (key === shown) return;
-      const held = foot.contains(document.activeElement);
-      shown = key;
-      fill(
-        foot,
-        job
-          ? [h('button', { type: 'button', class: 'btn sm', onclick: () => openInstall(job.id) }, job.percent + '%'), bar(job)]
-          : h(
-              'button',
-              { type: 'button', class: 'btn sm', 'aria-label': 'Instalar ' + i.title, onclick: () => installDialog(i) },
-              'Instalar',
-            ),
-      );
-      if (held) foot.querySelector('button').focus();
-    });
+  const foot = h('div', { class: 'cat-f' }),
+    again = h('div', { class: 'row hint mt2' });
+  let shown, busy;
+  const refresh = async () => {
+    const d = await api('GET', '/api/catalog/items/' + i.id).catch(() => null);
+    if (!d) return;
+    i.installed = d.installed;
+    shown = null;
+    paint();
+  };
+  function paint() {
+    const job = activeFor(i.id);
+    if (busy && !job) void refresh(); // terminou agora: confere se ficou instalado
+    busy = !!job;
+    const mine = i.installed || [];
+    const key = job ? job.percent + job.status : 'parado';
+    if (key === shown) return;
+    const held = foot.contains(document.activeElement);
+    shown = key;
+    const install = (cls, text) =>
+      h('button', { type: 'button', class: cls, 'aria-label': `${text} ${i.title}`, onclick: () => installDialog(i) }, text);
+    fill(
+      foot,
+      job
+        ? [h('button', { type: 'button', class: 'btn sm', onclick: () => openInstall(job.id) }, job.percent + '%'), bar(job)]
+        : mine.length
+          ? h('a', { class: 'btn sm', href: PLACE[mine[0].kind](mine[0].id), 'aria-label': 'Ver ' + i.title }, 'Ver')
+          : can('admin') && install('btn sm', 'Instalar'),
+    );
+    again.hidden = !mine.length;
+    fill(
+      again,
+      mine.length > 0 && [
+        mine.map(x => (x.ok ? mark('ok', 'Instalado: ' + x.name) : mark('warn', 'A instalação não terminou: ' + x.name))),
+        can('admin') && !job && install('linkish a', 'Instalar outra cópia'),
+      ],
+    );
+    if (held) foot.querySelector<HTMLElement>('button,a')?.focus();
+  }
+  if (!i.unsupported || (i.installed || []).length) watch(foot, paint);
   const kind = [i.source, i.is_db && 'banco', i.stack && 'vários serviços'].filter(Boolean).join(' · ');
   return h(
     'article',
@@ -284,6 +309,7 @@ const card = i => {
       foot,
     ),
     h('p', { class: 'cat-desc' }, i.description || 'A loja não descreve este aplicativo.'),
+    again,
     i.unsupported && h('p', { class: 'hint mt2 mb0' }, mark('warn', 'Não dá para instalar: ' + i.unsupported)),
   );
 };

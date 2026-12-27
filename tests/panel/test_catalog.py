@@ -333,6 +333,9 @@ def test_install_official_postgres_uses_integrated_path(panel, admin, loaded, di
     assert db["engine"] == "postgres" and db["storage"]["name"] == "ssd1" and db["image"].startswith("postgres:")
     assert os.path.isdir(f"{disk}/opshub/db-pgloja/data")
     assert panel.db_url(panel._db(res["id"]))                                         # backup/URL/vínculo continuam funcionando
+    assert [(r["kind"], r["name"]) for r in panel.installed_elsewhere(admin)] == [("database", "pgloja")]
+    shown = next(i for i in panel.catalog_page(q="postgresql", source="casaos-local")["items"] if i["id"] == it["id"])
+    assert shown["installed"] == [{"kind": "database", "id": res["id"], "name": "pgloja", "ok": True}]
 
 
 def test_builtin_items_install(panel, admin, loaded, engine):

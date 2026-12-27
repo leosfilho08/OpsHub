@@ -164,7 +164,8 @@ class CatalogMixin(CatalogArtMixin):
         rows = self.db.q("SELECT i.id,i.key,i.title,i.summary description,i.category,i.logo,i.image,i.is_db,i.unsupported,i.spec LIKE '%\"stack\": {%' stack,s.name source "      # nosec B608
                          f"{frm} ORDER BY (i.unsupported<>''), (i.title LIKE ?) DESC, s.builtin DESC, i.title COLLATE NOCASE, i.id LIMIT ? OFFSET ?",
                          (*args, f"{q.strip()}%", max(1, min(int(limit), 200)), max(0, int(offset))))
-        return {"items": [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"]), stack=bool(r["stack"])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
+        have = self.installed_from_store()
+        return {"items": [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"]), stack=bool(r["stack"]), installed=have.get(f"{r['source']}/{r['key']}", [])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
                 "sources": [r["name"] for r in self.db.q("SELECT name FROM catalog_sources WHERE enabled=1 AND item_count>0 ORDER BY builtin DESC, name")]}
 
     def catalog_search(self, q="", category="", only_db=False, limit=300):
@@ -268,7 +269,7 @@ class CatalogMixin(CatalogArtMixin):
         # bancos que o painel já domina (Postgres/MySQL/Redis oficiais): instala pelo caminho integrado (backup, URL, vínculo)
         if item["engine"]:
             vol = item["volumes"][0]["container"] if item["volumes"] and item["engine"] not in ("mariadb", "mongo") else None      # esses dois podem listar outras pastas antes da de dados
-            sid = self.create_database(actor, name, item["engine"], storage_id, image=item["image"], mount=vol)
+            sid = self.create_database(actor, name, item["engine"], storage_id, image=item["image"], mount=vol, store_item=f"{item['source']}/{item['key']}")
             self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} (integrado)")
             return {"kind": "database", "id": sid, "generated": {}, "ports": [], "note": "Banco integrado: use 'Revelar senha' em Bancos de dados."}
         env, generated = self._resolve_env(item, name, overrides)

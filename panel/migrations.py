@@ -33,6 +33,13 @@ def _problems(conn):
         conn.execute("UPDATE inbox SET problem=? WHERE id=?", ("publicou:" + time.strftime("%Y-%m-%d", time.localtime(ts)), nid))
 
 
+def _store_databases(conn):
+    """De que loja veio cada banco. Os que já existem são reconhecidos pela auditoria da instalação, que começa com `loja/item`."""
+    _columns("databases", "store_item TEXT DEFAULT ''")(conn)
+    conn.execute("""UPDATE databases SET store_item=COALESCE((SELECT substr(x.detail, 1, instr(x.detail || ' ', ' ') - 1) FROM audit x
+                    WHERE x.action='catalogo.instalado' AND x.target=databases.name AND x.ts>=databases.created_at ORDER BY x.ts LIMIT 1), '') WHERE COALESCE(store_item,'')=''""")
+
+
 STEPS = [           # (número, nome, lista de instruções SQL ou função que recebe a conexão)
     # repositório escolhido por alguém de uma organização e com token próprio: daqui em diante, só esse token vale (gitaccount.py)
     (2, "token próprio nos repositórios das organizações", [
@@ -45,6 +52,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
         starts_at REAL NOT NULL, ends_at REAL NOT NULL, created_by TEXT DEFAULT '')"""]),
     (7, "versão nova dos aplicativos do Catálogo", _columns("services", "update_image TEXT DEFAULT ''", "update_checked REAL DEFAULT 0")),
     (8, "outros domínios e senha de acesso das aplicações", _columns("apps", "extra_domains TEXT DEFAULT ''", "access_user TEXT DEFAULT ''", "access_hash TEXT DEFAULT ''")),
+    (9, "bancos instalados pelo Catálogo", _store_databases),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2
