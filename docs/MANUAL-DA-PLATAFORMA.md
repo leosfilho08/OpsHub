@@ -2692,7 +2692,7 @@ estão o manual e o código. **Copiar informações** leva as versões para a á
 *Monitoramento*, aba *Acessos*, mostra os países de quem abre as aplicações, hoje, em 7 ou em 30 dias. O globo gira uma volta e para. Dá para
 arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A aba *Métricas* de cada aplicação tem a mesma lista, sem o globo.
 
-- **O que é contado:** os acessos que chegam pelo domínio, com o proxy ligado, a partir da versão 2.9.0. São acessos, e não pessoas: uma página
+- **O que é contado:** os acessos que chegam pelo domínio, com o proxy ligado, a partir da versão 3.0.0. São acessos, e não pessoas: uma página
   com dez imagens conta onze.
 - **Rede local:** acesso de dentro da sua casa ou empresa não tem país, e aparece com esse nome. No Docker Desktop, todos podem aparecer assim,
   porque o Docker esconde o endereço de quem chega.
