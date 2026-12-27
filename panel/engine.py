@@ -150,6 +150,11 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["info", "--format", "{{.ServerVersion}}"], timeout=15)
         return rc == 0, out.strip()
 
+    def proxy_version(self):
+        """A versão do Caddy que está rodando ("" se o proxy está desligado)."""
+        rc, out = self._run(["exec", "tb-proxy", "caddy", "version"], timeout=6)
+        return out.strip() if rc == 0 else ""
+
     def ensure_network(self):
         rc, _ = self._run(["network", "inspect", self.network], timeout=15)
         if rc != 0:

@@ -32,6 +32,9 @@ def register(route, panel):
     @route("GET", "/api/doctor", "dev")
     def doctor(ctx): return panel.doctor()
 
+    @route("GET", "/api/about", "viewer", client="self")
+    def about(ctx): return panel.about(ctx.user)
+
     @route("GET", "/api/onboarding", "viewer", client="self")
     def onboarding(ctx): return panel.onboarding(ctx.user)
 

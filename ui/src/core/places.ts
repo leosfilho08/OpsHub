@@ -11,6 +11,7 @@ const PLACES = {
   'Configurações, Avisos': ['#/settings/avisos', 'viewer'],
   'Configurações, Terminal web': ['#/settings/terminal', 'admin'],
   'Configurações, Marca': ['#/settings/marca', 'admin'],
+  'Configurações, Sobre': ['#/settings/sobre', 'viewer'],
   'Regras de segurança, Exceções': ['#/devsecops/waivers', 'admin'],
   'Rede, Redes': ['#/network/redes', 'viewer'],
   'Rede, Domínios': ['#/network/dominios', 'viewer'],

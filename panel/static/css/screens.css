@@ -382,3 +382,10 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 
 /* Passo a passo dentro de uma gaveta */
 .howto{list-style:none;margin:0;padding:0}.howto>li{padding:16px 0;border-top:1px solid var(--line)}.howto>li:first-child{border-top:0;padding-top:0}.howto h3{font-size:15px}
+
+/* ── Configurações, Sobre ── */
+.made{list-style:none;margin:0;padding:0}
+.made>li{display:flex;align-items:center;gap:12px;min-width:0;margin:0;padding:10px 0;border-top:1px solid var(--line)}
+.made>li:first-child{border-top:0}
+.made .grow{flex:1;min-width:0}
+.made+h3{margin-top:20px}

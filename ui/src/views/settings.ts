@@ -5,6 +5,7 @@ import { named } from '../core/form';
 import { EXTRA, can, isClient } from '../core/state';
 import { themeSeg } from '../core/theme';
 import { btn, field, head, section, tabsNav } from '../core/ui';
+import { aboutCards } from './settings/about';
 import { accessibilityCards } from './settings/accessibility';
 import { notifyCards } from './settings/notify';
 import { tokensCard } from './settings/tokens';
@@ -51,6 +52,7 @@ const TABS: any[][] = [
   ['avisos', 'Avisos', 'O que o painel avisa e os limites que disparam os alertas', team, notifyCards],
   ['terminal', 'Terminal web', 'Quem pode abrir o terminal dos containers e por quanto tempo', admin, () => EXTRA.terminalCard()],
   ['marca', 'Marca', 'Nome, logo e cores', admin, () => EXTRA.brandCard()],
+  ['sobre', 'Sobre', 'Versão, tecnologias e projeto', () => true, aboutCards],
 ];
 
 async function viewSettings(parts) {

@@ -82,6 +82,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return False, "Cannot connect to the Docker daemon (simulado)"
         return self.docker_ok, "fake-1.0"
 
+    def proxy_version(self):
+        return "v2.0.0-fake" if self.docker_ok else ""
+
     def ensure_tunnel(self, token):
         self.ext["tb-tunel"] = {"image": "cloudflare/cloudflared:latest", "state": "running", "ports": ""}
         return True, "ok"

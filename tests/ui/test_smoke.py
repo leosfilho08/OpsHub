@@ -9,7 +9,7 @@ from conftest import ADMIN_PW
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/backups/historico", "#/backups/ajustes", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/settings/sobre", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
 
 def as_json(data):
@@ -109,6 +109,26 @@ def test_update_card_shows_the_next_version_and_what_changed(page, panel_url):
     page.locator(".modal").get_by_role("button", name="Salvar").click()
     card.get_by_text("3 mudanças novas").wait_for()
     assert sent == [{"channel": "every"}] and "abc1234 uma mudança" in card.inner_text()
+    assert page.errors == []
+
+
+def test_about_page_and_the_text_to_ask_for_help(page, panel_url):
+    login(page, panel_url)
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    page.goto(panel_url + "/#/settings/sobre")
+    tools = page.locator("ul.made li")
+    tools.filter(has_text="FastAPI").wait_for(timeout=15000)
+    assert re.search(r"\d+\.\d+", tools.filter(has_text="Python").inner_text())
+    page.get_by_role("button", name="Copiar informações").click()
+    page.get_by_text("Informações copiadas").wait_for()
+    text = page.evaluate("navigator.clipboard.readText()")
+    assert text.startswith("OpsHub ") and "\nPython: 3." in text and "admin" not in text and panel_url not in text
+    # quem não é administrador recebe do servidor a página sem versões
+    bare = {"made_with": [{"id": "python", "name": "Python", "why": "A linguagem do painel", "where": "No servidor", "logo": ""}], "project": {"home": "", "manual": ""}}
+    page.route("**/api/about", lambda r: r.fulfill(**as_json(bare)))
+    page.reload()
+    page.get_by_text("As versões aparecem só para administradores").wait_for()
+    assert not page.get_by_role("button", name="Copiar informações").count() and page.locator("ul.made li").count() == 1
     assert page.errors == []
 
 

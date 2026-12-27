@@ -3,7 +3,7 @@
 Funciona por negação: nas rotas, só o que está marcado com `client=` fica aberto para esse usuário, e todo o resto responde 403.
 Assim, uma rota nova esquecida nasce fechada. O valor da marca diz como conferir o pedido:
 
-    "self"        dados da própria pessoa, sem relação com aplicações
+    "self"        dados da própria pessoa ou do painel (sem as versões), sem relação com aplicações
     "list"        a própria função devolve só o que o cliente pode ver (usa `visible_apps`)
     "app"         o {id} do caminho é de uma aplicação
     "deployment"  o {id} do caminho é de um pipeline

@@ -563,6 +563,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `GET /api/search/containers` | Só leitura | não |
 | `GET /api/search/catalog` | Administrador | não |
 | `GET /api/doctor` | Desenvolvedor | não |
+| `GET /api/about` | Só leitura | sim |
 | `GET /api/onboarding` | Só leitura | sim |
 | `POST /api/onboarding/seen` | Só leitura | sim |
 | `POST /api/repo/inspect` | Desenvolvedor | só o Responsável |

@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 2.8.0 (27/12/2026)
+
+- **Página Sobre:** em Configurações, mostra a versão do painel, se há atualização, com quais tecnologias ele é feito e os links do manual e do GitHub. As versões aparecem só para administradores.
+- **Copiar informações:** na mesma página, um botão copia as versões para colar quando pedir ajuda, sem endereço, nomes ou senhas.
+
 ## 2.7.0 (27/12/2026)
 
 - **Aplicações e Bancos de dados em cartões:** cada item aparece com o logo da tecnologia (Node.js, Python, PHP e outras), do banco ou do aplicativo do Catálogo. O botão ao lado dos filtros volta para a lista, e a escolha fica guardada no navegador.

@@ -2675,3 +2675,14 @@ abre o item. Os dois botões ao lado dos filtros trocam entre cartões e lista, 
   que já baixou, como `package.json` e `requirements.txt`. Nada é executado nem buscado na internet.
 - **Apareceu só uma letra?** O painel ainda não baixou o código, ou não reconheceu a tecnologia. Depois da primeira publicação ele olha de novo.
 - **Para quem desenvolve:** `panel/apptech.py` e `ui/src/core/tile.ts`; testes em `test_apptech.py`. Os logos são do Devicon, com licença MIT.
+
+### 53.8 A página Sobre
+
+*Configurações, Sobre* diz qual versão do painel está instalada, a data dela, se há atualização, com quais ferramentas o painel é feito e onde
+estão o manual e o código. **Copiar informações** leva as versões para a área de transferência, para colar quando pedir ajuda.
+
+- **Quem vê:** todos os que entram no painel veem as ferramentas e os links. As versões e o botão de copiar são só do administrador, porque uma
+  versão antiga conhecida ajuda quem procura uma falha. Quem decide isso é o servidor, e não a tela.
+- **De onde vêm os números:** do próprio servidor, sem internet, relidos no máximo a cada 5 minutos. "Não está rodando" quer dizer que a ferramenta
+  está desligada ou não foi encontrada; o *Diagnóstico* explica como resolver.
+- **Para quem desenvolve:** `panel/about.py` e `ui/src/views/settings/about.ts`; testes em `test_about.py`.

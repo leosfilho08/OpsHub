@@ -108,6 +108,7 @@ const SPOTS: any[][] = [
   ['#/access/politica', 'Duas etapas e sessões', 'Acesso e login', 'politica seguranca 2fa autenticador obrigatorio', admin],
   ['#/settings/terminal', 'Terminal web', 'Configurações', 'shell console ssh', admin],
   ['#/settings/marca', 'Marca', 'Configurações', 'logo nome cor identidade personalizar', admin],
+  ['#/settings/sobre', 'Sobre o OpsHub', 'Configurações', 'versao tecnologias stack manual github ajuda', () => true],
   ['#/access/google', 'Entrar com o Google', 'Acesso e login', 'oauth sso conta entrar', admin],
   ['#/access/convites', 'Convites', 'Acesso e login', 'convidar pessoa usuario', admin],
   ['#/access/senhas', 'Política de senhas', 'Acesso e login', 'tamanho minimo expirar', admin],
