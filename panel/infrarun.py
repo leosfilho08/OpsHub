@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+from .errors import whole
 from .hcl import _plan_summary, _summary
 
 PLAN_TTL = 6 * 3600
@@ -272,7 +273,7 @@ class InfraRunMixin:
                 skipped.append(ip)
                 continue
             name = f"{w['name']}-worker-{i}"[:40]
-            self.add_server(actor, name, ip, user, int(d.get("ssh_port") or 22))
+            self.add_server(actor, name, ip, user, whole(d.get("ssh_port") or 22, "porta SSH", "ssh_port"))
             added.append({"name": name, "host": ip})
         self.db.audit(actor["username"], "infra.servidores_registrados", w["name"], f"{len(added)} novo(s)")
         return {"added": added, "skipped": skipped}

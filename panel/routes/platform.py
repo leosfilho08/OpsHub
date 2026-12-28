@@ -42,10 +42,10 @@ def register(route, panel):
     def onboarding_seen(ctx): return panel.onboarding_seen(ctx.user)
 
     @route("POST", "/api/repo/inspect", "dev", client="manager")
-    def repo_inspect(ctx): return panel.repo_inspect(ctx.user, ctx.body or {})
+    def repo_inspect(ctx): return panel.repo_inspect(ctx.user, ctx.body)
 
     @route("POST", "/api/projects", "dev")
-    def project_create(ctx): return panel.project_create(ctx.user, ctx.body or {})
+    def project_create(ctx): return panel.project_create(ctx.user, ctx.body)
 
     @route("POST", "/api/onboarding/dismiss", "admin")
     def onboarding_dismiss(ctx): return panel.onboarding_dismiss(ctx.user)
@@ -57,10 +57,10 @@ def register(route, panel):
     def cl_list(ctx): return panel.clients(ctx.user)
 
     @route("POST", "/api/clients", "admin")
-    def cl_new(ctx): return panel.client_create(ctx.user, ctx.body or {})
+    def cl_new(ctx): return panel.client_create(ctx.user, ctx.body)
 
     @route("PUT", "/api/clients/{id}", "admin")
-    def cl_put(ctx, id): return panel.client_update(ctx.user, int(id), ctx.body or {})
+    def cl_put(ctx, id): return panel.client_update(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/clients/{id}", "admin")
     def cl_del(ctx, id): return panel.client_delete(ctx.user, int(id))
@@ -125,16 +125,16 @@ def register(route, panel):
     def ai_get(ctx): return panel.ai_settings(ctx.user)
 
     @route("PUT", "/api/ai", "admin")
-    def ai_put(ctx): return panel.ai_configure(ctx.user, ctx.body or {})
+    def ai_put(ctx): return panel.ai_configure(ctx.user, ctx.body)
 
     @route("POST", "/api/ai/test", "admin")
-    def ai_test(ctx): return panel.ai_connect(ctx.user, ctx.body) if (ctx.body or {}).get("provider") else panel.ai_test(ctx.user)
+    def ai_test(ctx): return panel.ai_connect(ctx.user, ctx.body) if ctx.body.get("provider") else panel.ai_test(ctx.user)
 
     @route("PUT", "/api/ai/use", "admin")
-    def ai_use(ctx): return panel.ai_use(ctx.user, ctx.body or {})
+    def ai_use(ctx): return panel.ai_use(ctx.user, ctx.body)
 
     @route("PUT", "/api/ai/providers/{id}", "admin")
-    def ai_provider_put(ctx, id): return panel.ai_save(ctx.user, id, ctx.body or {})
+    def ai_provider_put(ctx, id): return panel.ai_save(ctx.user, id, ctx.body)
 
     @route("DELETE", "/api/ai/providers/{id}/key", "admin")
     def ai_provider_del(ctx, id): return panel.ai_remove_key(ctx.user, id)
@@ -165,7 +165,7 @@ def register(route, panel):
     def clock_get(ctx): return panel.clock()
 
     @route("PUT", "/api/clock", "admin")
-    def clock_put(ctx): return panel.set_timezone(ctx.user, (ctx.body or {}).get("timezone"))
+    def clock_put(ctx): return panel.set_timezone(ctx.user, ctx.body.get("timezone"))
 
     @route("GET", "/api/brand")
     def brand_get(ctx): return panel.brand()

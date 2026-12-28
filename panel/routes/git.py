@@ -52,10 +52,10 @@ def register(route, panel):
     def languages(ctx): return panel.languages(ctx.user)
 
     @route("POST", "/api/languages", "admin")
-    def language_add(ctx): return panel.recipe_save(ctx.user, ctx.body or {})
+    def language_add(ctx): return panel.recipe_save(ctx.user, ctx.body)
 
     @route("PUT", "/api/languages/{id}", "admin")
-    def language_put(ctx, id): return panel.recipe_save(ctx.user, ctx.body or {}, id)
+    def language_put(ctx, id): return panel.recipe_save(ctx.user, ctx.body, id)
 
     @route("DELETE", "/api/languages/{id}", "admin")
     def language_del(ctx, id): return panel.recipe_remove(ctx.user, id)

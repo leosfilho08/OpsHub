@@ -14,6 +14,7 @@ from pathlib import Path
 from . import diagnose, toolbox
 from .ansiblerepos import groups_needed, NOT_GROUPS
 from .ansiblespec import GROUPS, TAGS
+from .errors import whole
 
 
 PROJECT_ANSIBLE = Path(__file__).resolve().parent.parent / "ansible"
@@ -141,7 +142,7 @@ class AnsibleJobsMixin:
     def _ans_plan_external(self, run, d, inv):
         if run["mode"] == "ping":
             raise self.Error("o teste de conexão não usa playbook")
-        repo = run["repo"] = self._ans_repo(int(d["repo"]))
+        repo = run["repo"] = self._ans_repo(whole(d["repo"], "repositório"))
         play = next((p for p in repo["playbooks"] if p["path"] == run["playbook"]), None)
         if not play:
             raise self.Error(f"o playbook {run['playbook'][:80]} não existe no commit em uso de {repo['name']}", 404)

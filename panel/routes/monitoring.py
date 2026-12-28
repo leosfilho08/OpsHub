@@ -12,12 +12,12 @@ def register(route, panel):
 
     @route("PUT", "/api/notifications", "admin")
     def notif_put(ctx):
-        panel.notify_configure(ctx.user, ctx.body or {})
+        panel.notify_configure(ctx.user, ctx.body)
         return {"ok": True}
 
     @route("POST", "/api/notifications/test", "admin")
     def notif_test(ctx):
-        return panel.notify_test(ctx.user, str((ctx.body or {}).get("channel", "")))
+        return panel.notify_test(ctx.user, str(ctx.body.get("channel", "")))
 
     @route("POST", "/api/notifications/telegram/chats", "admin")
     def notif_telegram_chats(ctx): return panel.telegram_chats(ctx.user)
@@ -27,7 +27,7 @@ def register(route, panel):
 
     @route("PUT", "/api/apps/{id}/alert-limits", "dev")
     def app_alert_limits(ctx, id):
-        panel.set_app_alert_limits(ctx.user, int(id), ctx.body or {})
+        panel.set_app_alert_limits(ctx.user, int(id), ctx.body)
         return {"ok": True}
 
     @route("GET", "/api/usage", "viewer")
@@ -97,7 +97,7 @@ def register(route, panel):
 
     @route("PUT", "/api/heartbeat", "admin")
     def heartbeat_put(ctx):
-        panel.heartbeat_save(ctx.user, ctx.body or {})
+        panel.heartbeat_save(ctx.user, ctx.body)
         return {"ok": True}
 
     @route("DELETE", "/api/heartbeat", "admin")
@@ -110,7 +110,7 @@ def register(route, panel):
 
     @route("PUT", "/api/alerts/thresholds", "admin")
     def alerts_put(ctx):
-        panel.set_thresholds(ctx.user, ctx.body or {})
+        panel.set_thresholds(ctx.user, ctx.body)
         return {"ok": True}
 
     @route("POST", "/api/alertmanager/webhook")

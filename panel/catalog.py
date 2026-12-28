@@ -17,7 +17,7 @@ import urllib.request
 
 from . import legacy, miniyaml
 from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
-from .errors import PanelError
+from .errors import PanelError, whole
 from .catalogspec import builtin_specs, CatalogError, fetch, MAX_JSON, MAX_ZIP, parse_casaos_zip, parse_portainer, plain, prefetch, slug, WEAK
 from .db import next_id
 
@@ -263,7 +263,7 @@ class CatalogMixin(CatalogArtMixin):
             raise self.Error("já existe um banco/serviço com esse nome", 409)
         self.image_policy_gate(item["image"])
         if d.get("storage_id"):
-            self.storage_check_for_install(int(d["storage_id"]))
+            self.storage_check_for_install(whole(d["storage_id"], "local de armazenamento", "storage_id"))
         elif item["volumes"]:
             raise self.Error("escolha o local de armazenamento (disco) onde os dados ficarão")
         return name

@@ -126,7 +126,7 @@ def register(route, panel):
         return {"ok": True}
 
     @route("POST", "/api/backups/test", "admin")
-    def restore_test(ctx): return panel.restore_test_now(ctx.user, ctx.body or {})
+    def restore_test(ctx): return panel.restore_test_now(ctx.user, ctx.body)
 
     @route("PUT", "/api/backups/test/policy", "admin")
     def restore_test_policy(ctx):
@@ -188,7 +188,7 @@ def register(route, panel):
 
     @route("POST", "/api/backups/{id}/restore", "admin")
     def backup_restore(ctx, id):
-        body = ctx.body or {}
+        body = ctx.body
         return panel.restore_backup(ctx.user, int(id), str(body.get("confirm", "")), int(body.get("target") or 0))
 
     @route("DELETE", "/api/backups/{id}", "admin")

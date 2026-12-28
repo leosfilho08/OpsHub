@@ -1,6 +1,7 @@
 """A aplicação FastAPI: rotas, quem pode chamar cada uma e a tradução dos erros."""
 import json
 import re
+import traceback
 from pathlib import Path
 from typing import Annotated
 from urllib.parse import parse_qsl
@@ -11,16 +12,22 @@ from starlette.exceptions import HTTPException
 
 from .. import __version__, routes as routes_pkg
 from ..assets import Assets
-from ..errors import PanelError
+from ..errors import PanelError, Sent
 from ..logs import get_logger
 from ..routes import Attachment, Picture, Redirect
 from . import replies, terminal
-from .gate import Gate, Limits, Refused, Visit, disk_full
+from .gate import Gate, Limits, Refused, Visit
 
 SESSION_PATHS = {"/api/login", "/api/login/mfa", "/api/login/otp", "/api/auth/google/finish"}
 WITHOUT_2FA = ("/api/me", "/api/brand")
 NOT_FOUND = "rota não encontrada"
 NO_STATUS_PAGE = "<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>"
+
+
+def _from_route(e):
+    """O erro nasceu em uma função de `panel/routes/`, e não no que ela chamou?"""
+    *_, (frame, _) = traceback.walk_tb(e.__traceback__)
+    return frame.f_globals.get("__name__", "").startswith(routes_pkg.__name__ + ".")
 
 
 def _query(request):
@@ -34,7 +41,7 @@ async def read_visit(request: Request) -> Visit:
     await visit.read(request.receive)
     if visit.raw and not visit.path.startswith("/api/webhooks/"):        # o webhook confere a assinatura do texto original
         try:
-            visit.body = json.loads(visit.raw)
+            visit.body = json.loads(visit.raw, object_hook=Sent) or Sent()
         except ValueError:
             raise Refused(400, "JSON inválido") from None
     return visit
@@ -174,10 +181,10 @@ def create_app(panel):
     @app.exception_handler(HTTPException)
     def unknown(request, e): return replies.error(request.state.visit, 404 if e.status_code == 405 else e.status_code, NOT_FOUND)
 
-    def invalid(request, e):
-        if disk_full(e):
+    @app.exception_handler(ValueError)
+    def not_a_number(request, e):
+        """A rota só converte o que veio no endereço ("/api/apps/abc"). Um erro que nasce mais fundo é defeito do painel: vai para gate.py."""
+        if not _from_route(e):
             raise e
         return replies.error(request.state.visit, 400, f"requisição inválida: {e}")
-    for kind in (ValueError, KeyError, TypeError):
-        app.add_exception_handler(kind, invalid)
     return app

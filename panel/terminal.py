@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import security
+from .errors import whole
 
 TICKET_TTL = 30
 # Exigência de verificação em duas etapas (2FA) para abrir o terminal. Padrão seguro: "required".
@@ -175,7 +176,7 @@ class TerminalMixin:
         if not self._terminal_grace_left(actor["username"], ip):
             self._terminal_confirm(actor, u, a, d, ip, ask_code=bool(u["totp_enabled"]) and mode != "password")
         targets = self._terminal_targets(a)
-        idx = int(d.get("replica", 0) or 0)
+        idx = whole(d.get("replica", 0) or 0, "réplica", "replica")
         t = next((x for x in targets if x["idx"] == idx), None)
         if not t:
             raise self.Error("réplica inexistente")

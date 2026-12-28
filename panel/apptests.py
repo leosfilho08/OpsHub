@@ -17,6 +17,7 @@ from pathlib import Path
 from . import devsecops as ds, gitops, jobs, testdetect, testkinds, testreport
 from .enginetests import APP_HOST, TIMED_OUT
 from .logs import get_logger
+from .errors import whole
 
 SOURCES = ("app", "git", "ready")
 MOMENTS = ("before", "after", "manual")
@@ -250,7 +251,7 @@ class AppTestsMixin:
             branch = str(d.get("branch") or "").strip()
             if why or (branch and not BRANCH.match(branch)):
                 raise self.Error(why or "branch inválida")
-            old = self._get_test(app_id, int(d["id"])) if d.get("id") else None
+            old = self._get_test(app_id, whole(d["id"], "teste")) if d.get("id") else None
             token = str(d.get("token") or "") or (old["token"] if old and old["repo_url"] == url else "")
             default, branches = gitops.remote_branches(url, token)
             branch = branch if branch in branches else default

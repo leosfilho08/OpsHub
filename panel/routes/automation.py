@@ -6,7 +6,7 @@ def register(route, panel):
     def infra_l(ctx): return {"status": panel.infra_status(), "workspaces": panel.infra_list(ctx.user), "available": panel.infra_discover(ctx.user)}
 
     @route("POST", "/api/infra", "admin")
-    def infra_c(ctx): return panel.infra_create(ctx.user, ctx.body or {})
+    def infra_c(ctx): return panel.infra_create(ctx.user, ctx.body)
 
     @route("GET", "/api/infra/{id}", "dev")
     def infra_g(ctx, id): return panel.infra_view(int(id))
@@ -15,11 +15,11 @@ def register(route, panel):
     def infra_d(ctx, id): return panel.infra_delete(ctx.user, int(id))
 
     @route("PUT", "/api/infra/{id}/vars", "admin")
-    def infra_v(ctx, id): return panel.infra_set_vars(ctx.user, int(id), ctx.body or {})
+    def infra_v(ctx, id): return panel.infra_set_vars(ctx.user, int(id), ctx.body)
 
     @route("POST", "/api/infra/{id}/action", "dev")
     def infra_a(ctx, id):
-        b = ctx.body or {}
+        b = ctx.body
         return panel.infra_action(ctx.user, int(id), str(b.get("action", "")), b)
 
     @route("GET", "/api/infra/{id}/runs", "dev")
@@ -90,10 +90,10 @@ def register(route, panel):
     def anr_list(ctx): return panel.ansible_repos(ctx.user)
 
     @route("POST", "/api/ansible/repos", "admin")
-    def anr_add(ctx): return panel.ansible_repo_add(ctx.user, ctx.body or {})
+    def anr_add(ctx): return panel.ansible_repo_add(ctx.user, ctx.body)
 
     @route("PUT", "/api/ansible/repos/{id}", "admin")
-    def anr_put(ctx, id): return panel.ansible_repo_update(ctx.user, int(id), ctx.body or {})
+    def anr_put(ctx, id): return panel.ansible_repo_update(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/ansible/repos/{id}", "admin")
     def anr_del(ctx, id): return panel.ansible_repo_delete(ctx.user, int(id))
@@ -102,28 +102,28 @@ def register(route, panel):
     def anr_news(ctx, id): return panel.ansible_repo_news(ctx.user, int(id))
 
     @route("POST", "/api/ansible/repos/{id}/sync", "admin")
-    def anr_sync(ctx, id): return panel.ansible_repo_sync(ctx.user, int(id), ctx.body or {})
+    def anr_sync(ctx, id): return panel.ansible_repo_sync(ctx.user, int(id), ctx.body)
 
     @route("GET", "/api/ansible/repos/{id}/file", "dev")
     def anr_file(ctx, id): return panel.ansible_file(ctx.user, int(id), ctx.query.get("path", ""))
 
     @route("PUT", "/api/ansible/repos/{id}/file", "admin")
-    def anr_file_put(ctx, id): return panel.ansible_file_save(ctx.user, int(id), ctx.body or {})
+    def anr_file_put(ctx, id): return panel.ansible_file_save(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/ansible/repos/{id}/file", "admin")
     def anr_file_del(ctx, id): return panel.ansible_file_delete(ctx.user, int(id), ctx.query.get("path", ""), ctx.query.get("seen", ""))
 
     @route("POST", "/api/ansible/check", "dev")
-    def anr_check(ctx): return panel.ansible_file_check(ctx.user, ctx.body or {})
+    def anr_check(ctx): return panel.ansible_file_check(ctx.user, ctx.body)
 
     @route("GET", "/api/ansible/tasks", "viewer")
     def ant_list(ctx): return panel.ansible_tasks(ctx.user)
 
     @route("POST", "/api/ansible/tasks", "admin")
-    def ant_add(ctx): return panel.ansible_task_save(ctx.user, None, ctx.body or {})
+    def ant_add(ctx): return panel.ansible_task_save(ctx.user, None, ctx.body)
 
     @route("PUT", "/api/ansible/tasks/{id}", "admin")
-    def ant_put(ctx, id): return panel.ansible_task_save(ctx.user, int(id), ctx.body or {})
+    def ant_put(ctx, id): return panel.ansible_task_save(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/ansible/tasks/{id}", "admin")
     def ant_del(ctx, id): return panel.ansible_task_delete(ctx.user, int(id))
@@ -132,7 +132,7 @@ def register(route, panel):
     def ant_run(ctx, id): return panel.ansible_task_run(ctx.user, int(id))
 
     @route("POST", "/api/ansible/tasks/{id}/schedule", "admin")
-    def ant_sched(ctx, id): return panel.ansible_task_schedule(ctx.user, int(id), (ctx.body or {}).get("on") is True)
+    def ant_sched(ctx, id): return panel.ansible_task_schedule(ctx.user, int(id), ctx.body.get("on") is True)
 
     @route("GET", "/api/migration", "admin")
     def mig_overview(ctx): return {"settings": panel.migration_settings(), "runs": panel.migration_runs(ctx.user)}

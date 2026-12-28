@@ -7,7 +7,7 @@ def register(route, panel):
 
     @route("POST", "/api/servers", "admin")
     def servers_add(ctx):
-        b = ctx.body or {}
+        b = ctx.body
         return {"id": panel.add_server(ctx.user, str(b.get("name", "")), str(b.get("host", "")), str(b.get("ssh_user", "")), b.get("ssh_port", 22))}
 
     @route("POST", "/api/servers/{id}/check", "dev")
@@ -17,7 +17,7 @@ def register(route, panel):
     def servers_page(ctx, id): return panel.server_page(ctx.user, int(id))
 
     @route("PUT", "/api/servers/{id}", "admin")
-    def servers_edit(ctx, id): return panel.server_edit(ctx.user, int(id), ctx.body or {})
+    def servers_edit(ctx, id): return panel.server_edit(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/servers/{id}", "admin")
     def servers_del(ctx, id):
@@ -29,7 +29,7 @@ def register(route, panel):
 
     @route("PUT", "/api/proxy", "admin")
     def proxy_put(ctx):
-        b = ctx.body or {}
+        b = ctx.body
         return panel.proxy_configure(ctx.user, bool(b.get("enabled")), b.get("http_port", 80), b.get("https_port", 443), str(b.get("email", "")))
 
     @route("POST", "/api/tunnel/zones", "admin")
@@ -56,7 +56,7 @@ def register(route, panel):
     def net_settings(ctx): return panel.port_settings()
 
     @route("PUT", "/api/network/settings", "admin")
-    def net_settings_put(ctx): return panel.port_settings_save(ctx.user, ctx.body or {})
+    def net_settings_put(ctx): return panel.port_settings_save(ctx.user, ctx.body)
 
     @route("PUT", "/api/network/lan", "admin")
     def lan_put(ctx): return panel.lan_save(ctx.user, ctx.body)
@@ -68,7 +68,7 @@ def register(route, panel):
     def net_list(ctx): return panel.networks_overview()
 
     @route("POST", "/api/network/networks", "admin")
-    def net_create(ctx): return panel.network_create(ctx.user, ctx.body or {})
+    def net_create(ctx): return panel.network_create(ctx.user, ctx.body)
 
     @route("GET", "/api/network/networks/{name}", "viewer")
     def net_get(ctx, name): return panel.network_view(name)

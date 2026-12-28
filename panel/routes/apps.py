@@ -17,7 +17,7 @@ def register(route, panel):
     def duplicate_plan(ctx, id): return panel.duplicate_plan(int(id))
 
     @route("POST", "/api/apps/{id}/duplicate", "dev")
-    def duplicate(ctx, id): return panel.duplicate_app(ctx.user, int(id), ctx.body or {})
+    def duplicate(ctx, id): return panel.duplicate_app(ctx.user, int(id), ctx.body)
 
     @route("POST", "/api/org/apps", "dev", client="manager")
     def org_app_create(ctx): return {"id": panel.org_app_create(ctx.user, ctx.body)}
@@ -40,7 +40,7 @@ def register(route, panel):
 
     @route("POST", "/api/apps/{id}/deploy", "dev", client="app")
     def deploy(ctx, id):
-        body = ctx.body or {}
+        body = ctx.body
         return panel.request_deploy(ctx.user, int(id), direct=bool(body.get("direct")), now=bool(body.get("now")), queue=bool(body.get("queue")))
 
     @route("POST", "/api/apps/{id}/base-update", "dev", client="app")
@@ -53,7 +53,7 @@ def register(route, panel):
     def queue_now(ctx, id): return panel.queue_now(ctx.user, int(id))
 
     @route("POST", "/api/apps/{id}/rollback", "dev", client="app")
-    def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
+    def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), ctx.body.get("deployment_id"), bool(ctx.body.get("backup_first")))}
 
     @route("PUT", "/api/apps/{id}/lan", "admin")
     def app_lan(ctx, id): return panel.app_lan_save(ctx.user, id, str(ctx.body.get("choice") or ""))
@@ -83,7 +83,7 @@ def register(route, panel):
 
     @route("POST", "/api/apps/{id}/scale", "dev")
     def scale(ctx, id):
-        b = ctx.body or {}
+        b = ctx.body
         return {"deployment": panel.start_scale(ctx.user, int(id), b.get("replicas"), b.get("server_ids"))}
 
     @route("POST", "/api/deployments/{id}/approve", "admin")
@@ -123,7 +123,7 @@ def register(route, panel):
     def deps_start(ctx, id): return panel.deps_start(ctx.user, int(id))
 
     @route("PUT", "/api/apps/{id}/dependencies", "dev")
-    def deps_auto(ctx, id): return panel.deps_auto(ctx.user, int(id), bool((ctx.body or {}).get("auto")))
+    def deps_auto(ctx, id): return panel.deps_auto(ctx.user, int(id), bool(ctx.body.get("auto")))
 
     @route("GET", "/api/apps/{id}/env", "viewer", client="app")
     def env_get(ctx, id): return panel.get_env(ctx.user, int(id), reveal=ctx.query.get("reveal") == "1")
@@ -140,10 +140,10 @@ def register(route, panel):
     def logs(ctx, id): return {"logs": panel.app_logs(int(id))}
 
     @route("PUT", "/api/apps/{id}/domains", "dev")
-    def app_domains(ctx, id): return panel.set_app_domains(ctx.user, int(id), ctx.body or {})
+    def app_domains(ctx, id): return panel.set_app_domains(ctx.user, int(id), ctx.body)
 
     @route("PUT", "/api/apps/{id}/maintenance", "dev", client="app")
-    def app_maintenance(ctx, id): return panel.set_maintenance(ctx.user, int(id), bool((ctx.body or {}).get("on")), (ctx.body or {}).get("text"))
+    def app_maintenance(ctx, id): return panel.set_maintenance(ctx.user, int(id), bool(ctx.body.get("on")), ctx.body.get("text"))
 
     @route("GET", "/api/apps/{id}/visits", "viewer", client="app")
     def app_visits(ctx, id): return panel.app_visits(int(id), ctx.query.get("hours"))
@@ -207,16 +207,16 @@ def register(route, panel):
     def jobs_log(ctx, id): return panel.job_run_log(int(id))
 
     @route("POST", "/api/cron/preview", "viewer")
-    def cron_prev(ctx): return panel.cron_preview(str((ctx.body or {}).get("expr", "")))
+    def cron_prev(ctx): return panel.cron_preview(str(ctx.body.get("expr", "")))
 
     @route("GET", "/api/apps/{id}/tests", "viewer", client="app")
     def tests_list(ctx, id): return panel.tests_overview(int(id), ctx.user)
 
     @route("POST", "/api/apps/{id}/tests", "dev")
-    def tests_create(ctx, id): return {"id": panel.test_save(ctx.user, int(id), ctx.body or {})}
+    def tests_create(ctx, id): return {"id": panel.test_save(ctx.user, int(id), ctx.body)}
 
     @route("PUT", "/api/apps/{id}/tests/{tid}", "dev")
-    def tests_update(ctx, id, tid): return {"id": panel.test_save(ctx.user, int(id), ctx.body or {}, int(tid))}
+    def tests_update(ctx, id, tid): return {"id": panel.test_save(ctx.user, int(id), ctx.body, int(tid))}
 
     @route("DELETE", "/api/apps/{id}/tests/{tid}", "dev")
     def tests_delete(ctx, id, tid):
@@ -224,7 +224,7 @@ def register(route, panel):
         return {"ok": True}
 
     @route("POST", "/api/apps/{id}/tests/found", "dev")
-    def tests_search(ctx, id): return panel.tests_found(ctx.user, int(id), ctx.body or {})
+    def tests_search(ctx, id): return panel.tests_found(ctx.user, int(id), ctx.body)
 
     @route("POST", "/api/apps/{id}/tests/run", "dev")
     def tests_run_all(ctx, id): return panel.start_tests(ctx.user, int(id))
@@ -244,10 +244,10 @@ def register(route, panel):
     def env_view(ctx, id): return panel.environments_view(ctx.user, int(id))
 
     @route("POST", "/api/apps/{id}/environments/test", "dev")
-    def env_test_create(ctx, id): return panel.test_env_create(ctx.user, int(id), ctx.body or {})
+    def env_test_create(ctx, id): return panel.test_env_create(ctx.user, int(id), ctx.body)
 
     @route("PATCH", "/api/apps/{id}/environments/test", "dev")
-    def env_test_update(ctx, id): return panel.test_env_update(ctx.user, int(id), ctx.body or {})
+    def env_test_update(ctx, id): return panel.test_env_update(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/apps/{id}/environments/test", "admin")
     def env_test_remove(ctx, id):
@@ -259,14 +259,14 @@ def register(route, panel):
 
     @route("POST", "/api/apps/{id}/promote", "dev", client="app")
     def promote(ctx, id):
-        body = ctx.body or {}
+        body = ctx.body
         return panel.request_promotion(ctx.user, int(id), backup_first=bool(body.get("backup_first")), now=bool(body.get("now")), queue=bool(body.get("queue")))
 
     @route("GET", "/api/apps/{id}/previews", "viewer")
     def prev_list(ctx, id): return {"settings": panel.preview_settings(int(id)), "previews": panel.previews_list(int(id))}
 
     @route("PUT", "/api/apps/{id}/previews", "dev")
-    def prev_cfg(ctx, id): return panel.previews_configure(ctx.user, int(id), ctx.body or {})
+    def prev_cfg(ctx, id): return panel.previews_configure(ctx.user, int(id), ctx.body)
 
     @route("POST", "/api/apps/{id}/previews/sync", "dev")
     def prev_sync(ctx, id): return panel.previews_sync(int(id))
@@ -284,13 +284,13 @@ def register(route, panel):
     def stp_zip(ctx, id): return (panel.starter_zip(id), "application/zip")
 
     @route("POST", "/api/starters/{id}/create", "dev")
-    def stp_create(ctx, id): return panel.starter_create(ctx.user, id, ctx.body or {})
+    def stp_create(ctx, id): return panel.starter_create(ctx.user, id, ctx.body)
 
     @route("GET", "/api/actions/preview", "viewer")
     def act_prev(ctx): return panel.action_preview(ctx.user, ctx.query.get("token", ""))
 
     @route("POST", "/api/actions/execute", "viewer")
-    def act_exec(ctx): return panel.action_execute(ctx.user, (ctx.body or {}).get("token", ""))
+    def act_exec(ctx): return panel.action_execute(ctx.user, ctx.body.get("token", ""))
 
     @route("GET", "/api/deployments/{id}/sbom", "viewer")
     def sec_sbom(ctx, id): return panel.sbom_get(ctx.user, int(id))

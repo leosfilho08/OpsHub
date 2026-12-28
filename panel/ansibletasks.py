@@ -11,6 +11,7 @@ import time
 from datetime import datetime
 
 from .ansiblejobs import AnsibleJobsMixin
+from .errors import whole
 from .jobs import CronError, describe, matches, next_runs, parse
 
 VAR_RX = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,79}$")
@@ -102,7 +103,7 @@ class AnsibleTasksMixin:
             raise self.Error("já existe um modelo com esse nome", 409)
         if mode not in MODES:
             raise self.Error("modo inválido")
-        repo = int(d["repo"]) if d.get("repo") else None
+        repo = whole(d["repo"], "repositório") if d.get("repo") else None
         variables = self._ans_task_vars(d.get("vars") or [], old["vars"]) if repo else []
         update = not repo and d.get("playbook") == "update"
         opts = d.get("options") or {}
@@ -112,7 +113,7 @@ class AnsibleTasksMixin:
         sched = self.validate_schedule(d["schedule"]) if str(d.get("schedule") or "").strip() else ""
         if sched and not next_runs(sched, datetime.now(self._tz()), 1, self._tz()):
             raise self.Error("esse agendamento nunca acontece")
-        nxt = int(d["next_id"]) if d.get("next_id") else None
+        nxt = whole(d["next_id"], "próximo modelo") if d.get("next_id") else None
         if nxt and (nxt == tid or tid in [t["id"] for t in self._ans_sequence(nxt)]):
             raise self.Error("a sequência voltaria para este mesmo modelo e nunca terminaria")
         row = (name, desc, repo, run["playbook"], mode, json.dumps(run["tags"]), json.dumps(run["limit"]), json.dumps(run["groups"]), self.db.seal(json.dumps(variables)), json.dumps(options),

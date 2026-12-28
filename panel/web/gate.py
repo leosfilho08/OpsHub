@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 
 from .. import security
+from ..errors import Sent
 from . import replies
 
 MAX_BODY = 1_000_000
@@ -48,7 +49,7 @@ class Visit:
 
     def __init__(self, method, path, headers, ip, secure):
         self.method, self.path, self.headers, self.ip, self.secure = method, path, headers, ip, secure
-        self.query, self.raw, self.body, self.user, self.uid, self.cookies, self.status, self.file = {}, b"", {}, None, "-", [], 0, ""
+        self.query, self.raw, self.body, self.user, self.uid, self.cookies, self.status, self.file = {}, b"", Sent(), None, "-", [], 0, ""
         size = headers.getlist("content-length")
         self.size = int(size[0]) if len(size) == 1 and size[0].isascii() and size[0].isdigit() else None if size else 0
         if "transfer-encoding" in headers:

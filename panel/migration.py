@@ -16,6 +16,7 @@ from . import aws as awsmod, legacy
 from .db import ident
 from .aws import Aws, AwsError, Unsupported
 from .cutover import CutoverMixin
+from .errors import whole
 from .secretvault import is_ref
 from .simulated_aws import SimulatedAws
 from .words import count
@@ -194,8 +195,8 @@ class MigrationMixin(CutoverMixin):
         d = d or {}
         cfg = self.migration_settings()
         areas = [x for x in (d.get("areas") or AREAS) if x in AREAS]
-        keep = max(1, min(int(d.get("backups_keep", 3)), 20))
-        max_mb = max(1, min(int(d.get("max_backup_mb", 200)), 2000))
+        keep = max(1, min(whole(d.get("backups_keep", 3), "backups guardados", "backups_keep"), 20))
+        max_mb = max(1, min(whole(d.get("max_backup_mb", 200), "tamanho máximo do backup", "max_backup_mb"), 2000))
         name = str(d.get("name") or f"Migração {time.strftime('%d/%m/%Y %H:%M')}")[:80]
         steps = self._build_steps(cfg["prefix"], cfg["region"], areas, keep, max_mb)
         rid = self.db.x("INSERT INTO migration_runs(name,status,created_by,created_at,endpoint,region,prefix,options) VALUES(?,?,?,?,?,?,?,?)",

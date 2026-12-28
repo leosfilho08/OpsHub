@@ -13,7 +13,7 @@ from .db import ident, next_id
 from .engine import port_free
 from .appdomains import extras
 from .editrev import changed_meanwhile, rev_of
-from .errors import PanelError
+from .errors import PanelError, whole
 from .secretvault import is_ref
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -148,9 +148,9 @@ class AppsMixin:
             if d["client_id"] in ("", None, 0):
                 out["client_id"] = None
             else:
-                if not self.db.one("SELECT id FROM clients WHERE id=?", (int(d["client_id"]),)):
+                out["client_id"] = whole(d["client_id"], "organização", "client_id")
+                if not self.db.one("SELECT id FROM clients WHERE id=?", (out["client_id"],)):
                     raise PanelError("organização não existe")
-                out["client_id"] = int(d["client_id"])
         if need("replicas"):
             try:
                 n = int(d["replicas"])

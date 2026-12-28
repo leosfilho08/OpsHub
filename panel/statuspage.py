@@ -56,7 +56,10 @@ class StatusPageMixin:
         title, text = str(d.get("title") or "").strip()[:120], str(d.get("text") or "").strip()[:2000]
         if not title:
             raise self.Error("escreva o título do aviso", 400, {"field": "title"})
-        start, end = float(d.get("starts_at") or time.time()), float(d.get("ends_at") or 0)
+        try:
+            start, end = float(d.get("starts_at") or time.time()), float(d.get("ends_at") or 0)
+        except (TypeError, ValueError):
+            raise self.Error("horário do aviso inválido", 400, {"field": "starts_at"}) from None
         if end <= start:
             raise self.Error("o fim precisa ser depois do início", 400, {"field": "ends_at"})
         if end <= time.time():

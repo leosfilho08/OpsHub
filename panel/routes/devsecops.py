@@ -6,7 +6,7 @@ def register(route, panel):
     def policy_get(ctx): return panel.security_policy()
 
     @route("PUT", "/api/security/policy", "admin")
-    def policy_put(ctx): return panel.security_policy_set(ctx.user, ctx.body or {})
+    def policy_put(ctx): return panel.security_policy_set(ctx.user, ctx.body)
 
     @route("GET", "/api/security/password-policy", "viewer", client="self")
     def pw_policy(ctx): return panel.pw_policy()
@@ -47,7 +47,7 @@ def register(route, panel):
     def sec_reg_add(ctx): return panel.registry_add(ctx.user, ctx.body)
 
     @route("PATCH", "/api/secops/registries/{id}", "admin")
-    def sec_reg_patch(ctx, id): return panel.registry_update(ctx.user, int(id), ctx.body or {})
+    def sec_reg_patch(ctx, id): return panel.registry_update(ctx.user, int(id), ctx.body)
 
     @route("POST", "/api/secops/registries/{id}/test", "admin")
     def sec_reg_test(ctx, id): return panel.registry_test(ctx.user, int(id))
