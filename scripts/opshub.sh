@@ -58,7 +58,11 @@ bridge_ip() {
 make_env() {
   mkdir -p "$STATE"; chmod 700 "$STATE"
   if [ ! -f "$ENVF" ] && [ -d "$STATE/data" ]; then say "Senhas novas: limpando dados antigos do painel"; rm -rf "$STATE/data"; fi
-  if [ -f "$ENVF" ] && (set -a; . "$ENVF") >/dev/null 2>&1; then return; fi
+  if [ -f "$ENVF" ] && (set -a; . "$ENVF") >/dev/null 2>&1; then
+    # senhas de uma instalação anterior à rede local: quem instala de novo recebe o IP da máquina. Quem fechou pela tela ou com «lan off» continua fechado
+    grep -q '^PANEL_LAN=' "$ENVF" || echo "PANEL_LAN=${PANEL_LAN:-1}" >> "$ENVF"
+    return
+  fi
   [ -f "$ENVF" ] && say "Arquivo de configuração inválido; recriando"
   say "Gerando senhas em $ENVF (somente você lê)"
   local admin graf bip; bip="$(bridge_ip)"; admin="$(rand)Aa1"; graf="$(rand)"
@@ -136,6 +140,20 @@ lan_url() {
   for _ in $(seq 1 20); do curl -fsSk "$url/healthz" >/dev/null 2>&1 && { echo "$url"; return 0; }; sleep 1; done
 }
 
+# Por que o painel não está no IP da máquina, em uma frase
+lan_closed() {
+  local said; said="$(panel_cli lan url 2>&1 | tail -n1)" || true
+  case "$said" in
+    https://*) echo "O painel devia abrir em $said, mas não respondeu ali. Veja: ./scripts/opshub.sh logs"; return ;;
+    ?*) echo "Não consegui saber o IP da máquina: $said"; return ;;
+  esac
+  said="$(panel_cli lan 2>/dev/null | grep '^O painel só abre' | tail -n1)" || true
+  case "$said" in
+    *"nesta máquina: "*) echo "$said" ;;
+    *) echo "O painel só abre nesta máquina, porque a rede local está desligada. Para abrir no IP dela, por HTTPS: ./scripts/opshub.sh lan on" ;;
+  esac
+}
+
 # O firewall do Ubuntu, quando ligado, barra os outros aparelhos: quem abre a porta é a pessoa
 firewall_hint() {
   grep -q '^Status: active' <<<"$(sudo ufw status 2>/dev/null)" || return 0
@@ -162,7 +180,7 @@ TXT
     echo "  Na primeira vez o navegador avisa que não conhece o certificado: ele é criado aqui. Para tirar o aviso, veja Rede, Domínios, no painel."
     firewall_hint "${lan%:*}"
   else
-    echo "  Para abrir em outro aparelho da sua rede, por HTTPS: ./scripts/opshub.sh lan on"
+    echo "  $(lan_closed)"
   fi
 }
 

@@ -49,7 +49,7 @@ No primeiro uso, o painel cria o usuário `admin` e mostra a senha no terminal. 
 
 **Nunca deixe a porta do painel aberta na internet.** Há três caminhos seguros.
 
-**Na mesma rede,** pelo IP da máquina, com HTTPS: já vem ligado na instalação do Ubuntu e do Debian. Em um painel instalado antes da 3.2.0, ligue em *Rede, Domínios* ou com `./scripts/opshub.sh lan on`.
+**Na mesma rede,** pelo IP da máquina, com HTTPS: já vem ligado na instalação do Ubuntu e do Debian. Em um painel instalado antes da 3.2.0, ligue em *Rede, Domínios*, com `./scripts/opshub.sh lan on` ou rodando `./scripts/install.sh` de novo.
 
 **Túnel SSH,** sem abrir nada: no seu computador, rode `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e abra `http://127.0.0.1:8090`. Variações no capítulo 10 do [manual](MANUAL-DA-PLATAFORMA.md).
 

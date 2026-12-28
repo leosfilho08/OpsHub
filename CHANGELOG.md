@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.2.1 (28/12/2026)
+
+- **Instalador com o IP da máquina:** rodar a instalação por cima de uma anterior, ou depois de desinstalar guardando os dados, também abre o painel, o Grafana e as aplicações no IP da máquina. Antes, só a primeira instalação abria, e o fim ainda mostrava `127.0.0.1`. Quem fechou de propósito continua fechado.
+- **O motivo aparece:** quando o painel não pode abrir no IP da máquina, o fim da instalação diz por quê.
+
 ## 3.2.0 (28/12/2026)
 
 - **No IP da máquina, com HTTPS:** em uma instalação nova, o painel e o Grafana abrem no IP da máquina, para o celular e os outros computadores da mesma rede. Quem digita `http://` vai para `https://`. O certificado é criado aqui, por isso o navegador avisa na primeira vez; em Rede, Domínios está como tirar o aviso. Em quem já tem o painel instalado, nada abre sozinho: ligue em Rede, Domínios ou com `./scripts/opshub.sh lan on`. Prometheus e Alertmanager não têm senha e continuam só na máquina.

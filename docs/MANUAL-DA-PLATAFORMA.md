@@ -2795,7 +2795,7 @@ no painel só fala de situação. Em *Aplicações* há um filtro por ambiente q
 | Bancos de dados | só na máquina | *Expor*, em cada banco, como antes |
 | Prometheus e Alertmanager | só na máquina | não abrem na rede, porque não têm senha |
 
-Uma instalação nova já vem aberta na rede local. Quem atualiza continua como estava até ligar. Nesta máquina, `http://127.0.0.1:8090` continua valendo.
+Uma instalação nova já vem aberta na rede local. Instalar de novo por cima de uma versão antiga também abre, a não ser que alguém tenha fechado. Quem só atualiza continua como estava até ligar. Nesta máquina, `http://127.0.0.1:8090` continua valendo.
 
 O painel usa o IP da placa que sai para a rede. Com mais de uma rede, a mesma tela deixa escolher. Se o IP mudar, o painel acompanha em até 15 segundos e refaz o certificado; o endereço que as pessoas usam muda junto, então vale reservar o IP no roteador.
 
