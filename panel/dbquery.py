@@ -9,7 +9,7 @@ import json
 import re
 import shlex
 
-from .dbengines import _MARIA, _MONGO_READY
+from .dbengines import _MARIA, _MONGO_READY, mongo_js
 
 READER = "opshub_leitura"
 MAX_ROWS = 200
@@ -129,10 +129,9 @@ def _mysql(d, *more):
 
 
 def _mongosh(script):
-    return [*_MONGOSH, script]
+    return mongo_js(script, SECONDS + 5)
 
 
-_MONGOSH = ["timeout", str(SECONDS + 5), "mongosh", "--quiet", "--eval"]
 MONGO_LOGIN = re.search(r"const e = .*?p\); ", _MONGO_READY, re.S)[0]
 
 
@@ -201,7 +200,7 @@ def password_command(d, new, root):
         return _mysql(d), "".join(f"ALTER USER IF EXISTS {_text(u)}@'{h}' IDENTIFIED BY {_text(new)};\n" for u in sorted(users) for h in ("%", "localhost"))
     if d["engine"] == "mongo":
         script = MONGO_LOGIN + f"db.getSiblingDB('admin').changeUserPassword({json.dumps(d['db_user'])}, e.OPSHUB_NOVA)"
-        return ["sh", "-c", 'IFS= read -r OPSHUB_NOVA; export OPSHUB_NOVA; exec mongosh --quiet --eval "$1" </dev/null', "sh", script], new + "\n"
+        return mongo_js(script, before="IFS= read -r OPSHUB_NOVA; export OPSHUB_NOVA; "), new + "\n"
     return ["redis-cli", "SAVE"], None                   # a senha do Redis é uma opção de partida: basta guardar os dados e recriar o container
 
 

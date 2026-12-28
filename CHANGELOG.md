@@ -8,6 +8,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **MongoDB em processador sem AVX:** o MongoDB 7, que é o padrão, não liga nesses servidores e ficava reiniciando sem explicação. Agora o painel instala a versão 4.4 neles, e um banco que já ficou assim ganha o botão *Usar a versão 4.4*, que mantém nome, senha e aplicações vinculadas.
+- **Banco que não inicia diz por quê:** o cartão, a página do banco, o alerta e a instalação pelo Catálogo mostram a causa e o que fazer, em vez de só "restarting".
 - **Projeto com testes em mais de uma pasta:** um repositório com, por exemplo, `client/` e `server/` não é mais recusado com "já existe um teste com esse nome nesta aplicação" quando se marca rodar os testes a cada publicação. O nome de cada teste passa a levar a pasta.
 - **Varredura de vulnerabilidades em internet lenta:** o scanner desistia da lista de vulnerabilidades em 5 minutos e recomeçava do zero, então abaixo de uns 4 Mbit/s ela nunca chegava. Agora o download só para se ficar 2 minutos sem receber nada, e aí tenta a segunda origem oficial.
 - **Renovar a lista não segura mais a publicação:** a lista de até 7 dias serve enquanto a nova baixa. Sem nenhuma lista, a publicação espera até 5 minutos e segue.

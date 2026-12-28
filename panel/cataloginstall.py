@@ -267,10 +267,11 @@ class CatalogInstallMixin:
     def _install_watch(self, iid, result):
         """Um container que inicia e cai em seguida não está instalado: olha por alguns segundos antes de dizer que deu certo."""
         table = "databases" if result["kind"] == "database" else "services"
-        name = self.db.one(f"SELECT container FROM {table} WHERE id=?", (result["id"],))["container"]      # nosec B608 (duas tabelas fixas)
+        row = self.db.one(f"SELECT * FROM {table} WHERE id=?", (result["id"],))      # nosec B608 (duas tabelas fixas)
+        name, state = row["container"], lambda: self.database_now(row)["status"] if table == "databases" else self.engine.status(row["container"])
         begin, bad = time.time(), 0
         while True:
-            bad = bad + 1 if self.engine.status(name) != "running" else 0
+            bad = bad + 1 if state() != "running" else 0
             gone = time.time() - begin
             if bad >= 3 or gone >= self.install_watch:
                 break
@@ -279,6 +280,9 @@ class CatalogInstallMixin:
         if bad:
             tail = "\n".join(re.sub(r"^\S+Z ", "", x) for x in self.engine.logs(name, 15).strip().splitlines())
             self._install_log(iid, "Últimas linhas do container:\n" + tail)
+            why = self.database_now(row)["trouble"] if table == "databases" else None
+            if why:
+                raise self.Error(f"o banco foi criado, mas não inicia. {why['cause']} {why['fix'][0]}")
             raise self.Error("o container foi criado, mas não fica ligado. Veja o registro abaixo: quase sempre é uma variável que faltou")
 
     def _install_follow_deploy(self, iid, did):

@@ -3,6 +3,7 @@
 As senhas nunca vão na linha de comando: os comandos leem as variáveis que o container já tem. Assim eles também servem para um
 banco instalado por uma loja do catálogo, em que a senha do administrador é diferente da senha do usuário."""
 import gzip
+import json
 import re
 import struct
 from urllib.parse import quote
@@ -14,16 +15,28 @@ DB_ENGINES = {
     "mongo": dict(label="MongoDB", image="mongo:7", port=27017, mount="/data/db", scheme="mongodb", env="MONGODB_URI", ext="archive.gz"),
     "redis": dict(label="Redis", image="redis:7-alpine", port=6379, mount="/data", scheme="redis", env="REDIS_URL", ext="rdb"),
 }
+MONGO_NO_AVX = "mongo:4.4"      # a última que liga em um processador sem AVX
 # A primeira é a sugerida. Trocar a versão de um banco que já existe exige exportar e importar: os arquivos de dados não são compatíveis.
 VERSIONS = {
     "postgres": {"16": "postgres:16-alpine", "18": "postgres:18-alpine", "17": "postgres:17-alpine", "15": "postgres:15-alpine", "14": "postgres:14-alpine"},
     "mysql": {"8.4": "mysql:8.4", "8.0": "mysql:8.0"},
     "mariadb": {"11": "mariadb:11", "11.4": "mariadb:11.4", "10.11": "mariadb:10.11"},
-    "mongo": {"7": "mongo:7", "8": "mongo:8", "6": "mongo:6"},
+    "mongo": {"7": "mongo:7", "8": "mongo:8", "6": "mongo:6", "4.4": MONGO_NO_AVX},
     "redis": {"7": "redis:7-alpine", "8": "redis:8-alpine"},
 }
 LIVE_RESTORE = ("mysql", "mariadb", "mongo")      # recebem o backup com o banco atendendo: uma gravação no meio estraga a restauração
 ENGINE_NAMES = ", ".join(DB_ENGINES)
+
+
+def needs_avx(image):
+    """A imagem é um MongoDB que não liga em um processador sem AVX (da versão 5 em diante)?"""
+    m = re.search(r"(?:^|/)mongo(?:db)?(?::(\d+)?[^/]*)?$", (image or "").split("@")[0])
+    return bool(m) and int(m[1] or 99) >= 5
+
+
+def versions_for(no_avx):
+    """As versões que este servidor roda, a sugerida primeiro."""
+    return {k: [n for n, image in v.items() if not (no_avx and needs_avx(image))] for k, v in VERSIONS.items()}
 
 
 def engine_label(engine):
@@ -50,8 +63,20 @@ _MONGO_DUMP = _MONGO + 'mongodump "$@" --archive'
 _MONGO_RESTORE = _MONGO + "mongorestore \"$@\" --archive --drop --stopOnError --nsExclude='admin.*'"
 _MONGO_RENAMED = 'OLD=$1; NEW=$2\n' + _MONGO_RESTORE + ' --nsFrom="$OLD.*" --nsTo="$NEW.*"'
 # Pelo nome da máquina, e não por 127.0.0.1: durante a criação, o MongoDB atende só no endereço local e ainda sem senha.
-_MONGO_READY = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD;
-if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok' '''
+_MONGO_READY = r'''const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD;
+if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok'''
+# A imagem 4.4 não traz o mongosh, e sim o `mongo`, que não conhece process.env nem EJSON.
+_MONGO_OLD = 'var process = {env: {}}; ' + json.dumps(["MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_USER", "MONGODB_ROOT_PASSWORD", "OPSHUB_NOVA"]) + '''.forEach(k => { process.env[k] = _getEnv(k) });
+var EJSON = {stringify: v => JSON.stringify(v), parse: t => JSON.parse(t, (k, v) => !v || typeof v !== "object" ? v : v.$oid ? ObjectId(v.$oid) : v.$date ? new Date(v.$date) : v.$numberLong ? NumberLong(v.$numberLong)
+ : v.$numberInt ? NumberInt(v.$numberInt) : v.$numberDouble ? Number(v.$numberDouble) : v.$numberDecimal ? NumberDecimal(v.$numberDecimal) : v)};
+'''
+
+
+def mongo_js(script, seconds=0, by_name=False, before=""):
+    """Roda JavaScript no MongoDB com o programa que a imagem tiver. `by_name`: pelo nome da máquina, que só atende depois da criação."""
+    run = f"timeout {int(seconds)} " if seconds else ""
+    host = '--host "$(hostname)" ' if by_name else ""
+    return ["sh", "-c", f'{before}S=mongosh; J=$1; command -v mongosh >/dev/null || {{ S=mongo; J=$2$1; }}; exec {run}"$S" --quiet {host}--eval "$J" </dev/null', "sh", script, _MONGO_OLD]
 
 _MARIA_LOAD = 'exec "$(command -v mariadb || command -v mysql)" -uroot'
 # Só as três linhas que abrem cada banco levam o nome dele; nos dados, uma quebra de linha vira \n, então nenhum valor começa uma linha assim.
@@ -180,13 +205,15 @@ def ready_command(d):
         return ["pg_isready", "-h", "127.0.0.1", "-U", d["db_user"], "-d", d["db_name"]]      # por TCP: durante a criação o Postgres só atende no socket
     if d["engine"] == "redis":
         return ["redis-cli", "ping"]
+    if d["engine"] == "mongo":
+        return mongo_js(_MONGO_READY, by_name=True)
     return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqladmin -h127.0.0.1 -uroot ping',
-                "mariadb": _MARIA + 'exec "$(command -v mariadb-admin || command -v mysqladmin)" -h127.0.0.1 -uroot ping', "mongo": _MONGO_READY}[d["engine"]])
+                "mariadb": _MARIA + 'exec "$(command -v mariadb-admin || command -v mysqladmin)" -h127.0.0.1 -uroot ping'}[d["engine"]])
 
 
-_MONGO_COUNT = r'''exec mongosh --quiet --host "$(hostname)" --eval 'const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD, a = db.getSiblingDB("admin");
+_MONGO_COUNT = r'''const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD, a = db.getSiblingDB("admin");
 if (p) a.auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p);
-a.adminCommand({listDatabases: 1}).databases.map(d => d.name).filter(n => !["admin", "config", "local"].includes(n)).reduce((t, n) => t + db.getSiblingDB(n).getCollectionNames().length, 0)' '''
+a.adminCommand({listDatabases: 1}).databases.map(d => d.name).filter(n => !["admin", "config", "local"].includes(n)).reduce((t, n) => t + db.getSiblingDB(n).getCollectionNames().length, 0)'''
 _SQL_COUNT = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema NOT IN ('information_schema','performance_schema','mysql','sys','pg_catalog')"
 CONTENT = {"postgres": ("tabela", "tabelas"), "mysql": ("tabela", "tabelas"), "mariadb": ("tabela", "tabelas"), "mongo": ("coleção", "coleções"), "redis": ("chave", "chaves")}
 
@@ -197,7 +224,9 @@ def count_command(d):
         return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-Atc", _SQL_COUNT]
     if d["engine"] == "redis":
         return ["redis-cli", "DBSIZE"]
-    return _sh({"mysql": f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "{_SQL_COUNT}"', "mariadb": _MARIA + f'exec "$(command -v mariadb || command -v mysql)" -uroot -N -B -e "{_SQL_COUNT}"', "mongo": _MONGO_COUNT}[d["engine"]])
+    if d["engine"] == "mongo":
+        return mongo_js(_MONGO_COUNT, by_name=True)
+    return _sh({"mysql": f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "{_SQL_COUNT}"', "mariadb": _MARIA + f'exec "$(command -v mariadb || command -v mysql)" -uroot -N -B -e "{_SQL_COUNT}"'}[d["engine"]])
 
 
 def recognize(image, env):

@@ -5,11 +5,11 @@ import { ago, bytes, ENGINES } from '../../core/format';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
 import { alertBox, badge, btn, crumbs, empty, head, kpis, kv, menuBtn, section, tabsNav } from '../../core/ui';
-import { changePassword, dbMenu, limits, linkTo, path, reveal } from './actions';
+import { changePassword, changeVersion, dbMenu, limits, linkTo, path, power, reveal, showLogs } from './actions';
 import { queryTab, tablesTab, word } from './data';
 import { importFile } from './import';
 
-const STATE = { running: 'no ar', exited: 'parado', absent: 'sem container', error: 'sem container' };
+const STATE = { running: 'no ar', exited: 'parado', restarting: 'não inicia', absent: 'sem container', error: 'sem container' };
 
 const memory = mb => bytes(mb * 1048576);
 
@@ -33,6 +33,33 @@ function usage(d) {
       u.connections > u.max_connections * 0.8 ? 'warn' : '',
     ],
   ]);
+}
+
+/** Por que o banco não fica no ar, o que fazer e os botões para isso. */
+function trouble(d) {
+  const t = d.trouble;
+  return h(
+    'div',
+    {},
+    alertBox(
+      'bad',
+      `O banco não inicia: ${t.title[0].toLowerCase()}${t.title.slice(1)}`,
+      t.cause,
+      t.switch_to && can('admin') && btn(`Usar a versão ${t.switch_to}`, () => changeVersion(d), 'pri'),
+      can('dev') &&
+        btn('Tentar de novo', () =>
+          power(d, d.status === 'restarting' ? 'restart' : 'start', 'Banco ligado de novo. Confira a situação em instantes'),
+        ),
+      can('dev') && btn('Ver logs', () => showLogs(d)),
+    ),
+    h('h2', { class: 'mt4' }, 'O que fazer'),
+    h(
+      'ol',
+      {},
+      t.fix.map(x => h('li', {}, x)),
+    ),
+    t.evidence && [h('p', { class: 'hint mt3' }, 'O que o banco disse:'), h('pre', { class: 'log' }, t.evidence)],
+  );
 }
 
 function summary(d, apps) {
@@ -123,9 +150,11 @@ async function viewDatabase(id, tab) {
     ].filter(Boolean),
     current = (tabs.find(t => t[0] === `${base}/${tab}`) || tabs[0])[0];
   const closed = () =>
-    d.problem
-      ? alertBox('bad', 'O banco não respondeu', d.problem, btn('Tentar de novo', render))
-      : empty('O banco está parado', 'Inicie o banco para ver o que há nele.');
+    d.trouble
+      ? alertBox('bad', 'O banco não inicia', d.trouble.cause, h('a', { class: 'btn', href: base }, 'Ver o que fazer'))
+      : d.problem
+        ? alertBox('bad', 'O banco não respondeu', d.problem, btn('Tentar de novo', render))
+        : empty('O banco está parado', 'Inicie o banco para ver o que há nele.');
   const body = current === base ? summary(d, apps) : !d.usage ? closed() : current.endsWith('/tabelas') ? tablesTab(d) : queryTab(d);
   return {
     node: h(
@@ -138,6 +167,7 @@ async function viewDatabase(id, tab) {
         dbMenu(d, apps, menuBtn),
       ),
       tabsNav('Seções do banco', tabs, current),
+      current === base && d.trouble && trouble(d),
       current === base && d.problem && closed(),
       body,
     ),

@@ -82,7 +82,7 @@ class MonitorMixin:
     def sample_databases(self, now, stats):
         rows = []
         for d in self.db.q("SELECT * FROM databases"):
-            up = 1 if self.engine.status(d["container"]) == "running" else 0
+            up = 1 if self.database_now(d)["status"] == "running" else 0
             cpu, mem = stats.get(d["container"], (0.0, 0.0))
             rows.append((now, "db", d["id"], d["container"], "local", cpu, mem, up))
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", rows)
@@ -195,7 +195,10 @@ class MonitorMixin:
             self.set_alert("host.disk", disk_pct >= th["alert_disk"], "critical", "Disco do servidor do painel cheio", f"{disk_pct:.0f}% usado (limite {th['alert_disk']:.0f}%); builds e imagens Docker ocupam muito espaço")
         for d in self.db.q("SELECT * FROM databases"):
             s = self.db.one("SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=? ORDER BY ts DESC LIMIT 1", (d["id"],))
-            self.set_alert(f"db.down:{d['id']}", bool(s) and not s["up"], "critical", f"Banco {d['name']} parado", f"o container {d['container']} não está em execução")
+            down = bool(s) and not s["up"]
+            why = self.database_now(d)["trouble"] if down else None
+            self.set_alert(f"db.down:{d['id']}", down, "critical", f"Banco {d['name']} não inicia" if why else f"Banco {d['name']} parado",
+                           f"{why['cause']} {why['fix'][0]}" if why else f"o container {d['container']} não está em execução")
             self.set_alert(f"backup.old:{d['id']}", self.backup_late(d), "warning", f"Backup do banco {d['name']} atrasado", f"o último backup tem mais de {2 * d['backup_every_h']} h (esperado a cada {d['backup_every_h']} h)")
         for s in self.db.q("SELECT * FROM servers"):
             self.set_alert(f"server.offline:{s['id']}", s["status"] == "offline", "critical", f"Servidor {s['name']} inacessível", s["detail"] or "sem resposta do Docker por SSH")

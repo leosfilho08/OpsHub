@@ -1,4 +1,5 @@
 """Motor de containers. DockerEngine usa a CLI do Docker; os testes usam um motor simulado com a mesma interface."""
+import calendar
 import contextlib
 import http.client
 import json
@@ -8,6 +9,7 @@ import shutil
 import socket
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from . import halt, legacy, pkgcache, progress
@@ -628,6 +630,33 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
     def status(self, name):
         rc, out = self._run(["inspect", "-f", "{{.State.Status}}", name], timeout=15)
         return out.strip() if rc == 0 else "absent"
+
+    def fate(self, name):
+        """O que o Docker sabe de um container que não fica no ar: situação, código de saída, falta de memória, reinícios e segundos no ar."""
+        rc, out = self._run(["inspect", "-f", "{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.StartedAt}}", name], timeout=15)
+        if rc != 0:
+            return {"status": "absent", "exit": 0, "oom": False, "restarts": 0, "up": 0}
+        status, code, oom, restarts, since = out.strip().split("|")
+        try:
+            up = time.time() - calendar.timegm(time.strptime(since[:19], "%Y-%m-%dT%H:%M:%S"))
+        except ValueError:
+            up = 0
+        return {"status": status, "exit": int(code), "oom": oom == "true", "restarts": int(restarts), "up": max(0, up) if status == "running" else 0}
+
+    def no_avx(self):
+        """True só quando dá para ter certeza: Docker neste computador, x86, e o processador não oferece AVX."""
+        if self.host:
+            return False
+        try:
+            flags = next((x.split() for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("flags")), None)
+        except OSError:
+            return False
+        return bool(flags) and "avx" not in flags
+
+    def data_names(self, volume, image):
+        """Os nomes na pasta de dados de um banco, ou None se não deu para olhar."""
+        rc, out = self._run(["run", "--rm", "--network", "none", "--user", "0", "--entrypoint", "ls", *self._mount_args(volume, "/dados"), image, "-A", "/dados"], timeout=60)
+        return out.split("\n")[:-1] if rc == 0 else None
 
     def logs(self, name, tail=200):
         rc, out = self._run(["logs", "--tail", str(tail), "--timestamps", name], timeout=30)

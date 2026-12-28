@@ -5,9 +5,10 @@ import re
 import secrets
 import time
 
-from . import dbengines, legacy
+from . import dbengines, dbtrouble, legacy
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .db import next_id
+from .diagnose import redact
 from .errors import PanelError
 
 ENGINE_LOGOS = {k: f"/img/catalog/{f}.svg" for k, f in (("postgres", "postgresql"), ("mysql", "mysql"), ("mariadb", "mariadb"), ("mongo", "mongodb"), ("redis", "redis"))}
@@ -34,7 +35,10 @@ class DatabasesMixin:
         spec = DB_ENGINES[engine_name]
         if version and version not in dbengines.VERSIONS[engine_name]:
             raise PanelError(f"versão inválida (use uma destas: {', '.join(dbengines.VERSIONS[engine_name])})", 400, {"field": "version"})
-        image = image or dbengines.VERSIONS[engine_name].get(version) or spec["image"]
+        chosen = version and dbengines.VERSIONS[engine_name][version]
+        if chosen and dbengines.needs_avx(chosen) and self.engine.no_avx():
+            raise PanelError(f"o processador deste servidor não tem AVX, e o MongoDB {version} não liga sem ele: escolha a versão 4.4", 400, {"field": "version"})
+        image = self.image_that_runs(image or chosen or spec["image"])
         mount = mount or spec["mount"]
         if not self.IMAGE_REF.match(image) or not re.match(r"^/[A-Za-z0-9._/-]{1,120}$", mount):
             raise PanelError("imagem ou pasta de dados inválida")
@@ -54,7 +58,7 @@ class DatabasesMixin:
         did = self.db.x(f"INSERT INTO databases(id,name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount,store_item) VALUES({next_id('databases', 'database')},?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount, store_item))
         ok, out = self.engine.start_db(container, image, env, volume, mount, port, spec["port"], cmd)
-        self.db.x("UPDATE databases SET status=? WHERE id=?", ("running" if ok else "error", did))
+        self.db.x("UPDATE databases SET status=?, start_error=? WHERE id=?", ("running" if ok else "error", "" if ok else redact(out), did))
         self.db.audit(actor["username"], "banco.criado", name, f"{engine_name} {image}" + (f" em {loc['name']} ({loc['path']})" if loc else ""))
         if not ok:
             raise PanelError(f"banco criado, mas falhou ao iniciar: {out}", 500)
@@ -68,8 +72,9 @@ class DatabasesMixin:
         rows, store = self.db.q("SELECT * FROM databases ORDER BY name"), self.store_logos()
         out = []
         for d in rows:
+            now = self.database_now(d)
             links = self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],))
-            out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": self.engine.status(d["container"]) if d["status"] != "error" else "error",
+            out.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "status": now["status"], "trouble": now["trouble"],
                         "host": d["container"], "inner_port": DB_ENGINES[d["engine"]]["port"], "env_name": DB_ENGINES[d["engine"]]["env"], "exposed": bool(d["origin"]) and json.loads(d["origin"])["expose"], "port": d["port"], "local_port": d["port"], "links": links, "created_at": d["created_at"], "pitr_days": d["pitr_days"], "pitr": d["engine"] == "postgres" and not d["origin"], "image": d["image"] or DB_ENGINES[d["engine"]]["image"],
                         "logo": store.get(d["store_item"], ("", ""))[1] or ENGINE_LOGOS.get(d["engine"], ""), "storage": self._storage_label(d["storage_id"]), "data_path": d["volume"] if str(d["volume"]).startswith("/") else "",
                         "url_masked": re.sub(r"(://[^:]*:)[^@]+@", r"\1••••@", self.db_url(d))})
@@ -94,9 +99,55 @@ class DatabasesMixin:
         else:
             ok, out = self.engine.container_action(d["container"], action)
         self.db.audit(actor["username"], f"banco.{action}", d["name"], "" if ok else out)
+        self.db.x("UPDATE databases SET start_error=? WHERE id=?", ("" if ok else redact(out), db_id))
         if not ok:
             raise PanelError(f"falhou: {out}", 500)
         self.db.x("UPDATE databases SET status=? WHERE id=?", ("stopped" if action == "stop" else "running", db_id))
+        return {"ok": True}
+
+    # ------------------------------------------------------------------ quando o banco não liga
+    def image_that_runs(self, image):
+        """A imagem pedida, ou a 4.4 quando é um MongoDB que este processador não roda."""
+        return dbengines.MONGO_NO_AVX if dbengines.needs_avx(image) and self.engine.no_avx() else image
+
+    def database_now(self, d):
+        """{status, trouble}: `trouble` diz por que o banco não fica no ar e o que fazer; None quando está tudo certo ou alguém o parou."""
+        image = d["image"] or DB_ENGINES[d["engine"]]["image"]
+        if d["status"] == "error":
+            return {"status": "error", "trouble": dbtrouble.explain(d["engine"], image, {"exit": 0, "oom": False}, d["start_error"])}
+        f = self.engine.fate(d["container"])
+        if f["status"] == "running" and f["restarts"] and f["up"] < dbtrouble.STEADY:
+            f["status"] = "restarting"            # entre uma queda e outra ele aparece ligado por um instante
+        if not dbtrouble.failing(f):
+            return {"status": f["status"], "trouble": None}
+        return {"status": f["status"], "trouble": dbtrouble.explain(d["engine"], image, f, self.engine.logs(d["container"], 80))}
+
+    def database_switch(self, actor, db_id, version):
+        """Troca a versão de um banco que nunca chegou a ligar. Só com a pasta de dados vazia: outra versão não abre os arquivos que já existem."""
+        self.require(actor, "admin")
+        d = self._db(db_id)
+        trouble = self.database_now(d)["trouble"]
+        if not trouble or trouble["switch_to"] != version:
+            raise PanelError("esta troca só vale para um banco que não liga por causa da versão", 409)
+        image = dbengines.VERSIONS[d["engine"]][version]
+        with self._only_one(d):
+            ok, out = self.engine.pull_progress(image)
+            if not ok and not self.engine.image_exists(image):
+                raise PanelError(f"não consegui baixar {image}: {redact(out)[-300:]}", 502)
+            self.engine.container_action(d["container"], "stop")
+            names = self.engine.data_names(d["volume"], image)
+            if names is None or set(names) - dbtrouble.EMPTY:
+                self.engine.container_action(d["container"], "start")
+                raise PanelError("não consegui olhar a pasta de dados; nada foi trocado" if names is None else
+                                 f"já há dados deste banco, e o MongoDB {version} não abre os arquivos de outra versão. Nada foi trocado: restaure um backup em um banco novo", 409)
+            self.db.x("UPDATE databases SET image=? WHERE id=?", (image, db_id))
+            d = self._db(db_id)
+            ok, out = self._recreate_database(d)
+            self.db.x("UPDATE databases SET status=?, start_error=? WHERE id=?", ("running" if ok else "error", "" if ok else redact(out), db_id))
+            self.db.audit(actor["username"], "banco.versao_trocada", d["name"], image if ok else out)
+            if not ok:
+                raise PanelError(f"falhou: {out}", 500)
+            self.settle_database(d)
         return {"ok": True}
 
     def _recreate_database(self, d):

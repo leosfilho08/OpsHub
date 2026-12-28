@@ -589,6 +589,17 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return "running" if self.shared["proxy"]["running"] else "missing"
         return self.cstate.get(name, "running") if name in self.containers or name in self.dbs else "absent"
 
+    def fate(self, name):
+        """`shared["fate"]`: o que um teste quer que o container conte."""
+        status = self.status(name)
+        return {"status": status, "exit": 0, "oom": False, "restarts": 0, "up": 3600 if status == "running" else 0, **self.shared.get("fate", {}).get(name, {})}
+
+    def no_avx(self):
+        return bool(self.shared.get("no_avx"))
+
+    def data_names(self, volume, image):
+        return self.shared.get("data_names", {}).get(volume, [])
+
     def logs(self, name, tail=200):
         rows = self.shared.get("logs", {}).get(name, [])
         return "\n".join(self._log_rows(rows[-tail:])) or f"logs de {name}"

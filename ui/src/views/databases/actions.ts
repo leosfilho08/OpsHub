@@ -33,8 +33,15 @@ async function createDb() {
         h('option', { value: l.id, disabled: !l.ok }, `${l.name}, ${l.path} (${l.ok ? bytes(l.free) + ' livres' : 'indisponível'})`),
       ),
     );
-  const listVersions = () =>
+  const oldCpu = h(
+    'p',
+    { class: 'hint mt2', role: 'status' },
+    'O processador deste servidor não tem AVX, que o MongoDB exige da versão 5 em diante. A 4.4 liga normalmente, mas não recebe mais correções do fabricante. Em uma máquina virtual, usar o tipo de processador «host» costuma liberar o AVX.',
+  );
+  const listVersions = () => {
+    oldCpu.hidden = engine.value !== 'mongo' || (versions.mongo || []).includes('7');
     version.replaceChildren(...(versions[engine.value] || []).map((v, i) => h('option', { value: v }, i ? v : `${v} (sugerida)`)));
+  };
   engine.addEventListener('change', listVersions);
   listVersions();
   named({ name, version });
@@ -46,6 +53,7 @@ async function createDb() {
       {},
       field('Nome', name),
       field('Motor', engine),
+      oldCpu,
       field('Versão', version, '', 'Vai trazer dados de outro servidor? Escolha a mesma versão de lá, ou uma mais nova.'),
       can('admin') && field('Onde guardar os dados', place),
       can('admin') &&
@@ -149,6 +157,18 @@ function changePassword(d) {
   );
 }
 
+/** Só para o banco que nunca ligou: recria o container na versão que este servidor roda. */
+async function changeVersion(d) {
+  const v = d.trouble.switch_to;
+  if (
+    await ask(
+      `Recriar ${d.name} na versão ${v}? O nome, a senha e as aplicações vinculadas continuam iguais. Se já houver dados gravados, nada é trocado.`,
+      { ok: `Usar a versão ${v}` },
+    )
+  )
+    then(() => api('POST', path(d, '/version'), { version: v }), 'Banco recriado. Confira a situação em instantes');
+}
+
 async function limits(d) {
   const x = await act(() => api('GET', path(d)));
   if (x) editLimits({ name: d.name, note: 'Ajusta o container sem tocar nos dados.', limits: x.limits, url: path(d), onDone: render });
@@ -192,6 +212,7 @@ async function unlink(d, l) {
 /** `as`: como o menu aparece; na lista são os três pontos e, na página do banco, o botão Ações. */
 function dbMenu(d, apps, as?) {
   const up = d.status === 'running',
+    on = up || d.status === 'restarting',
     dev = can('dev'),
     admin = can('admin');
   return (as || menu)(
@@ -207,10 +228,10 @@ function dbMenu(d, apps, as?) {
     admin && up && item('upload', 'Importar um arquivo', () => importFile(d)),
     dev && d.pitr && item('undo', 'Voltar no tempo', () => goBackInTime(d)),
     dev && divider(),
-    dev && !up && item('play', 'Iniciar', () => power(d, 'start', 'Banco iniciado')),
-    dev && up && item('refresh', 'Reiniciar', () => power(d, 'restart', 'Reiniciado')),
+    dev && !on && item('play', 'Iniciar', () => power(d, 'start', 'Banco iniciado')),
+    dev && on && item('refresh', 'Reiniciar', () => power(d, 'restart', 'Reiniciado')),
     dev &&
-      up &&
+      on &&
       item(
         'stop',
         'Parar',
@@ -222,4 +243,4 @@ function dbMenu(d, apps, as?) {
   );
 }
 
-export { changePassword, createDb, dbMenu, limits, linkTo, path, reveal, showLogs };
+export { changePassword, changeVersion, createDb, dbMenu, limits, linkTo, path, power, reveal, showLogs };

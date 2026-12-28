@@ -25,7 +25,9 @@ const dbTile = (d, apps) =>
     facts: [
       ['Aplicações', usedBy(d)],
       ['Endereço', h('span', { class: 'mono clip', title: `${d.host}:${d.inner_port}` }, `${d.host}:${d.inner_port}`)],
-      ['Dados', d.storage ? h('span', { class: 'clip', title: d.data_path }, d.storage.name) : 'volume do Docker'],
+      d.trouble
+        ? ['Não inicia', h('a', { href: '#/databases/' + d.id }, d.trouble.title)]
+        : ['Dados', d.storage ? h('span', { class: 'clip', title: d.data_path }, d.storage.name) : 'volume do Docker'],
     ],
     menu: dbMenu(d, apps),
   });
@@ -68,7 +70,7 @@ async function viewDatabases(parts) {
         {
           name: 'Situação',
           sort: d => STATE[d.status] || d.status,
-          cell: situation,
+          cell: d => [situation(d), d.trouble && h('div', { class: 'hint' }, d.trouble.title)],
         },
         {
           name: 'Aplicações',

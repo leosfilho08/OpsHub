@@ -208,6 +208,8 @@ class CatalogMixin(CatalogArtMixin):
             elif PRIVATE_URL.match(e.get("default") or ""):
                 e["example"], e["default"] = e["default"], ""      # endereço da casa de quem escreveu a loja: aqui não funciona
         spec["description"] = plain(spec.get("description"))
+        if spec.get("engine") and spec.get("image"):
+            spec["image"] = self.image_that_runs(spec["image"])      # antes de baixar: a tela já mostra a versão que vai ser instalada
         return dict(id=r["id"], key=r["key"], source=r["source"], summary=r["summary"], logo=logo_url(r["id"], r["logo"]), **{k: spec.get(k) for k in ("title", "description", "category", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação

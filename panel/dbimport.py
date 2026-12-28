@@ -120,7 +120,7 @@ def clear_command(d):
         name = "`" + d["db_name"].replace("`", "``") + "`"
         return ["sh", "-c", pw + 'exec "$(command -v mariadb || command -v mysql)" -uroot -e "$1"', "sh", f"DROP DATABASE IF EXISTS {name}; CREATE DATABASE {name}"]
     if d["engine"] == "mongo":
-        return ["mongosh", "--quiet", "--eval", MONGO_LOGIN + f"db.getSiblingDB({json.dumps(d['db_name'])}).dropDatabase()"]
+        return dbengines.mongo_js(MONGO_LOGIN + f"db.getSiblingDB({json.dumps(d['db_name'])}).dropDatabase()")
     return None
 
 

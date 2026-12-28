@@ -302,7 +302,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 - **Já instalados pelo catálogo:** ao abrir o painel atualizado, passam da lista de serviços para *Bancos de dados*. O container e os dados não são tocados. Vale também para imagens de outras lojas, como a do LinuxServer, desde que a senha do administrador esteja nas variáveis; sem ela, o MariaDB continua como serviço, sem backup automático.
 - **MariaDB:** o backup leva todos os bancos criados por vocês. Usuários e permissões extras do servidor não entram. Restaurar troca cada banco por inteiro.
-- **MongoDB:** o backup leva todos os bancos; ao restaurar, as contas do servidor ficam como estão, e coleções criadas depois do backup não são apagadas. A imagem 7 precisa de um processador com AVX.
+- **MongoDB:** o backup leva todos os bancos; ao restaurar, as contas do servidor ficam como estão, e coleções criadas depois do backup não são apagadas. A partir da versão 5, o MongoDB só liga em um processador com AVX. Quando o servidor não tem, o painel instala a 4.4, que não recebe mais correções do fabricante: deixe o banco só na rede interna. Em uma máquina virtual, escolher o tipo de processador `host` costuma liberar o AVX.
 - O vínculo do MongoDB entrega a conta de administrador do servidor em `MONGODB_URI`.
 - **Dentro de um Docker Compose:** o banco é salvo com os volumes da aplicação (cap. 27), e não por aqui.
 
@@ -317,6 +317,14 @@ Em *Bancos de dados*, o nome abre a página do banco. **Resumo** mostra tamanho,
 - **Só leitura de verdade:** no PostgreSQL, no MySQL e no MariaDB a consulta entra com a conta `opshub_leitura`, que o próprio banco impede de mudar dados. No MongoDB só há busca com filtro, e no Redis só uma lista de comandos que leem. Cada leitura vai para a Auditoria com o texto da consulta (`dbquery.py`, `dbpage.py`).
 - **Trocar a senha:** o painel cria outra, troca no banco, recria o container com ela e reinicia as aplicações vinculadas, se a pessoa quiser. Quem copiou a senha à mão precisa receber a nova.
 - **Trazer um banco de fora:** crie o banco na mesma versão do servidor antigo, ou em uma mais nova, e use *Importar um arquivo*. Aceita `.sql`, `.sql.gz` e `.dump` (PostgreSQL), `.sql` e `.sql.gz` (MySQL e MariaDB), `.archive` e `.archive.gz` (MongoDB) e `.rdb` (Redis). Linhas de dono, permissão e nome de banco do outro servidor são retiradas. O conteúdo anterior vira um backup, que volta se o arquivo for recusado (`dbimport.py`).
+
+### 6.4 Quando um banco não inicia
+
+O cartão do banco mostra *não inicia* com o motivo, e a página dele explica a causa, o que fazer e a linha do log que mostrou isso (`dbtrouble.py`). O mesmo texto vai no alerta. O painel reconhece: processador sem AVX, kernel incompatível com a versão do MongoDB, dados de outra versão, pasta de dados ocupada, falta de memória, disco cheio, pasta sem permissão ou só para leitura, dados danificados e porta ocupada. Nos outros casos, ele diz que não reconheceu e mostra a última linha de erro.
+
+*Usar a versão 4.4* (ou a 7) aparece quando trocar a versão resolve. O painel recria o container com o mesmo nome, senha e vínculos, e só faz isso com a pasta de dados vazia.
+
+**Testes:** `tests/panel/test_dbtrouble.py` e, com Docker de verdade, `tests/docker/test_dbtrouble.py`.
 
 ## 7. Segurança
 

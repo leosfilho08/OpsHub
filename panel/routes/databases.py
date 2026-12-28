@@ -24,7 +24,7 @@ def register(route, panel):
     def dbs_create(ctx): return {"id": panel.create_database(ctx.user, str(ctx.body.get("name", "")), str(ctx.body.get("engine", "")), ctx.body.get("storage_id") or None, version=str(ctx.body.get("version") or ""))}
 
     @route("GET", "/api/databases/versions", "viewer")
-    def dbs_versions(ctx): return {k: list(v) for k, v in dbengines.VERSIONS.items()}
+    def dbs_versions(ctx): return dbengines.versions_for(panel.engine.no_avx())
 
     @route("GET", "/api/databases/{id}/page", "viewer")
     def dbs_page(ctx, id): return panel.database_page(ctx.user, int(id))
@@ -54,6 +54,9 @@ def register(route, panel):
 
     @route("POST", "/api/databases/{id}/action", "dev")
     def dbs_action(ctx, id): return panel.database_action(ctx.user, int(id), str(ctx.body.get("action", "")))
+
+    @route("POST", "/api/databases/{id}/version", "admin")
+    def dbs_version(ctx, id): return panel.database_switch(ctx.user, int(id), str(ctx.body.get("version") or ""))
 
     @route("GET", "/api/databases/{id}/minute", "dev")
     def dbminute(ctx, id): return panel.pitr_view(ctx.user, int(id))

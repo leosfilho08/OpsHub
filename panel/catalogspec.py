@@ -30,7 +30,7 @@ BUILTIN = [
     dict(key="redis", logo="/img/catalog/redis.svg", title="Redis", description="Cache e filas em memória (com senha). Integrado ao painel.", image="redis:7-alpine", engine="redis", ports=[6379], volumes=["/data"], env=[]),
     dict(key="mariadb", logo="/img/catalog/mariadb.svg", title="MariaDB", description="Compatível com MySQL. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mariadb:11", engine="mariadb",
          ports=[3306], volumes=["/var/lib/mysql"], env=[]),
-    dict(key="mongo", logo="/img/catalog/mongodb.svg", title="MongoDB", description="Banco de documentos. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações. Precisa de um processador com AVX.", image="mongo:7", engine="mongo",
+    dict(key="mongo", logo="/img/catalog/mongodb.svg", title="MongoDB", description="Banco de documentos. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações. Em um processador sem AVX, o painel instala a versão 4.4.", image="mongo:7", engine="mongo",
          ports=[27017], volumes=["/data/db"], env=[]),
     dict(key="valkey", logo="/img/catalog/valkey.svg", title="Valkey", description="Cache/filas compatível com Redis, com senha. Serviço genérico.", image="valkey/valkey:8-alpine", ports=[6379], volumes=["/data"],
          env=[dict(name="VALKEY_PASSWORD", label="Senha", secret=True)], command=["sh", "-c", 'exec valkey-server --requirepass "$VALKEY_PASSWORD" --save 300 1 --appendonly no']),

@@ -257,6 +257,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `GET /api/databases/{id}` | Só leitura | não |
 | `PUT /api/databases/{id}` | Administrador | não |
 | `POST /api/databases/{id}/action` | Desenvolvedor | não |
+| `POST /api/databases/{id}/version` | Administrador | não |
 | `GET /api/databases/{id}/minute` | Desenvolvedor | não |
 | `PUT /api/databases/{id}/minute` | Administrador | não |
 | `POST /api/databases/{id}/minute` | Administrador | não |

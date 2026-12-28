@@ -206,6 +206,7 @@ const NAMES = {
   'banco.consulta': 'Consultou um banco',
   'banco.dados_vistos': 'Viu os dados de um banco',
   'banco.senha_trocada': 'Trocou a senha de um banco',
+  'banco.versao_trocada': 'Trocou a versão de um banco que não iniciava',
   'banco.importado': 'Importou um arquivo para um banco',
   'status.aviso': 'Escreveu um aviso na página de status',
   'status.aviso_encerrado': 'Encerrou um aviso da página de status',

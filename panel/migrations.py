@@ -69,6 +69,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
         PRIMARY KEY(app_id,day,country)) WITHOUT ROWID"""]),
     (14, "andamento e demora das etapas, e quem usa o processador", _progress),
     (15, "aplicações abertas na rede local", _columns("apps", "lan TEXT DEFAULT ''")),
+    (16, "por que o container de um banco não foi criado", _columns("databases", "start_error TEXT DEFAULT ''")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2
