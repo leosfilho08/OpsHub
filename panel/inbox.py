@@ -32,6 +32,10 @@ def settle_problems(db, app_id, keep=()):
     db.x(f"UPDATE inbox SET settled_at=? WHERE app_id=? AND event='deploy.attention' AND settled_at IS NULL AND problem NOT IN ({marks})", (time.time(), app_id, *keep))  # nosec B608: só interrogações
 
 
+def settle_problem(db, app_id, problem):
+    db.x("UPDATE inbox SET settled_at=? WHERE app_id=? AND problem=? AND settled_at IS NULL", (time.time(), app_id, problem))
+
+
 def record_problem(db, event, problem, title, body, link, app_id):
     """O mesmo problema na mesma aplicação continua sendo o mesmo aviso: quem já leu não lê de novo a cada publicação."""
     try:

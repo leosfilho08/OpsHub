@@ -5,7 +5,7 @@ import shlex
 import shutil
 import time
 
-from . import compose, devsecops as ds, gitops, repoconfig, security, stackdetect
+from . import compose, devsecops as ds, gitops, problems, repoconfig, security, stackdetect
 from .farm import Away, can_leave
 from .pipelinebase import StageFailed
 
@@ -182,7 +182,11 @@ class ChecksStages:
             done.add(ref)
             ok, out, ran = self.engine.scan_image(ref)
             if not ran:
-                log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({out}); a publicação segue")
+                log(f"⚠ {name}: a varredura de vulnerabilidades não rodou ({problems.reason(out)}); a publicação segue, e o painel confere a imagem sozinho mais tarde")
+                if problems.reason(out) != out:
+                    log(f"detalhe técnico: {out}")
+                self._noscan = out
+                self.p.scan_later(a["id"], self.id, ref, out)
                 return True         # a causa é do Trivy ou da rede: tentar nas outras imagens daria no mesmo
             log(f"{'✔' if ok else '⚠'} {name}{f' (imagem pronta {ref})' if name in ready else ''}: {out}")
             if not ok and a["trivy_block"] and name not in ready:

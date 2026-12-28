@@ -4,11 +4,12 @@ O código do problema vai junto com cada linha da caixa de entrada; quem lê agr
 projeto: a falha está no sistema da imagem base, e publicar de novo com a base atualizada costuma bastar."""
 import re
 
-BASE, PACKAGE, READY = "imagem-base", "pacote", "imagem-pronta"
+BASE, PACKAGE, READY, NOSCAN = "imagem-base", "pacote", "imagem-pronta", "sem-varredura"
 TITLES = {
     BASE: "A imagem base tem falhas já corrigidas",
     PACKAGE: "Um pacote do projeto tem falha crítica já corrigida",
     READY: "Uma imagem pronta que o projeto usa tem falha crítica já corrigida",
+    NOSCAN: "Publicada sem procurar vulnerabilidades na imagem",
     "source": "O código foi baixado com ressalvas",
     "preflight": "A pré-verificação deixou avisos",
     "scan": "A análise do código deixou avisos",
@@ -18,6 +19,26 @@ TITLES = {
 }
 FINE = "publicou:"            # publicações sem ressalva, juntas por dia
 SHOWN = 4
+
+
+REASONS = (             # o que o Trivy e o Docker dizem, em palavras de quem publica
+    (r"no space left", "falta espaço em disco no servidor"),
+    (r"ainda está baixando", "a lista de vulnerabilidades ainda está baixando"),
+    (r"deadline exceeded|parou de andar|timeout|timed out|tempo esgotado", "o download da lista de vulnerabilidades não terminou, porque a internet do servidor está lenta ou caiu"),
+    (r"no such host|name resolution|server misbehaving|network is unreachable|no route to host|connection refused|connection reset", "o servidor não conseguiu chegar ao endereço da lista de vulnerabilidades: confira a internet, o DNS e o proxy"),
+    (r"toomanyrequests|\b429\b", "o site da lista de vulnerabilidades limitou os downloads deste endereço por um tempo"),
+)
+
+
+def reason(out):
+    """Por que a varredura não rodou, em uma frase. O que não for conhecido sai como veio."""
+    return next((say for rx, say in REASONS if re.search(rx, out, re.I)), out)
+
+
+def no_scan(out):
+    why = reason(out)
+    return (f"{why[:1].upper()}{why[1:].rstrip('.')}. A publicação foi concluída, mas ninguém conferiu se a imagem tem falhas críticas conhecidas.\n"
+            "Não precisa publicar de novo: o painel tenta outra vez sozinho, e este aviso se encerra quando a imagem for conferida. Se continuar, veja «Primeira publicação» em Diagnóstico.")
 
 
 def title(code, label):

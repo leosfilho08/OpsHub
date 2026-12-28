@@ -2751,8 +2751,12 @@ Toda publicação usa o Git isolado (`alpine/git`), o scanner (`aquasec/trivy`) 
 disco, uma vez. O painel começa a baixar sozinho poucos segundos depois de abrir, inclusive depois de uma atualização, e não segura ninguém.
 
 - **Se você publicar no meio:** a etapa espera o mesmo download e mostra o andamento, como "Baixando o Git: 45% (12 de 37 MB)". Dá para cancelar.
-- **Se o download parar:** depois de 2 minutos sem receber nada, o painel tenta mais uma vez e segue com o Git da máquina. Sem a lista de
-  vulnerabilidades nova, vale a última baixada; sem nenhuma, a etapa Segurança avisa e a publicação continua.
+- **Se o download parar:** depois de 2 minutos sem receber nada, o painel tenta mais uma vez e segue com o Git da máquina. A lista de
+  vulnerabilidades tem duas origens oficiais (`mirror.gcr.io` e `ghcr.io`): se uma para, ele tenta a outra. Para usar um espelho seu, defina
+  `TRIVY_DB_REPOSITORY` no serviço do painel.
+- **Lista vencida:** a de até 7 dias serve enquanto a nova baixa, sem segurar a publicação.
+- **Sem nenhuma lista:** a publicação espera até 5 minutos e segue sem a varredura. O aviso em *Notificações* diz o motivo, e o painel confere a imagem no
+  ar quando a lista chegar. O aviso se encerra sozinho; se a imagem tiver falha crítica, chega outro com ela.
 - **Onde ver:** *Diagnóstico*, "Primeira publicação". Se falhar, o painel tenta de novo em 15 minutos.
 - **Quando não baixa:** com menos de 6 GB livres. A lista não é renovada depois de 7 dias sem publicação.
 

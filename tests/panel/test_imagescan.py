@@ -1,11 +1,14 @@
 """Varredura de CVEs: ligada por padrão, avisa sem barrar, barra quando pedido e nunca confunde falha do Trivy com resultado."""
 import json
+import subprocess
+import threading
+import time
 
 import pytest
 
 from helpers import deploy, new_app
 from panel import imagescan, progress
-from panel.imagepull import BarProgress
+from panel.imagepull import BarProgress, ImagePullMixin
 from panel.db import DB
 
 REPORT = json.dumps({"Results": [{"Vulnerabilities": [{"VulnerabilityID": "CVE-1", "PkgName": "cross-spawn", "InstalledVersion": "7.0.6", "FixedVersion": "7.1.0"}] * 2}]})
@@ -15,7 +18,7 @@ class Engine(imagescan.ImageScanMixin):
     def __init__(self, *answers, ready=(True, "")):
         self.answers, self.calls, self.ready = list(answers), [], ready
 
-    def scan_ready(self):
+    def _list_for_scan(self):
         return self.ready
 
     def _run(self, args, timeout=0):
@@ -36,9 +39,120 @@ def test_scan_results_and_failures(monkeypatch, answers, expected):
 
 def test_without_the_list_an_old_one_still_serves_and_the_reason_is_the_download(monkeypatch):
     monkeypatch.setattr(imagescan.shutil, "which", lambda tool: None)
-    e = Engine((10, REPORT), ready=(False, "sem rede"))
-    assert e.scan_image("app:1")[0] is False and len(e.calls) == 1 and "--skip-java-db-update" in e.calls[0]
-    assert Engine((1, "FATAL sem lista"), ready=(False, "sem rede")).scan_image("app:1") == (True, "sem rede", False)
+    e = Fetching(made=time.time() - 30 * 86400, says=[(False, "sem rede")] * 2)
+    assert e._list_for_scan() == (True, "sem rede")
+    assert Fetching(says=[(False, "x\nsem rede")] * 2).scan_image("app:1") == (True, "sem rede", False)
+
+
+class Fetching(imagescan.ImageScanMixin, ImagePullMixin):
+    """Sem Docker: `made` é a idade da lista desta máquina, e `says`, a resposta de cada origem."""
+
+    def __init__(self, made=0, says=(), hold=None):
+        self.made, self.until, self.says, self.orders, self.hold, self.swaps = made, made + 86400 if made else 0, list(says), [], hold, 0
+
+    def _scanner(self):
+        return True, ""
+
+    def _list_times(self):
+        return self.made, self.until
+
+    def _fetch_from(self, order):
+        self.orders.append(order[0].split("/")[0])
+        if self.hold:
+            self.hold.wait(10)
+        return self.says.pop(0)
+
+    def _cache_run(self, script):
+        self.swaps += script == imagescan.SWAP
+        return 0, ""
+
+
+def test_the_other_source_is_tried_and_only_a_whole_list_replaces_the_old_one():
+    e = Fetching(says=[(False, "context deadline exceeded"), (True, "")])
+    assert e.scan_ready()[0] and e.orders == ["mirror.gcr.io", "ghcr.io"] and e.swaps == 1
+    e = Fetching(says=[(False, "a"), (False, "b")])
+    assert e.scan_ready() == (False, "b") and e.swaps == 0
+    assert Fetching(made=time.time()).scan_ready() == (True, "")         # a do dia não baixa de novo
+
+
+def test_a_recent_list_serves_while_the_new_one_downloads(monkeypatch):
+    hold = threading.Event()
+    e = Fetching(made=time.time() - 2 * 86400, says=[(True, "")], hold=hold)
+    begin = time.time()
+    assert e._list_for_scan() == (True, "") and time.time() - begin < 2
+    hold.set()
+    assert e._errands["trivy-db"].done.wait(5) and e.swaps == 1
+    monkeypatch.setattr(imagescan, "LIST_WAIT", 0.3)
+    e = Fetching(says=[(True, "")], hold=threading.Event())
+    ok, why = e._list_for_scan()                                         # a primeira lista: espera um pouco e segue
+    e.hold.set()
+    assert not ok and "ainda está baixando" in why
+
+
+@pytest.mark.parametrize("old, new, left", [(True, True, "nova"), (True, False, "antiga"), (False, True, "nova")])
+def test_the_swap_never_leaves_the_machine_without_a_list(tmp_path, old, new, left):
+    for there, folder, text in ((old, "db", "antiga"), (new, "nova/db", "nova")):
+        if there:
+            (tmp_path / folder).mkdir(parents=True)
+            (tmp_path / folder / "trivy.db").write_text(text)
+            (tmp_path / folder / "metadata.json").write_text("{}")
+    subprocess.run(["sh", "-c", imagescan.SWAP, "sh", str(tmp_path)], check=False)
+    assert (tmp_path / "db/trivy.db").read_text() == left
+
+
+def test_the_download_has_time_for_a_slow_network_and_gives_up_only_when_it_stops(monkeypatch):
+    seen = []
+
+    class E(imagescan.ImageScanMixin):
+        def _watched(self, cmd, bar, on_update, stop, idle):
+            seen.append(" ".join(cmd))
+            bar.feed("10.00 MiB / 150.00 MiB")
+            seen.append(stop())
+            clock[0] += 119
+            seen.append(stop())
+            clock[0] += 2
+            seen.append(stop())
+            bar.feed("150.00 MiB / 150.00 MiB")
+            seen.append(stop())
+            clock[0] += 500                                              # descompactando
+            seen.append(stop())
+            return False, "cancelado"
+
+        def _run(self, args, timeout=0):
+            seen.append(args[:2])
+            return 0, ""
+    clock = [1000.0]
+    monkeypatch.setattr(imagescan, "time", type("T", (), {"time": lambda: clock[0]}))
+    monkeypatch.setattr(imagescan.shutil, "which", lambda tool: None)
+    ok, out = E()._fetch_from(imagescan.SOURCES)
+    assert "--timeout 3h" in seen[0] and "ghcr.io/aquasecurity/trivy-db:2" in seen[0] and "/nova" in seen[0]
+    assert seen[1:6] == [False, False, True, False, False] and seen[6] == ["rm", "-f"] and not ok and "parou de andar" in out
+
+
+def test_a_publication_without_the_scan_is_checked_when_the_list_arrives(panel, admin, engine, repo, monkeypatch):
+    aid = new_app(panel, admin, repo)
+    monkeypatch.setattr(engine, "scan_image", lambda image: (True, "a lista ainda está baixando", False))
+    panel._prepare_at = time.time() + 9999
+    did = deploy(panel, aid)["id"]
+    assert panel._prepare_at == 0 and "confere a imagem sozinho" in stage(panel, did)["log"]
+
+    def last():
+        return panel.db.one("SELECT deployment_id, ok, ran FROM scans WHERE app_id=? ORDER BY id DESC LIMIT 1", (aid,))
+    assert last() == {"deployment_id": did, "ok": 1, "ran": 0}
+
+    def notices(open_=True):
+        return {r["problem"]: r["title"] + "|" + r["body"] for r in panel.db.q(f"SELECT problem, title, body FROM inbox WHERE app_id=? AND event='deploy.attention' AND settled_at IS {'' if open_ else 'NOT '}NULL", (aid,))}
+    said = notices()["sem-varredura"]
+    assert "sem procurar vulnerabilidades" in said and "ainda está baixando" in said and "Não precisa publicar de novo" in said
+    panel.db.x("UPDATE deployments SET status='running' WHERE id=?", (did,))
+    panel.db.x("UPDATE apps SET current_deployment_id=NULL WHERE id=?", (aid,))
+    assert panel.scan_owed() is True and last()["ran"] == 0              # ainda publicando: volta daqui a pouco
+    panel.db.x("UPDATE deployments SET status='success' WHERE id=?", (did,))
+    panel.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (did, aid))
+    monkeypatch.setattr(engine, "scan_image", lambda image: (False, "CVE-1 crítica", True))
+    assert panel.scan_owed() is False and last() == {"deployment_id": did, "ok": 0, "ran": 1}
+    assert "sem-varredura" in notices(False) and "CVE-1" in notices()["pacote"] and "sem-varredura" not in notices()
+    assert panel.db.one("SELECT 1 FROM findings WHERE key=?", (f"app.vuln.live:{aid}",))         # aparece em Segurança
 
 
 def test_progress_of_the_list_is_read_from_the_bar():
@@ -114,3 +228,11 @@ def test_a_flaw_in_a_ready_image_is_not_blamed_on_the_project(panel, admin, repo
     run._stage("security", lambda log: "warning" if run._scan_cves({"web": "tb/web:1", "banco": "postgres:16"}, lambda m: (said.append(m), log(m)), ready={"banco": "postgres:16"}) else None)
     assert run._cves == {"pronta"} and any("banco (imagem pronta postgres:16): CVE-1" in x for x in said) and any("não é do seu código" in x for x in said)
     assert problems.READY in run._problems() and problems.PACKAGE not in run._problems()
+
+
+@pytest.mark.parametrize("said, plain", [
+    ("oci download error: copy error: context deadline exceeded", "internet do servidor está lenta"), ("dial tcp: lookup mirror.gcr.io: no such host", "confira a internet"),
+    ("write /tmp/x: no space left on device", "falta espaço em disco"), ("erro que ninguém viu", "erro que ninguém viu")])
+def test_the_reason_is_said_in_plain_words(said, plain):
+    from panel import problems
+    assert plain in problems.reason(said) and plain[1:] in problems.no_scan(said)

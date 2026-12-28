@@ -135,13 +135,18 @@ class Errand:
 class ImagePullMixin:
     _errands_mu = threading.Lock()
 
-    def bring(self, key, what, work, wait=None):
-        """Espera o download `key`, que já pode ter sido começado por outra pessoa. → (ok, texto). `wait`: quantos segundos esperar."""
+    def errand(self, key, work):
+        """Começa o download `key`, ou devolve o que já está andando."""
         with self._errands_mu:
             errands = self.__dict__.setdefault("_errands", {})
             job = errands.get(key)
             if not job or job.done.is_set():
                 job = errands[key] = Errand(work)
+        return job
+
+    def bring(self, key, what, work, wait=None):
+        """Espera o download `key`, que já pode ter sido começado por outra pessoa. → (ok, texto). `wait`: quantos segundos esperar."""
+        job = self.errand(key, work)
         begin = time.time()
         while not job.done.wait(0.2):
             progress.say(job.text or f"Preparando {what}")

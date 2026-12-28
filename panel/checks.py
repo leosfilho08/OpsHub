@@ -8,6 +8,9 @@ import socket
 import threading
 import time
 
+from . import inbox, problems
+
+SCAN_TRIES = 5           # quantas vezes uma publicação sem varredura é conferida de novo; depois, só na varredura diária
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 SECRET_KEY = re.compile(r"(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)", re.I)
@@ -235,6 +238,43 @@ class ChecksMixin:
         self.db.audit(actor["username"], "verificacoes.portas", "", ",".join(nums))
 
     # ------------------------------------------------------------------ nova varredura das imagens em produção
+    def _scan_note(self, app_id, dep_id, image, ok, out, ran):
+        self.db.x("INSERT INTO scans(app_id,deployment_id,image,ts,ok,ran,summary) VALUES(?,?,?,?,?,?,?)", (app_id, dep_id, image, time.time(), int(ok), int(ran), out[-500:]))
+
+    def scan_later(self, app_id, dep_id, image, why):
+        """A publicação passou sem varredura: fica anotado, e a imagem é conferida assim que a lista chegar."""
+        self._scan_note(app_id, dep_id, image, True, why, False)
+        self._prepare_at = 0.0
+
+    def _scan_owed(self):
+        """Publicações cuja última varredura não rodou: as que estão no ar e as que ainda estão andando."""
+        return self.db.q("""SELECT s.app_id, s.deployment_id, d.image, (a.current_deployment_id=d.id AND d.status<>'running') live FROM scans s JOIN apps a ON a.id=s.app_id JOIN deployments d ON d.id=s.deployment_id
+            WHERE s.id IN (SELECT MAX(id) FROM scans GROUP BY app_id) AND s.ran=0 AND a.trivy=1
+              AND (SELECT COUNT(*) FROM scans t WHERE t.deployment_id=s.deployment_id AND t.ran=0)<? AND (a.current_deployment_id=d.id OR d.status='running')""", (SCAN_TRIES,))
+
+    def _scan_arrived(self, s, ok, out):
+        """A imagem que passou sem varredura foi conferida: o aviso se encerra e, se há falha, sai outro com ela."""
+        inbox.settle_problem(self.db, s["app_id"], problems.NOSCAN)
+        if ok:
+            return
+        name = self.db.one("SELECT name FROM apps WHERE id=?", (s["app_id"],))["name"]
+        code = problems.BASE if getattr(out, "origins", None) == {"base"} else problems.PACKAGE
+        self.notifier.send("deploy.attention", f"Publicação #{s['deployment_id']} de {name}: a imagem no ar tem falha crítica", str(out), link=f"#/apps/{s['app_id']}/pipelines/{s['deployment_id']}",
+                           app_id=s["app_id"], problems={code: (problems.title(code, ""), str(out)[:900])})
+
+    def scan_owed(self):
+        """Confere o que ficou sem varredura. → se há publicação andando que ainda vai precisar disto."""
+        owed = self._scan_owed()
+        for s in owed:
+            if s["live"] and s["image"]:
+                ok, out, ran = self.engine.scan_image(s["image"])
+                self._scan_note(s["app_id"], s["deployment_id"], s["image"], ok, out, ran)
+                if ran:
+                    self._scan_arrived(s, ok, out)
+        if any(s["live"] for s in owed):
+            self.run_checks()
+        return any(not s["live"] for s in owed)
+
     def rescan_images(self):
         n = 0
         for a in self.db.q("SELECT * FROM apps WHERE trivy=1 AND current_deployment_id IS NOT NULL"):
@@ -242,7 +282,9 @@ class ChecksMixin:
             if not d or not d["image"]:
                 continue
             ok, out, ran = self.engine.scan_image(d["image"])
-            self.db.x("INSERT INTO scans(app_id,deployment_id,image,ts,ok,ran,summary) VALUES(?,?,?,?,?,?,?)", (a["id"], d["id"], d["image"], time.time(), int(ok), int(ran), out[-500:]))
+            self._scan_note(a["id"], d["id"], d["image"], ok, out, ran)
+            if ran:
+                inbox.settle_problem(self.db, a["id"], problems.NOSCAN)
             n += 1
         self.db.set_setting("last_rescan", str(time.time()))
         return n

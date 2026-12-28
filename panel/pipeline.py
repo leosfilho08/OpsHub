@@ -40,6 +40,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.image_id = None
         self._env, self._env_marks = None, {}
         self.stop = panel.deploy_stop(dep_id)
+        self._noscan = ""               # por que a varredura da imagem não rodou
         self._cves = set()              # de onde vêm as falhas da imagem: "base", "pacote" ou "pronta"
         self.policy = panel.effective_policy(self.app)
 
@@ -157,10 +158,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         out = {}
         for r in self.db.q("SELECT name, log FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,)):
             codes = [r["name"]]
-            if r["name"] == "security" and self._cves:
-                codes = [problems.BASE] * ("base" in self._cves) + [problems.PACKAGE] * ("pacote" in self._cves) + [problems.READY] * ("pronta" in self._cves) + ["security"] * ("⚠ Dockerfile" in (r["log"] or ""))
+            if r["name"] == "security" and (self._cves or self._noscan):
+                codes = [problems.BASE] * ("base" in self._cves) + [problems.PACKAGE] * ("pacote" in self._cves) + [problems.READY] * ("pronta" in self._cves) + [problems.NOSCAN] * bool(self._noscan) + ["security"] * ("⚠ Dockerfile" in (r["log"] or ""))
             for code in codes:
-                out[code] = (problems.title(code, STAGE_LABELS.get(r["name"], r["name"])), problems.details(r["log"]))
+                out[code] = (problems.title(code, STAGE_LABELS.get(r["name"], r["name"])), problems.no_scan(self._noscan) if code == problems.NOSCAN else problems.details(r["log"]))
         return out
 
     def _where(self):

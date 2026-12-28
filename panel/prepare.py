@@ -9,10 +9,12 @@ import time
 
 from . import progress
 from .imagescan import last_words
+from .problems import reason
 from .toolbox import GIT_IMAGE, ToolError
 
 KEY = "prepare_state"
 AGAIN, RETRY = 6 * 3600, 900        # depois de dar certo, e depois de falhar
+SOON = 60                           # há uma publicação andando que ficou sem varredura
 QUIET_DAYS = 7                      # sem publicação há tanto tempo, a lista não é renovada: ela ocupa a internet à toa
 NEED_GB = 6                         # as imagens e a lista ocupam uns 2,5 GB; abaixo disto, o espaço que resta é das aplicações
 WRITE_SECONDS = 2
@@ -24,8 +26,11 @@ class PrepareMixin:
     def prepare_tick(self):
         if time.time() < self._prepare_at or not hasattr(self.engine, "bring") or not self.engine.available()[0]:
             return
-        ok = self.prepare()
-        self._prepare_at = time.time() + (AGAIN if ok else RETRY)
+        self._prepare_at = time.time() + AGAIN          # antes do trabalho: uma publicação sem varredura, no meio dele, pede outra volta
+        if not self.prepare():
+            self._prepare_at = time.time() + RETRY
+        elif self.scan_owed():
+            self._prepare_at = time.time() + SOON
 
     def _wants_scan(self):
         apps = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(trivy),0) scan FROM apps")
@@ -51,7 +56,7 @@ class PrepareMixin:
             else:
                 with progress.heard(tell):
                     ok, out = work()
-            self._prepare_note(state, name, ok, "" if ok else last_words(out)[-200:])
+            self._prepare_note(state, name, ok, "" if ok else reason(last_words(out))[-200:])
             all_ok = all_ok and ok
         return all_ok
 

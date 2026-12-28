@@ -9,6 +9,10 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 ## Próxima versão
 
 - **Projeto com testes em mais de uma pasta:** um repositório com, por exemplo, `client/` e `server/` não é mais recusado com "já existe um teste com esse nome nesta aplicação" quando se marca rodar os testes a cada publicação. O nome de cada teste passa a levar a pasta.
+- **Varredura de vulnerabilidades em internet lenta:** o scanner desistia da lista de vulnerabilidades em 5 minutos e recomeçava do zero, então abaixo de uns 4 Mbit/s ela nunca chegava. Agora o download só para se ficar 2 minutos sem receber nada, e aí tenta a segunda origem oficial.
+- **Renovar a lista não segura mais a publicação:** a lista de até 7 dias serve enquanto a nova baixa. Sem nenhuma lista, a publicação espera até 5 minutos e segue.
+- **Imagem publicada sem varredura é conferida depois:** assim que a lista chega, o painel confere a imagem que está no ar.
+- **Aviso claro:** quando a varredura não roda, as Notificações dizem o motivo e o que acontece a seguir, e o aviso se encerra quando a imagem é conferida. Antes, ele saía com o título "O Dockerfile pode ficar mais seguro".
 
 ## 3.2.1 (28/12/2026)
 
