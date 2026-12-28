@@ -8,7 +8,7 @@ import { can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { alertBox, ask, badge, btn, empty, ext, field, item, menu, modal, section, skeleton } from '../../core/ui';
 import { domainReport } from '../domain-check';
-import { addressSection } from './address';
+import { addressSection, lanSection } from './address';
 import { takeDomain, tunnelSection } from './tunnel';
 
 const input = (value, attrs) => h('input', { value: value ?? '', disabled: !can('admin'), ...attrs });
@@ -162,7 +162,7 @@ function situation(r, px, tunnel) {
 }
 
 async function tabDomains() {
-  const { proxy: px, tunnel, domains, free, panel } = await api('GET', '/api/network/domains');
+  const { proxy: px, tunnel, domains, free, panel, lan } = await api('GET', '/api/network/domains');
   const open = free.filter(may),
     add = open.length > 0 && btn('Dar um domínio', () => edit(open, px), px.enabled ? 'pri' : '', { icon: 'plus' });
   const site = r => `https://${r.domain}${px.https_port === 443 || r.cluster || r.tunnel ? '' : ':' + px.https_port}`;
@@ -219,7 +219,7 @@ async function tabDomains() {
       add,
     ),
   });
-  const proxy = h('div', { class: 'sections' }, tunnelSection(tunnel), proxySection(px), addressSection(panel));
+  const proxy = h('div', { class: 'sections' }, tunnelSection(tunnel), proxySection(px), addressSection(panel), lanSection(lan));
   return {
     actions: [domains.length > 0 && add],
     body: h('div', { class: 'stack' }, px.enabled ? [list, proxy] : [proxy, list]),

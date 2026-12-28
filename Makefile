@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: test-load install up down status logs panel panel-demo panel-check test-panel test-ui ui ui-watch check-ui security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
+.PHONY: test-load install uninstall up down status logs panel panel-demo panel-check test-panel test-ui ui ui-watch check-ui security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -12,6 +12,9 @@ up:             ## sobe tudo (painel como serviço + monitoramento)
 
 down:           ## desliga tudo
 	bash scripts/opshub.sh down
+
+uninstall:      ## tira o painel e o monitoramento; pergunta antes, e aplicações e dados ficam (tudo: ./scripts/opshub.sh uninstall --tudo)
+	bash scripts/opshub.sh uninstall
 
 status:         ## mostra o que está rodando
 	bash scripts/opshub.sh status

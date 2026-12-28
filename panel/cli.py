@@ -60,6 +60,25 @@ def first_access(p):
         print(f"\nPrimeiro acesso → usuário: {p.cfg.admin_user}   senha: {p.generated_admin_password}\n(troque a senha depois do login; ela não será mostrada de novo)")
 
 
+def lan(p, words):
+    """`panel lan on|off` abre ou fecha o painel no IP da máquina; `panel lan url` mostra só o endereço, para o instalador."""
+    if words[:1] in (["on"], ["off"]):
+        try:
+            p.lan_save({"username": "terminal", "role": "admin"}, {"on": words[0] == "on"})
+        except p.Error as e:
+            print(e)
+            return 1
+    v = p.lan_view()
+    if words[:1] == ["url"]:
+        print(v["url"])
+    elif v["url"]:
+        print(f"Painel na rede local: {v['url']}" + (f"\nGrafana na rede local: {v['grafana']}" if v["grafana"] else ""))
+        print("Na primeira vez o navegador avisa que não conhece o certificado. Para tirar o aviso, veja Rede, Domínios.")
+    else:
+        print("O painel só abre nesta máquina" + (f": {v['why']}." if v["why"] else ". Para abrir na rede local: python3 -m panel lan on"))
+    return 0
+
+
 def main(guard):
     try:
         return run(guard)
@@ -187,6 +206,8 @@ def run(guard):
         else:
             print(tok)
         return 0
+    if len(sys.argv) > 1 and sys.argv[1] == "lan":
+        return lan(Visitor(cfg), sys.argv[2:])
     apart = cfg.background and cfg.routines_process
     p = (ScreensPanel if apart else Panel)(cfg)
     ok, ver = p.engine.available()
@@ -201,6 +222,7 @@ def run(guard):
     if msrv:
         threading.Thread(target=msrv.serve_forever, daemon=True).start()
         print(f"Métricas (Prometheus) em http://{msrv.server_address[0]}:{msrv.server_port}/metrics — somente com o token de métricas")
+    p.lan_start(srv)
     p.update_undone()
     p.inbox_catch_up()
     if cfg.background:

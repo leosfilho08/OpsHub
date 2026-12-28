@@ -43,6 +43,7 @@ a.ov-c:hover{border-color:var(--line2);background:linear-gradient(var(--hover),v
 .legend{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0}.legend>span{display:inline-flex;align-items:center;gap:6px}
 .legend i{width:10px;height:10px;border-radius:2px}
 .pub{display:inline-flex;align-items:center;gap:6px;color:inherit}.pub span{line-height:0}
+.ov-busy{flex-basis:100%;margin:0}
 /* a publicação em destaque, etapa por etapa */
 .tl-box{padding:18px 20px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .tl-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px}.tl-h h2{margin:0}.tl-h>.hint{margin-left:auto}
@@ -210,7 +211,7 @@ div.steps{display:flex;gap:6px;flex-wrap:wrap}
 .dgroup{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
 
 .hex{width:110px!important}
-.keybox{padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--surface-2);font-size:16px;letter-spacing:.08em;user-select:all;overflow-wrap:anywhere}
+.keybox{padding:10px 14px;border:1px solid var(--line2);border-radius:var(--rs);background:var(--surface-2);font-size:16px;letter-spacing:.08em;-webkit-user-select:all;user-select:all;overflow-wrap:anywhere}
 
 /* ── Ansible: formulário longo com barra de salvar ── */
 .asec{padding:0!important;scroll-margin-top:16px}.asec .afield{scroll-margin-top:72px}
@@ -300,7 +301,7 @@ textarea.code:focus-visible{outline:0}
 .code-files{display:flex;flex-direction:column;gap:2px}.code-files a{display:block;padding:7px 10px;border-radius:var(--rs);color:var(--text);text-decoration:none;overflow-wrap:anywhere}.code-files a:hover{background:var(--hover)}.code-files a.on{background:var(--acc-soft);color:var(--acc-i)}.code-files a .mono{font-size:12.5px}.code-files a .hint{display:block}
 .code-bar{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-bottom:10px}
 .code-r{flex:1 1 260px;min-height:24px;font-size:var(--t-sm)}.code-r ul{margin:8px 0 0;padding:0;list-style:none}.code-r li{padding:3px 0}
-pre.log.tall{max-height:max(320px,calc(100vh - 290px))}
+pre.log.tall{max-height:max(320px,calc(100dvh - 290px))}
 .pre{white-space:pre-wrap}.clip{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* ── Janela do terminal ── */
@@ -338,7 +339,7 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .log-rows>div{padding:1px 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .log-rows>.here{background:color-mix(in srgb,var(--term-fg) 16%,transparent)}
 .log-at{margin-right:12px;opacity:.65}
-.log-rows.tall{max-height:max(320px,calc(100vh - 330px))}
+.log-rows.tall{max-height:max(320px,calc(100dvh - 330px))}
 .log-rows>.bad{background:color-mix(in srgb,#ff5c5c 16%,transparent);box-shadow:inset 3px 0 #ff5c5c}
 .log-rows>.warn{background:color-mix(in srgb,#f5b83d 12%,transparent);box-shadow:inset 3px 0 #f5b83d}
 .log-bar .search{flex:0 1 240px}

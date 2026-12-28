@@ -1,9 +1,11 @@
 """Monitoramento central: métricas do host, dos servidores, apps e bancos; alertas; DORA; exposição para o Prometheus."""
+import json
 import os
 import shutil
 import time
 
 from . import inbox, legacy
+from .busy import busy_text
 from .db import ident
 from .usagealerts import LIMITS
 
@@ -72,8 +74,9 @@ class MonitorMixin:
     def sample_host(self, now):
         h = self.host_reader(str(self.cfg.data_dir))
         if h:
-            self.db.x("INSERT INTO host_samples(ts,cpu,load1,mem_used_mb,mem_total_mb,disk_used_gb,disk_total_gb) VALUES(?,?,?,?,?,?,?)",
-                      (now, h["cpu"], h["load1"], h["mem_used_mb"], h["mem_total_mb"], h["disk_used_gb"], h["disk_total_gb"]))
+            busy = self.busy_now() if h["cpu"] >= self.thresholds()["alert_cpu"] else []        # só com o processador alto: a leitura leva um segundo
+            self.db.x("INSERT INTO host_samples(ts,cpu,load1,mem_used_mb,mem_total_mb,disk_used_gb,disk_total_gb,busy) VALUES(?,?,?,?,?,?,?,?)",
+                      (now, h["cpu"], h["load1"], h["mem_used_mb"], h["mem_total_mb"], h["disk_used_gb"], h["disk_total_gb"], json.dumps(busy, ensure_ascii=False) if busy else ""))
         return h
 
     def sample_databases(self, now, stats):
@@ -175,6 +178,11 @@ class MonitorMixin:
     def backup_late(d):
         return d["backup_every_h"] > 0 and (time.time() - (d["last_backup_at"] or d["created_at"] or time.time())) > 2 * d["backup_every_h"] * 3600
 
+    @staticmethod
+    def _busy_text(samples):
+        """Da leitura mais nova que tem os nomes: a última pode ter caído em um instante de folga."""
+        return busy_text(next((json.loads(s["busy"]) for s in samples if s["busy"]), []))
+
     def evaluate_alerts(self):
         th = self.thresholds()
         last = self.db.q("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 3")
@@ -182,7 +190,7 @@ class MonitorMixin:
             def avg(f): return sum(r[f] for r in last) / 3
             mem_pct = 100 * avg("mem_used_mb") / max(avg("mem_total_mb"), 1)
             disk_pct = 100 * avg("disk_used_gb") / max(avg("disk_total_gb"), 0.01)
-            self.set_alert("host.cpu", avg("cpu") >= th["alert_cpu"], "warning", "CPU do servidor do painel alta", f"média de {avg('cpu'):.0f}% (limite {th['alert_cpu']:.0f}%)")
+            self.set_alert("host.cpu", avg("cpu") >= th["alert_cpu"], "warning", "CPU do servidor do painel alta", f"média de {avg('cpu'):.0f}% (limite {th['alert_cpu']:.0f}%). {self._busy_text(last)}".strip())
             self.set_alert("host.mem", mem_pct >= th["alert_mem"], "warning", "Memória do servidor do painel alta", f"{mem_pct:.0f}% em uso (limite {th['alert_mem']:.0f}%)")
             self.set_alert("host.disk", disk_pct >= th["alert_disk"], "critical", "Disco do servidor do painel cheio", f"{disk_pct:.0f}% usado (limite {th['alert_disk']:.0f}%); builds e imagens Docker ocupam muito espaço")
         for d in self.db.q("SELECT * FROM databases"):

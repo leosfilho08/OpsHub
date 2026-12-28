@@ -145,6 +145,8 @@ def register(route, panel):
     @route("GET", "/api/settings", "viewer")
     def settings_get(ctx):
         d = {k: panel.db.setting(k) for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org")}
+        lan = panel.lan_view()
+        d["lan"] = {"ip": lan["ip"], "grafana": lan["grafana"]} if lan["url"] else None
         d["engine"] = dict(zip(("ok", "version"), panel.engine.available()))
         return d
 

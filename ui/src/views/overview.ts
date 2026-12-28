@@ -1,6 +1,7 @@
 /* Visão geral: resumo em números, o que precisa da pessoa, as aplicações e a atividade recente. */
 import { api } from '../core/api';
 import { h } from '../core/dom';
+import { envTag } from '../core/env-tag';
 import { stateIcon } from '../core/icons';
 import { ago, APP_STATE, hasUrl, LABEL, outcome, pct, sentence, sha7, warned } from '../core/format';
 import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state';
@@ -73,6 +74,8 @@ const columns = pending => [
     sort: a => a.name,
     cell: a => [
       h('a', { href: '#/apps/' + a.id }, a.name),
+      ' ',
+      envTag(a),
       h(
         'div',
         {
@@ -148,8 +151,11 @@ const nothingYet = () =>
       );
 
 async function viewOverview() {
-  const onboarding = EXTRA.onboardingCard && !isClient() ? EXTRA.onboardingCard().catch(() => null) : null;
-  const ov = await api('GET', '/api/overview');
+  // tudo chega antes de montar: um filtro clicado com a tabela já montada e a tela à espera se perdia na troca
+  const [ov, onboarding] = await Promise.all([
+    api('GET', '/api/overview'),
+    EXTRA.onboardingCard && !isClient() ? EXTRA.onboardingCard().catch(() => null) : null,
+  ]);
   const apps = [...ov.apps].sort((x, y) => byState(x) - byState(y) || x.name.localeCompare(y.name)),
     todo = pendingItems(apps, ov.services),
     pending = new Set(todo.map(t => t.app && t.app.id)),
@@ -170,7 +176,7 @@ async function viewOverview() {
     { class: 'ov' },
     head('Visão geral', 'Como estão as aplicações e o que está pendente agora', apps.length > 0 && newAppLink(!todo.some(t => t.main))),
     (apps.length > 0 || services) && pendingList(todo),
-    await onboarding,
+    onboarding,
     (apps.length > 0 || services) && numbers(ov, apps),
     apps.length > 0
       ? h(

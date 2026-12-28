@@ -19,7 +19,7 @@ from test_storage import add, disk  # noqa: F401  (fixture)
 ROOT = Path(__file__).resolve().parents[2]
 OLD = legacy.OLD
 # Onde o nome antigo pode aparecer, e só para reconhecer uma instalação feita antes da mudança
-ALLOWED = {"panel/legacy.py", "scripts/opshub.sh", "scripts/tb", "ansible/playbooks/tasks/nome.yml", "ansible/roles/common/tasks/main.yml"}
+ALLOWED = {"panel/legacy.py", "scripts/opshub.sh", "scripts/uninstall.sh", "scripts/tb", "ansible/playbooks/tasks/nome.yml", "ansible/roles/common/tasks/main.yml"}
 
 
 @pytest.fixture

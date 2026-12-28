@@ -4,7 +4,7 @@ import json
 import time
 from datetime import datetime
 
-from . import devsecops as ds, diagnose, halt, inbox, problems, repoconfig, rollout
+from . import devsecops as ds, diagnose, halt, inbox, problems, progress, repoconfig, rollout
 from .db import ident
 from .environments import PRODUCTION_ONLY
 from .pipelinebase import CHECK_STAGES, http_get, promote_names, STAGE_LABELS, stage_names, StageFailed, wait_healthy
@@ -59,10 +59,18 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             if time.time() - last[0] > 0.4:        # não regrava o log inteiro a cada linha (builds barulhentos)
                 flush()
 
+        told = ["", 0.0]
+
+        def doing(text):
+            """O que a etapa faz agora, fora do log: o texto muda o tempo todo e some quando ela termina."""
+            if text != told[0] and time.time() - told[1] > 0.8:
+                told[:] = [text, time.time()]
+                self.db.x("UPDATE stages SET doing=? WHERE id=?", (text[:200], sid))
+
         self.db.x("UPDATE stages SET status='running', started_at=? WHERE id=?", (time.time(), sid))
         status = "success"
         try:
-            with self.stop.firm() if name in FIRM else contextlib.nullcontext():
+            with self.stop.firm() if name in FIRM else contextlib.nullcontext(), progress.heard(doing, log):
                 res = fn(log)
             if self.stop.asked.is_set():
                 raise halt.Cancelled
@@ -76,7 +84,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 log(f"✘ {e}" if isinstance(e, StageFailed) else f"✘ erro inesperado: {type(e).__name__}: {e}")
                 status = "failed"
         flush()
-        self.db.x("UPDATE stages SET status=?, finished_at=? WHERE id=?", (status, time.time(), sid))
+        self.db.x("UPDATE stages SET status=?, finished_at=?, doing='' WHERE id=?", (status, time.time(), sid))
         if status == "cancelled":
             raise halt.Cancelled(self.stop.who)
         if status == "failed":
@@ -102,10 +110,12 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
     def _finish(self, status, note=""):
         if status == "cancelled":
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
+            self._no_longer_slow()
             if self.dep["trigger"] not in ("scale", "check"):
                 self.p.github_report(self.app, self.id, "error", "publicação cancelada")
             return
         if self.dep["trigger"] == "check":      # validação sem publicar: status próprio, sem status no GitHub nem notificação
+            self._no_longer_slow()
             status = "checked" if status in ("success", "checked") else "check_failed"
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
             return
@@ -137,6 +147,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
                              actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found,
                              problem=problems.FINE + datetime.now(self.p._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" else "")
+
+    def _no_longer_slow(self):
+        """Terminou sem passar pelo aviso de resultado: o de demora não pede mais nada."""
+        self.db.x("UPDATE inbox SET settled_at=? WHERE event='deploy.slow' AND app_id=? AND settled_at IS NULL", (time.time(), self.app["id"]))
 
     def _problems(self):
         """{código: (título, detalhes)} do que ficou com aviso nesta publicação."""

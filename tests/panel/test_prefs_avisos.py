@@ -157,7 +157,7 @@ def test_mail_on_port_465_starts_encrypted(panel, admin, monkeypatch):
 
 
 def test_every_event_has_a_friendly_name_and_icon():
-    assert len(EVENTS) == len(set(EVENTS)) == 19 and set(EVENTS) <= set(ICON)
+    assert len(EVENTS) == len(set(EVENTS)) == 20 and set(EVENTS) <= set(ICON)
     assert all(name and "." not in name for _, _, items in GROUPS for _, name in items)
 
 

@@ -81,7 +81,7 @@ class PreviewsMixin:
     def preview_url(self, p):
         if p["domain"]:
             return f"https://{p['domain']}"
-        return f"http://127.0.0.1:{p['host_port']}"
+        return self.app_address(p)
 
     def _preview_name(self, parent, n):
         return f"{parent['slug'][:30].rstrip('-')}-pr{n}"

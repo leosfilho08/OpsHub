@@ -2,7 +2,7 @@
 import { api } from '../core/api';
 import { h } from '../core/dom';
 import { count, sentence } from '../core/format';
-import { icon } from '../core/icons';
+import { icon, stateIcon } from '../core/icons';
 import { render } from '../core/router';
 import { EXTRA, can } from '../core/state';
 import { alertBox, badge, btn, copy, ext, head, iconBtn, section } from '../core/ui';
@@ -15,12 +15,17 @@ EXTRA.views.doctor = async () => {
     h(
       'div',
       { class: 'check' },
-      h('span', { class: i.ok ? 't-ok' : i.required ? 't-bad' : 'faint' }, icon(i.ok ? 'ok' : i.required ? 'bad' : 'minus')),
+      i.working
+        ? h('span', {}, stateIcon('running'))
+        : h('span', { class: i.ok ? 't-ok' : i.required ? 't-bad' : 'faint' }, icon(i.ok ? 'ok' : i.required ? 'bad' : 'minus')),
       h(
         'div',
         { class: 'grow' },
         h('b', {}, i.name),
-        !i.ok && [' ', badge(i.required ? 'failed' : 'skipped', i.required ? 'falta' : 'opcional')],
+        !i.ok && [
+          ' ',
+          i.working ? badge('running', 'baixando') : badge(i.required ? 'failed' : 'skipped', i.required ? 'falta' : 'opcional'),
+        ],
         i.detail &&
           h(
             'div',

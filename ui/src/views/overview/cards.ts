@@ -104,6 +104,8 @@ const RESOURCES = [
   ['disk', 'Disco', 'disco quase cheio'],
 ];
 
+const busyText = busy => busy.map(b => `${b.name} (${pct(b.pct)})`).join(', ');
+
 /** Uso do computador onde o painel roda. Os limites são os de Configurações, Avisos. */
 function serverCard(host) {
   if (!host) return card('Servidor do painel', '#/monitoring', notes(mark('muted', 'esperando a primeira leitura')));
@@ -123,6 +125,10 @@ function serverCard(host) {
     ),
     notes(
       over.map(([, , text]) => mark('warn', text)),
+      over.some(([k]) => k === 'cpu') &&
+        !old &&
+        host.cpu.busy.length > 0 &&
+        h('p', { class: 'hint ov-busy' }, 'Usam mais: ', busyText(host.cpu.busy)),
       old ? mark('warn', 'leitura de ' + ago(host.ts)) : !over.length && mark('ok', 'com folga'),
     ),
   );

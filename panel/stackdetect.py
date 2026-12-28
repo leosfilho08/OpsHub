@@ -9,12 +9,11 @@ import re
 from pathlib import Path
 
 from . import langversions, stackmore, stackpython, stackrecipes
-from .stackbase import nginx, Project, Stack
+from .stackbase import GENERATED, nginx, Project, Stack
 from .stacknode import detect_node
 
 # Variáveis que as ferramentas de frontend leem no build e gravam nos arquivos do site: por natureza são públicas
 PUBLIC_ENV = re.compile(r"^(?:VITE|NEXT_PUBLIC|REACT_APP|VUE_APP|NUXT_PUBLIC|PUBLIC|GATSBY|EXPO_PUBLIC)_[A-Z0-9_]+$")
-GENERATED = "# Gerado pelo painel:"
 DOCKERIGNORE = ".git\n.env\n.env.*\nnode_modules\n.svelte-kit\n.nuxt\n.output\n.angular\n.astro\n__pycache__\n*.pyc\n.venv\nvenv\ntarget\n.next\n*.log\n"
 
 

@@ -4,15 +4,19 @@ import json
 import pytest
 
 from helpers import deploy, new_app
-from panel import imagescan
+from panel import imagescan, progress
+from panel.imagepull import BarProgress
 from panel.db import DB
 
 REPORT = json.dumps({"Results": [{"Vulnerabilities": [{"VulnerabilityID": "CVE-1", "PkgName": "cross-spawn", "InstalledVersion": "7.0.6", "FixedVersion": "7.1.0"}] * 2}]})
 
 
 class Engine(imagescan.ImageScanMixin):
-    def __init__(self, *answers):
-        self.answers, self.calls = list(answers), []
+    def __init__(self, *answers, ready=(True, "")):
+        self.answers, self.calls, self.ready = list(answers), [], ready
+
+    def scan_ready(self):
+        return self.ready
 
     def _run(self, args, timeout=0):
         self.calls.append(args)
@@ -27,7 +31,21 @@ def test_scan_results_and_failures(monkeypatch, answers, expected):
     e = Engine(*answers)
     ok, out, ran = e.scan_image("app:1")
     assert (ok, ran) == (expected[0], expected[2]) and expected[1] in out and out.count("CVE-1") <= 1
-    assert f"{imagescan.CACHE_VOLUME}:/root/.cache/trivy" in e.calls[0] and ("--skip-db-update" in e.calls[-1]) == (len(answers) == 2)
+    assert f"{imagescan.CACHE_VOLUME}:/root/.cache/trivy" in e.calls[0] and ("--skip-java-db-update" in e.calls[-1]) == (len(answers) == 2)
+
+
+def test_without_the_list_an_old_one_still_serves_and_the_reason_is_the_download(monkeypatch):
+    monkeypatch.setattr(imagescan.shutil, "which", lambda tool: None)
+    e = Engine((10, REPORT), ready=(False, "sem rede"))
+    assert e.scan_image("app:1")[0] is False and len(e.calls) == 1 and "--skip-java-db-update" in e.calls[0]
+    assert Engine((1, "FATAL sem lista"), ready=(False, "sem rede")).scan_image("app:1") == (True, "sem rede", False)
+
+
+def test_progress_of_the_list_is_read_from_the_bar():
+    p = BarProgress()
+    text = "INFO Downloading artifact...\n32.33 MiB / 150.06 MiB [--->___] 21.54% ? p/s ?62.73 MiB / 150.06 MiB [----->_] 41.81% ? p/s ?"
+    assert [p.feed(x) for x in p.SPLIT.split(text)][-2:] == [True, True]
+    assert progress.download("a lista", p.snapshot()) == "Baixando a lista: 42% (66 de 157 MB)"
 
 
 def stage(panel, did):

@@ -94,6 +94,8 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Logo de uma tecnologia | `img/tech/`, escolhido pelo servidor em `panel/apptech.py`; tecnologia nova entra em `NAMES` com um SVG de mesmo nome |
 | Só ícone | `iconBtn(ícone, rótulo, ação)`: o rótulo é obrigatório |
 | Estado | `badge(estado, texto)`, `mark('ok', texto)` |
+| Ambiente de uma aplicação | `envTag(aplicação)`, em `core/env-tag.ts`: contorno sem cor, tracejado nas cópias |
+| Etapa que passou do tempo | `slowBox()` (atualiza no lugar) ou `slowAlert()`, em `views/app/slow.ts` |
 | Aviso na página | `alertBox('ok' ou 'warn' ou 'bad' ou 'info', título, texto, ...ações)` |
 | Resultado de uma ação | `toast(texto, éErro)` |
 | Janela e painel lateral | `modal(...)`, `drawer(...)` |

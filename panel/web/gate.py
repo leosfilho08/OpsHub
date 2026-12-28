@@ -44,7 +44,7 @@ class Refused(Exception):
 
 class Visit:
     """Um pedido: quem é, de onde vem e o que mandou. É o `ctx` que as rotas recebem."""
-    __slots__ = ("method", "path", "headers", "query", "ip", "secure", "token", "csrf_error", "raw", "body", "user", "uid", "cookies", "status", "unread", "size", "file")
+    __slots__ = ("method", "path", "headers", "query", "ip", "secure", "token", "csrf_error", "raw", "body", "user", "uid", "cookies", "status", "own_cert", "unread", "size", "file")
 
     def __init__(self, method, path, headers, ip, secure):
         self.method, self.path, self.headers, self.ip, self.secure = method, path, headers, ip, secure
@@ -154,7 +154,9 @@ class Gate:
         peer = (scope.get("client") or ("",))[0]
         ip = security.real_ip(peer, headers.get("x-forwarded-for", ""), self.nets)
         secure = scope["scheme"] in ("https", "wss") or _inside(peer, self.nets) and headers.get("x-forwarded-proto", "").lower() == "https"
-        return Visit(scope.get("method", "GET"), scope["path"], headers, ip, secure)
+        visit = Visit(scope.get("method", "GET"), scope["path"], headers, ip, secure)
+        visit.own_cert = scope["scheme"] in ("https", "wss") and not self.panel.cfg.tls_cert
+        return visit
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
@@ -224,7 +226,7 @@ class Gate:
         head += [(k, v) for k, v in DEFAULT_HEADERS if k not in have]
         if visit.path.startswith("/api/") and b"cache-control" not in have:
             head.append((b"cache-control", b"no-store"))
-        if visit.secure:
+        if visit.secure and not visit.own_cert:          # em localhost, este cabeçalho obrigaria HTTPS em todas as portas desta máquina
             head.append((b"strict-transport-security", b"max-age=31536000; includeSubDomains"))
         if visit.unread:                                 # corpo que ninguém leu: reaproveitar a conexão misturaria um pedido com o seguinte
             head.append((b"connection", b"close"))

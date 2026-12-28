@@ -233,6 +233,8 @@ const NAMES = {
   'rede.criada': 'Criou uma rede',
   'rede.desligada': 'Tirou um container da rede',
   'rede.faixas': 'Mudou as faixas de portas',
+  'rede.local': 'Mudou o acesso pela rede local',
+  'app.rede_local': 'Mudou o acesso da aplicação pela rede local',
   'rede.ligada': 'Pôs um container na rede',
   'rede.removida': 'Removeu uma rede',
   'registry.atualizado': 'Atualizou o login de um registry',

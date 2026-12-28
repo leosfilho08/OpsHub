@@ -38,6 +38,18 @@ function boardUrl(base, uid) {
 
 const isLocal = url => ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname);
 
+/** De outro aparelho, o Grafana desta máquina abre pelo mesmo IP do painel, quando ele está aberto na rede local. */
+const grafanaUrl = () => {
+  const { grafana_url: url, lan } = S.settings;
+  return url && isLocal(url) && lan && lan.grafana && location.hostname === lan.ip ? lan.grafana : url;
+};
+
+/** O Prometheus não tem senha, então só abre na máquina do painel. */
+const prometheusHere = () => {
+  const url = S.settings.prometheus_url;
+  return url && (!isLocal(url) || isLocal(location.href));
+};
+
 /** Os programas estão no ar, mas o cadastro foi apagado. */
 const addressMissing = () =>
   empty(
@@ -69,7 +81,7 @@ function onlyThere(url) {
 }
 
 async function grafana() {
-  const url = S.settings.grafana_url;
+  const url = grafanaUrl();
   const power = await powerCard(url);
   if (power) return power;
   if (!url) return addressMissing();
@@ -82,7 +94,7 @@ async function grafana() {
       'bad',
       'O Grafana não está respondendo',
       `${off.why} ${off.fix}`,
-      can('admin') && isLocal(url) && btn('Ligar', turnOn, 'pri', { icon: 'play' }),
+      can('admin') && isLocal(S.settings.grafana_url) && btn('Ligar', turnOn, 'pri', { icon: 'play' }),
     );
   if (isLocal(url) && !isLocal(location.href)) return onlyThere(url);
   const board = BOARDS.some(([id]) => id === sessionStorage.getItem('tb_board')) ? sessionStorage.getItem('tb_board') : BOARDS[0][0];
@@ -104,6 +116,9 @@ async function grafana() {
         h('a', { class: 'btn', href: '#/monitoring/prometheus' }, 'Ver o motivo'),
       ),
     h('div', { class: 'row between' }, segments('Dashboard', BOARDS, board, pick), ext(url, 'Abrir no Grafana', 'btn')),
+    // o navegador confia no certificado do painel e do Grafana em separado, e dentro da página ele não pergunta
+    url !== S.settings.grafana_url &&
+      h('p', { class: 'hint' }, 'Se o quadro aparecer vazio, clique em Abrir no Grafana uma vez e aceite o certificado.'),
     frame,
     can('admin') &&
       h(
@@ -306,7 +321,7 @@ async function viewMonitoring(parts) {
         'Monitoramento',
         'Servidores, aplicações, bancos, backups e alertas',
         !tab && period,
-        tab === 'prometheus' && S.settings.prometheus_url && ext(S.settings.prometheus_url, 'Abrir Prometheus', 'btn'),
+        tab === 'prometheus' && prometheusHere() && ext(S.settings.prometheus_url, 'Abrir Prometheus', 'btn'),
       ),
       tabsNav(
         'Monitoramento',

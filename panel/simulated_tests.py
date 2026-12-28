@@ -9,7 +9,7 @@ BAD = '<failure message="esperado 30, veio 29">carrinho.test.js:14</failure>'
 
 
 class SimulatedTestsMixin:
-    def run_tests(self, image, command, mount, workdir, name="", timeout=1200):
+    def run_tests(self, image, command, mount, workdir, name="", timeout=1200, cache=""):
         base = Path(mount) / (workdir if workdir != "." else "")
         self.history.append(("run", image, command))
         if "exit 1" in command:
@@ -18,7 +18,7 @@ class SimulatedTestsMixin:
             return False, "1 teste falhou"
         return True, "todos os testes passaram"
 
-    def run_isolated(self, name, image, command, env, code=(), workdir="/src", memory="1g", timeout=900, join=""):
+    def run_isolated(self, name, image, command, env, code=(), workdir="/src", memory="1g", timeout=900, join="", cache=""):
         files = set()
         for tar in code:
             tar.seek(0)
@@ -32,6 +32,9 @@ class SimulatedTestsMixin:
         bad = "exit 1" in command or f"{workdir.strip('/')}/TESTFAIL" in files
         report = {"junit.xml": REPORT.format(extra=BAD if bad else "").encode()} if "junit" in command else {}
         return int(bad), "\n".join(["(simulado)", *(["saiu com código 1"] if bad else ["todos os testes passaram"]), *(env.get(k, "") for k in ("MOSTRA",) if k in env)]), report
+
+    def old_packages(self, now):
+        pass
 
     def test_log(self, name, lines=0):
         return "(simulado) rodando…"

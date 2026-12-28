@@ -709,7 +709,7 @@ def test_overview_cards_filters_and_timeline(page, panel_url):
 
     def fake(route):
         stage = lambda name, label, status, a=None, b=None: {"name": name, "label": label, "status": status, "started_at": a, "finished_at": b}
-        route.fulfill(json={**route.fetch().json(), "apps": [app(1, "loja", "live", "success"), app(2, "fila", "live", "failed"), app(3, "mural", "stopped", "success")], "activity": [],
+        route.fulfill(json={**route.fetch().json(), "apps": [app(1, "loja", "live", "success"), app(2, "fila", "live", "failed"), app(3, "mural", "stopped", "success")], "activity": [], "services": None,
                             "dora": {"deploys_30d": 9, "success_30d": 7, "warnings_30d": 2, "success_rate": 78, "rollbacks_30d": 0, "avg_pipeline_s": 40},
                             "databases": 3, "databases_state": {"up": 2, "down": 1, "late": 1}, "last_backup": 1,
                             "host": {"ts": time.time(), "cpu": {"pct": 10, "limit": 90}, "mem": {"pct": 40, "limit": 90}, "disk": {"pct": 88, "limit": 85}},
@@ -1188,7 +1188,7 @@ def test_mandatory_rule_locks_the_field_in_the_application(page, panel_url):
     try:
         page.goto(panel_url + "/#/pipeline")
         page.get_by_text("Procurar vulnerabilidades na imagem").wait_for(timeout=5000)
-        lock = page.get_by_role("button", name="Vulnerabilidade crítica bloqueia: regra obrigatória")
+        lock = page.get_by_role("button", name="regra de Vulnerabilidade crítica bloqueia")
         assert lock.inner_text() == "Opcional"
         lock.click()
         assert lock.inner_text() == "Sempre desligado" and lock.get_attribute("aria-pressed") == "true"
@@ -1760,7 +1760,7 @@ def test_applications_and_databases_as_cards_or_as_a_list(page, panel_url):
     assert "PostgreSQL" in card.inner_text() and card.get_by_role("link", name="loja", exact=True).get_attribute("href") == "#/apps/1"
 
     page.goto(panel_url + "/#/apps")
-    card = page.locator(".tile", has_text="loja")
+    card = page.locator(".tile", has_text="abcdef1")         # o cartão do banco também cita a loja, e pode estar saindo da tela
     card.locator(".cat-av.on img").wait_for(timeout=5000)
     assert "Go" in card.inner_text() and "abcdef1" in card.inner_text()
     page.get_by_role("button", name="Lista", exact=True).click()
@@ -1771,3 +1771,82 @@ def test_applications_and_databases_as_cards_or_as_a_list(page, panel_url):
     page.get_by_role("button", name="Cartões").click()
     card.locator("dt", has_text="Versão").click(force=True)          # um ponto sem link nenhum
     page.wait_for_url("**/#/apps/1")
+
+
+def test_a_slow_stage_shows_the_download_the_reason_and_cancel(page, panel_url):
+    """A etapa diz o que está baixando, e o aviso de demora muda no lugar, sem recriar o botão."""
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "lenta", "repo_url": "https://github.com/acme/lenta.git"}])["id"]
+    now, seen = time.time(), {"slow": None, "doing": "Baixando o Git: 10% (4 de 37 MB)", "asked": 0}
+
+    def fake(route):
+        seen["asked"] += 1
+        stages = [{"id": 1, "ord": 1, "name": "source", "label": "Código", "status": "running", "started_at": now - 600, "finished_at": None, "doing": seen["doing"], "log": "$ git fetch"}]
+        route.fulfill(**as_json({"id": 7, "app_id": aid, "status": "running", "trigger": "manual", "approval": "", "note": "", "commit_sha": "", "commit_msg": "", "started_at": now - 600, "finished_at": None,
+                                 "cancelling": False, "rollbackable": False, "stages": stages, "slow": seen["slow"], "commits": []}))
+    page.route("**/api/deployments/7", fake)
+    try:
+        page.goto(f"{panel_url}/#/apps/{aid}/pipelines/7")
+        page.get_by_text("Baixando o Git: 10% (4 de 37 MB)").wait_for(timeout=5000)
+        cancel = page.get_by_role("button", name="Cancelar")
+        assert cancel.count() == 1 and "baixando…" in page.locator(".node").first.inner_text()
+        seen["slow"] = {"name": "source", "label": "Código", "seconds": 600, "normal": 6, "why": "Provável motivo: a internet."}
+        warning = page.get_by_role("note").filter(has_text="A etapa Código está demorando mais que o normal")
+        warning.get_by_text("Já são 10 min 0 s, e costuma levar 6 s. Provável motivo: a internet.").wait_for(timeout=8000)
+        assert cancel.count() == 1 and page.get_by_role("status").filter(has_text="A etapa Código está demorando").count() == 1
+        cancel.focus()
+        seen["slow"] = {**seen["slow"], "seconds": 700}
+        warning.get_by_text("Já são 11 min 40 s").wait_for(timeout=8000)
+        assert cancel.evaluate("e => e === document.activeElement")
+        cancel.click()
+        page.get_by_text("Cancelar a publicação #7?").wait_for(timeout=3000)
+        page.keyboard.press("Escape")
+        assert page.errors == []
+    finally:
+        page.unroute("**/api/deployments/7")
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}"])
+
+
+def test_the_environment_is_on_every_app_and_filters(page, panel_url):
+    """Produção, teste e prévia aparecem no cartão e na linha, com filtro."""
+    login(page, panel_url)
+    ids = [page.evaluate(API, ["POST", "/api/apps", {"name": n, "repo_url": "https://github.com/acme/loja.git"}])["id"] for n in ("loja", "loja-teste", "loja-pr")]
+    extra = {"loja-teste": {"environment": "test", "preview_of": ids[0]}, "loja-pr": {"preview_of": ids[0], "pr_number": 12}}
+    page.route("**/api/apps", lambda r: r.fulfill(**as_json([{**a, **extra.get(a["name"], {})} for a in r.fetch().json()])))
+    try:
+        for view in ("cards", "list"):
+            page.evaluate("v => localStorage.setItem('tb_view_apps', v)", view)
+            page.goto(panel_url + "/#/")
+            page.goto(panel_url + "/#/apps")
+            page.locator(".env").nth(2).wait_for(timeout=5000)
+            row = page.locator(".tile, tbody tr")
+            for name, tag in (("loja", "Produção"), ("loja-teste", "Teste"), ("loja-pr", "Prévia do PR #12")):
+                assert row.filter(has=page.get_by_role("link", name=name, exact=True)).locator(".env").text_content() == "ambiente: " + tag
+        page.get_by_label("Todos os ambientes").select_option("test")
+        assert page.locator(".env").all_text_contents() == ["ambiente: Teste"]
+    finally:
+        page.evaluate("() => localStorage.clear()")
+        page.unroute("**/api/apps")
+        for i in reversed(ids):
+            page.evaluate(API, ["DELETE", f"/api/apps/{i}"])
+
+
+def test_fields_and_buttons_on_a_phone(browser, panel_url):
+    """No toque: campo com letra de 16px (o Safari aproxima a tela com menos), alvo de 44px e nada passando da largura."""
+    ctx = browser.new_context(viewport={"width": 390, "height": 664}, has_touch=True, is_mobile=True, device_scale_factor=2)
+    pg = ctx.new_page()
+    try:
+        pg.goto(panel_url)
+        pg.fill("input[autocomplete=username]", "admin")
+        pg.fill("input[type=password]", ADMIN_PW)
+        assert pg.locator("input[type=password]").evaluate("e => parseFloat(getComputedStyle(e).fontSize)") >= 16
+        pg.keyboard.press("Enter")
+        pg.locator(".tabbar").wait_for(timeout=15000)
+        for r in ("#/apps/new", "#/audit", "#/settings/avisos", "#/catalog"):
+            pg.goto(panel_url + "/" + r)
+            pg.wait_for_timeout(700)
+            bad = pg.evaluate("""() => [...document.querySelectorAll('.btn,select,.seg button,.tabbar>*,label.opt')].filter(e => e.checkVisibility() && e.getBoundingClientRect().height && e.getBoundingClientRect().height < 40)
+                .map(e => e.className + ' ' + e.getBoundingClientRect().height)""")
+            assert not bad and pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), (r, bad)
+    finally:
+        ctx.close()

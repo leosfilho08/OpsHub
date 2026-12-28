@@ -1,6 +1,7 @@
 /* Lista, importação e cadastro de aplicações. */
 import { act, api, saveJson } from '../core/api';
 import { h } from '../core/dom';
+import { envOf, envTag, ENVIRONMENTS } from '../core/env-tag';
 import { invalid, named } from '../core/form';
 import { APP_STATE, ago, outcome, outcomeText, repoName, repoPath, sha7 } from '../core/format';
 import { stateIcon } from '../core/icons';
@@ -100,7 +101,7 @@ const appTile = (a, repo) =>
     name: a.name,
     href: '#/apps/' + a.id,
     logo: a.face.logo,
-    kind: [a.face.name || KIND[a.kind] || a.kind, a.environment === 'test' && ', ambiente de teste'],
+    kind: [envTag(a), a.face.name || KIND[a.kind] || a.kind],
     badge: badge(APP_STATE[a.state][0], APP_STATE[a.state][1]),
     facts: [
       a.domain ? ['Endereço', h('span', { class: 'clip', title: a.domain }, a.domain)] : null,
@@ -149,7 +150,8 @@ async function viewApps() {
       rows: apps,
       brief: a => [a.id, a.name],
       card: a => appTile(a, repoText(a.repo_url)),
-      search: a => [a.name, a.face.name, a.repo_url, a.branch, a.domain, KIND[a.kind], orgOf(a), ...a.tags].join(' '),
+      search: a =>
+        [a.name, a.face.name, a.repo_url, a.branch, a.domain, KIND[a.kind], ENVIRONMENTS[envOf(a)], orgOf(a), ...a.tags].join(' '),
       placeholder: 'Buscar por nome, repositório, domínio ou etiqueta',
       order: [0, 'asc'],
       filters: [
@@ -164,6 +166,12 @@ async function viewApps() {
           label: 'Todos os tipos',
           options: Object.entries(KIND).filter(([k]) => apps.some(a => a.kind === k)),
           test: (a, v) => a.kind === v,
+        },
+        apps.some(a => envOf(a) !== 'prod') && {
+          id: 'env',
+          label: 'Todos os ambientes',
+          options: Object.entries(ENVIRONMENTS).filter(([k]) => apps.some(a => envOf(a) === k)),
+          test: (a, v) => envOf(a) === v || !apps.some(x => envOf(x) === v), // o último ambiente filtrado pode ter saído da lista
         },
         orgs.length > 0 && {
           id: 'org',
@@ -184,7 +192,8 @@ async function viewApps() {
           sort: a => a.name,
           cell: a => [
             h('a', { href: '#/apps/' + a.id }, a.name),
-            a.environment === 'test' && [' ', badge('info', 'teste')],
+            ' ',
+            envTag(a),
             h('div', { class: 'hint clip appmsg', title: `${repoPath(a.repo_url)}, branch ${a.branch}` }, repoText(a.repo_url)),
             a.org && orgs.length > 0 && h('div', { class: 'hint clip appmsg narrow-only' }, a.org.name),
             tagList(a.tags),

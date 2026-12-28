@@ -109,6 +109,8 @@ a.badge:hover{text-decoration:none;filter:brightness(1.12)}
 .b-running,.b-queued,.b-info,.b-dev{background:var(--info-bg);color:var(--blue)}
 .b-warning,.b-high,.b-medium,.b-waiting{background:var(--warn-bg);color:var(--amber)}
 .b-admin{background:color-mix(in srgb,var(--purple) 13%,transparent);color:var(--purple)}
+.env{display:inline-block;padding:0 6px;border:1px solid var(--line2);border-radius:var(--r-s);color:var(--muted);font-size:var(--t-xs);font-weight:500;line-height:18px;white-space:nowrap;vertical-align:middle}
+.env:is(.env-test,.env-preview){border-style:dashed;color:var(--text)}.tile .env{margin-right:6px}
 .chip{display:inline-flex;align-items:center;gap:6px;padding:1px 8px;border-radius:var(--r-s);background:var(--neutral-bg);color:var(--text);font-size:var(--t-xs);font-weight:500}
 .tags{display:inline-flex;flex-wrap:wrap;gap:4px}td .tags{display:flex;margin-top:4px}
 .chip .av{width:18px;height:18px;font-size:9px}
@@ -186,7 +188,7 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .modal{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:24px 16px;background:rgb(5 6 9/.6);animation:fade .12s}
 @keyframes fade{from{opacity:0}}
 @keyframes pop{from{opacity:0;transform:translateY(-3px)}}
-.modal>.card{width:min(560px,100%);max-height:calc(100vh - 48px);overflow:auto;background:var(--raised);border-color:var(--line2);box-shadow:var(--shadow-pop);padding:24px}
+.modal>.card{width:min(560px,100%);max-height:calc(100dvh - 48px);overflow:auto;background:var(--raised);border-color:var(--line2);box-shadow:var(--shadow-pop);padding:24px}
 .modal>.card>h2{font-size:var(--t-lg);margin-bottom:8px}
 .modal>.card.wide{width:min(860px,100%)}
 .modal>.card.ask{width:min(440px,100%)}
@@ -201,7 +203,7 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 
 /* ── busca rápida (js/core/palette.js): a altura muda com os resultados, o campo não sai do lugar ── */
 .modal.pal{align-items:flex-start;padding:min(18vh,180px) 16px 16px}
-.modal.pal>.card{display:flex;flex-direction:column;width:min(680px,100%);max-height:min(560px,calc(100vh - min(18vh,180px) - 24px));padding:0;border-radius:12px;overflow:hidden}
+.modal.pal>.card{display:flex;flex-direction:column;width:min(680px,100%);max-height:min(560px,calc(100dvh - min(18vh,180px) - 24px));padding:0;border-radius:12px;overflow:hidden}
 .pal-h{display:flex;align-items:center;gap:12px;padding:10px 12px 10px 18px;border-bottom:1px solid var(--line)}
 .pal-h>svg{flex:none;color:var(--muted)}
 .pal-f{position:relative;flex:1;min-width:0}
@@ -352,11 +354,16 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .btn,.btn.sm,input,select{min-height:44px}
   .btn.icon,.btn.icon.sm{width:44px}
   .menu-list .btn{min-height:44px}
-  .seg :is(button,a){min-height:40px}
+  .seg :is(button,a){min-width:44px;min-height:44px}
+  .dt-bar :is(select,.search input){min-height:44px}
+  label.opt:not(.card){margin-block:0;padding-block:10px}
+  :is(details.more,details.plain,.onb-done)>summary{min-height:44px}
   .tabs a{padding-block:12px}
   input[type=checkbox],input[type=radio]{width:20px;height:20px;min-height:0}
-  .search svg{top:14px}
+  .search svg,.dt-bar .search svg{top:14px}
 }
+/* o Safari do iPhone aproxima a tela sozinho em campo com letra menor que 16px, e não volta */
+@media(pointer:coarse){input,select,textarea:not(.code),.dt-bar :is(select,.search input){font-size:max(16px,var(--t))}}
 @media(max-width:900px){
   .card{padding:16px}
   .it-h{padding:14px 16px;gap:12px}.it-b{padding:0 16px 16px}
@@ -366,7 +373,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .search{max-width:none;flex-basis:100%}
   #toasts{left:12px;right:12px;bottom:calc(78px + var(--sab));max-width:none}
   .modal{align-items:flex-end;padding:0}
-  .modal>.card{width:100%!important;max-height:92vh;border-radius:12px 12px 0 0;padding:20px 16px calc(16px + var(--sab))}
+  .modal>.card{width:100%!important;max-height:92dvh;border-radius:12px 12px 0 0;padding:20px 16px calc(16px + var(--sab))}
   .modal-foot .btn{flex:1}
   /* a busca ocupa a tela inteira, com o campo em cima e longe do teclado */
   .modal.pal{padding:0;background:var(--bg)}
@@ -375,7 +382,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
   .pal-i{min-height:54px}
   .pal-t{flex-direction:column;align-items:stretch;gap:0}.pal-t small{flex:none}
   .pal-k{display:none}
-  .modal.drawer>.card{height:auto;max-height:94vh;border-width:1px 0 0;border-radius:12px 12px 0 0;padding:0}
+  .modal.drawer>.card{height:auto;max-height:94dvh;border-width:1px 0 0;border-radius:12px 12px 0 0;padding:0}
   .drawer .dw-h,.drawer .dw-b,.drawer .modal-foot{padding-inline:16px}
   /* tabelas viram listas: primeira coluna é o título, as demais vão com o nome ao lado, a última é a ação */
   .card>table,.card>div>table{margin:0;width:100%}
@@ -428,7 +435,6 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 @media(forced-colors:active){.badge,.dot{border:1px solid CanvasText}.switch .sw{border:1px solid CanvasText}}
 @media(max-width:700px){.alert{flex-wrap:wrap}.alert>.grow{flex:1 1 calc(100% - 40px)}.alert>.row{padding-left:30px}}
 @media(max-width:900px){
-  .dt-bar .search svg{top:8px}
   .bar:has(.acts>.menu:not(.named)){position:relative}
   .bar .acts>.menu:not(.named){position:absolute;top:0;right:0}
   .bar:has(.acts>.menu:not(.named))>.grow{padding-right:44px}

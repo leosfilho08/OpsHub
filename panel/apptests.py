@@ -417,7 +417,7 @@ class AppTestsMixin:
                 secret = {k: v for k, v in self.runtime_env(place.app["id"], said.append, fresh=False).items() if k in keys} if keys else {}
             self.ensure_test_image(image, said.append)
             workdir = "/src" if t["dir"] in ("", ".") else f"/src/{t['dir']}"
-            rc, out, files = self.engine.run_isolated(self._test_box(rid), image, command, {**secret, **env}, code, workdir, t["memory"], t["minutes"] * 60, join=place.container if t["opens_app"] else "")
+            rc, out, files = self.engine.run_isolated(self._test_box(rid), image, command, {**secret, **env}, code, workdir, t["memory"], t["minutes"] * 60, join=place.container if t["opens_app"] else "", cache=place.app["slug"])
         finally:
             for tar in code:
                 tar.close()

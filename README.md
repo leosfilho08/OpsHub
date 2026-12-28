@@ -97,10 +97,8 @@ O script pede a sua senha do `sudo`, instala o que falta, cria senhas fortes e l
 
 ```text
   ✔ Tudo no ar
-    Painel ........ http://127.0.0.1:8090     usuário: admin   senha: (criada na hora)
-    Grafana ....... http://127.0.0.1:3001      usuário: admin   senha: (criada na hora)
-    Prometheus .... http://127.0.0.1:9090
-    Alertmanager .. http://127.0.0.1:9093
+    Painel ........ https://192.168.0.10:8090     usuário: admin   senha: (criada na hora)
+    Grafana ....... https://192.168.0.10:3001     usuário: admin   senha: (criada na hora)
 ```
 
 O painel vira um serviço e liga junto com o computador. Se o Docker foi instalado agora, saia da sessão do Linux e entre de novo uma vez.
@@ -131,7 +129,9 @@ make panel                    # liga o painel e mostra a senha do admin
 
 ### Passo 3: abrir o painel
 
-Abra **http://127.0.0.1:8090** no navegador e entre com o usuário `admin` e a senha que apareceu no terminal.
+Abra o endereço que apareceu no terminal e entre com o usuário `admin` e a senha que apareceu junto. Ele tem o IP da sua máquina e abre em qualquer aparelho da mesma rede. Nesta máquina também serve **http://127.0.0.1:8090**, que é o endereço de quem usou `make panel`.
+
+> Na primeira vez, o navegador avisa que não conhece o certificado, porque ele é criado na sua máquina. A conexão é cifrada mesmo assim. Para tirar o aviso, veja *Rede, Domínios* no painel.
 
 ## Primeiro uso
 
@@ -178,7 +178,20 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 | Esqueci a senha do painel | No Ubuntu e no Debian, `./scripts/opshub.sh password` mostra a senha criada na instalação. No Fedora e no Windows, `.venv/bin/python -m panel reset-password admin` cria outra |
 | Outro problema | *Configurações, Diagnóstico* mostra o que falta e o comando para corrigir |
 
-> **Não abra a porta 8090 para a internet.** Para acessar de outro aparelho, use um túnel SSH ou um domínio com HTTPS, como explica a [Instalação](docs/INSTALACAO.md#3-acesso-de-outro-aparelho).
+> **Não abra a porta 8090 para a internet.** Na mesma rede, use o IP da máquina. De fora dela, use um túnel SSH ou um domínio com HTTPS, como explica a [Instalação](docs/INSTALACAO.md#3-acesso-de-outro-aparelho).
+
+## Desinstalar
+
+Na pasta do projeto:
+
+```bash
+./scripts/opshub.sh uninstall          # tira o painel e o monitoramento
+./scripts/opshub.sh uninstall --tudo   # apaga também aplicações, bancos, volumes, backups locais e dados do painel
+```
+
+Os dois mostram a lista do que vai sair e perguntam antes. No primeiro, as aplicações e os bancos continuam no ar, e uma instalação nova encontra tudo como estava. **O segundo não tem volta:** ele só começa depois que você escreve `APAGAR TUDO`.
+
+Para ver a lista sem apagar nada, acrescente `--ver`. No Fedora e no Windows, feche antes o terminal do `make panel`. O Docker e a pasta do projeto ficam, e no fim o script mostra como tirar cada um. Detalhes na [Instalação](docs/INSTALACAO.md#7-desinstalar).
 
 ## Documentação
 

@@ -75,7 +75,7 @@ class ChecksStages:
         for st in self.extra:
             def custom(log, st=st):
                 self._test_image(st["image"], log)
-                ok, out = self.maker.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa")
+                ok, out = self.maker.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa", cache=self.slug)
                 log(out)
                 if not ok:
                     if st["allow_failure"]:

@@ -7,7 +7,10 @@ import { LABEL, dur } from '../../core/format';
 /** De quem é a pipeline: `github`, `gitlab` ou `opshub`. O tom de fundo (.src-ci e .src-own) nunca vem sem este ícone e o nome. */
 const sourceIcon = who => h('span', { class: 'src-ic' }, icon(who, 16));
 
-const timeOf = s => (s.started_at && s.status !== 'skipped' ? dur(s.started_at, s.finished_at) : LABEL[s.status]);
+const timeOf = s =>
+  s.started_at && s.status !== 'skipped'
+    ? dur(s.started_at, s.finished_at) + (s.doing && s.status === 'running' ? ', baixando…' : '')
+    : LABEL[s.status];
 
 function stageNode(s, on, pick) {
   const own = { class: `node s-${s.status} ${on ? 'sel' : ''}`, 'data-stage': s.name, title: LABEL[s.status] };

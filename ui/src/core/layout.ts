@@ -343,7 +343,7 @@ const versionEl = () =>
       class: 'side-ver',
       href: '#/settings/sobre',
       title: 'Versão do painel: abrir Sobre',
-      'aria-label': `Versão ${S.user.version}: abrir Sobre`,
+      'aria-label': `Versão v${S.user.version}: abrir Sobre`,
     },
     'v' + S.user.version,
   );

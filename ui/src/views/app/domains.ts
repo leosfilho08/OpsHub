@@ -5,7 +5,7 @@ import { when } from '../../core/format';
 import { invalid, named } from '../../core/form';
 import { render } from '../../core/router';
 import { can } from '../../core/state';
-import { alertBox, ask, badge, btn, field, iconBtn, modal, section, sel, skeleton } from '../../core/ui';
+import { alertBox, ask, badge, btn, ext, field, iconBtn, modal, section, segments, sel, skeleton } from '../../core/ui';
 import { edited } from '../../core/unsaved';
 import { domainReport } from '../domain-check';
 
@@ -168,4 +168,38 @@ function maintenanceSection(a) {
   );
 }
 
-export { accessSection, domainSection, maintenanceSection };
+/** Sem domínio, a aplicação abre pelo IP da máquina: aqui se escolhe se os outros aparelhos da rede também entram. */
+function lanSection(a) {
+  const { choice, default: open, panel, on, why } = a.lan;
+  const save = async v => {
+    if (await act(() => api('PUT', `/api/apps/${a.id}/lan`, { choice: v }), 'Acesso salvo')) render();
+  };
+  const now = !panel
+    ? [
+        'O painel ainda não está na rede local, então a aplicação só abre nesta máquina. ',
+        h('a', { href: '#/network/dominios' }, 'Abrir em Rede, Domínios'),
+      ]
+    : why
+      ? `Só nesta máquina: ${why}.`
+      : on
+        ? ['Abre em ', ext(a.url, a.url), ' quando está publicada. Por http:// também responde.']
+        : 'Só abre nesta máquina.';
+  return section(
+    'Rede local',
+    'Quem está na mesma rede pode abrir a aplicação pelo IP desta máquina, sem domínio.',
+    h('p', { class: 'mt0' }, now),
+    can('admin') &&
+      segments(
+        'Acesso pela rede local',
+        [
+          ['', `Escolha geral (${open ? 'na rede' : 'só nesta máquina'})`],
+          ['1', 'Na rede'],
+          ['0', 'Só nesta máquina'],
+        ],
+        choice,
+        save,
+      ),
+  );
+}
+
+export { accessSection, domainSection, lanSection, maintenanceSection };

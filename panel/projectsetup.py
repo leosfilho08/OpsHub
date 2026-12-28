@@ -82,12 +82,11 @@ class ProjectSetupMixin:
         if plain:
             self.set_env(actor, made[name], plain)
 
-    @staticmethod
-    def _part_address(key, target, notes):
+    def _part_address(self, key, target, notes):
         """Quem abre o endereço decide a forma dele: o navegador da pessoa usa o de fora; outro container, o nome dentro da rede do Docker."""
         if PUBLIC_ENV.match(key) or FRONT_KEY.search(key):
             notes.append(f"{key} ficou com o endereço deste servidor (porta {target['host_port']}). Quando cadastrar o domínio de {target['name']}, troque o valor e publique de novo.")
-            return f"http://127.0.0.1:{target['host_port']}"
+            return self.app_address(target)
         return f"http://tb-{target['slug']}:{target['container_port']}"
 
     def _new_database_name(self, base, engine, databases):

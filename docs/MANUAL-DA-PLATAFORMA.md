@@ -59,6 +59,7 @@
 52. Projetos reconhecidos, versão da linguagem e logs
 53. Fora do ar, manutenção, acessos e publicar a partir de casa
 54. Duas pessoas ao mesmo tempo
+55. Demora na publicação, CPU alta e ambientes
 
 ---
 
@@ -1058,6 +1059,16 @@ Como: `assets.py` serve a interface com endereço versionado, que o navegador gu
 | Tamanho do Monitoramento | 468 KB | 105 KB |
 
 Como: a espera pela saúde pergunta a cada 0,2 s nos primeiros 5 s, em vez de uma vez por segundo; `dockersock.py` lê o consumo pelo socket do Docker e compara com a leitura anterior (servidor remoto, outro contexto ou Docker anterior ao 20.10 continuam pelo `docker stats`); `appfacts.py` busca de uma vez o que a lista mostra de cada aplicação; os gráficos chegam resumidos, e na aba *Métricas* cada ponto guarda o pico do intervalo.
+
+**Terceira rodada (28/12/2026).** Publicações seguidas, com commit novo em cada uma, em Docker de verdade e na mesma máquina de 4 núcleos:
+
+| O que mudou | Antes | Depois |
+|---|---|---|
+| Publicar uma página em Python que não trata o pedido para encerrar | 24,5 s | 4,3 s |
+| Publicar um projeto Node com 480 pacotes, teste e build, sem Dockerfile | 37,7 s | 27,3 s |
+| Etapa Build desse projeto Node | 21,7 s | 13,7 s |
+
+Como: os containers das aplicações sobem com um processo inicial (`--init`) que repassa o pedido para encerrar; sem ele, o Docker esperava 10 s até cortar, na candidata e em cada réplica. Imagem que já traz o próprio (s6, tini, systemd) fica como estava. A primeira publicação depois de atualizar ainda espera uma vez, porque a versão que está no ar foi criada do jeito antigo. O Dockerfile gerado copia primeiro os arquivos de dependências quando isso é seguro, e `pkgcache.py` guarda os downloads por aplicação: no build, em cache do BuildKit; nos testes, em um volume refeito a cada mês. As telas já respondiam em menos de 0,3 s e não mudaram.
 
 ## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 
@@ -2729,3 +2740,84 @@ arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A ab
   padrão ou, nas variáveis, `{"NOME": at}`. Sem ele, grava direto, como antes.
 - **Para quem desenvolve:** `panel/editrev.py`, `ui/src/core/conflict.ts` e `tests/panel/test_concurrency.py`.
 
+---
+
+## 55. Demora na publicação, CPU alta e ambientes
+
+### 55.1 O que é baixado antes
+
+Toda publicação usa o Git isolado (`alpine/git`), o scanner (`aquasec/trivy`) e a lista de vulnerabilidades. São uns 260 MB de download e 2,5 GB no
+disco, uma vez. O painel começa a baixar sozinho poucos segundos depois de abrir, inclusive depois de uma atualização, e não segura ninguém.
+
+- **Se você publicar no meio:** a etapa espera o mesmo download e mostra o andamento, como "Baixando o Git: 45% (12 de 37 MB)". Dá para cancelar.
+- **Se o download parar:** depois de 2 minutos sem receber nada, o painel tenta mais uma vez e segue com o Git da máquina. Sem a lista de
+  vulnerabilidades nova, vale a última baixada; sem nenhuma, a etapa Segurança avisa e a publicação continua.
+- **Onde ver:** *Diagnóstico*, "Primeira publicação". Se falhar, o painel tenta de novo em 15 minutos.
+- **Quando não baixa:** com menos de 6 GB livres. A lista não é renovada depois de 7 dias sem publicação.
+
+### 55.2 Uma etapa demorando mais que o normal
+
+O normal é o tempo do meio (mediana) das últimas 10 vezes em que a etapa deu certo naquela aplicação. O aviso aparece quando ela leva o triplo disso
+**e** pelo menos um minuto a mais. Com menos de 3 vezes no histórico, vale um limite folgado: 2 minutos em Código, 5 em Segurança, 15 no build e nos testes.
+
+- O aviso mostra há quanto tempo a etapa roda, quanto costuma levar, o provável motivo e **Cancelar**. A versão no ar não muda ao cancelar.
+- O motivo é um palpite: vem do download em andamento, do uso do servidor ou do que costuma atrasar aquela etapa. O log diz o resto.
+- Aprovação, CI de fora e troca gradual não contam, porque esperam de propósito.
+- **Aviso externo:** "Uma etapa está demorando demais", em *Configurações, Avisos*. Quem já tinha escolhido os avisos um a um precisa marcar este.
+
+### 55.3 CPU alta: quem está usando
+
+Quando a CPU passa do limite, o painel olha quais programas mais usam o processador e escreve no alerta o nome que você conhece, como "varredura de
+vulnerabilidades (62%), loja (14%)". A porcentagem é do servidor inteiro. O cartão *Servidor do painel*, na Visão geral, mostra o mesmo. Com a CPU
+normal essa leitura não roda. No Docker Desktop, builds e downloads aparecem juntos como "Docker Desktop".
+
+### 55.4 Produção, Teste ou Prévia
+
+A etiqueta ao lado do nome diz o ambiente. Borda cheia é produção; borda tracejada é uma cópia (teste ou prévia de um PR). Ela não tem cor, porque cor
+no painel só fala de situação. Em *Aplicações* há um filtro por ambiente quando existe mais de um.
+
+### 55.5 Para quem desenvolve
+
+`panel/prepare.py`, `panel/progress.py`, `panel/slowstage.py`, `panel/busy.py`, `ui/src/views/app/slow.ts` e `ui/src/core/env-tag.ts`; testes em
+`test_slowstage.py`, `test_toolbox.py` e `test_imagescan.py`.
+
+---
+
+## 56. Rede local: painel e aplicações no IP da máquina
+
+### 56.1 O que abre e onde
+
+| O quê | Endereço | Quem decide |
+|---|---|---|
+| Painel | `https://IP-da-máquina:8090` | *Rede, Domínios, Rede local*, ou `./scripts/opshub.sh lan on` e `lan off` |
+| Grafana | `https://IP-da-máquina:3001` | abre e fecha junto com o painel |
+| Aplicações com porta | `https://IP-da-máquina:porta`, e também por `http://` | escolha geral na mesma tela, e a de cada uma em *Configurar, Geral, Rede local* |
+| Bancos de dados | só na máquina | *Expor*, em cada banco, como antes |
+| Prometheus e Alertmanager | só na máquina | não abrem na rede, porque não têm senha |
+
+Uma instalação nova já vem aberta na rede local. Quem atualiza continua como estava até ligar. Nesta máquina, `http://127.0.0.1:8090` continua valendo.
+
+O painel usa o IP da placa que sai para a rede. Com mais de uma rede, a mesma tela deixa escolher. Se o IP mudar, o painel acompanha em até 15 segundos e refaz o certificado; o endereço que as pessoas usam muda junto, então vale reservar o IP no roteador.
+
+### 56.2 O aviso do navegador
+
+A conexão é cifrada, mas nenhuma empresa conhecida certifica um IP de rede local. O painel cria a própria autoridade certificadora, que só vale para endereços de rede local, e o navegador avisa até ela ser instalada em cada aparelho. O arquivo e o passo a passo estão em *Rede, Domínios, Tirar o aviso de segurança do navegador*. Confira a impressão digital antes de instalar. A chave da autoridade fica em `tls/`, dentro dos dados do painel, com permissão 0600.
+
+### 56.3 O que não abre
+
+- **IP da internet:** se o IP da máquina é público, nada é aberto. Use um domínio (capítulo 10 e *Rede, Domínios*).
+- **Aplicação com senha no domínio:** a senha é pedida pelo proxy, e pela porta ninguém a pediria.
+- **Painel com `PANEL_BIND` diferente de `127.0.0.1`:** ele já atende em outro endereço.
+- **Aplicação cuja primeira réplica está em outro servidor.**
+
+### 56.4 Se outro aparelho não abre
+
+1. Os dois precisam estar na mesma rede. Redes de visitantes costumam isolar os aparelhos.
+2. Com o firewall do Ubuntu ligado, libere só a sua rede: `sudo ufw allow from 192.168.0.0/16 to any port 8090,3001 proto tcp`, e a porta de cada aplicação.
+3. No Windows com WSL2, o IP que o painel vê é o do Ubuntu, que os outros aparelhos não alcançam. Use o modo de rede espelhado do WSL ou um domínio.
+
+Quem está na rede local alcança todas as aplicações abertas nela, e os containers desta máquina também. Em uma rede com gente desconhecida, deixe *Só nesta máquina*.
+
+### 56.5 Para quem desenvolve
+
+`panel/lan.py`: um único laço atende todas as portas, olha o primeiro byte para separar HTTPS de HTTP e entrega a conexão do painel ao próprio servidor web, com o endereço real de quem acessa. `PANEL_LAN=1` liga na instalação e `PANEL_LAN_IP` fixa o IP. Testes em `test_lan.py`.

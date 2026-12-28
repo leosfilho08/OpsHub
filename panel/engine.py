@@ -7,8 +7,10 @@ import re
 import shutil
 import socket
 import subprocess
+import tempfile
+from pathlib import Path
 
-from . import halt, legacy
+from . import halt, legacy, pkgcache, progress
 from .errors import PanelError
 from .imagescan import ImageScanMixin, OFFLINE, TRIVY_IMAGE
 from .composecli import ComposeCliMixin
@@ -22,6 +24,9 @@ from .enginetests import TestRunsMixin
 from .enginefiles import FilesMixin
 from .hostusage import parse_usage, read_command
 from .imagepull import ImagePullMixin
+
+
+OWN_INIT = re.compile(r'["\s/](?:init|my_init|tini(?:-static)?|dumb-init|catatonit|s6-svscan|systemd)["\s]')
 
 
 def port_free(port: int) -> bool:
@@ -162,14 +167,36 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
 
     # ------------------------------------------------------------- imagens
     def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target=""):
-        args = ["build", "-t", image, "-f", str(dockerfile), *(["--target", target] if target else [])]
+        cached = self._with_packages(dockerfile, image)
+        args = ["build", "-t", image, "-f", str(cached or dockerfile), *(["--target", target] if target else [])]
         if cache_ref:       # reaproveita camadas de builds anteriores (cache inline publicado no registry)
             args += ["--cache-from", cache_ref, "--build-arg", "BUILDKIT_INLINE_CACHE=1"]
         for k, v in build_args.items():
             args += ["--build-arg", f"{k}={v}"]
         args.append(str(context))
-        rc, out = self._run(args, timeout=1800, config=config)
+        try:
+            rc, out = self._run(args, timeout=1800, config=config)
+        finally:
+            if cached:
+                shutil.rmtree(cached.parent, ignore_errors=True)
         return rc == 0, out[-6000:]
+
+    def _with_packages(self, dockerfile, image):
+        """Cópia do Dockerfile gerado, com o cache de pacotes; None se não muda nada. Só o BuildKit entende: sem ele, vale o arquivo como está."""
+        try:
+            text = Path(dockerfile).read_text()
+        except (OSError, ValueError):
+            return None
+        new = pkgcache.with_mounts(text, pkgcache.slug_of(image))
+        if new == text or os.environ.get("DOCKER_BUILDKIT") == "0" or self._run(["buildx", "version"], timeout=15)[0] != 0:
+            return None
+        folder = Path(tempfile.mkdtemp(prefix="opshub-build-"))
+        copy = folder / "Dockerfile"
+        copy.write_text(new)
+        ignore = Path(f"{dockerfile}.dockerignore")         # o Docker procura esta lista ao lado do Dockerfile que recebe
+        if ignore.is_file() and not ignore.is_symlink():
+            shutil.copyfile(ignore, f"{copy}.dockerignore")
+        return copy
 
     def push_as(self, image, ref, config=None):
         """Envia a imagem com o nome que ela tem no registry, sem deixar uma etiqueta a mais no computador."""
@@ -202,6 +229,9 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         return rc == 0, "encontrada no registry" if rc == 0 else out.strip()[-300:]
 
     def pull(self, ref, config=None):
+        if progress.listening():
+            ok, out = self.pull_said(ref, config=config)
+            return ok, out.strip()[-300:]
         rc, out = self._run(["pull", "--quiet", ref], timeout=900, config=config)
         return rc == 0, out.strip()[-300:]
 
@@ -251,7 +281,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                 if rc == 0 and out.lstrip().startswith("{"):
                     return out, tool
         if self.image_exists(TRIVY_IMAGE):        # já foi baixado para a varredura
-            with self._scan_lock:
+            with self._scan_turn():
                 rc, out = self._trivy(["image", "--quiet", "--format", "cyclonedx", *OFFLINE, image])
             if rc == 0 and "{" in out:
                 return out[out.index("{"):], "trivy"
@@ -379,10 +409,16 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         a += ["--pids-limit", str(rt.get("pids_limit") or 512)]
         return a
 
+    def _init_args(self, image):
+        """Um processo 1 que repassa o pedido para encerrar. Sem ele, Node e Python sem tratamento próprio nunca o recebem, e cada troca de versão
+        esperava 10 s até o corte. A imagem que já traz o seu (s6, tini, systemd) exige ser a primeira e continua como está."""
+        rc, out = self._run(["image", "inspect", "-f", "{{json .Config.Entrypoint}} {{json .Config.Cmd}}", image], timeout=15)
+        return ["--init"] if rc == 0 and not OWN_INIT.search(out) else []
+
     def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
         self.stop(name)
         rt = runtime or {}
-        args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped",
+        args = ["run", "-d", "--name", name, "--network", rt.get("network") or self.network, "--restart", "unless-stopped", *self._init_args(image),
                 "--memory", memory, "--cpus", cpus, *self._log_args(), *self._runtime_args(rt)]
         if container_port:
             args += ["-p", f"{bind}:{host_port}:{container_port}"]

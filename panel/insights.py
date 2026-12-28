@@ -1,4 +1,5 @@
 """Visão geral, métricas e commits."""
+import json
 import time
 
 from . import diagnose, gitops
@@ -62,7 +63,7 @@ class InsightsMixin:
         if not s:
             return None
         th = self.thresholds()
-        return {"ts": s["ts"], "cpu": {"pct": s["cpu"], "limit": th["alert_cpu"]},
+        return {"ts": s["ts"], "cpu": {"pct": s["cpu"], "limit": th["alert_cpu"], "busy": json.loads(s["busy"] or "[]")},
                 "mem": {"pct": round(100 * s["mem_used_mb"] / max(s["mem_total_mb"], 1), 1), "limit": th["alert_mem"]},
                 "disk": {"pct": round(100 * s["disk_used_gb"] / max(s["disk_total_gb"], 0.01), 1), "limit": th["alert_disk"]}}
 
@@ -80,8 +81,8 @@ class InsightsMixin:
         rank = {"running": 0, "queued": 0, "failed": 1, "waiting": 2}
         app, dep = min(last, key=lambda x: (rank.get(x[1]["status"], 3), -x[1]["id"]))
         d = self.db.one(f"SELECT d.id,d.status,d.trigger,d.commit_sha,d.commit_msg,d.commit_author,d.branch,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.id=?", (dep["id"],))  # nosec B608: WARNINGS é constante
-        stages = self.db.q("SELECT name,status,started_at,finished_at FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
-        return {**d, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"),
+        stages = self.db.q("SELECT name,status,started_at,finished_at,doing FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
+        return {**d, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.slow_stage(dep["id"]),
                 "stages": [{**s, "label": STAGE_LABELS.get(s["name"], s["name"])} for s in stages]}
 
     def app_trouble(self, view):
@@ -131,7 +132,7 @@ class InsightsMixin:
                                WHERE d.app_id=? AND s.name='security' AND s.status!='skipped' ORDER BY d.id DESC LIMIT 1""", (a["id"],))
             rows.append({"app": a["name"], "app_id": a["id"], "trivy": bool(a["trivy"]), "scan": s})
         checks = [
-            {"name": "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto", "steps": env_steps("PANEL_BIND=127.0.0.1")},
+            {"name": "Painel aberto na rede local só com HTTPS" if self.lan_on() else "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto", "steps": env_steps("PANEL_BIND=127.0.0.1")},
             {"name": "Políticas de senha ativas (10+ caracteres, maiúscula, minúscula, número)", "ok": True, "hint": ""},
             {"name": "Bloqueio após 5 falhas de login", "ok": True, "hint": ""},
             {"name": "Containers das apps com no-new-privileges e capacidades mínimas", "ok": True, "hint": ""},

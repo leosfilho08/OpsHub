@@ -13,6 +13,8 @@ function h(tag: string, attrs?: Attrs, ...kids: Kid[]) {
     else if (k in el && k !== 'list') el[k] = v;
     else el.setAttribute(k, v === true ? '' : v);
   }
+  // sem marcador no CSS, o VoiceOver do Safari deixa de dizer que é uma lista e quantos itens ela tem
+  if ((tag === 'ul' || tag === 'ol') && !el.hasAttribute('role')) el.setAttribute('role', 'list');
   return add(el, ...kids);
 }
 

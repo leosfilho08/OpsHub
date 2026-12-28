@@ -7,7 +7,9 @@ import io
 import os
 import subprocess
 import tarfile
+from datetime import datetime
 
+from . import pkgcache
 from .engine_env import env_file
 
 TESTS_NET = "tb-testes"
@@ -62,13 +64,13 @@ class TestRunsMixin:
             self._run(["network", "create", "--label", f"{TEST_LABEL}=1", "-o", "com.docker.network.bridge.enable_icc=false", TESTS_NET], timeout=30)
         return TESTS_NET
 
-    def run_tests(self, image, command, mount, workdir, name="", timeout=1200):
-        """Comando na pasta do código da publicação. Fica com até 3/4 da memória e cede o processador às aplicações."""
+    def run_tests(self, image, command, mount, workdir, name="", timeout=1200, cache=""):
+        """Comando na pasta do código da publicação. Fica com até 3/4 da memória e cede o processador às aplicações. `cache`: a aplicação dona dos pacotes baixados."""
         limit = ["--memory", str(host_memory() * 3 // 4)] if host_memory() else []
         # o git do painel roda depois nesta pasta: quem escreve no .git escolhe comandos que ele executaria aqui fora
         history = ["-v", f"{mount}/.git:/src/.git:ro,z"] if os.path.isdir(f"{mount}/.git") else []
         args = ["run", "--rm", *(["--name", name] if name else []), "--label", f"{TEST_LABEL}=1", *self._confined(), *limit, "--cpu-shares", "512", "--pids-limit", "4096",
-                "--network", self._tests_network(), "-v", f"{mount}:/src:z", *history, "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"), image, "sh", "-c", command]
+                "--network", self._tests_network(), "-v", f"{mount}:/src:z", *history, *self._packages(cache), "-w", ("/src" if workdir in ("", ".") else f"/src/{workdir}"), image, "sh", "-c", pkgcache.test_command(command) if cache else command]
         ended = False
         try:
             rc, out = self._run(args, timeout=timeout)
@@ -78,8 +80,29 @@ class TestRunsMixin:
                 self._run(["rm", "-f", "-v", name], timeout=60)
         return rc == 0, out[-6000:]
 
+    def _packages(self, slug):
+        """O volume com os pacotes que os testes desta aplicação já baixaram."""
+        if not slug:
+            return []
+        name = pkgcache.VOLUME + slug
+        if self._run(["volume", "create", "--label", f"{pkgcache.LABEL}=1", name], timeout=30)[0] != 0:
+            return []
+        return ["-v", f"{name}:{pkgcache.FOLDER}", *(x for k, v in pkgcache.TEST_ENV.items() for x in ("-e", f"{k}={pkgcache.FOLDER}/{v}"))]
+
+    def old_packages(self, now):
+        """Apaga os volumes de pacotes com mais de um mês. O Docker recusa os que estão em uso, e eles ficam para a próxima."""
+        rc, out = self._run(["volume", "ls", "-q", "--filter", f"label={pkgcache.LABEL}=1"], timeout=30)
+        for name in out.split() if rc == 0 else ():
+            made = self._run(["volume", "inspect", "-f", "{{.CreatedAt}}", name], timeout=15)[1].strip()
+            try:
+                age = now - datetime.fromisoformat(made.replace("Z", "+00:00")).timestamp()
+            except ValueError:
+                continue
+            if age > pkgcache.KEEP_DAYS * 86400:
+                self._run(["volume", "rm", name], timeout=60)
+
     # ------------------------------------------------------------------ teste isolado
-    def run_isolated(self, name, image, command, env, code=(), workdir="/src", memory="1g", timeout=900, join=""):
+    def run_isolated(self, name, image, command, env, code=(), workdir="/src", memory="1g", timeout=900, join="", cache=""):
         """Roda `command` numa cópia do código. `code`: arquivos tar já abertos. `join`: container que o teste alcança pelo nome APP_HOST.
         Devolve (código de saída, log, {relatório: conteúdo}); código 124 é tempo esgotado e 125 é «nem começou»."""
         net = self._own_net(name, join) if join else self._tests_network()
@@ -88,7 +111,7 @@ class TestRunsMixin:
         try:
             with env_file({**env, "REPORT_DIR": REPORT_DIR}) as ef:
                 rc, out = self._run(["create", "--name", name, "--label", f"{TEST_LABEL}=1", *self._confined(), "--memory", memory, "--memory-swap", memory, "--cpus", "1", "--pids-limit", "2048",
-                                     "--shm-size", "256m", "--log-driver", "json-file", "--log-opt", "max-size=5m", "--log-opt", "max-file=2", "--network", net, "--user", "0", "--workdir", workdir,
+                                     "--shm-size", "256m", "--log-driver", "json-file", "--log-opt", "max-size=5m", "--log-opt", "max-file=2", "--network", net, "--user", "0", "--workdir", workdir, *self._packages(cache),
                                      "--env-file", ef, "--entrypoint", "sh", image, "-c", WRAPPER, "sh", command], timeout=120)
             for tar in code if rc == 0 else ():
                 rc, out = self._feed(name, tar)

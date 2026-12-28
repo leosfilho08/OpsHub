@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # OpsHub — instala e controla TUDO com um comando (Ubuntu 22.04 / 24.04 / 26.04 LTS).
 #   ./scripts/opshub.sh install   instala Docker/Python/git, cria senhas e sobe painel + Prometheus + Alertmanager + Grafana
-#   ./scripts/opshub.sh up|down|restart|status|logs [serviço]|password|doctor|update   (update = instala a versão nova e reinicia o painel)
+#   ./scripts/opshub.sh up|down|restart|status|logs [serviço]|password|doctor|update|lan on|lan off|uninstall   (lan = abre o painel no IP desta máquina, por HTTPS; update = instala a versão nova e reinicia o painel)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -66,6 +66,7 @@ make_env() {
   cat > "$ENVF" <<ENV
 PANEL_DATA=$STATE/data
 PANEL_BIND=${PANEL_BIND:-127.0.0.1}
+PANEL_LAN=${PANEL_LAN:-1}
 PANEL_PORT=$PORT
 PANEL_ADMIN_USER=admin
 PANEL_ADMIN_PASSWORD=$admin
@@ -126,18 +127,43 @@ up() {
   summary
 }
 
+panel_cli() { (set -a; . "$ENVF"; set +a; cd "$ROOT" && python3 -m panel "$@"); }
+
+# O painel no IP da máquina, por HTTPS (panel/lan.py). Vazio quando está fechado ou quando o IP é da internet
+lan_url() {
+  local url; url="$(panel_cli lan url 2>/dev/null | tail -n1)" || true
+  [ -n "$url" ] || return 0
+  for _ in $(seq 1 20); do curl -fsSk "$url/healthz" >/dev/null 2>&1 && { echo "$url"; return 0; }; sleep 1; done
+}
+
+# O firewall do Ubuntu, quando ligado, barra os outros aparelhos: quem abre a porta é a pessoa
+firewall_hint() {
+  grep -q '^Status: active' <<<"$(sudo ufw status 2>/dev/null)" || return 0
+  local net; net="$(ip -o -4 route show scope link 2>/dev/null | awk -v ip="$1" '$0 ~ "src " ip "( |$)" {print $1; exit}')"
+  echo "  O firewall está ligado. Para os outros aparelhos entrarem: sudo ufw allow from ${net:-192.168.0.0/16} to any port $PORT,3001 proto tcp"
+}
+
 summary() {
   . "$ENVF"
+  local lan base graf; lan="$(lan_url)"; base="${lan:-http://127.0.0.1:$PORT}"; graf="http://127.0.0.1:3001"
+  [ -z "$lan" ] || graf="${lan%:*}:3001"
   cat <<TXT
 
   ✔ Tudo no ar
-    Painel ........ http://127.0.0.1:$PORT     usuário: admin   senha: $PANEL_ADMIN_PASSWORD
-    Grafana ....... http://127.0.0.1:3001      usuário: admin   senha: $GRAFANA_ADMIN_PASSWORD
-    Prometheus .... http://127.0.0.1:9090
-    Alertmanager .. http://127.0.0.1:9093
+    Painel ........ $base     usuário: admin   senha: $PANEL_ADMIN_PASSWORD
+    Grafana ....... $graf     usuário: admin   senha: $GRAFANA_ADMIN_PASSWORD
+    Prometheus e Alertmanager não têm senha: só abrem nesta máquina, em http://127.0.0.1:9090 e http://127.0.0.1:9093
+  O painel está baixando, em segundo plano, o que a primeira publicação usa. O andamento aparece em Diagnóstico.
   Senhas ficam em $ENVF (./scripts/opshub.sh password mostra de novo).
-  Acesso de outro aparelho (celular/notebook): ssh -L $PORT:127.0.0.1:$PORT usuario@este-pc  — ou veja docs/INSTALACAO.md.
 TXT
+  if [ -n "$lan" ]; then
+    lan="${lan#https://}"
+    echo "  Esses endereços abrem em qualquer aparelho da sua rede. Nesta máquina também serve http://127.0.0.1:$PORT."
+    echo "  Na primeira vez o navegador avisa que não conhece o certificado: ele é criado aqui. Para tirar o aviso, veja Rede, Domínios, no painel."
+    firewall_hint "${lan%:*}"
+  else
+    echo "  Para abrir em outro aparelho da sua rede, por HTTPS: ./scripts/opshub.sh lan on"
+  fi
 }
 
 case "${1:-help}" in
@@ -155,6 +181,11 @@ case "${1:-help}" in
   doctor) [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"; set -a; . "$ENVF"; set +a; cd "$ROOT"
     # logo depois de instalar, a sessão aberta ainda não vale o grupo docker (o painel, que é um serviço, já vale): confere com ele
     if ! docker info >/dev/null 2>&1 && id -nG "$USER" | grep -qw docker && command -v sg >/dev/null; then sg docker -c "python3 -m panel doctor"; else python3 -m panel doctor; fi ;;
+  lan)
+    need_user; [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
+    panel_cli lan "${2:-}" || exit 1
+    lan="$(lan_url)"; [ -z "$lan" ] || { lan="${lan#https://}"; firewall_hint "${lan%:*}"; } ;;
+  uninstall) shift; exec bash "$ROOT/scripts/uninstall.sh" "$@" ;;
   password) . "$ENVF"; echo "painel  admin / $PANEL_ADMIN_PASSWORD"; echo "grafana admin / $GRAFANA_ADMIN_PASSWORD" ;;
   update)
     need_user; need_crypto; cd "$ROOT"

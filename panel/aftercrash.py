@@ -50,7 +50,7 @@ class AfterCrashMixin:
         return row["status"] == "queued" and not row["image"] and row["trigger"] != "promote"
 
     def _start_over(self, did):
-        self.db.x("UPDATE stages SET status='pending', started_at=NULL, finished_at=NULL, log='' WHERE deployment_id=?", (did,))
+        self.db.x("UPDATE stages SET status='pending', started_at=NULL, finished_at=NULL, log='', doing='', slow_at=NULL WHERE deployment_id=?", (did,))
         self.db.x("UPDATE deployments SET note='' WHERE id=?", (did,))
         self._spawn(did)
 
@@ -58,7 +58,7 @@ class AfterCrashMixin:
         run = self._pipeline(did)
         slug, web = run.slug, run.app["kind"] in ("web", "worker")
         self.db.x("UPDATE deployments SET approval='expired' WHERE id=? AND approval='pending'", (did,))
-        self.db.x("UPDATE stages SET status='failed', finished_at=?, log=log||? WHERE deployment_id=? AND status='running'", (time.time(), f"\n{WHY}", did))
+        self.db.x("UPDATE stages SET status='failed', doing='', finished_at=?, log=log||? WHERE deployment_id=? AND status='running'", (time.time(), f"\n{WHY}", did))
         if web:
             for name in (f"tb-{slug}-cand", f"tb-{slug}-canary", *(f"tb-{slug}-green{i}" for i in range(run.app["replicas"]))):
                 if self.engine.status(name) != "absent":

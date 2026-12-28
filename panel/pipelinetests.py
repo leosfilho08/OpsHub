@@ -31,7 +31,7 @@ class TestStages:
         a = self.app
         if a["test_command"] and a["test_image"]:
             self._test_image(a["test_image"], log)
-            ok, out = self.maker.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-teste")
+            ok, out = self.maker.run_tests(a["test_image"], a["test_command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-teste", cache=self.slug)
             log(out)
             if not ok:
                 raise StageFailed("testes falharam")

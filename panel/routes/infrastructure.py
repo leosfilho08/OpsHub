@@ -58,6 +58,9 @@ def register(route, panel):
     @route("PUT", "/api/network/settings", "admin")
     def net_settings_put(ctx): return panel.port_settings_save(ctx.user, ctx.body or {})
 
+    @route("PUT", "/api/network/lan", "admin")
+    def lan_put(ctx): return panel.lan_save(ctx.user, ctx.body)
+
     @route("GET", "/api/network/domains", "viewer")
     def net_domains(ctx): return panel.domains_overview()
 

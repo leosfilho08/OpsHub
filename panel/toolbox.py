@@ -11,12 +11,12 @@ import hashlib
 import os
 import re
 import subprocess
-import threading
+import time
 import uuid
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import halt
+from . import halt, progress
 
 LABEL = "opshub.tool"
 GIT_IMAGE = "alpine/git:v2.49.1"
@@ -25,6 +25,9 @@ ANSIBLE_FILE = """FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ansible openssh-client sshpass git ca-certificates python3-jmespath && rm -rf /var/lib/apt/lists/*
 """
 ANSIBLE_IMAGE = "opshub/ansible:" + hashlib.sha256(ANSIBLE_FILE.encode()).hexdigest()[:12]
+NAMES = {GIT_IMAGE: "o Git", ANSIBLE_IMAGE: "o Ansible"}
+IDLE_SECONDS = 120          # download parado: a publicação não espera mais que isto por tentativa
+RETRY_SECONDS = 600         # uma publicação chama o Git várias vezes; sem isto, cada chamada esperaria o mesmo download que não anda
 PROXIES = ("HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "https_proxy", "http_proxy", "no_proxy")
 CA_FILES = ("/etc/ssl/certs/ca-certificates.crt", "/etc/pki/tls/certs/ca-bundle.crt")       # Debian e Ubuntu; Fedora
 CA_NAMES = ("SSL_CERT_FILE", "GIT_SSL_CAINFO", "REQUESTS_CA_BUNDLE")
@@ -50,23 +53,30 @@ def _loopback(address):
 class Toolbox:
     def __init__(self, engine, folder, on=True, memory="2g"):
         self.engine, self.folder, self.on, self.memory = engine, Path(folder), on, memory
-        self._getting = threading.Lock()
+        self._failed = {}           # imagem que não baixou -> quando
 
     # ------------------------------------------------------------------ imagens
-    def ready(self, image):
-        """Garante a imagem aqui, baixando ou montando na primeira vez."""
-        with self._getting:
-            if self._docker(["image", "inspect", image], 30)[0] == 0:
-                return image
-            if image == ANSIBLE_IMAGE:
-                lent = proxies()
-                net = ["--network", "host"] if any(_loopback(v) for k, v in lent.items() if "no" not in k.lower()) else []
-                rc, out = self._docker(["build", "-t", image, *net, *(x for k in lent for x in ("--build-arg", k)), "-"], 1800, ANSIBLE_FILE)
-            else:
-                rc, out = self._docker(["pull", "--quiet", image], 900)
-        if rc != 0:
+    def ready(self, image, patient=True):
+        """Garante a imagem aqui, baixando ou montando na primeira vez. `patient=False`: se acabou de falhar, não tenta de novo agora."""
+        if self._docker(["image", "inspect", image], 30)[0] == 0:
+            return image
+        if not patient and time.time() - self._failed.get(image, 0) < RETRY_SECONDS:
+            raise ToolError(f"a imagem {image} não baixou há pouco")
+        what = NAMES.get(image, f"a imagem {image}")
+        if image == ANSIBLE_IMAGE:
+            ok, out = self.engine.bring(image, what, self._build_ansible, 1800)
+        else:
+            ok, out = self.engine.bring(image, what, lambda: self.engine.pull_said(image, what, idle=IDLE_SECONDS, attempts=2), 900)
+        if not ok:
+            self._failed[image] = time.time()
             raise ToolError(f"não consegui preparar a imagem {image}: {out.strip()[-300:]}")
         return image
+
+    def _build_ansible(self):
+        lent = proxies()
+        net = ["--network", "host"] if any(_loopback(v) for k, v in lent.items() if "no" not in k.lower()) else []
+        rc, out = self._docker(["build", "-t", ANSIBLE_IMAGE, *net, *(x for k in lent for x in ("--build-arg", k)), "-"], 1800, ANSIBLE_FILE)
+        return rc == 0, out
 
     def _docker(self, args, timeout, text=None):
         try:
@@ -135,8 +145,9 @@ class Toolbox:
         if any(_loopback(v) for k, v in lent.items() if "no" not in k.lower()):
             network = "host"            # o programa que faz a ponte para a internet só atende nesta máquina
         try:
-            self.ready(GIT_IMAGE)
-        except ToolError:
+            self.ready(GIT_IMAGE, patient=False)
+        except ToolError as e:
+            progress.note(f"⚠ segui com o Git desta máquina: {str(e)[:200]}")
             return None                 # sem a imagem, a publicação não pode parar: valem as proteções de gitops.py
         # os hooks e os filtros da máquina não existem lá dentro, e o usuário também não
         cmd, box, name = self.command(GIT_IMAGE, [*rules, *args], {"GIT_TERMINAL_PROMPT": "0", "GIT_CONFIG_NOSYSTEM": "1", **lent}, write=[folder], cwd=folder, network=network)

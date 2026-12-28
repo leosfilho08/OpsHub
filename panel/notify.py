@@ -13,7 +13,7 @@ from . import inbox, telegram
 
 # Eventos agrupados do jeito que a tela mostra: (id, título, [(código, nome)])
 GROUPS = [
-    ("deploy", "Publicações", [("deploy.failed", "Uma publicação falhou"), ("deploy.attention", "Passou, mas com avisos"), ("deploy.success", "Deu tudo certo"), ("approval", "Está esperando aprovação"),
+    ("deploy", "Publicações", [("deploy.failed", "Uma publicação falhou"), ("deploy.attention", "Passou, mas com avisos"), ("deploy.slow", "Uma etapa está demorando demais"), ("deploy.success", "Deu tudo certo"), ("approval", "Está esperando aprovação"),
                                ("rollback", "Voltou para a versão anterior"), ("preview", "Prévia de pull request"), ("canary", "Liberação aos poucos (canário)")]),
     ("health", "Aplicações e servidor", [("health.down", "Uma aplicação saiu do ar"), ("health.up", "Uma aplicação voltou"), ("alert.firing", "Uso no limite, HTTPS vencendo e outros alertas"), ("alert.resolved", "O alerta foi resolvido")]),
     ("data", "Backups e tarefas", [("backup.failed", "Um backup falhou"), ("backup.restored", "Um backup foi restaurado"), ("job.failed", "Uma tarefa agendada falhou"), ("test.failed", "Um teste agendado falhou")]),
@@ -22,7 +22,7 @@ GROUPS = [
 EVENTS = tuple(code for _, _, items in GROUPS for code, _ in items)
 KINDS = {"slack": "Slack", "teams": "Microsoft Teams", "discord": "Discord", "generic": "Webhook"}
 CHANNELS = ("webhook", "whatsapp", "telegram", "email")
-ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "test.failed": "🧪", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱", "deploy.attention": "⚠️", "ansible.failed": "🛠️", "check.attention": "🔎"}
+ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "approval": "⏸️", "health.down": "🔴", "health.up": "🟢", "alert.firing": "🚨", "alert.resolved": "✅", "backup.failed": "💾", "backup.restored": "♻️", "test": "🔔", "job.failed": "⏱️", "test.failed": "🧪", "preview": "🔍", "canary": "🐤", "infra.apply": "🏗️", "infra.failed": "🧱", "deploy.attention": "⚠️", "deploy.slow": "⏳", "ansible.failed": "🛠️", "check.attention": "🔎"}
 
 
 class Notifier:

@@ -19,6 +19,7 @@ class Stack:
     web: bool = True  # falso: nada no código atende pedidos pela rede
 
 
+GENERATED = "# Gerado pelo painel:"
 KEEP, KEEP_NAME = "/data", "dados"
 
 

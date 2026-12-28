@@ -55,6 +55,9 @@ def register(route, panel):
     @route("POST", "/api/apps/{id}/rollback", "dev", client="app")
     def rollback(ctx, id): return {"deployment": panel.start_rollback(ctx.user, int(id), (ctx.body or {}).get("deployment_id"), bool((ctx.body or {}).get("backup_first")))}
 
+    @route("PUT", "/api/apps/{id}/lan", "admin")
+    def app_lan(ctx, id): return panel.app_lan_save(ctx.user, id, str(ctx.body.get("choice") or ""))
+
     @route("POST", "/api/apps/{id}/deployments/{did}/cancel", "dev", client="app")
     def deploy_cancel(ctx, id, did):
         panel.deploy_cancel(ctx.user, int(id), int(did))

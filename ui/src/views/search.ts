@@ -47,6 +47,7 @@ const SPOTS: any[][] = [
   ['#/network/dominios', 'Domínios', 'Rede', 'certificado ssl tls https caddy proxy dns endereco site', team],
   ['#/network/ajustes', 'Ajustes da rede', 'Rede', 'faixa de portas reservadas', team],
   ['#/network/dominios', 'Endereço do painel', 'Rede, Domínios', 'url publica link webhook dominio', team, 'Endereço do painel'],
+  ['#/network/dominios', 'Rede local', 'Rede, Domínios', 'ip maquina celular outro computador https certificado lan', team, 'Rede local'],
   [
     '#/settings/avisos',
     'Limites dos alertas',

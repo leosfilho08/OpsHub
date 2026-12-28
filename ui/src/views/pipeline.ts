@@ -80,9 +80,10 @@ function settingsForm(v, off, onChange) {
       input = I[key];
     const paint = () => {
       const on = locked.has(key);
-      fill(b, icon(on ? 'lock' : 'unlock'), !on ? 'Opcional' : input && !input.checked ? 'Sempre desligado' : 'Obrigatório');
+      const text = !on ? 'Opcional' : input && !input.checked ? 'Sempre desligado' : 'Obrigatório';
+      fill(b, icon(on ? 'lock' : 'unlock'), text);
       b.setAttribute('aria-pressed', String(on));
-      b.setAttribute('aria-label', `${settingName(key)}: regra obrigatória`);
+      b.setAttribute('aria-label', `${text}: regra de ${settingName(key)}`);
       b.title = on
         ? 'Igual em todas as aplicações. Clique para deixar cada uma mudar'
         : 'Cada aplicação pode mudar. Clique para tornar obrigatório';

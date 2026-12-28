@@ -40,6 +40,12 @@ def _store_databases(conn):
                     WHERE x.action='catalogo.instalado' AND x.target=databases.name AND x.ts>=databases.created_at ORDER BY x.ts LIMIT 1), '') WHERE COALESCE(store_item,'')=''""")
 
 
+def _progress(conn):
+    """O que a etapa faz agora, quando o painel avisou que ela demora, e quem mais usava o processador na leitura."""
+    _columns("stages", "doing TEXT DEFAULT ''", "slow_at REAL")(conn)
+    _columns("host_samples", "busy TEXT DEFAULT ''")(conn)
+
+
 STEPS = [           # (número, nome, lista de instruções SQL ou função que recebe a conexão)
     # repositório escolhido por alguém de uma organização e com token próprio: daqui em diante, só esse token vale (gitaccount.py)
     (2, "token próprio nos repositórios das organizações", [
@@ -61,6 +67,8 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
     (12, "portas de outros serviços de uma aplicação Compose", _columns("apps", "doors TEXT DEFAULT ''")),
     (13, "países dos acessos", ["""CREATE TABLE IF NOT EXISTS app_countries(app_id INTEGER NOT NULL, day INTEGER NOT NULL, country TEXT NOT NULL, hits INTEGER DEFAULT 0,
         PRIMARY KEY(app_id,day,country)) WITHOUT ROWID"""]),
+    (14, "andamento e demora das etapas, e quem usa o processador", _progress),
+    (15, "aplicações abertas na rede local", _columns("apps", "lan TEXT DEFAULT ''")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

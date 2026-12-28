@@ -127,6 +127,14 @@ def _pages(app, panel):
         found = panel.brand_logo_file()
         return replies.picture(found, "public, max-age=86400") if found else replies.error(visit, 404, "sem logo")
 
+    @app.get("/certificado.crt", include_in_schema=False)
+    def authority(visit: Asked):
+        """O certificado da autoridade deste painel, sem a chave: é público, e quem ainda não confia nele precisa baixar antes de entrar."""
+        path = panel.lan_dir / "autoridade.crt"
+        if not panel.lan_on() or not path.is_file():
+            return replies.error(visit, 404, "o painel não está aberto na rede local")
+        return replies.send(visit, 200, path.read_bytes(), "application/x-x509-ca-cert", {"Content-Disposition": 'attachment; filename="opshub.crt"'})
+
     @app.get("/status/{slug:path}", include_in_schema=False)
     def status_page(visit: Asked, slug: str):
         try:

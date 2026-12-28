@@ -322,11 +322,10 @@ class AppsMixin:
         """Quanto esperar a aplicação responder. Aplicativos de loja criam banco e tabelas na primeira vez."""
         return max(self.health_timeout, 300) if a.get("store_item") else self.health_timeout
 
-    @staticmethod
-    def _app_url(a, replicas):
+    def _app_url(self, a, replicas):
         """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
         first = next((r for r in replicas if r["idx"] == 0), None) or {}
-        return "" if first.get("kind") == "kubernetes" else f"http://{first.get('host') or '127.0.0.1'}:{a['host_port']}"
+        return "" if first.get("kind") == "kubernetes" else self.app_address(a, first.get("host") or "127.0.0.1")
 
     def app_views(self, apps, user=None):
         """A lista inteira com os fatos lidos de uma vez."""
@@ -352,6 +351,8 @@ class AppsMixin:
         if a["domain"]:
             v["domain_url"] = f"https://{a['domain']}"
         v["other_domains"], v["access_user"] = extras(a), a["access_user"]
+        if full:
+            v["lan"] = self.app_lan_view(a)
         v["replica_list"] = [{"idx": r["idx"], "server": r["name"] or "local", "port": r["host_port"]} for r in replicas]
         v["awaiting_approval"] = facts.waiting(a)
         v["running_pipeline"] = a["id"] in self._running

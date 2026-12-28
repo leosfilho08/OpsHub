@@ -58,8 +58,8 @@ class DoctorMixin:
     def doctor(self):
         items = []
 
-        def add(group, name, ok, detail="", fix="", required=False):
-            items.append({"group": group, "name": name, "ok": bool(ok), "detail": detail, "fix": "" if ok else fix, "required": required})
+        def add(group, name, ok, detail="", fix="", required=False, working=False):
+            items.append({"group": group, "name": name, "ok": bool(ok), "working": working, "detail": detail, "fix": "" if ok else fix, "required": required})
 
         v = sys.version_info
         add("Sistema", "Python 3.10 ou mais novo", v >= (3, 10), f"{v.major}.{v.minor}.{v.micro}", "sudo apt install -y python3", True)
@@ -74,6 +74,8 @@ class DoctorMixin:
         ok, info = self.engine.available()
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
             "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)
+        for name, ready, detail in self.prepare_checks():
+            add("Primeira publicação", name, ready, detail, "" if ready is None else "o painel tenta de novo sozinho em 15 minutos; se continuar, confira a internet do servidor e o espaço em disco", working=ready is None)
         add("Rede", "Resolve nomes na internet (github.com)", self.resolves_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
         if self.farm.on:
             try:
@@ -85,5 +87,5 @@ class DoctorMixin:
         du = shutil.disk_usage(self.cfg.data_dir)
         add("Disco", "Pasta de dados com escrita e 2 GB livres", os.access(self.cfg.data_dir, os.W_OK) and du.free > 2 * 1024 ** 3, f"{du.free / 1024 ** 3:.1f} GB livres em {self.cfg.data_dir}",
             "libere espaço (docker system prune) ou aponte PANEL_DATA_DIR para um disco maior", True)
-        bad = [i for i in items if not i["ok"]]
+        bad = [i for i in items if not i["ok"] and not i["working"]]
         return {"items": items, "required_missing": sum(1 for i in bad if i["required"]), "optional_missing": sum(1 for i in bad if not i["required"]), "ok": not any(i["required"] for i in bad)}

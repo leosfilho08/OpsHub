@@ -6,10 +6,11 @@ import { LABEL, ago, dur, outcomeText, sha7 } from '../../core/format';
 import { keep, render } from '../../core/router';
 import { EXTRA, can } from '../../core/state';
 import { dataTable } from '../../core/table';
-import { alertBox, ask, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
+import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
 import { doRollback } from './detail';
 import { inTest } from './publish';
 import { providerFlow } from './provider-flow';
+import { cancelDeploy, slowBox } from './slow';
 import { sourceIcon, stageFlow } from './stage-flow';
 import { stagePanel } from './stage-panel';
 
@@ -119,12 +120,6 @@ const REUSED = {
 
 const iconLink = (href, label) => h('a', { class: 'btn icon sm ghost', href, 'aria-label': label, title: label }, icon('back'));
 
-async function cancel(a, d) {
-  const kept = a.current_deployment_id ? ' A versão que está no ar continua.' : '';
-  if (!(await ask(`Cancelar a publicação #${d.id}?${kept}`))) return;
-  if (await act(() => api('POST', `/api/apps/${a.id}/deployments/${d.id}/cancel`), 'Cancelando a publicação')) render();
-}
-
 async function pipelineDetail(a, did) {
   const d = await api('GET', '/api/deployments/' + did),
     key = 'tb_stage_' + did;
@@ -158,6 +153,10 @@ async function pipelineDetail(a, did) {
   const decide = async (path, ok) => {
     if (await act(() => api('POST', `/api/deployments/${did}/${path}`), ok)) render();
   };
+  const cancel = () => cancelDeploy(a.id, d.id, !!a.current_deployment_id),
+    cancelBtn = running && !d.cancelling && can('dev') && btn('Cancelar', cancel, 'sm', { icon: 'x' }),
+    slow = slowBox(cancel, on => cancelBtn && (cancelBtn.hidden = on)); // no aviso o botão já aparece
+  slow.update(d.slow);
   const gate =
     d.approval === 'pending' &&
     h(
@@ -207,8 +206,9 @@ async function pipelineDetail(a, did) {
         d.id !== a.current_deployment_id &&
         can('dev') &&
         btn('Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha)), 'sm'),
-      running && !d.cancelling && can('dev') && btn('Cancelar', () => cancel(a, d), 'sm', { icon: 'x' }),
+      cancelBtn,
     ),
+    slow.el,
     gate,
     unsent,
     d.approved_by &&
@@ -254,6 +254,7 @@ async function pipelineDetail(a, did) {
       d.stages = nd.stages;
       d.finished_at = nd.finished_at;
       if (ci) ci.deployment(nd);
+      slow.update(nd.slow);
       sync();
       durEl.textContent = dur(nd.started_at, nd.finished_at);
     });

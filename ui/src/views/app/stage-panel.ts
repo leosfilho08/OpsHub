@@ -29,6 +29,7 @@ const stepsList = steps =>
 function stagePanel(a, d) {
   const title = h('div', { class: 'row mb2' }),
     about = h('div', {}),
+    doing = h('p', { class: 'mark mb2', hidden: true }),
     logEl = h('pre', { class: 'log', tabindex: 0, 'aria-label': 'Log da etapa' }),
     logs = new Map(); // log do provedor por job: { text, final, note, tries }
   let cur = null,
@@ -81,6 +82,13 @@ function stagePanel(a, d) {
     logEl.scrollTop = stuck ? logEl.scrollHeight : top;
   }
 
+  /** O download que a etapa espera, com o andamento */
+  function paintDoing(s) {
+    const text = (s.status === 'running' && s.doing) || '';
+    doing.hidden = !text;
+    if (doing.textContent !== text) fill(doing, stateIcon('running', 14), h('span', {}, text));
+  }
+
   function describe(s) {
     const now = JSON.stringify([s.name, s.status, s.job]);
     if (now === drawn) return; // nada mudou: não recria o link nem os passos
@@ -107,12 +115,13 @@ function stagePanel(a, d) {
     const other = !cur || cur.name !== s.name;
     cur = s;
     describe(s);
+    paintDoing(s);
     paintLog();
     if (other) logEl.scrollTop = 0;
     if (s.job && s.job.id && !noLog(s)) fetchLog(s);
   }
 
-  const el = h('div', {}, title, about, logEl, tools.el);
+  const el = h('div', {}, title, about, doing, logEl, tools.el);
   return { el, show };
 }
 

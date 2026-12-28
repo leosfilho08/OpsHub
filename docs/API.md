@@ -145,6 +145,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `DELETE /api/apps/{id}/queue` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/queue/now` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/rollback` | Desenvolvedor | sim |
+| `PUT /api/apps/{id}/lan` | Administrador | não |
 | `POST /api/apps/{id}/deployments/{did}/cancel` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/restart` | Desenvolvedor | sim |
 | `POST /api/apps/{id}/stop` | Desenvolvedor | sim |
@@ -358,6 +359,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PUT /api/network/expected` | Administrador | não |
 | `GET /api/network/settings` | Só leitura | não |
 | `PUT /api/network/settings` | Administrador | não |
+| `PUT /api/network/lan` | Administrador | não |
 | `GET /api/network/domains` | Só leitura | não |
 | `GET /api/network/networks` | Só leitura | não |
 | `POST /api/network/networks` | Administrador | não |

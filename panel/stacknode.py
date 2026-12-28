@@ -39,6 +39,9 @@ class Package:
         self.p = p
         self.scripts = {k: v for k, v in pkg["scripts"].items() if isinstance(v, str)} if isinstance(pkg.get("scripts"), dict) else {}
         self.deps = {k: str(v) for part in ("dependencies", "devDependencies") if isinstance(pkg.get(part), dict) for k, v in pkg[part].items()}
+        asked = json.dumps([pkg.get(x) for x in ("dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions")])
+        # pastas vizinhas e remendos: instalar pede mais do que o package.json
+        self.linked = bool(pkg.get("workspaces") or pkg.get("pnpm") or re.search(r': "(?:(?:file|link|portal|patch|workspace):|[.~/])', asked))
         self.main = next((pkg[k] for k in ("main", "module") if isinstance(pkg.get(k), str) and p.has(pkg[k])), None)
 
     def config(self, *names):
@@ -150,6 +153,27 @@ def _manager(k: Package):
     return "npm install", "npm run", "npm install --no-save", "npx", node
 
 
+LOCKS = ("package-lock.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb")
+SETTINGS = (".npmrc", ".yarnrc", "bunfig.toml", ".pnpmfile.cjs")
+ON_INSTALL = {"preinstall", "install", "postinstall", "prepare", "preprepare", "postprepare", "prepublish"}
+READS_PROJECT = {"prisma", "@prisma/client", "puppeteer", "patch-package"}      # ao instalar, procuram arquivos do projeto
+IGNORES_LOCK = re.compile(r"\s*(?:/|\*\*/)?(?:\*+\s*$|\*\.|\.\*|package|yarn|pnpm|bun|\.npm|\.yarn|\.pnpm)")
+
+
+def _locked(k: Package):
+    """Os arquivos que bastam para instalar as dependências, ou vazio se a instalação pode precisar do resto do código. Copiados antes, a etapa só
+    se repete quando uma dependência muda."""
+    p = k.p
+    if not p.first(*LOCKS) or k.linked or ON_INSTALL & set(k.scripts) or READS_PROJECT & set(k.deps) or p.first("pnpm-workspace.yaml", ".yarnrc.yml"):
+        return ""
+    if p.has(".dockerignore"):
+        rules = p.read(".dockerignore").splitlines()
+        # a pasta que o teste deixou no código não pode ir por cima da que acabou de ser instalada, e os arquivos copiados antes precisam chegar ao build
+        if not any(re.fullmatch(r"(?:\*\*/|/)?node_modules/?\s*", x) for x in rules) or any(IGNORES_LOCK.match(x) for x in rules):
+            return ""
+    return " ".join(["package.json", *(f for f in (*LOCKS, *SETTINGS) if p.has(f))])
+
+
 def _server(k: Package, bun):
     """(comando, arquivo de entrada) de quem não usa uma das ferramentas acima."""
     entry = k.main or k.p.first(*(BUN_MAINS if bun else NODE_MAINS))
@@ -174,7 +198,9 @@ def detect_node(p: Project):
     build = f"RUN {run} build\n" if "build" in k.scripts else f"RUN {execute} {plan.build}\n" if plan else ""
     public = "".join(f"ARG {v}\nENV {v}=${v}\n" for v in p.public) if build else ""        # depois do install: trocar um valor não refaz os downloads
     before, after = (plan.before, plan.after) if plan else ("", "")
-    base = f"FROM {image} AS build\nWORKDIR /app\nCOPY . .\nRUN {install}\n{before}{public}{build}{after}"
+    first = _locked(k)
+    copy = f"COPY {first} ./\nRUN {install}\nCOPY . .\n" if first else f"COPY . .\nRUN {install}\n"
+    base = f"FROM {image} AS build\nWORKDIR /app\n{copy}{before}{public}{build}{after}"
     if plan and plan.site:
         name = f"{plan.name} (build com {'Bun' if bun else 'Node'}, servido por Nginx)"
         return Stack("node-site", name, "package.json", f"{base}\n" + nginx(p, f"COPY --from=build /app/{plan.site} /usr/share/nginx/html", plan.pages))

@@ -262,8 +262,9 @@ class DeploysMixin:
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
             raise PanelError("publicação não encontrada", 404)
-        d["stages"] = self.db.q("SELECT id,ord,name,status,started_at,finished_at,log FROM stages WHERE deployment_id=? ORDER BY ord", (dep_id,))
+        d["stages"] = self.db.q("SELECT id,ord,name,status,started_at,finished_at,doing,log FROM stages WHERE deployment_id=? ORDER BY ord", (dep_id,))
         d["cancelling"] = d["note"] == CANCELLING
+        d["slow"] = None if d["cancelling"] else self.slow_stage(dep_id)
         d["rollout"] = self.rollout_view(dep_id)
         d["diagnosis"] = json.loads(d["diagnosis"]) if d.get("diagnosis") else (self.diagnosis_for(dep_id) if d["status"] in ("failed", "check_failed") else None)
         for s in d["stages"]:

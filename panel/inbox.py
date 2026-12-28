@@ -10,7 +10,7 @@ from . import diagnose, security
 
 # evento -> (severidade, papel mínimo para ver)
 EVENT_META = {
-    "ci.failed": ("warning", "viewer"), "deploy.success": ("success", "viewer"), "deploy.failed": ("critical", "viewer"), "deploy.attention": ("warning", "viewer"), "rollback": ("warning", "viewer"), "approval": ("warning", "viewer"),
+    "ci.failed": ("warning", "viewer"), "deploy.success": ("success", "viewer"), "deploy.failed": ("critical", "viewer"), "deploy.attention": ("warning", "viewer"), "deploy.slow": ("warning", "viewer"), "rollback": ("warning", "viewer"), "approval": ("warning", "viewer"),
     "health.down": ("critical", "viewer"), "health.up": ("success", "viewer"), "alert.firing": ("warning", "viewer"), "alert.resolved": ("success", "viewer"),
     "backup.failed": ("critical", "viewer"), "backup.restored": ("info", "dev"), "job.failed": ("warning", "viewer"), "test.failed": ("warning", "viewer"), "preview": ("info", "viewer"), "canary": ("warning", "viewer"),
     "infra.apply": ("success", "dev"), "infra.failed": ("critical", "dev"), "ansible.failed": ("critical", "dev"), "ansible.drift": ("warning", "dev"), "catalog.installed": ("success", "admin"), "catalog.failed": ("critical", "admin"), "check.attention": ("warning", "viewer"), "test": ("info", "viewer"),

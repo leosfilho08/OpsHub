@@ -185,7 +185,7 @@ class AccountMixin:
         add("Rede", "Acesso ao painel por HTTPS", https, "defina o endereço do painel com https:// em Rede, Domínios, ou use PANEL_TLS_CERT/PANEL_TLS_KEY", "crit", "#/network/dominios")
         add("Rede", "Painel não exposto sem HTTPS", loop or bool(self.cfg.tls_cert), "o painel escuta em " + self.cfg.bind + " sem TLS: use PANEL_BIND=127.0.0.1 atrás de um proxy HTTPS", "crit",
             steps=("Antes, deixe o endereço com HTTPS funcionando em Rede, Domínios: depois desta mudança, só ele chega ao painel de outro computador", *env_steps("PANEL_BIND=127.0.0.1")))
-        behind = (g("public_url") or "").startswith("https://") and loop
+        behind = (g("public_url") or "").startswith("https://") and loop and not self.lan_on()
         add("Rede", "IP real dos clientes configurado atrás do proxy", (not behind) or bool(self.cfg.trusted_proxies), "defina PANEL_TRUSTED_PROXIES=127.0.0.1; senão o bloqueio de login e a auditoria enxergam todos como 127.0.0.1", steps=env_steps("PANEL_TRUSTED_PROXIES=127.0.0.1"))
         # continuidade
         interval = int(g("panel_backup_every_h") or 24)

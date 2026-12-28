@@ -10,14 +10,19 @@ import select
 import struct
 import subprocess
 import termios
+import threading
 import time
 
+from . import halt, progress
+
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+LINES = re.compile(r"[\r\n]+")
 LAYER = re.compile(r"^([0-9a-f]{12}): (.+)$")
 SIZE = re.compile(r"([\d.]+)\s*([kKMGT]?B)(?:/([\d.]+)\s*([kKMGT]?B))?\s*$")
 UNIT = {"B": 1, "kB": 1e3, "KB": 1e3, "MB": 1e6, "GB": 1e9, "TB": 1e12}
 SMALL, GUESS = 1e6, 2e7                     # peso de uma camada que terminou sem dizer o tamanho e de uma que ainda não começou
 IDLE_SECONDS, MAX_SECONDS = 600, 3 * 3600   # o limite é de silêncio: internet lenta não derruba um download que está andando
+STEP_IDLE = 300                             # o mesmo limite dentro de uma publicação: há gente esperando
 TRANSIENT = re.compile(r"timeout|timed out|connection reset|unexpected EOF|EOF$|temporary failure|no route to host|connection refused|50[0234] ", re.I)
 FRIENDLY = (
     (r"no space left on device", "o disco do Docker está cheio. Libere espaço (Containers, Limpeza) e tente de novo"),
@@ -85,30 +90,105 @@ class PullProgress:
                 "layers": len(new), "layers_done": sum(x["state"] == "ok" for x in new)}
 
 
+class BarProgress:
+    """Lê a barra de andamento de quem escreve "32.33 MiB / 150.06 MiB" sem trocar de linha, como o Trivy."""
+    SPLIT = re.compile(r"[\r\n]+|(?<![\d.])(?=\d[\d.]* [KMG]iB / )")
+    BAR = re.compile(r"^([\d.]+) ([KMG])iB / ([\d.]+) ([KMG])iB")
+    POWER = {"K": 2**10, "M": 2**20, "G": 2**30}
+
+    def __init__(self):
+        self.layers = False         # vira verdade quando há o que mostrar
+        self.done = self.total = 0.0
+
+    def feed(self, line):
+        m = self.BAR.match(line)
+        if m:
+            self.layers = True
+            self.done, self.total = float(m[1]) * self.POWER[m[2]], float(m[3]) * self.POWER[m[4]]
+        return bool(m)
+
+    def snapshot(self):
+        full = self.total > 0 and self.done >= self.total
+        return {"fraction": self.done / self.total if self.total else 0.0, "phase": "extract" if full else "download", "bytes": int(self.done), "total": int(self.total), "total_known": True}
+
+
+class Errand:
+    """Um download feito uma vez só, que várias publicações podem esperar. Roda à parte: quem desiste de esperar não o interrompe."""
+
+    def __init__(self, work):
+        self.text, self.result, self.done = "", (False, "o download parou no meio"), threading.Event()
+
+        def run():
+            try:
+                with progress.heard(self._say):
+                    self.result = work()
+            except Exception as e:  # noqa: BLE001
+                self.result = (False, str(e))
+            finally:
+                self.done.set()
+        threading.Thread(target=run, daemon=True, name="download").start()
+
+    def _say(self, text):
+        self.text = text
+
+
 class ImagePullMixin:
-    def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3):
+    _errands_mu = threading.Lock()
+
+    def bring(self, key, what, work, wait=None):
+        """Espera o download `key`, que já pode ter sido começado por outra pessoa. → (ok, texto). `wait`: quantos segundos esperar."""
+        with self._errands_mu:
+            errands = self.__dict__.setdefault("_errands", {})
+            job = errands.get(key)
+            if not job or job.done.is_set():
+                job = errands[key] = Errand(work)
+        begin = time.time()
+        while not job.done.wait(0.2):
+            progress.say(job.text or f"Preparando {what}")
+            halt.check()
+            if wait and time.time() - begin > wait:
+                return False, f"timeout: {what} ainda está baixando"
+        took = time.time() - begin
+        if job.result[0] and took >= 3:
+            progress.note(f"ℹ esperei {took:.0f} s para baixar {what}; fica guardado para as próximas publicações")
+        return job.result
+
+    def pull_said(self, ref, what="", config=None, idle=STEP_IDLE, attempts=1):
+        """Baixa dentro de uma etapa: a pessoa vê o andamento e pode cancelar."""
+        what = what or f"a imagem {ref}"
+        stop = halt.current()
+        progress.say(f"Baixando {what}")
+        ok, out = self.pull_progress(ref, lambda snap: progress.say(progress.download(what, snap)), stop.asked.is_set if stop else lambda: False, attempts, config, idle)
+        halt.check()
+        return ok, out
+
+    def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3, config=None, idle=IDLE_SECONDS):
         """Baixa a imagem avisando o andamento. → (ok, texto). `stop()` verdadeiro encerra o download na hora."""
         out = ""
         for n in range(attempts):
-            ok, out = self._pull_once(ref, on_update, stop)
+            ok, out = self._pull_once(ref, on_update, stop, config, idle)
             if ok or stop() or not TRANSIENT.search(out):
                 return ok, out
             if n + 1 < attempts:
                 time.sleep(2 * (n + 1))          # as camadas já baixadas ficam guardadas: a nova tentativa continua dali
         return False, out
 
-    def _pull_once(self, ref, on_update, stop):
+    def _pull_once(self, ref, on_update, stop, config=None, idle=IDLE_SECONDS):
+        return self._watched(["docker", *(["--config", config] if config else []), "pull", ref], PullProgress(), on_update, stop, idle)
+
+    def _watched(self, cmd, prog, on_update, stop, idle=IDLE_SECONDS):
+        """Roda um comando que mostra o andamento e o acompanha. → (ok, texto)."""
         master, slave = pty.openpty()
         proc = None
         try:
             fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 60, 200, 0, 0))
             try:
-                proc = subprocess.Popen(["docker", "pull", ref], stdin=subprocess.DEVNULL, stdout=slave, stderr=slave, env={**self._env(), "TERM": "xterm"}, start_new_session=True)
+                proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=slave, stderr=slave, env={**self._env(), "TERM": "xterm"}, start_new_session=True)
             except FileNotFoundError:
-                return False, "docker não encontrado no PATH"
+                return False, f"{cmd[0]} não encontrado no PATH"
             finally:
                 os.close(slave)
-            return self._follow(proc, master, on_update, stop)
+            return self._follow(proc, master, on_update, stop, prog, idle)
         finally:
             os.close(master)
             if proc and proc.poll() is None:
@@ -117,15 +197,16 @@ class ImagePullMixin:
                 proc.wait()
 
     @staticmethod
-    def _follow(proc, master, on_update, stop):
-        prog, rest, tail = PullProgress(), "", []
+    def _follow(proc, master, on_update, stop, prog=None, idle=IDLE_SECONDS):
+        prog, rest, tail = prog or PullProgress(), "", []
+        split = getattr(prog, "SPLIT", LINES)
         begin = heard = time.time()
         shown = 0.0
         while True:
             if stop():
                 return False, "cancelado"
             now = time.time()
-            if now - heard > IDLE_SECONDS or now - begin > MAX_SECONDS:
+            if now - heard > idle or now - begin > MAX_SECONDS:
                 return False, "timeout: o download parou de andar"
             if select.select([master], [], [], 0.5)[0]:
                 data = b""
@@ -134,7 +215,7 @@ class ImagePullMixin:
                 if not data:
                     break
                 heard = now
-                *lines, rest = re.split(r"[\r\n]+", rest + data.decode("utf-8", "replace"))
+                *lines, rest = split.split(rest + data.decode("utf-8", "replace"))
                 for ln in lines:
                     if not prog.feed(ln) and ANSI.sub("", ln).strip():
                         tail = [*tail, ANSI.sub("", ln).strip()][-12:]

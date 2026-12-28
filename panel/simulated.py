@@ -115,6 +115,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
     def trust_host(self, host, user, port):
         return "SHA256:simulado"
 
+    def scan_ready(self):
+        return True, ""
+
     def scan_image(self, image):
         return True, "sem críticas", True
 
@@ -293,7 +296,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
 
     join_net = connect_net
 
-    def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3):
+    def pull_progress(self, ref, on_update=lambda snap: None, stop=lambda: False, attempts=3, config=None, idle=600):
         """Baixa de mentira em fatias; `pull_delay` (segundos por fatia) deixa a demonstração e os testes verem o andamento."""
         delay, total = self.shared.get("pull_delay", 0), 420_000_000
         for i in range(21):

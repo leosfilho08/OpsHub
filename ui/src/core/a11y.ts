@@ -171,7 +171,11 @@ import { isTyping } from './dom';
         if (n.nodeType === 1 && n.classList && n.classList.contains('modal')) {
           const o = opener.get(n),
             top = [...document.querySelectorAll<HTMLElement>('.modal')].pop();
-          if (o && document.contains(o) && (!top || top.contains(o))) o.focus(); // uma janela pode ter dado lugar a outra
+          if (o && document.contains(o) && (!top || top.contains(o))) {
+            // uma janela pode ter dado lugar a outra, e o menu que abriu esta já fechou: o foco vai para o botão dele
+            const closed = o.closest('details:not([open])');
+            ((closed && closed.querySelector('summary')) || o).focus();
+          }
         }
       }),
     );

@@ -6,8 +6,8 @@ html[data-text="110"]{--z:1.1}
 html[data-text="125"]{--z:1.25}
 html[data-text="150"]{--z:1.5}
 html[data-text] body{zoom:var(--z)}
-html[data-text] body .side{height:calc(100vh / var(--z))}
-html[data-text] body,html[data-text] .shell,html[data-text] .login{min-height:calc(100vh / var(--z))}
+html[data-text] body .side{height:calc(100dvh / var(--z))}
+html[data-text] body,html[data-text] .shell,html[data-text] .login{min-height:calc(100dvh / var(--z))}
 html[data-text] .modal .card{max-height:calc(90vh / var(--z))}
 @media(max-width:900px){
   html[data-text="150"]{--z:1.3}                             /* em tela estreita, mais que isso cortaria botões */

@@ -67,7 +67,7 @@ class PortsMixin:
             ports = [r["p"] for r in self.db.q(used[k])] if k in used else []
             base = self._range_defaults()[k]
             out.append({"key": k, "label": label, "first": first, "last": last, "used": sum(first <= (p or 0) <= last for p in ports), "default": [base, base + 1999]})
-        return {"ranges": out, "reserved": self.reserved_ports(), "panel_port": self.cfg.port, "panel_open": self.cfg.bind not in ("127.0.0.1", "localhost", "::1")}
+        return {"ranges": out, "reserved": self.reserved_ports(), "panel_port": self.cfg.port, "panel_open": self.lan_on() or self.cfg.bind not in ("127.0.0.1", "localhost", "::1")}
 
     def port_settings_save(self, actor, d):
         self.require(actor, "admin")
@@ -266,4 +266,4 @@ class PortsMixin:
         for r in out:
             r["tunnel"] = r["domain"] in tunnel.get("hosts", [])
         url = self.db.setting("public_url")
-        return {"proxy": px, "tunnel": tunnel, "domains": out, "free": free, "panel": {"url": url, "local": local_address(url)}}
+        return {"proxy": px, "tunnel": tunnel, "domains": out, "free": free, "panel": {"url": url, "local": local_address(url)}, "lan": self.lan_view()}

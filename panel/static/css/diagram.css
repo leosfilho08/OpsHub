@@ -45,7 +45,7 @@
 .mp-flow.dense .mp-n .t{flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;margin:0}
 
 /* painel lateral */
-.mp-side{position:sticky;top:14px;max-height:calc(100vh / var(--z,1) - 28px);overflow:auto}
+.mp-side{position:sticky;top:14px;max-height:calc(100dvh / var(--z,1) - 28px);overflow:auto}
 .mp-ih{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
 .mp-ih h2{margin:0;overflow-wrap:anywhere}
 .mp-sec{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}

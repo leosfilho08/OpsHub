@@ -7,7 +7,8 @@ import { EXTRA, can } from '../../core/state';
 import { badge, btn, field, iconBtn, section } from '../../core/ui';
 import { browseFiles } from '../files';
 import { edited } from '../../core/unsaved';
-import { accessSection, domainSection, maintenanceSection } from './domains';
+import { hasUrl } from '../../core/format';
+import { accessSection, domainSection, lanSection, maintenanceSection } from './domains';
 import { removeApp } from './remove';
 
 const TOML = `[app]
@@ -228,6 +229,7 @@ async function tabConfig(a) {
     { class: 'sections' },
     domainSection(a),
     accessSection(a),
+    hasUrl(a) && lanSection(a),
     a.kind !== 'worker' && a.kind !== 'cron' && maintenanceSection(a),
     !compose && replicasSection(a, servers),
     volumesSection(a),

@@ -23,7 +23,9 @@ O script instala o que faltar, gera as senhas em `~/.opshub/panel.env` (só voc�
 | `./scripts/opshub.sh password` | mostra as senhas |
 | `./scripts/opshub.sh update` | instala a próxima versão numerada e reinicia |
 
-Endereços, todos só neste computador: painel em `http://127.0.0.1:8090`, Grafana em `:3001`, Prometheus em `:9090` e Alertmanager em `:9093`.
+O painel abre em `https://IP-da-máquina:8090` e o Grafana em `https://IP-da-máquina:3001`, para qualquer aparelho da mesma rede. O navegador avisa sobre o certificado na primeira vez, porque ele é criado aqui (capítulo 56 do [manual](MANUAL-DA-PLATAFORMA.md)). Prometheus (`:9090`) e Alertmanager (`:9093`) não têm senha e só abrem na própria máquina.
+
+Para deixar tudo só neste computador: `./scripts/opshub.sh lan off`.
 
 Na primeira vez com Docker, feche a sessão do Linux e entre de novo, para o grupo `docker` valer.
 
@@ -45,7 +47,9 @@ No primeiro uso, o painel cria o usuário `admin` e mostra a senha no terminal. 
 
 ## 3. Acesso de outro aparelho
 
-**Nunca deixe a porta do painel aberta na internet.** Há dois caminhos seguros.
+**Nunca deixe a porta do painel aberta na internet.** Há três caminhos seguros.
+
+**Na mesma rede,** pelo IP da máquina, com HTTPS: já vem ligado na instalação do Ubuntu e do Debian. Em um painel instalado antes da 3.2.0, ligue em *Rede, Domínios* ou com `./scripts/opshub.sh lan on`.
 
 **Túnel SSH,** sem abrir nada: no seu computador, rode `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e abra `http://127.0.0.1:8090`. Variações no capítulo 10 do [manual](MANUAL-DA-PLATAFORMA.md).
 
@@ -81,6 +85,8 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | Variável | Para que serve | Padrão |
 |---|---|---|
 | `PANEL_BIND` e `PANEL_PORT` | endereço e porta do painel | `127.0.0.1` e `8090` |
+| `PANEL_LAN` | com `1`, abre o painel, o Grafana e as aplicações no IP da máquina, por HTTPS. A escolha feita na tela vale mais | `0`, e `1` em instalação nova |
+| `PANEL_LAN_IP` | fixa o IP usado, quando a máquina tem mais de um | automático |
 | `PANEL_PUBLIC_URL` | endereço que as pessoas usam, para links e webhooks | vazio |
 | `PANEL_DATA` | pasta dos dados | `panel/data` |
 | `PANEL_LOG_DIR` | pasta dos logs do painel | `logs`, dentro dos dados |
@@ -116,3 +122,21 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 5. Em *Segurança, Prontidão para produção*, veja o que ainda falta.
 
 Para levar tudo para outra máquina, veja o capítulo 30 do manual.
+
+## 7. Desinstalar
+
+| | `./scripts/opshub.sh uninstall` | `./scripts/opshub.sh uninstall --tudo` |
+|---|---|---|
+| Serviço do painel | sai | sai |
+| Prometheus, Grafana, Alertmanager, cAdvisor e Node exporter | saem; o histórico deles fica nos volumes | saem, com o histórico |
+| Aplicações, bancos e serviços do catálogo | **continuam no ar** | são apagados, com os volumes |
+| Contas, senhas, histórico e backups locais (`~/.opshub`) | ficam | são apagados |
+| Dados em outro disco (*Armazenamento*) e volumes trazidos de fora | ficam | ficam; o script mostra onde estão |
+| Servidores ligados ao painel, Kubernetes e nuvem | não são tocados | não são tocados |
+| Docker, pasta do projeto e programas do sistema | ficam | ficam; o script mostra os comandos |
+
+- `--ver` só mostra a lista. `make uninstall` é o mesmo que o primeiro comando.
+- O script só reconhece como do OpsHub o que está na rede dele, tem o rótulo dele ou foi criado pelo Compose dele. Containers de outros projetos ficam.
+- Antes do `--tudo`, guarde o que importa: baixe os backups em *Backups* ou copie `~/.opshub`. Sem a chave que está ali, os segredos guardados não abrem mais.
+- Quem instalou o certificado do painel no celular ou no computador (capítulo 56 do manual) pode removê-lo nas configurações do aparelho. Se abriu portas no firewall, feche com `sudo ufw status numbered` e `sudo ufw delete`.
+- Em cada servidor ligado ao painel, as aplicações são containers com nome `tb-…`: `docker ps --filter name=tb-` mostra quais.

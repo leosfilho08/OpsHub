@@ -5,6 +5,7 @@ import { icon, stateIcon } from '../../core/icons';
 import { linked } from '../../core/places';
 import { edges } from '../../core/edges';
 import { badge } from '../../core/ui';
+import { cancelDeploy, slowAlert } from '../app/slow';
 import { RESULT } from './parts';
 
 // as etapas de verdade são até quinze; aqui elas se juntam nas seis que qualquer pessoa entende
@@ -43,7 +44,9 @@ function stepsOf(d) {
       ran = list.filter(s => s.started_at && s.status !== 'skipped'),
       loud = list.find(s => s.status === state),
       time = ran.length && dur(ran[0].started_at, state === 'running' ? undefined : ran[ran.length - 1].finished_at),
-      inside = ['failed', 'warning', 'running'].includes(state) && loud && loud.label !== name && loud.label;
+      inside =
+        (state === 'running' && loud && loud.doing) ||
+        (['failed', 'warning', 'running'].includes(state) && loud && loud.label !== name && loud.label);
     const note =
       state === 'waiting' ? 'falta aprovar' : time || (state === 'pending' ? 'a seguir' : state === 'skipped' ? 'não rodou' : LABEL[state]);
     return { name, state, note, inside };
@@ -76,6 +79,12 @@ function timeline(d) {
       d.commit_author && h('span', {}, icon('user', 14), d.commit_author),
       h('span', {}, ago(d.finished_at || d.started_at)),
     ),
+    d.slow &&
+      h(
+        'div',
+        { class: 'mt3' },
+        slowAlert(d.slow, () => cancelDeploy(d.app_id, d.id, !!d.live_sha)),
+      ),
     edges(
       h(
         'ol',

@@ -81,6 +81,7 @@ class AppDomainsMixin:
         if user and not proxymod.ACCESS_HASH.match(made):
             raise PanelError("não consegui preparar a senha: o servidor precisa alcançar o Docker Hub para baixar o proxy (caddy)", 502)
         self._save_or_undo(a, lambda: self.db.x("UPDATE apps SET access_user=?, access_hash=? WHERE id=?", (user, self.db.seal(made) if made else "", app_id)))
+        self.lan_sync()         # com senha, a porta na rede local fecha na hora
         self.db.audit(actor["username"], "app.senha_de_acesso", a["name"], f"pede a senha de {user}" if user else "não pede mais senha")
         return self.app_access(app_id)
 

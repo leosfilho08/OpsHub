@@ -6,6 +6,19 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.2.0 (28/12/2026)
+
+- **No IP da máquina, com HTTPS:** em uma instalação nova, o painel e o Grafana abrem no IP da máquina, para o celular e os outros computadores da mesma rede. Quem digita `http://` vai para `https://`. O certificado é criado aqui, por isso o navegador avisa na primeira vez; em Rede, Domínios está como tirar o aviso. Em quem já tem o painel instalado, nada abre sozinho: ligue em Rede, Domínios ou com `./scripts/opshub.sh lan on`. Prometheus e Alertmanager não têm senha e continuam só na máquina.
+- **Aplicações no IP da máquina:** sem domínio, a aplicação publicada também abre no IP da máquina. Há uma escolha geral em Rede, Domínios, e cada aplicação pode ter a sua em Configurar, Geral. Bancos de dados continuam fechados, e a aplicação que pede senha no domínio não abre pela porta.
+- **Publicação sem espera escondida:** o painel baixa antes, em segundo plano, o que toda publicação usa (o Git isolado, o scanner e a lista de vulnerabilidades). Se uma publicação começar no meio, a etapa mostra o download andando, em MB e em %. O Diagnóstico diz se já está tudo pronto.
+- **Publicação mais rápida:** programas em Python e Node que não tratam o pedido para encerrar faziam cada publicação esperar 10 segundos na versão de teste e mais 10 em cada réplica. A espera acabou. Projetos sem Dockerfile só reinstalam as dependências quando elas mudam, e os testes aproveitam os pacotes já baixados.
+- **Desinstalar:** `./scripts/opshub.sh uninstall` tira o painel e o monitoramento e deixa aplicações, bancos e dados. Com `--tudo`, apaga também o resto. Os dois mostram a lista e perguntam antes.
+- **Etapa demorando:** quando uma etapa passa muito do tempo que costuma levar naquela aplicação, a tela mostra quanto seria o normal, o provável motivo e o botão de cancelar. Quem está fora da tela recebe um aviso novo, uma vez por etapa.
+- **CPU alta explicada:** o alerta e a Visão geral dizem quem mais usa o processador: a aplicação, o banco ou uma varredura.
+- **Ambiente à vista:** cada aplicação leva a etiqueta Produção, Teste ou Prévia do PR, na lista, nos cartões e na Visão geral, com filtro em Aplicações.
+- **Celular e Safari:** os campos não fazem mais o iPhone aproximar a tela, os botões e as opções têm área de toque de 44 px e as janelas não ficam atrás da barra do navegador.
+- **Leitor de tela e teclado:** o Safari volta a anunciar listas e quantos itens elas têm, o aviso de demora é lido uma vez, e fechar uma janela aberta por um menu devolve o foco ao botão do menu.
+
 ## 3.1.0 (27/12/2026)
 
 - **Visão geral, cartões com situação:** cada número diz se está tudo bem ou o que precisa de atenção. Publicações com avisos são contadas à parte, o cartão dos bancos mostra os parados e os backups atrasados, e há um cartão novo com CPU, memória e disco do servidor do painel.

@@ -22,8 +22,8 @@ Espere cerca de 1 minuto e abra `http://127.0.0.1:8099`. Usuário `admin`, senha
 git clone -b develop <endereço do repositório> opshub && cd opshub      # o botão Code do GitHub copia o endereço
 ./scripts/install.sh                                                     # ou: make install-oneline
 ```
-No fim aparece o **diagnóstico** (o que falta instalar) e o endereço do painel: `http://127.0.0.1:8090`.
-Senhas de novo: `./scripts/opshub.sh password`. Outros sistemas, acesso de outro aparelho e servidores reais: [Instalação](INSTALACAO.md).
+No fim aparece o **diagnóstico** (o que falta instalar) e o endereço do painel, com o IP da máquina: `https://IP-da-máquina:8090`. O navegador avisa sobre o certificado na primeira vez.
+Senhas de novo: `./scripts/opshub.sh password`. Desinstalar: `./scripts/opshub.sh uninstall`. Outros sistemas, acesso de outro aparelho e servidores reais: [Instalação](INSTALACAO.md).
 
 ## 2. Primeiro uso (10 minutos)
 1. Entre como `admin` e siga o guia que abre sozinho: ele vai da escolha do projeto até a aplicação no ar. Depois, o cartão **Primeiros passos** da Visão geral mostra o que falta.
