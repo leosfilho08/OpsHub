@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 3.1.0 (27/12/2026)
 
 - **Visão geral, cartões com situação:** cada número diz se está tudo bem ou o que precisa de atenção. Publicações com avisos são contadas à parte, o cartão dos bancos mostra os parados e os backups atrasados, e há um cartão novo com CPU, memória e disco do servidor do painel.
 - **Visão geral, filtros de um toque:** Todas, Em execução, Com falhas, Aguardando aprovação e Paradas, cada um com a quantidade.
