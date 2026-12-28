@@ -4,6 +4,7 @@ import time
 from . import diagnose, gitops
 from .accounts import env_steps, scan_link
 from .appfacts import WARNINGS
+from .pipelinebase import STAGE_LABELS
 
 
 APP_SERIES = "ROUND(AVG(cpu),2) cpu,ROUND(AVG(mem_mb),1) mem_mb,MIN(healthy) healthy"
@@ -31,16 +32,13 @@ class InsightsMixin:
         return self._series("samples", METRIC_SERIES, "app_id=? AND ts>?", (app_id, time.time() - hours * 3600), hours, METRIC_POINTS)
 
     def overview(self, actor):
-        apps, recent = self.app_views(self.visible_apps(actor), actor), {}
-        for d in self.db.q(f"SELECT d.app_id,d.id,d.status,d.started_at,{WARNINGS} FROM apps a JOIN deployments d ON d.id IN (SELECT id FROM deployments WHERE app_id=a.id ORDER BY id DESC LIMIT 8) ORDER BY d.id"):      # nosec B608: WARNINGS é constante
-            recent.setdefault(d["app_id"], []).append({"id": d["id"], "status": d["status"], "warnings": d["warnings"], "at": d["started_at"]})
-        for a in apps:      # "grade de bits": os 8 últimos pipelines de cada app, do mais antigo ao mais recente
-            a["recent"] = recent.get(a["id"], [])
+        apps, staff = self.app_views(self.visible_apps(actor), actor), actor.get("client_id") is None
+        for a in apps:
             a.update(self.app_trouble(a))
         since = time.time() - 30 * 86400
-        deps = self.db.q("SELECT app_id,status,trigger,started_at,finished_at FROM deployments WHERE started_at>? AND status IN ('success','failed')", (since,))
+        deps = self.db.q(f"SELECT d.app_id,d.status,d.trigger,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.started_at>? AND d.status IN ('success','failed')", (since,))      # nosec B608: WARNINGS é constante
         dbs = "SELECT id FROM databases"
-        if actor.get("client_id") is not None:
+        if not staff:
             mine = {a["id"] for a in apps}
             deps = [d for d in deps if d["app_id"] in mine]
             dbs = f"SELECT DISTINCT database_id FROM app_databases WHERE app_id IN ({','.join(map(str, mine)) or 'NULL'})"  # nosec B608: só números
@@ -48,12 +46,43 @@ class InsightsMixin:
         dur = [d["finished_at"] - d["started_at"] for d in deps if d["finished_at"]]
         return {"apps": apps,
                 "dora": {"deploys_30d": len(deps), "success_rate": round(100 * len(ok) / len(deps)) if deps else None,
-                         "success_30d": len(ok), "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
+                         "success_30d": len(ok), "warnings_30d": len([d for d in ok if d["warnings"]]), "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
                          "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None},
                 "activity": self._recent_activity([a["id"] for a in apps]),
-                "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if actor.get("client_id") is None else None,
-                "services": self.services_on_air() if actor.get("client_id") is None else None,       # o catálogo é da plataforma, não das organizações
+                "focus": self._focus(apps),
+                "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if staff else None,
+                # servidor, bancos e catálogo são da plataforma, não das organizações
+                "host": self._host_now() if staff else None, "databases_state": self._databases_state() if staff else None,
+                "services": self.services_on_air() if staff else None,
                 "databases": len(self.db.q(dbs)), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
+
+    def _host_now(self):
+        """Uso do computador do painel na última leitura, em %, com o limite de aviso de cada recurso. None antes da primeira leitura."""
+        s = self.db.one("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 1")
+        if not s:
+            return None
+        th = self.thresholds()
+        return {"ts": s["ts"], "cpu": {"pct": s["cpu"], "limit": th["alert_cpu"]},
+                "mem": {"pct": round(100 * s["mem_used_mb"] / max(s["mem_total_mb"], 1), 1), "limit": th["alert_mem"]},
+                "disk": {"pct": round(100 * s["disk_used_gb"] / max(s["disk_total_gb"], 0.01), 1), "limit": th["alert_disk"]}}
+
+    def _databases_state(self):
+        """Quantos bancos estão no ar, quantos pararam e quantos estão com o backup atrasado."""
+        rows = self.db.q("""SELECT d.backup_every_h,d.last_backup_at,d.created_at,
+                            (SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=d.id ORDER BY ts DESC LIMIT 1) up FROM databases d""")
+        return {"up": len([d for d in rows if d["up"]]), "down": len([d for d in rows if d["up"] == 0]), "late": len([d for d in rows if self.backup_late(d)])}
+
+    def _focus(self, apps):
+        """A publicação que a Visão geral mostra etapa por etapa: a que está andando; sem ela, a que falhou, a que espera aprovação ou a mais nova."""
+        last = [(a, a["last_deployment"]) for a in apps if a["last_deployment"]]
+        if not last:
+            return None
+        rank = {"running": 0, "queued": 0, "failed": 1, "waiting": 2}
+        app, dep = min(last, key=lambda x: (rank.get(x[1]["status"], 3), -x[1]["id"]))
+        d = self.db.one(f"SELECT d.id,d.status,d.trigger,d.commit_sha,d.commit_msg,d.commit_author,d.branch,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.id=?", (dep["id"],))  # nosec B608: WARNINGS é constante
+        stages = self.db.q("SELECT name,status,started_at,finished_at FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
+        return {**d, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"),
+                "stages": [{**s, "label": STAGE_LABELS.get(s["name"], s["name"])} for s in stages]}
 
     def app_trouble(self, view):
         """Por que a última publicação falhou e desde quando a aplicação não responde."""

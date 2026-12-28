@@ -1,11 +1,10 @@
-/* Partes da Visão geral: os números, a lista do que precisa da pessoa e a atividade recente. */
+/* Partes da Visão geral: a lista do que precisa da pessoa e a atividade recente. */
 import { h } from '../../core/dom';
-import { ago, count, dur, LABEL, outcome, sentence, warned } from '../../core/format';
+import { ago, LABEL, outcome, sentence, warned } from '../../core/format';
 import { icon, stateIcon } from '../../core/icons';
 import { linked } from '../../core/places';
-import { can, isClient } from '../../core/state';
-import { kpis } from '../../core/ui';
-import { servicesKpi, STOPPED } from '../catalog/on-air';
+import { can } from '../../core/state';
+import { STOPPED } from '../catalog/on-air';
 
 /** O resultado de uma publicação em palavras do dia a dia */
 const RESULT = {
@@ -142,62 +141,6 @@ function pendingList(todo, max = 5) {
   );
 }
 
-/** Três números em destaque, cada um com a frase que o explica, e os demais em uma linha menor. */
-function numbers(ov, apps) {
-  const d = ov.dora,
-    always = apps.filter(a => a.kind !== 'cron' && a.state !== 'stopped'),
-    stopped = apps.filter(a => a.state === 'stopped').length,
-    published = always.filter(a => a.current),
-    live = published.filter(a => a.state !== 'down' && a.sample && a.sample.healthy).length,
-    never = always.length - published.length,
-    // sem a primeira leitura ainda não dá para dizer que a aplicação não responde
-    checking = published.filter(a => a.state === 'checking' || (a.state !== 'down' && !a.sample)).length,
-    silent = published.length - live - checking,
-    failed = d.deploys_30d - d.success_30d;
-  const parts = list => list.filter(Boolean).join(', ');
-  const main = [
-    [
-      'Aplicações no ar',
-      `${live} de ${always.length}`,
-      parts([
-        silent > 0 && `${silent} sem resposta`,
-        checking > 0 && `${checking} verificando`,
-        never > 0 && count(never, 'nunca publicada', 'nunca publicadas'),
-        stopped > 0 && count(stopped, 'parada', 'paradas'),
-      ]) || (live ? 'todas no ar' : 'nenhuma publicada'),
-      silent > 0 ? 'warn' : live ? 'ok' : '',
-      '#/apps',
-    ],
-    [
-      'Publicações em 30 dias',
-      d.deploys_30d,
-      d.deploys_30d
-        ? parts([
-            d.success_30d > 0 && (d.success_30d === 1 ? '1 deu certo' : `${d.success_30d} deram certo`),
-            failed > 0 && (failed === 1 ? '1 falhou' : `${failed} falharam`),
-          ])
-        : 'nenhuma ainda',
-    ],
-    !isClient() && [
-      'Bancos de dados',
-      ov.databases,
-      !ov.databases ? 'nenhum criado' : ov.last_backup ? 'última cópia ' + ago(ov.last_backup) : 'sem cópia de segurança',
-      ov.databases && !ov.last_backup ? 'warn' : '',
-      ov.databases && !ov.last_backup ? '#/backups' : '#/databases',
-    ],
-  ];
-  const more = [
-    servicesKpi(ov.services, can('admin') ? '#/catalog/installed' : undefined),
-    d.avg_pipeline_s != null && ['Tempo para publicar', dur(1, 1 + d.avg_pipeline_s), 'em média, do código ao ar'],
-  ].filter(Boolean);
-  return h(
-    'div',
-    { class: 'ov-n' },
-    kpis('Resumo da plataforma', main, ' lead'),
-    more.length > 0 && kpis('Outros números', more, ' minor'),
-  );
-}
-
 const WHAT = {
   rollback: { success: 'voltou para uma versão anterior', failed: 'não conseguiu voltar de versão', running: 'está voltando de versão' },
   scale: { success: 'mudou o número de réplicas', failed: 'não conseguiu mudar as réplicas', running: 'está mudando as réplicas' },
@@ -252,4 +195,4 @@ const activity = list =>
       : h('p', { class: 'hint' }, 'As publicações aparecem aqui conforme acontecem.'),
   );
 
-export { activity, numbers, pendingItems, pendingList, pendingRow, RESULT };
+export { activity, pendingItems, pendingList, pendingRow, RESULT };

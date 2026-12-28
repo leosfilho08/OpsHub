@@ -98,7 +98,9 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Resultado de uma ação | `toast(texto, éErro)` |
 | Janela e painel lateral | `modal(...)`, `drawer(...)` |
 | Confirmar algo sem volta | `await ask(pergunta)`: o botão repete o verbo e fica vermelho |
-| Indicadores | `kpis(rótulo, itens)`. Na Visão geral, `lead` (três em destaque) e `minor` (os outros, em uma linha) |
+| Indicadores | `kpis(rótulo, itens)`. Na Visão geral, os cartões de `views/overview/cards.ts` (número, barra e situação com ícone e texto) e `minor` (os outros, em uma linha) |
+| Filtro de um toque em uma lista | `quick` em `dataTable()`: até cinco opções, cada uma com a quantidade |
+| Uma publicação etapa por etapa | `timeline()` em `views/overview/timeline.ts`; em pé no celular |
 | Nada para mostrar | `empty(título, explicação, ...próximo passo)` |
 | Chave ou token | `credential({...})` cadastrada, `secret({...})` nova |
 

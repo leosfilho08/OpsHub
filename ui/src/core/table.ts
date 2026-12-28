@@ -30,6 +30,7 @@ addEventListener('hashchange', () => {
  * key: nome único da tabela (guarda busca, filtros, ordem e página)
  * columns: [{ name, cell(linha), sort(linha)?, cls? }]
  * search(linha): texto pesquisável · filters: [{ id, label, options: [[valor, nome]], test(linha, valor) }]
+ * quick: um filtro como os de `filters`, sempre à vista, com quantas linhas cada opção tem
  * brief(linha): [chave, nome]. No celular a linha mostra só a 1ª coluna, as marcadas com brief e as ações; o resto abre em "Detalhes"
  * order: [coluna, 'asc' | 'desc'] · none: nó mostrado quando não há nenhuma linha · title, actions: barra de cima
  */
@@ -49,6 +50,8 @@ interface TableOptions {
   search?: (row: any) => string;
   placeholder?: string;
   filters?: any[];
+  /** Filtro de um toque, acima da lista. */
+  quick?: any;
   order?: any[];
   size?: number;
   /** O que aparece quando a lista está vazia. */
@@ -69,6 +72,7 @@ function dataTable({
   search,
   placeholder = 'Buscar',
   filters = [],
+  quick,
   order,
   size = 25,
   none,
@@ -78,7 +82,8 @@ function dataTable({
   brief,
   card,
 }: TableOptions) {
-  filters = filters.filter(Boolean);
+  const picked = filters.filter(Boolean);
+  filters = quick ? [...picked, quick] : picked;
   if (!rows.length)
     return h(
       'div',
@@ -190,6 +195,7 @@ function dataTable({
         class: 'btn sm',
         onclick: () => {
           Object.assign(st, { q: '', f: {}, page: 0 });
+          markQuick();
           bar && bar.querySelectorAll<HTMLInputElement>('.search input,select').forEach(i => (i.value = ''));
           draw();
         },
@@ -269,20 +275,44 @@ function dataTable({
     return box;
   };
 
+  const quickBar =
+    quick &&
+    h(
+      'div',
+      { class: 'quick', role: 'group', 'aria-label': quick.label },
+      [['', 'Todas'], ...quick.options].map(([v, name]) =>
+        h(
+          'button',
+          { type: 'button', 'data-v': v, onclick: () => ((st.f[quick.id] = v), (st.page = 0), markQuick(), draw()) },
+          name,
+          h('span', { class: 'n' }, v ? rows.filter(r => quick.test(r, v)).length : rows.length),
+        ),
+      ),
+    );
+  const markQuick = () =>
+    quickBar &&
+    quickBar.querySelectorAll('button').forEach(b => {
+      const on = b.dataset.v === (st.f[quick.id] || '');
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  markQuick();
+
   const q = h('input', { type: 'search', placeholder, 'aria-label': placeholder, value: st.q, autocomplete: 'off' });
   q.oninput = () => (Object.assign(st, { q: q.value, page: 0, only: '' }), draw());
-  const picks = filters.map(f => {
+  const picks = picked.map(f => {
     const s = sel([['', f.label], ...f.options], st.f[f.id] || '', false, f.label);
     s.onchange = () => ((st.f[f.id] = s.value), (st.page = 0), draw());
     return s;
   });
-  const tools = search && (rows.length > 5 || filters.length > 0 || st.q);
+  const tools = search && (rows.length > 5 || picked.length > 0 || st.q);
   const bar =
-    (title || tools || actions || card) &&
+    (title || tools || actions || card || quick) &&
     h(
       'div',
       { class: 'dt-bar' },
       title && h('h2', {}, title),
+      quickBar,
       tools && h('div', { class: 'search' }, icon('search'), q),
       tools && picks,
       (actions || card) && h('div', { class: 'row right' }, actions, card && viewPick()),

@@ -143,6 +143,13 @@ tr.selrow{background:var(--acc-soft)}
 .dt-bar h2{margin:0 8px 0 0}
 .dt-bar select{width:auto;max-width:220px;min-height:32px;padding-block:4px;font-size:var(--t-sm)}
 .dt-bar .search input{min-height:32px;padding-block:4px;font-size:var(--t-sm)}
+/* filtros de um toque, com a contagem de cada um */
+.quick{display:flex;gap:2px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.quick button{flex:none;display:inline-flex;align-items:center;gap:7px;min-height:32px;padding:4px 11px;border:0;border-radius:var(--rs);background:none;color:var(--muted);font:500 var(--t-sm)/1.4 var(--sans);white-space:nowrap;cursor:pointer}
+.quick button:hover{background:var(--hover);color:var(--text)}.quick button.on{background:var(--neutral-bg);color:var(--text)}
+.quick button:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}.quick .n{font-size:var(--t-xs);color:var(--faint);font-variant-numeric:tabular-nums}
+@media(max-width:700px){.quick{flex:1 1 100%;order:1}}
+@media(pointer:coarse){.quick button{min-height:44px}}
 /* se a tabela não couber, ela rola dentro do quadro e a coluna de ações continua à vista */
 .dt-w{position:relative;overflow-x:auto}
 @media(min-width:701px){.dt-w td.act{position:sticky;right:0;background:var(--bg)}.dt-w tr:hover>td.act{background:linear-gradient(var(--hover),var(--hover)),var(--bg)}.dt-w td.act:has(details[open]){z-index:5}}

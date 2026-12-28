@@ -1,7 +1,8 @@
 /* Visão geral: resumo em números, o que precisa da pessoa, as aplicações e a atividade recente. */
 import { api } from '../core/api';
 import { h } from '../core/dom';
-import { ago, APP_STATE, hasUrl, LABEL, outcome, pct, sha7, warned } from '../core/format';
+import { stateIcon } from '../core/icons';
+import { ago, APP_STATE, hasUrl, LABEL, outcome, pct, sentence, sha7, warned } from '../core/format';
 import { EXTRA, can, isClient, orgCanCreate, staff } from '../core/state';
 import { newAppLink } from './org/new-app';
 import { dataTable } from '../core/table';
@@ -10,42 +11,11 @@ import { publish } from './app/publish';
 import { duplicateApp, editTags } from './app/duplicate';
 import { removeApp } from './app/remove';
 import { servicesTable } from './catalog/on-air';
-import { activity, numbers, pendingItems, pendingList, RESULT } from './overview/parts';
+import { numbers } from './overview/cards';
+import { activity, pendingItems, pendingList, RESULT } from './overview/parts';
+import { timeline } from './overview/timeline';
 
 const resultText = d => (warned(d) ? 'deu certo, com avisos' : RESULT[d.status] || LABEL[d.status]);
-
-// Cada pipeline vira um quadrado (verde = sucesso, vermelho = falhou, azul = rodando); o mais recente fica à direita.
-const bitGrid = (recent, appId, n = 8) => {
-  const r = (recent || []).slice(-n),
-    pad = n - r.length,
-    cnt = {};
-  r.forEach(d => {
-    const text = resultText(d);
-    cnt[text] = (cnt[text] || 0) + 1;
-  });
-  const resumo = r.length
-    ? Object.entries(cnt)
-        .map(([k, v]) => `${v} ${k}`)
-        .join(', ')
-    : 'nenhuma ainda';
-  const grid = h(
-    'span',
-    { class: 'bits', 'aria-hidden': 'true' },
-    Array.from({ length: pad }, () => h('i', {})),
-    r.map(d =>
-      h(
-        'a',
-        {
-          href: `#/apps/${appId}/pipelines/${d.id}`,
-          title: `Publicação #${d.id}: ${resultText(d)}, ${ago(d.at)}`,
-          tabindex: '-1',
-        },
-        h('i', { class: outcome(d) }),
-      ),
-    ),
-  );
-  return [grid, h('span', { class: 'sr-only' }, `Últimas publicações: ${resumo}.`)];
-};
 
 /** O próximo passo de uma aplicação: um botão à vista e o resto no menu. menuOnly: o botão já está em outro lugar da tela. */
 function appActions(a, menuOnly = false) {
@@ -115,14 +85,19 @@ const columns = pending => [
   },
   { name: 'Situação', brief: true, sort: byState, cell: a => badge(APP_STATE[a.state][0], APP_STATE[a.state][1]) },
   {
-    name: 'Últimas publicações',
+    name: 'Última publicação',
     sort: a => (a.last_deployment ? a.last_deployment.finished_at || a.last_deployment.started_at || 0 : 0),
     cell: a => {
       const ld = a.last_deployment;
       return ld
         ? [
-            bitGrid(a.recent, a.id),
-            h('div', { class: 'hint' }, `${warned(ld) ? 'com avisos' : resultText(ld)}, ${ago(ld.finished_at || ld.started_at)}`),
+            h(
+              'a',
+              { class: 'pub', href: `#/apps/${a.id}/pipelines/${ld.id}` },
+              h('span', { class: 'st-' + outcome(ld) }, stateIcon(outcome(ld), 15)),
+              warned(ld) ? 'Com avisos' : sentence(resultText(ld)),
+            ),
+            h('div', { class: 'hint' }, ago(ld.finished_at || ld.started_at)),
           ]
         : h('span', { class: 'faint' }, 'nenhuma');
     },
@@ -143,23 +118,24 @@ const columns = pending => [
   { name: '', cls: 'act', cell: a => appActions(a, pending.has(a.id)) },
 ];
 
-/** O que cada cor quer dizer, só com as que estão na lista. */
-const legend = apps => {
-  const there = new Set(apps.flatMap(a => a.recent.map(outcome)));
-  return h(
-    'p',
-    { class: 'hint legend', title: 'Cada quadrado é uma publicação, e a mais recente fica à direita' },
-    'Publicações:',
-    [
-      ['success', 'deu certo'],
-      ['warning', 'deu certo, com avisos'],
-      ['failed', 'falhou'],
-      ['running', 'em andamento'],
-      ['waiting', 'espera aprovação'],
-    ]
-      .filter(([k]) => there.has(k))
-      .map(([k, t]) => h('span', {}, h('span', { class: 'bits', 'aria-hidden': 'true' }, h('i', { class: k })), t)),
-  );
+// Em execução é o que as pessoas conseguem usar agora, mesmo enquanto uma versão nova é publicada
+const QUICK = {
+  id: 'quick',
+  label: 'Mostrar',
+  options: [
+    ['on', 'Em execução'],
+    ['bad', 'Com falhas'],
+    ['wait', 'Aguardando aprovação'],
+    ['off', 'Paradas'],
+  ],
+  test: (a, v) =>
+    v === 'on'
+      ? !!a.current && !['down', 'stopped'].includes(a.state)
+      : v === 'bad'
+        ? a.state === 'down' || (!a.running_pipeline && !!a.last_deployment && a.last_deployment.status === 'failed')
+        : v === 'wait'
+          ? a.awaiting_approval.length > 0
+          : a.state === 'stopped',
 };
 
 const nothingYet = () =>
@@ -187,7 +163,7 @@ async function viewOverview() {
     search: a => a.name,
     placeholder: 'Buscar aplicação',
     none: nothingYet(),
-    actions: apps.some(a => a.recent.length) && legend(apps),
+    quick: apps.length > 1 && QUICK,
   });
   const node = h(
     'div',
@@ -197,7 +173,12 @@ async function viewOverview() {
     await onboarding,
     (apps.length > 0 || services) && numbers(ov, apps),
     apps.length > 0
-      ? h('div', { class: 'ov-main' }, h('div', {}, table, services && h('div', { class: 'mt5' }, services)), activity(ov.activity))
+      ? h(
+          'div',
+          { class: 'ov-main' },
+          h('div', {}, table, h('div', { class: 'mt5' }, timeline(ov.focus)), services && h('div', { class: 'mt5' }, services)),
+          activity(ov.activity),
+        )
       : [table, services],
   );
   return { node, poll: true, every: ov.running_pipelines > 0 || apps.some(a => a.state === 'checking') ? 3000 : 20000 };

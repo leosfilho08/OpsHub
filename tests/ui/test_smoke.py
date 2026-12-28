@@ -700,6 +700,41 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
     assert page.errors == []
 
 
+def test_overview_cards_filters_and_timeline(page, panel_url):
+    """Cada cartão diz a situação, o filtro de um toque conta e filtra, e a linha do tempo mostra onde a publicação parou."""
+    def app(i, name, state, dep, **extra):
+        return {"id": i, "name": name, "state": state, "kind": "web", "current": {"commit_sha": "a" * 40, "commit_msg": "ok"}, "awaiting_approval": [], "running_pipeline": False, "problem": None,
+                "sample": {"cpu": 1, "mem_mb": 50, "latency_ms": 5, "healthy": 1}, "last_deployment": {"id": i, "status": dep, "started_at": 1, "finished_at": 9}, **extra}
+
+    def fake(route):
+        stage = lambda name, label, status, a=None, b=None: {"name": name, "label": label, "status": status, "started_at": a, "finished_at": b}
+        route.fulfill(json={**route.fetch().json(), "apps": [app(1, "loja", "live", "success"), app(2, "fila", "live", "failed"), app(3, "mural", "stopped", "success")], "activity": [],
+                            "dora": {"deploys_30d": 9, "success_30d": 7, "warnings_30d": 2, "success_rate": 78, "rollbacks_30d": 0, "avg_pipeline_s": 40},
+                            "databases": 3, "databases_state": {"up": 2, "down": 1, "late": 1}, "last_backup": 1,
+                            "host": {"ts": time.time(), "cpu": {"pct": 10, "limit": 90}, "mem": {"pct": 40, "limit": 90}, "disk": {"pct": 88, "limit": 85}},
+                            "focus": {"id": 2, "app_id": 2, "app": "fila", "status": "failed", "trigger": "manual", "commit_sha": "b" * 40, "commit_msg": "Muda o envio", "commit_author": "Bruno", "branch": "main",
+                                      "started_at": 1, "finished_at": 55, "warnings": 0, "problem": {"stage": "Testes", "cause": "2 testes falharam"}, "live_sha": "a" * 40,
+                                      "stages": [stage("source", "Código", "success", 1, 7), stage("test", "Testes", "failed", 7, 55), stage("build", "Build", "pending"), stage("deploy", "Colocar no ar", "pending")]}})
+    page.route("**/api/overview", fake)
+    login(page, panel_url)
+    page.goto(panel_url + "/#/")        # sem aplicação de verdade, o primeiro acesso abre o guia
+    cards = page.get_by_role("region", name="Resumo da plataforma")
+    cards.get_by_text("disco quase cheio").wait_for(timeout=5000)
+    text = cards.inner_text()
+    assert all(x in text for x in ("5 deram certo", "2 com avisos", "2 falharam", "1 parado", "1 backup atrasado", "1 parada", "88%")), text
+    quick, rows = page.get_by_role("group", name="Mostrar"), page.locator(".ov-main tbody tr")
+    assert quick.get_by_role("button").all_inner_texts() == ["Todas\n3", "Em execução\n2", "Com falhas\n1", "Aguardando aprovação\n0", "Paradas\n1"]
+    quick.get_by_role("button", name="Com falhas").click()
+    assert rows.count() == 1 and "fila" in rows.inner_text() and quick.get_by_role("button", name="Com falhas").get_attribute("aria-pressed") == "true"
+    quick.get_by_role("button", name="Aguardando aprovação").click()
+    page.get_by_role("button", name="Limpar busca e filtros").click()
+    assert rows.count() == 3 and quick.get_by_role("button", name="Todas").get_attribute("aria-pressed") == "true"
+    line = page.get_by_role("region", name="Publicação de fila")
+    assert [x.split("\n")[-1] for x in line.locator(".tl li").all_inner_texts()] == ["6 s", "48 s", "não rodou", "não rodou"]
+    assert "2 testes falharam" in line.inner_text() and line.get_by_role("link", name="Abrir o log da falha").get_attribute("href") == "#/apps/2/pipelines/2"
+    assert page.errors == []
+
+
 def test_the_version_beside_the_logo_opens_about(page, panel_url):
     login(page, panel_url)
     version = page.locator(".side-ver")

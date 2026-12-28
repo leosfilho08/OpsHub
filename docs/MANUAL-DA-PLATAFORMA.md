@@ -2330,6 +2330,9 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 ### 49.3 Onde cada coisa está
 
 - **Visão geral:** "Pendências" fica no alto. A logo e o nome no menu trazem de volta para cá. Quando falta só um dos primeiros passos, ele ocupa uma linha.
+  - Os cartões trazem o número e a situação dele. O do servidor usa a última leitura e os limites de *Configurações, Avisos*; se a leitura tem mais de 5 minutos, ele avisa. Bancos e servidor só aparecem para a equipe da plataforma, e não para as organizações.
+  - Os filtros acima da lista mostram quantas aplicações há em cada situação. *Em execução* inclui a que está no ar enquanto uma versão nova é publicada.
+  - A linha do tempo mostra uma publicação: a que está andando; sem ela, a última que falhou, a que espera aprovação ou a mais nova. As etapas da pipeline aparecem juntas em até seis; a lista completa está em *Ver etapas e log*.
 - **Menu:** só o grupo da tela atual abre sozinho. Os que você abrir continuam abertos.
 - **Aplicações:** abre em cartões (cap. 53.7). A lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.
 - **Etapas da pipeline:** passe o mouse, ou toque nas barrinhas, para ver o nome e o resultado de cada uma.
