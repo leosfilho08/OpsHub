@@ -4,6 +4,7 @@ Cada detector recebe a pasta (`Project`) e devolve sugestões {name, image, comm
 basta escrever o detector e acrescentá-lo a `DETECTORS`. Nada roda aqui: a pessoa confere a sugestão antes de salvar."""
 import json
 import re
+from collections import Counter
 from pathlib import Path
 
 from . import langversions, stackpython
@@ -12,6 +13,7 @@ from .words import count
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "venv", "coverage", "__pycache__", "bin", "obj"}
 MAX_DIRS = 60
+NAME_MAX = 60                   # o mesmo limite do cadastro do teste
 JUNIT = "$REPORT_DIR/junit.xml"
 
 
@@ -140,8 +142,27 @@ def _folders(root: Path):
     return out[:MAX_DIRS]
 
 
+def distinct(tests) -> list:
+    """Os mesmos testes sem nome repetido, que o cadastro recusa: client/ e server/ viram «Testes do Node.js (client)» e «Testes do Node.js (server)»."""
+    names = Counter(t["name"].casefold() for t in tests)
+    used, out = {n for n, times in names.items() if times == 1}, []
+    for t in tests:
+        name = t["name"]
+        if names[name.casefold()] > 1:
+            folder = str(t.get("dir") or ".").strip("/")
+            tail = f" ({folder[-30:].lstrip('/')})" if folder not in ("", ".") else ""
+            base, n = name[:NAME_MAX - 4 - len(tail)].rstrip() + tail, 1
+            name = base
+            while name.casefold() in used:
+                n += 1
+                name = f"{base} {n}"
+            used.add(name.casefold())
+        out.append({**t, "name": name})
+    return out
+
+
 def detect(root) -> list:
-    """Sugestões de todo o repositório, com a pasta de cada uma. Uma ferramenta já achada na pasta de cima não se repete embaixo."""
+    """Sugestões de todo o repositório, com a pasta e um nome só de cada uma. Uma ferramenta já achada na pasta de cima não se repete embaixo."""
     root, out = Path(root), []
     for folder in _folders(root) if root.is_dir() else ():
         rel = folder.relative_to(root).as_posix()
@@ -149,4 +170,4 @@ def detect(root) -> list:
             for s in find(Project(folder, 0, "/", False)):
                 if not any(o["name"] == s["name"] and (o["dir"] == "." or rel.startswith(o["dir"] + "/")) for o in out):
                     out.append({**s, "dir": rel})
-    return out
+    return distinct(out)

@@ -6,6 +6,10 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Projeto com testes em mais de uma pasta:** um repositório com, por exemplo, `client/` e `server/` não é mais recusado com "já existe um teste com esse nome nesta aplicação" quando se marca rodar os testes a cada publicação. O nome de cada teste passa a levar a pasta.
+
 ## 3.2.1 (28/12/2026)
 
 - **Instalador com o IP da máquina:** rodar a instalação por cima de uma anterior, ou depois de desinstalar guardando os dados, também abre o painel, o Grafana e as aplicações no IP da máquina. Antes, só a primeira instalação abria, e o fim ainda mostrava `127.0.0.1`. Quem fechou de propósito continua fechado.

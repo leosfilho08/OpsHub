@@ -161,3 +161,26 @@ def test_file_database_is_kept_and_the_candidate_sees_it(panel, admin, engine, t
     mounts = {name: volumes for name, volumes in seen if slug in name}
     assert mounts and all(v == [(f"tb-vol-{slug}-dados", "/data")] for v in mounts.values()), mounts
     assert any("cand" in n for n in mounts)
+
+
+TWIN = '{"scripts":{"start":"node index.js","test":"node --test"}}'
+
+
+def test_folders_with_the_same_kind_of_test_publish_together(panel, admin, tmp_path):
+    """Dois package.json lado a lado: os dois testes se chamavam «Testes do Node.js», e o segundo derrubava o cadastro inteiro."""
+    repo = make(tmp_path, {"package.json": '{"scripts":{"start":"node index.js"}}', "index.js": "require('http').createServer().listen(3000)", "client/package.json": TWIN, "server/package.json": TWIN})
+    read = inspect(panel, admin, repo)
+    assert [(t["name"], t["dir"]) for t in read["tests"]] == [("Testes do Node.js (client)", "client"), ("Testes do Node.js (server)", "server")]
+    part = {"name": "loja", "container_port": 3000, "health_path": "/", "tests": read["tests"]}
+    r = panel.project_create(admin, {"repo_url": str(repo.path), "branch": "main", "parts": [part], "deploy": False})
+    saved = panel.tests_overview(r["apps"][0]["id"])["tests"]
+    assert [(t["name"], t["dir"]) for t in saved] == [("Testes do Node.js (client)", "client"), ("Testes do Node.js (server)", "server")]
+
+
+def test_repeated_test_names_from_an_old_screen_are_told_apart(panel, admin, tmp_path):
+    repo = make(tmp_path, {"package.json": TWIN, "index.js": ""})
+    test = {"name": "Testes", "image": "node:22-alpine", "command": "npm test"}
+    tests = [{**test, "dir": "a"}, {**test, "name": "testes", "dir": "b"}, {**test, "dir": "b"}, {**test, "name": "Testes (a)"}, {**test, "name": "N" * 60, "dir": "x"}, {**test, "name": "N" * 60, "dir": "y/" * 20 + "z"}]
+    r = panel.project_create(admin, {"repo_url": str(repo.path), "branch": "main", "parts": [{"name": "loja", "container_port": 3000, "tests": tests}], "deploy": False})
+    names = [t["name"] for t in panel.tests_overview(r["apps"][0]["id"])["tests"]]
+    assert names[:4] == ["Testes (a) 2", "testes (b)", "Testes (b) 2", "Testes (a)"] and len(names) == 6 and max(map(len, names)) <= 60

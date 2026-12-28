@@ -2220,6 +2220,7 @@ Ao ler o repositório, o guia já deixa ligado o que o código mostra:
 | `DATABASE_URL`, `REDIS_URL` e a variável usada pelo Prisma | a criação do banco, já vinculado |
 
 - Se o repositório tem Dockerfile próprio, a migração vem **desligada**: o painel não sabe se a ferramenta está na imagem.
+- Quando duas pastas têm o mesmo tipo de teste (por exemplo `client/` e `server/`), o nome de cada um leva a pasta: *Testes do Node.js (client)* e *Testes do Node.js (server)*.
 - SQLite fica de fora, porque o arquivo do banco nasceria dentro de um container que some.
 
 **Frontend, backend e banco juntos.** Quando o repositório tem mais de um projeto (por exemplo `front/` e `back/`), a tela mostra todos e o botão **Publicar tudo**:

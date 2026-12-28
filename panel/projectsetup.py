@@ -5,6 +5,7 @@ chamada criou é desfeito. As publicações saem em turnos, para o build de um p
 import threading
 import time
 
+from . import testdetect
 from .apps import SLUG
 from .errors import PanelError
 from .firststeps import FRONT_KEY
@@ -41,7 +42,8 @@ class ProjectSetupMixin:
                 if part.get("keep"):
                     self.set_volumes(actor, made[name], [{"name": KEEP_NAME, "path": KEEP}])
                 self._part_env(actor, made, name, part, databases, tags, notes)
-                for t in list(part.get("tests") or [])[:MAX_TESTS]:
+                tests = [{**t, "name": str(t.get("name") or "").strip()} for t in list(part.get("tests") or [])[:MAX_TESTS]]
+                for t in testdetect.distinct(tests):         # uma tela aberta antes da atualização ainda manda nomes repetidos
                     self.test_save(actor, made[name], {**{k: t.get(k) for k in ("name", "image", "command", "dir")}, "source": "app", "moment": "before", "blocking": bool(part.get("block_tests"))})
         except Exception:
             self._undo_project(made, databases)
