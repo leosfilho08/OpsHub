@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 3.3.1 (28/12/2026)
 
 - **Defeito do painel não culpa mais quem usa:** um erro interno respondia "requisição inválida", como se o dado digitado estivesse errado, e não ficava registrado. Agora a tela mostra "erro interno" com uma referência, e o motivo fica em `data/logs/panel.log`.
 - **Dado errado diz qual é:** na API, um campo que falta ou um número inválido responde com o nome do campo.
