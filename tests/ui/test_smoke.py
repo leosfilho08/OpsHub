@@ -686,6 +686,7 @@ def test_overview_lists_what_needs_the_person(page, panel_url):
         route.fulfill(json={**data, "apps": [app], "activity": [{"id": 9, "app_id": 1, "app": "loja", "status": "failed", "trigger": "manual", "finished_at": 2, "started_at": 1, "commit_msg": ""}]})
     page.route("**/api/overview", broken)
     login(page, panel_url)
+    page.goto(panel_url + "/#/")        # sem aplicação de verdade, o primeiro acesso abre o guia
     todo = page.get_by_role("region", name="Pendências")
     todo.wait_for(timeout=5000)
     assert "loja não foi publicada" in todo.inner_text() and "A branch configurada não existe" in todo.inner_text()
