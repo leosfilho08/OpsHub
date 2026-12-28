@@ -118,10 +118,11 @@ function failed(a, d, page) {
     2,
     `${a.name} não foi publicada`,
     a.current ? 'A versão anterior continua no ar.' : 'Nada foi perdido. Corrija e tente de novo.',
-    alertBox('bad', 'Parou em: ' + (stage ? SAY[stage.name] || stage.label : 'início'), g.cause || d.note),
+    !d.need && alertBox('bad', 'Parou em: ' + (stage ? SAY[stage.name] || stage.label : 'início'), g.cause || d.note),
     fixBox(d, () => render()),
     lastWords(a, stage),
-    g.fix &&
+    !d.need &&
+      g.fix &&
       g.fix.length > 0 && [
         h('h2', { class: 'mt5 mb2' }, 'O que fazer'),
         h(

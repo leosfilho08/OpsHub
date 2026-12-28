@@ -179,7 +179,12 @@ function linkTo(d, apps) {
       apps.filter(a => !d.links.some(l => l.id === a.id)).map(a => [a.id, a.name]),
       '',
     ),
-    env = h('input', { value: d.env_name, class: 'mono' });
+    env = h('input', { class: 'mono' });
+  const suggest = () => {
+    env.value = apps.find(a => a.id === Number(app.value))?.db_env?.[d.engine] || d.env_name;
+  };
+  app.addEventListener('change', suggest);
+  suggest();
   named({ env_name: env });
   drawer(
     `Vincular ${d.name} a uma aplicação`,

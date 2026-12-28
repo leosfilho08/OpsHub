@@ -1,7 +1,9 @@
 /* Correção de uma publicação que falhou: a que o painel já sabe (um clique) e a que a IA escreve num pull request. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
-import { alertBox, btn, ext } from '../../core/ui';
+import { sentence } from '../../core/format';
+import { can } from '../../core/state';
+import { alertBox, btn, ext, sel } from '../../core/ui';
 
 const POLL = 3000;
 
@@ -49,8 +51,53 @@ function aiFix(d) {
   return box;
 }
 
+/** O banco que falta à aplicação, com o botão que resolve. onDone(resposta) roda depois de vincular; a resposta traz `deployment` quando já publicou de novo. */
+function needBox(appId, n, onDone) {
+  const solve = (label, body, cls = 'pri') =>
+    btn(
+      label,
+      async () => {
+        const r = await act(() => api('POST', `/api/apps/${appId}/databases/needed`, { engine: n.engine, ...body() }), 'Banco vinculado');
+        if (r) onDone(r);
+      },
+      cls,
+    );
+  const dev = can('dev'),
+    pick = sel(
+      n.choices.map(d => [d.id, d.name]),
+      '',
+    );
+  pick.setAttribute('aria-label', 'Banco para vincular');
+  const buttons =
+    n.state === 'down'
+      ? [h('a', { class: 'btn pri', href: '#/databases/' + n.database.id }, 'Abrir o banco')]
+      : !dev
+        ? []
+        : n.state === 'wrong_name'
+          ? [solve(`Usar a variável ${n.env}`, () => ({}))]
+          : [
+              n.choices.length > 0 && [pick, solve('Vincular este banco', () => ({ database_id: Number(pick.value) }))],
+              solve(`Criar um ${n.label} e vincular`, () => ({}), n.choices.length ? '' : 'pri'),
+            ];
+  const title = {
+    missing: `Falta o banco de dados (${n.label})`,
+    wrong_name: 'O banco está em outra variável',
+    down: 'O banco não está no ar',
+  }[n.state];
+  return h(
+    'div',
+    { class: 'need' },
+    alertBox('bad', title, sentence(n.cause.replace(/^Falta o banco de dados: /, ''))),
+    dev || n.state === 'down' ? h('div', { class: 'row mt3' }, buttons) : h('p', { class: 'hint mt3' }, n.fix),
+    dev &&
+      n.state !== 'down' &&
+      h('p', { class: 'hint mt2' }, 'A aplicação recebe o endereço e a senha sozinha, e o painel publica de novo.'),
+  );
+}
+
 /** O que dá para fazer com esta falha, ou null. onFixed(resposta) roda depois que a nova publicação foi pedida. */
 function fixBox(d, onFixed) {
+  if (d.need) return h('div', { class: 'mt4' }, needBox(d.app_id, d.need, onFixed));
   if (!d.fix && !d.ai_fix) return null;
   const f = d.fix;
   return h(
@@ -74,4 +121,4 @@ function fixBox(d, onFixed) {
   );
 }
 
-export { fixBox };
+export { fixBox, needBox };

@@ -347,8 +347,8 @@ EXTRA.pipelineExtras = (d, a) => {
         g.summary && h('p', { class: 'diag-sum' }, g.summary),
         g.first_error &&
           h('div', { class: 'diag-first' }, h('span', { class: 'muted' }, 'Primeira linha de erro'), h('code', {}, g.first_error)),
-        h('p', {}, g.cause),
-        g.fix && g.fix.length
+        !d.need && h('p', {}, g.cause),
+        !d.need && g.fix && g.fix.length
           ? h(
               'div',
               {},
@@ -360,7 +360,7 @@ EXTRA.pipelineExtras = (d, a) => {
               ),
             )
           : null,
-        fixBox(d, r => go(r.deployment ? `#/apps/${a.id}/pipelines/${r.deployment}` : '#/apps/' + a.id)),
+        !d.need && fixBox(d, r => go(r.deployment ? `#/apps/${a.id}/pipelines/${r.deployment}` : '#/apps/' + a.id)),
         g.evidence && g.evidence.length
           ? h(
               'details',

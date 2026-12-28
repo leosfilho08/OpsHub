@@ -3,11 +3,12 @@ import { icon } from '../../core/icons';
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { LABEL, ago, dur, outcomeText, sha7 } from '../../core/format';
-import { keep, render } from '../../core/router';
+import { go, keep, render } from '../../core/router';
 import { EXTRA, can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
 import { doRollback } from './detail';
+import { needBox } from './fix';
 import { inTest } from './publish';
 import { providerFlow } from './provider-flow';
 import { cancelDeploy, slowBox } from './slow';
@@ -215,6 +216,12 @@ async function pipelineDetail(a, did) {
       d.approval !== 'pending' &&
       h('div', { class: 'muted mb2' }, (d.approval === 'approved' ? 'Aprovado por ' : 'Rejeitado por ') + d.approved_by),
     d.note && h('div', { class: d.cancelling || ['queued', 'cancelled'].includes(d.status) ? 'note mb4' : 'note bad mb4' }, d.note),
+    d.need &&
+      h(
+        'div',
+        { class: 'mb4' },
+        needBox(a.id, d.need, r => (r.deployment ? go(`#/apps/${a.id}/pipelines/${r.deployment}`) : render())),
+      ),
     REUSED[d.trigger] &&
       h(
         'div',

@@ -436,6 +436,8 @@ class DiagnoseMixin:
         pf = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='preflight'", (d["id"],))
         sc = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='scan'", (d["id"],))
         r = refine(r, (pf or {}).get("log") or "", (sc or {}).get("log") or "")
+        if d["trigger"] != "rollback":
+            r = self.need_diagnosis(d, r, name, log or "")
         if d["trigger"] == "rollback" and name in ("candidate", "deploy", "smoke"):
             r = self._rollback_diagnosis(d, name, r)
         elif d["trigger"] != "rollback":

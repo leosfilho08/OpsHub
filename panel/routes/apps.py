@@ -108,7 +108,7 @@ def register(route, panel):
     @route("GET", "/api/deployments/{id}", "viewer", client="deployment")
     def dep(ctx, id):
         d = panel.deployment_view(int(id))
-        return {**d, "fix": panel.fix_for(ctx.user, d), "ai_fix": panel.ai_fix_ready(ctx.user, d)}
+        return {**d, "fix": panel.fix_for(ctx.user, d), "ai_fix": panel.ai_fix_ready(ctx.user, d), "need": panel.need_for(ctx.user, d)}
 
     @route("POST", "/api/deployments/{id}/fix", "dev", client="deployment")
     def dep_fix(ctx, id): return panel.fix_apply(ctx.user, int(id))

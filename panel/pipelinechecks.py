@@ -301,6 +301,8 @@ class ChecksStages:
                     warn = True
                 else:
                     log("✔ todas as variáveis do .env.example têm valor")
+            if self.p.note_needs(a, ctx, log):
+                warn = True
             exposed = {int(x) for m in re.finditer(r"(?im)^\s*EXPOSE\s+(.+)$", df.read_text(errors="ignore")) for x in re.findall(r"\b(\d{2,5})\b", m.group(1))}
             if a["kind"] == "web" and exposed and a["container_port"] not in exposed:
                 log(f"⚠ a porta configurada ({a['container_port']}) não está no EXPOSE do Dockerfile ({', '.join(map(str, sorted(exposed)))}); se o health check falhar, confira a porta")

@@ -97,7 +97,8 @@ class InsightsMixin:
         view = self.app_view(a, actor, full=False)
         last = view["sample"] if view["sample"] and view["sample"]["ts"] > now - hours * 3600 else None
         state, why = self.app_situation(a, last)
-        return {**self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.deployments(app_id, 5),
+        unwell = not view["current"] or view["state"] == "down" or (view["last_deployment"] or {}).get("status") == "failed"       # no ar e bem: o código tem outro jeito de achar o banco
+        return {"need": self.db_need(a) if unwell and actor.get("client_id") is None else None, **self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.deployments(app_id, 5),
                 "uptime_24h": self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (app_id, now - 86400))["v"],
                 "series": self._series("samples", APP_SERIES, "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
                 "databases": self._summary_databases(app_id) if actor.get("client_id") is None else [], "volumes": len(view["volumes"])}

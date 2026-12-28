@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from . import compose, envguide, gitops, langversions, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
+from . import compose, dbneeds, envguide, gitops, langversions, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
 from .apps import ENVKEY, SLUG
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "test", "tests", "__tests__", "spec", "docs", "coverage", "venv", "__pycache__"}
@@ -186,6 +186,14 @@ def read_setup(root, folder, info):
             row["database"] = row["database"] or migration["engine"]
         else:
             env.insert(0, {**envguide.describe(migration["env"], ""), "database": migration["engine"], "main": True, "note": ""})
+    for need in dbneeds.detect(root, folder) if info["kind"] != "compose" else []:
+        if need["engine"] == "redis" or any(e["database"] for e in env if e["key"] in need["envs"]):
+            continue
+        row = next((e for e in env if e["key"] in need["envs"]), None)
+        if row:
+            row.update(database=need["engine"], main=True, note="")
+        else:
+            env.insert(0, {**envguide.describe(dbneeds.best_env(need), ""), "database": need["engine"], "main": True, "note": ""})
     return {**info, "env": env, "tests": tests, "migration": migration}
 
 

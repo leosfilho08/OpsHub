@@ -244,6 +244,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 |---|---|---|
 | `GET /api/apps/{id}/databases` | Só leitura | não |
 | `POST /api/apps/{id}/databases` | Desenvolvedor | não |
+| `POST /api/apps/{id}/databases/needed` | Desenvolvedor | não |
 | `DELETE /api/apps/{id}/databases/{dbid}` | Desenvolvedor | não |
 | `GET /api/databases` | Só leitura | não |
 | `POST /api/databases` | Desenvolvedor | não |

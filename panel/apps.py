@@ -366,6 +366,7 @@ class AppsMixin:
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
         v["tags"] = json.loads(facts.tags(a) or "[]")
         v["publish_window"] = self.window_view(a, user, facts.queued(a)) if user else None
+        v["db_env"] = self.db_envs(a)
         if full:
             v["env_waiting"] = self.env_waiting(a)
         if full and user and user.get("client_id") is None:

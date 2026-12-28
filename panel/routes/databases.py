@@ -12,6 +12,9 @@ def register(route, panel):
         panel.link_database(ctx.user, int(id), int(ctx.body.get("database_id", 0)), ctx.body.get("env_name"))
         return {"ok": True}
 
+    @route("POST", "/api/apps/{id}/databases/needed", "dev")
+    def needed_db(ctx, id): return panel.need_solve(ctx.user, int(id), str(ctx.body.get("engine", "")), ctx.body.get("database_id") or None)
+
     @route("DELETE", "/api/apps/{id}/databases/{dbid}", "dev")
     def unlink_db(ctx, id, dbid):
         panel.unlink_database(ctx.user, int(id), int(dbid))

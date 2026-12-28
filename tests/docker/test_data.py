@@ -26,9 +26,9 @@ SHELL = {       # como gravar, contar e apagar em cada banco, pelo cliente que v
               "MYSQL_PWD=$MYSQL_ROOT_PASSWORD mysql -uroot {db_name} -e 'drop table a'", "3"),
     "mariadb": ("MYSQL_PWD=$MARIADB_ROOT_PASSWORD mariadb -uroot {db_name} -e 'create table a(x int); insert into a values (1),(2),(3)'", "MYSQL_PWD=$MARIADB_ROOT_PASSWORD mariadb -uroot {db_name} -Ne 'select count(*) from a'",
                 "MYSQL_PWD=$MARIADB_ROOT_PASSWORD mariadb -uroot {db_name} -e 'drop table a'", "3"),
-    "mongo": ("mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.insertMany([{{x:1}},{{x:2}}]).acknowledged'",
-              "mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.countDocuments()'",
-              "mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.drop()'", "2"),
+    "mongo": ("mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME --password=$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.insertMany([{{x:1}},{{x:2}}]).acknowledged'",
+              "mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME --password=$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.countDocuments()'",
+              "mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME --password=$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db_name} --eval 'db.a.drop()'", "2"),
     "redis": ("redis-cli set a 1; redis-cli set b 2", "redis-cli dbsize", "redis-cli del a", "2"),
 }
 
@@ -129,7 +129,7 @@ CMD ["mongosh", "--quiet", "--nodb", "--eval", "const d = connect(process.env.MO
 
 
 def mongo(d, code, db=""):
-    return in_box(d["container"], f"mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME -p $MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db or d['db_name']} --eval '{code}'").splitlines()[-1]
+    return in_box(d["container"], f"mongosh --quiet -u $MONGO_INITDB_ROOT_USERNAME --password=$MONGO_INITDB_ROOT_PASSWORD --authenticationDatabase admin {db or d['db_name']} --eval '{code}'").splitlines()[-1]
 
 
 def test_mongo_is_restored_with_an_app_that_never_stops_writing(panel, admin, tag, repo):

@@ -223,7 +223,7 @@ class DatabasesMixin:
         if not d:
             raise PanelError("banco não encontrado", 404)
         self._same_org_database(a, d)
-        env_name = env_name or DB_ENGINES[d["engine"]]["env"]
+        env_name = env_name or self.wanted_env(a, d["engine"])
         if not ENVKEY.match(env_name):
             raise PanelError("nome de variável inválido", 400, {"field": "env_name"})
         self.db.x("INSERT OR REPLACE INTO app_databases(app_id,database_id,env_name) VALUES(?,?,?)", (app_id, db_id, env_name))

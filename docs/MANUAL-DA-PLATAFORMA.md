@@ -326,6 +326,18 @@ O cartão do banco mostra *não inicia* com o motivo, e a página dele explica a
 
 **Testes:** `tests/panel/test_dbtrouble.py` e, com Docker de verdade, `tests/docker/test_dbtrouble.py`.
 
+### 6.5 Quando a aplicação precisa de um banco
+
+O painel lê o `.env.example`, o `docker-compose.yml` e o código, também em subpastas como `backend/`, para saber qual banco o projeto procura e em que variável (`dbneeds.py`).
+
+- **Antes de publicar:** o guia mostra a variável com *Criar um banco* já escolhido. A pré-verificação avisa quando falta.
+- **Quando falha:** a página da publicação e o *Resumo* dizem se falta o banco, se ele está vinculado em uma variável que o código não lê ou se está fora do ar. O botão cria ou vincula, espera o banco responder e publica de novo. A notificação leva o mesmo motivo.
+- **Ao vincular à mão:** o nome da variável já vem como o código espera.
+
+É um aviso, e não uma barreira: um projeto pode ter um endereço próprio no código. Com SQLite como alternativa, ou mais de um banco possível, o painel não sugere nada. Redis só aparece quando o log da falha fala dele.
+
+**Testes:** `tests/panel/test_dbneeds.py`.
+
 ## 7. Segurança
 
 | Camada | Como funciona | Arquivo |

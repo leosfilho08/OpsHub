@@ -3,9 +3,11 @@ import { api } from '../../core/api';
 import { chart } from '../../core/charts';
 import { h } from '../../core/dom';
 import { APP_STATE, LABEL, ago, count, engineName, hasUrl, num, pct, repoPath, sentence, sha7 } from '../../core/format';
+import { go, render } from '../../core/router';
 import { can, isClient } from '../../core/state';
 import { badge, btn, copy, empty, ext, iconBtn, kpis, kv, resultBadge } from '../../core/ui';
 import { pendingItems, pendingRow } from '../overview/parts';
+import { needBox } from './fix';
 import { inTest, publish, publishLabel } from './publish';
 
 const link = (a, tab, text) => h('a', { href: `#/apps/${a.id}/${tab}` }, text);
@@ -139,6 +141,7 @@ const usage = (a, series) =>
 async function tabSummary(a) {
   const [s, jobs] = await Promise.all([api('GET', `/api/apps/${a.id}/summary`), a.kind === 'cron' && api('GET', `/api/apps/${a.id}/jobs`)]);
   const live = { poll: true, every: a.running_pipeline ? 3000 : 15000 };
+  const need = s.need && needBox(a.id, s.need, r => (r.deployment ? go(`#/apps/${a.id}/pipelines/${r.deployment}`) : render()));
   if (!s.deployments.length)
     return {
       node: empty(
@@ -149,11 +152,12 @@ async function tabSummary(a) {
       ),
       ...live,
     };
-  const todo = pendingItems([{ ...a, ...s }]).filter(t => t.level !== 'waiting'); // a aprovação já tem o aviso dela no alto da página
+  const todo = pendingItems([{ ...a, ...s }]).filter(t => t.level !== 'waiting' && !(need && t.order === 2)); // a aprovação já tem o aviso dela no alto da página, e o banco que falta também
   return {
     node: h(
       'div',
       { class: 'stack' },
+      need,
       todo.length > 0 &&
         h(
           'ul',
