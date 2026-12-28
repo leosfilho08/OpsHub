@@ -212,9 +212,9 @@ class EnvironmentsMixin:
         if done:
             add("fail", "A produção já está nesta versão")
         if app_id in self._running:
-            add("fail", "Há um pipeline em andamento na produção", "Espere terminar antes de promover.")
+            add("fail", "Há uma publicação em andamento na produção", "Espere terminar antes de promover.")
         if t["id"] in self._running:
-            add("warn", "Há um pipeline em andamento no teste", "A versão promovida é a que está no ar no teste agora, não a que está sendo publicada.")
+            add("warn", "Há uma publicação em andamento no teste", "A versão promovida é a que está no ar no teste agora, não a que está sendo publicada.")
         add(*STATE_CHECK.get(self._running_state(t), STATE_CHECK["checking"]))
         self._plan_image(add, dep)
         self._plan_settings(add, a, t)

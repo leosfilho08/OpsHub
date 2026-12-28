@@ -3,6 +3,7 @@ import { act, api, download } from '../core/api';
 import { fill, h } from '../core/dom';
 import { invalid } from '../core/form';
 import { when } from '../core/format';
+import { icon } from '../core/icons';
 import { actionName, codesLike } from './audit-names';
 import { ask, btn, decorateTables, empty, field, head, item, menuBtn, modal, sel } from '../core/ui';
 
@@ -70,6 +71,22 @@ const dayStart = (value, plusDays = 0) => {
   return d.getTime() / 1000;
 };
 
+/** No celular cada registro ocupa duas linhas; o detalhe e o IP abrem no botão ao lado. */
+const openBtn = r => {
+  const b = h(
+    'button',
+    {
+      type: 'button',
+      class: 'btn icon ghost',
+      'aria-expanded': 'false',
+      'aria-label': `Detalhes: ${actionName(r.action)}, ${when(r.ts)}`,
+      onclick: () => b.setAttribute('aria-expanded', String(b.closest('tr').classList.toggle('open'))),
+    },
+    icon('down'),
+  );
+  return b;
+};
+
 const row = r =>
   h(
     'tr',
@@ -78,8 +95,9 @@ const row = r =>
     h('td', {}, r.user),
     h('td', { title: 'Código: ' + r.action }, actionName(r.action)),
     h('td', {}, r.about || (r.target || '').replace('↔', ' e ')),
-    h('td', { class: 'muted' }, r.detail),
-    h('td', { class: 'muted' }, r.ip),
+    h('td', { class: 'muted' + (r.detail ? '' : ' aud-0') }, r.detail),
+    h('td', { class: 'muted' + (r.ip ? '' : ' aud-0') }, r.ip),
+    h('td', { class: 'phone-only aud-b' }, (r.detail || r.ip) && openBtn(r)),
   );
 
 function editRetention(info, onSaved) {
@@ -126,7 +144,7 @@ async function viewAudit() {
     more = h('div', { class: 'row center mt3' });
   const table = h(
     'table',
-    {},
+    { class: 'audit' },
     h(
       'thead',
       {},
@@ -134,6 +152,7 @@ async function viewAudit() {
         'tr',
         {},
         ['Quando', 'Usuário', 'O que fez', 'Em quê', 'Detalhe', 'IP'].map(x => h('th', {}, x)),
+        h('th', { class: 'phone-only' }),
       ),
     ),
     body,

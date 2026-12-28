@@ -315,5 +315,5 @@ class CiViewMixin:
         about = f"ci:{app['id']}"
         inbox.settle(self.db, about)
         if prev and last.get("conclusion") == "failure":
-            inbox.record(self.db, "ci.failed", f"CI de {app['name']} falhou", f"Execução «{last.get('name') or rid}» no commit {last.get('sha') or ''}. Abra a aba Pipelines da aplicação para ver o job que falhou.",
+            inbox.record(self.db, "ci.failed", f"CI de {app['name']} falhou", f"Execução «{last.get('name') or rid}» no commit {last.get('sha') or ''}. Abra a aba Publicações da aplicação para ver o job que falhou.",
                          f"#/apps/{app['id']}", "warning", app["id"], about=about)

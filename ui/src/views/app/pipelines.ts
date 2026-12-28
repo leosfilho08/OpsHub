@@ -8,6 +8,7 @@ import { EXTRA, can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from '../../core/ui';
 import { doRollback } from './detail';
+import { diagnosisBox } from './diagnosis';
 import { needBox } from './fix';
 import { inTest } from './publish';
 import { providerFlow } from './provider-flow';
@@ -44,7 +45,7 @@ async function tabPipelines(a, parts) {
       },
     ],
     columns: [
-      { name: 'Pipeline', sort: d => d.id, cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id) },
+      { name: 'Nº', sort: d => d.id, cell: d => h('a', { href: `#/apps/${a.id}/pipelines/${d.id}` }, '#' + d.id) },
       {
         name: 'Resultado',
         sort: outcomeText,
@@ -64,7 +65,7 @@ async function tabPipelines(a, parts) {
         ],
       },
       { name: 'Origem', sort: origin, cell: d => origin(d) },
-      { name: 'Etapas', cell: d => chainMenu('Etapas do pipeline #' + d.id, d.stages, `#/apps/${a.id}/pipelines/${d.id}`) },
+      { name: 'Etapas', cell: d => chainMenu('Etapas da publicação #' + d.id, d.stages, `#/apps/${a.id}/pipelines/${d.id}`) },
       { name: 'Duração', cls: 'num', cell: d => dur(d.started_at, d.finished_at) },
       { name: 'Quando', cls: 'muted nowrap', sort: d => d.started_at || 0, cell: d => ago(d.started_at) },
       {
@@ -72,13 +73,13 @@ async function tabPipelines(a, parts) {
         cls: 'act',
         cell: d =>
           menu(
-            'Ações do pipeline #' + d.id,
+            'Ações da publicação #' + d.id,
             item('logs', 'Ver etapas e log', null, { href: `#/apps/${a.id}/pipelines/${d.id}` }),
             d.rollbackable && can('dev') && item('undo', 'Voltar para esta versão', () => doRollback(a.id, d.id, sha7(d.commit_sha))),
           ),
       },
     ],
-    none: empty('Nenhum pipeline ainda', 'O primeiro começa quando você clicar em "Publicar" ou enviar um commit.'),
+    none: empty('Nenhuma publicação ainda', 'A primeira começa quando você clicar em "Publicar" ou enviar um commit.'),
   });
   const busy = deps.some(d => ['running', 'queued', 'waiting'].includes(d.status));
   return {
@@ -149,6 +150,13 @@ async function pipelineDetail(a, did) {
     // desenho comprido ou celular: sem isto o clique parecia não fazer nada
     if (panel.el.getBoundingClientRect().top > innerHeight - 160) panel.el.scrollIntoView({ block: 'nearest' });
   };
+  const showLog = () => {
+    const s = d.stages.find(x => x.status === 'failed');
+    if (s) choose(s);
+    panel.el.scrollIntoView({ block: 'start' });
+    panel.el.querySelector<HTMLElement>('.log')?.focus({ preventScroll: true });
+  };
+  const old = d.stages.filter(s => s.status === 'warning' && s.known);
   const running = ['running', 'queued', 'waiting'].includes(d.status);
   const durEl = h('span', {}, dur(d.started_at, d.finished_at));
   const decide = async (path, ok) => {
@@ -191,8 +199,8 @@ async function pipelineDetail(a, did) {
     h(
       'div',
       { class: 'row mb4' },
-      iconLink(`#/apps/${a.id}/pipelines`, 'Voltar para a lista de pipelines'),
-      h('h2', {}, 'Pipeline #' + d.id),
+      iconLink(`#/apps/${a.id}/pipelines`, 'Voltar para a lista de publicações'),
+      h('h2', {}, 'Publicação #' + d.id),
       resultBadge(d),
       ['rollback', 'scale', 'check', 'promote'].includes(d.trigger) && badge('info', origin(d)),
       h(
@@ -222,6 +230,14 @@ async function pipelineDetail(a, did) {
         { class: 'mb4' },
         needBox(a.id, d.need, r => (r.deployment ? go(`#/apps/${a.id}/pipelines/${r.deployment}`) : render())),
       ),
+    diagnosisBox(a, d, showLog),
+    d.status === 'success' &&
+      old.length > 0 &&
+      h(
+        'p',
+        { class: 'hint mt0 mb4' },
+        `${old.length === 1 ? 'A etapa' : 'As etapas'} ${old.map(s => s.label).join(', ')} ${old.length === 1 ? 'repetiu avisos' : 'repetiram avisos'} que a versão anterior já tinha. Eles ficam em Notificações até alguém resolver.`,
+      ),
     REUSED[d.trigger] &&
       h(
         'div',
@@ -246,7 +262,7 @@ async function pipelineDetail(a, did) {
           sourceIcon('opshub'),
           h('h2', {}, 'OpsHub'),
           resultBadge(d),
-          h('span', { class: 'muted' }, 'Pipeline #' + d.id),
+          h('span', { class: 'muted' }, 'Etapas da publicação #' + d.id),
         ),
         own.el,
         ci && ci.gate,
@@ -265,7 +281,8 @@ async function pipelineDetail(a, did) {
       sync();
       durEl.textContent = dur(nd.started_at, nd.finished_at);
     });
-  return { node, live: running };
+  // quem resolve uma falha é o bloco da causa: o botão do alto da página fica neutro
+  return { node, live: running, own: ['failed', 'check_failed'].includes(d.status) };
 }
 
 // Acompanha um pipeline em execução sem redesenhar a tela: busca só o pipeline, atualiza no lugar e, quando o estado

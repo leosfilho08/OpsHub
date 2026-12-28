@@ -6,6 +6,17 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.4.0 (28/12/2026)
+
+- **Publicação que falhou:** a causa provável e como corrigir vêm logo depois do aviso, com o botão que ajuda a resolver. *Promover para a produção* deixa de ser o botão principal nessa página. Se uma publicação mais nova já deu certo, a página avisa que a falha é antiga e leva até ela.
+- **Números que concordam:** a Visão geral, a lista de aplicações e o Monitoramento contam as aplicações no ar do mesmo jeito, com as tarefas agendadas à parte. Em Notificações, a aba *Pedem atenção* mostra o mesmo número do menu.
+- **Nova aplicação começa pelo guia:** quatro etapas, com o painel preenchendo o que consegue. O cadastro completo continua lá, em *Preencher tudo à mão*.
+- **Uma palavra só:** cada vez que uma versão vai ao ar é uma *publicação*, e a aba *Pipelines* da aplicação passa a se chamar *Publicações*. *Pipeline* fica para as etapas configuradas e para o CI do GitHub e do GitLab. Memória aparece como "512 MB".
+- **Aviso que é novidade:** a publicação que só repete avisos da versão anterior sai como sucesso, e o problema continua em Notificações até acabar. Vulnerabilidade, segredo encontrado e varredura que não rodou avisam sempre.
+- **Celular:** o Catálogo mostra 12 itens por vez e a Auditoria, duas linhas por registro, com o detalhe em um toque.
+- **Cores do menu mais calmas:** cada item continua com a sua cor, em tom mais suave, para o botão principal da tela aparecer mais. Notificações deixa de ser vermelho, que é a cor de erro.
+- **Tela de entrada:** no tema escuro, a logo do OpsHub ganha um brilho neon. Quem usa a própria logo não vê diferença.
+
 ## 3.3.1 (28/12/2026)
 
 - **Defeito do painel não culpa mais quem usa:** um erro interno respondia "requisição inválida", como se o dado digitado estivesse errado, e não ficava registrado. Agora a tela mostra "erro interno" com uma referência, e o motivo fica em `data/logs/panel.log`.

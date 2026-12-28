@@ -107,6 +107,8 @@ class InboxMixin:
         where = [scope]
         if filt == "unread":
             where.append("r.inbox_id IS NULL AND i.settled_at IS NULL")
+        elif filt == "attention":            # o mesmo que o número do menu conta
+            where.append("r.inbox_id IS NULL AND i.settled_at IS NULL AND i.severity IN ('critical','warning')")
         elif filt in SEVERITIES:
             where.append("i.severity=?")
             args.append(filt)

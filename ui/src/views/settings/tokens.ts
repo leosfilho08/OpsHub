@@ -14,7 +14,7 @@ const DAYS = [
   [365, '1 ano'],
 ];
 const SCOPES = [
-  ['deploy', 'Só publicar uma aplicação (recomendado para pipelines)'],
+  ['deploy', 'Só publicar uma aplicação (recomendado para automações)'],
   ['read', 'Só ler: ver a situação, sem mudar nada'],
   ['', 'Tudo o que a minha conta pode'],
 ];

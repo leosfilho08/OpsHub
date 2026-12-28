@@ -16,6 +16,9 @@ const tabs = () => [
   ['#/inbox', 'Notificações'],
 ];
 
+/** O guia de cadastro não está no menu: ele é parte de Aplicações. */
+const menuOf = (hash: string) => (hash === '#/start' ? '#/apps' : hash);
+
 const rootOf = hash => '#/' + (hash.replace(/^#\/?/, '').split('/')[0] || '');
 
 function recent() {
@@ -28,7 +31,8 @@ function recent() {
 }
 
 /** Marca a tela atual na barra e guarda os últimos lugares visitados (só o endereço da tela). */
-function markPlace(hash) {
+function markPlace(place) {
+  const hash = menuOf(place);
   const bar = document.querySelector('.tabbar');
   if (!bar) return;
   const inBar = tabs().some(t => t[0] === hash);
@@ -59,7 +63,7 @@ function tabBar(sections, screens) {
 }
 
 function openMenu(sections, screens) {
-  const here = rootOf(location.hash),
+  const here = menuOf(rootOf(location.hash)),
     has = n => n[3].some(t => t[0] === here);
   const remove = () => {
     removeEventListener('popstate', remove);
@@ -168,4 +172,4 @@ function openMenu(sections, screens) {
   document.body.append(menu);
 }
 
-export { markPlace, tabBar };
+export { menuOf, markPlace, tabBar };

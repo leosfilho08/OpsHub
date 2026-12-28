@@ -201,7 +201,7 @@ class OrgNetMixin:
                 try:
                     self._claim(i)
                 except self.Error:
-                    raise self.Error(f"{self.get_app(i)['name']} está com um pipeline em andamento ou esperando aprovação; tente de novo quando terminar", 409) from None
+                    raise self.Error(f"{self.get_app(i)['name']} está com uma publicação em andamento ou esperando aprovação; tente de novo quando terminar", 409) from None
                 held.append(i)
             yield
         finally:

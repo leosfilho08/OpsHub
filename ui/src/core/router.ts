@@ -3,7 +3,7 @@ import { h, isTyping } from './dom';
 import { edges } from './edges';
 import { sentence } from './format';
 import { CLIENT_NAV, screenName, showGroup, siblings } from './layout';
-import { markPlace } from './mobile-menu';
+import { markPlace, menuOf } from './mobile-menu';
 import { EXTRA, S, isClient, orgCanCreate, staff } from './state';
 import { alertBox, btn, decorateTables, empty, head, skeleton } from './ui';
 import { mayLeave, unsaved } from './unsaved';
@@ -144,7 +144,7 @@ async function render(auto?) {
   const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const hash = '#/' + (parts[0] || '');
   document.querySelectorAll<HTMLElement>('.side [data-in]').forEach(a => {
-    const on = a.dataset.in.split(' ').includes(hash);
+    const on = a.dataset.in.split(' ').includes(menuOf(hash));
     a.classList.toggle('on', on);
   });
   if (moved) showGroup(); // só ao trocar de tela: a atualização automática não reabre o grupo que a pessoa fechou

@@ -85,11 +85,18 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 log(f"✘ {e}" if isinstance(e, StageFailed) else f"✘ erro inesperado: {type(e).__name__}: {e}")
                 status = "failed"
         flush()
-        self.db.x("UPDATE stages SET status=?, finished_at=?, doing='' WHERE id=?", (status, time.time(), sid))
+        known = status == "warning" and not (self._cves or self._noscan) and self._seen_before(name, "\n".join(buf))
+        self.db.x("UPDATE stages SET status=?, finished_at=?, doing='', known=? WHERE id=?", (status, time.time(), int(known), sid))
         if status == "cancelled":
             raise halt.Cancelled(self.stop.who)
         if status == "failed":
             raise StageFailed(name)
+
+    def _seen_before(self, name, log):
+        """O aviso é o mesmo da última publicação que passou por esta etapa? Então não é novidade desta versão."""
+        old = self.db.one("""SELECT s.status, s.log FROM stages s JOIN deployments d ON d.id=s.deployment_id
+                             WHERE d.app_id=? AND d.id<? AND d.status='success' AND s.name=? AND s.status IN ('success','warning') ORDER BY d.id DESC LIMIT 1""", (self.app["id"], self.id, name))
+        return bool(old) and old["status"] == "warning" and problems.seen_before(name, log, old["log"])
 
     def _retry_net(self, log, what, fn):
         """Repete só quando a falha é de rede passageira (DNS, timeout, reset, 5xx do Git). Erros de verdade (senha, branch, código) falham de primeira."""
@@ -124,7 +131,8 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         if self.dep["trigger"] not in ("scale",):
             self.p.github_report(self.app, self.id, "success" if status == "success" else "failure", note or (f"publicado {self._where()}" if status == "success" else "falhou"))
         trig = self.dep["trigger"]
-        warn = [STAGE_LABELS.get(r["name"], r["name"]) for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))]
+        noted = self.db.q("SELECT name, known FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))
+        warn, old = ([STAGE_LABELS.get(r["name"], r["name"]) for r in noted if bool(r["known"]) == k] for k in (False, True))
         ev = "deploy.failed" if status == "failed" else ("rollback" if trig == "rollback" else ("deploy.attention" if warn else "deploy.success"))
         what = {"rollback": "Volta de versão", "scale": "Mudança de réplicas", "promote": "Promoção"}.get(trig, "Publicação")
         diag = getattr(self, "_diag", None)
@@ -140,14 +148,16 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             body += f"\nFalhou em: {STAGE_LABELS.get(failed_stage['name'], failed_stage['name'])}"
         if warn and status != "failed":
             body += "\nPrecisa de atenção: " + ", ".join(warn) + " (passou, mas com ressalvas; veja o log do estágio)"
+        elif old and status != "failed":
+            body += "\nOs avisos são os mesmos da versão anterior: " + ", ".join(old)
         about = f"deploy:{self.app['id']}"
         self.p.notifier.settled(about)          # vale o resultado mais novo: a falha de antes não pede mais nada
-        found = self._problems() if ev == "deploy.attention" else {}
+        found = self._problems() if noted and ev in ("deploy.attention", "deploy.success") else {}
         if ev in ("deploy.attention", "deploy.success") and "build" in {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='success'", (self.id,))}:
             inbox.settle_problems(self.db, self.app["id"], keep=found)
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
-                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found,
-                             problem=problems.FINE + datetime.now(self.p._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" else "")
+                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found if ev == "deploy.attention" else None,
+                             problem=problems.FINE + datetime.now(self.p._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" and not old else "")
 
     def _no_longer_slow(self):
         """Terminou sem passar pelo aviso de resultado: o de demora não pede mais nada."""

@@ -201,9 +201,11 @@ EXTRA.views.inbox = async () => {
         'Mostrar',
         [
           ['all', 'Todas'],
-          ['unread', 'Não lidas' + (IS.counts.unread ? ` (${IS.counts.unread})` : '')],
+          // o mesmo número do menu; "Não lidas" inclui o que deu certo e por isso vai sem número
+          ['attention', 'Pedem atenção' + (IS.counts.attention ? ` (${IS.counts.attention})` : '')],
+          ['unread', 'Não lidas'],
           ['critical', 'Falhas'],
-          ['warning', 'Atenção'],
+          ['warning', 'Avisos'],
           ['success', 'Sucessos'],
           ['info', 'Informações'],
         ],
@@ -230,7 +232,7 @@ EXTRA.views.inbox = async () => {
           })
         : [
             IS.filter === 'all' && !IS.q
-              ? empty('Nada por aqui ainda', 'Quando um pipeline passar, falhar ou precisar de atenção, avisamos aqui.')
+              ? empty('Nada por aqui ainda', 'Quando uma publicação der certo, falhar ou precisar de atenção, avisamos aqui.')
               : empty('Nada neste filtro', 'Escolha outro filtro ou limpe a busca.'),
           ],
       IS.more && h('div', { class: 'row center mt3' }, btn('Carregar mais', loadMore)),
@@ -287,7 +289,7 @@ EXTRA.views.inbox = async () => {
     {},
     head(
       'Notificações',
-      'Pipelines que passaram, falharam ou precisam de atenção, alertas, backups e Ansible',
+      'Publicações, alertas, backups e Ansible',
       btn('Marcar todas como lidas', async () => {
         const c = await act(() => api('POST', '/api/inbox/read', { all: true }));
         if (c) {

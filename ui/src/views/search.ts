@@ -165,7 +165,7 @@ const SPOTS: any[][] = [
 // Abas da aplicação: [endereço, nome, palavras, quem vê]
 const APP_TABS: any[][] = [
   ['summary', 'Resumo', 'situacao endereco consumo inicio'],
-  ['pipelines', 'Pipelines', 'publicacoes historico ci github gitlab'],
+  ['pipelines', 'Publicações', 'pipelines historico ci github gitlab'],
   ['logs', 'Logs', 'saida erro console', () => can('dev')],
   ['metrics', 'Métricas', 'cpu memoria consumo grafico'],
   ['env', 'Variáveis', 'ambiente env segredos configuracao'],
@@ -179,7 +179,7 @@ const APP_TABS: any[][] = [
   ['previews', 'Prévias de Pull Request', 'preview pr copia temporaria', a => a.kind === 'web' && hasEnvironments(a)],
   ['terminal', 'Terminal', 'shell console', hasTerminal],
   ['config', 'Configurar', 'geral dominio replicas volumes repositorio ajustes', a => team() && a.environment !== 'test'],
-  ['flow', 'Etapas do pipeline', 'configurar testes build aprovacao', a => team() && a.environment !== 'test'],
+  ['flow', 'Etapas da pipeline', 'configurar testes build aprovacao', a => team() && a.environment !== 'test'],
 ];
 const CONTAINER = { running: 'no ar', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
 
@@ -265,11 +265,18 @@ function actions() {
       },
     });
   return [
-    staff('dev') && act_('app', 'Nova aplicação', 'plus', 'criar cadastrar publicar site api projeto', { href: '#/apps/new' }),
     (staff('dev') || orgCanCreate()) &&
-      act_('start', 'Publicar a partir de um repositório', 'branch', 'guia primeiro deploy passo a passo nova aplicacao github', {
-        href: '#/start',
-      }),
+      act_(
+        'app',
+        'Nova aplicação',
+        'plus',
+        'criar cadastrar publicar site api projeto guia primeiro deploy passo a passo repositorio github',
+        {
+          href: '#/start',
+        },
+      ),
+    staff('dev') &&
+      act_('form', 'Nova aplicação pelo cadastro completo', 'edit', 'formulario dockerfile porta branch avancado', { href: '#/apps/new' }),
     staff('dev') &&
       act_('db', 'Novo banco de dados', 'plus', 'criar postgres mysql mariadb mongo redis', { run: form('#/databases', createDb) }),
     staff('dev') && act_('group', 'Novo grupo de variáveis', 'plus', 'criar comuns ambiente', { run: form('#/groups', createGroup) }),
@@ -482,7 +489,7 @@ function build() {
     ...each(d.deployments, p => ({
       id: 'dep:' + p.id,
       kind: 'Publicações',
-      title: `Pipeline #${p.id} de ${p.app}`,
+      title: `Publicação #${p.id} de ${p.app}`,
       sub: [LABEL[p.status] || p.status, p.msg && p.msg.split('\n')[0]].filter(Boolean).join(' · '),
       icon: 'activity',
       keys: `${p.sha ? sha7(p.sha) : ''} ${p.author || ''} deploy publicacao commit`,

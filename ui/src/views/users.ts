@@ -11,7 +11,7 @@ import { ask, badge, btn, divider, drawer, field, head, item, menu, modal, sel }
 import { PAPERS, rolePicker, showLink } from './org/members';
 
 const PROFILES = [
-  ['viewer', 'Só leitura', 'Vê aplicações, pipelines e métricas. Não muda nada.'],
+  ['viewer', 'Só leitura', 'Vê aplicações, publicações e métricas. Não muda nada.'],
   ['dev', 'Desenvolvedor', 'Publica, volta versões, edita variáveis e bancos.'],
   ['admin', 'Administrador', 'Faz tudo, inclusive usuários, credenciais e auditoria.'],
 ];

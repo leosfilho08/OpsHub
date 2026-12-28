@@ -62,7 +62,7 @@ class ReleaseStages:
 
         def wait(log):
             self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
-            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Pipelines).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
+            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Publicações).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
             log("⏸ testes e segurança passaram; aguardando um administrador aprovar a publicação em produção")
             end = time.time() + self.p.approval_timeout
             while True:

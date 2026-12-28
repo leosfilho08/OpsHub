@@ -4,7 +4,7 @@ Uma consulta por assunto, em vez de uma dezena por aplicação: a lista, a Visã
 from . import gitlab
 from .clientaccess import OWNER
 
-WARNINGS = "(SELECT COUNT(*) FROM stages s WHERE s.deployment_id=d.id AND s.status='warning') warnings"      # etapas que passaram com ressalvas
+WARNINGS = "(SELECT COUNT(*) FROM stages s WHERE s.deployment_id=d.id AND s.status='warning' AND s.known=0) warnings"      # etapas com um aviso que a versão anterior não tinha
 DEPLOY = f"d.id,d.app_id,d.status,d.trigger,d.started_at,d.finished_at,d.commit_sha,{WARNINGS}"
 SAMPLE = "cpu,mem_mb,healthy,latency_ms,ts,up,total"
 

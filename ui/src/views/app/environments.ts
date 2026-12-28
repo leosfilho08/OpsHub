@@ -135,7 +135,7 @@ function settings(a, d) {
     { class: 'sections mt6' },
     section(
       'Regra de publicação',
-      'O pipeline do teste é sempre o da produção. Aprovação, backup e troca gradual só valem na produção.',
+      'As etapas do teste são sempre as da produção. Aprovação, backup e troca gradual só valem na produção.',
       gateRow,
     ),
     section(

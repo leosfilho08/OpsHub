@@ -10,7 +10,7 @@ import { dataTable } from '../../core/table';
 import { ask, badge, btn, copy, divider, drawer, empty, field, item, menu, modal } from '../../core/ui';
 
 const PAPERS = [
-  ['viewer', 'Só leitura', 'Acompanha aplicações, pipelines e logs. Não muda nada.'],
+  ['viewer', 'Só leitura', 'Acompanha aplicações, publicações e logs. Não muda nada.'],
   ['dev', 'Desenvolvedor', 'Publica, volta versões e edita variáveis.'],
   ['manager', 'Responsável', 'Faz o mesmo e também cuida das pessoas da organização.'],
 ];

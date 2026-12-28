@@ -264,7 +264,7 @@ export function aiTab() {
       box,
       section(
         'Uso',
-        'Quando um pipeline falha, a IA lê o log e explica a causa e o conserto.',
+        'Quando uma publicação falha, a IA lê o log e explica a causa e o conserto.',
         ready.length
           ? [
               field('Provedor em uso', using),

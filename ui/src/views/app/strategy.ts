@@ -1,11 +1,9 @@
 /* Tipo da aplicação, estratégia de publicação, execuções de cron e previews de Pull Request. */
-import { fixBox } from './fix';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { ago, count, dur, when } from '../../core/format';
-import { linked } from '../../core/places';
-import { go, render } from '../../core/router';
-import { EXTRA, can, staff } from '../../core/state';
+import { render } from '../../core/router';
+import { EXTRA, can } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { confirmBreaks } from '../org/network';
 import { inheritance } from './inherit';
@@ -320,92 +318,5 @@ EXTRA.pipelineExtras = (d, a) => {
         ),
       ),
     );
-  const g = d.diagnosis;
-  if (g && d.status === 'failed') {
-    const box = h('div', { class: 'card diag mb3' });
-    const paint = g =>
-      fill(
-        box,
-        h(
-          'div',
-          { class: 'row' },
-          h('b', {}, 'Causa provável'),
-          h(
-            'span',
-            { class: 'badge b-' + (g.confidence === 'alta' ? 'success' : g.confidence === 'média' ? 'warning' : 'skipped') },
-            'confiança ' + g.confidence,
-          ),
-          g.stage && h('span', { class: 'muted' }, 'estágio: ' + g.stage),
-          g.category && h('span', { class: 'badge b-info' }, g.category),
-          g.transient &&
-            h(
-              'span',
-              { class: 'badge b-warning', title: 'Erros de rede costumam ser passageiros; o painel já repete o clone até 3 vezes.' },
-              'pode ser passageira',
-            ),
-        ),
-        g.summary && h('p', { class: 'diag-sum' }, g.summary),
-        g.first_error &&
-          h('div', { class: 'diag-first' }, h('span', { class: 'muted' }, 'Primeira linha de erro'), h('code', {}, g.first_error)),
-        !d.need && h('p', {}, g.cause),
-        !d.need && g.fix && g.fix.length
-          ? h(
-              'div',
-              {},
-              h('b', {}, 'Como corrigir'),
-              h(
-                'ol',
-                {},
-                g.fix.map(x => h('li', {}, linked(x))),
-              ),
-            )
-          : null,
-        !d.need && fixBox(d, r => go(r.deployment ? `#/apps/${a.id}/pipelines/${r.deployment}` : '#/apps/' + a.id)),
-        g.evidence && g.evidence.length
-          ? h(
-              'details',
-              { class: 'plain' },
-              h('summary', { class: 'muted' }, 'Trechos do log que levaram a esta conclusão'),
-              h('pre', { class: 'log' }, g.evidence.join('\n')),
-            )
-          : null,
-        g.hint && h('p', { class: 'muted' }, linked(g.hint)),
-        g.category === 'rede' &&
-          staff('dev') &&
-          h('button', { class: 'btn sm', onclick: () => EXTRA.netCheck(a) }, 'Testar conexão do repositório'),
-        g.last_good &&
-          staff('dev') &&
-          h('button', { class: 'btn sm', onclick: () => go(`#/apps/${a.id}/versions`) }, 'Ver versões anteriores'),
-        g.ai
-          ? h(
-              'div',
-              { class: 'card mt3' },
-              h('b', {}, 'Análise assistida ' + (g.ai.model ? `(${g.ai.model})` : '')),
-              h('p', { class: 'pre' }, g.ai.text),
-              h('div', { class: 'muted small' }, 'Segredos foram removidos do log antes do envio.'),
-            )
-          : staff('dev') &&
-              h(
-                'button',
-                {
-                  class: 'btn sm ml2',
-                  onclick: async e => {
-                    const b = e.target;
-                    b.disabled = true;
-                    b.textContent = 'Consultando IA…';
-                    const r = await act(() => api('POST', `/api/deployments/${d.id}/diagnosis`));
-                    if (r && r.diagnosis) paint(r.diagnosis);
-                    else {
-                      b.disabled = false;
-                      b.textContent = 'Analisar com IA';
-                    }
-                  },
-                },
-                'Analisar com IA',
-              ),
-      );
-    paint(g);
-    out.push(box);
-  }
   return out.length ? h('div', {}, out) : null;
 };

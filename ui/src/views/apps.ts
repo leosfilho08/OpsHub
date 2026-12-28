@@ -74,7 +74,8 @@ const KIND = { web: 'Web', worker: 'Sem porta', cron: 'Agendada', compose: 'Comp
 const NO_ORG = '-';
 const orgOf = a => (a.org ? a.org.name : '');
 const GROUPS = [
-  ['on', 'No ar', ['live', 'scheduled', 'checking']],
+  ['on', 'No ar', ['live', 'checking']],
+  ['timed', 'Agendadas', ['scheduled']],
   ['bad', 'Com problema', ['down', 'failed']],
   ['busy', 'Em andamento', ['running', 'waiting']],
   ['off', 'Paradas', ['stopped']],
@@ -93,7 +94,7 @@ const lastPipeline = a =>
         h('span', { class: 'st-' + outcome(a.last_deployment) }, stateIcon(outcome(a.last_deployment))),
         h('span', {}, h('span', { class: 'sr-only' }, outcomeText(a.last_deployment) + ', '), ago(a.last_deployment.started_at)),
       )
-    : h('span', { class: 'faint' }, 'nenhum');
+    : h('span', { class: 'faint' }, 'nenhuma');
 
 /** A aplicação como cartão, com o logo da tecnologia ou do aplicativo do Catálogo. */
 const appTile = (a, repo) =>
@@ -110,7 +111,7 @@ const appTile = (a, repo) =>
         'Versão',
         a.current ? h('span', { class: 'mono' }, sha7(a.current.commit_sha)) : h('span', { class: 'faint' }, 'ainda não publicada'),
       ],
-      ['Último pipeline', lastPipeline(a)],
+      ['Última publicação', lastPipeline(a)],
       a.publish_window && a.publish_window.waiting && ['Próxima versão', 'na fila'],
       a.org && !isClient() && ['Organização', a.org.name],
     ],
@@ -226,7 +227,7 @@ async function viewApps() {
           cell: a => (a.current ? h('span', { class: 'sha' }, sha7(a.current.commit_sha)) : h('span', { class: 'faint' }, '—')),
         },
         {
-          name: 'Último pipeline',
+          name: 'Última publicação',
           sort: a => (a.last_deployment ? a.last_deployment.started_at || 0 : 0),
           cell: lastPipeline,
         },
@@ -327,7 +328,7 @@ async function viewNewApp() {
     });
     const r = await act(() => api('POST', '/api/apps', body), 'Aplicação criada');
     if (!r) return;
-    const d = await act(() => api('POST', `/api/apps/${r.id}/deploy`), 'Primeiro pipeline iniciado');
+    const d = await act(() => api('POST', `/api/apps/${r.id}/deploy`), 'Primeira publicação iniciada');
     go(d ? `#/apps/${r.id}/pipelines/${d.deployment}` : '#/apps/' + r.id);
   };
   const starters = await EXTRA.starters();
@@ -385,7 +386,7 @@ async function viewNewApp() {
       h(
         'div',
         { class: 'mt4' },
-        check('auto', 'Publicar a cada novo commit', 'O painel acompanha a branch e inicia o pipeline sozinho.', std.auto_deploy),
+        check('auto', 'Publicar a cada novo commit', 'O painel acompanha a branch e publica sozinho.', std.auto_deploy),
         check(
           'trivy',
           'Procurar vulnerabilidades na imagem',
@@ -420,7 +421,7 @@ async function viewNewApp() {
     crumbs(['#/apps', 'Aplicações'], [null, 'Nova aplicação']),
     head(
       'Nova aplicação',
-      'Cadastre o repositório; o pipeline testa, monta e publica',
+      'Cadastre o repositório; o painel testa, monta e publica',
       h('a', { class: 'btn ghost', href: '#/start' }, 'Usar o guia'),
       menuBtn(
         'Usar um exemplo',

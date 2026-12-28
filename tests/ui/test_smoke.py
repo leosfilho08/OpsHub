@@ -42,7 +42,7 @@ def login(page, url, name="admin", password=ADMIN_PW):
     page.fill("input[autocomplete=username]", name)
     page.fill("input[type=password]", password)
     page.keyboard.press("Enter")
-    page.wait_for_selector("text=Visão geral", timeout=15000)
+    page.wait_for_selector("text=Visão geral", state="attached", timeout=15000)
 
 
 def as_list(page, key="apps"):
@@ -724,7 +724,7 @@ def test_overview_cards_filters_and_timeline(page, panel_url):
     text = cards.inner_text()
     assert all(x in text for x in ("5 deram certo", "2 com avisos", "2 falharam", "1 parado", "1 backup atrasado", "1 parada", "88%")), text
     quick, rows = page.get_by_role("group", name="Mostrar"), page.locator(".ov-main tbody tr")
-    assert quick.get_by_role("button").all_inner_texts() == ["Todas\n3", "Em execução\n2", "Com falhas\n1", "Aguardando aprovação\n0", "Paradas\n1"]
+    assert quick.get_by_role("button").all_inner_texts() == ["Todas\n3", "No ar\n2", "Com falhas\n1", "Aguardando aprovação\n0", "Paradas\n1"]
     quick.get_by_role("button", name="Com falhas").click()
     assert rows.count() == 1 and "fila" in rows.inner_text() and quick.get_by_role("button", name="Com falhas").get_attribute("aria-pressed") == "true"
     quick.get_by_role("button", name="Aguardando aprovação").click()
@@ -936,7 +936,7 @@ def test_default_pipeline_reaches_the_apps_that_follow_it(page, panel_url):
     page.goto(f"{panel_url}/#/apps/{aid}/flow")
     page.get_by_role("button", name="Seguir o padrão em Backup antes de publicar").click()
     page.get_by_role("button", name="Salvar pipeline").click()
-    page.wait_for_selector("text=Pipeline salvo", timeout=5000)
+    page.wait_for_selector("text=Pipeline salva", timeout=5000)
     assert page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["backup_before_deploy"] == 1
     assert page.errors == []
 
@@ -1035,7 +1035,7 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.get_by_label("Às", exact=True).fill("17:30")
         page.get_by_text("No relógio do OpsHub são").wait_for(timeout=5000)
         page.get_by_role("button", name="Salvar pipeline").click()
-        page.get_by_text("Pipeline salvo").wait_for(timeout=5000)
+        page.get_by_text("Pipeline salva").wait_for(timeout=5000)
         assert page.evaluate(API, ["GET", f"/api/apps/{aid}"])["deploy_window"] == "seg-sab 08:00-17:30"
         page.route(f"**/api/apps/{aid}/deploy", deploy_route)
         page.route(f"**/api/apps/{aid}", app_route)
@@ -1245,12 +1245,12 @@ def test_default_pipeline_can_be_written_as_code(page, panel_url):
         page.wait_for_selector("text=Definido no código da pipeline desta aplicação", timeout=5000)
         assert page.locator("input[disabled]").first.input_value() == "300m"
         page.get_by_role("button", name="Salvar pipeline").click()
-        page.wait_for_selector("text=Pipeline salvo", timeout=5000)
+        page.wait_for_selector("text=Pipeline salva", timeout=5000)
         assert "memory" in page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["pipeline"]["follow"]
         page.get_by_role("button", name="Gerar a partir do formulário").click()
         page.locator("[role=dialog]").get_by_role("button", name="Trocar").click()
         page.wait_for_selector(".code-r .badge:has-text('válido')", timeout=5000)
-        assert "segue a Pipeline padrão" in page.locator(".cm-content[aria-label='Código do pipeline']").inner_text()
+        assert "segue a Pipeline padrão" in page.locator(".cm-content[aria-label='Código da pipeline']").inner_text()
     finally:
         page.evaluate(API, ["PUT", "/api/pipeline-defaults", {"backup_before_deploy": False, "require_approval": False, "custom_stages": []}])
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
@@ -1329,7 +1329,7 @@ def test_application_opens_on_the_summary(page, panel_url):
     try:
         page.goto(f"{panel_url}/#/apps/{aid}")
         page.wait_for_selector("text=Ainda não foi publicada", timeout=5000)
-        assert tabs.get_by_role("link").all_inner_texts() == ["Resumo", "Pipelines", "Versões", "Testes", "Logs", "Métricas", "Variáveis e bancos", "Ambientes", "Configurar"]
+        assert tabs.get_by_role("link").all_inner_texts() == ["Resumo", "Publicações", "Versões", "Testes", "Logs", "Métricas", "Variáveis e bancos", "Ambientes", "Configurar"]
         one = {"id": 5, "status": "success", "current": True, "commit_msg": "Primeira versão", "commit_author": "Ana", "started_at": 1, "finished_at": 2}
         page.route(f"**/api/apps/{aid}/summary", lambda r: r.fulfill(**as_json(
             {"deployments": [one], "health": {"state": "bad", "why": ""}, "problem": {"cause": "faltou a variável DATABASE_URL"}, "last_ok_ts": None, "uptime_24h": 98.5,
@@ -1525,6 +1525,32 @@ def test_failed_publication_offers_the_ready_fix_and_the_ai(page, panel_url):
     page.goto(panel_url + "/#/apps/9/pipelines/5")
     page.get_by_role("region", name="Pipeline do OpsHub").wait_for()          # já é a página da pipeline, não a do guia
     page.wait_for_selector("text=Correção pronta: Porta do container, de 3000 para 4000")
+    # a causa e o conserto vêm antes do desenho das etapas, e o único botão azul é o que ajuda a consertar
+    cause, chain = page.get_by_text("Causa provável", exact=True), page.get_by_role("region", name="Pipeline do OpsHub")
+    assert cause.bounding_box()["y"] < chain.bounding_box()["y"]
+    assert page.locator("#main .btn.pri:visible").all_inner_texts() == ["Corrigir e publicar de novo"]
+
+
+def test_new_application_starts_with_the_guide(page, panel_url):
+    login(page, panel_url)
+    page.goto(panel_url + "/#/apps")
+    page.locator("#main a.btn[href='#/start']").first.click()
+    page.get_by_text("De onde vem o seu projeto?").wait_for(timeout=5000)
+    page.get_by_text("Preencher tudo à mão").click()
+    page.wait_for_url("**/#/apps/new", timeout=5000)
+    assert page.errors == []
+
+
+def test_the_logo_glows_only_on_the_dark_entrance(page, panel_url):
+    page.goto(panel_url)
+    logo = page.locator(".brand.hero.neon img.mark")
+    logo.wait_for(timeout=5000)
+    glow = lambda: logo.evaluate("e => getComputedStyle(e).filter")
+    assert "0.6" in glow()
+    page.evaluate("document.documentElement.dataset.theme = 'light'")
+    assert "0.6" not in glow()
+    login(page, panel_url)
+    assert page.locator(".neon").count() == 0
 
 
 def test_admin_registers_a_language_on_the_screen(page, panel_url):

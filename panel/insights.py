@@ -81,7 +81,7 @@ class InsightsMixin:
         rank = {"running": 0, "queued": 0, "failed": 1, "waiting": 2}
         app, dep = min(last, key=lambda x: (rank.get(x[1]["status"], 3), -x[1]["id"]))
         d = self.db.one(f"SELECT d.id,d.status,d.trigger,d.commit_sha,d.commit_msg,d.commit_author,d.branch,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.id=?", (dep["id"],))  # nosec B608: WARNINGS é constante
-        stages = self.db.q("SELECT name,status,started_at,finished_at,doing FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
+        stages = self.db.q("SELECT name,status,known,started_at,finished_at,doing FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
         return {**d, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.slow_stage(dep["id"]),
                 "stages": [{**s, "label": STAGE_LABELS.get(s["name"], s["name"])} for s in stages]}
 

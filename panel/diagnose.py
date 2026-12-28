@@ -130,7 +130,7 @@ RULES = [
      "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (em Configurar, Geral, da aplicação).", "Token expirado? Gere outro no GitHub ou GitLab."]),
     ("toml", ("source",), rf"({legacy.NAME}|{legacy.OLD})\.toml|seção desconhecida|chave desconhecida", "O arquivo opshub.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
-    ("approval", ("approval",), r"rejeitado|tempo de aprovação", "A publicação não foi aprovada a tempo (ou foi rejeitada).", ["Peça a um administrador para aprovar em Pipelines, e refaça a publicação."]),
+    ("approval", ("approval",), r"rejeitado|tempo de aprovação", "A publicação não foi aprovada a tempo (ou foi rejeitada).", ["Peça a um administrador para aprovar em Publicações, e refaça a publicação."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
     ("canary", ("canary", "bluegreen"), r"taxa de erro|latência|canário|verde", "A nova versão apresentou erros ou lentidão durante a troca gradual de tráfego.", ["Veja os passos e métricas na aba do pipeline (Rollout).", "A produção seguiu na versão anterior. Corrija a causa e publique de novo.", "Se o limite está apertado demais, ajuste em Configurar, Tipo e estratégia."]),
 ]
@@ -446,7 +446,7 @@ class DiagnoseMixin:
         if prev:
             r["last_good"] = prev["id"]
             if d["commit_sha"]:
-                r["hint"] = f"A última versão que funcionou foi o pipeline #{prev['id']}; o que mudou desde então está nos commits de {d['commit_sha'][:7]}."
+                r["hint"] = f"A última versão que funcionou foi a da publicação #{prev['id']}; o que mudou desde então está nos commits de {d['commit_sha'][:7]}."
         return r
 
     # ------------------------------------------------------------------ explicação pela IA (opcional; conexão em assistant.py)
@@ -470,7 +470,7 @@ class DiagnoseMixin:
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         diag = self.diagnosis_for(dep_id)
         if not diag:
-            raise self.Error("este pipeline não falhou", 409)
+            raise self.Error("esta publicação não falhou", 409)
         st = self.db.one("SELECT name,log FROM stages WHERE deployment_id=? AND status='failed' ORDER BY ord LIMIT 1", (dep_id,))
         log = redact("\n".join(_lines(st["log"] if st else "")[-60:]))[-5000:]
         prompt = (f"Estágio que falhou: {diag['stage'] or '?'}\nHipótese das regras: {diag['cause']}\nLog (segredos removidos):\n{log}\n\n"

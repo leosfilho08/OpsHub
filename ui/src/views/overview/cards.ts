@@ -26,6 +26,7 @@ const notes = (...list: Kid[]) => h('div', { class: 'ov-x' }, list);
 
 function appsCard(apps) {
   const always = apps.filter(a => a.kind !== 'cron' && a.state !== 'stopped'),
+    timed = apps.filter(a => a.kind === 'cron' && a.current && a.state !== 'stopped').length, // só ligam no horário marcado
     stopped = apps.filter(a => a.state === 'stopped').length,
     published = always.filter(a => a.current),
     live = published.filter(a => a.state !== 'down' && a.sample && a.sample.healthy).length,
@@ -48,6 +49,7 @@ function appsCard(apps) {
       checking > 0 && mark('info', `${checking} verificando`),
       never > 0 && mark('muted', count(never, 'nunca publicada', 'nunca publicadas')),
       stopped > 0 && mark('muted', count(stopped, 'parada', 'paradas')),
+      timed > 0 && mark('muted', count(timed, 'agendada, à parte', 'agendadas, à parte')),
       live > 0 && live === always.length && !stopped && mark('ok', 'todas no ar'),
     ),
   );

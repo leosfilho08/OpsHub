@@ -2,7 +2,7 @@
 import { api } from '../../core/api';
 import { chart } from '../../core/charts';
 import { h } from '../../core/dom';
-import { APP_STATE, LABEL, ago, count, engineName, hasUrl, num, pct, repoPath, sentence, sha7 } from '../../core/format';
+import { APP_STATE, LABEL, ago, count, engineName, hasUrl, memText, num, pct, repoPath, sentence, sha7 } from '../../core/format';
 import { go, render } from '../../core/router';
 import { can, isClient } from '../../core/state';
 import { badge, btn, copy, empty, ext, iconBtn, kpis, kv, resultBadge } from '../../core/ui';
@@ -45,7 +45,7 @@ function numbers(a, s, jobs) {
     running,
     version,
     ['Processador', used ? pct(now.cpu) : '—', `de um núcleo, com limite de ${cores(a.cpus)}`, '', `#/apps/${a.id}/metrics`],
-    ['Memória', used ? Math.round(now.mem_mb) + ' MB' : '—', `limite de ${a.memory} por container`, '', `#/apps/${a.id}/metrics`],
+    ['Memória', used ? Math.round(now.mem_mb) + ' MB' : '—', `limite de ${memText(a.memory)} por container`, '', `#/apps/${a.id}/metrics`],
     [
       'No ar em 24 h',
       s.uptime_24h == null ? '—' : pct(s.uptime_24h),

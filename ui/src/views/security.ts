@@ -36,7 +36,7 @@ const lastScans = apps =>
         sort: r => (r.trivy ? 1 : 0),
         cell: r => badge(r.trivy ? 'success' : 'skipped', r.trivy ? 'ligado' : 'desligado'),
       },
-      { name: 'Pipeline', cell: r => r.scan && h('a', { href: `#/apps/${r.app_id}/pipelines/${r.scan.dep}` }, '#' + r.scan.dep) },
+      { name: 'Publicação', cell: r => r.scan && h('a', { href: `#/apps/${r.app_id}/pipelines/${r.scan.dep}` }, '#' + r.scan.dep) },
       {
         name: '',
         cls: 'act',
@@ -57,7 +57,7 @@ async function viewSecurity() {
     node: h(
       'div',
       {},
-      head('Situação da segurança', 'O que falta para produção, a postura da plataforma e o que o pipeline verifica'),
+      head('Situação da segurança', 'O que falta para produção, a postura da plataforma e o que é verificado ao publicar'),
       h(
         'div',
         { class: 'sections' },
@@ -72,7 +72,7 @@ async function viewSecurity() {
         section(
           'Antes de publicar',
           [
-            'O que o pipeline verifica. Para mudar o que bloqueia, veja ',
+            'O que é verificado a cada publicação. Para mudar o que bloqueia, veja ',
             h('a', { class: 'ul', href: '#/devsecops' }, 'Regras de segurança'),
             '.',
           ],

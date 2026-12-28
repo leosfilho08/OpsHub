@@ -71,6 +71,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
     (15, "aplicações abertas na rede local", _columns("apps", "lan TEXT DEFAULT ''")),
     (16, "por que o container de um banco não foi criado", _columns("databases", "start_error TEXT DEFAULT ''")),
     (17, "bancos que o código de cada aplicação procura", _columns("apps", "db_needs TEXT DEFAULT ''")),
+    (18, "avisos que a versão anterior já tinha", _columns("stages", "known INTEGER DEFAULT 0")),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

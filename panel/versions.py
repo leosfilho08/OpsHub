@@ -38,7 +38,7 @@ class VersionsMixin:
         if t["id"] == a["current_deployment_id"]:
             add("fail", "Já é a versão em produção")
         if app_id in self._running:
-            add("fail", "Há um pipeline em andamento", "Espere terminar ou cancele antes de voltar.")
+            add("fail", "Há uma publicação em andamento", "Espere terminar ou cancele antes de voltar.")
         if self.engine.image_exists(t["image"]):
             add("ok", "Imagem Docker disponível", t["image"])
         elif t["published"]:

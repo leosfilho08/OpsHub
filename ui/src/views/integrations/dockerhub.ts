@@ -47,7 +47,7 @@ export function dockerHubSections() {
     );
     const [mirrorRow, mirrorOn] = toggle(
       'Usar espelho público',
-      'Se o Docker Hub recusar, a imagem vem do espelho com o nome original. O log do pipeline diz de onde veio.',
+      'Se o Docker Hub recusar, a imagem vem do espelho com o nome original. O log da publicação diz de onde veio.',
       d.mirror_enabled,
     );
     const mirrors = h('input', { value: d.mirrors.join(', '), placeholder: d.default_mirrors.join(', ') });
@@ -85,7 +85,7 @@ export function dockerHubSections() {
   paint().catch(e => fill(login, h('p', { class: 'muted' }, e.message)));
   const loginSection = section(
     'Docker Hub',
-    'Sem login são 100 downloads a cada 6 horas por IP. Várias publicações seguidas esgotam isso e o pipeline falha.',
+    'Sem login são 100 downloads a cada 6 horas por IP. Várias publicações seguidas esgotam isso e a próxima falha.',
     login,
   );
   loginSection.id = 'dockerhub-card';

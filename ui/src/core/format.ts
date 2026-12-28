@@ -21,10 +21,16 @@ const LABEL = {
 };
 
 /** Publicação que deu certo, mas com alguma etapa em aviso. `warnings` vem do servidor; com as etapas à mão, elas bastam. */
-const warned = d => d.status === 'success' && (d.warnings || (d.stages || []).filter(s => s.status === 'warning').length) > 0;
+const warned = d => d.status === 'success' && (d.warnings || (d.stages || []).filter(s => s.status === 'warning' && !s.known).length) > 0;
 /** O estado de uma publicação para cor e ícone, e o mesmo em palavras. */
 const outcome = d => (warned(d) ? 'warning' : d.status);
 const outcomeText = d => (warned(d) ? 'sucesso com avisos' : d.status === 'cancelled' ? 'cancelada' : LABEL[d.status] || d.status);
+
+/** Limite de memória como o Docker escreve (512m, 1g) em palavras de gente. */
+const memText = v => {
+  const m = /^(\d+(?:\.\d+)?)\s*([kmg])b?$/i.exec(String(v ?? '').trim());
+  return m ? `${m[1].replace('.', ',')} ${m[2].toUpperCase()}B` : String(v ?? '');
+};
 
 const ago = ts => {
   if (!ts) return '—';
@@ -131,6 +137,7 @@ export {
   dockerStatus,
   dur,
   engineName,
+  memText,
   money,
   num,
   outcome,

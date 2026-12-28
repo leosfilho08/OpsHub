@@ -47,7 +47,7 @@ const chooseMoment = w =>
   });
 
 /** Pede uma publicação e mostra o andamento dela. Serve para publicar, publicar um commit e promover. */
-async function send(id, path, body = {}, okMsg = 'Pipeline iniciado') {
+async function send(id, path, body = {}, okMsg = 'Publicação iniciada') {
   let r;
   try {
     r = await api('POST', `/api/apps/${id}/${path}`, body);
@@ -66,7 +66,7 @@ async function send(id, path, body = {}, okMsg = 'Pipeline iniciado') {
 }
 
 const publish = (a, id = publishId(a), body?) =>
-  send(id, 'deploy', body, testFirst(a) && id !== a.id ? 'Publicando no teste' : 'Pipeline iniciado');
+  send(id, 'deploy', body, testFirst(a) && id !== a.id ? 'Publicando no teste' : 'Publicação iniciada');
 
 /** Aviso de que uma versão espera na fila, com as saídas: publicar já ou desistir. */
 function queueNotice(a) {
@@ -75,7 +75,7 @@ function queueNotice(a) {
   if (!q) return null;
   const what = [q.sha && sha7(q.sha), q.msg && `“${q.msg}”`].filter(Boolean).join(' ') || 'A versão mais nova da branch';
   const when = a.running_pipeline
-    ? 'Sai quando o pipeline em andamento terminar.'
+    ? 'Sai quando a publicação em andamento terminar.'
     : w.open
       ? 'Sai em instantes.'
       : `Sai ${w.opens}. O horário é ${sayWindow(w.text)}.`;
@@ -91,7 +91,7 @@ function queueNotice(a) {
       btn(
         'Publicar agora',
         async () => {
-          const r = await act(() => api('POST', `/api/apps/${a.id}/queue/now`), 'Pipeline iniciado');
+          const r = await act(() => api('POST', `/api/apps/${a.id}/queue/now`), 'Publicação iniciada');
           if (r) go(`#/apps/${a.id}/pipelines/${r.deployment}`);
         },
         'sm',

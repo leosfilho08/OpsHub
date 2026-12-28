@@ -48,8 +48,11 @@
   --src-ci:light-dark(#0b6b80,#5cc2d6);  /* pipeline do GitHub ou do GitLab; a do OpsHub usa a cor da marca */
   --danger:light-dark(#b3322a,#c13c34);           /* botão que confirma uma ação sem volta, com texto branco */
 
-  /* quadradinhos do menu: o ícone é branco, e todo tom passa de 3:1 com ele */
-  --t-blue:#2f7bf0;--t-indigo:#6461e0;--t-purple:#9b55d8;--t-pink:#d6498f;--t-red:#e0483f;--t-orange:#d0700f;--t-green:#238f52;--t-teal:#128797;--t-gray:#6f7684;
+  /* quadradinhos do menu: o ícone é branco, e todo tom passa de 4:1 com ele. São tons calmos de propósito: cor forte é do botão
+     principal, e vermelho é de erro, por isso não há quadradinho vermelho */
+  --t-blue:#4478c5;--t-indigo:#696bc1;--t-purple:#8d61b8;--t-pink:#b25581;--t-orange:#aa682d;--t-green:#44865b;--t-teal:#3e828e;--t-gray:#6f7684;
+
+  --neon-a:light-dark(transparent,rgb(176 151 250/.6));--neon-b:light-dark(transparent,rgb(59 108 245/.55));
 
   /* os tons da logo, usados no globo dos acessos: a terra vai do primeiro ao segundo, e o terceiro marca os países */
   --logo-a:light-dark(#7c3aed,#b097fa);--logo-b:light-dark(#3b6cf5,#5b86ff);--logo-mark:light-dark(#7c3aed,#c4b0ff);

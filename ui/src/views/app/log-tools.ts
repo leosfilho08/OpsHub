@@ -43,10 +43,13 @@ EXTRA.logTools = (d, getStage, logEl) => {
       'Baixar',
       item('download', 'Baixar esta etapa', () => {
         const s = getStage();
-        saveText(`pipeline-${d.id}-${s ? (s.job ? s.label.replace(/[^\p{L}\p{N}]+/gu, '-') : s.name) : 'log'}.txt`, full());
+        saveText(`publicacao-${d.id}-${s ? (s.job ? s.label.replace(/[^\p{L}\p{N}]+/gu, '-') : s.name) : 'log'}.txt`, full());
       }),
       item('download', 'Baixar todas as etapas do OpsHub', () =>
-        saveText(`pipeline-${d.id}.txt`, d.stages.map(s => `===== ${s.label || s.name} (${s.status}) =====\n${s.log || ''}`).join('\n\n')),
+        saveText(
+          `publicacao-${d.id}.txt`,
+          d.stages.map(s => `===== ${s.label || s.name} (${s.status}) =====\n${s.log || ''}`).join('\n\n'),
+        ),
       ),
     ),
   );

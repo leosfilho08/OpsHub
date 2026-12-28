@@ -3,7 +3,7 @@ import type { Role } from './types';
 import { api } from './api';
 import { h } from './dom';
 import { icon, tile } from './icons';
-import { tabBar } from './mobile-menu';
+import { menuOf, tabBar } from './mobile-menu';
 import { adoptPrefs } from './prefs';
 import { logout } from './session';
 import { EXTRA, S, can, isClient } from './state';
@@ -177,10 +177,10 @@ const startsOpen = (saved, name) => saved[name] ?? ROOMY.matches;
 
 function groupedNav() {
   const open = navOpen(),
-    here = '#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || '');
+    here = menuOf('#/' + (location.hash.replace(/^#\/?/, '').split('/')[0] || ''));
   const sections = menuSections(),
     has = all => all.some(n => n[3].some(t => t[0] === here)),
-    lost = !sections.some(s => has(s[1])); // tela fora do menu, como o guia: fica aberto o primeiro grupo
+    lost = !sections.some(s => has(s[1])); // tela fora do menu: fica aberto o primeiro grupo
   return sections.map(([name, all], i) => {
     const list = all.filter(n => n[1] !== FOOT.name);
     if (!list.length) return null;
@@ -352,7 +352,7 @@ const versionEl = () =>
 function brandEl(hero?) {
   const b = S.brand,
     el = hero
-      ? h('div', { class: 'brand hero' })
+      ? h('div', { class: 'brand hero' + (b.logo ? '' : ' neon') })
       : h('a', { class: 'brand', href: '#/', title: 'Ir para a Visão geral', 'aria-label': `${b.name}: ir para a Visão geral` });
   if (b.logo && b.logo_mode === 'wordmark') el.append(h('img', { class: 'logo', src: b.logo, alt: b.name }));
   else {

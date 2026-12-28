@@ -17,6 +17,10 @@ TITLES = {
     "publish": "A versão não foi guardada no registry",
     "verify": "Os testes depois de publicar deixaram avisos",
 }
+# etapas cujo aviso pode se repetir igual a cada publicação; as outras tratam desta versão e avisam sempre
+REPEATS = ("preflight", "scan", "security")
+HYGIENE = r"sem lockfile|sem go\.sum|sem Cargo\.lock|sem versão fixa|vinda de URL|não é verificável"      # capricho do projeto, sem falha conhecida (devsecops/deps.py)
+URGENT = re.compile(rf"\[(SECRETS|HISTORY) |\[SCA (?!.*({HYGIENE}))|não rodou|vulnerabilidade|CVE-|… mais \d")        # falha conhecida, segredo e lista cortada nunca viram rotina
 FINE = "publicou:"            # publicações sem ressalva, juntas por dia
 SHOWN = 4
 
@@ -43,6 +47,16 @@ def no_scan(out):
 
 def title(code, label):
     return TITLES.get(code) or f"A etapa {label} deixou avisos"
+
+
+def _marks(log):
+    return {x.strip() for x in (log or "").splitlines() if x.strip()[:1] in "⚠⊘✘" and x.strip()}
+
+
+def seen_before(name, log, before):
+    """A etapa repetiu só avisos que a publicação anterior já tinha dado? `before`: o log da mesma etapa nela."""
+    marks = _marks(log)
+    return name in REPEATS and bool(marks) and marks <= _marks(before) and not any(URGENT.search(x) for x in marks)
 
 
 def details(log):

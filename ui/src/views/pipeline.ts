@@ -20,9 +20,9 @@ import { windowField } from './app/window-field';
 const SWITCHES = {
   auto_deploy: ['Publicar a cada commit', 'O painel consulta os repositórios a cada minuto, ou na hora com o webhook.'],
   trivy: ['Procurar vulnerabilidades na imagem (Trivy)', 'Mostra as críticas que já têm correção.'],
-  trivy_block: ['Vulnerabilidade crítica bloqueia a publicação', 'Desligado, o pipeline avisa e segue.'],
+  trivy_block: ['Vulnerabilidade crítica bloqueia a publicação', 'Desligado, a publicação avisa e segue.'],
   require_ci: ['Exigir CI verde', 'Vale nas aplicações do GitHub e do GitLab, e precisa do token. Nas outras, não muda nada.'],
-  require_approval: ['Aprovação de um administrador', 'O pipeline pausa até alguém aprovar.'],
+  require_approval: ['Aprovação de um administrador', 'A publicação espera até alguém aprovar.'],
   backup_before_deploy: ['Backup antes de publicar', 'Bancos vinculados e volumes.'],
 };
 
@@ -123,7 +123,7 @@ function settingsForm(v, off, onChange) {
     { class: 'sections' },
     section(
       'Código',
-      'Quando o pipeline começa.',
+      'Quando a publicação começa.',
       rows.auto_deploy,
       h('div', { class: 'ruled top mt4' }, hours.node, lock('deploy_window')),
     ),
@@ -325,7 +325,7 @@ function configTab(d, startInCode) {
     h(
       'div',
       { class: 'card' },
-      h('div', { class: 'row between mb4' }, h('h2', { class: 'm0' }, 'Etapas do pipeline padrão'), mode),
+      h('div', { class: 'row between mb4' }, h('h2', { class: 'm0' }, 'Etapas da pipeline padrão'), mode),
       preview,
     ),
     body,

@@ -28,7 +28,7 @@ async function openRollback(a, v) {
     h(
       'p',
       { class: 'muted' },
-      `Pipeline #${v.id}, commit `,
+      `Publicação #${v.id}, commit `,
       h('span', { class: 'mono' }, sha7(v.commit_sha)),
       v.commit_msg && `: ${v.commit_msg}`,
     ),
@@ -105,7 +105,7 @@ const versionsTable = (a, versions) =>
         cell: v => !v.current && btn(can('dev') && v.safe ? 'Voltar' : 'Ver motivo', () => openRollback(a, v), 'sm'),
       },
     ],
-    none: empty('Nenhuma versão publicada ainda', 'Quando um pipeline terminar bem, a versão aparece aqui.'),
+    none: empty('Nenhuma versão publicada ainda', 'Quando uma publicação der certo, a versão aparece aqui.'),
   });
 
 function commitMenu(a, c) {
@@ -132,8 +132,8 @@ function commitMenu(a, c) {
         'Publicar este commit',
         async () =>
           (await ask(
-            `Publicar o commit ${sha7(c.sha)} ${inTest(a) || testFirst(a) ? 'no ambiente de teste' : 'em produção'}? Ele passa por todo o pipeline.`,
-          )) && start({}, 'Pipeline iniciado'),
+            `Publicar o commit ${sha7(c.sha)} ${inTest(a) || testFirst(a) ? 'no ambiente de teste' : 'em produção'}? Ele passa por todas as etapas.`,
+          )) && start({}, 'Publicação iniciada'),
         { disabled: a.running_pipeline },
       ),
   );
@@ -149,7 +149,7 @@ function commitState(a, c) {
           ? badge('info', 'foi junto na #' + dep) // publicado dentro de uma versão que tinha um commit mais novo
           : badge(...COMMIT[c.state]);
   return [
-    dep ? h('a', { href: `#/apps/${a.id}/pipelines/${dep}`, class: 'plain', title: 'Abrir a pipeline #' + dep }, text) : text,
+    dep ? h('a', { href: `#/apps/${a.id}/pipelines/${dep}`, class: 'plain', title: 'Abrir a publicação #' + dep }, text) : text,
     c.last_check === 'check_failed' && h('span', { class: 'hint' }, 'a última validação falhou'),
   ];
 }

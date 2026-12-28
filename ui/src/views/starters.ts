@@ -16,7 +16,7 @@ EXTRA.starters = async () => {
       gl = h('input', { placeholder: 'grupo/projeto ou grupo/sub/projeto (opcional)' }),
       sched = h('input', { value: t.schedule, class: 'mono' });
     const [mk, mkI] = chk('Criar o repositório (privado) se não existir', true),
-      [dp, dpI] = chk('Publicar agora (rodar o primeiro pipeline)', true);
+      [dp, dpI] = chk('Publicar agora', true);
     modal(
       'Criar a partir de ' + t.name,
       h(
@@ -57,7 +57,7 @@ EXTRA.starters = async () => {
   };
   return section(
     'Projeto pronto',
-    'Código inicial, Dockerfile e pipeline já configurados. O painel cria o repositório, a aplicação e publica.',
+    'Código inicial, Dockerfile e etapas já configurados. O painel cria o repositório, a aplicação e publica.',
     h(
       'div',
       { class: 'items' },

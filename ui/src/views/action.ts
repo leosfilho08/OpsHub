@@ -25,7 +25,7 @@ async function viewAction(parts) {
     'div',
     { class: 'card solo' },
     h('h2', {}, `${info.label}`),
-    kv({ Aplicação: info.app, Pipeline: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ', ' + info.message : '') }),
+    kv({ Aplicação: info.app, Publicação: '#' + info.deployment, Commit: (info.commit || '') + (info.message ? ', ' + info.message : '') }),
     info.checks &&
       h(
         'div',
@@ -58,7 +58,7 @@ async function viewAction(parts) {
                   h(
                     'a',
                     { class: 'btn', href: `#/apps/${info.app_id}/pipelines${r.deployment ? '/' + r.deployment : ''}` },
-                    'Abrir pipeline',
+                    'Abrir a publicação',
                   ),
                 );
               }
@@ -74,7 +74,7 @@ async function viewAction(parts) {
             'warn',
             'Não é possível executar',
             info.reason,
-            h('a', { class: 'btn sm', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver pipeline'),
+            h('a', { class: 'btn sm', href: `#/apps/${info.app_id}/pipelines/${info.deployment}` }, 'Ver a publicação'),
           ),
         ),
     result,

@@ -28,7 +28,7 @@ function sections(a) {
   const team = !isClient(),
     list: any[] = [
       ['Resumo', [['summary', 'Resumo']]],
-      ['Pipelines', [['pipelines', 'Pipelines']]],
+      ['Publicações', [['pipelines', 'Publicações']]],
       [
         'Versões',
         [

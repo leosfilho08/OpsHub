@@ -247,6 +247,7 @@ const onAirNote = (total, up, waiting) => {
 async function central(hours) {
   const m = await api('GET', '/api/monitoring?hours=' + hours);
   const fixed = m.apps.filter(a => a.published && a.kind !== 'cron'), // cron não tem container permanente para estar "no ar"
+    timed = m.apps.filter(a => a.published && a.kind === 'cron').length,
     up = fixed.filter(a => a.up > 0).length,
     waiting = fixed.filter(a => a.state === 'wait').length,
     d = m.deploys,
@@ -259,13 +260,13 @@ async function central(hours) {
       [
         'Aplicações no ar',
         `${up} de ${fixed.length}`,
-        onAirNote(fixed.length, up, waiting),
+        onAirNote(fixed.length, up, waiting) + (timed ? `, e ${count(timed, 'agendada', 'agendadas')} à parte` : ''),
         up + waiting < fixed.length ? 'warn' : up ? 'ok' : '',
       ],
       servicesKpi(m.services),
       ['Publicações por dia', num(d.frequency_per_day, 2), `${d.total} em 14 dias, ${pct(d.failure_rate ?? 0)} com falha`],
       [
-        'Pipeline médio',
+        'Tempo para publicar',
         d.avg_pipeline_s ? num(d.avg_pipeline_s) + ' s' : '—',
         d.mttr_s ? `recuperação média de ${dur(1, 1 + d.mttr_s)}` : count(d.rollbacks, 'volta de versão', 'voltas de versão'),
       ],

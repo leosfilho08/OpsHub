@@ -35,9 +35,9 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 | **Organizações** | Separar pessoas, aplicações e rede de cada equipe ou cliente |
 | **Infraestrutura** | Preparar servidores com Ansible, criar recursos com OpenTofu e publicar em Kubernetes |
 
-| Pipelines de uma aplicação | Quando uma publicação falha |
+| Publicações de uma aplicação | Quando uma publicação falha |
 |---|---|
-| ![Lista de pipelines, com as etapas e o resultado de cada uma](docs/img/pipelines.png) | ![Pipeline que falhou, mostrando a etapa e que a produção não foi alterada](docs/img/falha-explicada.png) |
+| ![Lista de publicações, com as etapas e o resultado de cada uma](docs/img/pipelines.png) | ![Publicação que falhou, com a causa provável, como corrigir e a produção sem alteração](docs/img/falha-explicada.png) |
 | **Monitoramento** | **Catálogo** |
 | ![Monitoramento da máquina e das aplicações](docs/img/monitoramento.png) | ![Catálogo de aplicativos e bancos prontos](docs/img/catalogo.png) |
 | **Aplicações em cartões** | **Bancos de dados em cartões** |

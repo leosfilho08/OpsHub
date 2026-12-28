@@ -1,6 +1,6 @@
 /* Ligação de uma aplicação com a Pipeline padrão: cada ajuste diz se segue o padrão, se é só dela (e pode voltar) ou se é regra obrigatória. */
 import { fill, h } from '../../core/dom';
-import { count } from '../../core/format';
+import { count, memText } from '../../core/format';
 import { icon } from '../../core/icons';
 import { can } from '../../core/state';
 import { STRATEGIES } from './strategy-fields';
@@ -23,7 +23,7 @@ const NAMES = {
     'Estratégia de publicação',
     v => (STRATEGIES.find(s => s[0] === (v.strategy || v)) || ['', String(v)])[1].split(/[:(]/)[0].trim().toLowerCase(),
   ],
-  memory: ['Memória', String],
+  memory: ['Memória', memText],
   cpus: ['CPUs', String],
 };
 const settingName = key => NAMES[key][0];

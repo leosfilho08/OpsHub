@@ -1,7 +1,7 @@
 /* Cartões da aplicação: webhook, domínio e consumo. */
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
-import { num, pct } from '../../core/format';
+import { memText, num, pct } from '../../core/format';
 import { linked } from '../../core/places';
 import { EXTRA, can, isClient } from '../../core/state';
 import { badge, btn, drawer, field, mark, meter, section, sel, skeleton, toast } from '../../core/ui';
@@ -134,7 +134,7 @@ EXTRA.usageCard = a => {
           line(
             'Memória',
             mem,
-            `limite de ${u.limits.memory} por container`,
+            `limite de ${memText(u.limits.memory)} por container`,
             `média de ${num(u.memory.avg_mb)} MB, pico de ${u.memory.peak_mb == null ? '—' : num(u.memory.peak_mb)} MB em ${rep} réplica${rep > 1 ? 's' : ''}`,
           ),
           line(

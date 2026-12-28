@@ -150,7 +150,7 @@ const stateIcon = (status: string, size?: number) => icon(STATE_ICON[status] || 
 /* Cor de cada item do menu. A mesma cor volta no celular, para a pessoa achar pelo lugar e pela cor; os tons estão em tokens.css. */
 const TINT = {
   '#/': 'blue',
-  '#/inbox': 'red',
+  '#/inbox': 'pink',
   '#/apps': 'indigo',
   '#/databases': 'orange',
   '#/catalog': 'pink',

@@ -252,7 +252,7 @@ export async function installDialog(it) {
   );
 }
 
-const PAGE = 60;
+const pageSize = () => (matchMedia('(max-width: 900px)').matches ? 12 : 60); // no celular a vitrine vem aos poucos
 
 const PLACE = { app: id => '#/apps/' + id, database: id => '#/databases/' + id, service: () => '#/catalog/installed' };
 
@@ -328,7 +328,7 @@ export async function tabCatalog() {
     more = h('div', { class: 'tc mt4 mb4' });
   let t, asked;
   const load = async (offset = 0) => {
-    const params = new URLSearchParams({ q: q.value, source: source.value, offset: String(offset), limit: String(PAGE) });
+    const params = new URLSearchParams({ q: q.value, source: source.value, offset: String(offset), limit: String(pageSize()) });
     if (onlyDb.checked) params.set('db', '1');
     if (showBlocked.checked) params.set('blocked', '1');
     const mine = (asked = params.toString());

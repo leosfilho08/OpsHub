@@ -245,8 +245,8 @@ const pipelineTest = (a, d) => {
       h(
         'p',
         { class: 'hint mt4 mb4' },
-        'A pipeline também roda os testes do código em toda publicação. ',
-        h('a', { class: 'ul', href: `#/apps/${a.id}/pipelines` }, 'Ver as pipelines'),
+        'Os testes do código também rodam em toda publicação. ',
+        h('a', { class: 'ul', href: `#/apps/${a.id}/pipelines` }, 'Ver as publicações'),
         '.',
       )
     );
@@ -343,7 +343,7 @@ async function resultPage(a, id) {
           r.sha && [', versão ', h('span', { class: 'mono' }, sha7(r.sha))],
           r.deployment_id && [
             ', ',
-            h('a', { class: 'ul', href: `#/apps/${a.id}/pipelines/${r.deployment_id}` }, 'pipeline #' + r.deployment_id),
+            h('a', { class: 'ul', href: `#/apps/${a.id}/pipelines/${r.deployment_id}` }, 'publicação #' + r.deployment_id),
           ],
         ),
       ),

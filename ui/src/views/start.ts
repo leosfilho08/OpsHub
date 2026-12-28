@@ -100,6 +100,8 @@ async function chooseStep() {
           'Instalar um aplicativo do catálogo',
           'Programas prontos, como WordPress e Jellyfin. Abre o catálogo.',
         ),
+      staff('dev') &&
+        choice('#/apps/new', 'edit', 'Preencher tudo à mão', 'Cadastro completo, para quem já sabe o Dockerfile, a porta e a branch.'),
     ),
     h(
       'div',

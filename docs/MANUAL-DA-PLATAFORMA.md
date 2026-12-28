@@ -262,7 +262,7 @@ Um erro no arquivo para a publicação na etapa *Código*, com a lista do que co
 ## 5. Rollback, versões e estratégias de publicação
 
 - **Rollback automático:** se o candidato não ficar saudável a produção não é tocada; se o smoke test falhar depois da troca, todas as réplicas voltam.
-- **Cancelar uma publicação:** abra a publicação em andamento, na aba *Pipelines*, e clique em *Cancelar* (ou `tb cancel minha-app`). O build, os testes e as esperas param na hora, e a versão no ar continua. Backup, comando de release e troca de réplica terminam antes de parar, para não ficarem pela metade; se a troca já tinha começado, a versão anterior volta sozinha. O que o release já mudou no banco continua mudado, e a publicação avisa. Quem cancelou fica na Auditoria.
+- **Cancelar uma publicação:** abra a publicação em andamento, na aba *Publicações*, e clique em *Cancelar* (ou `tb cancel minha-app`). O build, os testes e as esperas param na hora, e a versão no ar continua. Backup, comando de release e troca de réplica terminam antes de parar, para não ficarem pela metade; se a troca já tinha começado, a versão anterior volta sozinha. O que o release já mudou no banco continua mudado, e a publicação avisa. Quem cancelou fica na Auditoria.
 - **Rollback manual:** aba *Versões e rollback* → "Voltar para esta versão". **Reaproveita a imagem antiga** (sem rebuild, em segundos). Antes de voltar, o painel confere: a imagem ainda existe? as migrações de banco são compatíveis? (`versions.py`). Opção de fazer backup antes.
 - **Estratégias:** `rolling` (padrão), `canary` (a versão nova recebe uma fração do tráfego e sobe por etapas) e `bluegreen` (a nova sobe inteira e o tráfego troca de uma vez, com a antiga de reserva). Código em `rollout.py`.
 - **Troca sem queda pelo domínio:** a versão antiga recebe um pedido para encerrar e tem até 10 segundos para terminar o que estava respondendo. Com o proxy ligado, o painel espera 3 segundos entre uma réplica e a próxima, para o domínio voltar a usar a que acabou de subir. Com uma réplica só, quem chega no meio da troca espera até 5 segundos; se a aplicação demora mais que isso para subir, use duas réplicas.
@@ -993,7 +993,7 @@ A cada publicação, logo depois de clonar o repositório, o painel registra os 
 
 Onde ver:
 - **Aplicação → Versões → Commits**: linha do tempo por dia, filtro por texto (mensagem, arquivo, autor ou SHA), por autor e por publicação, quadro "Quem contribuiu" (clique para filtrar) e números de linhas. Clicar num commit abre o **detalhe**: mensagem, autor/committer, pais, arquivos (A/M/D com +/−), em quais deploys foi parar, link para o commit no GitHub/GitLab e o **diff** completo sob demanda.
-- **Pipelines**: cada publicação mostra "N commits" e, dentro dele, os commits e autores que entraram.
+- **Publicações**: cada uma mostra "N commits" e, dentro dele, os commits e autores que entraram.
 - **Atualizar histórico** (papel dev): busca o remoto e importa commits sem publicar; os que ainda não foram implantados aparecem como "sem publicar".
 
 Quem pode o quê: *viewer* vê o histórico com e-mails **mascarados**; o **diff completo** exige *dev* ou *admin*. Trechos que parecem segredo (tokens, senhas, chaves) são trocados por `[REMOVIDO]`/`[TOKEN-…]` em mensagens e diffs. Se o histórico for reescrito (force-push), o painel reimporta a branch.
@@ -1018,7 +1018,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 
 ### 20.5 CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI)
 
-Na aba **Pipelines** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada pipeline do OpsHub, o CI daquele commit aparece desenhado por inteiro (seção 26.10).
+Na aba **Publicações** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada publicação, o CI daquele commit aparece desenhado por inteiro (seção 26.10).
 - **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; a publicação continua sendo da pipeline do OpsHub.
 - Para ver o CI e as etapas do OpsHub juntos no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
 - **Quando o quadro não abre,** ele diz o motivo e onde resolver: conta não cadastrada, token recusado (401), token sem permissão (403), repositório não encontrado (404), limite de consultas, site fora do ar ou servidor sem internet. Um GitLab próprio precisa estar no campo *GitLab próprio*, em Integrações, GitHub e GitLab. O quadro do OpsHub continua funcionando em todos os casos.
@@ -1152,17 +1152,17 @@ Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*)
 
 ### 23.1 O que acontece quando um pipeline falha
 1. **Falha passageira de rede** (DNS, tempo esgotado, conexão reiniciada, erro 5xx) ao baixar o código: o OpsHub **tenta de novo sozinho, até 3 vezes**, e o log registra “falha passageira de rede… tentando de novo (2/3)”. Erros de verdade (senha errada, branch inexistente, teste que falha) **não** são repetidos.
-2. Se continuar falhando, o cartão **Causa provável** mostra: um **resumo em uma frase** (“Código falhou: …”), a **categoria** (rede, repositório, build, testes, segurança, configuração…), a **primeira linha de erro** em destaque, a causa, **passos para corrigir** e os trechos do log que levaram à conclusão. Se não houver regra para o erro, o resumo aponta a linha que parece ser a causa.
+2. Se continuar falhando, o cartão **Causa provável** mostra: um **resumo em uma frase** (“Código falhou: …”), a **categoria** (rede, repositório, build, testes, segurança, configuração…), a **primeira linha de erro** em destaque, a causa, **passos para corrigir** e os trechos do log que levaram à conclusão. O cartão vem no alto da página, logo depois do aviso de falha, com o botão para corrigir ou para ver o log da etapa. Se uma publicação mais nova já deu certo, a página diz que a falha é antiga e leva até ela. Se não houver regra para o erro, o resumo aponta a linha que parece ser a causa.
 3. O **log completo** da etapa continua abaixo, com **Copiar**, **Baixar .txt**, **Baixar tudo** (todas as etapas) e **Só linhas de erro**. Segredos já vêm mascarados.
 4. Para erros de rede aparece **Testar conexão do repositório**: resolve o DNS do host do repositório, tenta conectar, testa a internet por IP e lista os **proxies** configurados (variáveis de ambiente e `git config`, com a senha oculta), dizendo se o nome do proxy resolve. É o caso típico de `Could not resolve host: Rede10`: o nome *Rede10* não é o GitHub, e sim um **proxy** configurado na máquina; o teste aponta isso e o diagnóstico traz os comandos (`git config --global --unset http.proxy`, revisar `HTTP(S)_PROXY`, `NO_PROXY`, `systemctl edit`).
 5. Regras novas: DNS/proxy, certificado/TLS, tempo esgotado/rede, branch inexistente, limite de requisições, Docker parado e Dockerfile não encontrado — além das que já existiam.
 
 ### 23.2 Notificações (menu *Início → Notificações*)
-Toda notificação do sistema é gravada numa **caixa de entrada** do painel (mesmo sem Slack/e-mail configurados): pipeline que **passou**, que **falhou** (e em qual etapa), que **passou com avisos** (etapa com `allow_failure` que falhou: “precisa de atenção”), aprovação pendente, alertas disparados/resolvidos, backup, infraestrutura, execuções do Ansible e desvios.
+Toda notificação do sistema é gravada numa **caixa de entrada** do painel (mesmo sem Slack/e-mail configurados): publicação que **passou**, que **falhou** (e em qual etapa), que **passou com avisos** (etapa com `allow_failure` que falhou: “precisa de atenção”), aprovação pendente, alertas disparados/resolvidos, backup, infraestrutura, execuções do Ansible e desvios.
 - O número no menu conta só o que **pede atenção** e ainda não foi lido: falha, alerta e aprovação (vermelho se houver falha). O que deu certo fica na lista, sem somar no número. Ele é atualizado a cada 45 s, **pausado com a aba escondida**.
-- Abas **Todas / Não lidas / Falhas / Atenção / Sucessos / Informações**, busca, agrupamento por dia, “Carregar mais”.
+- Abas **Todas / Pedem atenção / Não lidas / Falhas / Avisos / Sucessos / Informações**. O número do menu é o de *Pedem atenção*: falhas e avisos que você ainda não leu e que não foram resolvidos. Há também, busca, agrupamento por dia, “Carregar mais”.
 - Cada item tem botão **Abrir** (leva ao pipeline, alerta ou tela certa) e **Marcar como lida/não lida**; “Marcar todas como lidas”. A leitura é **por usuário**. Repetições iguais em 10 minutos viram “N×” e voltam a não lidas.
-- **Um aviso por problema:** a publicação que passou com avisos gera uma linha para cada problema, e o mesmo problema em outra aplicação entra na mesma linha. Publicar de novo com o mesmo problema não volta a contar para quem já leu. Quando a publicação nova não tem mais o problema, a linha fica "resolvido". Publicações sem ressalva do mesmo dia também ficam juntas. Quem é de uma organização vê só as próprias aplicações na lista.
+- **Um aviso por problema:** a publicação que passou com avisos gera uma linha para cada problema, e o mesmo problema em outra aplicação entra na mesma linha. Publicar de novo com o mesmo problema não volta a contar para quem já leu. Quando a etapa repete só avisos que a versão anterior já tinha, a publicação sai como sucesso e diz que os avisos são os mesmos; a linha do problema continua na lista até ele acabar. Vulnerabilidade, segredo encontrado e varredura que não rodou avisam sempre. Quando a publicação nova não tem mais o problema, a linha fica "resolvido". Publicações sem ressalva do mesmo dia também ficam juntas. Quem é de uma organização vê só as próprias aplicações na lista.
 - **Atualizar imagem base:** as falhas que vêm do sistema da imagem base (e não dos pacotes do projeto) têm aviso próprio. O botão baixa a imagem mais nova e publica de novo as aplicações da lista. Se o Dockerfile pede uma versão fixa e antiga, é preciso trocar a versão nele.
 - Webhooks, e-mail, WhatsApp e Telegram ficam em *Integrações, Canais de aviso*, e a escolha do que avisar em *Configurações, Avisos* (cap. 32.2); a caixa de entrada é independente deles.
 
@@ -1213,7 +1213,7 @@ O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só par
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 ### 25.3 Primeiro acesso guiado e primeiros passos
-Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação → Usar o guia*. São quatro etapas:
+Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação*. Quem já sabe o que quer escolhe *Preencher tudo à mão*, no próprio guia, e cai no cadastro completo. São quatro etapas:
 
 1. **Escolher:** um projeto pronto, o próprio repositório ou o catálogo. Se o Docker não responde, o aviso aparece aqui, antes de qualquer cadastro.
 2. **Conferir:** a pessoa cola o endereço do repositório (vale o da página do navegador, inclusive com `/tree/<branch>`) e o painel lê o projeto: branch, pasta, tecnologia, porta, health check, testes e as variáveis do `.env.example`. Se há `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL` com o endereço de um banco conhecido, ele se oferece para criar o banco e ligar a variável.
@@ -1737,7 +1737,7 @@ Fica na aplicação, aba *Ambientes*. As prévias de Pull Request, que antes era
 | A produção tem as variáveis que o teste usa | avisa |
 | O comando de release vai mexer em um banco sem backup | avisa e já marca o backup |
 
-Depois disso valem as regras da produção: registry, CI, aprovação, backup, release, candidata, canário ou blue-green e a volta automática se algo falhar. A promoção aparece em *Pipelines* com a etapa *Versão do teste*, e dá para voltar dela como de qualquer versão.
+Depois disso valem as regras da produção: registry, CI, aprovação, backup, release, candidata, canário ou blue-green e a volta automática se algo falhar. A promoção aparece em *Publicações* com a etapa *Versão do teste*, e dá para voltar dela como de qualquer versão.
 
 **Regras**
 
@@ -1792,7 +1792,7 @@ A página abre no *Resumo*, que responde o que se quer saber primeiro sem procur
 | Aba | O que tem |
 |---|---|
 | *Resumo* | Situação, versão no ar, processador, memória, tempo no ar em 24 h, endereço com botão de copiar, bancos com a data do último backup, últimas publicações e curvas de 6 horas. O que precisa de atenção aparece em cima, com o motivo e o próximo passo. Em tarefa agendada, mostra a próxima execução e o resultado da última |
-| *Pipelines* | Todas as publicações, etapa por etapa |
+| *Publicações* | Todas as publicações, etapa por etapa |
 | *Versões* | *Publicadas*: voltar para uma versão. *Commits*: a linha do tempo do repositório, com autores e mudanças. A lista de commits que ficava embaixo das versões e o antigo *Histórico* viraram uma só: cada commit mostra se está no ar, se já foi publicado, se foi junto com outro ou se nunca foi, e o menu dele publica, valida ou volta |
 | *Serviços* / *Execuções* | Só em Docker Compose / tarefas agendadas |
 | *Testes* | Os testes da aplicação, com os resultados (capítulo 43) |
@@ -2350,7 +2350,7 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 | Na tela | Quer dizer |
 |---|---|
 | verificando | a aplicação foi publicada e o painel ainda não fez a primeira leitura |
-| sucesso com avisos | foi publicada, mas uma etapa passou com ressalvas. O log da etapa diz quais |
+| sucesso com avisos | foi publicada, mas uma etapa trouxe um aviso novo ou uma falha de segurança. Aviso que a versão anterior já tinha não conta. O log da etapa diz quais |
 | pulada | a etapa não rodou. Em um rollback é o normal: a versão já estava pronta e não precisa ser construída de novo |
 | nunca, em Backups | ainda não existe cópia. "Copiar agora" faz a primeira |
 | no ar | está funcionando. Vale para aplicações, bancos, containers e servidores |
@@ -2363,7 +2363,7 @@ Os 30 pontos de um relatório de uso, mais o que faltava nele: teclado, leitor d
 
 - **Visão geral:** "Pendências" fica no alto. A logo e o nome no menu trazem de volta para cá. Quando falta só um dos primeiros passos, ele ocupa uma linha.
   - Os cartões trazem o número e a situação dele. O do servidor usa a última leitura e os limites de *Configurações, Avisos*; se a leitura tem mais de 5 minutos, ele avisa. Bancos e servidor só aparecem para a equipe da plataforma, e não para as organizações.
-  - Os filtros acima da lista mostram quantas aplicações há em cada situação. *Em execução* inclui a que está no ar enquanto uma versão nova é publicada.
+  - Os filtros acima da lista mostram quantas aplicações há em cada situação. *No ar* inclui a que está no ar enquanto uma versão nova é publicada. As tarefas agendadas são contadas à parte, porque só ligam na hora marcada.
   - A linha do tempo mostra uma publicação: a que está andando; sem ela, a última que falhou, a que espera aprovação ou a mais nova. As etapas da pipeline aparecem juntas em até seis; a lista completa está em *Ver etapas e log*.
 - **Menu:** só o grupo da tela atual abre sozinho. Os que você abrir continuam abertos.
 - **Aplicações:** abre em cartões (cap. 53.7). A lista mostra só o nome do repositório. O caminho completo está na dica e no Resumo da aplicação. Em telas de até 1400 px, a organização vai para baixo do nome e a branch fica na página da aplicação.

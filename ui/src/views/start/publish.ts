@@ -55,7 +55,7 @@ function running(a, d, page) {
           'warn',
           'Aguardando aprovação',
           can('admin') ? 'O projeto pede uma aprovação antes de entrar no ar.' : 'Um administrador precisa aprovar.',
-          h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${d.id}` }, can('admin') ? 'Revisar e aprovar' : 'Ver o pipeline'),
+          h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${d.id}` }, can('admin') ? 'Revisar e aprovar' : 'Ver a publicação'),
         ),
       ),
     list,

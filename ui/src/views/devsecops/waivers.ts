@@ -19,7 +19,7 @@ function add(apps) {
     h(
       'div',
       {},
-      field('Achado (categoria:regra:alvo)', finding, '', 'O id aparece no log do estágio Análise do código. Aceita *.'),
+      field('Achado (categoria:regra:alvo)', finding, '', 'O id aparece no log da etapa Análise do código. Aceita *.'),
       field('Vale para', app),
       field('Validade em dias', validity),
       field('Motivo', reason),
@@ -36,7 +36,7 @@ function add(apps) {
 }
 
 async function revoke(w) {
-  if (!(await ask('Revogar a exceção? O bloqueio volta a valer no próximo pipeline.'))) return;
+  if (!(await ask('Revogar a exceção? O bloqueio volta a valer na próxima publicação.'))) return;
   if (await act(() => api('DELETE', '/api/secops/waivers/' + w.id), 'Revogada')) render();
 }
 

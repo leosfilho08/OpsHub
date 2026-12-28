@@ -73,6 +73,11 @@ details.more>.kv{padding-bottom:8px}
 .svc-url{font-size:var(--t-sm);overflow-wrap:anywhere}
 
 @media(max-width:900px){
+  /* vitrine curta: logo, nome e uma linha do que o aplicativo faz */
+  .grid.cat-grid{gap:8px}
+  .cat-card{padding:12px}
+  .cat-card .cat-av{width:36px;height:36px}
+  .cat-card .cat-desc{margin-top:8px;-webkit-line-clamp:1}
   .modal>.card.install .modal-foot,.modal.inst .modal-foot{margin-inline:-16px;padding-inline:16px}
   .dock{right:12px;left:12px;width:auto;bottom:calc(84px + var(--sab))}
   .has-dock #toasts{bottom:calc(220px + var(--sab))}

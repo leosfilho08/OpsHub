@@ -354,6 +354,22 @@ td.log-line{width:99%}table.rt td.log-line{display:block;text-align:left}table.r
 .filters-top{display:flex;align-items:flex-end;gap:8px}.filters-top>.fld{flex:1}
 .filters-btn{display:none}.filters-box{margin-top:12px}
 @media(max-width:900px){.filters-btn{display:inline-flex}.filters-box:not(.open){display:none}}
+/* no celular cada registro ocupa duas linhas: o que foi feito, e embaixo quem, em quê e quando */
+@media(max-width:900px){
+  .dt table.audit.rt tr{display:grid;grid-template-columns:auto minmax(0,1fr) auto 44px;column-gap:8px;align-items:center;padding:6px 0}
+  .dt table.audit.rt td{display:block;width:auto;padding:0;text-align:left;font-size:var(--t-sm);color:var(--muted)}
+  .dt table.audit.rt td::before{display:none}
+  .dt table.audit.rt td:nth-child(3){grid-area:1/1/2/4;color:var(--text);font-size:var(--t);font-weight:500}
+  .dt table.audit.rt td:nth-child(2){grid-area:2/1}
+  .dt table.audit.rt td:nth-child(4){grid-area:2/2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .dt table.audit.rt td:nth-child(1){grid-area:2/3;font-size:var(--t-xs)}
+  .dt table.audit.rt td.aud-b{grid-area:1/4/3/5;justify-content:center}
+  .dt table.audit.rt td:is(:nth-child(5),:nth-child(6)){grid-column:1/4;padding-top:6px}
+  .dt table.audit.rt td:is(:nth-child(5),:nth-child(6))::before{display:inline;content:attr(data-label) ": "}
+  .dt table.audit.rt tr:not(.open)>td:is(:nth-child(5),:nth-child(6)),.dt table.audit.rt td.aud-0{display:none}
+  .dt table.audit.rt tr.open>td:nth-child(4){white-space:normal;overflow-wrap:anywhere}
+  .aud-b svg{transition:transform .15s}.aud-b [aria-expanded=true] svg{transform:rotate(180deg)}
+}
 .howto{margin:12px 0 0;padding-left:20px}.howto li{padding:5px 0;overflow-wrap:anywhere}
 .form.filters{grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr))}
 .solo{max-width:620px;margin:40px auto}

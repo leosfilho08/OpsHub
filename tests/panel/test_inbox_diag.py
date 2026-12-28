@@ -215,6 +215,37 @@ def test_passou_com_avisos_pede_atencao(panel, admin, repo):
     assert it["event"] == "deploy.attention" and it["severity"] == "warning" and it["title"] == "A etapa lint deixou avisos" and it["link"].endswith(f"/pipelines/{d['id']}")
 
 
+# ------------------------------------------------------------------ aviso repetido não é novidade
+NOLOCK = "⚠ [SCA medium] package.json sem lockfile: as versões instaladas mudam a cada build — . → faça commit"
+PIN = "⚠ [PIN low] imagem base sem digest: node:22-alpine — Dockerfile:1"
+
+
+@pytest.mark.parametrize("name,log,before,known", [
+    ("scan", NOLOCK, NOLOCK, True),
+    ("scan", PIN, NOLOCK + "\n" + PIN, True),                                                      # um deles foi resolvido
+    ("scan", NOLOCK + "\n" + PIN, NOLOCK, False),                                                  # apareceu mais um
+    ("scan", "⚠ [SCA high] lodash 4.17.0: Prototype Pollution — .", "⚠ [SCA high] lodash 4.17.0: Prototype Pollution — .", False),
+    ("scan", "⚠ [SECRETS high] possível segredo — a.py", "⚠ [SECRETS high] possível segredo — a.py", False),
+    ("scan", "⚠ a varredura não rodou", "⚠ a varredura não rodou", False),
+    ("lint", PIN, PIN, False),                                                                     # etapa que fala desta versão
+    ("scan", "✔ tudo certo", "✔ tudo certo", False),
+])
+def test_o_que_conta_como_aviso_repetido(name, log, before, known):
+    assert problems.seen_before(name, log, before) is known
+
+
+def test_publicacao_que_so_repete_avisos_sai_como_sucesso(panel, admin, repo):
+    repo.commit("node", **{"package.json": '{"name":"x","dependencies":{"a":"1.0.0"}}'})
+    aid = new_app(panel, admin, repo)
+    first, second = deploy(panel, aid), deploy(panel, aid)
+    known = [panel.db.one("SELECT known FROM stages WHERE deployment_id=? AND name='scan' AND status='warning'", (d["id"],))["known"] for d in (first, second)]
+    assert known == [0, 1]
+    it = next(i for i in items(panel, admin) if i["event"] == "deploy.success")
+    assert "Os avisos são os mesmos da versão anterior" in it["body"] and it["link"].endswith(f"/pipelines/{second['id']}")
+    assert panel.db.q("SELECT 1 FROM inbox WHERE app_id=? AND event='deploy.attention' AND settled_at IS NULL", (aid,))        # o problema continua na lista
+    assert len(items(panel, admin, filt="attention")) == panel.inbox_count(admin)["attention"] > 0
+
+
 # ------------------------------------------------------------------ um aviso por problema
 def problem(panel, app, code="imagem-base", body="openssl"):
     panel.notifier.send("deploy.attention", "Publicação", "x", link=f"#/apps/{app}/pipelines/1", app_id=app, problems={code: (problems.title(code, code), body)})

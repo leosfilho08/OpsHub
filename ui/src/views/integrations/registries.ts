@@ -73,7 +73,7 @@ function addRegistry() {
   named({ name, host, username: user, password: pass });
   drawer(
     'Novo registry privado',
-    'O token fica cifrado e só é usado durante o pipeline.',
+    'O token fica cifrado e só é usado durante a publicação.',
     h('div', {}, field('Nome', name), field('Endereço', host), field('Usuário', user), field('Token ou senha', pass)),
     {
       okLabel: 'Cadastrar',

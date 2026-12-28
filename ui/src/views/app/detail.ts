@@ -86,9 +86,23 @@ async function viewApp(parts) {
     APP_STATE[a.state][1];
   const url = a.current && hasUrl(a) && (a.domain_url || a.url);
   const waitingTest = tab !== 'environments' && a.test_env && a.test_env.waiting; // na aba Ambientes o botão já está no cartão da produção
+  const show = {
+    summary: tabSummary,
+    pipelines: tabPipelines,
+    versions: tabVersions,
+    tests: tabTests,
+    flow: tabFlow,
+    metrics: tabMetrics,
+    env: tabEnv,
+    dbs: tabDbs,
+    logs: tabLogs,
+    config: tabConfig,
+    ...EXTRA.handlers,
+  }[tab];
+  const body = await show(a, parts);
   // um só botão azul: o da aba que tem ação própria, o da aprovação que espera ou, sem nenhum dos dois, o do alto da página
   const pending = a.awaiting_approval && a.awaiting_approval[0],
-    own = OWN_ACTION.includes(tab),
+    own = OWN_ACTION.includes(tab) || body.own,
     main = own || pending ? '' : 'pri';
   const header = head(
     a.name,
@@ -162,25 +176,11 @@ async function viewApp(parts) {
                 class: 'btn sm' + (can('admin') && !own ? ' pri' : ''),
                 href: `#/apps/${id}/pipelines/${pending}`,
               },
-              'Abrir pipeline #' + pending,
+              'Abrir a publicação #' + pending,
             ),
           ),
         )
       : null;
-  const show = {
-    summary: tabSummary,
-    pipelines: tabPipelines,
-    versions: tabVersions,
-    tests: tabTests,
-    flow: tabFlow,
-    metrics: tabMetrics,
-    env: tabEnv,
-    dbs: tabDbs,
-    logs: tabLogs,
-    config: tabConfig,
-    ...EXTRA.handlers,
-  }[tab];
-  const body = await show(a, parts);
   return {
     node: h(
       'div',

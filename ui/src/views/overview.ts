@@ -30,7 +30,7 @@ function appActions(a, menuOnly = false) {
       ? h(
           'a',
           { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${a.awaiting_approval[0]}` },
-          can('admin') ? 'Revisar e aprovar' : 'Ver pipeline',
+          can('admin') ? 'Revisar e aprovar' : 'Ver a publicação',
         )
       : busy
         ? ld && h('a', { class: 'btn sm', href: `#/apps/${a.id}/pipelines/${ld.id}` }, 'Acompanhar')
@@ -121,19 +121,19 @@ const columns = pending => [
   { name: '', cls: 'act', cell: a => appActions(a, pending.has(a.id)) },
 ];
 
-// Em execução é o que as pessoas conseguem usar agora, mesmo enquanto uma versão nova é publicada
+// No ar é a mesma conta do cartão: o que as pessoas conseguem usar agora. Tarefa agendada só liga no horário e fica de fora
 const QUICK = {
   id: 'quick',
   label: 'Mostrar',
   options: [
-    ['on', 'Em execução'],
+    ['on', 'No ar'],
     ['bad', 'Com falhas'],
     ['wait', 'Aguardando aprovação'],
     ['off', 'Paradas'],
   ],
   test: (a, v) =>
     v === 'on'
-      ? !!a.current && !['down', 'stopped'].includes(a.state)
+      ? !!a.current && a.kind !== 'cron' && !['down', 'stopped'].includes(a.state)
       : v === 'bad'
         ? a.state === 'down' || (!a.running_pipeline && !!a.last_deployment && a.last_deployment.status === 'failed')
         : v === 'wait'
