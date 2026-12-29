@@ -54,8 +54,9 @@
 
   --neon-a:light-dark(transparent,rgb(176 151 250/.6));--neon-b:light-dark(transparent,rgb(59 108 245/.55));
 
-  /* painel da página (.sheet): o fundo recua, o painel vem à frente e os cartões de dentro ficam só um tom acima, sem contorno forte */
-  --page:light-dark(#f1f2f6,#090a0d);--sheet:light-dark(#fff,#13151b);--inset:light-dark(#f7f8fb,#1a1d25);--sheet-line:light-dark(#e4e6ec,#20242d);
+  /* painel da página (.main): o fundo recua, o painel vem à frente e os cartões de dentro ficam só um tom acima, sem contorno forte */
+  --page:light-dark(#f1f2f6,#090a0d);--sheet:light-dark(#fff,#13151b);--inset:light-dark(#f7f8fb,#1a1d25);--inset-2:light-dark(#eff1f5,#20242d);
+  --edge:var(--line);                             /* contorno dos blocos; some dentro do painel, onde o tom já separa */
   /* luz com as cores da logo: roxo de um lado, azul do outro. Só no item ativo do menu, no campo em foco, no botão principal e no cartão sob o mouse */
   --glow-a:light-dark(rgb(124 58 237/.13),rgb(150 110 250/.2));--glow-b:light-dark(rgb(59 108 245/.14),rgb(59 108 245/.24));
 

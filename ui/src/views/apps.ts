@@ -133,7 +133,7 @@ async function viewApps() {
     repoText = url => (twins.has(repoName(url)) ? repoPath(url) : repoName(url));
   const node = h(
     'div',
-    { class: 'sheet' },
+    {},
     head(
       'Aplicações',
       'O que é publicado a partir dos seus repositórios',

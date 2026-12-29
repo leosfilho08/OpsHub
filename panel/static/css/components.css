@@ -1,7 +1,7 @@
 /* OpsHub Design System 4/5: componentes. O comportamento fica em js/core/ui.js, table.js e credential.js. */
 
 /* ── superfície ── */
-.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--r);padding:18px 20px}
 .card+.card,.card+.grid,.grid+.card,.grid+.grid{margin-top:16px}
 .grid>.card+.card,.stack>*+*,.modal .card+.card{margin-top:0}
 .card:has(>table),.card:has(>div>table){overflow-x:auto}
@@ -278,7 +278,7 @@ details.menu[open]>summary{background:var(--neutral-bg)}
 .spark{width:100%;height:32px}
 
 /* ── divulgação progressiva ── */
-details.adv,details.sec{margin-top:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+details.adv,details.sec{margin-top:16px;border:1px solid var(--edge);border-radius:var(--r);background:var(--surface)}
 details.adv>summary,details.sec>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:10px 16px;font-weight:500;list-style:none;cursor:pointer;border-radius:var(--r)}
 details.adv>summary::-webkit-details-marker,details.sec>summary::-webkit-details-marker{display:none}
 details.adv>summary::before,details.sec>summary::before{content:"";width:6px;height:6px;flex:none;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(-45deg);transition:transform .15s}
@@ -307,7 +307,7 @@ pre.log{margin:0;max-height:440px;padding:14px 16px;overflow:auto;border:1px sol
 .cred-k .hint{flex:1 1 180px}
 
 /* ── linha de item: ícone, texto e ação ── */
-.items{border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.items{border:1px solid var(--edge);border-radius:var(--r);background:var(--surface);overflow:hidden}
 .items>.it+.it{border-top:1px solid var(--line)}
 .it-h{display:flex;align-items:center;gap:14px;width:100%;padding:16px 20px;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer;list-style:none}
 .it-h::-webkit-details-marker{display:none}
@@ -444,7 +444,7 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .tiles{list-style:none;margin:0;padding:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(330px,100%),1fr))}
 .tiles>li{display:grid;min-width:0;margin:0}
 .dt-w:has(>.tiles){border:0;overflow:visible}
-.tile{position:relative;display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.tile{position:relative;display:flex;flex-direction:column;gap:14px;min-width:0;padding:16px;border:1px solid var(--edge);border-radius:var(--r);background:var(--surface)}
 .tile:hover{border-color:var(--line2)}
 .tile-h{display:flex;align-items:center;gap:12px;min-width:0}.tile-h .cat-av{width:44px;height:44px}.tile-h>:is(.badge,details){flex:none;align-self:flex-start}
 .tile-h>details{margin:-6px -6px 0 -8px}
@@ -456,32 +456,14 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .tile h2 a:focus-visible{outline:none}.tile h2 a:focus-visible::after{outline:2px solid var(--focus);outline-offset:2px}
 .tile :is(dd a,.tile-f :is(a.btn,details)){position:relative}
 .tile dl{display:grid;gap:6px;margin:0;font-size:var(--t-sm)}
-.tile dl>div{display:flex;gap:12px;min-width:0}.tile dt{flex:0 0 104px;color:var(--faint)}.tile dd{flex:1;min-width:0;margin:0}.tile dd .clip{display:block}
+.tile dl>div{display:flex;gap:12px;min-width:0}.tile dt{flex:0 0 112px;color:var(--faint)}.tile dd{flex:1;min-width:0;margin:0}.tile dd .clip{display:block}
 .tile-f{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);min-height:44px}
 .views button{padding:2px 9px}.views svg{width:15px;height:15px}
 
-/* painel da página: todo o conteúdo da tela em um cartão grande. Por enquanto, só na tela Aplicações */
-.shell:has(.sheet){background:var(--page)}
-.main:has(>.sheet){padding:16px 20px 16px 16px}
-.sheet{min-height:calc(100dvh - 32px);max-width:1440px;padding:26px 28px 28px;border:1px solid var(--sheet-line);border-radius:18px;background:var(--sheet)}
-.sheet .bar{margin-inline:-28px;padding-inline:28px;border-color:var(--sheet-line)}
-.sheet .tiles{gap:14px}
-.sheet .tile{border-color:transparent;border-radius:14px;background:var(--inset);transition:border-color var(--fast),box-shadow .2s ease-out}
-.sheet .tile h2 a::after{border-radius:14px}
-.sheet .tile-f{border-color:var(--sheet-line)}
-.sheet .tile dt{flex-basis:112px}
-.sheet .cat-av:not([class*=ink-]){background:var(--sheet)}
-.sheet :is(.search input,.dt-bar select){background-color:var(--inset)}
-@media(max-width:900px){.main:has(>.sheet){padding:10px 10px 32px}.sheet{min-height:0;padding:18px 14px;border-radius:14px}.sheet .bar{margin-inline:-14px;padding-inline:14px}}
-
-/* luz suave com as cores da logo */
-.sheet .tile:is(:hover,:focus-within){border-color:color-mix(in srgb,var(--logo-a) 45%,var(--line2));box-shadow:-8px 4px 32px -10px var(--glow-a),8px 4px 32px -10px var(--glow-b)}
-.sheet :is(input,select):focus-visible{box-shadow:-3px 0 16px -2px var(--glow-a),3px 0 16px -2px var(--glow-b)}
-.sheet .btn.pri{box-shadow:0 4px 18px -4px var(--glow-a),0 2px 12px -2px var(--glow-b)}
-.sheet .btn.pri:hover{box-shadow:0 5px 24px -4px var(--glow-a),0 3px 18px -2px var(--glow-b)}
-.shell:has(.sheet) .nav a.on{background:linear-gradient(90deg,var(--glow-a),var(--glow-b));box-shadow:0 0 18px -6px var(--glow-b)}
-html[data-contrast=high] body :is(.sheet .tile,.sheet .btn,.sheet input,.sheet select,.nav a.on){box-shadow:none}
-html[data-contrast=high] body .sheet .tile{border-color:var(--line2)}
+/* luz suave com as cores da logo: só onde a pessoa está mexendo. Sombra parada e sem animação, para não pesar em lista grande */
+.main .tile:is(:hover,:focus-within),.main a:is(.ov-c,.card):hover,.main .cat-card:hover{border-color:color-mix(in srgb,var(--logo-a) 45%,var(--line2));box-shadow:-8px 4px 32px -10px var(--glow-a),8px 4px 32px -10px var(--glow-b)}
+:is(input:not([type=checkbox],[type=radio],[type=range]),select,textarea):focus-visible{box-shadow:-3px 0 16px -2px var(--glow-a),3px 0 16px -2px var(--glow-b)}
+.btn.pri:not(:disabled){box-shadow:0 4px 18px -4px var(--glow-a),0 2px 12px -2px var(--glow-b)}
 
 /* trocar a imagem da aplicação */
 .logo-drop{display:flex;align-items:center;gap:18px;padding:18px;border:1px dashed var(--line2);border-radius:var(--r)}

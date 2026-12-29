@@ -1899,7 +1899,7 @@ def test_an_application_gets_its_own_image(page, panel_url, tmp_path):
     picture.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
     try:
         page.goto(panel_url + "/#/apps")
-        card = page.locator(".sheet .tile", has_text="com-logo")
+        card = page.locator(".main .tile", has_text="com-logo")
         card.locator("details summary").click()
         page.get_by_role("button", name="Trocar imagem").click()
         page.locator(".logo-drop input[type=file]").set_input_files(str(picture))

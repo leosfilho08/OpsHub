@@ -6,10 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 3.4.3 (29/12/2026)
 
 - **Imagem da aplicação:** em *Trocar imagem*, no menu do cartão ou em *Ações*, a logo da sua aplicação entra no lugar do ícone da tecnologia. Aceita PNG, JPG e WebP, e o painel reduz a imagem antes de enviar. O ambiente de teste usa a mesma.
-- **Tela Aplicações:** o conteúdo fica dentro de um painel, com cartões mais leves e uma luz suave nas cores da logo.
+- **Todas as telas em um painel:** o conteúdo fica dentro de um cartão grande, com os blocos de dentro mais leves, e uma luz suave nas cores da logo marca o item do menu, o campo em uso, o botão principal e o cartão sob o mouse. Vale no tema escuro, no claro e no celular. Com alto contraste, a luz some e os contornos voltam.
+- **Leitor de tela:** com o menu recolhido, o botão de busca volta a dizer o nome.
 
 ## 3.4.2 (28/12/2026)
 

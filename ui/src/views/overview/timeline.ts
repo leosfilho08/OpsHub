@@ -66,7 +66,7 @@ function timeline(d) {
     h(
       'div',
       { class: 'tl-h' },
-      h('h2', { id: 'tl-t' }, TITLE[d.trigger] || 'Publicação de ', h('a', { href: '#/apps/' + d.app_id }, d.app)),
+      h('h2', { id: 'tl-t' }, TITLE[d.trigger] || 'Publicação de ', h('a', { class: 'ul', href: '#/apps/' + d.app_id }, d.app)),
       badge(outcome(d), result),
       h('span', { class: 'hint' }, active ? 'Há ' : 'Duração: ', dur(d.started_at, active ? undefined : d.finished_at)),
     ),

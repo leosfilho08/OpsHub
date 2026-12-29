@@ -257,6 +257,7 @@ function shell() {
         {
           type: 'button',
           class: 'nav-q',
+          'aria-label': 'Buscar no painel',
           'aria-haspopup': 'dialog',
           'aria-keyshortcuts': 'Control+K Meta+K',
           onclick: () => EXTRA.search(),

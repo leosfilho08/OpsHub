@@ -85,4 +85,4 @@ a.ext{display:inline-flex;gap:4px;align-items:center}a.ext svg{width:13px;height
 .block{display:block}.w-full{width:100%}.w-auto{width:auto!important}
 
 @media(prefers-reduced-motion:reduce){*,::before,::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important;scroll-behavior:auto!important}}
-@media print{.side,#toasts,.btn,.dock{display:none!important}.main{padding:0}}
+@media print{.side,#toasts,.btn,.dock{display:none!important}.main{width:auto;margin:0;padding:0;border:0}}
