@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.4.2 (28/12/2026)
+
+- **tofu e kubectl instalados pelo snap:** funcionavam no terminal e apareciam no Diagnóstico com o erro "snap-confine is packaged without necessary permissions". O serviço do painel não pode ganhar privilégios, e o snap depende disso para abrir. Agora o painel abre direto o programa que está dentro do pacote, sem afrouxar a proteção, em Infraestrutura, Kubernetes e no terminal das aplicações.
+- **Quando o pacote do snap não abre de jeito nenhum:** o Diagnóstico e o teste do cluster dizem o motivo e levam à instalação sem o snap, em vez de só mandar reinstalar.
+
 ## 3.4.1 (28/12/2026)
 
 - **Tela de entrada:** o botão *Mostrar* virou um olho dentro do campo de senha, também ao criar uma senha nova. Os campos ficaram mais altos, os que o navegador preenche sozinho têm a mesma cor dos outros, a frase da marca quebra em linhas equilibradas e o fundo ganhou um brilho leve na cor da marca.

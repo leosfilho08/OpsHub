@@ -7,7 +7,7 @@ import socket
 import subprocess
 import sys
 
-from . import vault
+from . import snapbin, vault
 from .redislink import Lost
 
 # (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
@@ -25,6 +25,7 @@ TOOLS = [
     ("semgrep", "análise de código inseguro", False, ["--version", "--disable-version-check"], "pipx install semgrep"),
     ("cosign", "conferir a assinatura das imagens base", False, ["version"], "https://docs.sigstore.dev/cosign/system_config/installation/"),
 ]
+KUBECTL = "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"          # sem o snap
 
 
 def _version_line(text):
@@ -64,12 +65,16 @@ class DoctorMixin:
         v = sys.version_info
         add("Sistema", "Python 3.10 ou mais novo", v >= (3, 10), f"{v.major}.{v.minor}.{v.micro}", "sudo apt install -y python3", True)
         add("Sistema", "Biblioteca de criptografia (AES-256-GCM)", vault.available(), "", "sudo apt install -y python3-cryptography", True)
+        snapbin.refresh()
         for name, why, req, vcmd, fix in TOOLS:
             path = self.which_fn(name)
             if not path:
                 add("Ferramentas", name, False, f"não encontrado — serve para {why}" + ("" if req else " (opcional)"), fix, req)
                 continue
             rc, out = self.run_fn([path, *vcmd])
+            if rc and snapbin.refused(out):
+                add("Ferramentas", name, False, snapbin.WHY, KUBECTL if "snap " in fix else fix, req)
+                continue
             add("Ferramentas", name, rc == 0, _version_line(out) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale", req)
         ok, info = self.engine.available()
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],

@@ -19,7 +19,7 @@ import time
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
-from . import bootguard
+from . import bootguard, snapbin
 from .errors import PanelError
 from .logs import get_logger
 from .service import Panel, Visitor
@@ -178,6 +178,7 @@ def main(cfg):
     held = lock(cfg.data_dir)
     if not held:
         return 0
+    snapbin.open_folder(cfg.data_dir)
     held.truncate(0)
     held.write(str(os.getpid()))
     held.flush()

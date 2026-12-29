@@ -10,7 +10,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import toolbox
+from . import snapbin, toolbox
 from .hcl import coerce, parse_outputs, parse_resources, parse_variables
 from .infrarun import _run_view, INSTALL_HINT, InfraRunMixin
 
@@ -48,6 +48,7 @@ class InfraMixin(InfraRunMixin):
     def _infra_bin(self):
         if self.infra_bin_override is not None:
             return self.infra_bin_override or None
+        snapbin.refresh(("tofu", "terraform"))
         pref = self.db.setting("infra_bin")
         for c in ([pref] if pref else []) + ["tofu", "terraform"]:
             p = shutil.which(c)
@@ -59,10 +60,10 @@ class InfraMixin(InfraRunMixin):
         """A primeira linha de `tofu version` na máquina, ou "" se ele não estiver instalado nela."""
         out = []
         try:
-            self.infra_runner([b, "version"], None, self._infra_env(), 15, out.append)
+            rc = self.infra_runner([b, "version"], None, self._infra_env(), 15, out.append)
         except Exception:  # noqa: BLE001
-            pass
-        return out[0] if out else ""
+            return ""
+        return out[0] if out and rc == 0 else ""         # a mensagem de um programa que não abriu não é uma versão
 
     def _infra_call(self, w, cmd, env, timeout, on_line):
         """Roda o OpenTofu, no container dele quando dá. Módulos e providers são programas de outras pessoas (toolbox.py)."""

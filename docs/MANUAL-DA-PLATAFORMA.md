@@ -1212,6 +1212,8 @@ O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só par
 ### 25.2 Diagnóstico do ambiente (*Configurações, Diagnóstico*)
 Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
+**Programas instalados pelo snap (`tofu`, `kubectl`).** O serviço do painel roda com `NoNewPrivileges`, que impede qualquer programa aberto por ele de ganhar privilégios. O snap depende disso, por isso `tofu` funciona no seu terminal e falharia no painel. Para pacotes de modo clássico, que são os dois acima, o painel cria atalhos em `snap-bin/`, dentro dos dados dele, para o programa que está em `/snap/<pacote>/current`; as atualizações do snap continuam valendo. Um pacote de modo restrito não abre assim: o Diagnóstico avisa e mostra como instalar sem o snap. Não tire o `NoNewPrivileges` do serviço para contornar. Código em `panel/snapbin.py`, testes em `test_snapbin.py`.
+
 ### 25.3 Primeiro acesso guiado e primeiros passos
 Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação*. Quem já sabe o que quer escolhe *Preencher tudo à mão*, no próprio guia, e cai no cadastro completo. São quatro etapas:
 

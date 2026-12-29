@@ -8,7 +8,7 @@ import shlex
 import subprocess
 import time
 
-from . import legacy
+from . import legacy, snapbin
 from .enginelogs import LogPipeMixin
 
 NAME_RX = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
@@ -55,12 +55,15 @@ class KubeEngine(LogPipeMixin):
         full = [*self._base(), *(["-n", self.ns] if namespaced else []), *args]
         if self.runner:
             return self.runner(full, input_)
+        snapbin.refresh(("kubectl",))
         try:
             p = subprocess.run(full, capture_output=True, text=True, timeout=timeout, input=input_)
         except FileNotFoundError:
             return 127, "kubectl não encontrado no PATH"
         except subprocess.TimeoutExpired:
             return 124, f"tempo esgotado ({timeout}s): kubectl {' '.join(args[:2])}"
+        if p.returncode and snapbin.refused(p.stderr):
+            return 126, f"o kubectl {snapbin.WHY}: https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"
         return p.returncode, p.stdout + p.stderr
 
     def _json(self, args, timeout=60):
