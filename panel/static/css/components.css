@@ -459,3 +459,32 @@ details[open]>.it-h>.chv{transform:rotate(180deg)}
 .tile dl>div{display:flex;gap:12px;min-width:0}.tile dt{flex:0 0 104px;color:var(--faint)}.tile dd{flex:1;min-width:0;margin:0}.tile dd .clip{display:block}
 .tile-f{display:flex;align-items:center;gap:8px;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);min-height:44px}
 .views button{padding:2px 9px}.views svg{width:15px;height:15px}
+
+/* painel da página: todo o conteúdo da tela em um cartão grande. Por enquanto, só na tela Aplicações */
+.shell:has(.sheet){background:var(--page)}
+.main:has(>.sheet){padding:16px 20px 16px 16px}
+.sheet{min-height:calc(100dvh - 32px);max-width:1440px;padding:26px 28px 28px;border:1px solid var(--sheet-line);border-radius:18px;background:var(--sheet)}
+.sheet .bar{margin-inline:-28px;padding-inline:28px;border-color:var(--sheet-line)}
+.sheet .tiles{gap:14px}
+.sheet .tile{border-color:transparent;border-radius:14px;background:var(--inset);transition:border-color var(--fast),box-shadow .2s ease-out}
+.sheet .tile h2 a::after{border-radius:14px}
+.sheet .tile-f{border-color:var(--sheet-line)}
+.sheet .tile dt{flex-basis:112px}
+.sheet .cat-av:not([class*=ink-]){background:var(--sheet)}
+.sheet :is(.search input,.dt-bar select){background-color:var(--inset)}
+@media(max-width:900px){.main:has(>.sheet){padding:10px 10px 32px}.sheet{min-height:0;padding:18px 14px;border-radius:14px}.sheet .bar{margin-inline:-14px;padding-inline:14px}}
+
+/* luz suave com as cores da logo */
+.sheet .tile:is(:hover,:focus-within){border-color:color-mix(in srgb,var(--logo-a) 45%,var(--line2));box-shadow:-8px 4px 32px -10px var(--glow-a),8px 4px 32px -10px var(--glow-b)}
+.sheet :is(input,select):focus-visible{box-shadow:-3px 0 16px -2px var(--glow-a),3px 0 16px -2px var(--glow-b)}
+.sheet .btn.pri{box-shadow:0 4px 18px -4px var(--glow-a),0 2px 12px -2px var(--glow-b)}
+.sheet .btn.pri:hover{box-shadow:0 5px 24px -4px var(--glow-a),0 3px 18px -2px var(--glow-b)}
+.shell:has(.sheet) .nav a.on{background:linear-gradient(90deg,var(--glow-a),var(--glow-b));box-shadow:0 0 18px -6px var(--glow-b)}
+html[data-contrast=high] body :is(.sheet .tile,.sheet .btn,.sheet input,.sheet select,.nav a.on){box-shadow:none}
+html[data-contrast=high] body .sheet .tile{border-color:var(--line2)}
+
+/* trocar a imagem da aplicação */
+.logo-drop{display:flex;align-items:center;gap:18px;padding:18px;border:1px dashed var(--line2);border-radius:var(--r)}
+.logo-drop.over{border-color:var(--acc-i);background:var(--acc-soft)}
+.logo-now .cat-av{width:72px;height:72px;font-size:var(--t-2xl)}
+@media(max-width:560px){.logo-drop{flex-direction:column;align-items:stretch}.logo-now{align-self:center}}

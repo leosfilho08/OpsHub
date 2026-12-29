@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import re
@@ -1889,3 +1890,29 @@ def test_fields_and_buttons_on_a_phone(browser, panel_url):
             assert not bad and pg.evaluate("document.documentElement.scrollWidth <= innerWidth"), (r, bad)
     finally:
         ctx.close()
+
+
+def test_an_application_gets_its_own_image(page, panel_url, tmp_path):
+    login(page, panel_url)
+    aid = page.evaluate(API, ["POST", "/api/apps", {"name": "com-logo", "repo_url": "https://github.com/ana/com-logo", "container_port": 3000}])["id"]
+    picture = tmp_path / "logo.png"
+    picture.write_bytes(base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="))
+    try:
+        page.goto(panel_url + "/#/apps")
+        card = page.locator(".sheet .tile", has_text="com-logo")
+        card.locator("details summary").click()
+        page.get_by_role("button", name="Trocar imagem").click()
+        page.locator(".logo-drop input[type=file]").set_input_files(str(picture))
+        page.locator(".logo-now img").wait_for(state="attached", timeout=5000)
+        page.locator("[role=dialog]").get_by_role("button", name="Salvar").click()
+        page.wait_for_selector("text=Imagem trocada", timeout=5000)
+        assert f"/api/apps/{aid}/logo" in card.locator(".cat-av img").get_attribute("src")
+        card.locator("details summary").click()
+        page.get_by_role("button", name="Trocar imagem").click()
+        page.get_by_role("button", name="Voltar ao ícone da tecnologia").click()
+        page.locator("[role=dialog]").get_by_role("button", name="Salvar").click()
+        page.wait_for_selector("text=O ícone da tecnologia voltou", timeout=5000)
+        assert page.evaluate(API, ["GET", f"/api/apps/{aid}", None])["face"].get("own") is None
+    finally:
+        page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
+    assert page.errors == []

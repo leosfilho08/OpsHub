@@ -89,13 +89,25 @@ class AppTechMixin:
 
     def apps_with_faces(self, actor):
         """A lista de Aplicações, cada uma com `face`: {name, logo} do aplicativo do Catálogo ou da tecnologia do código."""
-        apps, store = self.visible_apps(actor), self.store_logos()
+        apps, store, own = self.visible_apps(actor), self.store_logos(), self.app_logos()
         views = self.app_views(apps, actor)
         for a, v in zip(apps, views):
-            v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), store)
+            v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), store, own)
         return views
 
-    def _face(self, a, last_id, store):
+    def app_with_face(self, actor, app_id):
+        a = self.get_app(app_id)
+        v = self.app_view(a, actor)
+        v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), self.store_logos(), self.app_logos())
+        return v
+
+    def _face(self, a, last_id, store, own=None):
+        """`own`: a imagem que alguém escolheu para a aplicação (applogo.py). O teste e o preview usam a da original."""
+        face = self._known_face(a, last_id, store)
+        mine = (own or {}).get(a.get("preview_of") or a["id"])
+        return {**face, "logo": mine, "own": True} if mine else face
+
+    def _known_face(self, a, last_id, store):
         if a["store_item"] in store:
             title, logo = store[a["store_item"]]
             return {"name": title, "logo": logo}

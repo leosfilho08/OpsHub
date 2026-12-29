@@ -13,6 +13,7 @@ import { tabPipelines } from './pipelines';
 import { tabLogs, tabMetrics } from './runtime';
 import { duplicateApp, editTags, tagList } from './duplicate';
 import { testBanner } from './environments';
+import { editLogo } from './logo';
 import { editOrigin } from './origin';
 import { inTest, promote, publish, publishLabel, queueNotice, testFirst } from './publish';
 import { hasTerminal, pickTab, sectionsNav } from './sections';
@@ -143,6 +144,7 @@ async function viewApp(parts) {
       isManager() && !a.preview_of && item('edit', 'Repositório e porta', () => editOrigin(a)),
       staff('dev') && !a.preview_of && item('copy', 'Duplicar', () => duplicateApp(a)),
       staff('dev') && !a.preview_of && item('tag', 'Etiquetas', () => editTags(a)),
+      can('dev') && !a.preview_of && item('image', 'Trocar imagem', () => editLogo(a)),
       staff('admin') &&
         testFirst(a) &&
         item('play', 'Publicar direto na produção', async () => {

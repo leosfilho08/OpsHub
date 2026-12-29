@@ -10,6 +10,7 @@ import { dataTable } from '../core/table';
 import { badge, btn, divider, empty, head, item, menu } from '../core/ui';
 import { publish } from './app/publish';
 import { duplicateApp, editTags } from './app/duplicate';
+import { editLogo } from './app/logo';
 import { removeApp } from './app/remove';
 import { servicesTable } from './catalog/on-air';
 import { numbers } from './overview/cards';
@@ -57,6 +58,7 @@ function appActions(a, menuOnly = false) {
       item('activity', 'Métricas', null, { href: `#/apps/${a.id}/metrics` }),
       staff('dev') && !a.preview_of && item('copy', 'Duplicar', () => duplicateApp(a)),
       staff('dev') && !a.preview_of && item('tag', 'Etiquetas', () => editTags(a)),
+      can('dev') && a.face && !a.preview_of && item('image', 'Trocar imagem', () => editLogo(a)),
       can('admin') && divider(),
       can('admin') && item('trash', 'Excluir aplicação', () => removeApp(a), { danger: true, disabled: a.running_pipeline }),
     ),

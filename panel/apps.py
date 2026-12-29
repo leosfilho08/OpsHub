@@ -289,7 +289,7 @@ class AppsMixin:
             self.engine.for_server(pl["server"]).stop(pl["name"])
         if a["kind"] == "compose":
             self.compose_remove(a)
-        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "app_visits", "app_pages", "app_countries", "commits", "code_changes"):
+        for t in ("envs", "app_databases", "samples", "replicas", "app_env_groups", "app_volumes", "cron_runs", "gh_state", "scans", "usage_hourly", "app_visits", "app_pages", "app_countries", "commits", "code_changes", "app_logos"):
             self.db.x(f"DELETE FROM {t} WHERE app_id=?", (app_id,))
         for d in self.db.q("SELECT id FROM deployments WHERE app_id=?", (app_id,)):
             self.db.x("DELETE FROM stages WHERE deployment_id=?", (d["id"],))

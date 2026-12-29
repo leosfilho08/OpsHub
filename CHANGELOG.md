@@ -6,6 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Imagem da aplicação:** em *Trocar imagem*, no menu do cartão ou em *Ações*, a logo da sua aplicação entra no lugar do ícone da tecnologia. Aceita PNG, JPG e WebP, e o painel reduz a imagem antes de enviar. O ambiente de teste usa a mesma.
+- **Tela Aplicações:** o conteúdo fica dentro de um painel, com cartões mais leves e uma luz suave nas cores da logo.
+
 ## 3.4.2 (28/12/2026)
 
 - **tofu e kubectl instalados pelo snap:** funcionavam no terminal e apareciam no Diagnóstico com o erro "snap-confine is packaged without necessary permissions". O serviço do painel não pode ganhar privilégios, e o snap depende disso para abrir. Agora o painel abre direto o programa que está dentro do pacote, sem afrouxar a proteção, em Infraestrutura, Kubernetes e no terminal das aplicações.

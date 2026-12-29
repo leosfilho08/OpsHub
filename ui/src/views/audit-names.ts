@@ -37,6 +37,8 @@ const NAMES = {
   'app.senha_de_acesso': 'Mudou a senha para abrir o site',
   'app.criada': 'Criou a aplicação',
   'app.criada_do_template': 'Criou a aplicação de um projeto pronto',
+  'app.imagem_trocada': 'Trocou a imagem da aplicação',
+  'app.imagem_removida': 'Tirou a imagem da aplicação',
   'app.duplicada': 'Duplicou a aplicação',
   'app.escala': 'Mudou o número de réplicas',
   'app.exportada': 'Exportou a configuração da aplicação',

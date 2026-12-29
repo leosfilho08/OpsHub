@@ -1,4 +1,5 @@
 """Aplicações: cadastro, deploys, variáveis, versões, jobs, previews e terminal."""
+from . import Picture
 
 
 def register(route, panel):
@@ -23,7 +24,16 @@ def register(route, panel):
     def org_app_create(ctx): return {"id": panel.org_app_create(ctx.user, ctx.body)}
 
     @route("GET", "/api/apps/{id}", "viewer", client="app")
-    def app_get(ctx, id): return panel.app_view(panel.get_app(int(id)), ctx.user)
+    def app_get(ctx, id): return panel.app_with_face(ctx.user, int(id))
+
+    @route("GET", "/api/apps/{id}/logo", "viewer", client="app")
+    def app_logo(ctx, id): return Picture(panel.app_logo(int(id)) or ())
+
+    @route("PUT", "/api/apps/{id}/logo", "dev", client="app")
+    def app_logo_put(ctx, id): return panel.app_logo_set(ctx.user, int(id), ctx.body.get("data", ""))
+
+    @route("DELETE", "/api/apps/{id}/logo", "dev", client="app")
+    def app_logo_delete(ctx, id): return panel.app_logo_clear(ctx.user, int(id))
 
     @route("PATCH", "/api/apps/{id}", "dev", client="app")
     def app_patch(ctx, id):

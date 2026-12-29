@@ -54,6 +54,11 @@
 
   --neon-a:light-dark(transparent,rgb(176 151 250/.6));--neon-b:light-dark(transparent,rgb(59 108 245/.55));
 
+  /* painel da página (.sheet): o fundo recua, o painel vem à frente e os cartões de dentro ficam só um tom acima, sem contorno forte */
+  --page:light-dark(#f1f2f6,#090a0d);--sheet:light-dark(#fff,#13151b);--inset:light-dark(#f7f8fb,#1a1d25);--sheet-line:light-dark(#e4e6ec,#20242d);
+  /* luz com as cores da logo: roxo de um lado, azul do outro. Só no item ativo do menu, no campo em foco, no botão principal e no cartão sob o mouse */
+  --glow-a:light-dark(rgb(124 58 237/.13),rgb(150 110 250/.2));--glow-b:light-dark(rgb(59 108 245/.14),rgb(59 108 245/.24));
+
   /* os tons da logo, usados no globo dos acessos: a terra vai do primeiro ao segundo, e o terceiro marca os países */
   --logo-a:light-dark(#7c3aed,#b097fa);--logo-b:light-dark(#3b6cf5,#5b86ff);--logo-mark:light-dark(#7c3aed,#c4b0ff);
 

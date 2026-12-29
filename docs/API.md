@@ -138,6 +138,9 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `POST /api/apps/{id}/duplicate` | Desenvolvedor | não |
 | `POST /api/org/apps` | Desenvolvedor | só o Responsável |
 | `GET /api/apps/{id}` | Só leitura | sim |
+| `GET /api/apps/{id}/logo` | Só leitura | sim |
+| `PUT /api/apps/{id}/logo` | Desenvolvedor | sim |
+| `DELETE /api/apps/{id}/logo` | Desenvolvedor | sim |
 | `PATCH /api/apps/{id}` | Desenvolvedor | sim |
 | `DELETE /api/apps/{id}` | Administrador | não |
 | `POST /api/apps/{id}/deploy` | Desenvolvedor | sim |

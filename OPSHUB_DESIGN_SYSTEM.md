@@ -137,6 +137,8 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" é cada vez que uma versão vai ao ar; "pipeline" é só o conjunto de etapas configurado e o CI do GitHub ou do GitLab.
 - Na publicação que falhou, a causa e o conserto (`diagnosisBox()`, em `views/app/diagnosis.ts`) vêm logo depois do aviso, e o botão azul da página é o que ajuda a consertar.
 - Só aviso novo ou de segurança deixa a publicação "com avisos" (`seen_before()`, em `panel/problems.py`).
+- Painel da página (`.sheet`, em `components.css`): a tela inteira em um cartão grande sobre `--page`, e os cartões de dentro em `--inset`, sem contorno. Nunca três bordas uma dentro da outra. Piloto na tela Aplicações.
+- Luz com as cores da logo (`--glow-a` e `--glow-b`): só no item ativo do menu, no campo em foco, no botão principal e no cartão sob o mouse. Some no alto contraste.
 - O brilho neon da logo (`.brand.neon`) existe só na tela de entrada, no tema escuro, e nunca na logo enviada pela pessoa.
 - Campo de horário leva ao lado o `clockLine()` de `core/clock.ts`, com a hora do painel e o fuso. Toda publicação passa por `send()` ou `publish()` de `views/app/publish.ts`, que perguntam o que fazer fora do horário.
 - Aba nova ou ajuste novo entra também em `SPOTS`, em `views/search.ts`, com as palavras que uma pessoa leiga usaria. `tests/panel/test_search.py` confere o endereço.

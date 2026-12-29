@@ -2803,7 +2803,11 @@ normal essa leitura não roda. No Docker Desktop, builds e downloads aparecem ju
 A etiqueta ao lado do nome diz o ambiente. Borda cheia é produção; borda tracejada é uma cópia (teste ou prévia de um PR). Ela não tem cor, porque cor
 no painel só fala de situação. Em *Aplicações* há um filtro por ambiente quando existe mais de um.
 
-### 55.5 Para quem desenvolve
+### 55.5 Imagem da aplicação
+
+O cartão mostra o ícone da tecnologia. Para usar a logo da sua aplicação, abra *Trocar imagem* no menu do cartão ou em *Ações*, na página dela. Aceita PNG, JPG e WebP; a imagem inteira aparece, sem corte. *Voltar ao ícone da tecnologia* desfaz. Quem publica a aplicação pode trocar, também nas organizações. O ambiente de teste e as prévias usam a imagem da original. A imagem fica no banco do painel, e por isso entra na cópia dele.
+
+### 55.6 Para quem desenvolve
 
 `panel/prepare.py`, `panel/progress.py`, `panel/slowstage.py`, `panel/busy.py`, `ui/src/views/app/slow.ts` e `ui/src/core/env-tag.ts`; testes em
 `test_slowstage.py`, `test_toolbox.py` e `test_imagescan.py`.

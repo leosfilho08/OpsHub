@@ -191,3 +191,10 @@ def test_organization_follows_the_test_results_without_seeing_how_they_are_made(
     for method, path, body in (("POST", "tests", base), ("PUT", f"tests/{tid}", {"enabled": False}), ("DELETE", f"tests/{tid}", None), ("POST", "tests/run", {}),
                                ("POST", f"tests/{tid}/run", {}), ("POST", f"test-runs/{run}/cancel", {}), ("POST", "tests/found", {})):
         assert req(http, method, f"/api/apps/{mine}/{path}", body, tok=dev)[0] == 403, path
+
+
+def test_the_image_of_an_application_stays_in_its_organization(panel, two, http):
+    t, png = token(panel, "dev-alfa"), "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    mine, other = f"/api/apps/{two['alfa']['app']}/logo", f"/api/apps/{two['beta']['app']}/logo"
+    assert req(http, "PUT", mine, {"data": png}, t)[0] == 200
+    assert req(http, "PUT", other, {"data": png}, t)[0] in (403, 404) and req(http, "DELETE", other, tok=t)[0] in (403, 404) and req(http, "GET", other, tok=t)[0] in (403, 404)
