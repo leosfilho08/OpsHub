@@ -59,6 +59,19 @@ def test_login_and_main_pages_without_js_errors(page, panel_url):
     assert page.errors == []
 
 
+def test_the_eye_inside_the_password_field_shows_and_hides(page, panel_url):
+    page.goto(panel_url)
+    field = page.get_by_role("textbox", name="Senha")
+    field.fill("segredo")
+    eye = page.get_by_role("button", name="Mostrar a senha")
+    box, inner = field.bounding_box(), eye.bounding_box()
+    assert box["x"] < inner["x"] and inner["x"] + inner["width"] <= box["x"] + box["width"] and box["y"] <= inner["y"] and inner["y"] + inner["height"] <= box["y"] + box["height"]
+    eye.click()
+    assert field.get_attribute("type") == "text"
+    page.get_by_role("button", name="Ocultar a senha").click()
+    assert field.get_attribute("type") == "password" and page.errors == []
+
+
 def test_wrong_password_is_refused(page, panel_url):
     page.goto(panel_url)
     page.fill("input[autocomplete=username]", "admin")

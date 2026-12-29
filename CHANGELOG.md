@@ -6,6 +6,10 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.4.1 (28/12/2026)
+
+- **Tela de entrada:** o botão *Mostrar* virou um olho dentro do campo de senha, também ao criar uma senha nova. Os campos ficaram mais altos, os que o navegador preenche sozinho têm a mesma cor dos outros, a frase da marca quebra em linhas equilibradas e o fundo ganhou um brilho leve na cor da marca.
+
 ## 3.4.0 (28/12/2026)
 
 - **Publicação que falhou:** a causa provável e como corrigir vêm logo depois do aviso, com o botão que ajuda a resolver. *Promover para a produção* deixa de ser o botão principal nessa página. Se uma publicação mais nova já deu certo, a página avisa que a falha é antiga e leva até ela.

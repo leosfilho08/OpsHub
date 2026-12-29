@@ -175,7 +175,18 @@ a.brand,a.brand:hover{color:inherit;text-decoration:none}
 
 /* entrada no painel */
 .login{min-height:100dvh;display:grid;place-items:center;padding:24px 16px}
-.login .card{width:min(400px,100%);padding:32px;border-radius:12px}
+.login{background:radial-gradient(640px 420px at 50% 32%,color-mix(in srgb,var(--acc-c) 9%,transparent),transparent)}
+.login .card{width:min(400px,100%);padding:36px 32px 32px;border-radius:14px}
+.login .tagline{max-width:30ch;margin-inline:auto;text-wrap:balance}
+.login .fld input,.login .card>.btn{min-height:42px}
+.login .fld input{padding-inline:12px}
+/* o campo que o navegador preenche sozinho fica da cor dos outros, e não azulado */
+.login input:autofill{box-shadow:inset 0 0 0 60px var(--inp);-webkit-text-fill-color:var(--text);caret-color:var(--text)}
+/* o olho fica dentro do campo de senha */
+.pw{position:relative}.pw input{padding-right:46px}
+.pw .btn{position:absolute;inset:0 4px 0 auto;height:34px;min-height:0;width:34px;margin-block:auto}
+.pw input::-ms-reveal{display:none}
+@media(pointer:coarse){.pw input{padding-right:52px}.pw .btn{right:0;width:44px;height:44px}}
 .login .brand.hero{flex-direction:column;justify-content:center;text-align:center;gap:14px;padding-bottom:16px;font-size:var(--t-2xl);letter-spacing:-.02em}
 .brand.hero .bn.word{height:32px}
 .brand.hero img.mark{width:84px;height:84px;border-radius:14px}

@@ -5,6 +5,7 @@ import { invalid } from '../core/form';
 import { brandEl } from '../core/layout';
 import { boot } from '../core/session';
 import { EXTRA, S } from '../core/state';
+import { icon } from '../core/icons';
 import { alertBox, field, iconBtn, mark, toast } from '../core/ui';
 
 const $app = () => document.getElementById('app');
@@ -145,6 +146,20 @@ function captchaBox(cap) {
   return api_;
 }
 
+/** Campo de senha com o olho dentro dele, que mostra e esconde o que foi digitado. */
+const pwRow = inp => {
+  const eye = iconBtn('eye', 'Mostrar a senha', () => {
+    const show = inp.type === 'password';
+    inp.type = show ? 'text' : 'password';
+    eye.replaceChildren(icon(show ? 'eyeoff' : 'eye'));
+    eye.title = show ? 'Ocultar a senha' : 'Mostrar a senha';
+    eye.setAttribute('aria-label', eye.title);
+  });
+  const box = h('div', { class: 'pw' }, inp, eye);
+  box.focus = () => inp.focus(); // o clique no rótulo leva ao campo
+  return box;
+};
+
 EXTRA.login = async note => {
   const app = $app();
   app.replaceChildren();
@@ -170,27 +185,11 @@ EXTRA.login = async note => {
     startSession(r);
     boot();
   };
-  const eye = inp =>
-    h(
-      'button',
-      {
-        type: 'button',
-        class: 'btn sm ml2',
-        'aria-label': 'Mostrar ou ocultar a senha',
-        onclick: e => {
-          inp.type = inp.type === 'password' ? 'text' : 'password';
-          e.target.textContent = inp.type === 'password' ? 'Mostrar' : 'Ocultar';
-        },
-      },
-      'Mostrar',
-    );
-  const pwRow = inp => h('div', { class: 'row nw' }, h('div', { class: 'grow' }, inp), eye(inp));
-
   // ---- 1) usuário e senha (+ Google) --------------------------------------------------
   const viewLogin = (prefill?) => {
     const cap = captchaBox(cfg.captcha);
-    const u = h('input', { placeholder: 'usuário ou e-mail', autocomplete: 'username', value: prefill || '', autocapitalize: 'none' }),
-      p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
+    const u = h('input', { autocomplete: 'username', 'aria-label': 'Usuário ou e-mail', value: prefill || '', autocapitalize: 'none' }),
+      p = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Senha' });
     const btn = h('button', { class: 'btn pri w-full mt5', onclick: () => go() }, 'Entrar');
     const go = async () => {
       if (!u.value || !p.value) return invalid(u.value ? p : u, u.value ? 'Digite a sua senha' : 'Digite o seu usuário');
@@ -233,7 +232,7 @@ EXTRA.login = async note => {
     fill(
       card,
       top(),
-      S.brand && S.brand.tagline && h('p', { class: 'muted mt0 mb4 tc' }, S.brand.tagline),
+      S.brand && S.brand.tagline && h('p', { class: 'muted mt0 mb6 tc tagline' }, S.brand.tagline),
       note && h('div', { class: 'mb4' }, alertBox('ok', note)),
       field('Usuário ou e-mail', u),
       field('Senha', pwRow(p)),
@@ -389,7 +388,7 @@ EXTRA.login = async note => {
   // ---- 3) esqueci minha senha ----------------------------------------------------------
   const viewForgot = prefill => {
     const cap = captchaBox(cfg.captcha),
-      id = h('input', { placeholder: 'usuário ou e-mail', value: (prefill || '').trim(), autocapitalize: 'none' });
+      id = h('input', { value: (prefill || '').trim(), autocapitalize: 'none' });
     const send = h(
       'button',
       {
@@ -521,8 +520,8 @@ EXTRA.publicRoute = () => {
           h('p', {}, 'Este link já foi usado ou passou de 30 minutos. Peça um novo em “Esqueci minha senha”.'),
           back,
         );
-      const p1 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'nova senha' }),
-        p2 = h('input', { type: 'password', autocomplete: 'new-password', placeholder: 'repita a senha' }),
+      const p1 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Nova senha' }),
+        p2 = h('input', { type: 'password', autocomplete: 'new-password', 'aria-label': 'Repita a senha' }),
         code = h('input', {
           inputmode: 'numeric',
           autocomplete: 'one-time-code',
@@ -557,8 +556,8 @@ EXTRA.publicRoute = () => {
       fill(
         card,
         top('Criar nova senha'),
-        field('Nova senha', p1),
-        field('Repita a senha', p2),
+        field('Nova senha', pwRow(p1)),
+        field('Repita a senha', pwRow(p2)),
         rules,
         chk.needs_code && field('Código da verificação em duas etapas', code),
         h('button', { class: 'btn pri w-full mt5', onclick: go }, 'Salvar nova senha'),
