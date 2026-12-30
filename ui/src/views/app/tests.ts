@@ -9,6 +9,7 @@ import { isClient, staff } from '../../core/state';
 import { dataTable } from '../../core/table';
 import { alertBox, ask, badge, btn, divider, empty, item, mark, menu, toast } from '../../core/ui';
 import { dependencies } from './dependencies';
+import { idleTests } from './idle-tests';
 import { chooseTest, testForm } from './test-form';
 
 const STATE = {
@@ -206,6 +207,7 @@ function listPage(a, d) {
       'div',
       {},
       pipelineTest(a, d),
+      idleTests(a.id, d.idle),
       empty(
         'Nenhum teste cadastrado ainda',
         'Traga os testes que o repositório já tem, os de outro repositório, ou use um pronto, como conferir se as páginas abrem. Eles rodam antes ou depois de publicar e podem barrar uma versão ruim.',

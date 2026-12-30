@@ -56,7 +56,7 @@ a.ov-c:hover{border-color:var(--line2);background:linear-gradient(var(--hover),v
 .tl b{font-weight:600}.tl :is(.s-pending,.s-skipped,.s-cancelled) b{color:var(--muted);font-weight:500}
 .tl .s-success .tl-d{border-color:var(--green);background:var(--ok-bg);color:var(--green)}.tl .s-failed .tl-d{border-color:var(--red);background:var(--bad-bg);color:var(--red)}
 .tl :is(.s-warning,.s-waiting) .tl-d{border-color:var(--amber);background:var(--warn-bg);color:var(--amber)}.tl .s-running .tl-d{border-color:var(--blue);background:var(--info-bg);color:var(--blue);animation:pulse 1.4s ease-in-out infinite}
-.tl .s-failed .hint{color:var(--red)}
+.tl .s-failed .hint{color:var(--red)}.tl .btn{margin-top:8px}
 .tl-f{display:flex;align-items:center;gap:8px;padding-top:14px;border-top:1px solid var(--line)}.tl-f p{flex:1;min-width:0;margin:0}
 .tl-why{display:block;font-weight:500;overflow-wrap:anywhere}
 /* no celular a linha fica em pé: seis etapas lado a lado não cabem */

@@ -427,3 +427,44 @@ def test_repository_tests_are_found(tmp_path, panel, admin, app, repo):
     assert r["branch"] == "main" and r["branches"] == ["main", "outra"] and r["found"]
     with pytest.raises(PanelError, match="não foi possível ler"):
         panel.tests_found(admin, app, {"repo_url": str(tmp_path / "nada")})
+
+
+# ------------------------------------------------------------------ testes que o código tem e ninguém ligou
+def test_tests_in_the_code_that_nobody_turned_on_are_said_and_turned_on_at_once(panel, admin, app, repo):
+    focus = lambda: panel.overview(admin)["focus"]
+    assert focus()["idle_tests"] == {"names": []}, "sem teste no código também não é defeito"
+    unit = json.dumps({"scripts": {"test": "node --test"}})
+    for folder in ("backend", "frontend", "e2e"):
+        (repo.path / folder).mkdir()
+    repo.commit("com testes", **{"backend/package.json": unit, "frontend/package.json": unit, "e2e/package.json": json.dumps({"devDependencies": {"@playwright/test": "1.52.0"}})})
+    dep = deploy(panel, app)
+    names = ["Testes do Node.js (backend)", "Testes do Node.js (frontend)"]        # o que abre a aplicação fica para a pessoa decidir
+    assert focus()["idle_tests"] == {"names": names} and panel.tests_overview(app, admin)["idle"] == names
+    view = panel.deployment_view(dep["id"])
+    log = next(s["log"] for s in view["stages"] if s["name"] == "test")
+    assert view["idle_tests"] == {"names": names} and "o código tem testes que esta publicação não rodou" in log
+    r = panel.adopt_tests(admin, app)
+    assert r["added"] == 2 and len(r["runs"]) == 2 and not r["skipped"]
+    for rid in r["runs"]:
+        finished(panel, app, rid)
+    saved = panel.tests_overview(app, admin)
+    assert {(t["name"], t["dir"], t["moment"], t["blocking"]) for t in saved["tests"]} == {(names[0], "backend", "before", False), (names[1], "frontend", "before", False)} and saved["idle"] == []
+    with pytest.raises(PanelError, match="não há testes para ligar"):
+        panel.adopt_tests(admin, app)
+    done = deploy(panel, app)
+    assert next(s["status"] for s in panel.deployment_view(done["id"])["stages"] if s["name"] == "test") == "success" and focus()["idle_tests"] is None
+
+
+def test_idle_tests_are_not_offered_where_they_were_chosen_or_not_expected(panel, admin, dev, app, repo):
+    repo.commit("com testes", **{"package.json": json.dumps({"scripts": {"test": "node --test"}})})
+    first = deploy(panel, app)
+    deploy(panel, app)
+    assert panel.overview({**admin, "client_id": 999})["focus"] is None
+    back = panel.start_rollback(admin, app, first["id"])
+    assert panel.wait_idle(30)
+    assert panel.deployment_view(back)["idle_tests"] is None, "voltar versão nunca roda testes"
+    tid = add(panel, dev, app, enabled=False)
+    assert panel.idle_tests(panel.get_app(app)) is None, "desligado de propósito"
+    panel.test_remove(dev, app, tid)
+    panel.update_app(admin, app, {"test_image": "node:22-alpine", "test_command": "npm test"})
+    assert panel.idle_tests(panel.get_app(app)) is None

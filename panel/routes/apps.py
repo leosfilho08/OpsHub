@@ -236,6 +236,9 @@ def register(route, panel):
     @route("POST", "/api/apps/{id}/tests/found", "dev")
     def tests_search(ctx, id): return panel.tests_found(ctx.user, int(id), ctx.body)
 
+    @route("POST", "/api/apps/{id}/tests/adopt", "dev")
+    def tests_adopt(ctx, id): return panel.adopt_tests(ctx.user, int(id))
+
     @route("POST", "/api/apps/{id}/tests/run", "dev")
     def tests_run_all(ctx, id): return panel.start_tests(ctx.user, int(id))
 

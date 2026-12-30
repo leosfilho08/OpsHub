@@ -42,7 +42,10 @@ class TestStages:
             log("⚠ os testes NÃO rodaram: falta " + ("a imagem de teste (ex.: node:22-alpine)" if a["test_command"] else "o comando de teste (ex.: npm test)"))
             return "warning"
         if not mine:
-            log("nenhum teste configurado para esta aplicação")
+            log("nenhum teste ligado para esta aplicação")
+            found = self.p.idle_tests(self.app)
+            if found:
+                log(f"⚠ o código tem testes que esta publicação não rodou: {', '.join(t['name'] for t in found)}. Para rodar em toda publicação, ligue na aba Testes")
         return "skipped"
 
     def dep_sha(self):

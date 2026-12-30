@@ -269,6 +269,7 @@ class DeploysMixin:
         d["diagnosis"] = json.loads(d["diagnosis"]) if d.get("diagnosis") else (self.diagnosis_for(dep_id) if d["status"] in ("failed", "check_failed") else None)
         for s in d["stages"]:
             s["label"] = pipeline.STAGE_LABELS.get(s["name"], s["name"])
+        d["idle_tests"] = self.idle_view(self.get_app(d["app_id"]), d["stages"], d["trigger"])
         return d
 
     def deployments(self, app_id, limit=30):

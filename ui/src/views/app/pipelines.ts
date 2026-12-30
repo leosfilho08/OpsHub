@@ -10,6 +10,7 @@ import { alertBox, badge, btn, chainMenu, empty, item, menu, resultBadge } from 
 import { doRollback } from './detail';
 import { diagnosisBox } from './diagnosis';
 import { needBox } from './fix';
+import { idleTests } from './idle-tests';
 import { inTest } from './publish';
 import { providerFlow } from './provider-flow';
 import { cancelDeploy, slowBox } from './slow';
@@ -231,6 +232,7 @@ async function pipelineDetail(a, did) {
         needBox(a.id, d.need, r => (r.deployment ? go(`#/apps/${a.id}/pipelines/${r.deployment}`) : render())),
       ),
     diagnosisBox(a, d, showLog),
+    d.idle_tests && idleTests(a.id, d.idle_tests.names),
     d.status === 'success' &&
       old.length > 0 &&
       h(

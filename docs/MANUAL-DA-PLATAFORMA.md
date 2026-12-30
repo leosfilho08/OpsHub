@@ -1901,6 +1901,8 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 | De outro repositório | Informe o endereço (e um token, se for privado) e clique em *Procurar testes*. O código da aplicação vai junto, na pasta `/app` |
 | Prontos do OpsHub | *Páginas abrem*, *Tempo de resposta*, *Links quebrados*, *Várias pessoas ao mesmo tempo*, *HTTPS válido* e *Abrir no navegador* (Chromium). Só preencher |
 
+**Testes desligados.** Os testes que já estão no código só rodam na publicação depois de ligados aqui, mesmo que rodem no GitHub ou no GitLab. Enquanto nenhum estiver cadastrado, a etapa *Testes* da Visão geral mostra *desligados*, e o botão *Ligar os testes* cadastra todos e já roda na versão no ar. Eles só avisam se falharem; para barrar a publicação, edite o teste. Os que abrem a aplicação (Playwright, Cypress) ficam de fora do botão, porque podem criar dados. Código: `panel/idletests.py`.
+
 **Quando rodar**
 
 - **Antes de publicar:** os que só precisam do código rodam antes do build; os que abrem a aplicação rodam contra a candidata, que ninguém acessa ainda. Se falhar, a versão nova não vai ao ar.

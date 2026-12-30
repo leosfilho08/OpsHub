@@ -110,7 +110,7 @@ class AppTestsMixin:
         tests = [self._test_public(t, runs.get(t["id"], [])) for t in self.db.q("SELECT * FROM app_tests WHERE app_id=? ORDER BY id", (app_id,))]
         if (user or {}).get("client_id") is not None:
             return {"tests": [{k: t[k] for k in FOR_ORGS} for t in tests if t["enabled"]], "pipeline_tests": bool(steps["test_command"])}
-        return {"tests": tests,
+        return {"tests": tests, "idle": [t["name"] for t in self.idle_tests(a) or []],
                 "pipeline": {"image": steps["test_image"] or "", "command": steps["test_command"] or ""}, "required": "tests" in self.locks_for(a), "has_page": a["kind"] in ("web", "compose"),
                 "candidate": a["kind"] == "web", "test_env": bool(self.test_env(app_id)), "published": bool(a["current_deployment_id"]), "variables": sorted(self.effective_env(app_id)), "domain": a["domain"] or ""}
 
@@ -296,7 +296,7 @@ class AppTestsMixin:
 
     def tests_init(self):
         """Ao ligar o painel: o que ficou pela metade é encerrado, e os containers que sobraram saem."""
-        self._test_slots, self._test_stops, self._test_git = threading.BoundedSemaphore(AT_ONCE), {}, threading.Lock()
+        self._test_slots, self._test_stops, self._test_git, self._idle_seen = threading.BoundedSemaphore(AT_ONCE), {}, threading.Lock(), {}
         if self.owns_work and self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
             self.db.x("UPDATE test_runs SET status='error', note='o painel reiniciou no meio do teste', finished_at=? WHERE status IN ('queued','running')", (time.time(),))
             threading.Thread(target=self.engine.clean_tests, daemon=True, name="limpa-testes").start()

@@ -50,7 +50,7 @@ class InsightsMixin:
                          "success_30d": len(ok), "warnings_30d": len([d for d in ok if d["warnings"]]), "rollbacks_30d": len([d for d in deps if d["trigger"] == "rollback"]),
                          "avg_pipeline_s": round(sum(dur) / len(dur)) if dur else None},
                 "activity": self._recent_activity([a["id"] for a in apps]),
-                "focus": self._focus(apps),
+                "focus": self._focus(apps, staff),
                 "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if staff else None,
                 # servidor, bancos e catálogo são da plataforma, não das organizações
                 "host": self._host_now() if staff else None, "databases_state": self._databases_state() if staff else None,
@@ -73,7 +73,7 @@ class InsightsMixin:
                             (SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=d.id ORDER BY ts DESC LIMIT 1) up FROM databases d""")
         return {"up": len([d for d in rows if d["up"]]), "down": len([d for d in rows if d["up"] == 0]), "late": len([d for d in rows if self.backup_late(d)])}
 
-    def _focus(self, apps):
+    def _focus(self, apps, staff=True):
         """A publicação que a Visão geral mostra etapa por etapa: a que está andando; sem ela, a que falhou, a que espera aprovação ou a mais nova."""
         last = [(a, a["last_deployment"]) for a in apps if a["last_deployment"]]
         if not last:
@@ -82,7 +82,7 @@ class InsightsMixin:
         app, dep = min(last, key=lambda x: (rank.get(x[1]["status"], 3), -x[1]["id"]))
         d = self.db.one(f"SELECT d.id,d.status,d.trigger,d.commit_sha,d.commit_msg,d.commit_author,d.branch,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.id=?", (dep["id"],))  # nosec B608: WARNINGS é constante
         stages = self.db.q("SELECT name,status,known,started_at,finished_at,doing FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
-        return {**d, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.slow_stage(dep["id"]),
+        return {**d, "idle_tests": self.idle_view(self.get_app(app["id"]), stages, d["trigger"]) if staff else None, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.slow_stage(dep["id"]),
                 "stages": [{**s, "label": STAGE_LABELS.get(s["name"], s["name"])} for s in stages]}
 
     def app_trouble(self, view):

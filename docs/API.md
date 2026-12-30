@@ -198,6 +198,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PUT /api/apps/{id}/tests/{tid}` | Desenvolvedor | não |
 | `DELETE /api/apps/{id}/tests/{tid}` | Desenvolvedor | não |
 | `POST /api/apps/{id}/tests/found` | Desenvolvedor | não |
+| `POST /api/apps/{id}/tests/adopt` | Desenvolvedor | não |
 | `POST /api/apps/{id}/tests/run` | Desenvolvedor | não |
 | `POST /api/apps/{id}/tests/{tid}/run` | Desenvolvedor | não |
 | `GET /api/apps/{id}/test-runs/{rid}` | Só leitura | sim |

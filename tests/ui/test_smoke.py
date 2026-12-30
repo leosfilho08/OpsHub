@@ -750,6 +750,33 @@ def test_overview_cards_filters_and_timeline(page, panel_url):
     assert page.errors == []
 
 
+def test_tests_nobody_turned_on_say_so_and_turn_on_with_one_button(page, panel_url):
+    """A etapa Testes pulada diz que os testes do código estão desligados, em vez de parecer defeito, e o botão liga todos."""
+    stage = lambda name, label, status: {"name": name, "label": label, "status": status, "started_at": 1, "finished_at": 7}
+    asked = []
+
+    def fake(route):
+        route.fulfill(json={**route.fetch().json(), "apps": [{"id": 2, "name": "fila", "state": "live", "kind": "web", "current": {"commit_sha": "a" * 40, "commit_msg": "ok"}, "awaiting_approval": [], "running_pipeline": False,
+                            "problem": None, "sample": None, "last_deployment": {"id": 2, "status": "success", "started_at": 1, "finished_at": 9}}], "activity": [], "services": None,
+                            "focus": {"id": 2, "app_id": 2, "app": "fila", "status": "success", "trigger": "manual", "commit_sha": "b" * 40, "commit_msg": "Muda", "commit_author": "Bruno", "branch": "main", "started_at": 1,
+                                      "finished_at": 55, "warnings": 0, "problem": None, "live_sha": "b" * 40, "idle_tests": {"names": ["Testes do Node.js (backend)", "Testes do Node.js (frontend)"]},
+                                      "stages": [stage("source", "Código", "success"), stage("test", "Testes", "skipped"), stage("build", "Build", "success")]}})
+
+    def adopt(route):
+        asked.append(route.request.method)
+        route.fulfill(json={"added": 2, "runs": [1, 2], "skipped": []})
+    page.route("**/api/overview", fake)
+    page.route("**/api/apps/2/tests/adopt", adopt)
+    login(page, panel_url)
+    page.goto(panel_url + "/#/")
+    step = page.get_by_role("region", name="Publicação de fila").locator(".tl li").nth(1)
+    step.get_by_text("desligados").wait_for(timeout=5000)
+    assert "o código tem 2 conjuntos" in step.inner_text() and "não rodou" not in step.inner_text()
+    step.get_by_role("button", name="Ligar os testes do código").click()
+    page.wait_for_url("**/#/apps/2/tests")
+    assert asked == ["POST"]
+
+
 def test_the_version_beside_the_logo_opens_about(page, panel_url):
     login(page, panel_url)
     version = page.locator(".side-ver")

@@ -1,11 +1,13 @@
 /* A publicação em destaque na Visão geral, etapa por etapa: a que está andando, a que falhou ou a mais nova. */
 import { h } from '../../core/dom';
-import { ago, dur, LABEL, outcome, sentence, sha7 } from '../../core/format';
+import { ago, count, dur, LABEL, outcome, sentence, sha7 } from '../../core/format';
 import { icon, stateIcon } from '../../core/icons';
 import { linked } from '../../core/places';
 import { edges } from '../../core/edges';
-import { badge } from '../../core/ui';
+import { staff } from '../../core/state';
+import { badge, btn } from '../../core/ui';
 import { cancelDeploy, slowAlert } from '../app/slow';
+import { turnOnTests } from '../app/idle-tests';
 import { RESULT } from './parts';
 
 // as etapas de verdade são até quinze; aqui elas se juntam nas seis que qualquer pessoa entende
@@ -49,6 +51,8 @@ function stepsOf(d) {
         (['failed', 'warning', 'running'].includes(state) && loud && loud.label !== name && loud.label);
     const note =
       state === 'waiting' ? 'falta aprovar' : time || (state === 'pending' ? 'a seguir' : state === 'skipped' ? 'não rodou' : LABEL[state]);
+    const off = name === 'Testes' && state === 'skipped' && d.idle_tests; // ninguém ligou os testes: «não rodou» pareceria defeito
+    if (off) return { name, state, note: off.names.length ? 'desligados' : 'nenhum cadastrado', inside, off: off.names.length };
     return { name, state, note, inside };
   }).filter(Boolean);
 }
@@ -97,6 +101,15 @@ function timeline(d) {
             h('b', {}, s.name, h('span', { class: 'sr-only' }, `: ${LABEL[s.state] || s.state}`)),
             h('span', { class: 'hint' }, s.note),
             s.inside && h('span', { class: 'hint tl-in' }, s.inside),
+            s.off > 0 && [
+              h('span', { class: 'hint tl-in' }, `o código tem ${count(s.off, 'conjunto', 'conjuntos')}`),
+              staff('dev') &&
+                h(
+                  'span',
+                  { class: 'tl-in' },
+                  btn('Ligar', () => turnOnTests(d.app_id), 'sm', { 'aria-label': 'Ligar os testes do código' }),
+                ),
+            ],
           ),
         ),
       ),
