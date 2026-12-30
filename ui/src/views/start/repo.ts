@@ -61,7 +61,7 @@ function repoStep(page) {
   named({ repo_url: url });
   let created = null; // aplicação de organização já criada: se uma etapa seguinte falhar, tentar de novo não cria outra
 
-  const readBtn = btn('Ler o projeto', () => read(), 'pri');
+  const readBtn = btn('Ler o projeto', () => read());
   const picker = repoPicker(r => {
     url.value = r.url;
     read({ branch: r.branch });
@@ -229,6 +229,8 @@ function repoStep(page) {
     ];
   };
 
+  // um botão principal por vez: enquanto não há endereço, quem chama a atenção é conectar a conta
+  url.oninput = () => readBtn.classList.toggle('pri', !!url.value.trim());
   url.onkeydown = e => {
     if (e.key === 'Enter') read();
   };

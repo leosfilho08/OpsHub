@@ -157,7 +157,8 @@ async function render(auto?) {
     () => my === S.seq && main.dataset.keep !== location.hash && main.replaceChildren(...page(hash, h('div', {}, skeleton(6)))),
     250,
   );
-  let view;
+  let view,
+    ok = false;
   try {
     const R = {
       '': viewOverview,
@@ -181,7 +182,10 @@ async function render(auto?) {
     else if (hash === '#/apps' && parts[1] === 'new' && !staff('dev')) {
       if (orgCanCreate()) return (clearTimeout(slow), location.replace('#/start')); // o Responsável cadastra pelo guia
       view = noAccess('Só quem pode criar aplicações abre este cadastro.');
-    } else view = await R[parts[0]](parts);
+    } else {
+      view = await R[parts[0]](parts);
+      ok = true;
+    }
   } catch (e) {
     // caiu a conexão com a tela já montada: ela continua à vista, com o aviso, e o painel tenta de novo sozinho
     if (e.offline && main.dataset.keep === location.hash) {
@@ -212,6 +216,7 @@ async function render(auto?) {
   }
   main.dataset.keep = location.hash;
   decorateTables(main);
+  EXTRA.arrived(parts, view.node, ok);
   S.polling = !!view.poll;
   if (view.poll) armPoll(view.every || 3000);
 }

@@ -11,6 +11,7 @@ import { alertBox, badge, btn, empty, field, head } from '../core/ui';
 import { projectStep } from './start/project';
 import { repoStep } from './start/repo';
 import { publishStep } from './start/publish';
+import { cameFrom } from './integrations/github-app';
 
 const STEPS = ['Escolher', 'Conferir', 'Publicar', 'No ar'];
 
@@ -91,7 +92,7 @@ async function chooseStep() {
         '#/start/repo',
         '#/github',
         'Usar o meu repositório',
-        'GitHub, GitLab ou outro endereço Git. O painel lê o projeto e sugere tudo.',
+        'Conecte a conta do GitHub ou do GitLab ali mesmo, ou cole o endereço. O painel lê o projeto e sugere tudo.',
       ),
       staff('admin') &&
         choice(
@@ -198,6 +199,8 @@ EXTRA.views.start = async parts => {
 
 // Primeira entrada de quem ainda não publicou nada: abre o guia no lugar da visão geral
 EXTRA.ready.push(() => {
+  const back = cameFrom(); // saiu do guia para conectar o GitHub: continua no guia
+  if (back) return location.replace(back);
   if (S.user.guide && canStart() && /^#?\/?$/.test(location.hash)) go('#/start');
 });
 

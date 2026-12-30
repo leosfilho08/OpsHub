@@ -1,6 +1,7 @@
 /* Celular: barra fixa embaixo com o uso do dia a dia e o menu em tela cheia com todo o resto. */
 import { h } from './dom';
 import { icon, tile } from './icons';
+import { explain } from './layout';
 import { logout } from './session';
 import { EXTRA, S, isClient } from './state';
 import { ROLE } from './format';
@@ -150,6 +151,18 @@ function openMenu(sections, screens) {
         'footer',
         {},
         h('div', {}, h('b', {}, S.user.username), h('small', {}, S.user.client || ROLE[S.user.role] || S.user.role)),
+        h(
+          'button',
+          {
+            type: 'button',
+            class: 'btn',
+            onclick: () => {
+              addEventListener('popstate', () => setTimeout(explain), { once: true }); // depois que o menu fechar
+              leave();
+            },
+          },
+          'Como funciona esta tela',
+        ),
         h('a', { class: 'btn', href: '#/settings/acessibilidade', onclick: pick }, 'Acessibilidade'),
         h(
           'button',

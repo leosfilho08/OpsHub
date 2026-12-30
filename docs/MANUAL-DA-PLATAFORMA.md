@@ -1241,11 +1241,15 @@ A conferência não executa nada além de `ferramenta --version`: Python, `git`,
 Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação*. Quem já sabe o que quer escolhe *Preencher tudo à mão*, no próprio guia, e cai no cadastro completo. São quatro etapas:
 
 1. **Escolher:** um projeto pronto, o próprio repositório ou o catálogo. Se o Docker não responde, o aviso aparece aqui, antes de qualquer cadastro.
-2. **Conferir:** a pessoa cola o endereço do repositório (vale o da página do navegador, inclusive com `/tree/<branch>`) e o painel lê o projeto: branch, pasta, tecnologia, porta, health check, testes e as variáveis do `.env.example`. Se há `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL` com o endereço de um banco conhecido, ele se oferece para criar o banco e ligar a variável.
+2. **Conferir:** a pessoa conecta a conta do GitHub ou do GitLab ali mesmo e escolhe o repositório em uma lista, ou cola o endereço dele (vale o da página do navegador, inclusive com `/tree/<branch>`) e o painel lê o projeto: branch, pasta, tecnologia, porta, health check, testes e as variáveis do `.env.example`. Se há `DATABASE_URL`, `MONGODB_URI` ou `REDIS_URL` com o endereço de um banco conhecido, ele se oferece para criar o banco e ligar a variável.
 3. **Publicar:** acompanha o pipeline em palavras simples. Se falhar, mostra a causa, o que fazer e os campos para corrigir e tentar de novo na mesma tela.
 4. **No ar:** o endereço da aplicação e os próximos passos (domínio, avisos, backup, duas etapas).
 
 A leitura (`POST /api/repo/inspect`, em `panel/firststeps.py`) baixa só o último commit numa pasta temporária, apagada no fim. Nada do repositório é executado, atalhos para fora dele são ignorados e valores de segredos do `.env.example` não são copiados. Limites: a porta e o health check são deduzidos do código; quando não aparecem, valem 3000 e `/`, e a tela pede para conferir.
+
+**Conectar a conta sem sair do guia** (`ui/src/views/start/connect.ts`): são os mesmos cadastros de Integrações, *GitHub e GitLab*, e só o administrador conecta. O GitHub devolve sempre para Integrações; a aba do navegador lembra, por até 1 hora, que a pessoa saiu do guia e volta para ele. O token é testado ao salvar, e um token novo que o provedor recusa é apagado na hora.
+
+**Explicação na primeira visita a cada tela** (`ui/src/views/intro.ts`): um quadro no canto diz para que a tela serve e por onde começar, só com o que a pessoa pode fazer. Fechar, apertar Esc ou ir para outra tela conta como visto; *Pular todas* vale para as que faltam. Fica na tabela `screens_seen`, por pessoa. Para rever, *Como funciona esta tela*, no menu da conta (no celular, no fim do Menu), ou *Mostrar de novo* em Configurações, Acessibilidade. Tela nova no menu precisa de um texto nesse arquivo, e `tests/panel/test_screens.py` confere.
 
 O cartão *Primeiros passos* da *Visão geral* tem 7 itens calculados do estado real (Docker, primeira aplicação, primeira publicação com sucesso, avisos, endereço do painel, primeiro backup, 2 etapas do administrador). Some sozinho quando tudo está feito; o administrador também pode ocultá-lo. Quem é de um cliente vê só os itens das próprias aplicações.
 

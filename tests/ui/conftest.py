@@ -1,6 +1,7 @@
 """Fumaça de interface: sobe o painel de verdade (processo separado, dados temporários) e navega com um navegador real.
 Pulado sozinho quando o Playwright ou o Chromium não estão instalados (pip install -r requirements-dev.txt && playwright install chromium).
 Para usar um Chromium já instalado: PANEL_TEST_CHROMIUM=/caminho/do/chrome."""
+import json
 import os
 import socket
 import subprocess
@@ -19,6 +20,16 @@ def _free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def api(url, method, path, body, token=""):
+    headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})}
+    return json.load(urllib.request.urlopen(urllib.request.Request(url + path, json.dumps(body).encode(), headers, method=method), timeout=10))
+
+
+def skip_intro(url, name, password):
+    """A explicação da primeira visita fica por cima do canto da tela: os testes que não são dela começam com tudo pulado."""
+    api(url, "POST", "/api/me/screens", {"all": True}, api(url, "POST", "/api/login", {"username": name, "password": password})["token"])
 
 
 @pytest.fixture(scope="session")
@@ -41,6 +52,7 @@ def panel_url(tmp_path_factory):
                 time.sleep(0.5)
         else:
             pytest.fail("o painel não respondeu em 30 s")
+        skip_intro(url, "admin", ADMIN_PW)
         yield url
     finally:
         proc.terminate()

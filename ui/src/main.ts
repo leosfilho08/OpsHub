@@ -31,6 +31,7 @@ import './views/doctor';
 import './views/inbox';
 import './views/infra';
 import './views/integrations';
+import './views/intro';
 import './views/login';
 import './views/migration';
 import './views/network';

@@ -6,9 +6,11 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 3.6.0 (30/12/2026)
 
 - **Testes que o código tem e ninguém ligou:** a etapa *Testes* aparecia como "não rodou", sem dizer que nenhum teste estava ligado no OpsHub. Agora a Visão geral, a publicação e a aba *Testes* dizem isso, e o botão *Ligar os testes* cadastra todos de uma vez e já roda. Eles passam a rodar em toda publicação e só avisam se falharem; para barrar, edite o teste.
+- **Conectar o GitHub e o GitLab dentro do guia:** em *Nova aplicação*, *Usar o meu repositório*, a conta é conectada ali mesmo. O GitHub abre a página dele e devolve a pessoa ao guia; no GitLab, basta colar o token. O painel testa na hora, mostra os repositórios em uma lista e não guarda um token novo que foi recusado. Continua dando para colar só o endereço.
+- **Cada tela explica como funciona na primeira visita:** um quadro no canto diz para que ela serve e por onde começar, sem travar a página. Dá para fechar ou *Pular todas*. A escolha fica na conta, então vale em qualquer computador. Para rever: menu da conta, *Como funciona esta tela*, ou *Mostrar de novo* em Configurações, Acessibilidade.
 
 ## 3.5.1 (29/12/2026)
 

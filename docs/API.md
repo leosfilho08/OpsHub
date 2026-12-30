@@ -107,6 +107,7 @@ Todo erro traz o motivo em português: `{"error": "já existe uma publicação e
 | `PUT /api/auth/settings` | Administrador | não |
 | `POST /api/users/{name}/reset-link` | Administrador | não |
 | `PUT /api/me/prefs` | Só leitura | sim |
+| `POST /api/me/screens` | Só leitura | sim |
 | `GET /api/me/profile` | Só leitura | sim |
 | `PUT /api/me/email` | Só leitura | sim |
 | `POST /api/me/google/unlink` | Só leitura | sim |

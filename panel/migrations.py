@@ -29,6 +29,10 @@ def _app_logos(conn):
     conn.execute("CREATE TABLE IF NOT EXISTS app_logos(app_id INTEGER PRIMARY KEY, v TEXT NOT NULL, ctype TEXT NOT NULL, data BLOB NOT NULL, updated_at REAL)")
 
 
+def _screens_seen(conn):
+    conn.execute("CREATE TABLE IF NOT EXISTS screens_seen(user_id INTEGER NOT NULL, screen TEXT NOT NULL, PRIMARY KEY(user_id, screen)) WITHOUT ROWID")
+
+
 def _problems(conn):
     _columns("inbox", "problem TEXT DEFAULT ''")(conn)
     _columns("apps", "fresh_base INTEGER DEFAULT 0")(conn)
@@ -77,6 +81,7 @@ STEPS = [           # (número, nome, lista de instruções SQL ou função que 
     (17, "bancos que o código de cada aplicação procura", _columns("apps", "db_needs TEXT DEFAULT ''")),
     (18, "avisos que a versão anterior já tinha", _columns("stages", "known INTEGER DEFAULT 0")),
     (19, "imagem própria de cada aplicação", _app_logos),
+    (20, "telas que cada pessoa já conhece", _screens_seen),
 ]
 TABLE = "CREATE TABLE IF NOT EXISTS schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, app_version TEXT, applied_at REAL, seconds REAL)"
 KEEP_COPIES = 2

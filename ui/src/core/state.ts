@@ -35,6 +35,7 @@ const EXTRA: Record<string, any> = {
   pipelineExtras: () => null,
   starters: () => null,
   aiCard: () => null,
+  arrived: () => {}, // a tela foi montada (views/intro.ts)
   search: () => {}, // abre a busca rápida (views/search.js)
 };
 

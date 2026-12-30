@@ -9,7 +9,7 @@ import { logout } from './session';
 import { EXTRA, S, can, isClient } from './state';
 import { ROLE } from './format';
 import { themeSeg } from './theme';
-import { divider, item } from './ui';
+import { divider, item, toast } from './ui';
 
 // [endereço, nome, para que serve, quem vê]. A explicação aparece na dica e também é encontrada pela busca rápida
 const NAV = [
@@ -270,6 +270,7 @@ function shell() {
       foot,
       userMenu(),
     ),
+    h('div', { id: 'intro', 'aria-live': 'polite' }), // views/intro.ts
     h('main', { class: 'main', id: 'main' }),
     tabBar(menuSections, screens),
   );
@@ -299,6 +300,8 @@ function watchNav(nav) {
   [nav, ...nav.querySelectorAll('.ng')].forEach(el => size.observe(el));
 }
 
+const explain = () => EXTRA.explain() || toast('Esta página não tem uma explicação própria. Abra uma tela do menu.');
+
 // Conta, acessibilidade, tema e saída num lugar só
 const userMenu = () =>
   h(
@@ -316,6 +319,7 @@ const userMenu = () =>
       { class: 'menu-list', onclick: e => e.target.closest('.btn') && (e.currentTarget.parentElement.open = false) },
       item('user', 'Minha conta', null, { href: '#/settings/conta' }),
       item('a11y', 'Acessibilidade', null, { href: A11Y }),
+      item('info', 'Como funciona esta tela', () => explain()),
       divider(),
       h('div', { class: 'mt' }, 'Tema'),
       themeSeg(),
@@ -383,4 +387,4 @@ async function loadBrand() {
 /** Nome da tela no menu, para os textos que levam até ela. */
 const screenName = href => (NAV.find(n => n[0] === href) || [])[1];
 
-export { CLIENT_NAV, brandEl, loadBrand, screenName, screens, shell, showGroup, siblings };
+export { CLIENT_NAV, brandEl, loadBrand, screenName, explain, screens, shell, showGroup, siblings };

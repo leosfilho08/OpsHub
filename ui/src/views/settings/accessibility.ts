@@ -1,7 +1,9 @@
 /* Aba Acessibilidade: tudo muda na hora, vale para a pessoa em qualquer computador e tem uma área para experimentar. */
+import { act } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { icon } from '../../core/icons';
 import { DEFAULTS, prefs, setPrefs } from '../../core/prefs';
+import { EXTRA } from '../../core/state';
 import { prefSeg } from '../../core/theme';
 import { badge, btn, toast } from '../../core/ui';
 
@@ -201,6 +203,14 @@ export function accessibilityCards() {
             ['short', 'Rápido'],
             ['long', 'Depois de 1 s'],
           ]),
+        ),
+        row(
+          'Explicação das telas',
+          'O quadro que aparece na primeira visita a cada tela',
+          btn('Mostrar de novo', async () => {
+            if (await act(async () => (await EXTRA.explainAgain(), true)))
+              toast('A explicação volta a aparecer em cada tela que você abrir');
+          }),
         ),
       ),
       card(

@@ -7,7 +7,7 @@ from . import Redirect
 def register(route, panel):
     @route("GET", "/api/me", "viewer", client="self")
     def me(ctx):
-        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user), "guide": panel.guide_first(ctx.user)}
+        out = {"username": ctx.user["username"], "role": ctx.user["role"], "totp": bool(ctx.user.get("totp_enabled")), "must_2fa": bool(ctx.user.get("must_2fa")), "prefs": panel.my_prefs(ctx.user), "guide": panel.guide_first(ctx.user), "screens": panel.my_screens(ctx.user)}
         if sees_versions(ctx.user):
             out["version"] = __version__
         if ctx.user.get("client_id") is not None:
@@ -80,6 +80,9 @@ def register(route, panel):
 
     @route("PUT", "/api/me/prefs", "viewer", client="self")
     def my_prefs(ctx): return panel.set_my_prefs(ctx.user, ctx.body)
+
+    @route("POST", "/api/me/screens", "viewer", client="self")
+    def my_screens(ctx): return panel.set_my_screens(ctx.user, ctx.body)
 
     @route("GET", "/api/me/profile", "viewer", client="self")
     def my_profile(ctx): return panel.my_profile(ctx.user)

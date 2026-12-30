@@ -6,7 +6,7 @@ import time
 import urllib.request
 
 import pytest
-from conftest import ADMIN_PW
+from conftest import ADMIN_PW, skip_intro
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/backups/historico", "#/backups/ajustes", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
@@ -18,13 +18,15 @@ def as_json(data):
     return {"content_type": "application/json", "body": json.dumps(data)}
 
 
-def add_user(url, name, password, role):
-    """Cria a pessoa pela API, como administrador."""
+def add_user(url, name, password, role, intro=False):
+    """Cria a pessoa pela API, como administrador. `intro`: ela ainda vai ver a explicação de cada tela."""
     def post(path, body, token=""):
         headers = {"Content-Type": "application/json", **({"Authorization": "Bearer " + token} if token else {})}
         return json.load(urllib.request.urlopen(urllib.request.Request(url + path, json.dumps(body).encode(), headers), timeout=10))
     token = post("/api/login", {"username": "admin", "password": ADMIN_PW})["token"]
     post("/api/users", {"username": name, "password": password, "role": role}, token)
+    if not intro:
+        skip_intro(url, name, password)
 
 
 # chama a API do painel já com a sessão da página aberta
@@ -367,7 +369,7 @@ def test_what_was_never_copied_is_copied_with_one_button(page, panel_url):
     assert calls == ["databases/5/backup", "databases/6/backup"]
     for tab in ("Histórico", "Ajustes"):
         page.get_by_role("link", name=tab).click()
-        page.wait_for_function("t => document.querySelector('.tabs a.on').textContent.startsWith(t)", arg=tab)
+        page.wait_for_function("t => document.querySelector('.tabs a.on')?.textContent.startsWith(t)", arg=tab)
         assert page.get_by_role("button", name="Copiar o que falta").count() == 0
     assert page.errors == []
 
@@ -1971,3 +1973,98 @@ def test_missing_tools_install_with_a_button_and_a_log(page, panel_url):
     page.get_by_text("1 ferramenta não foi instalada").wait_for()
     assert page.locator(".steps li").all_inner_texts()[0].startswith("semgrep") and page.locator(".steps li").count() == 1
     assert page.get_by_role("button", name="Instalar o que falta").is_visible() and page.errors == []
+
+
+def test_first_visit_explains_each_screen_and_can_be_skipped(page, panel_url):
+    """Aparece uma vez por tela, some ao fechar ou ao sair dela, e Pular todas vale para as outras, também depois de recarregar."""
+    add_user(panel_url, "novata", "Novata-Teste-123", "viewer", intro=True)
+    login(page, panel_url, "novata", "Novata-Teste-123")
+    box = page.locator(".intro")
+    box.get_by_role("heading", name="Visão geral").wait_for()
+    box.get_by_role("button", name="Entendi").click()
+    assert not box.count()
+    page.reload()                                                        # guardado na conta, e não só nesta página
+    page.locator("#main h1", has_text="Visão geral").wait_for()
+    page.wait_for_timeout(300)
+    assert not box.count()
+    page.goto(panel_url + "/#/apps")
+    box.get_by_role("heading", name="Aplicações").wait_for()
+    assert "Nova aplicação" not in box.inner_text()                      # quem só lê não vê o que não pode fazer
+    page.goto(panel_url + "/#/monitoring")                               # sair da tela também conta como visto
+    box.get_by_role("heading", name="Monitoramento").wait_for()
+    page.keyboard.press("Escape")
+    assert not box.count()
+    page.goto(panel_url + "/#/apps")
+    page.locator("#main h1", has_text="Aplicações").wait_for()
+    page.wait_for_timeout(300)
+    assert not box.count()
+    page.goto(panel_url + "/#/users")                                    # sem acesso à tela: não há o que explicar
+    page.get_by_text("Você não tem acesso").wait_for()
+    assert not box.count()
+    page.goto(panel_url + "/#/backups")
+    box.get_by_role("button", name="Pular todas").click()
+    page.goto(panel_url + "/#/databases")
+    page.reload()
+    page.locator("#main h1", has_text="Bancos de dados").wait_for()
+    page.wait_for_timeout(300)
+    assert not box.count()
+    page.locator("details.menu.user > summary").click()                  # dá para rever quando quiser
+    page.get_by_role("button", name="Como funciona esta tela").click()
+    box.get_by_role("heading", name="Bancos de dados").wait_for()
+    assert not box.get_by_role("button", name="Pular todas").count()
+    page.goto(panel_url + "/#/settings/acessibilidade")
+    page.get_by_role("button", name="Mostrar de novo").click()
+    page.goto(panel_url + "/#/apps")
+    box.get_by_role("heading", name="Aplicações").wait_for()
+    assert [e for e in page.errors if "403" not in e] == []              # o 403 é a tela de Usuários, que ela não abre
+
+
+def test_guide_connects_gitlab_without_leaving(page, panel_url):
+    """O token recusado não fica guardado e o motivo aparece ali; o aceito traz a lista de repositórios no mesmo lugar."""
+    state, saved = {"on": False, "ok": False}, []
+    repo = {"provider": "gitlab", "name": "ana/loja", "url": "https://gitlab.com/ana/loja", "private": True, "branch": "main", "updated_at": "2026", "app": None}
+
+    def settings(route):
+        saved.append(route.request.post_data_json)
+        route.fulfill(**as_json({}))
+
+    def check(route):
+        state["on"] = state["ok"]
+        route.fulfill(**as_json({"login": "ana"})) if state["ok"] else route.fulfill(status=422, **as_json({"error": "o token venceu"}))
+    login(page, panel_url)
+    page.route("**/api/git/repos", lambda r: r.fulfill(**as_json({"allowed": True, "connected": ["GitLab (gitlab.com)"] if state["on"] else [], "repos": [repo] if state["on"] else [], "problems": []})))
+    page.route("**/api/github", settings)
+    page.route("**/api/github/test", check)
+    page.goto(panel_url + "/#/start/repo")
+    page.get_by_role("heading", name="Conecte a sua conta").wait_for()
+    assert page.get_by_role("button", name="Conectar com o GitHub").first.is_visible()
+    page.get_by_role("button", name="GitLab", exact=True).click()
+    page.get_by_label("Token de acesso do GitLab").fill("glpat-abcdefghijklmnopqrst")
+    page.get_by_role("button", name="Conectar com o GitLab").click()
+    page.get_by_text("O token não foi guardado").wait_for()
+    assert saved == [{"gitlab_token": "glpat-abcdefghijklmnopqrst"}, {"gitlab_token": ""}]
+    state["ok"] = True
+    page.get_by_role("button", name="Conectar com o GitLab").click()
+    page.get_by_role("button", name="ana/loja").wait_for()
+    assert page.url.endswith("#/start/repo") and not page.get_by_role("heading", name="Conecte a sua conta").count()
+    page.get_by_text("Conectar outra conta ou escolher mais repositórios").click()          # e ainda dá para juntar o GitHub
+    page.get_by_role("button", name="GitHub", exact=True).click()
+    page.get_by_role("button", name="Conectar com o GitHub").first.wait_for()
+    assert [e for e in page.errors if "422" not in e] == []
+
+
+def test_github_brings_the_person_back_to_the_guide(page, panel_url):
+    """O GitHub devolve sempre para Integrações; quem saiu do guia continua nele, e só uma vez."""
+    login(page, panel_url)
+    page.route("**/api/github/app", lambda r: r.fulfill(**as_json({"url": panel_url + "/healthz", "manifest": "{}"})) if r.request.method == "POST" else r.fallback())
+    page.route("**/healthz", lambda r: r.fulfill(body="aqui seria o GitHub"))
+    page.goto(panel_url + "/#/start/repo")
+    page.get_by_role("button", name="Conectar com o GitHub").first.click()
+    page.get_by_text("aqui seria o GitHub").wait_for()
+    page.goto(panel_url + "/#/integrations/codigo?e=o%20pedido%20venceu")
+    page.get_by_role("heading", name="Usar o meu repositório").wait_for()
+    page.get_by_text("o pedido venceu").wait_for()
+    page.goto("about:blank")
+    page.goto(panel_url + "/#/integrations/codigo")
+    page.get_by_role("heading", name="Integrações").wait_for()
+    assert "#/integrations/codigo" in page.url and page.errors == []
