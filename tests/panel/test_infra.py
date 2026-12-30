@@ -263,7 +263,7 @@ def test_concurrent_run_rejected(panel, admin, ws):
 def test_no_binary_gives_install_hint(panel, admin, ws):
     panel.infra_bin_override = ""
     st = panel.infra_status()
-    assert st["ready"] is False and "snap install opentofu" in st["hint"]
+    assert st["ready"] is False and "Diagnóstico" in st["hint"]
     with pytest.raises(PanelError, match="não está instalado"):
         panel.infra_action(admin, ws["id"], "init", {})
 

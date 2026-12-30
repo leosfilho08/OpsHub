@@ -105,7 +105,7 @@ export async function tabExecutar(cfg) {
       h(
         'div',
         { class: 'mb4' },
-        alertBox('bad', 'O Ansible não está instalado na máquina do painel', 'Instale com sudo apt install -y ansible e recarregue.'),
+        alertBox('bad', 'O Ansible não está instalado na máquina do painel', 'Um administrador instala com um botão em Diagnóstico.'),
       ),
     dirty() &&
       h('div', { class: 'mb4' }, alertBox('warn', 'Há mudanças não salvas na configuração', 'A execução usa a última versão salva.')),

@@ -6,11 +6,20 @@ import { icon, stateIcon } from '../core/icons';
 import { render } from '../core/router';
 import { EXTRA, can } from '../core/state';
 import { alertBox, badge, btn, copy, ext, head, iconBtn, section } from '../core/ui';
+import { installTools, toolsBox } from './doctor-tools';
 import { updateSection } from './updates';
 
 EXTRA.views.doctor = async () => {
   const r = await api('GET', '/api/doctor');
   const groups = [...new Set(r.items.map(i => i.group))];
+  const tools = r.items.filter(i => i.install),
+    box = can('admin') && (await toolsBox(tools)),
+    one = (i, label) =>
+      box &&
+      !box.running &&
+      i.install &&
+      tools.length > 1 &&
+      btn(label, () => installTools([i.name]), 'sm', { 'aria-label': `${label}: ${i.name}` });
   const row = i =>
     h(
       'div',
@@ -40,7 +49,9 @@ EXTRA.views.doctor = async () => {
             { class: 'row mt1 nw' },
             /^https:\/\/\S+$/.test(i.fix) ? ext(i.fix, 'Como instalar') : h('code', { class: 'wrap' }, i.fix),
             /^(sudo|curl|pipx) /.test(i.fix) && iconBtn('copy', 'Copiar o comando', () => copy(i.fix), 'sm'),
+            one(i, 'Instalar só esta'),
           ),
+        i.install === 'update' && h('div', { class: 'row mt1' }, one(i, 'Atualizar só esta')),
       ),
     );
   return {
@@ -65,7 +76,7 @@ EXTRA.views.doctor = async () => {
             'Falta ' + count(r.required_missing, 'item obrigatório', 'itens obrigatórios'),
             'Resolva antes de publicar aplicações.',
           ),
-      groups.map(g => section(g as string, null, r.items.filter(i => i.group === g).map(row))),
+      groups.map(g => section(g as string, null, g === 'Ferramentas' && box && box.node, r.items.filter(i => i.group === g).map(row))),
       can('admin') && (await updateSection()),
       h('p', { class: 'hint mt4' }, 'No servidor também dá para rodar ', h('code', {}, 'python -m panel doctor'), '.'),
     ),

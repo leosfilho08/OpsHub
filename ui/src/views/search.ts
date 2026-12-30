@@ -121,6 +121,14 @@ const SPOTS: any[][] = [
   ['#/databases', 'Trocar a senha de um banco', 'Bancos de dados', 'rotacionar credencial', admin],
   ['#/databases', 'Voltar um banco no tempo', 'Bancos de dados', 'restaurar minuto exato pitr wal postgres apagou tabela desfazer', team],
   ['#/doctor', 'Atualização do painel', 'Diagnóstico', 'atualizar versao nova git pull update', admin, 'Atualização do painel'],
+  [
+    '#/doctor',
+    'Instalar ferramentas que faltam',
+    'Diagnóstico',
+    'gitleaks semgrep trivy ansible tofu kubectl restic cosign opcional',
+    admin,
+    'Ferramentas',
+  ],
   ['#/pipeline', 'Exigir aprovação em todas', 'Pipeline padrão', 'liberacao ci backup global geral aplicacoes', team, 'Liberação'],
   [
     '#/pipeline',

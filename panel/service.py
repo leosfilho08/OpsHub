@@ -32,6 +32,7 @@ from .ansiblecfg import AnsibleCfgMixin
 from .inbox import InboxMixin
 from .otp import OtpMixin
 from .doctor import DoctorMixin
+from .extras import ExtrasMixin
 from .about import AboutMixin
 from .firststeps import FirstStepsMixin
 from .ciview import CiViewMixin
@@ -125,7 +126,7 @@ from .db import DB
 from .engine import DockerEngine
 
 
-class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppLogoMixin, AppTechMixin, AppDomainsMixin, OffPageMixin, VisitsMixin, TunnelMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, ServerPageMixin, FilesMixin, NotifyConfigMixin, DatabasesMixin, DbNeedsMixin, DbPageMixin, InsightsMixin, SlowStageMixin, BusyMixin, PrepareMixin, LanMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitHubAppMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, CatalogInstalledMixin, ServicesMixin, ServiceUpdateMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, AboutMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
+class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppLogoMixin, AppTechMixin, AppDomainsMixin, OffPageMixin, VisitsMixin, TunnelMixin, DeploysMixin, DeployQueueMixin, DuplicateMixin, ProjectSetupMixin, CodeChangeMixin, DepFixMixin, AiFixMixin, ServersMixin, ServerPageMixin, FilesMixin, NotifyConfigMixin, DatabasesMixin, DbNeedsMixin, DbPageMixin, InsightsMixin, SlowStageMixin, BusyMixin, PrepareMixin, LanMixin, AuditLogMixin, BackgroundMixin, AppConfigMixin, AppStopMixin, EnvChangesMixin, CertWatchMixin, HeartbeatMixin, UsageAlertsMixin, BackupsMixin, ServiceBackupMixin, RestoreTestMixin, PitrMixin, OffsiteMixin, RebuildMixin, RestoringMixin, MonitorMixin, ObservabilityMixin, MonStackMixin, MonVersionsMixin, GitHubMixin, GitHubAppMixin, GitAccountMixin, AnsibleMixin, ChecksMixin, DockerHostMixin, DiagramMixin, VersionsMixin, PipelineDefaultsMixin, DiagnoseMixin, AssistantMixin, AutoFixMixin, CredentialsMixin, ActionsMixin, JobsMixin, ComposeAppMixin, ExtVaultsMixin, HostedVaultMixin, TrafficMixin, PreviewsMixin, EnvironmentsMixin, AppTestsMixin, LogSearchMixin, TemplatesMixin, ClientsMixin, StatusPageMixin, ClientAccessMixin, OrgNetMixin, NetworksMixin, PortsMixin, OrgsMixin, InfraMixin, BrandMixin, AccountMixin, ApiTokensMixin, PrefsMixin, TerminalMixin, MigrationMixin, MigrationEstimateMixin, BaseImagesMixin, StackRecipesMixin, StorageMixin, CatalogMixin, CatalogStackMixin, CatalogInstallMixin, CatalogInstalledMixin, ServicesMixin, ServiceUpdateMixin, SecOpsMixin, AuthxMixin, HistoryMixin, AnsibleCfgMixin, InboxMixin, OtpMixin, DoctorMixin, ExtrasMixin, AboutMixin, FirstStepsMixin, CiViewMixin, UpdaterMixin, HookWizardMixin, UsageMixin, PublishMixin, PwPolicyMixin, SearchMixin):
     Error = PanelError
     owns_work = True                # um comando no terminal ou o processo das telas abrem o banco sem encerrar o que está em andamento
     simulated_vaults = False        # o cofre de mentira só existe na demonstração e nos testes
@@ -169,6 +170,7 @@ class Panel(AfterCrashMixin, UsersMixin, AppsMixin, AppLogoMixin, AppTechMixin, 
         self.farm = Farm(self.cfg)
         self._svc_web = {}
         self._installs_init()
+        self._extras_init()
         self.ansible_recover()
         self.tests_init()
         self.bootstrap_admin()

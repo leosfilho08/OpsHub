@@ -176,7 +176,7 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 | `Address already in use` | A porta já tem dono. Se o painel já é um serviço, use `make up` em vez de `make panel`. Se for outro programa, feche-o |
 | O Grafana não abre logo depois de instalar | Espere cerca de 1 minuto: ele demora mais que o painel na primeira vez |
 | Esqueci a senha do painel | No Ubuntu e no Debian, `./scripts/opshub.sh password` mostra a senha criada na instalação. No Fedora e no Windows, `.venv/bin/python -m panel reset-password admin` cria outra |
-| Outro problema | *Configurações, Diagnóstico* mostra o que falta e o comando para corrigir |
+| Outro problema | *Configurações, Diagnóstico* mostra o que falta, instala as ferramentas opcionais com um botão e diz o comando para o resto |
 
 > **Não abra a porta 8090 para a internet.** Na mesma rede, use o IP da máquina. De fora dela, use um túnel SSH ou um domínio com HTTPS, como explica a [Instalação](docs/INSTALACAO.md#3-acesso-de-outro-aparelho).
 

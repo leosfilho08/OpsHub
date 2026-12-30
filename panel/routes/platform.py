@@ -32,6 +32,12 @@ def register(route, panel):
     @route("GET", "/api/doctor", "dev")
     def doctor(ctx): return panel.doctor()
 
+    @route("GET", "/api/doctor/tools", "admin")
+    def tools_status(ctx): return panel.tools_status(ctx.user)
+
+    @route("POST", "/api/doctor/tools", "admin")
+    def tools_start(ctx): return panel.tools_start(ctx.user, ctx.body.get("names"))
+
     @route("GET", "/api/about", "viewer", client="self")
     def about(ctx): return panel.about(ctx.user)
 

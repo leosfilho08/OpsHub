@@ -26,7 +26,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import __version__, bootguard, migrations, releases, routines, snapbin
+from . import __version__, bootguard, extras, migrations, releases, routines, snapbin
 from .api import serve, serve_metrics
 from .config import Config
 from .offsite import kit
@@ -112,6 +112,7 @@ def rotate_env_key(cfg):
 
 def run(guard):
     cfg = Config()
+    extras.open_path(cfg.data_dir)
     snapbin.open_folder(cfg.data_dir)
     if len(sys.argv) > 1 and sys.argv[1] == "demo":
         from .demo import main as demo

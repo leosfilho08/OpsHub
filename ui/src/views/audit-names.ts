@@ -216,6 +216,7 @@ const NAMES = {
   'painel.atualizacao_confirmacao_falhou': 'Errou a senha ao atualizar o painel',
   'painel.atualizacao_revertida': 'A atualização do painel foi desfeita',
   'painel.atualizado': 'Atualizou o painel',
+  'painel.ferramentas': 'Instalou ferramentas pelo Diagnóstico',
   'painel.revertido': 'Voltou a versão anterior do painel',
   'pipeline.codigo': 'Mudou o código da pipeline',
   'pipeline.padrao_alterado': 'Mudou a Pipeline padrão',

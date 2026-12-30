@@ -143,7 +143,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `authx.py`, `googlelogin.py`, `recovery.py`, `otp.py`, `captcha.py`, `ui/src/views/login.ts` e `access.ts` | **Acesso e login** (cap. 19): captcha, Google (OpenID Connect), recuperação de senha, e-mail verificado, tela de login e página *Acesso e login* |
 | `updater.py`, `releases.py`, `trial.py`, `bootguard.py`, `hookwizard.py`, `usage.py`, `pwpolicy.py`, `scripts/install.sh`, `bandit.yaml`, `tests/ui/` | **Atualização pelo painel, assistentes de webhook e domínio, consumo e cache de build, política de senhas, instalação em um comando e testes de interface** (cap. 26) |
 | `docs/GUIA-RAPIDO.md`, `docs/INSTALACAO.md`, `docs/API.md` | Guia curto, instalação e API. A lista de rotas da API sai do código (`apidoc.py`) |
-| `doctor.py` | **Diagnóstico do ambiente** (cap. 25) |
+| `doctor.py`, `extras.py` | **Diagnóstico do ambiente** e instalação das ferramentas opcionais (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
 | `static/css/`, `ui/src/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
 | `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `ansiblerepos.py` (playbooks de repositórios Git), `ansibletasks.py` (modelos, agenda e sequências), `ui/src/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `ui/src/views/inbox.ts` |
@@ -761,7 +761,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 - A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
 
 ### 14.10 Gitleaks, Semgrep e assinatura de imagens
-São programas opcionais, instalados na máquina do painel (`python -m panel doctor` mostra quais faltam). O log de **Análise do código** diz o resultado de cada um:
+São programas opcionais, instalados na máquina do painel. *Diagnóstico* mostra quais faltam e instala com um botão. O log de **Análise do código** diz o resultado de cada um:
 - `Gitleaks: ok, 2 achado(s)`: terminou e disse o que encontrou.
 - `⚠ Semgrep NÃO verificou o código: …`: está instalado, mas falhou. O estágio fica amarelo. Uma varredura que falhou nunca aparece como "ok".
 - `trivy não instalado`: a análise embutida continua valendo.
@@ -1210,9 +1210,21 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
 ### 25.2 Diagnóstico do ambiente (*Configurações, Diagnóstico*)
-Confere, sem executar nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
+A conferência não executa nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 **Programas instalados pelo snap (`tofu`, `kubectl`).** O serviço do painel roda com `NoNewPrivileges`, que impede qualquer programa aberto por ele de ganhar privilégios. O snap depende disso, por isso `tofu` funciona no seu terminal e falharia no painel. Para pacotes de modo clássico, que são os dois acima, o painel cria atalhos em `snap-bin/`, dentro dos dados dele, para o programa que está em `/snap/<pacote>/current`; as atualizações do snap continuam valendo. Um pacote de modo restrito não abre assim: o Diagnóstico avisa e mostra como instalar sem o snap. Não tire o `NoNewPrivileges` do serviço para contornar. Código em `panel/snapbin.py`, testes em `test_snapbin.py`.
+
+**Instalar o que falta.** O botão instala de uma vez Trivy, Gitleaks, Semgrep, Ansible, restic, OpenTofu, kubectl e cosign (só o administrador; Linux de 64 bits, Intel, AMD ou ARM). *Instalar só esta* faz uma.
+
+- Tudo fica em `programas/`, dentro dos dados do painel: não usa `sudo` nem mexe no sistema. O que você já instalou e funciona continua sendo usado. As oito somam cerca de 490 MB de download e 1,2 GB em disco.
+- A versão e a soma SHA-256 de cada arquivo estão fixadas no código. Arquivo diferente é recusado, e um programa que não abre nesta máquina não substitui o anterior.
+- Queda de rede é tentada três vezes. Uma ferramenta que falha não impede as outras; o motivo fica na página, no registro e em Notificações.
+- Quando uma versão nova do painel traz uma ferramenta mais nova, aparece *Atualizar ferramentas*.
+- Uma instalação nova do OpsHub já faz isso em segundo plano. Para não fazer: `OPSHUB_TOOLS=0 ./scripts/install.sh`.
+- `git`, `docker` e `ssh` precisam do sistema e vêm do instalador do OpsHub.
+- Para tirar as que o painel instalou, apague a pasta `programas/`.
+
+**Onde o painel procura.** Um serviço não conhece o PATH do seu terminal. Além das pastas do sistema, o painel olha `~/.local/bin` (pipx), `~/bin`, `~/go/bin` e o Homebrew, do usuário que roda o serviço. Instalado com `sudo pipx`, o programa fica na pasta do root, e o painel não o vê. Código em `panel/extras.py` e `panel/extras_reqs/`, testes em `test_extras.py`.
 
 ### 25.3 Primeiro acesso guiado e primeiros passos
 Quem pode publicar e ainda não tem nenhuma aplicação cai no **guia** (`#/start`) na primeira entrada. Ele abre sozinho uma vez só por pessoa; depois fica no cartão *Primeiros passos* e em *Nova aplicação*. Quem já sabe o que quer escolhe *Preencher tudo à mão*, no próprio guia, e cai no cadastro completo. São quatro etapas:
@@ -1249,7 +1261,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 - **Testes de interface** (`tests/ui/`): sobem o painel de verdade em outra porta, entram com um navegador real (Chromium), visitam as páginas principais e falham se houver erro de JavaScript. Pulam sozinhos se Playwright/Chromium não estiverem instalados (`pip install -r requirements-dev.txt && playwright install chromium`).
 
 ### 26.2 Instalação em um comando
-`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): usa o clone atual (ou baixa o projeto, com `OPSHUB_REPO=<endereço do repositório>`), roda o instalador existente (`opshub.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `make install-oneline`. Variáveis: `OPSHUB_REPO`, `OPSHUB_BRANCH` (padrão `develop`) e `OPSHUB_DIR` (padrão `~/opshub`).
+`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): usa o clone atual (ou baixa o projeto, com `OPSHUB_REPO=<endereço do repositório>`), roda o instalador existente (`opshub.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `make install-oneline`. Variáveis: `OPSHUB_REPO`, `OPSHUB_BRANCH` (padrão `develop`), `OPSHUB_DIR` (padrão `~/opshub`) e `OPSHUB_TOOLS` (`0` não baixa as ferramentas opcionais).
 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.

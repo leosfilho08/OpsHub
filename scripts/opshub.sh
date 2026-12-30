@@ -24,7 +24,7 @@ install_deps() {
   . /etc/os-release; case " $ID ${ID_LIKE:-} " in *" ubuntu "*|*" debian "*) ;; *) die "Pensado para Ubuntu/Debian." ;; esac   # no Debian, o ID_LIKE não existe
   say "Instalando dependências (git, python3, openssl, curl, make)"
   sudo apt-get update -y
-  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography
+  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography openssh-client
   if ! command -v docker >/dev/null; then
     say "Instalando Docker"
     if ! (curl -fsSL https://get.docker.com | sudo sh); then
@@ -116,6 +116,9 @@ UNITF
 
 wait_http() { for _ in $(seq 1 40); do curl -fsS "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }
 
+# As ferramentas opcionais (Trivy, Gitleaks, Semgrep, Ansible, OpenTofu…): quem baixa é o painel, depois de abrir, sem segurar a instalação
+ask_tools() { [ "${OPSHUB_TOOLS:-1}" = 0 ] || touch "$STATE/data/instalar-ferramentas"; }
+
 up() {
   [ -f "$ENVF" ] || die "Rode primeiro: ./scripts/opshub.sh install"
   need_crypto
@@ -171,7 +174,7 @@ summary() {
     Painel ........ $base     usuário: admin   senha: $PANEL_ADMIN_PASSWORD
     Grafana ....... $graf     usuário: admin   senha: $GRAFANA_ADMIN_PASSWORD
     Prometheus e Alertmanager não têm senha: só abrem nesta máquina, em http://127.0.0.1:9090 e http://127.0.0.1:9093
-  O painel está baixando, em segundo plano, o que a primeira publicação usa. O andamento aparece em Diagnóstico.
+  O painel está baixando, em segundo plano, o que a primeira publicação usa e as ferramentas opcionais. O andamento aparece em Diagnóstico.
   Senhas ficam em $ENVF (./scripts/opshub.sh password mostra de novo).
 TXT
   if [ -n "$lan" ]; then
@@ -187,7 +190,7 @@ TXT
 case "${1:-help}" in
   install)
     need_user; NEED_RELOGIN=0
-    install_deps; make_env; write_unit; up
+    install_deps; make_env; write_unit; ask_tools; up
     [ "$NEED_RELOGIN" = 1 ] && say "Feche e reabra a sessão uma vez para o grupo docker valer em novos terminais." || true ;;
   up) need_user; up ;;
   down) need_user; sudo systemctl stop $UNIT || true; docker_cmd bash -c "$(declare -f compose); ROOT='$ROOT'; ENVF='$ENVF'; compose down" ;;

@@ -1916,3 +1916,31 @@ def test_an_application_gets_its_own_image(page, panel_url, tmp_path):
     finally:
         page.evaluate(API, ["DELETE", f"/api/apps/{aid}", None])
     assert page.errors == []
+
+
+def test_missing_tools_install_with_a_button_and_a_log(page, panel_url):
+    """O botão começa, o andamento aparece, e no fim fica só o que falhou, com o motivo."""
+    tool = {"group": "Ferramentas", "name": "gitleaks", "ok": False, "working": False, "detail": "não encontrado — serve para x (opcional)", "fix": "https://exemplo.com/x", "required": False, "install": "new", "mb": 8}
+    items = [tool, {**tool, "name": "semgrep", "mb": 110}]
+    jobs = [{}, {"running": True, "at": 1, "log": "10:00:00 gitleaks: baixando\n", "tools": [{"name": "gitleaks", "state": "running", "text": "baixando, 3 de 8 MB"}, {"name": "semgrep", "state": "pending", "text": ""}]},
+            {"running": False, "at": 1, "log": "10:00:09 ✘ semgrep: sem internet\n", "tools": [{"name": "gitleaks", "state": "ok", "text": "8.30.1"}, {"name": "semgrep", "state": "failed", "text": "sem internet"}]}]
+    now, sent = [0], []
+
+    def tools(route):
+        if route.request.method == "POST":
+            sent.append(route.request.post_data_json)
+            now[0] = 1
+        route.fulfill(**as_json(jobs[now[0]]))
+    login(page, panel_url)
+    page.route("**/api/doctor", lambda r: r.fulfill(**as_json({"items": items, "ok": True, "required_missing": 0, "optional_missing": 2})))
+    page.route("**/api/doctor/tools", tools)
+    page.goto(panel_url + "/#/doctor")
+    page.get_by_text("cerca de 118 MB").wait_for(timeout=10000)
+    assert page.get_by_role("button", name="Instalar só esta").count() == 2
+    page.get_by_role("button", name="Instalar o que falta").click()
+    page.get_by_text("Baixando, 3 de 8 MB").wait_for()
+    assert sent == [{}] and page.get_by_text("10:00:00 gitleaks: baixando").is_visible() and not page.get_by_role("button", name="Instalar só esta").count()
+    now[0] = 2
+    page.get_by_text("1 ferramenta não foi instalada").wait_for()
+    assert page.locator(".steps li").all_inner_texts()[0].startswith("semgrep") and page.locator(".steps li").count() == 1
+    assert page.get_by_role("button", name="Instalar o que falta").is_visible() and page.errors == []

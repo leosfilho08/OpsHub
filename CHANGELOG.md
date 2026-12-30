@@ -6,6 +6,13 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.5.0 (29/12/2026)
+
+- **Instalar as ferramentas que faltam com um botão:** em *Diagnóstico*, *Instalar o que falta* baixa e instala de uma vez Trivy, Gitleaks, Semgrep, Ansible, restic, OpenTofu, kubectl e cosign, com o andamento e o registro na página. Não pede senha de administrador, dá para sair da tela, e uma que falha não impede as outras: o motivo aparece ali e em Notificações. Também dá para instalar uma só.
+- **Ferramenta instalada que não era reconhecida:** um programa instalado com `pipx`, `go install` ou Homebrew funcionava no terminal e aparecia como não instalado, porque o serviço do painel não procurava na pasta pessoal. Agora procura.
+- **Já vêm na instalação:** quem instala o OpsHub recebe essas ferramentas em segundo plano, depois que o painel abre. São cerca de 490 MB de download e 1,2 GB em disco; para não baixar, instale com `OPSHUB_TOOLS=0`. O cliente SSH também passa a vir junto.
+- **caddy fora da lista do que falta:** o HTTPS roda em um container, então não ter o programa na máquina não faz falta.
+
 ## 3.4.3 (29/12/2026)
 
 - **Imagem da aplicação:** em *Trocar imagem*, no menu do cartão ou em *Ações*, a logo da sua aplicação entra no lugar do ícone da tecnologia. Aceita PNG, JPG e WebP, e o painel reduz a imagem antes de enviar. O ambiente de teste usa a mesma.

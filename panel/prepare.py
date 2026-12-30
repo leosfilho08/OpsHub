@@ -32,7 +32,16 @@ class PrepareMixin:
         elif self.scan_owed():
             self._prepare_at = time.time() + SOON
 
+    def _prepare_forget(self, name):
+        """O que estava pronto não serve mais: a próxima volta confere de novo."""
+        state = self.prepare_state()
+        state.pop(name, None)
+        self.db.set_setting(KEY, json.dumps(state, ensure_ascii=False))
+        self._prepare_at = 0.0
+
     def _wants_scan(self):
+        if self.tools_pending("trivy"):
+            return False
         apps = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(trivy),0) scan FROM apps")
         if apps["n"] and not apps["scan"]:
             return False

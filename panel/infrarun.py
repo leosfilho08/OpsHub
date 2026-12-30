@@ -10,7 +10,7 @@ from .errors import whole
 from .hcl import _plan_summary, _summary
 
 PLAN_TTL = 6 * 3600
-INSTALL_HINT = "Instale o OpenTofu: `sudo snap install opentofu --classic` (Ubuntu) ou veja https://opentofu.org/docs/intro/install/. O Terraform também funciona."
+INSTALL_HINT = "Um administrador instala o OpenTofu com um botão em Diagnóstico. O Terraform também funciona."
 
 
 def _run_view(r):

@@ -1,5 +1,6 @@
 """Diagnóstico do ambiente ("doctor"): confere se as ferramentas que o painel chama (git, docker, ssh, ansible…) estão instaladas e respondendo, se a internet
-e o disco estão ok, e diz o comando exato para corrigir cada falta. Nunca executa nada além de `<ferramenta> --version`."""
+e o disco estão ok, e diz o comando exato para corrigir cada falta. A conferência nunca executa nada além de `<ferramenta> --version`;
+quem instala o que falta é extras.py."""
 import os
 import re
 import shutil
@@ -7,7 +8,7 @@ import socket
 import subprocess
 import sys
 
-from . import snapbin, vault
+from . import extras, snapbin, vault
 from .redislink import Lost
 
 # (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
@@ -25,6 +26,7 @@ TOOLS = [
     ("semgrep", "análise de código inseguro", False, ["--version", "--disable-version-check"], "pipx install semgrep"),
     ("cosign", "conferir a assinatura das imagens base", False, ["version"], "https://docs.sigstore.dev/cosign/system_config/installation/"),
 ]
+UNUSED = ("caddy",)          # o HTTPS roda em um container: sem o programa na máquina, nada falta
 KUBECTL = "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"          # sem o snap
 
 
@@ -56,6 +58,26 @@ class DoctorMixin:
     run_fn = staticmethod(default_run)
     resolves_fn = staticmethod(default_dns)
 
+    def tool_checks(self):
+        """As ferramentas: situação, versão e `install`: "new" (o painel sabe instalar), "update" (há outra versão neste painel) ou ""."""
+        out = []
+        snapbin.refresh()
+        for name, why, req, vcmd, fix in TOOLS:
+            path = self.which_fn(name)
+            if not path and name in UNUSED:
+                continue
+            ok, detail = False, f"não encontrado — serve para {why}" + ("" if req else " (opcional)")
+            if path:
+                rc, said = self.run_fn([path, *vcmd])
+                if rc and snapbin.refused(said):
+                    detail, fix = snapbin.WHY, KUBECTL if "snap " in fix else fix
+                else:
+                    ok, detail, fix = rc == 0, _version_line(said) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale"
+            able = extras.can_install(name)
+            install = ("update" if extras.outdated(name, self.cfg.data_dir) else "") if ok else "new" if able else ""
+            out.append({"group": "Ferramentas", "name": name, "ok": ok, "working": False, "detail": detail, "fix": "" if ok else fix, "required": req, "install": install, "mb": extras.size(name) if able else 0})
+        return out
+
     def doctor(self):
         items = []
 
@@ -65,17 +87,7 @@ class DoctorMixin:
         v = sys.version_info
         add("Sistema", "Python 3.10 ou mais novo", v >= (3, 10), f"{v.major}.{v.minor}.{v.micro}", "sudo apt install -y python3", True)
         add("Sistema", "Biblioteca de criptografia (AES-256-GCM)", vault.available(), "", "sudo apt install -y python3-cryptography", True)
-        snapbin.refresh()
-        for name, why, req, vcmd, fix in TOOLS:
-            path = self.which_fn(name)
-            if not path:
-                add("Ferramentas", name, False, f"não encontrado — serve para {why}" + ("" if req else " (opcional)"), fix, req)
-                continue
-            rc, out = self.run_fn([path, *vcmd])
-            if rc and snapbin.refused(out):
-                add("Ferramentas", name, False, snapbin.WHY, KUBECTL if "snap " in fix else fix, req)
-                continue
-            add("Ferramentas", name, rc == 0, _version_line(out) or "instalado", f"o comando existe, mas `{name} {' '.join(vcmd)}` falhou; reinstale", req)
+        items += self.tool_checks()
         ok, info = self.engine.available()
         add("Docker", "O serviço Docker responde ao painel", ok, f"servidor {info}" if ok else (info or "sem resposta")[:120],
             "sudo systemctl enable --now docker; o usuário do painel precisa estar no grupo docker (ou use o socket correto)", True)

@@ -2,7 +2,7 @@
 # Instalação em UM comando (Ubuntu 22.04+ / Debian 12+). Pode ser rodado de dois jeitos:
 #   a) dentro de um clone já existente:   ./scripts/install.sh
 #   b) só com este arquivo, e ele baixa o resto:   OPSHUB_REPO=<endereço do repositório> bash install.sh
-# Variáveis opcionais: OPSHUB_REPO (url do git), OPSHUB_BRANCH (padrão develop), OPSHUB_DIR (padrão ~/opshub).
+# Variáveis opcionais: OPSHUB_REPO (url do git), OPSHUB_BRANCH (padrão develop), OPSHUB_DIR (padrão ~/opshub), OPSHUB_TOOLS=0 (não baixa as ferramentas opcionais).
 # Rode como usuário comum (não root): o script pede sudo só onde precisa.
 set -euo pipefail
 

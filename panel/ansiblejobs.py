@@ -94,7 +94,7 @@ class AnsibleJobsMixin:
         self.require(actor, "admin" if mode == "apply" or (d.get("repo") and mode == "check" and not task) else "dev")
         run = self._ans_plan(mode, d, task or {})
         if not shutil.which("ansible-playbook") and not (run["repo"] and self.tools.on):
-            raise self.Error("O Ansible não está instalado no servidor do painel. Instale com: sudo apt install -y ansible (ou pipx install ansible)", 501)
+            raise self.Error("O Ansible não está instalado no servidor do painel. Um administrador instala com um botão em Diagnóstico", 501)
         if not self._ans_lock.acquire(blocking=False):
             raise self.Error("já existe uma execução em andamento; aguarde terminar ou cancele", 409)
         try:

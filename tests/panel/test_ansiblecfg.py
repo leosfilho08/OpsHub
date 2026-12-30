@@ -367,7 +367,7 @@ def test_sem_ansible_instalado_explica_como_instalar(panel, admin, monkeypatch):
     monkeypatch.setattr(shutil, "which", lambda *a, **k: None)
     with pytest.raises(PanelError) as e:
         panel.ansible_start(admin, {"mode": "syntax"})
-    assert "apt install" in str(e.value)
+    assert "Diagnóstico" in str(e.value)
 
 
 def test_inventario_do_ansible_tem_chave_e_politica_ssh(panel, admin):
