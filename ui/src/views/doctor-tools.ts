@@ -17,9 +17,8 @@ export async function installTools(names?: string[]) {
   if (await act(() => api('POST', '/api/doctor/tools', names ? { names } : {}))) render();
 }
 
-/** `items`: as ferramentas do Diagnóstico. Sem nada para instalar e sem instalação recente, não aparece. */
-export async function toolsBox(items) {
-  const first: Job = await api('GET', '/api/doctor/tools');
+/** `items`: as ferramentas do Diagnóstico; `first`: a instalação em andamento ou a última. Sem nada para instalar e sem instalação recente, não aparece. */
+export function toolsBox(items, first: Job) {
   const missing = items.filter(i => i.install === 'new'),
     old = items.filter(i => i.install === 'update'),
     ready = [...missing, ...old];

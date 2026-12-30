@@ -97,7 +97,7 @@ class UpdaterMixin:
         to = releases.target(self._g, branch, channel)
         found = {"ref": to["ref"], "latest": to["version"], "behind": to["behind"], "news": [], "changes": [], "unnumbered": 0}
         if channel == releases.VERSIONS and not to["behind"]:
-            found["unnumbered"] = releases.target(self._g, branch, releases.EVERY)["behind"]
+            found["unnumbered"] = releases.behind(self._g, f"origin/{branch}")
         if to["behind"]:
             found["news"] = releases.news(self._g, to["ref"], self.update_root)
         if to["behind"] and channel == releases.EVERY:

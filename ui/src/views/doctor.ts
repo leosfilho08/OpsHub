@@ -9,11 +9,18 @@ import { alertBox, badge, btn, copy, ext, head, iconBtn, section } from '../core
 import { installTools, toolsBox } from './doctor-tools';
 import { updateSection } from './updates';
 
+let fresh = false; // "Verificar de novo" pergunta a versão a cada ferramenta; abrir a página usa a última resposta
+
 EXTRA.views.doctor = async () => {
-  const r = await api('GET', '/api/doctor');
+  const again = fresh;
+  fresh = false;
+  const [r, job] = await Promise.all([
+    api('GET', '/api/doctor' + (again ? '?fresh=1' : '')),
+    can('admin') && api('GET', '/api/doctor/tools'),
+  ]);
   const groups = [...new Set(r.items.map(i => i.group))];
   const tools = r.items.filter(i => i.install),
-    box = can('admin') && (await toolsBox(tools)),
+    box = can('admin') && toolsBox(tools, job),
     one = (i, label) =>
       box &&
       !box.running &&
@@ -61,7 +68,7 @@ EXTRA.views.doctor = async () => {
       head(
         'Diagnóstico do ambiente',
         'O que o painel precisa para funcionar de verdade',
-        btn('Verificar de novo', render, '', { icon: 'refresh' }),
+        btn('Verificar de novo', () => ((fresh = true), render()), '', { icon: 'refresh' }),
       ),
       r.ok
         ? alertBox(
@@ -77,7 +84,7 @@ EXTRA.views.doctor = async () => {
             'Resolva antes de publicar aplicações.',
           ),
       groups.map(g => section(g as string, null, g === 'Ferramentas' && box && box.node, r.items.filter(i => i.group === g).map(row))),
-      can('admin') && (await updateSection()),
+      can('admin') && updateSection(),
       h('p', { class: 'hint mt4' }, 'No servidor também dá para rodar ', h('code', {}, 'python -m panel doctor'), '.'),
     ),
   };

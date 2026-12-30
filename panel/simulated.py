@@ -216,6 +216,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         ok = image in self.shared.get("cosign_signed", set())
         return ok, "assinatura válida" if ok else "no matching signatures", True
 
+    def inspect_runtimes(self, names):
+        return {n: info for n in names if (info := self.inspect_runtime(n))}
+
     def inspect_runtime(self, name):
         c = self.containers.get(name) or self.dbs.get(name)
         if not c:
@@ -313,6 +316,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         shutil.copytree(os.path.join(base, rel), os.path.join(dest, rel))
         self.history.append(("copy_dir", base, dest, rel))
         return True, ""
+
+    def images_present(self, images):
+        return {i for i in images if self.image_exists(i)}
 
     def image_exists(self, image):
         return image in self.images
@@ -588,6 +594,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         if name == "tb-proxy":
             return "running" if self.shared["proxy"]["running"] else "missing"
         return self.cstate.get(name, "running") if name in self.containers or name in self.dbs else "absent"
+
+    def statuses(self):
+        return {n: self.status(n) for n in (*self.containers, *self.dbs)}
 
     def fate(self, name):
         """`shared["fate"]`: o que um teste quer que o container conte."""

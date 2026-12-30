@@ -51,6 +51,12 @@ def newest(git, branch):
     return max(tags, key=order, default="")
 
 
+def behind(git, ref):
+    """Quantas mudanças de `ref` ainda não estão aqui."""
+    rc, n = git("rev-list", "--count", f"HEAD..{ref}")
+    return int(n) if rc == 0 and n.strip().isdigit() else 0
+
+
 def target(git, branch, channel):
     """Para onde a atualização leva: {ref, version, behind}. behind = 0 quando não há nada novo.
 
@@ -59,8 +65,7 @@ def target(git, branch, channel):
     ref = f"origin/{branch}" if channel == EVERY else tag and f"refs/tags/{tag}"
     if not ref:
         return {"ref": "", "version": "", "behind": 0}
-    rc, n = git("rev-list", "--count", f"HEAD..{ref}")
-    return {"ref": ref, "version": tag[1:], "behind": int(n) if rc == 0 and n.strip().isdigit() else 0}
+    return {"ref": ref, "version": tag[1:], "behind": behind(git, ref)}
 
 
 def news(git, ref, root):

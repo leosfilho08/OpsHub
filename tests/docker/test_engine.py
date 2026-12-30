@@ -95,3 +95,17 @@ def test_files_and_folders_keep_their_owner(engine, box, tag, tmp_path):
         assert ok and (tmp_path / "protegida").stat().st_uid == 1000, out
     finally:
         docker("run", "--rm", "-v", f"{tmp_path}:/b", "busybox:1.36", "rm", "-rf", "/b/velho", "/b/novo", "/b/protegida")       # arquivos de outro dono: o pytest não conseguiria apagar
+
+
+def test_many_at_once_match_one_by_one(engine, box, tag):
+    """As leituras em lote dizem o mesmo que as de um por um, também para o que não existe."""
+    gone = f"sumiu-{tag}"
+    assert engine.inspect_runtimes([gone, box]) == {box: engine.inspect_runtime(box)} and engine.inspect_runtime(box)["running"]
+    assert engine.inspect_runtimes([]) == {} and engine.inspect_runtimes([gone]) == {} and engine.inspect_runtime(gone) is None
+    docker("stop", "-t", "1", box)
+    found = engine.statuses()
+    assert found[box] == engine.status(box) == "exited" and gone not in found
+    docker("tag", "busybox:1.36", f"tb/{tag}:1")
+    ours, ident = f"tb/{tag}:1", docker("image", "inspect", "-f", "{{.Id}}", "busybox:1.36")
+    assert engine.images_present([ours, f"tb/{tag}:2", "docker.io/library/busybox:1.36", ident]) == {ours, "docker.io/library/busybox:1.36", ident}
+    assert engine.images_present([ours, ours]) == {ours} and engine.images_present([]) == set() and engine.images_present([f"tb/{tag}:9"]) == set()

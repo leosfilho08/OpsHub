@@ -26,8 +26,8 @@ class VersionsMixin:
         rows = self.db.q("SELECT d.id FROM deployments d JOIN stages s ON s.deployment_id=d.id WHERE d.app_id=? AND d.id>? AND d.status='success' AND d.trigger NOT IN ('rollback','scale') AND s.name='release' AND s.status='success' ORDER BY d.id", (app_id, dep_id))
         return [r["id"] for r in rows]
 
-    def rollback_plan(self, app_id, dep_id):
-        """Checagens antes de voltar para a versão `dep_id`. level: ok | warn | fail. safe = nenhuma falha."""
+    def rollback_plan(self, app_id, dep_id, present=None):
+        """Checagens antes de voltar para a versão `dep_id`. level: ok | warn | fail. safe = nenhuma falha. `present`: imagens que já se sabe que existem aqui."""
         a = self.get_app(app_id)
         t = self.db.one("SELECT * FROM deployments WHERE id=? AND app_id=?", (dep_id, app_id))
         checks = []
@@ -39,7 +39,7 @@ class VersionsMixin:
             add("fail", "Já é a versão em produção")
         if app_id in self._running:
             add("fail", "Há uma publicação em andamento", "Espere terminar ou cancele antes de voltar.")
-        if self.engine.image_exists(t["image"]):
+        if t["image"] in present if present is not None else self.engine.image_exists(t["image"]):
             add("ok", "Imagem Docker disponível", t["image"])
         elif t["published"]:
             add("ok", "Imagem guardada no registry", "Ela será baixada de volta antes do rollback.")
@@ -82,16 +82,16 @@ class VersionsMixin:
     def rollback_overview(self, app_id):
         a = self.get_app(app_id)
         rows = self.db.q("SELECT * FROM deployments WHERE app_id=? AND status='success' AND image!='' AND trigger NOT IN ('check') ORDER BY id DESC LIMIT 40", (app_id,))
-        seen, versions = set(), []
+        seen, versions, present = set(), [], self.engine.images_present([d["image"] for d in rows])
         for d in rows:
             if d["image"] in seen:
                 continue
             seen.add(d["image"])
             st = self._stage_status(d["id"])
-            plan = self.rollback_plan(app_id, d["id"]) if d["id"] != a["current_deployment_id"] else None
+            plan = self.rollback_plan(app_id, d["id"], present) if d["id"] != a["current_deployment_id"] else None
             versions.append({"id": d["id"], "commit_sha": d["commit_sha"], "commit_msg": d["commit_msg"], "commit_author": d["commit_author"], "finished_at": d["finished_at"], "image": d["image"],
                              "current": d["id"] == a["current_deployment_id"], "tests": st.get("test", "skipped"), "security": st.get("security", "skipped"), "trigger": d["trigger"],
-                             "image_present": bool(d["published"]) or self.engine.image_exists(d["image"]), "safe": plan["safe"] if plan else None, "warnings": plan["warnings"] if plan else 0,
+                             "image_present": bool(d["published"]) or d["image"] in present, "safe": plan["safe"] if plan else None, "warnings": plan["warnings"] if plan else 0,
                              "blocked": [c["title"] for c in plan["checks"] if c["level"] == "fail"] if plan else []})
         return {"current_id": a["current_deployment_id"], "versions": versions}
 

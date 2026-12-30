@@ -1,4 +1,5 @@
 """Segurança em execução: perfis seccomp, opções do container, desvio entre o combinado e o real, e postura do computador."""
+import contextlib
 import hashlib
 import json
 import os
@@ -94,25 +95,27 @@ class RuntimeSecMixin:
 
     def runtime_audit(self, apply_response=True):
         """Inspeciona os containers das aplicações e devolve achados; em modo `quarantine`, para o container com desvio crítico."""
-        out = []
+        out, todo, wanted = [], [], {}
         for a in self.db.q("SELECT * FROM apps"):
             if not a["current_deployment_id"]:
                 continue
+            with contextlib.suppress(Exception):
+                act = [pl for pl in self.placements(a, persist=False)[0] if not pl.get("k8s")]
+                todo.append((a, act))
+                for pl in act:
+                    wanted.setdefault(pl["server"]["id"] if pl["server"] else None, (pl["server"], []))[1].append(pl["name"])
+        seen = {}
+        for sid, (server, names) in wanted.items():          # um pedido por máquina, e não um por container
+            with contextlib.suppress(Exception):
+                eng = self.engine.for_server(server)
+                seen[sid] = (eng, eng.inspect_runtimes(names))
+        for a, act in todo:
             pol = self.effective_policy(a)
             cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],))
             art = self.db.one("SELECT image_id FROM artifacts WHERE app_id=? AND image=? ORDER BY id DESC LIMIT 1", (a["id"], (cur or {}).get("image", "")))
-            try:
-                act, _ = self.placements(a, persist=False)
-            except Exception:  # noqa: BLE001
-                continue
             for pl in act:
-                if pl.get("k8s"):
-                    continue
-                try:
-                    eng = self.engine.for_server(pl["server"])
-                    info = eng.inspect_runtime(pl["name"])
-                except Exception:  # noqa: BLE001
-                    continue
+                eng, found = seen.get(pl["server"]["id"] if pl["server"] else None, (None, {}))
+                info = found.get(pl["name"])
                 if not info:
                     continue
                 f = []

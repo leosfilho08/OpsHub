@@ -75,13 +75,16 @@ class RebuildMixin:
         if not ok:
             raise self.Error(f"o Docker não respondeu, então não dá para saber o que falta: {info or 'sem resposta'}", 503)
         volumes = set(self.engine.volumes_with("tb-"))
+        here = self.engine.statuses()          # uma pergunta só: com cem aplicações, uma por container levava segundos
+        if here is None:
+            raise self.Error("o Docker não respondeu, então não dá para saber o que falta", 503)
         items = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
-            if self.engine.status(d["container"]) == "absent":
+            if d["container"] not in here:
                 has_data = self._data_present(d["volume"], volumes)
                 items.append(self._rebuild_item("database", d["id"], d["name"], has_data, self._last_backup("database", d["id"])))
         for s in self.db.q("SELECT * FROM services ORDER BY name"):
-            if self.engine.status(s["container"]) == "absent":
+            if s["container"] not in here:
                 has_data = all(self._data_present(m[0], volumes) for m in self._service_mounts(s))
                 items.append(self._rebuild_item("service", s["id"], s["name"], has_data, self._last_backup("service", s["id"])))
         for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL ORDER BY name"):
@@ -90,7 +93,7 @@ class RebuildMixin:
             for v in self.volumes(a["id"]):
                 if v["volume"] not in volumes:
                     items.append(self._rebuild_item("volume", a["id"], f"{a['slug']}-{v['name']}", False, self._last_backup("volume", a["id"], f"{a['slug']}-{v['name']}")))
-            if not a["stopped_at"] and self._app_absent(a):
+            if not a["stopped_at"] and self._app_absent(a, here):
                 items.append({"kind": "app", "ref_id": a["id"], "name": a["name"], "action": "publicar de novo o mesmo commit", "backup_at": None, "warning": ""})
         return items
 
@@ -140,11 +143,11 @@ class RebuildMixin:
     def _app_is_local(self, a):
         return bool(self._local_placements(a))
 
-    def _app_absent(self, a):
+    def _app_absent(self, a, here):
         if a["kind"] == "cron":      # tarefa agendada não deixa container no ar: o que conta é ter a imagem
             dep = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],))
             return bool(dep and dep["image"]) and not self.engine.image_exists(dep["image"])
-        return any(self.engine.status(pl["name"]) == "absent" for pl in self._local_placements(a))
+        return any(pl["name"] not in here for pl in self._local_placements(a))
 
     # ------------------------------------------------------------------ preparação
     def rebuild_prepare(self):

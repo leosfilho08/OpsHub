@@ -1090,6 +1090,17 @@ Como: a espera pela saúde pergunta a cada 0,2 s nos primeiros 5 s, em vez de um
 
 Como: os containers das aplicações sobem com um processo inicial (`--init`) que repassa o pedido para encerrar; sem ele, o Docker esperava 10 s até cortar, na candidata e em cada réplica. Imagem que já traz o próprio (s6, tini, systemd) fica como estava. A primeira publicação depois de atualizar ainda espera uma vez, porque a versão que está no ar foi criada do jeito antigo. O Dockerfile gerado copia primeiro os arquivos de dependências quando isso é seguro, e `pkgcache.py` guarda os downloads por aplicação: no build, em cache do BuildKit; nos testes, em um volume refeito a cada mês. As telas já respondiam em menos de 0,3 s e não mudaram.
 
+**Quarta rodada (29/12/2026).** Todas as telas do menu abertas em um navegador, com 100 aplicações cadastradas e as oito ferramentas opcionais instaladas, na mesma máquina de 4 núcleos:
+
+| O que mudou | Antes | Depois |
+|---|---|---|
+| Abrir o Diagnóstico | 2,3 a 2,8 s | 0,07 s |
+| Abrir Backups | 2,7 s | 0,13 s |
+| Versões de uma aplicação com 20 publicações | 0,73 s | 0,06 s |
+| Rodada das verificações automáticas | 3,4 s | 0,2 s |
+
+Como: o Diagnóstico guarda a versão que cada ferramenta respondeu, com a marca do arquivo dela (caminho, data e tamanho), e só pergunta de novo quando o arquivo muda; a rotina das ferramentas deixa isso pronto na partida. `inspect_runtimes`, `statuses` e `images_present`, em `engine.py`, fazem um pedido ao Docker para todos os containers ou imagens, em vez de um para cada. As outras telas abrem em até 0,4 s; a mais lenta é *Configurações, Sobre*, que consulta o git.
+
 ## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
 
 > **O que rodou de verdade (24/12/2026):** `site.yml` completo em dois servidores Ubuntu 24.04 (containers com systemd e SSH): do zero em cerca de 2 minutos, com painel, monitoramento, registry, backup `restic` e um servidor de aplicação já cadastrado e recebendo deploy. Também rodaram a segunda execução, o `update.yml` e a restauração em máquina nova (cap. 30). **Não rodaram:** `caddy`, `k3s`, `auditd`, o endurecimento de `sysctl` e uma VM de nuvem.
@@ -1210,7 +1221,7 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
 ### 25.2 Diagnóstico do ambiente (*Configurações, Diagnóstico*)
-A conferência não executa nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
+A conferência não executa nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. A versão de quem está funcionando fica guardada enquanto o programa for o mesmo; *Verificar de novo* pergunta a todas outra vez, e uma ferramenta com falha é conferida a cada visita. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
 
 **Programas instalados pelo snap (`tofu`, `kubectl`).** O serviço do painel roda com `NoNewPrivileges`, que impede qualquer programa aberto por ele de ganhar privilégios. O snap depende disso, por isso `tofu` funciona no seu terminal e falharia no painel. Para pacotes de modo clássico, que são os dois acima, o painel cria atalhos em `snap-bin/`, dentro dos dados dele, para o programa que está em `/snap/<pacote>/current`; as atualizações do snap continuam valendo. Um pacote de modo restrito não abre assim: o Diagnóstico avisa e mostra como instalar sem o snap. Não tire o `NoNewPrivileges` do serviço para contornar. Código em `panel/snapbin.py`, testes em `test_snapbin.py`.
 

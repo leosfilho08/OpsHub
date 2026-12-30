@@ -30,7 +30,7 @@ def register(route, panel):
     def search_catalog(ctx): return panel.search_catalog()
 
     @route("GET", "/api/doctor", "dev")
-    def doctor(ctx): return panel.doctor()
+    def doctor(ctx): return panel.doctor(fresh=bool(ctx.query.get("fresh")))
 
     @route("GET", "/api/doctor/tools", "admin")
     def tools_status(ctx): return panel.tools_status(ctx.user)

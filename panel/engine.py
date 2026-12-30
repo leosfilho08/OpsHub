@@ -322,13 +322,21 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
 
     def inspect_runtime(self, name):
         """Configuração REAL de um container em execução (para detectar desvios): privilégios, capacidades, montagens, imagem."""
-        rc, out = self._run(["inspect", name], timeout=20)
-        if rc != 0:
-            return None
+        return self.inspect_runtimes([name]).get(name)
+
+    def inspect_runtimes(self, names):
+        """{container: a configuração dele} em um pedido só; quem não existe fica de fora."""
+        if not names:
+            return {}
+        _, out = self._run(["inspect", "--type", "container", *names], timeout=20 + len(names) // 10)
         try:
-            c = json.loads(out)[0]
-        except (ValueError, IndexError):
-            return None
+            found = json.JSONDecoder().raw_decode(out.lstrip())[0]          # depois da lista vêm os avisos dos que faltam
+        except ValueError:
+            return {}
+        return {c.get("Name", "").lstrip("/"): self._runtime_of(c) for c in found} if isinstance(found, list) else {}
+
+    @staticmethod
+    def _runtime_of(c):
         hc, st = c.get("HostConfig") or {}, c.get("State") or {}
         return {"image_id": c.get("Image", ""), "image": (c.get("Config") or {}).get("Image", ""), "privileged": bool(hc.get("Privileged")), "cap_add": hc.get("CapAdd") or [],
                 "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "networks": sorted((c.get("NetworkSettings") or {}).get("Networks") or {}), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
@@ -530,6 +538,18 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, _ = self._run(["image", "inspect", image], timeout=15)
         return rc == 0
 
+    def images_present(self, images):
+        """Quais destas imagens existem aqui, em um pedido só. A que o Docker não disser com todas as letras é perguntada sozinha."""
+        images = list(dict.fromkeys(images))
+        if not images:
+            return set()
+        rc, out = self._run(["image", "inspect", "-f", "{{json .RepoTags}}", *images], timeout=15 + len(images) // 10)
+        if rc == 0:
+            return set(images)
+        tags = {t for line in out.splitlines() if line.startswith("[") for t in json.loads(line)}
+        gone = set(re.findall(r"No such image: (\S+)", out, re.I))
+        return {i for i in images if i in tags or i not in gone and self.image_exists(i)}
+
     @staticmethod
     def _mount_args(src, dst, readonly=False):
         """Caminho absoluto = bind mount com --mount (falha se a pasta não existir, em vez de criá-la no disco errado); senão volume nomeado."""
@@ -630,6 +650,11 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
     def status(self, name):
         rc, out = self._run(["inspect", "-f", "{{.State.Status}}", name], timeout=15)
         return out.strip() if rc == 0 else "absent"
+
+    def statuses(self):
+        """{container: situação} de todos os desta máquina, inclusive os parados. None se o Docker não respondeu."""
+        rc, out = self._run(["ps", "-a", "--format", "{{.Names}}\t{{.State}}"], timeout=30)
+        return dict(line.split("\t", 1) for line in out.splitlines() if "\t" in line) if rc == 0 else None
 
     def fate(self, name):
         """O que o Docker sabe de um container que não fica no ar: situação, código de saída, falta de memória, reinícios e segundos no ar."""

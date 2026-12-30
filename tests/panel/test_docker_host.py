@@ -183,3 +183,27 @@ def test_parar_um_container_pede_para_encerrar_antes_de_remover(monkeypatch):
     monkeypatch.setattr(e, "_run", lambda a, **k: calls.append(a[0]) or (0, ""))
     e.stop("tb-loja")
     assert calls == ["stop", "rm"]
+
+
+def test_cem_aplicacoes_custam_um_pedido_ao_docker(panel, admin, repo, engine, monkeypatch):
+    """Backups, Verificações e a lista de versões perguntavam ao Docker uma vez por container ou imagem."""
+    aid = new_app(panel, admin, repo)
+    deploy(panel, aid)
+
+    def one_by_one(*a):
+        raise AssertionError("um pedido por item")
+    for name in ("status", "image_exists", "inspect_runtime"):
+        monkeypatch.setattr(engine, name, one_by_one)
+    monkeypatch.setattr(engine, "statuses", lambda: {n: "running" for n in engine.containers})
+    monkeypatch.setattr(engine, "images_present", lambda images: set(images))
+    asked = []
+    monkeypatch.setattr(engine, "inspect_runtimes", lambda names: asked.append(names) or {})
+    assert panel.rebuild_plan() == [] and panel.rollback_overview(aid)["versions"][0]["image_present"]
+    panel.runtime_audit(apply_response=False)
+    assert len(asked) == 1
+
+
+def test_docker_sem_resposta_nao_vira_tudo_sumiu(panel, engine, monkeypatch):
+    monkeypatch.setattr(engine, "statuses", lambda: None)
+    with pytest.raises(PanelError):
+        panel.rebuild_plan()

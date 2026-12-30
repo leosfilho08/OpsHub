@@ -208,8 +208,9 @@ function card(u, box, paint) {
   ];
 }
 
-export async function updateSection() {
-  const box = h('div', {});
+/** Aparece na hora e se completa sozinha: o resto da página não espera o git. */
+export function updateSection() {
+  const box = h('div', {}, h('p', { class: 'muted m0' }, 'Conferindo a versão…'));
   const paint = async (fresh?) => {
     let u = fresh;
     try {
@@ -221,6 +222,6 @@ export async function updateSection() {
       return fill(box, h('p', { class: 'muted m0' }, linked(u.reason || 'Atualização pela interface indisponível nesta instalação.')));
     fill(box, ...card(u, box, paint));
   };
-  await paint();
+  paint();
   return section('Atualização do painel', 'Instala a versão nova com backup antes, e volta sozinha se ela não abrir.', box);
 }

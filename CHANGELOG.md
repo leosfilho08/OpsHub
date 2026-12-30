@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## 3.5.1 (29/12/2026)
+
+- **Diagnóstico abre na hora:** a página perguntava a versão de cada ferramenta, uma por vez, antes de mostrar qualquer coisa, e levava de 2 a 4 segundos. Agora o painel guarda a resposta enquanto o programa for o mesmo e só pergunta de novo quando ele é atualizado. *Verificar de novo* continua conferindo todas de verdade, agora ao mesmo tempo.
+- **Backups, versões e verificações mais rápidos com muitas aplicações:** essas telas consultavam o Docker uma vez por container ou por imagem. Agora é uma consulta só. Com 100 aplicações, Backups passou de 2,7 s para 0,1 s.
+- **Aviso no console do Chrome:** a página passa a declarar `mobile-web-app-capable`, que o navegador pedia.
+
 ## 3.5.0 (29/12/2026)
 
 - **Instalar as ferramentas que faltam com um botão:** em *Diagnóstico*, *Instalar o que falta* baixa e instala de uma vez Trivy, Gitleaks, Semgrep, Ansible, restic, OpenTofu, kubectl e cosign, com o andamento e o registro na página. Não pede senha de administrador, dá para sair da tela, e uma que falha não impede as outras: o motivo aparece ali e em Notificações. Também dá para instalar uma só.

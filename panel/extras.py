@@ -268,6 +268,7 @@ def install(data_dir, names, tell, stop=lambda: False):
 
 class ExtrasMixin:
     install_fn = staticmethod(install)
+    _tools_seen = False
 
     def _extras_init(self):
         if not self.owns_work:
@@ -334,6 +335,7 @@ class ExtrasMixin:
             for n, why in failed.items():
                 tell(n, "failed", why, True)
         job["running"] = False
+        self.tool_checks(fresh=False)          # quem acabou de ser instalada já aparece com a versão quando a página se atualizar
         self._tools_save(job)
         self.notifier.settled("tools")
         if failed and not self.stop_flag.is_set():
@@ -344,7 +346,11 @@ class ExtrasMixin:
         return bool(job.get("running")) and any(t["name"] == name and t["state"] in ("pending", "running") for t in job["tools"])
 
     def tools_tick(self):
-        """O instalador pediu as ferramentas que faltam. O bilhete vale uma vez; o que falhar vira aviso e botão no Diagnóstico."""
+        """O instalador pediu as ferramentas que faltam. O bilhete vale uma vez; o que falhar vira aviso e botão no Diagnóstico.
+        Na primeira volta, deixa as versões prontas para o Diagnóstico abrir na hora."""
+        if not self._tools_seen:
+            self._tools_seen = True
+            self.tool_checks(fresh=False)
         note = Path(self.cfg.data_dir) / WISH
         if not note.exists():
             return
