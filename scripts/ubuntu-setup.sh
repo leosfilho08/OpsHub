@@ -6,7 +6,7 @@ set -euo pipefail
 . /etc/os-release; [ "$ID" = ubuntu ] || { echo "Este script é para Ubuntu."; exit 1; }
 [ "$(ps -p 1 -o comm=)" = systemd ] || { echo "systemd inativo. No WSL: sudo sh -c 'printf \"[boot]\nsystemd=true\n\" > /etc/wsl.conf' e depois 'wsl --shutdown' no PowerShell."; exit 1; }
 
-sudo apt-get update -y
+. "$(dirname "${BASH_SOURCE[0]}")/apt.sh"; apt_update
 sudo apt-get install -y git make curl unzip jq openssl ca-certificates python3 python3-venv python3-pip python3-cryptography openssh-server
 
 if ! command -v docker >/dev/null; then

@@ -12,7 +12,7 @@ case "$(pwd)" in
 esac
 
 say "Pacotes básicos"
-sudo apt-get update -y
+. "$(dirname "${BASH_SOURCE[0]}")/apt.sh"; apt_update
 sudo apt-get install -y git make curl jq ca-certificates unzip python3 python3-venv python3-pip python3-cryptography
 
 say "Node.js (precisa de 20 ou superior)"

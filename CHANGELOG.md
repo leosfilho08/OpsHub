@@ -6,6 +6,10 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **A instalação não para mais por causa de um repositório de outro programa:** se o `apt` não conseguir atualizar um deles, por exemplo por falta da chave, o instalador diz qual é e segue com os outros. Só para se um pacote de que o OpsHub precisa não puder ser instalado. Nenhum repositório da máquina é alterado.
+
 ## 3.5.1 (29/12/2026)
 
 - **Diagnóstico abre na hora:** a página perguntava a versão de cada ferramenta, uma por vez, antes de mostrar qualquer coisa, e levava de 2 a 4 segundos. Agora o painel guarda a resposta enquanto o programa for o mesmo e só pergunta de novo quando ele é atualizado. *Verificar de novo* continua conferindo todas de verdade, agora ao mesmo tempo.

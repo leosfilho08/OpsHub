@@ -23,12 +23,13 @@ need_user() { [ "$(id -u)" -ne 0 ] || die "Rode como usuário normal (o script u
 install_deps() {
   . /etc/os-release; case " $ID ${ID_LIKE:-} " in *" ubuntu "*|*" debian "*) ;; *) die "Pensado para Ubuntu/Debian." ;; esac   # no Debian, o ID_LIKE não existe
   say "Instalando dependências (git, python3, openssl, curl, make)"
-  sudo apt-get update -y
-  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography openssh-client
+  . "$ROOT/scripts/apt.sh"; apt_update
+  sudo apt-get install -y git make curl jq openssl ca-certificates python3 python3-venv python3-cryptography openssh-client \
+    || die "o apt não instalou os pacotes acima. Corrija o erro que ele mostrou (sudo apt update ajuda a ver) e rode de novo."
   if ! command -v docker >/dev/null; then
     say "Instalando Docker"
     if ! (curl -fsSL https://get.docker.com | sudo sh); then
-      say "get.docker.com não suporta esta versão ainda — usando os pacotes do Ubuntu"
+      say "O instalador oficial do Docker não terminou (o motivo está acima). Usando os pacotes do Ubuntu"
       sudo apt-get install -y docker.io docker-compose-v2
     fi
   fi

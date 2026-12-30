@@ -26,7 +26,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
 if [ -n "$HERE" ] && [ -f "$HERE/opshub.sh" ] && [ -d "$HERE/../panel" ]; then
   ROOT="$(cd "$HERE/.." && pwd)"
 else
-  command -v git >/dev/null || { say "Instalando o git"; sudo apt-get update -qq && sudo apt-get install -y git >/dev/null; }
+  command -v git >/dev/null || { say "Instalando o git"; sudo apt-get update -qq || say "Um repositório do apt falhou (acima); seguindo com os outros"; sudo apt-get install -y git >/dev/null; }
   if [ -d "$DIR/.git" ]; then
     say "Usando o clone existente em $DIR"
   else
