@@ -26,7 +26,14 @@ Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 
 O **Colégio Americano Batista** usa o OpsHub como projeto piloto desde dezembro de 2026, para desenvolver e publicar as suas aplicações locais. A instalação fica no próprio colégio e acompanha as novas versões, com as melhorias e as correções de cada uma.
 
-Segundo a equipe do piloto, o desenvolvimento e a publicação das aplicações locais tiveram um ganho de **200%**. A equipe também relata melhora no desempenho, na manutenção, na segurança, nos testes e na facilidade para escalar.
+Exemplo medido pela equipe do piloto, com uma das aplicações do colégio:
+
+| Memória da aplicação | Antes, hospedada localmente | Depois, no OpsHub |
+|---|---|---|
+| Uso normal | não informado | 125 MB |
+| Nos picos | 9 a 12 GB | 200 MB |
+
+Nos picos, são cerca de **98% menos memória**. O resultado é dessa aplicação e pode ser diferente em outras. A equipe também relata melhora na manutenção, na segurança, nos testes e na facilidade para escalar.
 
 ## O que ele faz
 
