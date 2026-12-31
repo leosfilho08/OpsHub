@@ -156,6 +156,7 @@ class Front:
 
     def __init__(self, server=None) -> None:
         self.server, self.doors, self.busy = server, {}, 0
+        self.serving: set[asyncio.Task[None]] = set()       # o asyncio não guarda a tarefa: sem isto, a limpeza de memória apagava uma conexão no meio
         self.ssl: Any = None
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self._run, daemon=True, name="rede-local-portas")
@@ -212,7 +213,9 @@ class Front:
         conn.setblocking(False)
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         self.busy += 1
-        self.loop.create_task(self._serve(conn, at, door))
+        task = self.loop.create_task(self._serve(conn, at, door))
+        self.serving.add(task)
+        task.add_done_callback(self.serving.discard)
 
     async def _serve(self, conn, at, door) -> None:
         given = False

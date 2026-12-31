@@ -8,6 +8,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **Página que ficava carregando para sempre na rede local:** de vez em quando, uma conexão aberta pelo IP da máquina era descartada no meio, enquanto a aplicação ainda preparava a resposta. Agora ela é mantida até o fim.
 - **Mais testes onde havia menos:** a parte que conversa com o Docker para publicar tem agora 95% das linhas conferidas (eram 40%), e a que constrói as imagens em outra máquina, 91% (não tinha nenhum teste). Os comandos do terminal foram de 26% para 91%.
 - **Código do painel dividido em áreas:** a classe principal, que juntava 110 partes, virou 18 áreas (aplicações, publicação, bancos, backups…). Cada uma declara de quais outras depende, e um teste confere. Nada muda nas telas nem na API.
 - **Tipos conferidos sozinhos:** 2.967 funções do painel dizem o que devolvem (eram 67), e `make types` confere. Nas telas, usar um valor que pode estar vazio sem tratar agora impede a compilação.

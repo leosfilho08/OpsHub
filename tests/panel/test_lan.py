@@ -1,4 +1,5 @@
 """O painel e o Grafana no IP da máquina, por HTTPS. Os testes usam 127.0.0.2 como se fosse o IP da rede."""
+import gc
 import json
 import socket
 import ssl
@@ -198,6 +199,22 @@ def test_replicas_share_the_connections_and_a_dead_one_is_skipped(doors):
     got = [int(fetch(f"http://{IP}:{ports[0]}/")[2]) for _ in range(9)]
     assert set(got) == set(ports)
     [s.shutdown() for s in two]
+
+
+def test_a_slow_answer_is_not_lost_when_python_cleans_the_memory(doors):
+    class Slow(BaseHTTPRequestHandler):
+        def log_message(self, *a): pass
+
+        def do_GET(self):
+            for _ in range(3):
+                time.sleep(0.1)
+                gc.collect()
+            self.send_response(200); self.send_header("Content-Length", "2"); self.end_headers(); self.wfile.write(b"ok")
+    srv = HTTPServer(("127.0.0.1", 0), Slow)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    doors.lan_front.open((IP, srv.server_port), [srv.server_port], True)
+    assert [fetch(f"http://{IP}:{srv.server_port}/")[2] for _ in range(3)] == [b"ok"] * 3
+    srv.shutdown()
 
 
 def test_the_ip_can_be_chosen_among_the_ones_of_this_machine(doors, admin):
