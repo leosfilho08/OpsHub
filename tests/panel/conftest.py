@@ -1,5 +1,7 @@
 import os
+import shutil
 import sys
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -7,6 +9,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from dockercli import DockerCli, on_path  # noqa: E402
 from fake_engine import FakeEngine  # noqa: E402
 from panel.config import Config  # noqa: E402
 from panel.service import Panel  # noqa: E402
@@ -42,6 +45,17 @@ def engine():
     e = FakeEngine()
     yield e
     e.shutdown()
+
+
+@pytest.fixture
+def docker(monkeypatch):
+    """O motor de verdade conversa com este `docker` de mentira (dockercli.py). A pasta é curta porque o caminho de um soquete tem limite."""
+    folder = Path(tempfile.mkdtemp(prefix="dk-", dir="/tmp"))
+    cli = DockerCli(folder)
+    on_path(monkeypatch, folder)
+    yield cli
+    cli.close()
+    shutil.rmtree(folder, ignore_errors=True)
 
 
 @pytest.fixture
