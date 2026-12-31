@@ -12,7 +12,7 @@
 [![Plataforma CI](../../actions/workflows/platform-ci.yml/badge.svg)](../../actions/workflows/platform-ci.yml)
 [![App CI/CD](../../actions/workflows/app-ci-cd.yml/badge.svg)](../../actions/workflows/app-ci-cd.yml)
 
-[Projeto piloto](#em-uso-no-colégio-americano-batista) · [Instalar](#instalar-na-sua-máquina) · [Ver sem instalar](#ver-a-demonstração-sem-instalar) · [Primeiro uso](#primeiro-uso) · [Problemas comuns](#problemas-comuns) · [Documentação](#documentação)
+[Instalar](#instalar-na-sua-máquina) · [Ver sem instalar](#ver-a-demonstração-sem-instalar) · [Primeiro uso](#primeiro-uso) · [Problemas comuns](#problemas-comuns) · [Documentação](#documentação)
 
 </div>
 
@@ -21,12 +21,6 @@ O OpsHub publica aplicações a partir do GitHub ou do GitLab, no estilo do Rend
 ![Visão geral do OpsHub, com o que precisa de atenção e a situação de cada aplicação](docs/img/visao-geral.png)
 
 Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
-
-## Em uso no Colégio Americano Batista
-
-O **Colégio Americano Batista** usa o OpsHub como projeto piloto desde dezembro de 2026, para desenvolver e publicar as suas aplicações locais. A instalação fica no próprio colégio e acompanha as novas versões, com as melhorias e as correções de cada uma.
-
-A equipe do piloto relata melhora no desempenho, na manutenção, na segurança, nos testes e na facilidade para escalar as aplicações.
 
 ## O que ele faz
 
