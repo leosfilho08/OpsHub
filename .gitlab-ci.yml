@@ -4,7 +4,7 @@ stages: [test, quality]
 testes:
   stage: test
   image: python:3.12
-  before_script: [pip install pytest pytest-xdist]
+  before_script: ["pip install 'pytest<9.2' pytest-xdist"]
   script: [python -m pytest tests/panel -q -n auto -p no:cacheprovider]
 
 qualidade:

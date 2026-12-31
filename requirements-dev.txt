@@ -1,6 +1,6 @@
 # Ferramentas de desenvolvimento/CI. As bibliotecas do painel estão em panel/requirements.txt (com `cryptography`, que os instaladores trazem do sistema)
 cryptography>=41
-pytest>=8
+pytest>=8,<9.2          # a 9.2.0 quebra a limpeza do monkeypatch nos nomes curtos do Panel (panel.x)
 pytest-xdist>=3.5
 pyyaml>=6
 playwright>=1.45        # depois: playwright install chromium
