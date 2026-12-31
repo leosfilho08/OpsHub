@@ -3,6 +3,7 @@ import json
 import re
 import tomllib
 from pathlib import Path
+from typing import Any
 
 from . import legacy
 from .compose import inside
@@ -10,7 +11,7 @@ from .rollout import DEFAULT as ROLLOUT_DEFAULT, normalize as _rollout
 
 IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,30}$")
-KNOWN = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
+KNOWN: dict[str, Any] = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
          "security": {"trivy", "trivy_block", "policy"}, "runtime": {"read_only", "tmpfs", "user", "network_isolation", "pids_limit"}, "deploy": {"approval", "backup", "require_ci"}, "release": {"command"}, "resources": {"memory", "cpus"}, "env": None}
 FILENAME = "opshub.toml"
 HEALTH = re.compile(r"^/[A-Za-z0-9._~/%-]*$")
@@ -20,7 +21,7 @@ class ConfigError(Exception):
     pass
 
 
-def _relpath(v):
+def _relpath(v) -> bool:
     v = str(v)
     return not (v.startswith("/") or ".." in Path(v).parts or "\n" in v)
 
@@ -60,7 +61,8 @@ def parse_text(text: str, name=FILENAME) -> dict:
 
 
 def parse_data(data: dict) -> dict:
-    errs, out = [], {}
+    errs = []
+    out: dict[str, Any] = {}
     for sec in data:
         if sec not in KNOWN and sec != "stage":
             errs.append(f"seção desconhecida [{sec}] (válidas: {', '.join(list(KNOWN) + ['stage'])})")
@@ -160,7 +162,7 @@ def parse_data(data: dict) -> dict:
     return out
 
 
-def normalize_stages(stages):
+def normalize_stages(stages) -> tuple[list[Any], list[Any]]:
     """Valida a lista de estágios extras (de opshub.toml ou da tela). Devolve (lista normalizada, erros)."""
     errs = []
     if len(stages) > MAX_STAGES:

@@ -2,6 +2,7 @@
 import re
 import secrets
 import time
+from typing import Any
 
 from . import security
 from .area import Area
@@ -9,7 +10,7 @@ from .errors import PanelError
 
 
 class UsersMixin(Area):
-    def bootstrap_admin(self):
+    def bootstrap_admin(self) -> None:
         if self.db.one("SELECT id FROM users LIMIT 1"):
             return
         pw = self.cfg.admin_password or secrets.token_urlsafe(12) + "Aa1"
@@ -18,7 +19,7 @@ class UsersMixin(Area):
         self.generated_admin_password = None if self.cfg.admin_password else pw
         self.db.audit("sistema", "usuario.admin_criado", self.cfg.admin_user)
 
-    def login(self, username, password, ip="", code="", ua="", captcha=None):
+    def login(self, username, password, ip="", code="", ua="", captcha=None) -> tuple[Any, dict[str, Any]]:
         username = self._login_name(username)
         key = (username.lower(), ip)
         if self.p.limiter.blocked(key):
@@ -63,10 +64,10 @@ class UsersMixin(Area):
         r["must_2fa"] = r["kind"] == "session" and self._must_2fa(r)
         return self.shrink_to_token(r)
 
-    def logout(self, token):
+    def logout(self, token) -> None:
         self.db.x("DELETE FROM tokens WHERE token_hash=?", (security.token_hash(token),))
 
-    def _insert_user(self, username, password, role, email="", client_id=None, org_admin=0, verified=True):
+    def _insert_user(self, username, password, role, email="", client_id=None, org_admin=0, verified=True) -> None:
         """Confere e grava uma conta nova. Quem chama já conferiu a permissão."""
         if not re.match(r"^[a-zA-Z0-9_.-]{3,32}$", username):
             raise PanelError("usuário: 3 a 32 caracteres (letras, números, . _ -)", 400, {"field": "username"})
@@ -80,7 +81,7 @@ class UsersMixin(Area):
         self.db.x("INSERT INTO users(username,pass_hash,role,created_at,email,email_verified,client_id,org_admin) VALUES(?,?,?,?,?,?,?,?)",
                   (username, security.hash_password(password), role, time.time(), email, 1 if email and verified else 0, client_id, org_admin))
 
-    def create_user(self, actor, username, password, role, email="", client_id=None, org_admin=False):
+    def create_user(self, actor, username, password, role, email="", client_id=None, org_admin=False) -> None:
         self.require(actor, "admin")
         if role not in security.ROLES:
             raise PanelError("perfil inválido")
@@ -93,12 +94,12 @@ class UsersMixin(Area):
         self.db.audit(actor["username"], "usuario.criado", username, f"perfil {role}{' com e-mail' if email else ''}{f' organização {client_id}' if client_id else ''}{' responsável' if org_admin else ''}")
 
     @staticmethod
-    def _org_admin_flag(value, client_id, role):
+    def _org_admin_flag(value, client_id, role) -> int:
         if value and (client_id is None or role != "dev"):
             raise PanelError("o Responsável precisa ser de uma organização e ter o perfil Desenvolvedor")
         return 1 if value else 0
 
-    def set_user(self, actor, username, role=None, disabled=None, password=None, email=None, client_id=False, org_admin=None):
+    def set_user(self, actor, username, role=None, disabled=None, password=None, email=None, client_id=False, org_admin=None) -> None:
         """`client_id`: False = não muda; None = pessoa da equipe; número = só as aplicações daquela organização."""
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE username=?", (username,))
@@ -130,7 +131,7 @@ class UsersMixin(Area):
             self.db.x("UPDATE users SET email=?, email_verified=? WHERE id=?", (em, 1 if em else 0, u["id"]))   # cadastrado pelo administrador = confirmado
         self.db.audit(actor["username"], "usuario.alterado", username, f"role={role} disabled={disabled} senha={'sim' if password else 'não'}{' email' if email is not None else ''}{f' organização={client_id}' if client_id is not False else ''}{f' responsável={bool(org_admin)}' if org_admin is not None else ''}")
 
-    def change_own_password(self, actor, old, new):
+    def change_own_password(self, actor, old, new) -> None:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(old, u["pass_hash"]):
             raise PanelError("senha atual incorreta", 401, {"field": "old"})

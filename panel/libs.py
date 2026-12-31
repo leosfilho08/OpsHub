@@ -24,7 +24,7 @@ class LibsError(Exception):
     pass
 
 
-def ready():
+def ready() -> bool:
     """O Python que está rodando já tem as versões pedidas?"""
     text = NEEDED.read_text()
     for name in CHECKED:
@@ -43,7 +43,7 @@ def folder():
     return (data.parent if data.name == "ensaio" else data) / "bibliotecas"
 
 
-def _run(args, what):
+def _run(args, what) -> None:
     r = subprocess.run(args, capture_output=True, text=True, timeout=SECONDS, stdin=subprocess.DEVNULL)
     if r.returncode:
         lines = [x.strip() for x in (r.stdout + r.stderr).splitlines() if x.strip()]
@@ -78,7 +78,7 @@ def install(base):
     return python
 
 
-def ensure():
+def ensure() -> None:
     """Volta sem fazer nada se está tudo certo; senão instala o que falta e recomeça o mesmo comando com o Python do ambiente."""
     if ready():
         os.environ.pop(LOOP, None)

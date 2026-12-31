@@ -23,6 +23,6 @@ from . import account, apps, automation, catalog, databases, devsecops, files, g
 MODULES = (account, apps, databases, files, catalog, infrastructure, automation, devsecops, git, monitoring, platform, vaults)
 
 
-def register_all(route, panel):
+def register_all(route, panel) -> None:
     for module in MODULES:
         module.register(route, panel)

@@ -5,6 +5,7 @@ import re
 import secrets
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 from .area import Area
 from .db import ident
@@ -14,20 +15,20 @@ PRICE_KEYS = ("price_cpu_h", "price_gb_h", "price_backup_gb")
 DAY = 86400
 
 
-def _sample_hours(cfg):
+def _sample_hours(cfg) -> float:
     return max(1, int(getattr(cfg, "sample_seconds", 15) or 15)) / 3600.0
 
 
 class ClientsMixin(Area):
     # ------------------------------------------------------------------ acumulador por hora (histórico longo, barato)
-    def _usage_add(self, a, now, cpu, mem, up, total, lat):
+    def _usage_add(self, a, now, cpu, mem, up, total, lat) -> None:
         hour = int(now // 3600)
         self.db.x("INSERT OR IGNORE INTO usage_hourly(hour,app_id) VALUES(?,?)", (hour, a["id"]))
         self.db.x("UPDATE usage_hourly SET n=n+1, up_n=up_n+?, cpu_sum=cpu_sum+?, mem_sum=mem_sum+?, lat_sum=lat_sum+?, lat_n=lat_n+? WHERE hour=? AND app_id=?",
                   (1 if (total and up >= total) else 0, cpu or 0, mem or 0, lat or 0, 1 if lat else 0, hour, a["id"]))
 
     # ------------------------------------------------------------------ CRUD
-    def _client_view(self, c, full=True):
+    def _client_view(self, c, full=True) -> dict[str, Any]:
         apps = self.db.q("SELECT id,name FROM apps WHERE client_id=? AND preview_of IS NULL ORDER BY name", (c["id"],))
         v = {"id": c["id"], "name": c["name"], "slug": c["slug"], "title": c["title"], "contact": c["contact"], "status_public": bool(c["status_public"]),
              "price_cpu_h": c["price_cpu_h"], "price_gb_h": c["price_gb_h"], "price_backup_gb": c["price_backup_gb"], "apps": apps,
@@ -38,13 +39,13 @@ class ClientsMixin(Area):
         v["status_url"] = (base + v["status_path"]) if base else ""
         return v
 
-    def clients(self, actor):
+    def clients(self, actor) -> list[dict[str, Any]]:
         self.require(actor, "dev")
         full = actor["role"] == "admin"
         return [self._client_view(c, full) for c in self.db.q("SELECT * FROM clients ORDER BY name")]
 
-    def _client_fields(self, d, cur=None):
-        out = {}
+    def _client_fields(self, d, cur=None) -> dict[Any, Any]:
+        out: dict[str, Any] = {}
         if "name" in d or not cur:
             n = str(d.get("name", "")).strip()
             if not 2 <= len(n) <= 60:
@@ -83,7 +84,7 @@ class ClientsMixin(Area):
             out["status_public"] = 1 if d["status_public"] else 0
         return out
 
-    def client_create(self, actor, d):
+    def client_create(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         f = self._client_fields(d)
         if self.db.one("SELECT id FROM clients WHERE slug=? OR name=?", (f["slug"], f["name"])):
@@ -99,7 +100,7 @@ class ClientsMixin(Area):
             raise self.Error("organização não encontrada", 404)
         return c
 
-    def client_update(self, actor, cid, d):
+    def client_update(self, actor, cid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         c = self._client(cid)
         f = self._client_fields(d, c)
@@ -114,14 +115,14 @@ class ClientsMixin(Area):
         self.db.audit(actor["username"], "organizacao.alterada", c["name"], ", ".join(sorted(f)))
         return self._client_view(self._client(cid))
 
-    def client_rotate_token(self, actor, cid):
+    def client_rotate_token(self, actor, cid) -> dict[str, Any]:
         self.require(actor, "admin")
         c = self._client(cid)
         self.db.x("UPDATE clients SET status_token=? WHERE id=?", (secrets.token_urlsafe(12), cid))
         self.db.audit(actor["username"], "organizacao.link_renovado", c["name"], "o link antigo deixou de funcionar")
         return self._client_view(self._client(cid))
 
-    def client_delete(self, actor, cid):
+    def client_delete(self, actor, cid) -> dict[str, Any]:
         self.require(actor, "admin")
         c = self._client(cid)
         if self.client_people(cid):       # sem o cliente, essas contas ficariam sem dono
@@ -135,7 +136,7 @@ class ClientsMixin(Area):
         return {"ok": True}
 
     # ------------------------------------------------------------------ status público
-    def _app_state(self, a):
+    def _app_state(self, a) -> str:
         if a["stopped_at"]:
             return "none"
         if a["kind"] == "cron":
@@ -150,7 +151,7 @@ class ClientsMixin(Area):
             return "up"
         return "degraded" if s["up"] > 0 else "down"
 
-    def _daily_uptime(self, app_id, days=30, now=None):
+    def _daily_uptime(self, app_id, days=30, now=None) -> list[Any]:
         now = now or time.time()
         first = int((now // DAY - (days - 1)) * 24)
         rows = {r["hour"] // 24: r for r in self.db.q("SELECT hour/24 AS d, SUM(n) AS n, SUM(up_n) AS up_n, hour FROM usage_hourly WHERE app_id=? AND hour>=? GROUP BY hour/24", (app_id, first))}
@@ -161,7 +162,7 @@ class ClientsMixin(Area):
             out.append({"day": datetime.fromtimestamp(day * DAY, timezone.utc).strftime("%Y-%m-%d"), "pct": round(100.0 * r["up_n"] / r["n"], 2) if r and r["n"] else None})
         return out
 
-    def _incidents(self, app_ids, days=30, now=None):
+    def _incidents(self, app_ids, days=30, now=None) -> list[Any]:
         now = now or time.time()
         out = []
         for aid in app_ids:
@@ -170,7 +171,7 @@ class ClientsMixin(Area):
         return sorted(out, key=lambda x: -x["start"])[:20]
 
     # ------------------------------------------------------------------ relatório de uso
-    def usage_report(self, actor, cid, start=None, end=None):
+    def usage_report(self, actor, cid, start=None, end=None) -> dict[str, Any]:
         self.require(actor, "dev")
         c = self._client(cid)
         now = time.time()
@@ -228,7 +229,7 @@ class ClientsMixin(Area):
         return buf.getvalue()
 
 
-def csv_safe(v):
+def csv_safe(v) -> str:
     """Evita injeção de fórmula ao abrir o CSV no Excel/Sheets."""
     s = str(v)
     return "'" + s if s.startswith(tuple("=+-@\t\r")) else s

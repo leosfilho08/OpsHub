@@ -5,6 +5,7 @@ O painel visita, de tempos em tempos, um endereço de um serviço de fora (Healt
 import time
 import urllib.error
 import urllib.request
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import security
@@ -17,11 +18,11 @@ OUTSIDE = {"hc-ping.com": "Healthchecks.io", "uptime.betterstack.com": "Better S
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
+    def redirect_request(self, *a, **k) -> None:
         return None
 
 
-def visit(url):
+def visit(url) -> None:
     """Visita o endereço. Um redirecionamento conta como erro: quase sempre é a página de login, e não o endereço das visitas."""
     req = urllib.request.Request(security.http_only(url), headers={"User-Agent": "opshub-panel"})
     with urllib.request.build_opener(_NoRedirect).open(req, timeout=10) as r:
@@ -30,18 +31,18 @@ def visit(url):
 
 class HeartbeatMixin(Area):
     heartbeat_fn = staticmethod(visit)
-    _heartbeat = None             # {at, ok_at, fails, error}: vale enquanto o painel está ligado
+    _heartbeat: Any = None             # {at, ok_at, fails, error}: vale enquanto o painel está ligado
 
-    def heartbeat_view(self, actor):
+    def heartbeat_view(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         url, st = self.db.setting("heartbeat_url"), self._heartbeat or {}
         host = urlsplit(url).hostname or ""
         return {"on": bool(url), "where": OUTSIDE.get(host, host), "every": self._heartbeat_every(), "last": st.get("ok_at"), "error": st.get("error", ""), "choices": list(EVERY)}
 
-    def _heartbeat_every(self):
+    def _heartbeat_every(self) -> int:
         return int(self.db.setting("heartbeat_every") or 5)
 
-    def heartbeat_save(self, actor, d):
+    def heartbeat_save(self, actor, d) -> None:
         """Visita o endereço antes de salvar. Vazio mantém o que já estava."""
         self.require(actor, "admin")
         url = str(d.get("url") or "").strip() or self.db.setting("heartbeat_url")
@@ -62,16 +63,16 @@ class HeartbeatMixin(Area):
         self.db.set_setting("heartbeat_every", str(every))
         self._heartbeat = {"at": time.time(), "ok_at": time.time(), "fails": 0, "error": ""}
         self._heartbeat_alert(False)
-        self.db.audit(actor["username"], "aviso_queda.ligado", OUTSIDE.get(urlsplit(url).hostname, urlsplit(url).hostname), f"a cada {every} min")
+        self.db.audit(actor["username"], "aviso_queda.ligado", OUTSIDE.get(urlsplit(url).hostname or "", urlsplit(url).hostname), f"a cada {every} min")
 
-    def heartbeat_off(self, actor):
+    def heartbeat_off(self, actor) -> None:
         self.require(actor, "admin")
         self.db.set_setting("heartbeat_url", "")
         self._heartbeat = None
         self._heartbeat_alert(False)
         self.db.audit(actor["username"], "aviso_queda.desligado", "")
 
-    def _visit(self, url):
+    def _visit(self, url) -> str:
         """'' se deu certo; senão o motivo, sem mostrar o endereço, que vale como senha."""
         try:
             self.heartbeat_fn(url)
@@ -81,7 +82,7 @@ class HeartbeatMixin(Area):
         except (OSError, ValueError) as e:
             return f"não foi possível abrir o endereço ({str(getattr(e, 'reason', e))[:120]})"
 
-    def heartbeat_tick(self):
+    def heartbeat_tick(self) -> None:
         url, now = self.db.setting("heartbeat_url"), time.time()
         st = self._heartbeat or {"at": 0, "ok_at": None, "fails": 0, "error": ""}
         if not url or now - st["at"] < self._heartbeat_every() * 60 or not all(self.p.access.ready_state().values()):
@@ -90,5 +91,5 @@ class HeartbeatMixin(Area):
         self._heartbeat = {"at": now, "ok_at": st["ok_at"] if error else now, "fails": st["fails"] + 1 if error else 0, "error": error}
         self._heartbeat_alert(self._heartbeat["fails"] >= FAILS, error)
 
-    def _heartbeat_alert(self, firing, detail=""):
+    def _heartbeat_alert(self, firing, detail="") -> None:
         self.set_alert("heartbeat.failed", firing, "warning", "O aviso de queda do OpsHub não está funcionando", f"o painel não consegue visitar o serviço de fora: {detail}")

@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from .area import Area
@@ -149,7 +150,7 @@ STAGE_LABEL = {"source": "Código", "ci": "CI", "preflight": "Pré-verificação
 ERR_LINE = re.compile(r"✘|\b(error|erro|fatal|failed|falhou|exception|denied|refused|panic|traceback)\b", re.I)
 
 
-def is_transient(text):
+def is_transient(text) -> bool:
     """Falha de rede passageira (vale tentar de novo): DNS, timeout, reset, 5xx do servidor Git."""
     return bool(TRANSIENT_RX.search(text or ""))
 
@@ -179,14 +180,14 @@ def _net_refine(text, cause, fixes):
 TAIL = 40
 
 
-def _lines(text):
+def _lines(text) -> list[Any]:
     return [ln for ln in (text or "").splitlines() if ln.strip()]
 
 
 _ENV_NAME = re.compile(r"KeyError: '([A-Z][A-Z0-9_]+)'|\b([A-Z][A-Z0-9]*_[A-Z0-9_]+)\b[\"'`]? (?:is not set|is required|não definid[ao])")
 
 
-def analyze(stage, log, note=""):
+def analyze(stage, log, note="") -> dict[str, Any]:
     """Devolve {matched, stage, cause, fix[], evidence[], confidence, source:'rules'}; matched=None quando nenhuma regra serviu."""
     text = (log or "") + "\n" + (note or "")
     best = None
@@ -249,7 +250,7 @@ def refine(r, preflight_log="", scan_log=""):
         r["cause"] = next((ln.split("não roda em container Linux: ", 1)[1] for ln in r["evidence"] if "não roda em container Linux: " in ln), r["cause"])
         r["summary"] = f"{STAGE_LABEL['preflight']} falhou: {r['cause'].split('. ')[0]}"
     if m in ("wrong_port", "app_not_web") and _PORT_WARN.search(preflight_log or ""):
-        cfg, exp = _PORT_WARN.search(preflight_log).groups()
+        cfg, exp = _PORT_WARN.search(preflight_log).groups()      # type: ignore[union-attr]
         exp = ", ".join(x.strip() for x in exp.split(",") if x.strip())
         r.update(matched="wrong_port", category="configuração", confidence="alta",
                  cause=f"A porta está errada: a aplicação está configurada na porta {cfg}, mas o Dockerfile dela expõe a porta {exp}. O painel tentou falar na {cfg} e ninguém respondeu.",
@@ -278,12 +279,12 @@ def redact(text):
     return text
 
 
-def mask_proxy(v):
+def mask_proxy(v) -> str:
     """Esconde usuário e senha de uma URL de proxy (user:senha@host → ***@host)."""
     return re.sub(r"//[^/@\s]*@", "//***@", v or "")
 
 
-def repo_host(url):
+def repo_host(url) -> tuple[Any, int] | None:
     """(host, porta) a testar para um endereço de repositório (https:// ou git@host:caminho). None se não for um nome de rede válido."""
     url = (url or "").strip()
     m = re.match(r"^[\w.-]+@([A-Za-z0-9.-]+):", url)
@@ -306,7 +307,7 @@ def repo_host(url):
 def _with_timeout(fn, seconds):
     out = {}
 
-    def run():
+    def run() -> None:
         try:
             out["r"] = fn()
         except Exception as e:  # noqa: BLE001
@@ -324,16 +325,16 @@ def _with_timeout(fn, seconds):
 class DiagnoseMixin(Area):
     # ------------------------------------------------------------------ teste de conexão do repositório (mostra ONDE a rede falha)
     @staticmethod
-    def _net_resolve(host):
+    def _net_resolve(host) -> list[Any]:
         return sorted({a[4][0] for a in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)})
 
     @staticmethod
-    def _net_connect(host, port):
+    def _net_connect(host, port) -> bool:
         with socket.create_connection((host, port), timeout=4):
             return True
 
     @staticmethod
-    def _net_proxies():
+    def _net_proxies() -> list[Any]:
         """Proxies que o Git/curl desta máquina usariam: variáveis de ambiente e git config (credenciais mascaradas)."""
         out = []
         for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"):
@@ -349,7 +350,7 @@ class DiagnoseMixin(Area):
             pass
         return out
 
-    def net_check(self, actor, app_id):
+    def net_check(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self.db.one("SELECT name, repo_url FROM apps WHERE id=?", (app_id,))
         if not a:
@@ -360,7 +361,7 @@ class DiagnoseMixin(Area):
         host, port = target
         steps, advice = [], []
 
-        def step(id_, label, fn):
+        def step(id_, label, fn) -> bool:
             try:
                 r = _with_timeout(fn, 6)
                 steps.append({"id": id_, "label": label, "ok": True, "detail": ", ".join(r[:3]) if isinstance(r, list) else "ok"})
@@ -457,7 +458,7 @@ class DiagnoseMixin(Area):
         if g("ai_auto") != "1" or (g("ai_provider") or "none") == "none" or self.ai_limited_for() > 0:
             return None
 
-        def job():
+        def job() -> None:
             try:
                 self.ai_explain({"username": "sistema", "role": "admin", "id": 0}, dep_id)
             except Exception:  # noqa: BLE001

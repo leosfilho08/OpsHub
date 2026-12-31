@@ -1,6 +1,7 @@
 """OpenBao e HashiCorp Vault (mesma API): motor KV versão 2, com token ou AppRole."""
 import re
 import urllib.parse
+from typing import Any
 
 from .base import ITEM_LIMIT, Provider, SecretVaultError, pick_field
 from .net import HttpError, call, clean_url
@@ -15,12 +16,13 @@ class OpenBaoProvider(Provider):
     config_fields = ("url", "mount", "prefix", "namespace", "role_id")
     secret_fields = ("token", "secret_id")
 
-    def __init__(self, config, secrets):
+    def __init__(self, config, secrets) -> None:
         super().__init__(config, secrets)
-        self._token, self._cache, self._names = None, {}, None
+        self._token, self._cache = None, {}
+        self._names: list[dict[str, Any]] | None = None
 
     @classmethod
-    def validate(cls, config, secrets):
+    def validate(cls, config, secrets) -> None:
         clean_url(config.get("url"))
         for name, label in (("mount", "motor KV"), ("prefix", "pasta")):
             v = config.get(name) or ("secret" if name == "mount" else "")
@@ -40,7 +42,7 @@ class OpenBaoProvider(Provider):
             head["X-Vault-Namespace"] = self.config["namespace"]
         return call(method, f"{clean_url(self.config['url'])}/v1/{path}", head, data=data)
 
-    def _login(self):
+    def _login(self) -> None:
         if not self.config.get("role_id"):
             self._token = self.secrets["token"]
             return
@@ -67,7 +69,7 @@ class OpenBaoProvider(Provider):
                 raise SecretVaultError(self._problem(e)) from None
 
     @staticmethod
-    def _problem(error):
+    def _problem(error) -> str:
         if error.status == 503:
             return "o cofre está lacrado (sealed); abra-o com as chaves de deslacre e tente de novo"
         if error.status == 403:
@@ -75,7 +77,7 @@ class OpenBaoProvider(Provider):
         return str(error)
 
     # ---------------------------------------------------------------- caminhos
-    def _path(self, area, item=""):
+    def _path(self, area, item="") -> str:
         mount = (self.config.get("mount") or "secret").strip("/")
         parts = [p for p in ((self.config.get("prefix") or "").strip("/"), item.strip("/")) if p]
         full = "/".join(parts)
@@ -83,7 +85,7 @@ class OpenBaoProvider(Provider):
             raise SecretVaultError("caminho inválido")
         return f"{mount}/{area}/" + urllib.parse.quote(full)
 
-    def refresh(self):
+    def refresh(self) -> None:
         self._cache, self._names = {}, None
 
     def _values(self, item):
@@ -98,7 +100,7 @@ class OpenBaoProvider(Provider):
         return self._cache[item]
 
     # ---------------------------------------------------------------- interface
-    def check(self):
+    def check(self) -> str:
         self._token = None
         self.refresh()
         n = len(self.items())
@@ -125,13 +127,13 @@ class OpenBaoProvider(Provider):
             self._names = sorted(out, key=lambda i: i["name"].lower())[:ITEM_LIMIT]
         return self._names
 
-    def fields(self, item):
+    def fields(self, item) -> list[Any]:
         return sorted(k for k, v in self._values(item)[0].items() if v)
 
     def read(self, item, field):
         return pick_field(item, field, self._values(item)[0])
 
-    def write(self, item, values):
+    def write(self, item, values) -> None:
         self.refresh()
         try:
             current, version = self._values(item)

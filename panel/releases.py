@@ -5,6 +5,7 @@ Quem cria a etiqueta é o GitHub Actions, e só depois que todos os testes passa
 import re
 import sqlite3
 from pathlib import Path
+from typing import Any
 
 from . import __version__
 from .words import count
@@ -15,15 +16,16 @@ TAG_RX = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 HEAD_RX = re.compile(r"^## (\d+\.\d+\.\d+) \((\d{2}/\d{2}/\d{4})\)$")
 
 
-def order(tag):
+def order(tag) -> Any:
     """v2.10.0 vem depois de v2.9.1; o que não é versão devolve None."""
     m = TAG_RX.match(tag)
     return tuple(map(int, m.groups())) if m else None
 
 
-def parse(text):
+def parse(text) -> list[Any]:
     """[{version, date, items}], na ordem do arquivo. O que está em "Próxima versão" ainda não saiu e fica de fora."""
-    found, current = [], None
+    found = []
+    current: Any = None
     for line in text.splitlines():
         if line.startswith("## "):
             m = HEAD_RX.match(line.strip())
@@ -51,13 +53,13 @@ def newest(git, branch):
     return max(tags, key=order, default="")
 
 
-def behind(git, ref):
+def behind(git, ref) -> int:
     """Quantas mudanças de `ref` ainda não estão aqui."""
     rc, n = git("rev-list", "--count", f"HEAD..{ref}")
     return int(n) if rc == 0 and n.strip().isdigit() else 0
 
 
-def target(git, branch, channel):
+def target(git, branch, channel) -> dict[str, Any]:
     """Para onde a atualização leva: {ref, version, behind}. behind = 0 quando não há nada novo.
 
     Quem está numa mudança mais nova que a última versão espera a próxima: atualizar nunca volta o código."""
@@ -68,7 +70,7 @@ def target(git, branch, channel):
     return {"ref": ref, "version": tag[1:], "behind": behind(git, ref)}
 
 
-def news(git, ref, root):
+def news(git, ref, root) -> list[Any]:
     """As versões do CHANGELOG de `ref` que esta instalação ainda não tem."""
     rc, text = git("show", f"{ref}:{CHANGELOG}")
     have = {v["version"] for v in installed(root)}
@@ -95,7 +97,7 @@ def installed_channel(cfg):
     return row[0] if row and row[0] else VERSIONS
 
 
-def next_version(cfg, git, root):
+def next_version(cfg, git, root) -> list[Any]:
     """Para o terminal: a primeira linha é a referência a instalar (vazia se não há o que fazer), e o resto é para ler."""
     branch = git("rev-parse", "--abbrev-ref", "HEAD")[1].strip()
     channel = installed_channel(cfg)
@@ -111,11 +113,11 @@ def next_version(cfg, git, root):
     return lines
 
 
-def plain(text):
+def plain(text) -> str:
     return re.sub(r"\*\*(.+?)\*\*", r"\1", text)
 
 
-def notes(version, root):
+def notes(version, root) -> str:
     """O texto da versão para a página de versões do GitHub."""
     found = next((v for v in installed(root) if v["version"] == version), None)
     if not found or not found["items"]:

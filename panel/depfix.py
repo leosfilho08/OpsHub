@@ -7,6 +7,7 @@ import re
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from . import devsecops as ds, gitops
 from .area import Area
@@ -24,14 +25,14 @@ SAFE_VERSION = re.compile(r"^v?\d[0-9A-Za-z.+-]*$")
 MAX_BYTES = 5_000_000
 
 
-def version_key(v):
+def version_key(v) -> tuple[Any, ...]:
     """1.10.2 > 1.9; uma prévia (1.2.0-rc1) fica antes da versão pronta."""
     core, _, pre = re.sub(r"^v", "", str(v)).partition("-")
     nums = [int(x) for x in re.findall(r"\d+", core)[:4]]
     return (*nums, *[0] * (4 - len(nums)), 0 if pre or re.search(r"\d(?:a|b|rc|\.dev)\d", core) else 1)
 
 
-def next_safe(current, fixes_by_vuln):
+def next_safe(current, fixes_by_vuln) -> tuple[Any, bool]:
     """(versão que corrige tudo sem mudar a principal, resolve todas?). `fixes_by_vuln`: para cada falha, as versões que a corrigem."""
     cur, wanted, whole = version_key(current), None, True
     for fixes in fixes_by_vuln:
@@ -43,7 +44,7 @@ def next_safe(current, fixes_by_vuln):
     return wanted, whole
 
 
-def plan(findings):
+def plan(findings) -> list[Any]:
     """[{eco?, name, src, before, after, ids, whole}] a partir dos achados da base OSV, um por pacote e arquivo."""
     groups = {}
     for f in findings:
@@ -58,7 +59,7 @@ def plan(findings):
     return out
 
 
-def edit_requirements(text, items):
+def edit_requirements(text, items) -> str:
     """O requirements.txt com as versões novas. Marcadores, extras e comentários ficam como estavam."""
     want = {re.sub(r"[-_.]+", "-", i["name"]).lower(): i for i in items if i["after"]}
 
@@ -68,7 +69,7 @@ def edit_requirements(text, items):
     return re.sub(r"(?m)^([ \t]*)([A-Za-z0-9][A-Za-z0-9._-]*)((?:\[[^\]]*\])?[ \t]*==[ \t]*)([A-Za-z0-9._+!-]+)", swap, text)
 
 
-def tool_command(tool, items):
+def tool_command(tool, items) -> str:
     """Comando que refaz os arquivos de trava. Nome e versão vêm da base pública e do repositório: só passa o que tem forma de nome e de versão."""
     good = [i for i in items if i["after"] and SAFE_NAME.match(i["name"]) and SAFE_VERSION.match(i["after"]) and SAFE_VERSION.match(i["before"])]
     if tool == "npm":
@@ -85,7 +86,7 @@ def tool_command(tool, items):
 
 
 class DepFixMixin(Area):
-    def deps_auto(self, actor, app_id, on):
+    def deps_auto(self, actor, app_id, on) -> dict[str, Any]:
         """Liga a conferência semanal desta aplicação. Cada vez que houver o que corrigir, sai um pull request; ninguém junta sozinho."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -95,7 +96,7 @@ class DepFixMixin(Area):
         self.db.audit(actor["username"], "dependencias.automatico", a["name"], "ligado" if on else "desligado")
         return {"auto": bool(on)}
 
-    def deps_start(self, actor, app_id):
+    def deps_start(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "dev")
         a, admin = self.p.apps.get_app(app_id), actor["role"] == "admin"
         if a["preview_of"]:
@@ -103,7 +104,7 @@ class DepFixMixin(Area):
         self.p.git._change_client(a, admin)
         return {"id": self.p.git._change_start(a, "deps", actor["username"], lambda cid: self._deps_work(a, cid, admin))}
 
-    def deps_tick(self):
+    def deps_tick(self) -> None:
         """Uma aplicação por vez, no máximo uma vez por semana cada: o trabalho usa rede e processador."""
         for a in self.db.q("SELECT * FROM apps WHERE deps_auto=1 AND preview_of IS NULL ORDER BY id"):
             last = self.db.one("SELECT MAX(created_at) t FROM code_changes WHERE app_id=? AND kind='deps'", (a["id"],))["t"] or 0
@@ -115,7 +116,7 @@ class DepFixMixin(Area):
                 pass
             return
 
-    def _deps_work(self, a, cid, admin):
+    def _deps_work(self, a, cid, admin) -> dict[str, Any]:
         client, owner, repo = self.p.git._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
         sha = gitops.ensure_commit(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"], dest, gitops.remote_head(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"]))
@@ -141,10 +142,10 @@ class DepFixMixin(Area):
         return {**done, "detail": detail}
 
     @staticmethod
-    def _dep_line(i):
+    def _dep_line(i) -> dict[str, Any]:
         return {"name": i["name"], "before": i["before"], "after": i.get("done") or "", "file": i["src"], "ids": i["ids"][:6], "major": i["major"]}
 
-    def _deps_files(self, a, cid, root, folder, sha, dest, items):
+    def _deps_files(self, a, cid, root, folder, sha, dest, items) -> dict[Any, Any]:
         """{caminho no repositório: texto novo}. Marca em cada item a versão que entrou (`done`)."""
         out, by_file = {}, {}
         for i in items:
@@ -163,7 +164,7 @@ class DepFixMixin(Area):
                 out.update(self._deps_tool(a, cid, sha, dest, path.parent.relative_to(root), LOCKS[path.name], mine, root))
         return out
 
-    def _deps_tool(self, a, cid, sha, dest, where, tool, items, root):
+    def _deps_tool(self, a, cid, sha, dest, where, tool, items, root) -> dict[Any, Any]:
         command = tool_command(tool, items)
         if not command:
             return {}
@@ -186,7 +187,7 @@ class DepFixMixin(Area):
         return out if any(i.get("done") for i in items) else {}
 
     @staticmethod
-    def _mark_done(tool, lock, text, items):
+    def _mark_done(tool, lock, text, items) -> None:
         """O que a ferramenta conseguiu de verdade, lido do arquivo novo: ela pode ter escolhido outra versão, ou deixado algum para trás."""
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / lock).write_text(text)
@@ -199,7 +200,7 @@ class DepFixMixin(Area):
                 i["done"] = max(have, key=version_key) if have else "removida"
 
     @staticmethod
-    def _deps_body(changed, left):
+    def _deps_body(changed, left) -> str:
         rows = [f"| `{i['name']}` | {i['before']} | {i['done']} | {', '.join(i['ids'][:4])} |" for i in changed]
         out = ["O OpsHub encontrou dependências com falha de segurança conhecida (base OSV) e atualizou o que dá para subir sem trocar a versão principal.", "",
                "| Pacote | Antes | Depois | Falhas |", "| --- | --- | --- | --- |", *rows]

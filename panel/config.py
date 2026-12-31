@@ -5,7 +5,7 @@ from . import legacy
 
 
 class Config:
-    def __init__(self, **over):
+    def __init__(self, **over) -> None:
         self.data_dir = Path(over.get("data_dir") or os.environ.get("PANEL_DATA", "panel/data")).resolve()
         self.bind = over.get("bind") or os.environ.get("PANEL_BIND", "127.0.0.1")
         self.port = int(over.get("port") or os.environ.get("PANEL_PORT", "8090"))
@@ -54,7 +54,7 @@ class Config:
     def backups_dir(self):
         return self.data_dir / "backups"
 
-    def ensure_dirs(self):
+    def ensure_dirs(self) -> None:
         for d in (self.data_dir, self.repos_dir, self.backups_dir, self.logs_dir):
             d.mkdir(parents=True, exist_ok=True)
         try:

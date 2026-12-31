@@ -3,6 +3,7 @@ import contextlib
 import json
 import time
 from datetime import datetime
+from typing import Any
 
 from . import devsecops as ds, diagnose, halt, inbox, problems, progress, repoconfig, rollout
 from .db import ident
@@ -21,7 +22,7 @@ BASE_BEFORE, BASE_AFTER = ["source", "preflight", "scan", "test"], ["build", "se
 
 
 class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
-    def __init__(self, panel, dep_id):
+    def __init__(self, panel, dep_id) -> None:
         self.p, self.id = panel, dep_id
         self.db = panel.db
         self.dep = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
@@ -33,36 +34,37 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.prev = self.db.one("SELECT * FROM deployments WHERE id=?", (self.app["current_deployment_id"],)) if self.app["current_deployment_id"] else None
         self.sha7 = (self.dep["commit_sha"] or "")[:7]
         self.extra = json.loads(self.app["custom_stages"] or "[]")
-        self.rollout_names = []   # containers temporários do canário/blue-green
+        self.rollout_names: list[str] = []   # containers temporários do canário/blue-green
         self.touched = []       # réplicas alteradas por esta publicação (para restaurar em caso de falha)
         self.stale = []
         self.scan_result = {}
         self.image_id = None
-        self._env, self._env_marks = None, {}
+        self._env: Any = None
+        self._env_marks = {}
         self.stop = panel.deploys.deploy_stop(dep_id)
         self._noscan = ""               # por que a varredura da imagem não rodou
         self._cves = set()              # de onde vêm as falhas da imagem: "base", "pacote" ou "pronta"
         self.policy = panel.security.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
-    def _stage(self, name, fn):
+    def _stage(self, name, fn) -> None:
         row = self.db.one("SELECT id FROM stages WHERE deployment_id=? AND name=?", (self.id, name))
         sid, buf = row["id"], []
 
         last = [0.0]
 
-        def flush():
+        def flush() -> None:
             self.db.x("UPDATE stages SET log=? WHERE id=?", ("\n".join(buf)[-LOG_KEEP:], sid))
             last[0] = time.time()
 
-        def log(msg):
+        def log(msg) -> None:
             buf.append(str(msg))
             if time.time() - last[0] > 0.4:        # não regrava o log inteiro a cada linha (builds barulhentos)
                 flush()
 
-        told = ["", 0.0]
+        told: list[Any] = ["", 0.0]
 
-        def doing(text):
+        def doing(text) -> None:
             """O que a etapa faz agora, fora do log: o texto muda o tempo todo e some quando ela termina."""
             if text != told[0] and time.time() - told[1] > 0.8:
                 told[:] = [text, time.time()]
@@ -112,10 +114,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 log(f"⚠ {what}: falha passageira de rede — {diagnose.first_error(str(e), 160)}")
                 log(f"  tentando de novo ({i + 2}/{len(delays)}) em {delays[i + 1]} s…")
 
-    def _skip(self, name, why):
+    def _skip(self, name, why) -> None:
         self._stage(name, lambda log: (log(why), "skipped")[1])
 
-    def _finish(self, status, note=""):
+    def _finish(self, status, note="") -> None:
         if status == "cancelled":
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
             self._no_longer_slow()
@@ -159,11 +161,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                              actions=self.p.deploys.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found if ev == "deploy.attention" else None,
                              problem=problems.FINE + datetime.now(self.p.testing._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" and not old else "")
 
-    def _no_longer_slow(self):
+    def _no_longer_slow(self) -> None:
         """Terminou sem passar pelo aviso de resultado: o de demora não pede mais nada."""
         self.db.x("UPDATE inbox SET settled_at=? WHERE event='deploy.slow' AND app_id=? AND settled_at IS NULL", (time.time(), self.app["id"]))
 
-    def _problems(self):
+    def _problems(self) -> dict[Any, Any]:
         """{código: (título, detalhes)} do que ficou com aviso nesta publicação."""
         out = {}
         for r in self.db.q("SELECT name, log FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,)):
@@ -174,10 +176,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 out[code] = (problems.title(code, STAGE_LABELS.get(r["name"], r["name"])), problems.no_scan(self._noscan) if code == problems.NOSCAN else problems.details(r["log"]))
         return out
 
-    def _where(self):
+    def _where(self) -> str:
         return "no ambiente de teste" if self.app["environment"] else "em produção"
 
-    def _plan(self, desired):
+    def _plan(self, desired) -> None:
         """Reorganiza os estágios ainda não executados (o repositório pode acrescentar estágios depois do 'source')."""
         rows = {r["name"]: r for r in self.db.q("SELECT id,name,status FROM stages WHERE deployment_id=?", (self.id,))}
         if self.dep["trigger"] == "check":      # validação: só código, testes, estágios extras, build e segurança
@@ -193,7 +195,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             if name not in desired and r["status"] == "pending":
                 self.db.x("DELETE FROM stages WHERE id=?", (r["id"],))
 
-    def _apply_repo_config(self, cfg, log):
+    def _apply_repo_config(self, cfg, log) -> None:
         """opshub.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
         name = repoconfig.file_in(self.repo) or repoconfig.FILENAME
         if name != repoconfig.FILENAME:
@@ -240,7 +242,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         env.setdefault("PORT", str(self.app["container_port"]))
         return env
 
-    def _values(self, log=lambda m: None):
+    def _values(self, log=lambda m: None) -> dict[str, Any]:
         """Variáveis com os segredos do cofre externo já lidos. Ficam na memória deste deploy: assim a volta para a versão anterior não depende do cofre."""
         if not self._env or time.time() - self._env[0] > ENV_SECONDS:
             try:
@@ -251,12 +253,12 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                     raise StageFailed(str(e)) from None
         return dict(self._env[1])
 
-    def _now_live(self):
+    def _now_live(self) -> None:
         """Esta publicação passa a ser a que está no ar."""
         self.db.x("UPDATE apps SET current_deployment_id=? WHERE id=?", (self.id, self.app["id"]))
         self._containers_changed()
 
-    def _containers_changed(self):
+    def _containers_changed(self) -> None:
         """Os containers acabaram de ser recriados com as variáveis desta publicação, então a aplicação está ligada."""
         self.p.apps.env_applied(self.app["id"], self._env_marks)
         self.p.apps.app_running_again(self.app["id"])
@@ -268,7 +270,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
     def _strategy(self):
         return "rolling" if (self.app["kind"] != "web" or self._k8s_pl()) else self.app["strategy"]
 
-    def _start(self, name, image, port, log, eng=None, bind="127.0.0.1", volumes=None, noport=False, k8s=None):
+    def _start(self, name, image, port, log, eng=None, bind="127.0.0.1", volumes=None, noport=False, k8s=None) -> None:
         worker = noport or self.app["kind"] == "worker"
         env = self.env()
         if worker:
@@ -288,7 +290,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             raise StageFailed(f"não foi possível iniciar o container {name}")
 
     # ------------------------------------------------------------ execução
-    def execute(self, image_override=None):
+    def execute(self, image_override=None) -> None:
         self.db.x("UPDATE deployments SET status='running', started_at=? WHERE id=?", (time.time(), self.id))
         a = self.app
         image = image_override or self.dep["image"]
@@ -328,7 +330,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             self.p.deploys.release(a["id"])
 
     # ------------------------------------------------------------ integridade do artefato (build → deploy)
-    def _gate(self, image, eng, log, label):
+    def _gate(self, image, eng, log, label) -> None:
         try:
             self.p.security.gate_artifact(self.app, image, eng, self.policy, log, label)
         except self.p.Error as e:

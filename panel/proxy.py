@@ -48,12 +48,12 @@ LOGS = """(opshub_log) {
 """
 
 
-def _html(status, body, tab):
+def _html(status, body, tab) -> list[str]:
     """Uma página pronta como resposta. O corpo vai entre crases, e offpage.py garante que não há nenhuma dentro dele."""
     return [f"{tab}header Content-Type \"text/html; charset=utf-8\"", f"{tab}header Cache-Control no-store", f"{tab}header Retry-After 60", f"{tab}header -Server", f"{tab}respond `{body}` {status}"]
 
 
-def render(entries, email="", down="", log=""):
+def render(entries, email="", down="", log="") -> str:
     """entries: [{"domain","upstreams":["host:porta",...],"health_path","auth":(usuário, resumo da senha)}] ou [{"domain","leads_to"}].
     `down`: página para quando a aplicação não responde. `log`: arquivo dos acessos. Com "maintenance" (uma página), o site não é chamado.
     Com "tunnel", o acesso chega por dentro, já com o HTTPS resolvido pela Cloudflare."""

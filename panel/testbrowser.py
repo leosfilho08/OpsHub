@@ -28,7 +28,7 @@ def visit(browser, page):
         tab.close()
 
 
-def main():
+def main() -> int:
     rows, failed = [], 0
     with sync_playwright() as p:
         browser = p.chromium.launch()

@@ -1,6 +1,7 @@
 """Por que um banco não fica no ar: lê o que o Docker e o próprio banco disseram e responde com a causa e o que fazer, em palavras comuns."""
 import json
 import re
+from typing import Any
 
 from .dbengines import DB_ENGINES, MONGO_NO_AVX, needs_avx
 from .diagnose import redact
@@ -71,7 +72,7 @@ def explain(engine, image, fate, log):
     """{title, cause, fix[], evidence, switch_to}. `switch_to`: a versão que resolve, quando o banco ainda não tem dados."""
     label = DB_ENGINES[engine]["label"]
 
-    def answer(title, cause, fix, evidence="", switch_to=""):
+    def answer(title, cause, fix, evidence="", switch_to="") -> dict[str, Any]:
         return {"title": title, "cause": cause, "fix": fix, "evidence": redact(evidence)[:300], "switch_to": switch_to}
 
     if engine == "mongo" and needs_avx(image) and (fate["exit"] == 132 or re.search(r"requires a CPU with AVX", log or "")):

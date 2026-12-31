@@ -1,6 +1,7 @@
 """Pipeline de uma aplicação Docker Compose: os mesmos estágios das outras, com vários serviços em vez de um container."""
 import shutil
 from pathlib import Path
+from typing import Any
 
 from . import compose, devsecops as ds, security, stackdetect
 from .composeapp import rel
@@ -8,13 +9,13 @@ from .pipeline import Run, StageFailed, http_get, wait_healthy
 
 
 class ComposeRun(Run):
-    plan = None
+    plan: Any = None
 
-    def _finish(self, status, note=""):
+    def _finish(self, status, note="") -> None:
         super()._finish(status, note)
         self.p.apps.compose_prune(self.p.apps.get_app(self.app["id"]))
 
-    def _strategy(self):
+    def _strategy(self) -> str:
         return "rolling"
 
     def _try(self, fn, *a, **k):
@@ -26,8 +27,8 @@ class ComposeRun(Run):
             raise StageFailed(str(e)) from None
 
     # ------------------------------------------------------------ antes de construir
-    def _preflight(self):
-        def preflight(log):
+    def _preflight(self) -> None:
+        def preflight(log) -> str | None:
             a = self.app
             ok, ver = self.engine.available()
             if not ok:
@@ -63,7 +64,7 @@ class ComposeRun(Run):
             return "warning" if plan["warnings"] else None
         self._stage("preflight", preflight)
 
-    def _base_images(self, log):
+    def _base_images(self, log) -> None:
         """Baixa o que o compose usa pronto e o que os Dockerfiles usam de base, obedecendo à política de imagens."""
         refs = {}
         for name, img in self.plan["pulls"].items():
@@ -87,7 +88,7 @@ class ComposeRun(Run):
             for ref, why in refs.items():
                 log(f"✔ imagem {ref} ({why}): {self._try(self.p.security.ensure_base_image, ref, cfg, log, engine=self.engine, fresh=fresh)}")
 
-    def _dockerfiles(self):
+    def _dockerfiles(self) -> list[Path]:
         return [Path(b["dockerfile"]) for b in self.plan["builds"].values()]
 
     def _dockerfile(self):
@@ -95,10 +96,10 @@ class ComposeRun(Run):
         return Path(b["dockerfile"]) if b else self.repo / "Dockerfile"
 
     # ------------------------------------------------------------ construir e conferir
-    def _build(self, image):
+    def _build(self, image) -> None:
         plan = self.plan
 
-        def build(log):
+        def build(log) -> None:
             hosts = {ds.parse_ref(r["ref"])["registry"] for b in plan["builds"].values() for r in ds.dockerfile_refs(Path(b["dockerfile"]))[0]}
             built = []
             with self.p.security.registry_scope(hosts=hosts) as (cfg, errs):
@@ -125,8 +126,8 @@ class ComposeRun(Run):
             log(f"✔ {len(plan['builds'])} imagem(ns) construída(s), {len(plan['pulls'])} pronta(s)")
         self._stage("build", build)
 
-    def _security(self, image):
-        def sec(log):
+    def _security(self, image) -> None:
+        def sec(log) -> str | None:
             warn = False
             for name, b in self.plan["builds"].items():
                 for level, msg in security.lint_dockerfile(Path(b["dockerfile"])):
@@ -140,15 +141,15 @@ class ComposeRun(Run):
         self._stage("security", sec)
 
     # ------------------------------------------------------------ publicar
-    def _candidate(self, image):
+    def _candidate(self, image) -> None:
         self._skip("candidate", "Docker Compose: os serviços dividem volumes e bancos, então duas cópias ao mesmo tempo poderiam estragar os dados. "
                                 "A versão nova é conferida logo depois de subir; se falhar, a anterior volta sozinha")
 
-    def _deploy_and_smoke(self, image):
+    def _deploy_and_smoke(self, image) -> None:
         a = self.app
         pl = self._placements()[0]
 
-        def deploy(log):
+        def deploy(log) -> None:
             self._gate(image, self.engine, log, "deploy")
             why = self.p.apps.compose_missing(a, image)
             if why:
@@ -170,7 +171,7 @@ class ComposeRun(Run):
             self.p.apps.compose_sync_volumes(a, plan["volumes"])
         self._stage("deploy", deploy)
 
-        def smoke(log):
+        def smoke(log) -> None:
             st, _, ms = http_get(pl["port"], a["health_path"])
             if not self.p.apps.code_ok(a, st):
                 raise StageFailed(f"conferência falhou: {a['health_path']} devolveu {st or 'nada'}")
@@ -188,13 +189,13 @@ class ComposeRun(Run):
     def _services(self):
         return self.p.apps.app_view(self.p.apps.get_app(self.app["id"]))["compose_services"]
 
-    def _service_logs(self, log):
+    def _service_logs(self, log) -> None:
         """Mostra o fim do log de quem não ficou bem: é onde está a causa."""
         for r in self.engine.compose_ps(compose.project(self.slug)):
             if r["state"] != "running" or r["health"] == "unhealthy" or r["name"] == f"tb-{self.slug}":
                 log(f"===== {r['service']} ({r['state']}) =====\n{self.engine.logs(r['name'], 30)}")
 
-    def _restore(self):
+    def _restore(self) -> tuple[int, int, str]:
         prev = self.prev["image"] if self.prev else ""
         if not prev:
             self.engine.compose_down(compose.project(self.slug))

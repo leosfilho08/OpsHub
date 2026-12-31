@@ -3,7 +3,9 @@ import os
 import re
 import subprocess
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from .. import gitops, legacy, security
 from .policy import finding
@@ -14,7 +16,7 @@ TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "fixtures", "
 TEST_FILE = re.compile(r"(^test_.*\.py$|_test\.(py|go)$|\.(test|spec)\.[jt]sx?$|Test\.java$)")
 
 
-def walk(root: Path, exts=None, skip_tests=False, max_files=6000, max_size=400_000):
+def walk(root: Path, exts=None, skip_tests=False, max_files=6000, max_size=400_000) -> Iterator[Any]:
     n = 0
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (skip_tests and d.lower() in TEST_DIRS)]
@@ -46,7 +48,7 @@ def read_text(p):
 PY, JS, SH = (".py",), (".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"), (".sh", ".bash", "Dockerfile", ".dockerfile")
 
 
-def _r(rid, exts, rx, sev, cwe, msg, fix, flags=0, neg=None):
+def _r(rid, exts, rx, sev, cwe, msg, fix, flags=0, neg=None) -> dict[str, Any]:
     return {"id": rid, "exts": set(exts), "rx": re.compile(rx, flags), "sev": sev, "cwe": cwe, "msg": msg, "fix": fix, "neg": re.compile(neg) if neg else None}
 
 
@@ -84,7 +86,7 @@ for _rule in SAST_RULES:
 INLINE_IGNORE = re.compile(rf"(nosec|nosemgrep|({legacy.NAME}|{legacy.OLD})-ignore|noqa:\s*S\d+|eslint-disable-line\s+security)", re.I)
 
 
-def scan_sast(root: Path, allow_inline_ignore=True, max_findings=200):
+def scan_sast(root: Path, allow_inline_ignore=True, max_findings=200) -> tuple[list[Any], int]:
     """→ (achados, nº ignorados por comentário). Ignora pastas de teste e dependências."""
     out, ignored = [], 0
     for p in walk(root, skip_tests=True):
@@ -107,11 +109,11 @@ def scan_sast(root: Path, allow_inline_ignore=True, max_findings=200):
 
 
 # ----------------------------------------------------------------------------- segredos no histórico do Git
-def scan_history(repo: Path, patterns, max_commits=400, max_bytes=30_000_000, timeout=120):
+def scan_history(repo: Path, patterns, max_commits=400, max_bytes=30_000_000, timeout=120) -> tuple[list[Any], str]:
     """Procura padrões de segredo em linhas ADICIONADAS por qualquer commit. Nunca devolve o valor, só tipo/arquivo/commit."""
     cmd = ["git", *gitops.SAFE, "-C", str(repo), "log", "--all", "-p", "-U0", "--no-color", "--no-ext-diff", f"--max-count={max_commits}", "--format=@@@%H"]
     try:
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="ignore", env={"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), "GIT_TERMINAL_PROMPT": "0"})
+        p: Any = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="ignore", env={"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp"), "GIT_TERMINAL_PROMPT": "0"})
     except FileNotFoundError:
         return [], "git indisponível"
     seen, sha, path, total, t0 = {}, "", "", 0, time.time()

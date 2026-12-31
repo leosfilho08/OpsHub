@@ -12,6 +12,7 @@ import tarfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from ..area import Area
 from ..words import count
@@ -30,13 +31,13 @@ SERVER_PATH = re.compile(r"/?[A-Za-z0-9_][A-Za-z0-9._/-]{0,200}")
 BUCKET = re.compile(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]")
 
 
-def item_of(name):
+def item_of(name) -> Any:
     """("database-loja", "20261226-021300-123") a partir do nome do arquivo; None se não é de um backup do painel."""
     m = FILE.fullmatch(name.removesuffix(SUFFIX))
     return (f"{m[1]}-{m[2]}", m[3]) if m else None
 
 
-def newest_of_each(files):
+def newest_of_each(files) -> dict[Any, Any]:
     out = {}
     for f in files:
         if key := item_of(f["name"]):
@@ -51,7 +52,7 @@ def make_store(c, secret, server=None):
     return Server(server, c["path"]) if c["kind"] == "server" else Folder(c["path"])
 
 
-def probe(store, passphrase, salt):
+def probe(store, passphrase, salt) -> None:
     """Grava, lista, lê, confere e apaga um arquivo pequeno: descobre agora o que só apareceria no dia de restaurar."""
     name, text = f"teste-{secrets.token_hex(4)}{SUFFIX}", b"teste do OpsHub"
     store.put(name, Sealed(io.BytesIO(text), len(text), passphrase, salt))
@@ -70,8 +71,8 @@ def probe(store, passphrase, salt):
 
 
 class OffsiteMixin(Area):
-    _offsite = None              # o que está em andamento agora: {"task", "name", "error"}
-    _offsite_retry = (0, 0)      # (quantas falhas seguidas, quando tentar de novo)
+    _offsite: Any = None              # o que está em andamento agora: {"task", "name", "error"}
+    _offsite_retry: tuple[int, float] = (0, 0)      # (quantas falhas seguidas, quando tentar de novo)
 
     # ------------------------------------------------------------------ configuração
     def offsite_config(self):
@@ -86,7 +87,7 @@ class OffsiteMixin(Area):
                 raise StoreError("o servidor escolhido foi removido do painel")
         return make_store(c, self.db.setting("offsite_secret") if secret is None else secret, server)
 
-    def offsite_view(self, actor):
+    def offsite_view(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         c, now = self.offsite_config(), self._offsite or {}
         base = {"servers": self.db.q("SELECT id, name, host FROM servers WHERE COALESCE(kind,'docker')<>'kubernetes' ORDER BY name"), "old_folder": self.db.setting("panel_backup_copy_to"),
@@ -106,13 +107,13 @@ class OffsiteMixin(Area):
             return f"{s['name'] if s else 'servidor removido'}, pasta {c['path']}"
         return c["path"]
 
-    def _same_disk(self, path):
+    def _same_disk(self, path) -> bool:
         try:
             return os.stat(path).st_dev == os.stat(self.cfg.data_dir).st_dev
         except OSError:
             return False
 
-    def _offsite_clean(self, d):
+    def _offsite_clean(self, d) -> dict[str, Any]:
         text = lambda k: str(d.get(k) or "").strip()  # noqa: E731
         kind = text("kind")
         try:
@@ -121,7 +122,7 @@ class OffsiteMixin(Area):
             raise self.Error("quantas cópias guardar: informe um número") from None
         if not 1 <= keep <= MAX_KEEP:
             raise self.Error(f"quantas cópias guardar: de 1 a {MAX_KEEP}")
-        c = {"kind": kind, "keep": keep}
+        c: dict[str, Any] = {"kind": kind, "keep": keep}
         if kind == "folder":
             path = os.path.normpath(text("path") or "x")
             if not os.path.isabs(path):
@@ -149,7 +150,7 @@ class OffsiteMixin(Area):
             raise self.Error("informe a chave de acesso")
         return c
 
-    def offsite_save(self, actor, d):
+    def offsite_save(self, actor, d) -> dict[str, Any]:
         """Só salva depois de gravar, ler e apagar um arquivo de teste no lugar escolhido."""
         self.require(actor, "admin")
         old, c = self.offsite_config(), self._offsite_clean(d)
@@ -177,7 +178,7 @@ class OffsiteMixin(Area):
         self._offsite_start("send", self._offsite_send)
         return self.offsite_view(actor)
 
-    def offsite_off(self, actor):
+    def offsite_off(self, actor) -> None:
         """Para de enviar. O que já está lá fora não é apagado."""
         self.require(actor, "admin")
         for key in (SETTING, "offsite_secret", "offsite_passphrase"):
@@ -186,7 +187,7 @@ class OffsiteMixin(Area):
         self._offsite_problem("")
         self.db.audit(actor["username"], "backup.copia_externa", "desligada")
 
-    def offsite_kit(self, actor):
+    def offsite_kit(self, actor) -> dict[str, Any]:
         """Folha de recuperação: tudo o que é preciso para restaurar em uma máquina nova. Tem senhas, então fica registrado quem baixou."""
         self.require(actor, "admin")
         c = self._offsite_on()
@@ -201,21 +202,21 @@ class OffsiteMixin(Area):
         return c
 
     # ------------------------------------------------------------------ enviar
-    def _offsite_pending(self):
+    def _offsite_pending(self) -> list[Any]:
         """O backup mais recente de cada item que ainda não está lá fora. O do painel vai primeiro: sem ele, os outros não têm dono."""
         marks = ",".join("?" * len(SENT))
         rows = self.db.q(f"SELECT * FROM backups WHERE offsite_at IS NULL AND id IN (SELECT MAX(id) FROM backups WHERE status='ok' AND trigger IN ({marks}) GROUP BY kind, ref_id, ref_name) ORDER BY kind<>'panel', size",  # nosec B608 - só marcadores "?"
                          SENT)
         return [r for r in rows if (self.cfg.backups_dir / r["file"]).is_file()]
 
-    def _offsite_start(self, task, fn, *args):
+    def _offsite_start(self, task, fn, *args) -> bool:
         """Uma tarefa por vez, em segundo plano. Devolve False se já havia uma."""
         with self.p._mu:
             if self._offsite:
                 return False
             self._offsite = {"task": task, "name": ""}
 
-        def run():
+        def run() -> None:
             try:
                 fn(*args)
             finally:
@@ -225,7 +226,7 @@ class OffsiteMixin(Area):
         self.p.threads.append(t)
         return True
 
-    def offsite_send_now(self, actor):
+    def offsite_send_now(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         self._offsite_on()
         if not self._offsite_start("send", self._offsite_send):
@@ -233,11 +234,11 @@ class OffsiteMixin(Area):
         self.db.audit(actor["username"], "backup.copia_externa", "enviar agora")
         return {"ok": True}
 
-    def offsite_tick(self):
+    def offsite_tick(self) -> None:
         if self.offsite_config() and time.time() >= self._offsite_retry[1] and self._offsite_pending():
             self._offsite_start("send", self._offsite_send)
 
-    def _offsite_send(self):
+    def _offsite_send(self) -> None:
         try:
             store, sent = self.offsite_store(), 0
             for row in self._offsite_pending():
@@ -259,7 +260,7 @@ class OffsiteMixin(Area):
     def _offsite_sealed(self, f, size):
         return Sealed(f, size, self.db.setting("offsite_passphrase"), bytes.fromhex(self.offsite_config()["salt"]))
 
-    def _offsite_send_folder(self, store, panel_file):
+    def _offsite_send_folder(self, store, panel_file) -> None:
         """A pasta do painel que combina com este backup do banco: cada chave mestra só abre os bancos do tempo dela."""
         path = self.cfg.backups_dir / (panel_file.replace("panel-", "pasta-", 1).replace(".sqlite.gz", ".tar.gz") + ".tmp")
         try:
@@ -272,12 +273,12 @@ class OffsiteMixin(Area):
                     info = tarfile.TarInfo("master.key")
                     info.size, info.mode = len(key), 0o600
                     tar.addfile(info, io.BytesIO(key))
-            with open(path, "rb") as f:
-                store.put(path.name.removesuffix(".tmp") + SUFFIX, self._offsite_sealed(f, path.stat().st_size))
+            with open(path, "rb") as whole:
+                store.put(path.name.removesuffix(".tmp") + SUFFIX, self._offsite_sealed(whole, path.stat().st_size))
         finally:
             path.unlink(missing_ok=True)
 
-    def _offsite_prune(self, store):
+    def _offsite_prune(self, store) -> None:
         """Guarda as `keep` cópias mais novas de cada item. Só mexe em arquivos com nome de backup do painel."""
         groups = {}
         for f in store.files():
@@ -287,7 +288,7 @@ class OffsiteMixin(Area):
             for _, name in sorted(names, reverse=True)[self.offsite_config()["keep"]:]:
                 store.delete(name)
 
-    def _offsite_problem(self, text):
+    def _offsite_problem(self, text) -> None:
         """Guarda o resultado, avisa quando começa a falhar e espaça as tentativas."""
         fails = self._offsite_retry[0] + 1 if text else 0
         self._offsite_retry = (fails, time.time() + RETRY[min(fails, len(RETRY)) - 1] if fails else 0)
@@ -295,7 +296,7 @@ class OffsiteMixin(Area):
         self.p.monitoring.set_alert("backup.offsite_failed", bool(text), "warning", "A cópia dos backups para fora do servidor falhou", text)
 
     # ------------------------------------------------------------------ ver e trazer de volta
-    def offsite_files(self, actor):
+    def offsite_files(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         self._offsite_on()
         try:
@@ -311,7 +312,7 @@ class OffsiteMixin(Area):
                 out.append({"file": file, "kind": kind, "name": name, "size": f["size"], "created_at": stamp(key[1]), "here": (self.cfg.backups_dir / file).is_file()})
         return {"files": sorted(out, key=lambda f: f["created_at"], reverse=True), "total": sum(f["size"] for f in files)}
 
-    def offsite_fetch(self, actor, file):
+    def offsite_fetch(self, actor, file) -> dict[str, Any]:
         """Traz um arquivo de volta para a lista de backups, de onde ele pode ser restaurado como qualquer outro."""
         self.require(actor, "admin")
         self._offsite_on()
@@ -324,7 +325,7 @@ class OffsiteMixin(Area):
         self.db.audit(actor["username"], "backup.trazido_de_fora", file)
         return {"ok": True}
 
-    def _offsite_bring(self, file):
+    def _offsite_bring(self, file) -> None:
         self._offsite["name"] = file
         try:
             download(self.offsite_store(), file, self.cfg.backups_dir / file, self.db.setting("offsite_passphrase"))
@@ -340,7 +341,7 @@ def stamp(text):
     return time.mktime(time.strptime(text[:15], "%Y%m%d-%H%M%S")) + int(text[16:]) / 1000
 
 
-def download(store, file, path, passphrase):
+def download(store, file, path, passphrase) -> None:
     """Baixa e decifra. O arquivo só aparece com o nome certo depois de conferido por inteiro."""
     path = Path(path)
     raw, plain = path.with_name(path.name + ".baixando"), path.with_name(path.name + ".abrindo")

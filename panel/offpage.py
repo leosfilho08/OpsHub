@@ -4,6 +4,7 @@ A página vai pronta dentro do arquivo do proxy: assim ela aparece mesmo com a a
 import base64
 import html
 import time
+from typing import Any
 
 from .area import Area
 from .errors import PanelError
@@ -17,12 +18,12 @@ STYLE = (":root{color-scheme:light dark;--bg:light-dark(#fbfbfc,#0d0e12);--text:
          "h1{font-size:24px;line-height:1.3;margin:0 0 12px;letter-spacing:-.02em}p{margin:0;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}i{display:block;width:40px;height:3px;border-radius:2px;margin:28px auto 0}")
 
 
-def _safe(text):
+def _safe(text) -> str:
     """Além do HTML, tira o sentido das chaves e da crase, que o arquivo do proxy leria como dele."""
     return html.escape(text).replace("{", "&#123;").replace("}", "&#125;").replace("`", "&#96;")
 
 
-def page(brand, title, text, logo=""):
+def page(brand, title, text, logo="") -> str:
     mark = (f'<img src="{logo}" alt="{_safe(brand["name"]) if brand["logo_mode"] == "wordmark" else ""}">' if logo else "") + ("" if logo and brand["logo_mode"] == "wordmark" else f"<span>{_safe(brand['name'])}</span>")
     return (f'<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
             f'<meta http-equiv="refresh" content="{RETRY_SECONDS}"><title>{_safe(title)}</title><style>{STYLE}</style></head>'
@@ -30,7 +31,7 @@ def page(brand, title, text, logo=""):
 
 
 class OffPageMixin(Area):
-    def _logo_inline(self):
+    def _logo_inline(self) -> str:
         found = self.p.access.brand_logo_file() if self.db.setting("brand_logo_v") else None
         return f"data:{found[1]};base64,{base64.b64encode(found[0]).decode()}" if found and len(found[0]) <= LOGO_BYTES else ""
 
@@ -40,7 +41,7 @@ class OffPageMixin(Area):
     def maintenance_page(self, a):
         return page(self.p.access.brand(), "Em manutenção", a["maintenance_text"] or "Estamos fazendo uma melhoria e voltamos em breve.", self._logo_inline())
 
-    def set_maintenance(self, actor, app_id, on, text=""):
+    def set_maintenance(self, actor, app_id, on, text="") -> dict[str, Any]:
         """Com a manutenção ligada, o proxy mostra o aviso no lugar do site. A aplicação continua rodando, e o painel a alcança normalmente."""
         self.require(actor, "dev")
         a, text = self.p.apps.get_app(app_id), str(text or "").strip()

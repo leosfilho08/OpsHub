@@ -6,6 +6,7 @@ import re
 import secrets
 import time
 from pathlib import Path
+from typing import Any
 
 ROLES = {"viewer": 1, "dev": 2, "admin": 3}
 
@@ -22,7 +23,7 @@ def hash_password(pw: str, salt: bytes | None = None) -> str:
 
 def _parts(stored: str) -> tuple[int, str, str]:
     _, *rest = stored.split("$")
-    rounds, salt, dk = rest if len(rest) == 3 else (OLD_ROUNDS, *rest)
+    rounds, salt, dk = rest if len(rest) == 3 else (str(OLD_ROUNDS), *rest)
     return int(rounds), salt, dk
 
 
@@ -129,7 +130,7 @@ def totp_verify(secret: str, code: str, t=None, window=1, last=0, step=30):
     return None
 
 
-def new_recovery_codes(n=10):
+def new_recovery_codes(n=10) -> list[str]:
     return [secrets.token_hex(3) + "-" + secrets.token_hex(3) for _ in range(n)]
 
 
@@ -137,7 +138,7 @@ def recovery_hash(code: str) -> str:
     return hashlib.sha256(re.sub(r"[^0-9a-f]", "", code.lower()).encode()).hexdigest()
 
 
-def parse_nets(text: str):
+def parse_nets(text: str) -> list[Any]:
     nets = []
     for part in re.split(r"[,\s]+", text or ""):
         if part:
@@ -169,7 +170,7 @@ def real_ip(peer: str, xff: str, nets) -> str:
 class RateLimiter:
     """Janela deslizante em memória: no máximo `limit` eventos por `window` segundos para cada chave."""
 
-    def __init__(self, limit, window=60):
+    def __init__(self, limit, window=60) -> None:
         self.limit, self.window, self.hits, self._n = limit, window, {}, 0
 
     def hit(self, key) -> bool:
@@ -189,7 +190,7 @@ class RateLimiter:
 class LoginLimiter:
     """Bloqueia por 15 min depois de 5 falhas (usuário+IP). Em memória."""
 
-    def __init__(self, limit=5, window=900):
+    def __init__(self, limit=5, window=900) -> None:
         self.limit, self.window, self.fails = limit, window, {}
 
     def blocked(self, key) -> bool:
@@ -197,10 +198,10 @@ class LoginLimiter:
         self.fails[key] = [t for t in self.fails.get(key, []) if now - t < self.window]
         return len(self.fails[key]) >= self.limit
 
-    def fail(self, key):
+    def fail(self, key) -> None:
         self.fails.setdefault(key, []).append(time.time())
 
-    def ok(self, key):
+    def ok(self, key) -> None:
         self.fails.pop(key, None)
 
 
@@ -230,7 +231,7 @@ def is_placeholder(text: str) -> bool:
     return bool(PLACEHOLDER.search(text) or COMMON.search(text) or SAME.search(text))
 
 
-def is_example(label, path):
+def is_example(label, path) -> bool:
     """Um arquivo de exemplo (.env.example) mostra o formato do valor, não o valor. Uma chave de formato conhecido vale mesmo ali."""
     return label in GUESSED and bool(EXAMPLE_FILE.search(Path(path).name))
 
@@ -240,7 +241,7 @@ SKIP_EXT = {".png", ".jpg", ".jpeg", ".gif", ".pdf", ".zip", ".gz", ".woff", ".w
 SKIP_NAMES = {"package-lock.json"}
 
 
-def scan_secrets(root: Path, limit_files=3000):
+def scan_secrets(root: Path, limit_files=3000) -> list[Any]:
     findings, n = [], 0
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
@@ -267,7 +268,7 @@ def scan_secrets(root: Path, limit_files=3000):
     return findings
 
 
-def lint_dockerfile(path: Path):
+def lint_dockerfile(path: Path) -> list[Any]:
     """Boas práticas: usuário não-root, HEALTHCHECK, base sem tag 'latest'."""
     issues = []
     try:
@@ -297,7 +298,7 @@ def http_only(url):
 SESSION_COOKIE = "tb_session"
 
 
-def csrf_for(token):
+def csrf_for(token) -> str:
     """Token anti-CSRF derivado do token da sessão (o navegador só o conhece pelo corpo do login; o cookie HttpOnly continua inacessível ao JavaScript)."""
     return hashlib.sha256(("tb-csrf:" + str(token)).encode()).hexdigest()[:40]
 

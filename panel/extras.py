@@ -23,6 +23,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from .problems import reason
@@ -75,7 +76,7 @@ def folder(data_dir):
     return Path(data_dir).resolve() / "programas"
 
 
-def open_path(data_dir):
+def open_path(data_dir) -> None:
     """Na partida: as ferramentas do painel primeiro e, por último, as pastas da pessoa. As que ainda não existem entram também."""
     own = str(folder(data_dir) / "bin")
     path = [p for p in os.environ.get("PATH", os.defpath).split(os.pathsep) if p and p != own]
@@ -88,7 +89,7 @@ def machine():
     return {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower(), "") if sys.platform == "linux" else ""
 
 
-def can_install(name):
+def can_install(name) -> bool:
     return bool(machine()) and (name in FILES or name in PYTHON)
 
 
@@ -104,7 +105,7 @@ def _home(name, base):
     return base / f"{name}-{hashlib.sha256(f'{text}{sys.version_info[:2]}{sysconfig.get_platform()}'.encode()).hexdigest()[:12]}"
 
 
-def outdated(name, data_dir):
+def outdated(name, data_dir) -> bool:
     """Foi instalada pelo painel, e esta versão do painel traz outra?"""
     link = folder(data_dir) / "bin" / name
     return can_install(name) and link.is_symlink() and _home(name, folder(data_dir)).name not in Path(os.readlink(link)).parts
@@ -114,13 +115,13 @@ def _open(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "opshub"}), timeout=QUIET_SECONDS)  # nosec B310: endereços fixos, https
 
 
-def _why(e):
+def _why(e) -> str:
     if isinstance(e, urllib.error.HTTPError):
         return f"o site respondeu {e.code}"
     return f"sem resposta do site ({getattr(e, 'reason', None) or e})"
 
 
-def _fetch(url, wanted, target, say, stop):
+def _fetch(url, wanted, target, say, stop) -> None:
     """Baixa para `target`, conferindo a soma. Queda de rede é tentada de novo; soma errada, não."""
     for turn in range(1, TRIES + 1):
         try:
@@ -148,7 +149,7 @@ def _fetch(url, wanted, target, say, stop):
             time.sleep(turn * 2)
 
 
-def _install_file(name, home, say, stop):
+def _install_file(name, home, say, stop) -> None:
     version, url, member, builds, _ = FILES[name]
     part, wanted = builds[machine()]
     url = url.format(v=version, a=part)
@@ -158,7 +159,7 @@ def _install_file(name, home, say, stop):
     _fetch(url, wanted, pack, say, stop)
     if member:
         with tarfile.open(pack) as t, open(program, "wb") as out:
-            shutil.copyfileobj(t.extractfile(member), out)
+            shutil.copyfileobj(t.extractfile(member), out)      # type: ignore[arg-type]
     elif url.endswith(".bz2"):
         with bz2.open(pack) as src, open(program, "wb") as out:
             shutil.copyfileobj(src, out)
@@ -168,13 +169,13 @@ def _install_file(name, home, say, stop):
     program.chmod(0o755)
 
 
-def _command(args, what, say, stop):
+def _command(args, what, say, stop) -> None:
     """Roda e leva ao log o que o pip baixa. Encerra se o painel estiver saindo."""
     env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONHOME", "VIRTUAL_ENV", "PIP_USER")}
-    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, start_new_session=True)
+    p: Any = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", env=env, start_new_session=True)
     lines, begin = [], time.monotonic()
 
-    def read():
+    def read() -> None:
         for line in p.stdout:
             line = line.strip()
             lines.append(line)
@@ -202,7 +203,7 @@ def _command(args, what, say, stop):
         raise ExtraError(f"{what}: " + (next((x for x in said if x.startswith("ERROR")), said[-1]) if said else f"código {p.returncode}")[:300])
 
 
-def _install_python(name, home, say, stop):
+def _install_python(name, home, say, stop) -> None:
     reqs = REQS / f"{PYTHON[name][0]}.txt"
     say("criando um ambiente Python só dela", True)
     system = getattr(sys, "_base_executable", "") or sys.executable
@@ -248,7 +249,7 @@ def _install(name, base, say, stop):
     return version
 
 
-def install(data_dir, names, tell, stop=lambda: False):
+def install(data_dir, names, tell, stop=lambda: False) -> dict[Any, Any]:
     """Instala uma por uma. `tell(nome, situação, texto, vai para o log)` acompanha. → {nome: motivo} das que falharam."""
     base, failed = folder(data_dir), {}
     base.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -271,7 +272,7 @@ class ExtrasMixin(Area):
     install_fn = staticmethod(install)
     _tools_seen = False
 
-    def _extras_init(self):
+    def _extras_init(self) -> None:
         if not self.p.owns_work:
             return
         job = self.tools_job()
@@ -285,7 +286,7 @@ class ExtrasMixin(Area):
         """O que está sendo instalado, ou a última vez: {running, by, at, tools: [{name, state, text}], log}."""
         return json.loads(self.db.setting(KEY) or "{}")
 
-    def _tools_save(self, job):
+    def _tools_save(self, job) -> None:
         self.db.set_setting(KEY, json.dumps(job, ensure_ascii=False))
 
     def tools_status(self, actor):
@@ -315,10 +316,10 @@ class ExtrasMixin(Area):
         t.start()
         return job
 
-    def _tools_run(self, job, wanted):
+    def _tools_run(self, job, wanted) -> None:
         rows, last = {t["name"]: t for t in job["tools"]}, [0.0]
 
-        def tell(name, state, text, keep=False):
+        def tell(name, state, text, keep=False) -> None:
             changed = rows[name]["state"] != state
             rows[name].update(state=state, text=text)
             if keep:
@@ -342,11 +343,11 @@ class ExtrasMixin(Area):
         if failed and not self.p.stop_flag.is_set():
             self.p.notifier.send("alert.firing", "Ferramentas que não foram instaladas: " + ", ".join(failed), "\n".join(f"{n}: {why}" for n, why in failed.items()), link="#/doctor", about="tools")
 
-    def tools_pending(self, name):
+    def tools_pending(self, name) -> bool:
         job = self.tools_job()
         return bool(job.get("running")) and any(t["name"] == name and t["state"] in ("pending", "running") for t in job["tools"])
 
-    def tools_tick(self):
+    def tools_tick(self) -> None:
         """O instalador pediu as ferramentas que faltam. O bilhete vale uma vez; o que falhar vira aviso e botão no Diagnóstico.
         Na primeira volta, deixa as versões prontas para o Diagnóstico abrir na hora."""
         if not self._tools_seen:

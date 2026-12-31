@@ -9,6 +9,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from . import snapbin, toolbox
 from .hcl import coerce, parse_outputs, parse_resources, parse_variables
@@ -22,7 +23,7 @@ PROJECT_INFRA = Path(__file__).resolve().parent.parent / "infra"
 # ------------------------------------------------------------------ execução
 def default_runner(cmd, cwd, env, timeout, on_line):
     """Executa o comando e envia cada linha de saída para on_line. Devolve o código de saída."""
-    p = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
+    p: Any = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, bufsize=1)
     timer = threading.Timer(timeout, p.kill)
     timer.start()
     try:
@@ -35,10 +36,10 @@ def default_runner(cmd, cwd, env, timeout, on_line):
 
 class InfraMixin(InfraRunMixin):
     infra_runner = staticmethod(default_runner)
-    infra_bin_override = None
+    infra_bin_override: str | None = None
 
     # ---- binário
-    def infra_status(self):
+    def infra_status(self) -> dict[str, Any]:
         b, ver = self._infra_bin(), ""
         if b:
             ver = self._infra_version(b) or (f"OpenTofu v{toolbox.TOFU_VERSION}, em container" if self.p.tools.on else "")
@@ -82,14 +83,14 @@ class InfraMixin(InfraRunMixin):
         finally:
             self.p.tools.drop(name)
 
-    def _infra_roots(self):
+    def _infra_roots(self) -> list[Any]:
         extra = os.environ.get("PANEL_INFRA_DIR", "")
         roots = [PROJECT_INFRA.resolve(), (self.cfg.data_dir / "infra-workspaces").resolve()]
         if extra:
             roots.append(Path(extra).resolve())
         return roots
 
-    def _infra_env(self, secrets=None):
+    def _infra_env(self, secrets=None) -> dict[str, Any]:
         env = {"PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", str(self.cfg.data_dir)), "TF_IN_AUTOMATION": "1", "TF_INPUT": "0", "CHECKPOINT_DISABLE": "1"}
         for k in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_PROFILE", "AWS_REGION"):
             if os.environ.get(k):
@@ -99,7 +100,7 @@ class InfraMixin(InfraRunMixin):
         return env
 
     # ---- descoberta e cadastro
-    def infra_discover(self, actor):
+    def infra_discover(self, actor) -> list[Any]:
         self.require(actor, "dev")
         found = []
         for root in self._infra_roots():
@@ -134,7 +135,7 @@ class InfraMixin(InfraRunMixin):
             pass
         return d
 
-    def infra_create(self, actor, d):
+    def infra_create(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not NAME.match(name):
@@ -170,7 +171,7 @@ class InfraMixin(InfraRunMixin):
             raise self.Error("arquivo de variáveis inválido (use um .tfvars dentro da pasta do workspace)")
         return f
 
-    def infra_delete(self, actor, wid):
+    def infra_delete(self, actor, wid) -> dict[str, Any]:
         self.require(actor, "admin")
         w = self._ws(wid)
         if self._infra_busy(wid):
@@ -185,14 +186,14 @@ class InfraMixin(InfraRunMixin):
         return {"ok": True}
 
     # ---- variáveis
-    def _ws_vars(self, w):
+    def _ws_vars(self, w) -> list[Any]:
         d = self._ws_dir(w)
         vs = []
         for f in sorted(d.glob("*.tf")):
             vs += parse_variables(f.read_text(errors="ignore"))
         return vs
 
-    def infra_var_files(self, w):
+    def infra_var_files(self, w) -> list[Any]:
         d = self._ws_dir(w)
         out = []
         for f in sorted(d.rglob("*.tfvars")) + sorted(d.rglob("*.tfvars.json")):
@@ -201,7 +202,7 @@ class InfraMixin(InfraRunMixin):
             out.append(str(f.relative_to(d)))
         return out
 
-    def infra_view(self, wid):
+    def infra_view(self, wid) -> dict[str, Any]:
         w = self._ws(wid)
         d = self._ws_dir(w)
         decl = self._ws_vars(w)
@@ -224,7 +225,7 @@ class InfraMixin(InfraRunMixin):
                 "has_state": st.exists() and st.stat().st_size > 0, "busy": self._infra_busy(wid),
                 "last_run": _run_view(last), "last_plan": _run_view(lastplan) if lastplan else None, "plan_ready": self._plan_ready(w, lastplan)}
 
-    def infra_list(self, actor):
+    def infra_list(self, actor) -> list[Any]:
         self.require(actor, "dev")
         out = []
         for w in self.db.q("SELECT id FROM infra_workspaces ORDER BY name"):
@@ -234,7 +235,7 @@ class InfraMixin(InfraRunMixin):
                 out.append({"id": w["id"], "error": str(e)})
         return out
 
-    def infra_set_vars(self, actor, wid, d):
+    def infra_set_vars(self, actor, wid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         w = self._ws(wid)
         decl = {v["name"]: v for v in self._ws_vars(w)}
@@ -260,7 +261,7 @@ class InfraMixin(InfraRunMixin):
         self.db.audit(actor["username"], "infra.variaveis", w["name"], ", ".join(sorted((d.get("values") or {}).keys())))
         return self.infra_view(wid)
 
-    def infra_file(self, actor, wid, name):
+    def infra_file(self, actor, wid, name) -> dict[str, Any]:
         self.require(actor, "dev")
         d = self._ws_dir(self._ws(wid))
         f = (d / name).resolve()

@@ -10,6 +10,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from . import dbengines
 from .area import Area
@@ -67,10 +68,10 @@ def restore_panel_file(cfg, src):
 class RebuildMixin(Area):
     rebuild_db_timeout = 180
     rebuild_deploy_timeout = 3600
-    _rebuild = None
+    _rebuild: Any = None
 
     # ------------------------------------------------------------------ o que falta
-    def rebuild_plan(self):
+    def rebuild_plan(self) -> list[Any]:
         """Lista o que está cadastrado no painel e não existe neste computador."""
         ok, info = self.engine.available()
         if not ok:
@@ -99,13 +100,13 @@ class RebuildMixin(Area):
         return items
 
     @staticmethod
-    def _rebuild_item(kind, ref_id, name, has_data, backup):
+    def _rebuild_item(kind, ref_id, name, has_data, backup) -> dict[str, Any]:
         action = "recriar com os dados que já estão no disco" if has_data else "recriar e restaurar o último backup" if backup else "recriar vazio"
         return {"kind": kind, "ref_id": ref_id, "name": name, "action": action, "backup_at": backup["created_at"] if backup and not has_data else None,
                 "warning": "" if has_data or backup else "não há backup deste item"}
 
     @staticmethod
-    def _data_present(source, volumes):
+    def _data_present(source, volumes) -> bool:
         """`source` é uma pasta do disco (caminho absoluto) ou um volume do Docker."""
         return Path(source).is_dir() if source.startswith("/") else source in volumes
 
@@ -113,7 +114,7 @@ class RebuildMixin(Area):
     def _service_mounts(s):
         return json.loads(s["mounts"] or "[]")
 
-    def _last_backups(self, kind):
+    def _last_backups(self, kind) -> dict[Any, Any]:
         """{ref_id: último backup íntegro} de todos de um tipo, com a mesma regra de `_last_backup`."""
         out = {}
         for r in self.db.q("SELECT * FROM backups WHERE kind=? AND status='ok' AND trigger NOT IN ('pre-restore', ?) ORDER BY created_at DESC, id DESC", (kind, MOMENT)):
@@ -128,7 +129,7 @@ class RebuildMixin(Area):
                 return r
         return None
 
-    def guard_missing_volumes(self, a):
+    def guard_missing_volumes(self, a) -> None:
         """Em máquina nova, publicar antes de restaurar criaria volumes vazios e os dados do backup ficariam esquecidos."""
         vols = self.p.apps.volumes(a["id"]) if a["current_deployment_id"] else []
         if not vols or not self._app_is_local(a):
@@ -138,20 +139,20 @@ class RebuildMixin(Area):
         if lost:
             raise self.Error(f"os dados de {', '.join(lost)} não estão neste computador, mas há backup deles; em Backups, use Reconstruir nesta máquina antes de publicar", 409)
 
-    def _local_placements(self, a):
+    def _local_placements(self, a) -> list[Any]:
         return [pl for pl in self.p.machines.placements(a, persist=False)[0] if not pl["server"]]
 
-    def _app_is_local(self, a):
+    def _app_is_local(self, a) -> bool:
         return bool(self._local_placements(a))
 
-    def _app_absent(self, a, here):
+    def _app_absent(self, a, here) -> bool:
         if a["kind"] == "cron":      # tarefa agendada não deixa container no ar: o que conta é ter a imagem
             dep = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],))
             return bool(dep and dep["image"]) and not self.engine.image_exists(dep["image"])
         return any(pl["name"] not in here for pl in self._local_placements(a))
 
     # ------------------------------------------------------------------ preparação
-    def rebuild_prepare(self):
+    def rebuild_prepare(self) -> None:
         """Ajusta o banco do painel ao novo computador: backups que terminaram depois da cópia do painel e pastas que mudaram de lugar."""
         managed = self.cfg.data_dir / "managed-repos"
         for a in self.db.q("SELECT id, repo_url FROM apps WHERE repo_url LIKE '%/managed-repos/%'"):
@@ -166,7 +167,7 @@ class RebuildMixin(Area):
                 self.db.x("UPDATE backups SET status='failed', note='interrompido' WHERE id=?", (r["id"],))
         self._adopt_backups()
 
-    def _backup_targets(self):
+    def _backup_targets(self) -> dict[str, Any]:
         """Começo do nome do arquivo → (tipo, id, nome) de tudo o que tem backup hoje."""
         out = {"panel-painel": ("panel", None, "painel")}
         for kind, table in (("database", "databases"), ("service", "services")):
@@ -177,7 +178,7 @@ class RebuildMixin(Area):
                 out[f"volume-{ref}"] = ("volume", a["id"], ref)
         return out
 
-    def adopt_backup(self, path, trigger="manual", note="encontrado na pasta de backups"):
+    def adopt_backup(self, path, trigger="manual", note="encontrado na pasta de backups") -> None:
         """Põe na lista um arquivo de backup que está na pasta. Um item que não existe mais entra sem dono: dá para baixar, não para restaurar."""
         item, when = item_of(path.name)
         kind, name = item.split("-", 1)
@@ -185,7 +186,7 @@ class RebuildMixin(Area):
         self.db.x("INSERT INTO backups(kind,ref_id,ref_name,file,size,sha256,status,trigger,created_by,created_at,note) VALUES(?,?,?,?,?,?,'ok',?,'sistema',?,?)",
                   (kind, ref_id, ref_name, path.name, path.stat().st_size, file_sha(path), trigger, stamp(when), note))
 
-    def _adopt_backups(self):
+    def _adopt_backups(self) -> None:
         """Arquivos de backup que estão na pasta, mas não na lista (foram feitos depois da cópia do banco do painel)."""
         known, targets = {r["file"] for r in self.db.q("SELECT file FROM backups")}, self._backup_targets()
         for f in self.cfg.backups_dir.glob("*.*"):
@@ -194,7 +195,7 @@ class RebuildMixin(Area):
                 self.adopt_backup(f)
 
     @staticmethod
-    def _readable(f):
+    def _readable(f) -> bool:
         if not f.name.endswith(".gz"):
             return f.stat().st_size > 0
         try:
@@ -206,14 +207,14 @@ class RebuildMixin(Area):
             return False
 
     # ------------------------------------------------------------------ execução
-    def rebuild_status(self, actor):
+    def rebuild_status(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         st = self._rebuild
         if st and st["running"]:
             return {"running": True, "missing": [], "steps": st["steps"]}
         return {"running": False, "missing": self.rebuild_plan(), "steps": st["steps"] if st else []}
 
-    def rebuild_start(self, actor):
+    def rebuild_start(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         with self.p._mu:
             if self._rebuild and self._rebuild["running"]:
@@ -226,7 +227,8 @@ class RebuildMixin(Area):
 
     def rebuild_run(self, user, log=lambda step: None):
         """Bancos e serviços primeiro, depois volumes e por fim as aplicações, uma de cada vez. Um item que falha não impede os outros."""
-        self._rebuild = st = {"running": True, "steps": []}
+        st: dict[str, Any] = {"running": True, "steps": []}
+        self._rebuild = st
         try:
             self.engine.ensure_network()
             self.rebuild_prepare()
@@ -253,7 +255,7 @@ class RebuildMixin(Area):
         self.rebuild_alert()
         return st["steps"]
 
-    def rebuild_alert(self):
+    def rebuild_alert(self) -> None:
         """Avisa quando o painel conhece coisas que não existem nesta máquina (sinal de que ela é nova)."""
         try:
             missing = self.rebuild_plan()
@@ -269,12 +271,12 @@ class RebuildMixin(Area):
             raise self.Error(f"o arquivo {b['file']} está corrompido (checksum diferente)")
         return path
 
-    def _rebuild_disk(self, data_base):
+    def _rebuild_disk(self, data_base) -> None:
         """Dados num disco escolhido pelo usuário não fazem parte do backup do painel: a pasta precisa estar no lugar."""
         if data_base and not Path(data_base).is_dir():
             raise _Skip(f"os dados ficam em {data_base}, que não existe aqui; monte o disco ou copie a pasta e tente de novo")
 
-    def _rebuild_database(self, did, name, user):
+    def _rebuild_database(self, did, name, user) -> str:
         d = self.db.one("SELECT * FROM databases WHERE id=?", (did,))
         backup, fresh = self._last_backup("database", did), not self._data_present(d["volume"], set(self.engine.volumes_with("tb-")))
         path = self._checked_file(backup) if fresh and backup else None
@@ -307,7 +309,7 @@ class RebuildMixin(Area):
             self.p.data.database_action({"username": user, "role": "admin"}, did, "stop")
         return f"restaurado de {backup['file']}" if path else "criado vazio: não havia backup" if fresh else "recriado com os dados do disco"
 
-    def _wait_db(self, d, timeout=0):
+    def _wait_db(self, d, timeout=0) -> None:
         end = time.time() + (timeout or self.rebuild_db_timeout)
         while time.time() < end:
             ok, out = self.engine.exec(d["container"], dbengines.ready_command(d), timeout=20)
@@ -316,7 +318,7 @@ class RebuildMixin(Area):
             time.sleep(1)
         raise self.Error(f"o banco não ficou pronto: {out[-200:]}")
 
-    def _rebuild_service(self, sid, name, user):
+    def _rebuild_service(self, sid, name, user) -> str:
         s = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
         backup, volumes = self._last_backup("service", sid), set(self.engine.volumes_with("tb-"))
         if s["data_base"] and not Path(s["data_base"]).is_dir() and backup:
@@ -336,7 +338,7 @@ class RebuildMixin(Area):
         self.p.catalog.service_action({"username": user, "role": "admin"}, sid, "start")
         return f"restaurado de {backup['file']}" if fresh and backup else "criado vazio: não havia backup" if fresh else "recriado"
 
-    def _rebuild_volume(self, app_id, name, user):
+    def _rebuild_volume(self, app_id, name, user) -> str:
         slug = self.p.apps.get_app(app_id)["slug"]
         backup = self._last_backup("volume", app_id, name)
         if not backup:
@@ -349,7 +351,7 @@ class RebuildMixin(Area):
             raise self.Error(f"a restauração falhou: {out}")
         return f"restaurado de {backup['file']}"
 
-    def _rebuild_app(self, app_id, name, user):
+    def _rebuild_app(self, app_id, name, user) -> str:
         a = self.p.apps.get_app(app_id)
         broken = [s["name"] for s in self._rebuild["steps"] if self._app_needs(a, s)]
         if broken:
@@ -368,7 +370,7 @@ class RebuildMixin(Area):
             raise self.Error(d["note"] or f"a publicação terminou como {d['status']}")
         return f"publicado o commit {(dep['commit_sha'] or '')[:7]}"
 
-    def _app_needs(self, a, step):
+    def _app_needs(self, a, step) -> bool:
         """Este item não voltou e a aplicação depende dele? (volume sem backup não impede: a aplicação cria um vazio)"""
         if step["kind"] == "volume":
             return step["status"] == "failed" and step["ref_id"] == a["id"]

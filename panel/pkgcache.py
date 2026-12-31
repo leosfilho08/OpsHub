@@ -52,6 +52,6 @@ def with_mounts(dockerfile, slug):
     return RUN.sub(add, dockerfile).replace(" UV_NO_CACHE=1", "")
 
 
-def test_command(command):
+def test_command(command) -> str:
     """Quem roda sem ser root não grava no volume, e o npm pararia aí: nesse caso cada ferramenta volta à pasta dela."""
     return f"[ -w {FOLDER} ] || unset {' '.join(TEST_ENV)}\n{command}"

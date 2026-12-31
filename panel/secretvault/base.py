@@ -13,7 +13,7 @@ class SecretVaultError(Exception):
 
     `missing=True`: o cofre respondeu, mas o item ou o campo não existe. Nesse caso a cópia local não deve ser usada."""
 
-    def __init__(self, message, missing=False):
+    def __init__(self, message, missing=False) -> None:
         super().__init__(message)
         self.missing = missing
 
@@ -24,19 +24,19 @@ class Ref(NamedTuple):
     field: str
 
 
-def is_ref(value):
+def is_ref(value) -> bool:
     return isinstance(value, str) and value.startswith(PREFIX)
 
 
-def parse_ref(value):
+def parse_ref(value) -> Ref:
     m = REF.match(value or "")
     if not m:
         raise SecretVaultError("referência inválida; o formato é cofre://conexão/item#campo")
     return Ref(m.group(1), urllib.parse.unquote(m.group(2)), urllib.parse.unquote(m.group(3) or ""))
 
 
-def make_ref(vault, item, field=""):
-    def quote(text):
+def make_ref(vault, item, field="") -> str:
+    def quote(text) -> str:
         return re.sub(r"[%#\r\n]|^\s", lambda c: urllib.parse.quote(c.group(0)), text)
     return f"{PREFIX}{vault}/{quote(item)}" + (f"#{quote(field)}" if field else "")
 
@@ -46,17 +46,17 @@ class Provider:
 
     kind = ""
     can_write = False
-    config_fields = ()      # campos visíveis da conexão
-    secret_fields = ()      # campos secretos da conexão (guardados cifrados, nunca devolvidos)
+    config_fields: tuple[str, ...] = ()      # campos visíveis da conexão
+    secret_fields: tuple[str, ...] = ()      # campos secretos da conexão (guardados cifrados, nunca devolvidos)
 
-    def __init__(self, config, secrets):
+    def __init__(self, config, secrets) -> None:
         self.config, self.secrets = config, secrets
 
     @classmethod
-    def validate(cls, config, secrets):
+    def validate(cls, config, secrets) -> None:
         """Confere o preenchimento antes de salvar. Levanta SecretVaultError."""
 
-    def refresh(self):
+    def refresh(self) -> None:
         """Descarta o que estiver em memória, para a próxima leitura vir do cofre."""
 
     def check(self):

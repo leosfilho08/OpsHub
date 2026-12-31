@@ -9,6 +9,7 @@ import re
 import threading
 import time
 from datetime import datetime
+from typing import Any
 
 from .area import Area
 from .ansiblejobs import AnsibleJobsMixin
@@ -33,11 +34,11 @@ class AnsibleTasksMixin(Area):
             t[k] = json.loads(t[k])
         return t
 
-    def _ans_task_request(self, t):
+    def _ans_task_request(self, t) -> dict[str, Any]:
         """O pedido de execução que o modelo representa."""
         return {"mode": t["mode"], "repo": t["repo_id"], "playbook": t["playbook"], "tags": t["tags"], "limit": t["limit_hosts"], "groups": t["groups_map"], **t["options"]}
 
-    def _ans_sequence(self, tid):
+    def _ans_sequence(self, tid) -> list[Any]:
         """O modelo e os que vêm depois dele, na ordem."""
         out, seen = [], set()
         while tid and tid not in seen:
@@ -47,7 +48,7 @@ class AnsibleTasksMixin(Area):
             tid = t["next_id"]
         return out
 
-    def ansible_tasks(self, actor):
+    def ansible_tasks(self, actor) -> dict[str, Any]:
         self.require(actor, "viewer")
         now, tz, out = datetime.now(self.p.testing._tz()), self.p.testing._tz(), []
         repos = {r["id"]: r["name"] for r in self.db.q("SELECT id, name FROM ansible_repos")}
@@ -70,7 +71,7 @@ class AnsibleTasksMixin(Area):
         return {"tasks": out, "running": bool(AnsibleJobsMixin._ans_current)}
 
     # ------------------------------------------------------------------ gravação
-    def _ans_task_vars(self, items, old):
+    def _ans_task_vars(self, items, old) -> list[Any]:
         kept = {v["name"]: v["value"] for v in old if v["secret"]}
         if not isinstance(items, list) or len(items) > 50:
             raise self.Error("variáveis inválidas")
@@ -94,7 +95,7 @@ class AnsibleTasksMixin(Area):
             out.append({"name": name, "value": value, "secret": secret})
         return out
 
-    def ansible_task_save(self, actor, tid, d):
+    def ansible_task_save(self, actor, tid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         old = self._ans_task(tid) if tid else {"id": 0, "vars": []}
         name, desc, mode = str(d.get("name", "")).strip(), str(d.get("description", "")).strip()[:300], str(d.get("mode", "check"))
@@ -127,7 +128,7 @@ class AnsibleTasksMixin(Area):
         self.db.audit(actor["username"], "ansible.modelo.alterado" if old["id"] else "ansible.modelo.criado", name, f"{run['playbook']}:{mode}" + (f" agenda={sched}" if sched else "") + (f" depois=#{nxt}" if nxt else ""))
         return {"id": tid}
 
-    def ansible_task_delete(self, actor, tid):
+    def ansible_task_delete(self, actor, tid) -> dict[str, Any]:
         self.require(actor, "admin")
         t = self._ans_task(tid)
         self.db.x("UPDATE ansible_tasks SET next_id=NULL WHERE next_id=?", (tid,))
@@ -136,7 +137,7 @@ class AnsibleTasksMixin(Area):
         self.db.audit(actor["username"], "ansible.modelo.removido", t["name"])
         return {"ok": True}
 
-    def ansible_task_schedule(self, actor, tid, on):
+    def ansible_task_schedule(self, actor, tid, on) -> dict[str, Any]:
         self.require(actor, "admin")
         t = self._ans_task(tid)
         if on and not t["schedule"]:
@@ -148,18 +149,18 @@ class AnsibleTasksMixin(Area):
         return {"ok": True}
 
     # ------------------------------------------------------------------ execução
-    def _ans_task_start(self, actor, t, trigger):
+    def _ans_task_start(self, actor, t, trigger) -> dict[str, Any]:
         return self.ansible_start(actor, self._ans_task_request(t), task={"id": t["id"], "name": t["name"], "vars": t["vars"], "trigger": trigger})
 
-    def ansible_task_run(self, actor, tid):
+    def ansible_task_run(self, actor, tid) -> dict[str, Any]:
         self.require(actor, "admin" if any(t["mode"] == "apply" for t in self._ans_sequence(tid)) else "dev")
         return self._ans_task_start(actor, self._ans_task(tid), "manual")
 
-    def _ans_enqueue(self, tid, actor, trigger):
+    def _ans_enqueue(self, tid, actor, trigger) -> None:
         if not self.db.one("SELECT 1 FROM ansible_queue WHERE task_id=?", (tid,)):
             self.db.x("INSERT INTO ansible_queue(task_id,actor,trigger,created_at) VALUES(?,?,?,?)", (tid, actor, trigger, time.time()))
 
-    def ansible_after(self, task, status, user):
+    def ansible_after(self, task, status, user) -> None:
         """Fim de uma execução: põe a próxima da sequência na fila e chama quem estiver esperando."""
         if task.get("id") and status in GOOD:
             t = self.db.one("SELECT next_id FROM ansible_tasks WHERE id=?", (task["id"],))
@@ -167,7 +168,7 @@ class AnsibleTasksMixin(Area):
                 self._ans_enqueue(t["next_id"], user, "sequencia")
         self.ansible_queue_run()
 
-    def ansible_queue_run(self):
+    def ansible_queue_run(self) -> None:
         """Inicia a primeira tarefa da fila. Se o Ansible estiver ocupado, ela continua esperando."""
         with self._ans_queue_mu:
             for q in self.db.q("SELECT * FROM ansible_queue ORDER BY id"):
@@ -184,7 +185,7 @@ class AnsibleTasksMixin(Area):
                     self._ans_refused(q, str(e))
                 self.db.x("DELETE FROM ansible_queue WHERE id=?", (q["id"],))
 
-    def _ans_refused(self, q, why):
+    def _ans_refused(self, q, why) -> None:
         """Uma tarefa automática que nem começou também aparece no histórico e avisa."""
         t = self.db.one("SELECT * FROM ansible_tasks WHERE id=?", (q["task_id"],))
         if not t:
@@ -194,7 +195,7 @@ class AnsibleTasksMixin(Area):
                   (t["mode"], t["playbook"], q["actor"], now, now, "Não começou: " + why, t["id"], t["name"], q["trigger"]))
         self.p.notifier.send("ansible.failed", "Tarefa do Ansible não começou", f"{t['name']}: {why}", link="#/ansible/modelos", about=f"ansible:{t['name']}")
 
-    def ansible_schedule_tick(self, now=None):
+    def ansible_schedule_tick(self, now=None) -> None:
         """A cada 20 s: põe na fila o que chegou na hora (uma vez por minuto, mesmo se o painel reiniciar) e tenta iniciar."""
         at = (now or datetime.now(self.p.testing._tz())).replace(second=0, microsecond=0)
         stamp = at.strftime("%Y-%m-%d %H:%M")

@@ -3,7 +3,7 @@ import json
 import re
 import traceback
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import parse_qsl
 
 from fastapi import Depends, FastAPI, Request
@@ -24,13 +24,13 @@ NOT_FOUND = "rota não encontrada"
 NO_STATUS_PAGE = "<!doctype html><meta charset=utf-8><title>Não encontrado</title><p style='font-family:system-ui;margin:48px'>Página de status não encontrada.</p>"
 
 
-def _from_route(e):
+def _from_route(e) -> bool:
     """O erro nasceu em uma função de `panel/routes/`, e não no que ela chamou?"""
     *_, (frame, _) = traceback.walk_tb(e.__traceback__)
     return frame.f_globals.get("__name__", "").startswith(routes_pkg.__name__ + ".")
 
 
-def _query(request):
+def _query(request) -> dict[str, Any]:
     return dict(parse_qsl(request.scope["query_string"].decode("latin-1"), keep_blank_values=True))
 
 
@@ -53,7 +53,7 @@ Asked = Annotated[Visit, Depends(read_visit)]
 class Routes:
     """Registra no FastAPI as funções de `panel/routes/`, com a conferência de sessão e de perfil na frente de cada uma."""
 
-    def __init__(self, app, panel):
+    def __init__(self, app, panel) -> None:
         self.app, self.panel, self.subject = app, panel, "Sessão"
 
     def __call__(self, method, pattern, role=None, client=None, upload=False):       # client: ver clientaccess.py (sem marca = fechado para clientes)
@@ -86,7 +86,7 @@ class Routes:
             return fn
         return deco
 
-    def _allow(self, visit, role, client, params, asked):
+    def _allow(self, visit, role, client, params, asked) -> None:
         visit.user = user = self.panel.access.auth(visit.token)
         if not user:
             raise PanelError("não autenticado", 401, {"session_expired": True})
@@ -108,15 +108,15 @@ class Routes:
         return replies.send(visit, 200, replies.session_reply(visit, found) if visit.path in SESSION_PATHS else found)
 
 
-def _session_routes(route, panel):
+def _session_routes(route, panel) -> None:
     @route("POST", "/api/login")
-    def login(ctx):
+    def login(ctx) -> dict[str, Any]:
         d = ctx.body
         token, user = panel.access.login(str(d.get("username", "")), str(d.get("password", "")), ctx.ip, str(d.get("code", "")), ctx.headers.get("User-Agent", ""), d.get("captcha"))
         return {"token": token, "user": user}
 
     @route("POST", "/api/logout")
-    def logout(ctx):
+    def logout(ctx) -> dict[str, Any]:
         panel.access.logout(ctx.token)
         ctx.cookies.append(replies.session_cookie(ctx, clear=True))
         return {"ok": True}
@@ -125,7 +125,7 @@ def _session_routes(route, panel):
     def openapi(ctx): return panel.api_schema()
 
 
-def _pages(app, panel):
+def _pages(app, panel) -> None:
     """O que não é API: a interface, a logo e as páginas de status."""
     assets = Assets()
 

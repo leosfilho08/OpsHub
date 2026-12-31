@@ -7,6 +7,7 @@ import ipaddress
 import re
 import socket
 import urllib.request
+from typing import Any
 
 from . import diagnose, security
 from . import proxy as proxymod
@@ -25,7 +26,7 @@ def _bad_ip(ip):
     return a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified or a.is_reserved
 
 
-def default_dns(host):
+def default_dns(host) -> list[Any]:
     out = []
     for fam, _, _, _, sa in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM):
         if sa[0] not in out:
@@ -33,7 +34,7 @@ def default_dns(host):
     return out
 
 
-def default_public_ip():
+def default_public_ip() -> str:
     for url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
         try:
             with urllib.request.urlopen(urllib.request.Request(security.http_only(url), headers={"User-Agent": "opshub-panel"}), timeout=5) as r:  # nosec B310
@@ -45,7 +46,7 @@ def default_public_ip():
     return ""
 
 
-def default_port_open(port):
+def default_port_open(port) -> bool:
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=1):
             return True
@@ -60,14 +61,14 @@ class HookWizardMixin(Area):
     tls_fn = staticmethod(read_certificate)
 
     # ------------------------------------------------------------------ webhook guiado
-    def _hook_url(self, app):
+    def _hook_url(self, app) -> tuple[str, dict[str, Any] | None]:
         base = (self.db.setting("public_url") or "").rstrip("/")
         info = self.git_info(app)
         if not base or not info:
             return "", info
         return f"{base}/api/webhooks/{info['kind']}/{app['id']}", info
 
-    def webhook_status(self, app_id):
+    def webhook_status(self, app_id) -> dict[str, Any]:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:
             raise self.Error("aplicação não encontrada", 404)
@@ -95,7 +96,7 @@ class HookWizardMixin(Area):
         out["events"] = HOOK_EVENTS_GH if info["kind"] == "github" else ["push", "merge_request", "pipeline"]
         return out
 
-    def webhook_install(self, actor, app_id):
+    def webhook_install(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "admin")
         st = self.webhook_status(app_id)
         if not st["available"]:
@@ -123,7 +124,7 @@ class HookWizardMixin(Area):
         self.db.audit(actor["username"], "webhook.criado", a["name"], client.kind)
         return {"ok": True, "created": True, "message": "Webhook criado. Faça um commit na branch da publicação para testar."}
 
-    def webhook_remove(self, actor, app_id):
+    def webhook_remove(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "admin")
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:
@@ -149,13 +150,13 @@ class HookWizardMixin(Area):
         return {"ok": True, "removed": removed}
 
     # ------------------------------------------------------------------ domínio + HTTPS
-    def domain_check(self, app_id, domain=""):
+    def domain_check(self, app_id, domain="") -> dict[str, Any]:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:
             raise self.Error("aplicação não encontrada", 404)
         return self.domain_steps(domain or a["domain"], a["domain"])
 
-    def domain_steps(self, domain, current=""):
+    def domain_steps(self, domain, current="") -> dict[str, Any]:
         d = str(domain or "").strip().lower()
         if not d:
             raise self.Error("informe o domínio (ex.: app.suaempresa.com.br)")
@@ -163,7 +164,7 @@ class HookWizardMixin(Area):
             raise self.Error("domínio inválido: use um nome público como app.suaempresa.com.br")
         steps, ok_all = [], True
 
-        def step(key, ok, title, detail, fix=""):
+        def step(key, ok, title, detail, fix="") -> None:
             nonlocal ok_all
             ok_all = ok_all and (ok is not False)
             steps.append({"key": key, "ok": ok, "title": title, "detail": detail, "fix": fix})

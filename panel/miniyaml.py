@@ -6,6 +6,7 @@ nesses casos levanta YamlError e o item vira "não suportado"
 (o painel nunca executa conteúdo que não entendeu). É conferido contra o PyYAML nos testes, com arquivos reais da loja do CasaOS.
 """
 import re
+from typing import Any
 
 MAX_LINES, MAX_DEPTH, MAX_COPIES = 20000, 40, 50000
 _ANCHOR = re.compile(r"^&([\w.-]+)(?:\s+(.*))?$")
@@ -49,7 +50,7 @@ def _strip_comment(s):
     return s.rstrip()
 
 
-def _dq(s, i):
+def _dq(s, i) -> tuple[str, Any]:
     """String entre aspas duplas começando em s[i]=='"' → (valor, índice após o fecho)."""
     out, i = [], i + 1
     while i < len(s):
@@ -77,7 +78,7 @@ def _dq(s, i):
     raise YamlError("aspas não fechadas")
 
 
-def _sq(s, i):
+def _sq(s, i) -> tuple[str, Any]:
     out, i = [], i + 1
     while i < len(s):
         if s[i] == "'":
@@ -91,7 +92,7 @@ def _sq(s, i):
     raise YamlError("aspas não fechadas")
 
 
-def _flow(s, i=0, depth=0):
+def _flow(s, i=0, depth=0) -> tuple[Any, Any]:
     """Coleção em linha a partir de s[i] in '[{' → (valor, índice após o fecho)."""
     if depth > MAX_DEPTH:
         raise YamlError("aninhamento excessivo")
@@ -142,7 +143,7 @@ def _flow(s, i=0, depth=0):
             i += 1
 
 
-def _split_key(c):
+def _split_key(c) -> tuple[Any, Any] | None:
     """'chave: valor' → (chave, resto) ou None se a linha não for um par."""
     if c[:1] in "\"'":
         try:
@@ -163,7 +164,7 @@ def _split_key(c):
 
 
 class _P:
-    def __init__(self, text):
+    def __init__(self, text) -> None:
         self.lines = text.splitlines()
         if len(self.lines) > MAX_LINES:
             raise YamlError("arquivo grande demais")
@@ -183,7 +184,7 @@ class _P:
             return {k: copy(x) for k, x in v.items()} if isinstance(v, dict) else [copy(x) for x in v] if isinstance(v, list) else v
         return copy(self.anchors[m[1]])
 
-    def merge(self, out, rest):
+    def merge(self, out, rest) -> dict[str, Any]:
         """`<<: *x` ou `<<: [*x, *y]`: o que já está escrito no mapa vale mais."""
         names = [x.strip() for x in rest[1:-1].split(",")] if rest.startswith("[") and rest.endswith("]") else [rest]
         base = {}
@@ -194,7 +195,7 @@ class _P:
             base = {**v, **base}
         return {**base, **out}
 
-    def peek(self):
+    def peek(self) -> tuple[int, Any] | None:
         while self.i < len(self.lines):
             raw, self.at = self.lines[self.i], self.i + 1
             if raw.startswith("\t") or re.match(r"^ *\t", raw):
@@ -226,7 +227,7 @@ class _P:
         self.i += 1
         return self.value_from(c, ind - 1, depth)
 
-    def seq(self, ind, depth):
+    def seq(self, ind, depth) -> list[Any]:
         out = []
         while True:
             t = self.peek()
@@ -245,7 +246,7 @@ class _P:
                 self.lines[self.i] = " " * (ind + 1 + off) + rest.lstrip(" ")
                 out.append(self.node(ind + 1, depth + 1))
 
-    def map(self, ind, depth):
+    def map(self, ind, depth) -> dict[Any, Any]:
         out, merges = {}, []
         while True:
             t = self.peek()

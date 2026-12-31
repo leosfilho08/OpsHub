@@ -4,6 +4,8 @@ import json
 import re
 import threading
 import time
+from collections.abc import Iterator
+from typing import Any
 
 from . import composerun, gitops, halt, pipeline
 from .area import Area
@@ -14,11 +16,11 @@ CANCELLING = "Cancelando: espera o passo atual terminar com segurança."
 
 
 class DeploysMixin(Area):
-    def release(self, app_id):
+    def release(self, app_id) -> None:
         with self.p._mu:
             self.p._running.discard(app_id)
 
-    def _claim(self, app_id, holding=False):
+    def _claim(self, app_id, holding=False) -> None:
         """`holding`: quem pede já segura a vez do reinício desta aplicação (restauração de backup)."""
         with self.p._mu:
             if app_id in self.p._running:
@@ -31,7 +33,7 @@ class DeploysMixin(Area):
         names = pipeline.stage_names(a["require_approval"], [e["name"] for e in json.loads(a["custom_stages"] or "[]")], backup=a["backup_before_deploy"], release=bool(a["release_command"]), ci=bool(a.get("require_ci")), publish=bool(self.db.setting("image_publish_ref")), strategy=("rolling" if (self.p.machines.placements(a, persist=False)[0][0].get("k8s")) else a["strategy"]) if a.get("kind", "web") == "web" else "rolling", after=self.p.testing.tests_after(a, trigger))
         return pipeline.promote_names(names) if trigger == "promote" else names
 
-    def _new_deployment(self, a, trigger, user, stages, **extra):
+    def _new_deployment(self, a, trigger, user, stages, **extra) -> int:
         did = self.db.x("INSERT INTO deployments(app_id,branch,trigger,status,started_at,created_by,commit_sha,commit_msg,commit_author,image,rollback_of) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                         (a["id"], a["branch"], trigger, "queued", time.time(), user, extra.get("sha", ""), extra.get("msg", ""), extra.get("author", ""), extra.get("image", ""), extra.get("rollback_of")))
         for i, s in enumerate(stages):
@@ -42,8 +44,8 @@ class DeploysMixin(Area):
         kind = self.db.one("SELECT a.kind FROM deployments d JOIN apps a ON a.id=d.app_id WHERE d.id=?", (did,))["kind"]
         return (composerun.ComposeRun if kind == "compose" else pipeline.Run)(self.p, did)
 
-    def _spawn(self, did, image_override=None):
-        def go():
+    def _spawn(self, did, image_override=None) -> None:
+        def go() -> None:
             try:
                 with halt.bound(self.deploy_stop(did)):
                     self._pipeline(did).execute(image_override)
@@ -61,7 +63,7 @@ class DeploysMixin(Area):
         with self.p._mu:
             return self.p._deploy_stops.setdefault(did, halt.Stop())
 
-    def deploy_cancel(self, actor, app_id, dep_id):
+    def deploy_cancel(self, actor, app_id, dep_id) -> None:
         """Encerra uma publicação em andamento. A versão no ar continua; se a troca já tinha começado, a anterior volta."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -78,7 +80,7 @@ class DeploysMixin(Area):
         stop.ask(actor["username"])
         self.p.testing.tests_stop(dep_id)
 
-    def start_deploy(self, actor_name, app_id, trigger="manual", sha=None, direct=False):
+    def start_deploy(self, actor_name, app_id, trigger="manual", sha=None, direct=False) -> int:
         """`direct`: publica na produção mesmo quando ela só recebe versões promovidas do teste (urgência ou máquina reconstruída)."""
         a = self.p.apps.get_app(app_id)
         if a["environment"]:
@@ -118,13 +120,13 @@ class DeploysMixin(Area):
             raise PanelError("commit não encontrado no histórico da branch (faça um pipeline antes para sincronizar)", 404)
         return known[0]
 
-    def start_commit(self, actor, app_id, sha, validate_only=False, now=False, queue=False):
+    def start_commit(self, actor, app_id, sha, validate_only=False, now=False, queue=False) -> dict[str, Any]:
         """Roda a pipeline completa (testes, build, segurança, portões) para um commit específico, sem precisar de nada no servidor."""
         self.require(actor, "dev")
         full = self.resolve_commit(app_id, sha)
         return {"deployment": self.start_deploy(actor["username"], app_id, "check", sha=full)} if validate_only else self.request_deploy(actor, app_id, sha=full, now=now, queue=queue)
 
-    def start_rollback(self, actor, app_id, target_id=None, backup_first=False):
+    def start_rollback(self, actor, app_id, target_id=None, backup_first=False) -> int:
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
         if target_id:
@@ -155,7 +157,7 @@ class DeploysMixin(Area):
         return did
 
     @contextlib.contextmanager
-    def _restart_slot(self, app_id):
+    def _restart_slot(self, app_id) -> Iterator[None]:
         """Um reinício ao mesmo tempo que um pipeline (ou outro reinício) disputaria os mesmos containers e portas.
         Pipeline pausado à espera de aprovação não impede: ele não está mexendo em nada."""
         with self.p._mu:         # conferir e reservar juntos: ninguém começa no meio
@@ -168,7 +170,7 @@ class DeploysMixin(Area):
             with self.p._mu:
                 self.p._restarting.discard(app_id)
 
-    def restart_app(self, actor, app_id):
+    def restart_app(self, actor, app_id) -> None:
         """Aplica novas variáveis/bancos reiniciando todas as réplicas com a mesma imagem."""
         self.require(actor, "dev")
         if not self.p.apps.get_app(app_id)["current_deployment_id"]:
@@ -204,7 +206,7 @@ class DeploysMixin(Area):
         self.p.apps.env_applied(app_id, marks)
         self.p.apps.app_running_again(app_id)
 
-    def start_scale(self, actor, app_id, replicas=None, server_ids=None):
+    def start_scale(self, actor, app_id, replicas=None, server_ids=None) -> int | None:
         """Muda réplicas/servidores e reaplica a versão atual (sem rebuild), registrado como uma publicação."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -237,7 +239,7 @@ class DeploysMixin(Area):
         self._spawn(did, image_override=cur["image"])
         return did
 
-    def approve_deployment(self, actor, dep_id, approve=True):
+    def approve_deployment(self, actor, dep_id, approve=True) -> None:
         self.require(actor, "admin")
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
@@ -249,7 +251,7 @@ class DeploysMixin(Area):
             raise PanelError("outra pessoa já respondeu a esta publicação; recarregue a página", 409)
         self.db.audit(actor["username"], "deploy.aprovado" if approve else "deploy.rejeitado", f"#{dep_id}")
 
-    def prune_images(self, app_id, keep=10):
+    def prune_images(self, app_id, keep=10) -> None:
         a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT image FROM deployments WHERE app_id=? AND image!='' ORDER BY id DESC", (app_id,))
         seen = []
@@ -273,7 +275,7 @@ class DeploysMixin(Area):
         d["idle_tests"] = self.p.testing.idle_view(self.p.apps.get_app(d["app_id"]), d["stages"], d["trigger"])
         return d
 
-    def deployments(self, app_id, limit=30):
+    def deployments(self, app_id, limit=30) -> list[Any]:
         a = self.p.apps.get_app(app_id)
         rows = self.db.q("""SELECT d.id,d.commit_sha,d.commit_msg,d.commit_author,d.trigger,d.status,d.image,d.started_at,d.finished_at,d.created_by,d.rollback_of,d.promoted_from,d.note,d.approval,d.approved_by
                             FROM deployments d WHERE app_id=? ORDER BY id DESC LIMIT ?""", (app_id, limit))

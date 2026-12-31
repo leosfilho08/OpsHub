@@ -5,6 +5,7 @@ import socket
 import ssl
 import time
 from datetime import datetime
+from typing import Any
 from urllib.parse import urlparse
 
 from . import proxy as proxymod
@@ -18,12 +19,12 @@ EXPIRED, WRONG_NAME = 10, 62      # códigos de verificação do OpenSSL
 UNREACHABLE = "não foi possível ler o certificado: "
 
 
-def read_certificate(host, ip, port=443):
+def read_certificate(host, ip, port=443) -> dict[str, Any]:
     """Pede a ip:port o certificado de `host`. Devolve {ok, days, issuer, issued_at, expires_at} ou {ok: False, state, error}."""
     ctx = ssl.create_default_context()
     try:
         with socket.create_connection((ip, port), timeout=6) as s, ctx.wrap_socket(s, server_hostname=host) as t:
-            c = t.getpeercert()
+            c: Any = t.getpeercert()
         expires, issued = ssl.cert_time_to_seconds(c["notAfter"]), ssl.cert_time_to_seconds(c["notBefore"])
         issuer = dict(x[0] for x in c.get("issuer", ())).get("organizationName", "")
         return {"ok": True, "days": int((expires - time.time()) // DAY), "issuer": issuer, "issued_at": issued, "expires_at": expires}
@@ -37,9 +38,9 @@ def read_certificate(host, ip, port=443):
 
 
 class CertWatchMixin(Area):
-    cert_fn = staticmethod(read_certificate)
+    cert_fn: Any = staticmethod(read_certificate)
 
-    def _cert_targets(self):
+    def _cert_targets(self) -> dict[Any, Any]:
         """{domínio: (onde perguntar, porta)}. O que passa pelo proxy é lido nele, sem depender de DNS nem de quem está na frente (Cloudflare, por exemplo)."""
         out, public = {}, lambda d: proxymod.valid_domain(d) and not proxymod.is_internal(d)
         px = self.p.machines.proxy_status()
@@ -53,7 +54,7 @@ class CertWatchMixin(Area):
             out.setdefault(url.hostname, (url.hostname, url.port or 443))
         return out
 
-    def certs_tick(self, now=None, only=None):
+    def certs_tick(self, now=None, only=None) -> None:
         """Lê os certificados que estão na hora: a cada 12 horas, ou de hora em hora enquanto houver problema."""
         now, targets = now or time.time(), self._cert_targets()
         known = {r["domain"]: r for r in self.db.q("SELECT * FROM certs")}
@@ -70,7 +71,7 @@ class CertWatchMixin(Area):
             self.db.x(f"INSERT OR REPLACE INTO certs({','.join(row)}) VALUES({','.join('?' * len(row))})", tuple(row.values()))  # nosec B608 - colunas fixas
             self._cert_alerts(row, now)
 
-    def _cert_alerts(self, row, now):
+    def _cert_alerts(self, row, now) -> None:
         """Domínio novo, ainda sem certificado, e servidor que não respondeu não avisam: disso cuidam o botão Verificar e o alerta do proxy."""
         if row["state"] in ("none", "unreachable"):
             return

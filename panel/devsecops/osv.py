@@ -2,6 +2,7 @@
 import json
 import math
 import urllib.request
+from typing import Any
 
 from .. import security
 from .policy import finding
@@ -39,7 +40,7 @@ def severity_of(vuln):
     return "unknown"
 
 
-def fixed_versions(vuln, name):
+def fixed_versions(vuln, name) -> list[Any]:
     fx = []
     for a in vuln.get("affected") or []:
         if (a.get("package") or {}).get("name", "").lower() != name.lower():
@@ -58,7 +59,7 @@ def http_transport(method, url, body=None, timeout=15):
 OSV = "https://api.osv.dev/v1"
 
 
-def osv_lookup(components, transport=http_transport, cache=None, max_details=150):
+def osv_lookup(components, transport=http_transport, cache=None, max_details=150) -> tuple[list[Any], str]:
     """→ (achados SCA, aviso). `transport(method,url,body)` e `cache` (dict-like id→vuln) são injetáveis."""
     comps = [c for c in components if c["version"]]
     if not comps:

@@ -2,6 +2,7 @@
 
 Cada linha sai com `main` (aparece aberta na tela), `make` ("laravel" ou "chave": a tela cria um valor sorteado) e `note` (uma frase que explica)."""
 import re
+from typing import Any
 
 SECRET_NAME = re.compile(r"PASS|SECRET|TOKEN|KEY|CREDENTIAL|PRIVATE|SENHA", re.I)
 ADDRESS = re.compile(r"_UR[LI]$|DSN", re.I)
@@ -20,7 +21,7 @@ DEBUG = re.compile(r"^(?:[A-Z]+_)?DEBUG$")
 ON = {"true": "false", "True": "False", "1": "0", "on": "off", "yes": "no"}
 
 
-def describe(key, value, laravel=False):
+def describe(key, value, laravel=False) -> dict[str, Any]:
     """Uma linha do .env.example como a tela mostra. Valor de segredo não vem junto: o do exemplo nunca serve."""
     db = next((engine for scheme, engine in DB_SCHEMES if value.startswith(scheme)), "") if key in ("DATABASE_URL", "MONGODB_URI", "REDIS_URL") else ""
     hidden = bool(SECRET_NAME.search(key)) or bool(ADDRESS.search(key) and (not value or "@" in value or not value.startswith("http")))
@@ -44,7 +45,7 @@ def describe(key, value, laravel=False):
     return row
 
 
-def read(text, valid, laravel=False):
+def read(text, valid, laravel=False) -> list[Any]:
     """As variáveis do arquivo, na ordem dele."""
     out = {}
     for ln in text.splitlines():

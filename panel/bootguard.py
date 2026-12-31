@@ -31,7 +31,7 @@ def _read(path):
         return None
 
 
-def _write(path, note):
+def _write(path, note) -> None:
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(note, ensure_ascii=False))
     os.chmod(tmp, 0o600)
@@ -43,7 +43,7 @@ def git(*args):
     return r.stdout.strip() if r.returncode == 0 else ""
 
 
-def announce(folder, before, after):
+def announce(folder, before, after) -> None:
     """Chamado pela versão que está saindo, com o código novo já no lugar e antes de reiniciar."""
     _write(Path(folder) / PENDING, {"from": before, "to": after, "tries": 0, "error": ""})
 
@@ -59,25 +59,26 @@ def take_undone(folder):
 class Guard:
     """Sem bilhete, não faz nada."""
 
-    def __init__(self, path=None, note=None):
-        self.path, self.note, self.up_since = path, note, None
-        self.timer = None
+    def __init__(self, path=None, note=None) -> None:
+        self.path, self.note = path, note
+        self.up_since: float | None = None
+        self.timer: threading.Timer | None = None
 
-    def watch(self):
-        self.timer = threading.Timer(OPEN_SECONDS, self._too_slow)
-        self.timer.daemon = True
-        self.timer.start()
+    def watch(self) -> None:
+        self.timer = timer = threading.Timer(OPEN_SECONDS, self._too_slow)
+        timer.daemon = True
+        timer.start()
 
-    def _too_slow(self):
+    def _too_slow(self) -> None:
         self.failed(f"não começou a atender em {OPEN_SECONDS} segundos")
         os._exit(EXIT_CODE)
 
-    def failed(self, error):
+    def failed(self, error) -> None:
         if self.note:
             self.note["error"] = (f"{type(error).__name__}: {error}" if isinstance(error, Exception) else str(error))[:300]
             _write(self.path, self.note)
 
-    def serving(self):
+    def serving(self) -> None:
         """O servidor chama a cada volta do laço. Alguns segundos atendendo encerram a vigia."""
         if not self.note:
             return
@@ -88,14 +89,14 @@ class Guard:
             self.note = None
 
 
-def _undo(folder, note):
+def _undo(folder, note) -> bool:
     if not git("rev-parse", "--verify", "--quiet", note["from"] + "^{commit}") or not git("reset", "--hard", note["from"]):
         return False
     _write(folder / UNDONE, {**note, "at": time.time()})
     return True
 
 
-def begin():
+def begin() -> Guard:
     folder = data_dir()
     path = folder / PENDING
     note = _read(path)

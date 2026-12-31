@@ -5,6 +5,7 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from .base import SecretVaultError
 
@@ -13,13 +14,13 @@ TIMEOUT = 12
 
 
 class HttpError(SecretVaultError):
-    def __init__(self, status, body, message):
+    def __init__(self, status, body, message) -> None:
         super().__init__(message)
         self.status, self.body = status, body
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kw):
+    def redirect_request(self, *args, **kw) -> None:
         return None         # credencial nunca acompanha um redirecionamento
 
 
@@ -27,9 +28,9 @@ _opener = urllib.request.build_opener(_NoRedirect)
 _direct = urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
 
 
-def _addresses(host):
+def _addresses(host) -> list[Any]:
     try:
-        return [ipaddress.ip_address(i[4][0].split("%")[0]) for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
+        return [ipaddress.ip_address(str(i[4][0]).split("%")[0]) for i in socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)]
     except (OSError, ValueError):
         return []
 
@@ -53,7 +54,7 @@ def clean_url(url):
     return url
 
 
-def is_local(url):
+def is_local(url) -> bool:
     return all(a.is_loopback for a in _addresses(urllib.parse.urlparse(url).hostname or "") or [ipaddress.ip_address("192.0.2.1")])
 
 
@@ -85,7 +86,7 @@ def call(method, url, headers=None, data=None, form=None, timeout=TIMEOUT):
     return out
 
 
-def _reason(error):
+def _reason(error) -> str:
     if isinstance(error, ConnectionRefusedError):
         return "ele não está respondendo neste endereço"
     if isinstance(error, TimeoutError):

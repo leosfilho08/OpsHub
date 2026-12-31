@@ -4,7 +4,9 @@ import json
 import re
 import secrets
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from . import gitops, jobs as jobsmod, proxy as proxymod, publishwindow, repoconfig, rollout as rolloutmod, security
 from .area import Area
@@ -39,7 +41,7 @@ class AppsMixin(Area):
         raise PanelError(f"sem portas livres entre {first} e {last}; aumente a faixa em Rede, Ajustes", 500)
 
     @contextlib.contextmanager
-    def temp_port(self, offset=0):
+    def temp_port(self, offset=0) -> Iterator[Any]:
         """Porta para um container temporário, reservada até ele iniciar: dois deploys ao mesmo tempo nunca recebem a mesma."""
         with self.p._mu:
             port = self.free_port("test", offset)
@@ -51,9 +53,9 @@ class AppsMixin(Area):
                 self.p._temp_ports.discard(port)
 
     # ------------------------------------------------------------------ apps
-    def _validate_app(self, d, partial=False):
+    def _validate_app(self, d, partial=False) -> dict[Any, Any]:
         out = {}
-        def need(k): return d.get(k) is not None
+        def need(k) -> bool: return d.get(k) is not None
         if need("repo_url") or not partial:
             err = gitops.validate_repo_url(str(d.get("repo_url", "")), self.cfg.allow_local_repos)
             if err:
@@ -196,7 +198,7 @@ class AppsMixin(Area):
             out["cpus"] = str(d["cpus"])
         return out
 
-    def create_app(self, actor, d):
+    def create_app(self, actor, d) -> int:
         self.require(actor, "dev")
         name = str(d.get("name", "")).strip().lower()
         if not SLUG.match(name):
@@ -222,7 +224,7 @@ class AppsMixin(Area):
         self.db.audit(actor["username"], "app.criada", name, gitops.redact_url(v["repo_url"]))
         return aid
 
-    def _check_kind(self, v, cur=None):
+    def _check_kind(self, v, cur=None) -> None:
         kind = v.get("kind", (cur or {}).get("kind", "web"))
         run = v.get("run_command", (cur or {}).get("run_command", ""))
         sched = v.get("schedule", (cur or {}).get("schedule", ""))
@@ -240,7 +242,7 @@ class AppsMixin(Area):
         if cur and cur["current_deployment_id"] and kind != cur["kind"] and "compose" in (kind, cur["kind"]):
             raise PanelError("esta aplicação já foi publicada: para trocar entre Docker Compose e outro tipo, crie uma aplicação nova", 409)
 
-    def update_app(self, actor, app_id, d):
+    def update_app(self, actor, app_id, d) -> None:
         """`seen`: o `pipeline_rev` que a tela Pipeline leu. Sem ele (API, linha de comando, ajustes de um campo só), grava direto."""
         self.require(actor, "dev")
         if d.get("seen") is None:
@@ -251,10 +253,10 @@ class AppsMixin(Area):
             return self._update_app(actor, app_id, d)
 
     @staticmethod
-    def pipeline_rev(a):
+    def pipeline_rev(a) -> str:
         return rev_of([a[c] for c in PIPELINE_FIELDS])
 
-    def _update_app(self, actor, app_id, d):
+    def _update_app(self, actor, app_id, d) -> None:
         cur = self.get_app(app_id)
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self.test_env_guard(cur, v)
@@ -277,7 +279,7 @@ class AppsMixin(Area):
         if "domain" in v:
             self.p.machines.sync_proxy()
 
-    def delete_app(self, actor, app_id):
+    def delete_app(self, actor, app_id) -> None:
         self.require(actor, "admin")
         a = self.get_app(app_id)
         copies = self.db.q("SELECT * FROM apps WHERE preview_of=?", (app_id,))      # ambiente de teste e prévias saem junto
@@ -315,7 +317,7 @@ class AppsMixin(Area):
         return a
 
     @staticmethod
-    def code_ok(a, status):
+    def code_ok(a, status) -> bool:
         """A resposta HTTP conta como saudável? Um aplicativo de loja não tem health check próprio: pedir senha (401) também é estar no ar."""
         return 200 <= status < (500 if a.get("store_item") else 400)
 
@@ -323,17 +325,17 @@ class AppsMixin(Area):
         """Quanto esperar a aplicação responder. Aplicativos de loja criam banco e tabelas na primeira vez."""
         return max(self.p.health_timeout, 300) if a.get("store_item") else self.p.health_timeout
 
-    def _app_url(self, a, replicas):
+    def _app_url(self, a, replicas) -> str:
         """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
         first = next((r for r in replicas if r["idx"] == 0), None) or {}
         return "" if first.get("kind") == "kubernetes" else self.p.network.app_address(a, first.get("host") or "127.0.0.1")
 
-    def app_views(self, apps, user=None):
+    def app_views(self, apps, user=None) -> list[dict[Any, Any]]:
         """A lista inteira com os fatos lidos de uma vez."""
         facts = AppFacts(self.db, apps)
         return [self.app_view(a, user, full=False, facts=facts) for a in apps]
 
-    def app_view(self, a, user=None, full=True, facts=None):
+    def app_view(self, a, user=None, full=True, facts=None) -> dict[Any, Any]:
         facts = facts or AppFacts(self.db, [a])
         v = {k: a[k] for k in ("id", "name", "slug", "branch", "context_dir", "dockerfile", "container_port", "host_port", "health_path",
                                "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "deploy_window", "memory", "cpus", "current_deployment_id", "last_seen_sha",
@@ -380,7 +382,7 @@ class AppsMixin(Area):
         return v
 
     # ------------------------------------------------------------------ variáveis
-    def get_env(self, actor, app_id, reveal=False):
+    def get_env(self, actor, app_id, reveal=False) -> list[dict[str, Any]]:
         self.get_app(app_id)
         if reveal:
             self.require(actor, "admin")
@@ -388,14 +390,14 @@ class AppsMixin(Area):
         rows = self.db.q("SELECT key,value,secret,updated_at FROM envs WHERE app_id=? ORDER BY key", (app_id,))
         return [{"key": r["key"], "value": r["value"] if (reveal or not r["secret"] or is_ref(r["value"])) else "••••••••", "secret": bool(r["secret"]), "vault": is_ref(r["value"]), "at": r["updated_at"]} for r in rows]
 
-    def set_env(self, actor, app_id, items, delete=(), seen=None):
+    def set_env(self, actor, app_id, items, delete=(), seen=None) -> None:
         """`seen`: {nome: `at` que a tela leu, ou None para variável nova}. Se outra pessoa mudou uma delas, nada é gravado."""
         self.require(actor, "dev")
         with self.p._edit_mu:
             self._env_unchanged(app_id, seen or {}, set(delete))
             self._set_env(actor, app_id, items, delete)
 
-    def _env_unchanged(self, app_id, seen, delete):
+    def _env_unchanged(self, app_id, seen, delete) -> None:
         if not isinstance(seen, dict):
             raise PanelError("versão lida inválida")
         now = {r["key"]: r["updated_at"] for r in self.db.q("SELECT key,updated_at FROM envs WHERE app_id=?", (app_id,))}
@@ -404,7 +406,7 @@ class AppsMixin(Area):
         if stale:
             raise changed_meanwhile(f"{', '.join(stale[:5])} {'mudou' if len(stale) == 1 else 'mudaram'}")
 
-    def _set_env(self, actor, app_id, items, delete):
+    def _set_env(self, actor, app_id, items, delete) -> None:
         a = self.get_app(app_id)
         old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
         for it in items:
@@ -427,5 +429,5 @@ class AppsMixin(Area):
         if said:
             self.db.audit(actor["username"], "env.alterada", str(app_id), said)
 
-    def version_env(self, dep):
+    def version_env(self, dep) -> dict[str, Any]:
         return {"APP_VERSION": (dep.get("commit_sha") or "")[:7] or "dev"}

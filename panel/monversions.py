@@ -4,6 +4,7 @@ A atualização do painel traz o arquivo com as versões novas, mas os container
 compara as duas, avisa na tela e recria quando o administrador pede. Só mexe nos containers criados por esta pasta; os dados ficam nos volumes."""
 import re
 import threading
+from typing import Any
 
 from .area import Area
 
@@ -12,7 +13,7 @@ SERVICE = re.compile(r"^  ([a-z][\w-]*):\n(?:    .*\n|\n)*?    image: (\S+)", re
 NAMES = {"prometheus": "Prometheus", "alertmanager": "Alertmanager", "grafana": "Grafana", "cadvisor": "cAdvisor", "node-exporter": "Node exporter"}
 
 
-def wanted_images(text):
+def wanted_images(text) -> dict[str, Any]:
     return dict(SERVICE.findall(text))
 
 
@@ -21,9 +22,9 @@ def tag(image):
 
 
 class MonVersionsMixin(Area):
-    _mon_update = None
+    _mon_update: Any = None
 
-    def _mon_running(self):
+    def _mon_running(self) -> dict[Any, Any]:
         """{serviço: {"name", "image", "want"}} do que está no ar e veio desta pasta."""
         try:
             wanted = wanted_images((self.mon_dir / COMPOSE).read_text())
@@ -31,13 +32,13 @@ class MonVersionsMixin(Area):
             return {}
         return {s: {**c, "want": wanted[s]} for s, c in self.engine.compose_here(self.mon_dir).items() if s in wanted}
 
-    def monitoring_versions(self, actor):
+    def monitoring_versions(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         job = self._mon_update or {"running": False, "error": ""}
         old = [{"name": NAMES.get(s, s), "from": tag(c["image"]), "to": tag(c["want"])} for s, c in sorted(self._mon_running().items()) if c["image"] != c["want"]]
         return {"old": old, **job}
 
-    def monitoring_update(self, actor):
+    def monitoring_update(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         with self.p._mu:
             if (self._mon_update or {}).get("running"):
@@ -46,7 +47,7 @@ class MonVersionsMixin(Area):
         threading.Thread(target=self._mon_update_job, args=(actor["username"],), daemon=True, name="monitoramento-versoes").start()
         return {"ok": True}
 
-    def _mon_update_job(self, who):
+    def _mon_update_job(self, who) -> None:
         error = "nenhum container de monitoramento foi criado por esta pasta"
         try:
             running = self._mon_running()

@@ -12,12 +12,14 @@ import shutil
 import sqlite3
 import sys
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 BASE = 1
 def _columns(table, *columns):
     """Passo que cria colunas. A que já existe fica como está: o banco pode ter passado por uma versão mais nova e voltado."""
-    def run(conn):
+    def run(conn) -> None:
         have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
         for column in columns:
             if column.split()[0] not in have:
@@ -25,15 +27,15 @@ def _columns(table, *columns):
     return run
 
 
-def _app_logos(conn):
+def _app_logos(conn) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS app_logos(app_id INTEGER PRIMARY KEY, v TEXT NOT NULL, ctype TEXT NOT NULL, data BLOB NOT NULL, updated_at REAL)")
 
 
-def _screens_seen(conn):
+def _screens_seen(conn) -> None:
     conn.execute("CREATE TABLE IF NOT EXISTS screens_seen(user_id INTEGER NOT NULL, screen TEXT NOT NULL, PRIMARY KEY(user_id, screen)) WITHOUT ROWID")
 
 
-def _problems(conn):
+def _problems(conn) -> None:
     _columns("inbox", "problem TEXT DEFAULT ''")(conn)
     _columns("apps", "fresh_base INTEGER DEFAULT 0")(conn)
     conn.execute("CREATE INDEX IF NOT EXISTS ix_inbox_problem ON inbox(problem, app_id)")
@@ -41,14 +43,14 @@ def _problems(conn):
         conn.execute("UPDATE inbox SET problem=? WHERE id=?", ("publicou:" + time.strftime("%Y-%m-%d", time.localtime(ts)), nid))
 
 
-def _store_databases(conn):
+def _store_databases(conn) -> None:
     """De que loja veio cada banco. Os que já existem são reconhecidos pela auditoria da instalação, que começa com `loja/item`."""
     _columns("databases", "store_item TEXT DEFAULT ''")(conn)
     conn.execute("""UPDATE databases SET store_item=COALESCE((SELECT substr(x.detail, 1, instr(x.detail || ' ', ' ') - 1) FROM audit x
                     WHERE x.action='catalogo.instalado' AND x.target=databases.name AND x.ts>=databases.created_at ORDER BY x.ts LIMIT 1), '') WHERE COALESCE(store_item,'')=''""")
 
 
-def _progress(conn):
+def _progress(conn) -> None:
     """O que a etapa faz agora, quando o painel avisou que ela demora, e quem mais usava o processador na leitura."""
     _columns("stages", "doing TEXT DEFAULT ''", "slow_at REAL")(conn)
     _columns("host_samples", "busy TEXT DEFAULT ''")(conn)
@@ -93,7 +95,7 @@ class MigrationError(RuntimeError):
 
 
 def base(schema, columns):
-    def run(conn):
+    def run(conn) -> None:
         for statement in _statements(schema):
             conn.execute(statement)
         for statement in columns:
@@ -105,7 +107,7 @@ def base(schema, columns):
     return run
 
 
-def _statements(script):
+def _statements(script) -> Iterator[str]:
     part = ""
     for line in script.splitlines(keepends=True):
         part += line
@@ -116,13 +118,13 @@ def _statements(script):
         yield part
 
 
-def applied(conn):
+def applied(conn) -> dict[Any, Any]:
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone():
         return {}
     return {r[0]: tuple(r) for r in conn.execute("SELECT version,name,app_version,applied_at,seconds FROM schema_migrations ORDER BY version")}
 
 
-def status(path):
+def status(path) -> list[tuple[Any, Any, Any]]:
     """[(número, nome, quando ou None)] sem mudar nada no banco. O que veio de uma versão mais nova também aparece."""
     conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
     try:
@@ -133,7 +135,7 @@ def status(path):
     return [(n, names[n], done[n][3] if n in done else None) for n in sorted(names)]
 
 
-def migrate(conn, path, schema, columns, app_version, steps=None):
+def migrate(conn, path, schema, columns, app_version, steps=None) -> list[Any]:
     """Leva o banco ao formato desta versão. Devolve os números aplicados agora."""
     todo = [(BASE, "formato inicial", base(schema, columns)), *(STEPS if steps is None else steps)]
     if [n for n, *_ in todo] != list(range(1, len(todo) + 1)):
@@ -172,7 +174,7 @@ def migrate(conn, path, schema, columns, app_version, steps=None):
     return ran
 
 
-def _copy(conn, path, number):
+def _copy(conn, path, number) -> None:
     """Guarda o banco como estava, ao lado dele. Sem espaço para a cópia, segue assim mesmo: cada passo já é tudo ou nada."""
     if str(path) == ":memory:":
         return

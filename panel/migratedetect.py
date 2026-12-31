@@ -4,6 +4,7 @@ Só lê arquivos. O comando vira a etapa Release, que roda na imagem nova antes 
 subir (Flyway, Liquibase, `start` com migrate), não há comando: a sugestão é só o backup antes de publicar."""
 import json
 import re
+from typing import Any
 
 from .stackbase import Project
 
@@ -13,11 +14,11 @@ SCRIPT = re.compile(r"^(?:(?:db|prisma|typeorm|knex|sequelize|drizzle)[:.-])?(?:
 UNSAFE = re.compile(r"\bdev\b|reset|\bundo\b|rollback|\bdown\b|create|generate")
 
 
-def _found(tool, reason, command="", engine="", env=""):
+def _found(tool, reason, command="", engine="", env="") -> dict[str, Any]:
     return {"tool": tool, "reason": reason, "command": command, "at_start": not command, "engine": engine, "env": env}
 
 
-def _node(p):
+def _node(p) -> dict[str, Any] | None:
     try:
         pkg = json.loads(p.read("package.json") or "{}")
         scripts, deps = pkg.get("scripts") or {}, {**(pkg.get("dependencies") or {}), **(pkg.get("devDependencies") or {})}
@@ -45,7 +46,7 @@ def _node(p):
     return _found("Drizzle", drizzle, "npx drizzle-kit migrate") if drizzle and "drizzle-kit" in deps else None
 
 
-def _python(p):
+def _python(p) -> dict[str, Any] | None:
     if p.has("manage.py"):
         m = re.search(r"DJANGO_SETTINGS_MODULE['\"]\s*,\s*['\"]([\w.]+)['\"]", p.read("manage.py"))
         conf = p.read(m[1].replace(".", "/") + ".py") if m else ""
@@ -63,7 +64,7 @@ def _java(p):
     return next((_found(name, marker) for key, name in (("flyway", "Flyway"), ("liquibase", "Liquibase")) if key in text), None)
 
 
-def _other(p):
+def _other(p) -> dict[str, Any] | None:
     if p.has("artisan") and (p.root / "database/migrations").is_dir():
         return _found("Laravel", "database/migrations", "php artisan migrate --force")
     if p.has("Gemfile") and (p.root / "db/migrate").is_dir():
@@ -74,7 +75,7 @@ def _other(p):
     return None
 
 
-def detect(folder):
+def detect(folder) -> dict[str, Any] | None:
     """{tool, reason, command, at_start, engine, env} ou None. `own_image`: o projeto tem Dockerfile, então o painel não sabe se a ferramenta vai junto."""
     p = Project(folder, 0, "/", False)
     found = next((m for m in (find(p) for find in (_node, _python, _java, _other)) if m), None)

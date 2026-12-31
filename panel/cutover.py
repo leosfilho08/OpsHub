@@ -2,6 +2,7 @@
 Confere de verdade o que está no simulador (backups, bancos, serviços e DNS) e nunca toca nas aplicações do painel."""
 import json
 import time
+from typing import Any
 
 from .area import Area
 from .aws import AwsError
@@ -13,7 +14,7 @@ DONE = ("concluido", "concluido_com_ressalvas")
 
 
 class CutoverMixin(Area):
-    def migration_cutover(self, actor, rid, fail=False):
+    def migration_cutover(self, actor, rid, fail=False) -> dict[str, Any]:
         """fail=True ensaia o dia ruim: o teste final falha e a virada volta atrás."""
         self.require(actor, "admin")
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
@@ -25,7 +26,7 @@ class CutoverMixin(Area):
         steps = [{**s, "params": json.loads(s["params"] or "{}"), "undo": json.loads(s["undo"] or "{}")} for s in self.db.q("SELECT * FROM migration_steps WHERE run_id=? ORDER BY ord", (rid,))]
         out = []
 
-        def add(title, status, detail, seconds):
+        def add(title, status, detail, seconds) -> None:
             out.append({"title": title, "status": status, "detail": detail, "seconds": int(seconds)})
 
         apps = [s for s in steps if s["params"].get("kind") == "ecs_app" and s["status"] == "ok"]
@@ -51,7 +52,7 @@ class CutoverMixin(Area):
         self.db.audit(actor["username"], "migracao.virada", run["name"], f"ensaio: {st}")
         return self.migration_view(rid)
 
-    def _cut_data(self, a, steps, add):
+    def _cut_data(self, a, steps, add) -> None:
         dbs = [s for s in steps if s["params"].get("kind") == "rds"]
         for s in dbs:
             d = self.db.one("SELECT name FROM databases WHERE id=?", (s["params"]["db_id"],))
@@ -78,11 +79,11 @@ class CutoverMixin(Area):
         if manual:
             add("Redis", "atencao", f"{len(manual)} Redis para recriar no ElastiCache. Se for só cache, pode começar vazio.", 120)
 
-    def _backup_of(self, backup_id, db_id):
+    def _backup_of(self, backup_id, db_id) -> bool:
         return bool(self.db.one("SELECT 1 FROM backups WHERE id=? AND kind='database' AND ref_id=?", (backup_id, db_id)))
 
     @staticmethod
-    def _cut_services(a, apps, add):
+    def _cut_services(a, apps, add) -> None:
         bad = []
         for s in apps:
             try:
@@ -99,7 +100,7 @@ class CutoverMixin(Area):
             add("Ligar as aplicações na AWS", "atencao", "Esta migração não levou nenhuma aplicação.", 0)
 
     @staticmethod
-    def _cut_dns(a, steps, add):
+    def _cut_dns(a, steps, add) -> int:
         recs, bad = [s for s in steps if s["params"].get("kind") == "record" and s["status"] == "ok"], []
         for s in recs:
             try:
@@ -117,7 +118,7 @@ class CutoverMixin(Area):
         return len(recs)
 
     @staticmethod
-    def _cutover_report(c):
+    def _cutover_report(c) -> list[Any]:
         if not c:
             return []
         L = ["## Ensaio da virada", "", f"Tempo estimado fora do ar: **{max(1, round(c['downtime'] / 60))} min** (estimativa, não uma medição).", "", "| Passo | Resultado | Tempo | O que acontece |", "|---|---|---|---|"]

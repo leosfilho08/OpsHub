@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from .errors import PanelError
+from .part import Part
 from .security import ROLES
 
 if TYPE_CHECKING:
@@ -12,7 +13,7 @@ if TYPE_CHECKING:
     from .service import Panel
 
 
-class Area:
+class Area(Part):
     """Dentro de uma área, `self.x` é sempre dela mesma. O que é de outra aparece com todas as letras, `self.p.network.sync_proxy()`, e a outra
     precisa estar em `needs`. O que as áreas dividem (as publicações em andamento, as travas) fica no próprio `Panel`: `self.p._running`."""
     Error = PanelError

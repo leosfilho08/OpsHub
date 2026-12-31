@@ -2,7 +2,7 @@
 from . import Attachment
 
 
-def register(route, panel):
+def register(route, panel) -> None:
     @route("GET", "/api/files/{kind}/{id}", "admin")
     def files_roots(ctx, kind, id): return panel.machines.files_roots(ctx.user, kind, int(id))
 

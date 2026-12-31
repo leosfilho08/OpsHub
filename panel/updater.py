@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from . import __version__, bootguard, diagnose, releases, security, trial
@@ -33,7 +34,7 @@ def default_git(args, cwd=ROOT, timeout=90):
         return 127, str(e)
 
 
-def default_compile():
+def default_compile() -> tuple[bool, Any]:
     r = subprocess.run([sys.executable, "-m", "compileall", "-q", str(ROOT / "panel")], capture_output=True, text=True, timeout=120)
     return r.returncode == 0, (r.stdout + r.stderr)[-400:]
 
@@ -44,7 +45,7 @@ class UpdaterMixin(Area):
     rehearse_fn = staticmethod(trial.rehearse)
     update_root = ROOT
 
-    def restart_fn(self):           # sobrescrito nos testes
+    def restart_fn(self) -> None:           # sobrescrito nos testes
         os._exit(RESTART_CODE)
 
     def _g(self, *args, timeout=90):
@@ -73,7 +74,7 @@ class UpdaterMixin(Area):
         self.db.audit(actor["username"], "painel.atualizacao_canal", channel, "")
         return self.update_status(actor)
 
-    def update_status(self, actor):
+    def update_status(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         if not (Path(self.update_root) / ".git").exists():
             return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/opshub.sh update) ou baixando a nova versão."}
@@ -89,11 +90,11 @@ class UpdaterMixin(Area):
                 "previous": prev, "previous_name": releases.name(self._g, prev) if prev else "", "checked_at": float(g("update_checked_at") or 0),
                 "last_update_at": float(g("update_last_at") or 0), "running": 0 if self.restart_keeps_work() else len(self.p._running), "undone": json.loads(g("update_undone") or "null")}
 
-    def _remote(self):
+    def _remote(self) -> str:
         rc, url = self._g("config", "--get", "remote.origin.url")
         return re.sub(r"//[^@/]+@", "//", url.strip())[:200] if rc == 0 else ""
 
-    def _news(self, branch, channel):
+    def _news(self, branch, channel) -> dict[str, Any]:
         """O que já foi baixado do repositório e ainda não está instalado. Não usa a rede: quem baixa é o Verificar."""
         to = releases.target(self._g, branch, channel)
         found = {"ref": to["ref"], "latest": to["version"], "behind": to["behind"], "news": [], "changes": [], "unnumbered": 0}
@@ -119,7 +120,7 @@ class UpdaterMixin(Area):
         self.db.set_setting("update_checked_at", str(time.time()))
         return self.update_status(actor)
 
-    def _update_guard(self, actor, d):
+    def _update_guard(self, actor, d) -> None:
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         key = "upd:" + actor["username"]
@@ -135,14 +136,14 @@ class UpdaterMixin(Area):
         if rc != 0 or dirty.strip():
             raise self.Error("há alterações locais nos arquivos do painel; guarde-as (git stash) antes de atualizar", 409)
 
-    def restart_keeps_work(self):
+    def restart_keeps_work(self) -> bool:
         """Com as rotinas em outro processo (routines.py), reiniciar não interrompe as publicações."""
         return False
 
-    def _schedule_restart(self):
+    def _schedule_restart(self) -> None:
         threading.Timer(1.5, self.restart_fn).start()
 
-    def update_apply(self, actor, d):
+    def update_apply(self, actor, d) -> dict[str, Any]:
         self._update_guard(actor, d)
         rc, before = self._g("rev-parse", "HEAD")
         before = before.strip()
@@ -173,18 +174,18 @@ class UpdaterMixin(Area):
         return {"ok": True, "updated": True, "from": old, "to": new, "restarting": True,
                 "message": "Atualizado. O painel reinicia em instantes; se a versão nova não abrir, ele volta sozinho para a de antes."}
 
-    def _keep_version(self, actor, before, what, why):
+    def _keep_version(self, actor, before, what, why) -> None:
         self._g("reset", "--hard", before)
         self.db.audit(actor["username"], "painel.atualizacao_revertida", before[:7], what)
         raise self.Error(f"{what}, e a versão atual continua no ar: " + diagnose.redact(why)[-200:], 409)
 
-    def _rehearse(self, actor, before):
+    def _rehearse(self, actor, before) -> None:
         if trial.can_rehearse(self.update_root):
             ok, why = self.rehearse_fn(self.update_root, self.cfg.data_dir)
             if not ok:
                 self._keep_version(actor, before, "a versão nova não abriu no ensaio", why)
 
-    def update_undone(self):
+    def update_undone(self) -> None:
         """Na partida: se o vigia desfez a última atualização, avisa por quê."""
         note = bootguard.take_undone(self.cfg.data_dir)
         if not note:
@@ -196,7 +197,7 @@ class UpdaterMixin(Area):
         self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
         self.p.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
 
-    def update_rollback(self, actor, d):
+    def update_rollback(self, actor, d) -> dict[str, Any]:
         self._update_guard(actor, d)
         prev = self.db.setting("update_prev_sha") or ""
         if not SHA_RX.match(prev):

@@ -8,6 +8,7 @@ import shutil
 import socket
 import subprocess
 import sys
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
 from . import extras, snapbin, vault
@@ -35,7 +36,7 @@ TOGETHER = 6          # quantas ferramentas respondem ao mesmo tempo
 KUBECTL = "https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/"          # sem o snap
 
 
-def _mark(path):
+def _mark(path) -> str:
     """Muda quando o programa é trocado ou atualizado. "" quando não dá para saber: o comando do snap é sempre o mesmo, qualquer que seja o pacote."""
     try:
         real = os.path.realpath(path)
@@ -60,7 +61,7 @@ def default_run(cmd):
         return 127, str(e)
 
 
-def default_dns(host):
+def default_dns(host) -> bool:
     try:
         socket.getaddrinfo(host, 443, proto=socket.IPPROTO_TCP)
         return True
@@ -73,7 +74,7 @@ class DoctorMixin(Area):
     run_fn = staticmethod(default_run)
     resolves_fn = staticmethod(default_dns)
 
-    def _tool_answers(self, paths, fresh):
+    def _tool_answers(self, paths, fresh) -> dict[Any, Any]:
         """{ferramenta: (código, o que respondeu)}. Perguntar a versão a todas leva segundos (só o Semgrep, mais de um), então elas respondem juntas,
         e a resposta de quem funcionou vale enquanto o programa for o mesmo. `fresh`: pergunta de novo a todas."""
         known = json.loads(self.db.setting(VERSIONS) or "{}")
@@ -89,7 +90,7 @@ class DoctorMixin(Area):
             self.db.set_setting(VERSIONS, json.dumps(now, ensure_ascii=False))
         return answers
 
-    def tool_checks(self, fresh=True):
+    def tool_checks(self, fresh=True) -> list[Any]:
         """As ferramentas: situação, versão e `install`: "new" (o painel sabe instalar), "update" (há outra versão neste painel) ou ""."""
         out = []
         snapbin.refresh()
@@ -111,10 +112,10 @@ class DoctorMixin(Area):
             out.append({"group": "Ferramentas", "name": name, "ok": ok, "working": False, "detail": detail, "fix": "" if ok else fix, "required": req, "install": install, "mb": extras.size(name) if able else 0})
         return out
 
-    def doctor(self, fresh=True):
+    def doctor(self, fresh=True) -> dict[str, Any]:
         items = []
 
-        def add(group, name, ok, detail="", fix="", required=False, working=False):
+        def add(group, name, ok, detail="", fix="", required=False, working=False) -> None:
             items.append({"group": group, "name": name, "ok": bool(ok), "working": working, "detail": detail, "fix": "" if ok else fix, "required": required})
 
         v = sys.version_info

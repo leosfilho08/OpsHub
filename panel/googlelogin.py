@@ -6,6 +6,7 @@ import secrets
 import time
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from . import security
 from .area import Area
@@ -14,7 +15,7 @@ from .authbase import _b64url, GOOGLE_AUTH, GOOGLE_ISSUERS, GOOGLE_TOKEN, jwt_cl
 
 class GoogleLoginMixin(Area):
     # ------------------------------------------------------------------ Google (OpenID Connect, fluxo com código + PKCE)
-    def google_start(self, ip=""):
+    def google_start(self, ip="") -> dict[str, Any]:
         if not self.google_enabled():
             raise self.Error("o login com Google não está ativado", 400)
         g = self.db.setting
@@ -31,7 +32,7 @@ class GoogleLoginMixin(Area):
             q["hd"] = doms[0]        # só uma dica visual para o Google; a validação real é feita no retorno
         return {"url": GOOGLE_AUTH + "?" + urllib.parse.urlencode(q), "state": state}
 
-    def google_callback(self, code, state, error="", ip=""):
+    def google_callback(self, code, state, error="", ip="") -> str:
         """Devolve o caminho (fragmento) para onde o navegador deve voltar. Nunca coloca o token de sessão na URL:
         entrega um código de troca de 2 minutos e uso único, que a página converte em sessão por POST."""
         back = "/#/auth/done"
@@ -49,7 +50,7 @@ class GoogleLoginMixin(Area):
         x = self._ticket_new("gdone", u["id"], {}, 120, ip)
         return back + "?" + urllib.parse.urlencode({"x": x, "s": state})
 
-    def _google_exchange(self, code, st):
+    def _google_exchange(self, code, st) -> dict:
         g = self.db.setting
         try:
             r = self.auth_transport(GOOGLE_TOKEN, {"code": code, "client_id": g("google_client_id"), "client_secret": g("google_client_secret"),
@@ -83,7 +84,7 @@ class GoogleLoginMixin(Area):
             raise self.Error("o Google devolveu uma identidade que não pode ser aceita")
         return cl
 
-    def _google_domain_ok(self, cl):
+    def _google_domain_ok(self, cl) -> bool:
         doms = [x for x in self.db.setting("google_domains").split(",") if x]
         if not doms:
             return True
@@ -141,7 +142,7 @@ class GoogleLoginMixin(Area):
                         (name, security.hash_password(secrets.token_urlsafe(24) + "Aa1"), role, time.time(), email, str(cl["sub"]), client_id))
         return self.db.one("SELECT * FROM users WHERE id=?", (uid,))
 
-    def google_finish(self, x, ip="", ua=""):
+    def google_finish(self, x, ip="", ua="") -> dict[str, Any]:
         t = self._ticket_get(x, "gdone")
         u = self.db.one("SELECT * FROM users WHERE id=? AND disabled=0", (t["user_id"],)) if t else None
         if not t or not u or not self._ticket_use(t):
@@ -153,7 +154,7 @@ class GoogleLoginMixin(Area):
         tok, user = self._open_session(u, ip, ua, "google")
         return {"token": tok, "user": user}
 
-    def google_unlink(self, actor, password):
+    def google_unlink(self, actor, password) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(password or "", u["pass_hash"]):
             raise self.Error("senha incorreta", 401)

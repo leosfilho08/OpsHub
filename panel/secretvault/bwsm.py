@@ -2,6 +2,7 @@
 import base64
 import json
 import re
+from typing import Any
 
 from . import bwcrypto as crypto
 from .base import ITEM_LIMIT, Provider, SecretVaultError
@@ -17,12 +18,13 @@ class SecretsManagerProvider(Provider):
     config_fields = ("region", "url")
     secret_fields = ("access_token",)
 
-    def __init__(self, config, secrets):
+    def __init__(self, config, secrets) -> None:
         super().__init__(config, secrets)
-        self._token = self._org = self._key = self._list = None
+        self._token = self._org = self._key = None
+        self._list: list[dict[str, Any]] | None = None
 
     @classmethod
-    def validate(cls, config, secrets):
+    def validate(cls, config, secrets) -> None:
         crypto.require_library()
         if config.get("region") not in ("us", "eu", "self"):
             raise SecretVaultError("escolha onde o cofre está: nuvem do Bitwarden ou servidor próprio")
@@ -30,15 +32,15 @@ class SecretsManagerProvider(Provider):
         cls.parse_token(secrets.get("access_token") or "")
 
     @staticmethod
-    def parse_token(text):
+    def parse_token(text) -> tuple[Any, Any, Any]:
         """(id, segredo, chave) de um token no formato 0.<id>.<segredo>:<semente>."""
         m = TOKEN.match(text.strip())
         seed = crypto.unb64(m.group(3)) if m else b""
         if len(seed) != 16:
             raise SecretVaultError("token de acesso inválido; copie o texto inteiro, que começa com «0.»")
-        return m.group(1), m.group(2), crypto.shareable_key(seed, "accesstoken", "sm-access-token")
+        return m.group(1), m.group(2), crypto.shareable_key(seed, "accesstoken", "sm-access-token")      # type: ignore[union-attr]
 
-    def _login(self):
+    def _login(self) -> None:
         identity, _ = endpoints(self.config)
         token_id, secret, key = self.parse_token(self.secrets["access_token"])
         try:
@@ -65,7 +67,7 @@ class SecretsManagerProvider(Provider):
                     raise
                 self._token = None
 
-    def refresh(self):
+    def refresh(self) -> None:
         self._list = None
 
     def _secrets(self):
@@ -74,15 +76,15 @@ class SecretsManagerProvider(Provider):
                           for s in self._api("/organizations/{org}/secrets").get("secrets") or []]
         return self._list
 
-    def check(self):
+    def check(self) -> str:
         self._token = self._list = None
         n = len(self._secrets())
         return f"o token é válido e enxerga {n} {'segredo' if n == 1 else 'segredos'}"
 
-    def items(self):
+    def items(self) -> list[Any]:
         return sorted(self._secrets(), key=lambda i: i["name"].lower())[:ITEM_LIMIT]
 
-    def _detail(self, item):
+    def _detail(self, item) -> dict[Any, Any]:
         found = [s for s in self._secrets() if s["id"] == item] if UUID.match(item) else [s for s in self._secrets() if s["name"] == item]
         if not found:
             raise SecretVaultError(f"o segredo «{item}» não existe, ou o token não tem acesso ao projeto dele", missing=True)
@@ -91,7 +93,7 @@ class SecretsManagerProvider(Provider):
         s = self._api(f"/secrets/{found[0]['id']}")
         return {VALUE: s.get("value"), NOTE: s.get("note")}
 
-    def fields(self, item):
+    def fields(self, item) -> list[Any]:
         return [VALUE]
 
     def read(self, item, field):

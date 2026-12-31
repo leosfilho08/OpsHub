@@ -3,6 +3,7 @@
 O GitHub não informa as dependências pela API de execuções, então elas saem do arquivo do workflow (`needs`), lido no mesmo commit.
 O GitLab informa os estágios e os `needs` por GraphQL. Se nada disso puder ser lido, os jobs continuam aparecendo, sem ordem inventada."""
 import re
+from typing import Any
 
 from . import miniyaml
 
@@ -14,7 +15,7 @@ _STAMP = re.compile(r"^\ufeff?\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?(?:\d\d
 _SECTION = re.compile(r"section_(?:start|end):\d+:[^\r\n]*\r?")
 
 
-def workflow_jobs(text):
+def workflow_jobs(text) -> dict[Any, Any]:
     """Jobs do arquivo do workflow, na ordem: {chave: {"name", "needs"}}. Vazio se o arquivo não puder ser entendido."""
     try:
         jobs = (miniyaml.load(text) or {}).get("jobs")
@@ -44,7 +45,7 @@ def _key_of(name, spec):
     return max(hits, key=lambda k: len(EXPR.sub("", spec[k]["name"])), default=None)
 
 
-def _levels(spec):
+def _levels(spec) -> dict[Any, Any]:
     done = {}
 
     def level(key, path=()):
@@ -56,7 +57,7 @@ def _levels(spec):
     return {k: level(k) for k in spec}
 
 
-def arrange_github(jobs, spec, finished):
+def arrange_github(jobs, spec, finished) -> dict[str, Any]:
     """Coluna = quantos jobs vêm antes. O GitHub só lista um job quando chega a vez dele; os que faltam entram como pendentes."""
     if not spec:
         for j in jobs:
@@ -81,7 +82,7 @@ def arrange_github(jobs, spec, finished):
     return {"jobs": jobs, "columns": [f"Etapa {i + 1}" for i in range(len(used))], "order_known": True}
 
 
-def arrange_gitlab(jobs, stages, needs):
+def arrange_gitlab(jobs, stages, needs) -> dict[str, Any]:
     """Coluna = estágio do .gitlab-ci.yml. Sem a ordem dos estágios, vale a de criação dos jobs, que o GitLab numera nessa ordem."""
     jobs.sort(key=lambda j: int(j["id"] or 0))
     names = [s for s in stages if any(j["group"] == s for j in jobs)]
@@ -92,7 +93,7 @@ def arrange_gitlab(jobs, stages, needs):
     return {"jobs": jobs, "columns": names, "order_known": True}
 
 
-def clean_log(text):
+def clean_log(text) -> str:
     """Log do provedor sem cores, horários por linha e marcas internas de grupo."""
     out = []
     for line in str(text or "").replace("\r\n", "\n").split("\n"):

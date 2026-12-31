@@ -5,6 +5,7 @@ As etapas copiam primeiro a lista de dependências e só depois o código: um co
 import json
 import re
 import struct
+from typing import Any
 
 from . import langversions
 from .stackbase import KEEP, Project, Stack
@@ -21,7 +22,7 @@ def _rx(rx, text, default=""):
     return m[1] if m else default
 
 
-def _files(p: Project, *suffixes, depth=3, skip=SKIP):
+def _files(p: Project, *suffixes, depth=3, skip=SKIP) -> list[Any]:
     """Caminhos relativos dos arquivos com estas terminações, da raiz para dentro, sem seguir atalhos."""
     out, level, seen = [], [p.root], 0
     for _ in range(depth + 1):
@@ -42,16 +43,16 @@ def _files(p: Project, *suffixes, depth=3, skip=SKIP):
     return out
 
 
-def _copy(*paths, to="./"):
+def _copy(*paths, to="./") -> str:
     return "COPY " + json.dumps([*paths, to]) + "\n"
 
 
 # ----------------------------------------------------------------------------- .NET (C#, F# e VB)
-def _dotnet_projects(p):
+def _dotnet_projects(p) -> list[tuple[Any, Any]]:
     return [(f, p.read(f)) for f in _files(p, ".csproj", ".fsproj", ".vbproj")[:20]]
 
 
-def _dotnet_windows(text):
+def _dotnet_windows(text) -> bool:
     """Só roda no Windows: .NET Framework, WinForms ou WPF."""
     return bool(re.search(r"<TargetFrameworkVersion>|<TargetFrameworks?>\s*net[1-4]\d|<TargetFrameworks?>[^<]*-windows|<UseW(PF|indowsForms)>\s*true", text, re.I))
 
@@ -209,7 +210,7 @@ def _elf(p, rel):
     return MACHINES.get(struct.unpack_from("<H", head, 18)[0], "")
 
 
-def _programs(p):
+def _programs(p) -> list[Any]:
     """Programas Linux que vieram prontos no repositório. O compilador do Delphi grava em Linux64/Release, sem extensão."""
     out, level, seen = [], [p.root], 0
     for _ in range(5):
@@ -247,7 +248,7 @@ def detect_program(p: Project):
 
 
 # ----------------------------------------------------------------------------- o que não roda aqui, e o caminho
-def why_not(p: Project):
+def why_not(p: Project) -> dict[str, Any] | None:
     """{title, text} quando o projeto claramente não roda em container Linux; None nos outros casos."""
     projects = _dotnet_projects(p)
     if projects and all(_dotnet_windows(t) or "Microsoft.NET.Test.Sdk" in t for _, t in projects):

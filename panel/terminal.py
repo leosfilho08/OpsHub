@@ -16,6 +16,7 @@ import termios
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from . import security
 from .area import Area
@@ -35,7 +36,7 @@ ANSI = re.compile(r"\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|
 
 
 class Session:
-    def __init__(self, sid, user, app, container, server, ip):
+    def __init__(self, sid, user, app, container, server, ip) -> None:
         self.id, self.user, self.app, self.container, self.server, self.ip = sid, user, app, container, server, ip
         self.started = time.time()
         self.last = self.started
@@ -45,12 +46,12 @@ class Session:
 
 
 class TerminalMixin(Area):
-    def _terminal_init(self):
+    def _terminal_init(self) -> None:
         self._tickets, self._tsessions, self._tfail, self._tconfirmed = {}, {}, {}, {}
         self._tlock = threading.Lock()
 
     # ------------------------------------------------------------------ política
-    def terminal_policy(self):
+    def terminal_policy(self) -> dict[str, Any]:
         g = self.db.setting
 
         def n(k, d, lo, hi):
@@ -67,7 +68,7 @@ class TerminalMixin(Area):
                 "idle_minutes": n("terminal_idle_min", 15, 1, 240), "max_minutes": n("terminal_max_min", 60, 5, 720),
                 "max_sessions": n("terminal_max_sessions", 4, 1, 20), "retention_days": n("terminal_retention_days", 90, 1, 3650)}
 
-    def _tfa_mode_set(self, actor, mode, d):
+    def _tfa_mode_set(self, actor, mode, d) -> None:
         cur = self.terminal_policy()["tfa_mode"]
         if mode not in TFA_MODES:
             raise self.Error("exigência de 2FA inválida (required, if_enabled ou password)")
@@ -88,7 +89,7 @@ class TerminalMixin(Area):
         with self._tlock:
             self._tconfirmed.clear()
 
-    def terminal_policy_set(self, actor, d):
+    def terminal_policy_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         if "enabled" in d:
             self.db.set_setting("terminal_enabled", "1" if d["enabled"] else "0")
@@ -109,7 +110,7 @@ class TerminalMixin(Area):
         self.db.audit(actor["username"], "terminal.politica", ",".join(sorted(k for k in d if k not in ("password", "confirm_weaker"))))
         return self.terminal_policy()
 
-    def terminal_app_set(self, actor, app_id, enabled):
+    def terminal_app_set(self, actor, app_id, enabled) -> dict[str, Any]:
         self.require(actor, "admin")
         a = self.p.apps.get_app(app_id)
         self.db.x("UPDATE apps SET terminal_enabled=? WHERE id=?", (1 if enabled else 0, app_id))
@@ -117,7 +118,7 @@ class TerminalMixin(Area):
         return self.terminal_info(actor, app_id)
 
     # ------------------------------------------------------------------ consulta
-    def _terminal_targets(self, a):
+    def _terminal_targets(self, a) -> list[Any]:
         act, _ = self.placements(a, persist=False)
         res = []
         for pl in act:
@@ -126,7 +127,7 @@ class TerminalMixin(Area):
             res.append({"idx": pl["idx"], "container": pl["name"], "where": pl["where"], "state": state})
         return res
 
-    def terminal_info(self, actor, app_id):
+    def terminal_info(self, actor, app_id) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         pol = self.terminal_policy()
         has_2fa = bool(actor.get("totp_enabled"))
@@ -144,7 +145,7 @@ class TerminalMixin(Area):
                 "reconfirm_in": self._terminal_grace_left(actor["username"]), "reauth_minutes": pol["reauth_minutes"],
                 "containers": self._terminal_targets(a), "idle_minutes": pol["idle_minutes"], "max_minutes": pol["max_minutes"]}
 
-    def _terminal_grace_left(self, username, ip=None):
+    def _terminal_grace_left(self, username, ip=None) -> int:
         """Segundos que faltam da janela 'não pedir de novo' (0 = vai pedir senha/código)."""
         mins = self.terminal_policy()["reauth_minutes"]
         c = self._tconfirmed.get(username)
@@ -153,14 +154,14 @@ class TerminalMixin(Area):
         return max(0, int(c["at"] + mins * 60 - time.time()))
 
     # ------------------------------------------------------------------ abertura
-    def _terminal_throttle(self, username):
+    def _terminal_throttle(self, username) -> None:
         now = time.time()
         fails = [t for t in self._tfail.get(username, []) if now - t < 600]
         self._tfail[username] = fails
         if len(fails) >= 5:
             raise self.Error("muitas confirmações incorretas; aguarde 10 minutos", 429)
 
-    def terminal_ticket(self, actor, app_id, d, ip=""):
+    def terminal_ticket(self, actor, app_id, d, ip="") -> dict[str, Any]:
         self.require(actor, "admin")
         pol = self.terminal_policy()
         a = self.p.apps.get_app(app_id)
@@ -191,8 +192,8 @@ class TerminalMixin(Area):
             self._tickets[tk] = {"exp": now + TICKET_TTL, "user": actor["username"], "uid": actor["id"], "app_id": app_id, "idx": idx, "ip": ip}
         return {"ticket": tk, "expires_in": TICKET_TTL, "container": t["container"], "where": t["where"]}
 
-    def _terminal_confirm(self, actor, u, a, d, ip, ask_code):
-        def fail(msg, extra=None):
+    def _terminal_confirm(self, actor, u, a, d, ip, ask_code) -> None:
+        def fail(msg, extra=None) -> None:
             self._tfail.setdefault(actor["username"], []).append(time.time())
             self.db.audit(actor["username"], "terminal.confirmacao_falhou", a["name"], msg, ip)
             raise self.Error(msg, 403, extra)      # 403, não 401: o navegador trata 401 como sessão expirada e deslogaria o administrador
@@ -213,7 +214,7 @@ class TerminalMixin(Area):
             with self._tlock:
                 self._tconfirmed[actor["username"]] = {"at": time.time(), "ip": ip}
 
-    def terminal_session(self, ticket, ip):
+    def terminal_session(self, ticket, ip) -> Session:
         """Consome o ticket (uso único) e cria a sessão; chamado pelo handler do WebSocket."""
         with self._tlock:
             tk = self._tickets.pop(ticket or "", None)
@@ -239,7 +240,7 @@ class TerminalMixin(Area):
         return sess
 
     # ------------------------------------------------------------------ execução
-    def terminal_run(self, sess, ws, abort=None):
+    def terminal_run(self, sess, ws, abort=None) -> None:
         """Ponte entre o WebSocket e o shell (pty). Bloqueia até a sessão terminar."""
         pol = self.terminal_policy()
         sess.abort = abort
@@ -271,7 +272,7 @@ class TerminalMixin(Area):
         dec = codecs.getincrementaldecoder("utf-8")("replace")
         castlock = threading.Lock()
 
-        def pump():
+        def pump() -> None:
             try:
                 while not done.is_set():
                     r, _, _ = select.select([master], [], [], 0.5)
@@ -296,7 +297,7 @@ class TerminalMixin(Area):
             finally:
                 done.set()
                 try:
-                    code = proc.wait(timeout=3)
+                    code: int | None = proc.wait(timeout=3)
                 except subprocess.TimeoutExpired:
                     code = None
                 try:
@@ -310,7 +311,7 @@ class TerminalMixin(Area):
                     except Exception:  # noqa: BLE001
                         pass
 
-        def watchdog():
+        def watchdog() -> None:
             nonlocal reason
             while not done.wait(2):
                 now = time.time()
@@ -364,7 +365,7 @@ class TerminalMixin(Area):
             self._finish_terminal(sess, castf, reason)
 
     @staticmethod
-    def _kill_proc(proc):
+    def _kill_proc(proc) -> None:
         if proc and proc.poll() is None:
             try:
                 os.killpg(proc.pid, 15)
@@ -378,7 +379,7 @@ class TerminalMixin(Area):
                 except OSError:
                     pass
 
-    def _finish_terminal(self, sess, castf, reason):
+    def _finish_terminal(self, sess, castf, reason) -> None:
         try:
             castf.close()
         except OSError:
@@ -390,7 +391,7 @@ class TerminalMixin(Area):
         self.db.audit(sess.user, "terminal.fechou", f"{sess.app['name']}/{sess.container}", f"sessão {sess.id}; {int(now - sess.started)}s; {reason}", sess.ip)
 
     # ------------------------------------------------------------------ gestão
-    def terminal_sessions(self, actor):
+    def terminal_sessions(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         rows = self.db.q("SELECT id,user,app_id,app_name,container,server,ip,started,ended,bytes_out,bytes_in,reason FROM terminal_sessions ORDER BY started DESC LIMIT 60")
         with self._tlock:
@@ -399,7 +400,7 @@ class TerminalMixin(Area):
             r["active"] = r["id"] in live
         return {"sessions": rows, "policy": self.terminal_policy()}
 
-    def terminal_kill(self, actor, sid):
+    def terminal_kill(self, actor, sid) -> dict[str, Any]:
         self.require(actor, "admin")
         with self._tlock:
             s = self._tsessions.get(sid)
@@ -409,7 +410,7 @@ class TerminalMixin(Area):
         self.db.audit(actor["username"], "terminal.encerrou", s.container, f"sessão {sid} de {s.user}")
         return {"ok": True}
 
-    def terminal_recording(self, actor, sid):
+    def terminal_recording(self, actor, sid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self.db.one("SELECT rec_file, user, container FROM terminal_sessions WHERE id=?", (sid,))
         if not r or not r["rec_file"]:
@@ -429,7 +430,7 @@ class TerminalMixin(Area):
         txt = ANSI.sub("", "".join(out)).replace("\r\n", "\n").replace("\r", "\n")
         return {"text": txt[-400_000:], "truncated": len(txt) > 400_000, "file": f.name}
 
-    def terminal_cast_file(self, actor, sid):
+    def terminal_cast_file(self, actor, sid) -> tuple[Any, Any]:
         self.require(actor, "admin")
         r = self.db.one("SELECT rec_file FROM terminal_sessions WHERE id=?", (sid,))
         f = Path(self.cfg.data_dir) / "terminal" / os.path.basename(r["rec_file"] if r else "x")
@@ -438,7 +439,7 @@ class TerminalMixin(Area):
         self.db.audit(actor["username"], "terminal.baixou_gravacao", sid)
         return f.read_bytes(), f.name
 
-    def terminal_cleanup(self):
+    def terminal_cleanup(self) -> None:
         days = self.terminal_policy()["retention_days"]
         cutoff = time.time() - days * 86400
         tdir = Path(self.cfg.data_dir) / "terminal"
@@ -452,7 +453,7 @@ class TerminalMixin(Area):
         self.db.x("UPDATE terminal_sessions SET rec_file='' WHERE started<?", (cutoff,))
         self.db.x("DELETE FROM terminal_sessions WHERE started<?", (cutoff - 400 * 86400,))
 
-    def terminal_shutdown(self):
+    def terminal_shutdown(self) -> None:
         with self._tlock:
             for s in self._tsessions.values():
                 s.kill_reason = "painel em encerramento"

@@ -11,6 +11,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 from . import halt, legacy, pkgcache, progress
 from .errors import PanelError
@@ -42,12 +43,12 @@ COSIGN_ERRORS = (("no signatures found", "a imagem não foi assinada"), ("no mat
 
 
 class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, ComposeCliMixin, NetworksCliMixin, ImageScanMixin, ImagePullMixin, TestRunsMixin):
-    def __init__(self, network=legacy.NAME, host=None, name="local"):
+    def __init__(self, network=legacy.NAME, host=None, name="local") -> None:
         self.network = network
         self.host = host          # ex.: ssh://usuario@servidor:22 (None = Docker local)
         self.name = name
         self._views = {}
-        self._stats = None        # ContainerStats, descoberto no primeiro uso
+        self._stats: Any = None        # ContainerStats, descoberto no primeiro uso
 
     def for_server(self, server):
         """Motor apontado para outro servidor (Docker via SSH). server=None devolve o local."""
@@ -64,7 +65,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             self._views[host] = DockerEngine(self.network, host=host, name=server["name"])
         return self._views[host]
 
-    def _env(self):
+    def _env(self) -> dict[str, Any]:
         env = dict(os.environ)
         if self.host:
             env["DOCKER_HOST"] = self.host
@@ -79,7 +80,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         if dest is self or dest.host == self.host:
             return True, "mesmo servidor"
         try:
-            save = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._env())
+            save: Any = subprocess.Popen(["docker", "save", image], stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=self._env())
             load = subprocess.run(["docker", "load"], stdin=save.stdout, capture_output=True, text=True, env=dest._env(), timeout=1800)
             save.stdout.close()
             err = save.stderr.read().decode(errors="ignore")
@@ -108,10 +109,10 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         found = re.search(r"\$2[aby]\$\d\d\$[./A-Za-z0-9]{53}", out)
         return found[0] if rc == 0 and found else ""
 
-    def remove_proxy(self):
+    def remove_proxy(self) -> None:
         self._run(["rm", "-f", "tb-proxy"], timeout=30)
 
-    def ensure_tunnel(self, token):
+    def ensure_tunnel(self, token) -> tuple[bool, Any]:
         """O programa que liga este computador à Cloudflare. Só conversa com o proxy, pela rede do Docker; nenhuma porta é aberta."""
         self._run(["rm", "-f", "tb-tunel"], timeout=30)
         with env_file({"TUNNEL_TOKEN": token}) as ef:
@@ -119,10 +120,10 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                                  "--security-opt", "no-new-privileges", "--read-only", "--env-file", ef, "cloudflare/cloudflared:latest", "tunnel", "--no-autoupdate", "run"], timeout=300)
         return rc == 0, out.strip()[-800:]
 
-    def remove_tunnel(self):
+    def remove_tunnel(self) -> None:
         self._run(["rm", "-f", "tb-tunel"], timeout=30)
 
-    def reload_proxy(self):
+    def reload_proxy(self) -> tuple[bool, Any]:
         rc, out = self._run(["exec", "tb-proxy", "caddy", "reload", "--config", "/etc/caddy/Caddyfile", "--force"], timeout=60)
         return rc == 0, out.strip()[-800:]
 
@@ -162,13 +163,13 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["exec", "tb-proxy", "caddy", "version"], timeout=6)
         return out.strip() if rc == 0 else ""
 
-    def ensure_network(self):
+    def ensure_network(self) -> None:
         rc, _ = self._run(["network", "inspect", self.network], timeout=15)
         if rc != 0:
             self._run(["network", "create", self.network], timeout=30)
 
     # ------------------------------------------------------------- imagens
-    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target=""):
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target="") -> tuple[bool, Any]:
         cached = self._with_packages(dockerfile, image)
         args = ["build", "-t", image, "-f", str(cached or dockerfile), *(["--target", target] if target else [])]
         if cache_ref:       # reaproveita camadas de builds anteriores (cache inline publicado no registry)
@@ -200,7 +201,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             shutil.copyfile(ignore, f"{copy}.dockerignore")
         return copy
 
-    def push_as(self, image, ref, config=None):
+    def push_as(self, image, ref, config=None) -> tuple[bool, Any]:
         """Envia a imagem com o nome que ela tem no registry, sem deixar uma etiqueta a mais no computador."""
         rc, out = self._run(["tag", image, ref], timeout=30)
         if rc == 0:
@@ -208,7 +209,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             self._run(["rmi", ref], timeout=30)
         return rc == 0, out.strip()[-300:]
 
-    def push_cache(self, image, cache_ref, config=None):
+    def push_cache(self, image, cache_ref, config=None) -> tuple[bool, Any]:
         """Publica a imagem recém-construída como cache (tag buildcache) para os próximos builds."""
         rc, out = self._run(["tag", image, cache_ref], timeout=30)
         if rc != 0:
@@ -217,7 +218,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         return rc == 0, out.strip()[-200:]
 
     # ------------------------------------------------------------- cadeia de suprimentos
-    def login_registry(self, host, user, password, config):
+    def login_registry(self, host, user, password, config) -> tuple[bool, Any]:
         """docker login com a senha pela entrada padrão (nunca na linha de comando) em uma pasta de configuração isolada."""
         rc, out = self._run(["login", host, "-u", user, "--password-stdin"], timeout=60, input_=password, config=config)
         return rc == 0, out.strip()[-300:].replace(password, "***")
@@ -237,11 +238,11 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["pull", "--quiet", ref], timeout=900, config=config)
         return rc == 0, out.strip()[-300:]
 
-    def tag(self, src, dst):
+    def tag(self, src, dst) -> bool:
         rc, _ = self._run(["tag", src, dst], timeout=30)
         return rc == 0
 
-    def image_fingerprint(self, image):
+    def image_fingerprint(self, image) -> dict[str, Any] | None:
         """O que a imagem é por dentro: camadas (hash do conteúdo) e como ela roda. O Id muda conforme o Docker guarda as imagens; isto não."""
         rc, out = self._run(["image", "inspect", image], timeout=20)
         try:
@@ -249,7 +250,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         except (ValueError, IndexError):
             d = None
         layers = ((d or {}).get("RootFS") or {}).get("Layers")
-        if not layers:
+        if not d or not layers:
             return None
         c = d.get("Config") or {}
         return {"layers": layers, **{k: c[k] for k in RUNS_AS if c.get(k)}}
@@ -263,7 +264,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["inspect", "-f", "{{.Image}}", name], timeout=20)
         return out.strip() if rc == 0 and out.strip().startswith("sha256:") else ""
 
-    def container_digests(self, name):
+    def container_digests(self, name) -> set[Any]:
         """Os resumos, no registry, da imagem que o container usa. No Docker atual, o próprio Id já é um deles."""
         ident = self.container_image(name)
         rc, out = self._run(["image", "inspect", "-f", "{{range .RepoDigests}}{{println .}}{{end}}", ident or "-"], timeout=20)
@@ -324,7 +325,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         """Configuração REAL de um container em execução (para detectar desvios): privilégios, capacidades, montagens, imagem."""
         return self.inspect_runtimes([name]).get(name)
 
-    def inspect_runtimes(self, names):
+    def inspect_runtimes(self, names) -> dict[Any, Any]:
         """{container: a configuração dele} em um pedido só; quem não existe fica de fora."""
         if not names:
             return {}
@@ -336,7 +337,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         return {c.get("Name", "").lstrip("/"): self._runtime_of(c) for c in found} if isinstance(found, list) else {}
 
     @staticmethod
-    def _runtime_of(c):
+    def _runtime_of(c) -> dict[str, Any]:
         hc, st = c.get("HostConfig") or {}, c.get("State") or {}
         return {"image_id": c.get("Image", ""), "image": (c.get("Config") or {}).get("Image", ""), "privileged": bool(hc.get("Privileged")), "cap_add": hc.get("CapAdd") or [],
                 "read_only": bool(hc.get("ReadonlyRootfs")), "network_mode": hc.get("NetworkMode", ""), "networks": sorted((c.get("NetworkSettings") or {}).get("Networks") or {}), "pid_mode": hc.get("PidMode", ""), "ipc_mode": hc.get("IpcMode", ""),
@@ -357,7 +358,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         m = re.search(r"SHA256:\S+", out)
         return m[0] if rc == 0 and m else ""
 
-    def host_usage(self, server, root="/"):
+    def host_usage(self, server, root="/") -> dict[str, Any] | None:
         """Processador, memória e disco da outra máquina, por SSH (serverpage.py). None se ela não respondeu no formato esperado."""
         rc, out = self._run_raw(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-p", str(server["ssh_port"]), "-l", server["ssh_user"], "--", server["host"], read_command(root)], timeout=20)
         return parse_usage(out) if rc == 0 else None
@@ -369,15 +370,15 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             return rc == 0, out.strip()[-200:]
         return True, ""
 
-    def connect_net(self, net, container, aliases=()):
+    def connect_net(self, net, container, aliases=()) -> tuple[bool, Any]:
         rc, out = self._run(["network", "connect", *[x for a in aliases for x in ("--alias", a)], net, container], timeout=20)
         return rc == 0 or "already exists" in out, out.strip()[-200:]
 
-    def disconnect_net(self, net, container):
+    def disconnect_net(self, net, container) -> tuple[bool, Any]:
         rc, out = self._run(["network", "disconnect", net, container], timeout=30)
         return rc == 0 or "is not connected" in out, out.strip()[-200:]
 
-    def container_networks(self, container):
+    def container_networks(self, container) -> set[Any] | None:
         """Redes a que o container está ligado, ou None se ele não existe."""
         rc, out = self._run(["inspect", "-f", "{{json .NetworkSettings.Networks}}", container], timeout=15)
         try:
@@ -385,7 +386,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         except ValueError:
             return None
 
-    def remove_net(self, name):
+    def remove_net(self, name) -> tuple[bool, Any]:
         """Apaga a rede se só o proxy ainda estiver nela. Com qualquer outro container, o Docker recusa e ela fica."""
         self._run(["network", "disconnect", name, "tb-proxy"], timeout=30)
         rc, out = self._run(["network", "rm", name], timeout=30)
@@ -398,12 +399,12 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         except Exception as e:  # noqa: BLE001
             return 1, str(e)
 
-    def remove_image(self, image):
+    def remove_image(self, image) -> None:
         self._run(["rmi", image], timeout=60)
 
     # ------------------------------------------------------------- containers
     @staticmethod
-    def _runtime_args(rt):
+    def _runtime_args(rt) -> list[Any]:
         """Endurecimento opcional por aplicação: rootfs somente leitura, tmpfs, seccomp/AppArmor, usuário e limite de processos."""
         a = []
         if rt.get("read_only"):
@@ -419,7 +420,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         a += ["--pids-limit", str(rt.get("pids_limit") or 512)]
         return a
 
-    def _init_args(self, image):
+    def _init_args(self, image) -> list[Any]:
         """Um processo 1 que repassa o pedido para encerrar. Sem ele, Node e Python sem tratamento próprio nunca o recebem, e cada troca de versão
         esperava 10 s até o corte. A imagem que já traz o seu (s6, tini, systemd) exige ser a primeira e continua como está."""
         rc, out = self._run(["image", "inspect", "-f", "{{json .Config.Entrypoint}} {{json .Config.Cmd}}", image], timeout=15)
@@ -451,7 +452,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             rc, out = self._run(["start", name], timeout=120)
         return rc == 0, (out.strip() + (f"\nnão consegui ligar à rede {', '.join(lost)}" if lost else ""))[-1500:]
 
-    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory=""):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory="") -> tuple[bool, Any]:
         """Comando único (ex.: migração de banco) na imagem nova, na mesma rede dos bancos, antes de trocar a produção."""
         rt = runtime or {}
         args = ["run", "--rm", *[x for net in [rt.get("network") or self.network, *(rt.get("extra_networks") or [])] for x in ("--network", net)], "--security-opt", "no-new-privileges", "--cap-drop", "ALL", "--pids-limit", str(rt.get("pids_limit") or 512),
@@ -465,7 +466,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             out += f"\n✘ o comando foi encerrado: passou do limite de {memory} de memória. Aumente a memória da aplicação ou PANEL_RELEASE_MEMORY, no painel"
         return rc == 0, out[-4000:]
 
-    def halt(self, name):
+    def halt(self, name) -> tuple[bool, Any]:
         rc, out = self._run(["stop", "-t", "30", name], timeout=90)
         return rc == 0, out.strip()[-300:]
 
@@ -476,16 +477,16 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             raise PanelError(f"não consegui saber quem usa o volume {volume}: {out.strip()[-200:]}", 502)
         return out.split()
 
-    def warming(self, name):
+    def warming(self, name) -> bool:
         """O container ligou, mas o teste de saúde dele ainda não passou."""
         rc, out = self._run(["inspect", "-f", "{{if .State.Health}}{{.State.Health.Status}}{{end}}", name], timeout=15)
         return rc == 0 and out.strip() == "starting"
 
-    def resume(self, name):
+    def resume(self, name) -> tuple[bool, Any]:
         rc, out = self._run(["start", name], timeout=60)
         return rc == 0, out.strip()[-300:]
 
-    def restart(self, name):
+    def restart(self, name) -> tuple[bool, Any]:
         rc, out = self._run(["restart", name], timeout=120)
         return rc == 0, out.strip()[-500:]
 
@@ -494,13 +495,13 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["ps", "--filter", f"label=com.docker.compose.project.working_dir={workdir}", "--filter", f"label=com.docker.compose.service={service}", "--format", "{{.Names}}"], timeout=15)
         return out.split()[0] if rc == 0 and out.strip() else ""
 
-    def dump_to_file(self, container, args, dest, timeout=3600):
+    def dump_to_file(self, container, args, dest, timeout=3600) -> tuple[bool, str]:
         """Executa o comando no container e grava a saída compactada (gzip) em dest, sem carregar tudo na memória."""
         import gzip
         import shutil
         import tempfile
         with tempfile.TemporaryFile() as errors:      # num arquivo: um programa que fala muito encheria um pipe que ninguém está lendo e travaria a cópia
-            p = subprocess.Popen(["docker", "exec", container, *args], stdout=subprocess.PIPE, stderr=errors, env=self._env())
+            p: Any = subprocess.Popen(["docker", "exec", container, *args], stdout=subprocess.PIPE, stderr=errors, env=self._env())
             try:
                 with gzip.open(dest, "wb") as f:
                     shutil.copyfileobj(p.stdout, f, 1 << 20)
@@ -511,10 +512,10 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             errors.seek(0)
             return p.returncode == 0, errors.read().decode(errors="ignore")[-800:]
 
-    def restore_from_file(self, container, args, src, timeout=3600):
+    def restore_from_file(self, container, args, src, timeout=3600) -> tuple[bool, str]:
         import gzip
         import shutil
-        p = subprocess.Popen(["docker", "exec", "-i", container, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self._env())
+        p: Any = subprocess.Popen(["docker", "exec", "-i", container, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=self._env())
         try:
             with gzip.open(src, "rb") as f:
                 shutil.copyfileobj(f, p.stdin, 1 << 20)
@@ -526,19 +527,19 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             return False, str(e)
         return p.returncode == 0, out[-800:]
 
-    def cp_from(self, container, path, dest):
+    def cp_from(self, container, path, dest) -> tuple[bool, Any]:
         rc, out = self._run(["cp", f"{container}:{path}", str(dest)], timeout=600)
         return rc == 0, out.strip()[-500:]
 
-    def cp_to(self, container, src, path):
+    def cp_to(self, container, src, path) -> tuple[bool, Any]:
         rc, out = self._run(["cp", str(src), f"{container}:{path}"], timeout=600)
         return rc == 0, out.strip()[-500:]
 
-    def image_exists(self, image):
+    def image_exists(self, image) -> bool:
         rc, _ = self._run(["image", "inspect", image], timeout=15)
         return rc == 0
 
-    def images_present(self, images):
+    def images_present(self, images) -> set[Any]:
         """Quais destas imagens existem aqui, em um pedido só. A que o Docker não disser com todas as letras é perguntada sozinha."""
         images = list(dict.fromkeys(images))
         if not images:
@@ -551,13 +552,13 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         return {i for i in images if i in tags or i not in gone and self.image_exists(i)}
 
     @staticmethod
-    def _mount_args(src, dst, readonly=False):
+    def _mount_args(src, dst, readonly=False) -> list[str]:
         """Caminho absoluto = bind mount com --mount (falha se a pasta não existir, em vez de criá-la no disco errado); senão volume nomeado."""
         if str(src).startswith("/"):
             return ["--mount", f"type=bind,source={src},target={dst}" + (",readonly" if readonly else "")]
         return ["-v", f"{src}:{dst}" + (":ro" if readonly else "")]
 
-    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()):
+    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()) -> tuple[bool, Any]:
         """`extra`: outras pastas do banco, além da de dados (origem, destino)."""
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped",
@@ -567,7 +568,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             rc, out = self._run(args, timeout=300)
         return rc == 0, out.strip()[-1500:]
 
-    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
+    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1") -> tuple[bool, Any]:
         """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024", *self._log_args(),
@@ -591,7 +592,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                 return True, ""
         return False, out.strip()[-400:]
 
-    def create_folder(self, path, uid, gid):
+    def create_folder(self, path, uid, gid) -> tuple[bool, Any]:
         """Cria `path` onde o usuário do painel não pode gravar. Com `-v`, o próprio Docker (root) cria a pasta que falta, e o container só enxerga
         ela, nunca a pasta de cima. Se alguém a criou antes e já há algo dentro, ou ela não é do root, o dono não muda."""
         if not self.image_exists("alpine:3.20"):
@@ -633,16 +634,16 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                 break
         return rc == 0, out.strip()[-400:]
 
-    def exec(self, name, args, timeout=600, input_=None):
+    def exec(self, name, args, timeout=600, input_=None) -> tuple[bool, Any]:
         rc, out = self._run(["exec", *(["-i"] if input_ is not None else []), name, *args], timeout=timeout, input_=input_)
         return rc == 0, out
 
-    def terminal_command(self, name):
+    def terminal_command(self, name) -> tuple[list[Any], dict[str, Any]]:
         """Comando (argv, env) que abre um shell interativo dentro do container; roda sob um pty do painel."""
         script = "if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi"
         return ["docker", "exec", "-it", "-e", "TERM=xterm-256color", name, "sh", "-c", script], self._env()
 
-    def stop(self, name):
+    def stop(self, name) -> None:
         """Pede para o programa encerrar (SIGTERM, até 10 s) antes de remover, para os pedidos em andamento terminarem."""
         self._run(["stop", "-t", "10", name], timeout=60)
         self._run(["rm", "-f", name], timeout=60)
@@ -651,12 +652,12 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["inspect", "-f", "{{.State.Status}}", name], timeout=15)
         return out.strip() if rc == 0 else "absent"
 
-    def statuses(self):
+    def statuses(self) -> dict[str, Any] | None:
         """{container: situação} de todos os desta máquina, inclusive os parados. None se o Docker não respondeu."""
         rc, out = self._run(["ps", "-a", "--format", "{{.Names}}\t{{.State}}"], timeout=30)
         return dict(line.split("\t", 1) for line in out.splitlines() if "\t" in line) if rc == 0 else None
 
-    def fate(self, name):
+    def fate(self, name) -> dict[str, Any]:
         """O que o Docker sabe de um container que não fica no ar: situação, código de saída, falta de memória, reinícios e segundos no ar."""
         rc, out = self._run(["inspect", "-f", "{{.State.Status}}|{{.State.ExitCode}}|{{.State.OOMKilled}}|{{.RestartCount}}|{{.State.StartedAt}}", name], timeout=15)
         if rc != 0:
@@ -668,7 +669,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             up = 0
         return {"status": status, "exit": int(code), "oom": oom == "true", "restarts": int(restarts), "up": max(0, up) if status == "running" else 0}
 
-    def no_avx(self):
+    def no_avx(self) -> bool:
         """True só quando dá para ter certeza: Docker neste computador, x86, e o processador não oferece AVX."""
         if self.host:
             return False
@@ -676,7 +677,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
             flags = next((x.split() for x in Path("/proc/cpuinfo").read_text().splitlines() if x.startswith("flags")), None)
         except OSError:
             return False
-        return bool(flags) and "avx" not in flags
+        return flags is not None and "avx" not in flags
 
     def data_names(self, volume, image):
         """Os nomes na pasta de dados de um banco, ou None se não deu para olhar."""
@@ -687,7 +688,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run(["logs", "--tail", str(tail), "--timestamps", name], timeout=30)
         return out if rc == 0 else f"(sem logs: {out.strip()})"
 
-    def published_ports(self):
+    def published_ports(self) -> list[Any]:
         """Portas publicadas por containers: [{name, ip, host_port, container_port}] (docker ps)."""
         rc, out = self._run(["ps", "--format", "{{.Names}}\t{{.Ports}}"], timeout=30)
         res = []
@@ -699,7 +700,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                 res.append({"name": name, "ip": (m.group("ip") or "0.0.0.0").strip("[]"), "host_port": int(m.group("hp")), "container_port": int(m.group("cp"))})
         return res
 
-    def list_containers(self):
+    def list_containers(self) -> list[Any]:
         """Todos os containers da máquina (inclusive parados): [{name,id,image,state,status,ports,labels,created}]."""
         rc, out = self._run(["ps", "-a", "--no-trunc", "--format", "{{json .}}"], timeout=30)
         res = []
@@ -715,12 +716,12 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
                         "labels": dict(kv.split("=", 1) for kv in d.get("Labels", "").split(",") if "=" in kv)})
         return res
 
-    def container_action(self, name, action):
+    def container_action(self, name, action) -> tuple[bool, Any]:
         verbs = {"start": ["start", name], "stop": ["stop", "-t", "20", name], "restart": ["restart", name], "pause": ["pause", name], "unpause": ["unpause", name], "remove": ["rm", "-f", name]}
         rc, out = self._run(verbs[action], timeout=90)
         return rc == 0, out.strip()[-400:]
 
-    def container_update(self, name, memory=None, cpus=None, restart=None):
+    def container_update(self, name, memory=None, cpus=None, restart=None) -> tuple[bool, Any]:
         args = ["update"]
         if memory:
             args += ["--memory", memory, "--memory-swap", memory]
@@ -731,7 +732,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         rc, out = self._run([*args, name], timeout=30)
         return rc == 0, out.strip()[-400:]
 
-    def container_limits(self, name):
+    def container_limits(self, name) -> dict[str, Any]:
         rc, out = self._run(["inspect", "-f", "{{.HostConfig.Memory}}|{{.HostConfig.NanoCpus}}|{{.HostConfig.RestartPolicy.Name}}", name], timeout=15)
         if rc != 0:
             return {"memory_mb": 0, "cpus": 0, "restart": ""}

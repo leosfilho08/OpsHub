@@ -64,7 +64,7 @@ def check(engine, path):
     return form
 
 
-def _postgres(source, dest):
+def _postgres(source, dest) -> None:
     copying = False
     for line in source:
         bare = line.rstrip(b"\r\n")
@@ -77,7 +77,7 @@ def _postgres(source, dest):
         dest.write(line)
 
 
-def _mysql(source, dest, engine):
+def _mysql(source, dest, engine) -> None:
     names = set()
     for line in source:
         data = line.startswith((b"INSERT", b"(", b"REPLACE"))
@@ -96,7 +96,7 @@ def _mysql(source, dest, engine):
         dest.write(line)
 
 
-def prepare(engine, form, path, dest):
+def prepare(engine, form, path, dest) -> None:
     """Escreve em `dest`, compactado, o que vai entrar no banco. O .rdb do Redis fica como veio, só que descompactado."""
     try:
         with _open(path) as source, (open(dest, "wb") if form == "rdb" else gzip.open(dest, "wb", 4)) as out:

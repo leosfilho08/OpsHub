@@ -11,6 +11,7 @@ consultava o Docker Hub de novo pela mesma imagem base, então várias publicaç
 """
 import re
 import time
+from typing import Any
 
 from .area import Area
 from . import devsecops as ds
@@ -24,11 +25,11 @@ TRANSIENT_RX = re.compile(r"i/o timeout|TLS handshake timeout|connection reset|c
 MIRROR_RX = re.compile(r"^[a-z0-9.-]+(:\d+)?(/[a-z0-9._-]+)*$")
 
 
-def rate_limited(text):
+def rate_limited(text) -> bool:
     return bool(RATE_RX.search(text or ""))
 
 
-def rate_limit_message(ref, logged_in):
+def rate_limit_message(ref, logged_in) -> str:
     if logged_in:
         how = ("a conta do Docker Hub configurada também atingiu o limite (200 downloads a cada 6 horas no plano gratuito). "
                "Aguarde algumas horas, ative o espelho em Integrações, Docker Hub e registries ou use um plano pago.")
@@ -39,7 +40,7 @@ def rate_limit_message(ref, logged_in):
     return f"o Docker Hub recusou o download de {ref} por limite de downloads (toomanyrequests): {how}"
 
 
-def mirror_refs(ref, mirrors):
+def mirror_refs(ref, mirrors) -> list[Any]:
     """Nomes da mesma imagem nos espelhos. Só faz sentido para imagens do Docker Hub."""
     p = ds.parse_ref(ref)
     if p["registry"] != "docker.io":
@@ -48,7 +49,7 @@ def mirror_refs(ref, mirrors):
     return [(m, f"{m}/{suffix}") for m in mirrors]
 
 
-def parse_mirrors(text):
+def parse_mirrors(text) -> list[Any]:
     out = []
     for m in re.split(r"[\s,]+", (text or "").strip().lower()):
         m = re.sub(r"^https?://", "", m).strip("/")
@@ -58,7 +59,7 @@ def parse_mirrors(text):
 
 
 class BaseImagesMixin(Area):
-    def base_image_settings(self):
+    def base_image_settings(self) -> dict[str, Any]:
         g = self.db.setting
         pol = g("base_pull_policy") or "local_first"
         return {"policy": pol if pol in POLICIES else "local_first",
@@ -69,7 +70,7 @@ class BaseImagesMixin(Area):
     def _dockerhub_login(self):
         return self.db.one("SELECT id,name,host,username,last_ok,last_error,created_at,updated_at FROM registries WHERE host IN ('docker.io','index.docker.io','registry-1.docker.io')")
 
-    def dockerhub_info(self, actor):
+    def dockerhub_info(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         s = self.base_image_settings()
         r = self._dockerhub_login()
@@ -77,7 +78,7 @@ class BaseImagesMixin(Area):
                 "login": ({"username": r["username"], "id": r["id"], "last_ok": r["last_ok"], "last_error": r["last_error"],
                            "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.p.access.credential_checks(f"registry:{r['id']}")}} if r else None)}
 
-    def dockerhub_set(self, actor, d):
+    def dockerhub_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         changes = []
         if "policy" in d:
@@ -117,7 +118,7 @@ class BaseImagesMixin(Area):
         self.db.audit(actor["username"], "dockerhub.configurado", "", "; ".join(changes))
         return self.dockerhub_info(actor)
 
-    def dockerhub_logout(self, actor):
+    def dockerhub_logout(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._dockerhub_login()
         if r:
@@ -126,7 +127,7 @@ class BaseImagesMixin(Area):
             self.db.audit(actor["username"], "dockerhub.login_removido", "docker.io", r["username"])
         return self.dockerhub_info(actor)
 
-    def dockerhub_test(self, actor):
+    def dockerhub_test(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._dockerhub_login()
         if not r:
@@ -134,7 +135,7 @@ class BaseImagesMixin(Area):
         return self.registry_test(actor, r["id"])
 
     # ------------------------------------------------------------------ uso no pipeline
-    def ensure_base_image(self, ref, cfg, log, engine=None, fresh=False):
+    def ensure_base_image(self, ref, cfg, log, engine=None, fresh=False) -> str:
         """Garante a imagem `ref` disponível localmente. Devolve uma frase curta de como foi obtida; levanta self.Error com
         a explicação quando não deu. `fresh`: consulta o registry mesmo com cópia local. Nunca tenta de novo um limite do Docker Hub no próprio Docker Hub (só piora)."""
         eng = engine or self.engine

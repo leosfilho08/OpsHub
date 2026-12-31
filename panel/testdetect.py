@@ -6,6 +6,7 @@ import json
 import re
 from collections import Counter
 from pathlib import Path
+from typing import Any
 
 from . import langversions, stackpython
 from .stackdetect import Project
@@ -17,7 +18,7 @@ NAME_MAX = 60                   # o mesmo limite do cadastro do teste
 JUNIT = "$REPORT_DIR/junit.xml"
 
 
-def _suggest(name, image, command, reason, opens_app=False):
+def _suggest(name, image, command, reason, opens_app=False) -> dict[str, Any]:
     return {"name": name, "image": image, "command": command, "reason": reason, "opens_app": opens_app}
 
 
@@ -39,7 +40,7 @@ def _pinned(p, pkg, dep, fallback):
     return m[0] if m else fallback
 
 
-def node(p: Project):
+def node(p: Project) -> list[Any]:
     if not p.has("package.json"):
         return []
     pkg = _package(p)
@@ -68,7 +69,7 @@ def node(p: Project):
     return out
 
 
-def python(p: Project):
+def python(p: Project) -> list[Any]:
     tests = [f for d in ("tests", "test", ".") for f in (p.root / d).glob("test_*.py") if f.is_file()]
     marker = p.first("pytest.ini", "conftest.py", "tests/conftest.py") or ("tests" if tests else "")
     if p.has("manage.py") and not marker:
@@ -78,7 +79,7 @@ def python(p: Project):
     return [_suggest("pytest", f"python:{langversions.python(p)}-slim", f"{_pip(p, 'pytest')} -m pytest --junitxml={JUNIT}", count(len(tests), "arquivo test_*.py", "arquivos test_*.py") if tests else marker or "pyproject.toml")]
 
 
-def _pip(p, *extra):
+def _pip(p, *extra) -> str:
     """Instala o que o teste precisa e termina no Python que enxerga isso."""
     if p.has("uv.lock"):
         return f"pip install -q '{stackpython.UV}' && uv run --frozen {' '.join(f'--with {x} ' for x in extra)}python"
@@ -91,7 +92,7 @@ def _pip(p, *extra):
     return f"pip install -q {what} && python" if what else "python"
 
 
-def java(p: Project):
+def java(p: Project) -> list[Any]:
     if not (p.root / "src/test").is_dir():
         return []
     if p.has("pom.xml"):
@@ -101,7 +102,7 @@ def java(p: Project):
     return []
 
 
-def go(p: Project):
+def go(p: Project) -> list[Any]:
     if not p.has("go.mod") or not next(p.root.rglob("*_test.go"), None):
         return []
     m = re.search(r"(?m)^go\s+(1\.\d+)", p.read("go.mod"))
@@ -109,23 +110,23 @@ def go(p: Project):
     return [_suggest("Testes do Go", f"golang:{ver}-alpine", "go test -v ./...", "go.mod e arquivos _test.go")]
 
 
-def php(p: Project):
+def php(p: Project) -> list[Any]:
     if not p.first("phpunit.xml", "phpunit.xml.dist"):
         return []
     return [_suggest("PHPUnit", "composer:2", f"composer install --no-interaction && vendor/bin/phpunit --log-junit {JUNIT}", "phpunit.xml")]
 
 
-def ruby(p: Project):
+def ruby(p: Project) -> list[Any]:
     if not (p.has("Gemfile") and (p.root / "spec").is_dir()):
         return []
     return [_suggest("RSpec", "ruby:3.3", "bundle install && bundle exec rspec", "Gemfile e pasta spec")]
 
 
-def rust(p: Project):
+def rust(p: Project) -> list[Any]:
     return [_suggest("Testes do Rust", "rust:1-slim", "cargo test", "Cargo.toml")] if p.has("Cargo.toml") else []
 
 
-def dotnet(p: Project):
+def dotnet(p: Project) -> list[Any]:
     found = next((f for f in p.root.glob("*.csproj") if "Microsoft.NET.Test.Sdk" in p.read(f.name)), None)
     return [_suggest("Testes do .NET", "mcr.microsoft.com/dotnet/sdk:8.0", "dotnet test", found.name)] if found else []
 
@@ -133,7 +134,7 @@ def dotnet(p: Project):
 DETECTORS = (node, python, java, go, php, ruby, rust, dotnet)
 
 
-def _folders(root: Path):
+def _folders(root: Path) -> list[Any]:
     """A raiz e até dois níveis de subpastas: cobre os monorepos comuns (apps/web, services/api) sem varrer o projeto inteiro."""
     out, level = [root], [root]
     for _ in range(2):

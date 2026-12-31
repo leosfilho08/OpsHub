@@ -13,6 +13,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from typing import Any
 
 from . import devsecops as ds, security
 from .imagetrust import ImageTrustMixin
@@ -25,7 +26,7 @@ WAIVER_FP = re.compile(r"^[A-Za-z0-9_.:@/*?+\-~\[\] ]{5,200}$")
 PRESET_NAME = {"inherit": "herdada", "basic": "básica", "standard": "padrão", "strict": "estrita"}
 
 
-def policy_note(pol, data, before=None):
+def policy_note(pol, data, before=None) -> str:
     """Linha da auditoria: nível escolhido, opções diferentes dele e o motivo, só com o que existir."""
     name = lambda k: PRESET_NAME.get(k, k)  # noqa: E731
     parts = [f"política {name(pol['preset'])}" + (f" (antes {name(before)})" if before and before != pol["preset"] else "")]
@@ -39,17 +40,17 @@ def policy_note(pol, data, before=None):
 
 class OsvCache:
     """Cache em SQLite das respostas da base OSV (7 dias): evita repetir consultas a cada publicação."""
-    def __init__(self, db):
+    def __init__(self, db) -> None:
         self.db = db
 
-    def __contains__(self, k):
+    def __contains__(self, k) -> bool:
         return self.db.one("SELECT 1 FROM osv_cache WHERE id=? AND fetched>?", (k, time.time() - 7 * 86400)) is not None
 
     def __getitem__(self, k):
         r = self.db.one("SELECT data FROM osv_cache WHERE id=?", (k,))
         return json.loads(r["data"])
 
-    def __setitem__(self, k, v):
+    def __setitem__(self, k, v) -> None:
         self.db.x("INSERT OR REPLACE INTO osv_cache(id,data,fetched) VALUES(?,?,?)", (k, json.dumps(v)[:200000], time.time()))
 
 
@@ -65,7 +66,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         except (ValueError, ds.PolicyError):
             return ds.normalize_policy({})
 
-    def set_sec_policy_global(self, actor, data):
+    def set_sec_policy_global(self, actor, data) -> dict[str, Any]:
         self.require(actor, "admin")
         try:
             pol = ds.normalize_policy(data)
@@ -85,7 +86,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         except (ValueError, ds.PolicyError):
             return None
 
-    def set_sec_policy_app(self, actor, app_id, data):
+    def set_sec_policy_app(self, actor, app_id, data) -> dict[str, Any]:
         self.require(actor, "admin")
         a = self.p.apps.get_app(app_id)
         self.p.apps.test_env_guard(a, ("sec_policy",))
@@ -120,7 +121,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
                 pass
         return eff
 
-    def sec_policy_view(self, app_id=None):
+    def sec_policy_view(self, app_id=None) -> dict[str, Any]:
         out = {"presets": ds.PRESETS, "global": self.sec_policy_global()}
         if app_id:
             a = self.p.apps.get_app(app_id)
@@ -130,7 +131,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         return out
 
     # ------------------------------------------------------------------ exceções (waivers)
-    def waivers_list(self, actor, app_id=None, include_inactive=False):
+    def waivers_list(self, actor, app_id=None, include_inactive=False) -> list[Any]:
         self.require(actor, "viewer")
         now = time.time()
         rows = self.db.q("SELECT w.*, a.name AS app_name FROM waivers w LEFT JOIN apps a ON a.id=w.app_id ORDER BY w.id DESC LIMIT 500")
@@ -168,7 +169,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         self.db.audit(actor["username"], "seguranca.excecao.criada", fp, f"app={a['name'] if a else 'todas'} até {time.strftime('%d/%m/%Y', time.localtime(now + days * 86400))}: {reason[:200]}")
         return self.db.one("SELECT * FROM waivers WHERE id=?", (wid,))
 
-    def waiver_revoke(self, actor, wid):
+    def waiver_revoke(self, actor, wid) -> None:
         self.require(actor, "admin")
         w = self.db.one("SELECT * FROM waivers WHERE id=?", (wid,))
         if not w:
@@ -176,16 +177,16 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         self.db.x("UPDATE waivers SET revoked_at=?, revoked_by=? WHERE id=?", (time.time(), actor["username"], wid))
         self.db.audit(actor["username"], "seguranca.excecao.revogada", w["fingerprint"])
 
-    def active_waivers(self):
+    def active_waivers(self) -> list[Any]:
         return self.db.q("SELECT * FROM waivers WHERE revoked_at IS NULL AND expires_at>?", (time.time(),))
 
     # ------------------------------------------------------------------ varredura (estágio "scan")
     def _osv_transport(self, method, url, body=None):
         return (self.osv_transport or ds.http_transport)(method, url, body)
 
-    def run_scan(self, app, repo: Path, policy, log, dockerfile: Path):
+    def run_scan(self, app, repo: Path, policy, log, dockerfile: Path) -> dict[str, Any]:
         """Segredos (código e histórico), SCA, SAST e Dockerfile ANTES do build. Devolve dict com achados e componentes."""
-        res = {"findings": [], "components": [], "ignored": 0, "notes": [], "tools": []}
+        res: dict[str, Any] = {"findings": [], "components": [], "ignored": 0, "notes": [], "tools": []}
         f = res["findings"]
         if policy["secrets"] != "off":
             for s in security.scan_secrets(repo):
@@ -242,7 +243,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
     CRIT_KINDS = ("privileged", "docker-sock", "host-net", "image-drift")
 
     # ------------------------------------------------------------------ achados contínuos (ligado em checks.run_checks)
-    def _check_devsecops(self, F):
+    def _check_devsecops(self, F) -> None:
         now = time.time()
         for w in self.db.q("SELECT * FROM waivers WHERE revoked_at IS NULL AND expires_at>? AND expires_at<?", (now, now + 7 * 86400)):
             F(f"sec.waiver-expiring:{w['id']}", "supply", "low", f"Exceção de segurança expira em {count(max(0, int((w['expires_at'] - now) / 86400)), 'dia', 'dias')}", f"{w['fingerprint']} — {w['reason'][:120]}", "renove com justificativa ou corrija o problema que ela cobre", str(w["id"]))
@@ -266,7 +267,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
                 F(f"host.{h['id']}", "host", h["severity"], h["title"], h["detail"], h["hint"])
 
     # ------------------------------------------------------------------ rotação da chave mestra
-    def rotate_master_key(self, actor):
+    def rotate_master_key(self, actor) -> dict[str, Any]:
         """Gera chave nova, recifra tudo numa transação e grava a nova chave (a antiga fica em backup 0600). Só com a chave em arquivo."""
         self.require(actor, "admin")
         from .vault import NEXT_KEY, Vault, VaultError, write_key
@@ -296,7 +297,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         return n
 
     # ------------------------------------------------------------------ resumo para a tela
-    def devsecops_overview(self, actor):
+    def devsecops_overview(self, actor) -> dict[str, Any]:
         self.require(actor, "viewer")
         now = time.time()
         return {"policy": self.sec_policy_view(), "waivers": {"active": len(self.active_waivers()), "expiring": self.db.one("SELECT COUNT(*) n FROM waivers WHERE revoked_at IS NULL AND expires_at>? AND expires_at<?", (now, now + 7 * 86400))["n"]},

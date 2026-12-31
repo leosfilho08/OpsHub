@@ -4,6 +4,7 @@ import hashlib
 import html
 import re
 import time
+from typing import Any
 
 from .area import Area
 
@@ -20,7 +21,7 @@ def _luma(hexcolor):
     return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b)
 
 
-def contrast_fg(hexcolor):
+def contrast_fg(hexcolor) -> str:
     """Cor do texto sobre o fundo de destaque (branco ou quase preto), a que tiver mais contraste."""
     L = _luma(hexcolor)
     return "#ffffff" if 1.05 / (L + 0.05) >= (L + 0.05) / 0.057 else "#111418"
@@ -40,7 +41,7 @@ def sniff_image(data: bytes):
 
 
 class BrandMixin(Area):
-    def brand(self):
+    def brand(self) -> dict[str, Any]:
         g = self.db.setting
         v = g("brand_logo_v")
         c = g("brand_color") or DEFAULTS["color"]
@@ -49,7 +50,7 @@ class BrandMixin(Area):
                 "logo_mode": g("brand_logo_mode") or DEFAULTS["logo_mode"],
                 "footer": g("brand_footer") or "", "custom": bool(v or g("brand_name") or g("brand_color"))}
 
-    def brand_set(self, actor, d):
+    def brand_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         upd = {}
         if "name" in d:
@@ -84,7 +85,7 @@ class BrandMixin(Area):
         self.p.machines.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
-    def brand_logo_set(self, actor, data_b64, filename=""):
+    def brand_logo_set(self, actor, data_b64, filename="") -> dict[str, Any]:
         self.require(actor, "admin")
         try:
             raw = base64.b64decode(re.sub(r"^data:[^,]*,", "", str(data_b64)), validate=False)
@@ -109,7 +110,7 @@ class BrandMixin(Area):
         self.p.machines.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
-    def brand_logo_clear(self, actor):
+    def brand_logo_clear(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         for old in (self.cfg.data_dir / "brand").glob("logo.*"):
             old.unlink(missing_ok=True)
@@ -118,7 +119,7 @@ class BrandMixin(Area):
         self.p.machines.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
-    def brand_reset(self, actor):
+    def brand_reset(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         self.brand_logo_clear(actor)
         for k in ("brand_name", "brand_tagline", "brand_color", "brand_logo_mode", "brand_footer"):
@@ -127,7 +128,7 @@ class BrandMixin(Area):
         self.p.machines.sync_proxy()          # a página de "voltamos já" leva a marca
         return self.brand()
 
-    def brand_logo_file(self):
+    def brand_logo_file(self) -> tuple[Any, Any] | None:
         for f in (self.cfg.data_dir / "brand").glob("logo.*"):
             raw = f.read_bytes()
             ext, ct = sniff_image(raw)
@@ -135,7 +136,7 @@ class BrandMixin(Area):
                 return raw, ct
         return None
 
-    def brand_head(self, title_suffix=""):
+    def brand_head(self, title_suffix="") -> str:
         """Trechos de <head> aplicados no servidor (evita piscar a marca padrão ao abrir)."""
         b = self.brand()
         e = html.escape

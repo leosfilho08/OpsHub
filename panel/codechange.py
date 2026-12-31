@@ -9,7 +9,9 @@ import tempfile
 import threading
 import time
 import urllib.parse
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from . import gitops
 from .area import Area
@@ -43,7 +45,7 @@ def _github_tip(c, repo, branch):
     return d["object"]["sha"] if d else ""
 
 
-def _github_open(c, owner, name, base, branch, files, title, body, modes):
+def _github_open(c, owner, name, base, branch, files, title, body, modes) -> dict[str, Any]:
     repo = f"{owner}/{name}"
     parent, old = _github_tip(c, repo, base), _github_tip(c, repo, branch)
     if not parent:
@@ -69,7 +71,7 @@ def _gitlab_tip(c, pid, branch):
     return d["commit"]["id"] if d else ""
 
 
-def _gitlab_open(c, owner, name, base, branch, files, title, body, modes, new):
+def _gitlab_open(c, owner, name, base, branch, files, title, body, modes, new) -> dict[str, Any]:
     pid = c.pid(owner, name)
     actions = [{"action": "create" if p in new else "update", "file_path": p, "content": text} for p, text in sorted(files.items())]
     sha = _ask(c, "POST", f"/projects/{pid}/repository/commits", {"branch": branch, "start_branch": base, "force": True, "commit_message": title, "actions": actions})["id"]
@@ -85,7 +87,7 @@ def branch_tip(client, owner, repo, branch):
     return _github_tip(client, f"{owner}/{repo}", branch) if client.kind == "github" else _gitlab_tip(client, client.pid(owner, repo), branch)
 
 
-def open_change(client, owner, repo, base, branch, files, title, body, modes=None, new=()):
+def open_change(client, owner, repo, base, branch, files, title, body, modes=None, new=()) -> dict[str, Any]:
     """Um commit com `files` ({caminho: texto}) sobre a ponta de `base`, na branch dada, e o pull request dela: novo, ou o que já estava aberto."""
     if client.kind == "github":
         return _github_open(client, owner, repo, base, branch, files, title, body, modes or {})
@@ -93,7 +95,7 @@ def open_change(client, owner, repo, base, branch, files, title, body, modes=Non
 
 
 @contextlib.contextmanager
-def tree_of(dest, sha):
+def tree_of(dest, sha) -> Iterator[Any]:
     """Os arquivos de um commit numa pasta temporária: a da publicação não é tocada."""
     with tempfile.TemporaryDirectory(prefix="tb-mudanca-", ignore_cleanup_errors=True) as tmp, contextlib.closing(gitops.pack(dest, sha, "r")) as tar:
         tar.seek(0)
@@ -103,7 +105,7 @@ def tree_of(dest, sha):
 
 
 class CodeChangeMixin(Area):
-    def _change_client(self, a, admin=False):
+    def _change_client(self, a, admin=False) -> tuple[Any, Any, Any]:
         """(cliente, dono, repositório). A conta de Integrações só escreve onde a aplicação já podia usá-la, ou a pedido de um administrador."""
         info = self.git_info(a)
         if not info:
@@ -113,7 +115,7 @@ class CodeChangeMixin(Area):
             raise PanelError("falta um token com permissão de escrita: cadastre em Integrações, GitHub e GitLab, ou em Configurar, Geral", 409)
         return self.git_client(info, token), info["owner"], info["repo"]
 
-    def changes(self, app_id, limit=10):
+    def changes(self, app_id, limit=10) -> dict[str, Any]:
         """Os pull requests que o painel propôs para esta aplicação, do mais novo para o mais antigo."""
         a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT * FROM code_changes WHERE app_id=? ORDER BY id DESC LIMIT ?", (app_id, limit))
@@ -121,7 +123,7 @@ class CodeChangeMixin(Area):
         return {"supported": bool(info), "provider": info["kind"] if info else "", "auto": bool(a["deps_auto"]),
                 "changes": [{**{k: r[k] for k in ("id", "kind", "deployment_id", "status", "number", "url", "title", "created_by", "created_at", "finished_at")}, "detail": json.loads(r["detail"] or "{}")} for r in rows]}
 
-    def _change_start(self, a, kind, actor_name, work, deployment_id=None):
+    def _change_start(self, a, kind, actor_name, work, deployment_id=None) -> int:
         """Registra e roda `work(id)` em segundo plano. Um trabalho do mesmo tipo por aplicação de cada vez."""
         with self.p._mu:
             self.db.x("UPDATE code_changes SET status='failed', finished_at=?, detail=? WHERE status='working' AND created_at<?", (time.time(), json.dumps({"note": "interrompido: o painel reiniciou"}), time.time() - STALE))
@@ -129,7 +131,7 @@ class CodeChangeMixin(Area):
                 raise PanelError("este pedido já está em andamento", 409)
             cid = self.db.x("INSERT INTO code_changes(app_id,kind,deployment_id,status,created_by,created_at) VALUES(?,?,?,'working',?,?)", (a["id"], kind, deployment_id, actor_name, time.time()))
 
-        def go():
+        def go() -> None:
             try:
                 done = work(cid)
             except (ChangeError, PanelError, gitops.GitError) as e:
@@ -145,7 +147,7 @@ class CodeChangeMixin(Area):
         self.p.threads.append(t)
         return cid
 
-    def _propose(self, a, client, owner, repo, branch, files, title, body, modes=None, new=()):
+    def _propose(self, a, client, owner, repo, branch, files, title, body, modes=None, new=()) -> dict[str, Any]:
         """Abre ou refaz o pull request de `branch`. Se a ponta dela não é a que o painel deixou, alguém trabalhou nela: usa outra."""
         tip = branch_tip(client, owner, repo, branch)
         if tip and not self.db.one("SELECT 1 FROM code_changes WHERE app_id=? AND branch=? AND sha=?", (a["id"], branch, tip)):

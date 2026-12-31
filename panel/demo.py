@@ -15,17 +15,17 @@ from .simulated import SimulatedEngine, SimulatedTofu
 PASSWORD = "Demo-Painel-123"
 
 
-def _git(cwd, *a):
+def _git(cwd, *a) -> None:
     env = {"GIT_AUTHOR_NAME": "Ana Souza", "GIT_AUTHOR_EMAIL": "ana@x", "GIT_COMMITTER_NAME": "Ana Souza", "GIT_COMMITTER_EMAIL": "ana@x", "PATH": os.environ["PATH"], "HOME": str(cwd)}
     subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, env=env)
 
 
-def seed(p: Panel, repo: Path):
+def seed(p: Panel, repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-q", "-b", "main")
     (repo / "Dockerfile").write_text("FROM node:22-alpine\nHEALTHCHECK CMD true\nUSER node\nCMD [\"node\", \"server.js\"]\n")
 
-    def commit(msg, author="Ana Souza", **files):
+    def commit(msg, author="Ana Souza", **files) -> None:
         for k, v in files.items():
             (repo / k).write_text(v)
         (repo / "CHANGELOG").write_text(msg)
@@ -39,7 +39,7 @@ def seed(p: Panel, repo: Path):
     p.data.link_database(admin, aid, db)
     p.apps.set_env(admin, aid, [{"key": "LOG_LEVEL", "value": "info", "secret": False}, {"key": "JWT_SECRET", "value": "demo-segredo", "secret": True}])
 
-    def run():
+    def run() -> int:
         did = p.deploys.start_deploy("demo", aid)
         p.system.wait_idle(60, paused_ok=True)
         return did
@@ -59,7 +59,7 @@ def seed(p: Panel, repo: Path):
         p.system.sample_once()
 
 
-def seed_tests(p: Panel, admin, aid):
+def seed_tests(p: Panel, admin, aid) -> None:
     """Aba Testes: um do repositório, um pronto e um que só avisa, com alguns resultados."""
     unit = p.testing.test_save(admin, aid, {"name": "Testes da API", "source": "app", "image": "node:22-alpine", "command": "npm ci && npx vitest run --reporter=default --reporter=junit --outputFile.junit=$REPORT_DIR/junit.xml", "locked": True})
     p.testing.test_save(admin, aid, {"name": "Saúde responde", "source": "ready", "kind": "page", "config": {"pages": [{"path": "/health"}]}, "moment": "after", "schedule": "0 7 * * *"})
@@ -72,7 +72,7 @@ def seed_tests(p: Panel, admin, aid):
         p.testing.test_save(admin, aid, {"command": "npm ci && npx vitest run --reporter=default --reporter=junit --outputFile.junit=$REPORT_DIR/junit.xml"}, unit)
 
 
-def seed_phase2(p: Panel, admin, repo: Path):
+def seed_phase2(p: Panel, admin, repo: Path) -> None:
     """Fase 2: segundo app com 3 réplicas em 2 servidores, domínio com HTTPS, estágios do repositório e aprovação."""
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-q", "-b", "main")
@@ -80,12 +80,12 @@ def seed_phase2(p: Panel, admin, repo: Path):
     (repo / "opshub.toml").write_text('[deploy]\napproval = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm run lint"\n\n'
                                         '[[stage]]\nname = "acessibilidade"\nimage = "node:22-alpine"\ncommand = "npx pa11y-ci"\nallow_failure = true\n')
 
-    def commit(msg, author):
+    def commit(msg, author) -> None:
         (repo / "CHANGELOG").write_text(msg)
         _git(repo, "add", "-A")
         subprocess.run(["git", "-c", f"user.name={author}", "-c", "user.email=x@x", "commit", "-q", "-m", msg], cwd=repo, check=True, capture_output=True)
 
-    def wait_pending(did):
+    def wait_pending(did) -> None:
         end = time.time() + 30
         while time.time() < end and p.deploys.deployment_view(did)["approval"] != "pending":
             time.sleep(0.1)
@@ -108,7 +108,7 @@ def seed_phase2(p: Panel, admin, repo: Path):
     wait_pending(did)
 
 
-def seed_environments(p: Panel, admin, repo: Path):
+def seed_environments(p: Panel, admin, repo: Path) -> None:
     """Ambiente de teste da api-pedidos, com duas mudanças já no teste e ainda não na produção."""
     aid = p.db.one("SELECT id FROM apps WHERE name='api-pedidos'")["id"]
     tid = p.apps.test_env_create(admin, aid, {"db": "postgres", "memory": "256m", "deploy": False})["id"]
@@ -121,7 +121,7 @@ def seed_environments(p: Panel, admin, repo: Path):
     p.system.wait_idle(60, paused_ok=True)
 
 
-def seed_phase3(p: Panel, admin, aid, db):
+def seed_phase3(p: Panel, admin, aid, db) -> None:
     """Fase 3: backups, grupo de variáveis, volume e alertas para mostrar nas telas."""
     p.copies.backup_database(admin, db)
     p.copies.backup_database(admin, db)
@@ -134,7 +134,7 @@ def seed_phase3(p: Panel, admin, aid, db):
     p.monitoring.set_thresholds(admin, {"alert_cpu": 80})
 
 
-def seed_phase4(p: Panel, admin):
+def seed_phase4(p: Panel, admin) -> None:
     """Dados de exemplo das telas de GitHub, Ansible e Verificações (sem rede)."""
     import json
     now = time.time()
@@ -149,7 +149,7 @@ def seed_phase4(p: Panel, admin):
     p.monitoring.run_checks()
 
 
-def seed_phase5(p: Panel, admin, tmp: Path):
+def seed_phase5(p: Panel, admin, tmp: Path) -> None:
     """Fase 5/6: cron, worker, canário, cliente com status público e uso, e um workspace de infraestrutura simulado."""
     from .infra import PROJECT_INFRA
     cron = p.apps.starter_create(admin, "python-cron", {"name": "relatorio-noturno", "deploy": True})
@@ -196,7 +196,7 @@ def seed_phase5(p: Panel, admin, tmp: Path):
     p.network.certs_tick()
 
 
-def seed_catalog(p: Panel, admin, tmp: Path):
+def seed_catalog(p: Panel, admin, tmp: Path) -> None:
     """Armazenamento e catálogo: um 'disco' de mentira (discos reais não existem na demonstração) e as lojas de exemplo dos testes."""
     from . import catalog, catalogspec, storage
     disk = tmp / "ssd-demo"
@@ -227,7 +227,7 @@ def seed_catalog(p: Panel, admin, tmp: Path):
     p.engine.shared["pull_delay"] = 0.6         # daqui em diante, instalar mostra o andamento como na vida real
 
 
-def seed_access(p: Panel):
+def seed_access(p: Panel) -> None:
     """Login: e-mail do admin confirmado, SMTP de mentira (sem envio real) e Google habilitado só para mostrar a tela."""
     p.db.x("UPDATE users SET email='admin@empresa.com.br', email_verified=1 WHERE username='admin'")
     p.db.set_setting("smtp_host", "smtp.demo.invalid")
@@ -238,7 +238,7 @@ def seed_access(p: Panel):
     p.db.set_setting("google_enabled", "1")
 
 
-def seed_secops(p: Panel, admin):
+def seed_secops(p: Panel, admin) -> None:
     """DevSecOps de demonstração: exceção com validade, registry, perfil seccomp e política por aplicação."""
     p.engine.shared["registries"] = {"ghcr.io": ("demo-bot", "token-demo")}
     p.security.registry_add(admin, {"name": "GitHub Container Registry", "host": "ghcr.io", "username": "demo-bot", "password": "token-demo"})
@@ -251,11 +251,11 @@ def seed_secops(p: Panel, admin):
         p.security.set_sec_policy_app(admin, a["id"], {"preset": "strict", "runtime": {"read_only": True, "tmpfs": ["/var/cache"]}})
 
 
-def seed_vault(p: Panel, admin):
+def seed_vault(p: Panel, admin) -> None:
     """Cofre de mentira com alguns itens e uma variável da primeira aplicação guardada nele."""
     from .secretvault.simulated import SimulatedProvider
     p.simulated_vaults, p.vaults.vault_client = True, SimulatedProvider
-    p.vaults.vault_register, p.vaults._hosted_wait = (lambda *a: None), (lambda port: True)
+    vars(p.vaults).update(vault_register=lambda *a: None, _hosted_wait=lambda port: True)
     SimulatedProvider.store["cofre-da-equipe"] = {"Banco de produção": {"usuario": "app", "senha": "demo-senha"}, "API de pagamentos": {"token": "demo-token"}, "SMTP": {"usuario": "avisos", "senha": "demo-smtp"}}
     a = p.db.one("SELECT id FROM apps ORDER BY id LIMIT 1")
     p.vaults.vault_create(admin, {"name": "cofre-da-equipe", "kind": "simulado", "secrets": {"password": "demo"}, "app_ids": [a["id"]] if a else []})
@@ -263,7 +263,7 @@ def seed_vault(p: Panel, admin):
         p.apps.set_env(admin, a["id"], [{"key": "PAGAMENTOS_TOKEN", "value": "cofre://cofre-da-equipe/API de pagamentos#token", "secret": True}])
 
 
-def seed_logs(p: Panel):
+def seed_logs(p: Panel) -> None:
     """Linhas de log das últimas horas, com o mesmo pedido passando por mais de uma aplicação, para mostrar a busca."""
     now = time.time()
     for a in p.db.q("SELECT id,name,slug FROM apps WHERE current_deployment_id IS NOT NULL AND kind='web'"):
@@ -276,7 +276,7 @@ def seed_logs(p: Panel):
         p.engine.write_log(name, "INFO pedido 4187 gravado na segunda tentativa", now - 535 + a["id"])
 
 
-def seed_visits(p: Panel):
+def seed_visits(p: Panel) -> None:
     """Acessos de vários países nas aplicações com domínio, para o globo do Monitoramento."""
     p.db.set_setting("proxy_enabled", "1")
     today = visits.local_day(time.time())
@@ -286,7 +286,7 @@ def seed_visits(p: Panel):
                   [(a["id"], today - back, c, 1 + n * (7 + (a["id"] + back) % 5) // 70) for back in range(30) for c, n in came.items()])
 
 
-def main():
+def main() -> None:
     tmp = Path(tempfile.mkdtemp(prefix="tb-demo-"))
     os.environ["PANEL_ADMIN_PASSWORD"] = PASSWORD
     cfg = Config(data_dir=tmp / "data", allow_local_repos=True, port_base=24100, background=False,

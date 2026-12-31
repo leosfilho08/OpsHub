@@ -14,6 +14,7 @@ import secrets as _secrets
 import time
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from . import legacy, miniyaml
 from .catalogart import CatalogArtMixin, find_text, fold, logo_url, summary_of
@@ -48,7 +49,7 @@ class CatalogMixin(CatalogArtMixin):
         ("zimaos-justserdar", "casaos", "https://github.com/justserdar/ZimaOS-AppStore/archive/refs/heads/main.zip"),
     ]
 
-    def _catalog_init(self):
+    def _catalog_init(self) -> None:
         if not self.db.one("SELECT 1 FROM catalog_sources WHERE builtin=1"):
             sid = self.db.x("INSERT INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", ("embutido", "builtin", "", 1, 1, time.time()))
             self._catalog_store(sid, builtin_specs())
@@ -63,14 +64,14 @@ class CatalogMixin(CatalogArtMixin):
         self._catalog_texts_init()
 
     @staticmethod
-    def _builtin_version():
+    def _builtin_version() -> str:
         return hashlib.sha256(json.dumps(builtin_specs(), sort_keys=True).encode()).hexdigest()[:16]
 
-    def _catalog_add_sources(self, sources):
+    def _catalog_add_sources(self, sources) -> None:
         for name, kind, url in sources:
             self.db.x("INSERT OR IGNORE INTO catalog_sources(name,kind,url,enabled,builtin,created_at) VALUES(?,?,?,?,?,?)", (name, kind, url, 1, 0, time.time()))
 
-    def _catalog_store(self, sid, items):
+    def _catalog_store(self, sid, items) -> None:
         self.db.x("DELETE FROM catalog_items WHERE source_id=?", (sid,))
         for key, s in items:
             summary = summary_of(s)
@@ -78,21 +79,21 @@ class CatalogMixin(CatalogArtMixin):
                       (sid, key, s["title"][:120], summary, find_text(s, summary), s["description"], s.get("category", ""), s.get("logo", ""), s.get("image", ""), 1 if s.get("is_db") else 0, s.get("unsupported", ""), json.dumps(s)))
         self.db.x("UPDATE catalog_sources SET item_count=? WHERE id=?", (len(items), sid))
 
-    def catalog_sources(self, actor):
+    def catalog_sources(self, actor) -> list[dict[str, Any]]:
         self.require(actor, "admin")
         return [dict(r, enabled=bool(r["enabled"]), builtin=bool(r["builtin"])) for r in self.db.q("SELECT * FROM catalog_sources ORDER BY builtin DESC, name")]
 
-    def _allow_private_sources(self):
+    def _allow_private_sources(self) -> bool:
         return self.db.setting("catalog_allow_private", "0") == "1"
 
-    def catalog_settings(self, actor, d=None):
+    def catalog_settings(self, actor, d=None) -> dict[str, Any]:
         self.require(actor, "admin")
         if d is not None and "allow_private" in d:
             self.db.set_setting("catalog_allow_private", "1" if d["allow_private"] else "0")
             self.db.audit(actor["username"], "catalogo.config", "allow_private", "ligado" if d["allow_private"] else "desligado")
         return {"allow_private": self._allow_private_sources()}
 
-    def catalog_source_add(self, actor, d):
+    def catalog_source_add(self, actor, d) -> int:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
@@ -110,7 +111,7 @@ class CatalogMixin(CatalogArtMixin):
         self.db.audit(actor["username"], "catalogo.fonte_adicionada", name, url)
         return sid
 
-    def catalog_source_remove(self, actor, sid):
+    def catalog_source_remove(self, actor, sid) -> None:
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM catalog_sources WHERE id=?", (sid,))
         if not r:
@@ -121,11 +122,11 @@ class CatalogMixin(CatalogArtMixin):
         self.db.x("DELETE FROM catalog_sources WHERE id=?", (sid,))
         self.db.audit(actor["username"], "catalogo.fonte_removida", r["name"])
 
-    def _parse_portainer(self, data):
+    def _parse_portainer(self, data) -> list[Any]:
         templates = data.get("templates") if isinstance(data, dict) else data
         return parse_portainer(data, get=prefetch(templates if isinstance(templates, list) else [], self._allow_private_sources()))
 
-    def catalog_refresh(self, actor, sid):
+    def catalog_refresh(self, actor, sid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM catalog_sources WHERE id=?", (sid,))
         if not r:
@@ -148,7 +149,7 @@ class CatalogMixin(CatalogArtMixin):
         ok = sum(1 for _, s in items if not s["unsupported"])
         return {"items": len(items), "installable": ok}
 
-    def catalog_tick(self):
+    def catalog_tick(self) -> None:
         """Quando o painel passa a ler as lojas de outro jeito, busca de novo as que já estavam carregadas. Uma tentativa por versão da leitura."""
         if self.db.setting("catalog_reader") == READER:
             return
@@ -159,7 +160,7 @@ class CatalogMixin(CatalogArtMixin):
             except PanelError:
                 pass            # fica o que já estava, e o motivo aparece na tela das lojas
 
-    def catalog_page(self, q="", source="", only_db=False, blocked=False, offset=0, limit=60):
+    def catalog_page(self, q="", source="", only_db=False, blocked=False, offset=0, limit=60) -> dict[str, Any]:
         """Uma página da vitrine: as lojas somam mais de mil itens, então quem filtra é o banco."""
         where, args = ["s.enabled=1"], []
         for word in q.split()[:6]:
@@ -181,10 +182,10 @@ class CatalogMixin(CatalogArtMixin):
         return {"items": [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"]), stack=bool(r["stack"]), installed=have.get(f"{r['source']}/{r['key']}", [])) for r in rows], "total": n["total"] if blocked else n["total"] - n["hidden"], "hidden": n["hidden"],
                 "sources": [r["name"] for r in self.db.q("SELECT name FROM catalog_sources WHERE enabled=1 AND item_count>0 ORDER BY builtin DESC, name")]}
 
-    def catalog_search(self, q="", category="", only_db=False, limit=300):
+    def catalog_search(self, q="", category="", only_db=False, limit=300) -> list[dict[str, Any]]:
         sql = ("SELECT i.id,i.key,i.title,i.summary description,i.category,i.logo,i.image,i.is_db,i.unsupported,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
                "WHERE s.enabled=1")
-        args = []
+        args: list[Any] = []
         if q:
             sql += " AND i.find LIKE ?"
             args.append(f"%{fold(q)}%")
@@ -197,7 +198,7 @@ class CatalogMixin(CatalogArtMixin):
         args.append(min(int(limit), 1000))
         return [dict(r, logo=logo_url(r["id"], r["logo"]), is_db=bool(r["is_db"])) for r in self.db.q(sql, tuple(args))]
 
-    def catalog_item(self, item_id):
+    def catalog_item(self, item_id) -> dict[str, Any]:
         r = self.db.one("SELECT i.*, s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id WHERE i.id=?", (item_id,))
         if not r:
             raise self.Error("item não encontrado", 404)
@@ -213,7 +214,7 @@ class CatalogMixin(CatalogArtMixin):
         return dict(id=r["id"], key=r["key"], source=r["source"], summary=r["summary"], logo=logo_url(r["id"], r["logo"]), **{k: spec.get(k) for k in ("title", "description", "category", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação
-    def _resolve_env(self, spec, name, overrides):
+    def _resolve_env(self, spec, name, overrides) -> tuple[dict[Any, Any], dict[Any, Any]]:
         env, generated = {}, {}
         tz = os.environ.get("TZ") or "UTC"
         for e in spec["env"]:
@@ -243,12 +244,12 @@ class CatalogMixin(CatalogArtMixin):
         return env, generated
 
     @staticmethod
-    def _overrides(item, d):
+    def _overrides(item, d) -> dict[str, Any]:
         """Só o que a pessoa preencheu. Campo comum apagado conta como "não usar"; senha em branco quer dizer "gere uma"."""
         secret = {e["name"] for e in item["env"] if e.get("secret")}
         return {str(k): str(v) for k, v in (d.get("env") or {}).items() if v is not None and (str(v) != "" or k not in secret)}
 
-    def install_check(self, item, d):
+    def install_check(self, item, d) -> str:
         """Tudo o que pode ser recusado antes de baixar qualquer coisa. Devolve o nome já normalizado."""
         if item["unsupported"]:
             raise self.Error(f"este item não pode ser instalado: {item['unsupported']}", 409)
@@ -268,12 +269,12 @@ class CatalogMixin(CatalogArtMixin):
             raise self.Error("escolha o local de armazenamento (disco) onde os dados ficarão")
         return name
 
-    def catalog_install(self, actor, item_id, d):
+    def catalog_install(self, actor, item_id, d) -> dict[str, Any]:
         """Instala e só devolve no fim. A tela usa `install_start`, que faz o mesmo em segundo plano e mostra o andamento."""
         self.require(actor, "admin")
         return self.install_item(actor, self.catalog_item(item_id), d)
 
-    def install_item(self, actor, item, d):
+    def install_item(self, actor, item, d) -> dict[str, Any]:
         self.require(actor, "admin")
         name = self.install_check(item, d)
         overrides = self._overrides(item, d)
@@ -296,7 +297,7 @@ class CatalogMixin(CatalogArtMixin):
         for i, v in enumerate(item["volumes"]):
             rel = f"{base_rel}/{i + 1}-{slug(v['container'])[:40] or 'dados'}"
             rels.append(rel)
-            mounts.append((f"{loc['path']}/{rel}", v["container"]))
+            mounts.append((f"{loc['path']}/{rel}", v["container"]))      # type: ignore[index]
         if loc and rels:
             ok, out = self.engine.ensure_dirs(loc["path"], rels, item["image"])
             if not ok:

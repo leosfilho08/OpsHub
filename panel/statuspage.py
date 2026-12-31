@@ -4,6 +4,7 @@ import html
 import re
 import time
 from datetime import datetime
+from typing import Any
 
 from .area import Area
 
@@ -16,13 +17,13 @@ def status_word(st):
     return {"up": "Operacional", "degraded": "Degradado", "down": "Indisponível", "none": "Sem dados"}.get(st, st)
 
 
-def zone():
+def zone() -> str:
     """O fuso do servidor, para quem lê a página de outro lugar: UTC ou UTC-3."""
-    hours = datetime.now().astimezone().utcoffset().total_seconds() / 3600
+    hours = datetime.now().astimezone().utcoffset().total_seconds() / 3600      # type: ignore[union-attr]
     return f"UTC{hours:+g}" if hours else "UTC"
 
 
-def when(notice, now):
+def when(notice, now) -> str:
     """O período em uma frase, do jeito que quem não é técnico lê."""
     day = lambda ts: datetime.fromtimestamp(ts).strftime("%d/%m/%Y às %H:%M")  # noqa: E731
     if notice["starts_at"] > now:
@@ -32,12 +33,12 @@ def when(notice, now):
 
 class StatusPageMixin(Area):
     # ------------------------------------------------------------------ avisos escritos pela equipe
-    def _open_notices(self, cid):
+    def _open_notices(self, cid) -> list[dict[str, Any]]:
         now = time.time()
         rows = self.db.q("SELECT * FROM status_notices WHERE (client_id=? OR client_id IS NULL) AND ends_at>? ORDER BY starts_at", (cid, now))
         return [{"title": n["title"], "text": n["text"], "starts_at": n["starts_at"], "ends_at": n["ends_at"], "when": when(n, now)} for n in rows]
 
-    def status_notices(self, actor, cid):
+    def status_notices(self, actor, cid) -> list[Any]:
         """Os avisos abertos e os dos últimos 90 dias, para a equipe."""
         self.require(actor, "viewer")
         self._client(cid)
@@ -49,7 +50,7 @@ class StatusPageMixin(Area):
             raise self.Error("aviso não encontrado", 404)
         return n
 
-    def notice_save(self, actor, cid, d, nid=None):
+    def notice_save(self, actor, cid, d, nid=None) -> dict[str, Any]:
         """`everyone`: aparece na página de todas as organizações."""
         self.require(actor, "admin")
         org = self._client(cid)
@@ -79,7 +80,7 @@ class StatusPageMixin(Area):
         self.db.audit(actor["username"], "status.aviso", "todas as organizações" if target is None else org["name"], title)
         return {"id": nid}
 
-    def notice_end(self, actor, cid, nid):
+    def notice_end(self, actor, cid, nid) -> dict[str, Any]:
         """Encerra agora o que está valendo; o que ainda não começou é apagado."""
         self.require(actor, "admin")
         n, now = self._notice(nid), time.time()
@@ -93,7 +94,7 @@ class StatusPageMixin(Area):
         return {"ok": True}
 
     # ------------------------------------------------------------------ a página
-    def public_status(self, key):
+    def public_status(self, key) -> dict[str, Any]:
         """key = '<slug>-<token>'. Compara em tempo constante e só devolve dados que o cliente pode ver."""
         key = key or ""
         # o token tem sempre 16 caracteres (token_urlsafe(12)); o identificador pode ter hífens, então separamos pelo fim
@@ -114,12 +115,12 @@ class StatusPageMixin(Area):
                      for x in self._incidents([a["id"] for a in apps])]
         return {"client": c["title"] or c["name"], "overall": overall, "overall_label": status_word(overall), "apps": items, "incidents": incidents, "notices": self._open_notices(c["id"]), "updated_at": time.time()}
 
-    def public_status_html(self, key):
+    def public_status_html(self, key) -> str:
         d = self.public_status(key)
         e = html.escape
         col = {k: f"var(--{k})" for k in ("up", "degraded", "down", "none")}
 
-        def bars(days):
+        def bars(days) -> str:
             return "".join(f'<i title="{e(x["day"])}: {"sem dados" if x["pct"] is None else str(x["pct"]) + "%"}" style="background:{col["none"] if x["pct"] is None else (col["up"] if x["pct"] >= 99.5 else (col["degraded"] if x["pct"] >= 95 else col["down"]))}"></i>' for x in days)
         rows = "".join(f'<section><div class="r"><b>{e(a["name"])}</b><span style="color:{col[a["status"]]}">{e(status_word(a["status"]))}</span></div><div class="bars">{bars(a["days"])}</div>'
                        f'<small>Disponibilidade nos últimos 30 dias: {"—" if a["uptime_30d"] is None else str(a["uptime_30d"]) + "%"}</small></section>' for a in d["apps"]) or "<section>Nenhum serviço publicado.</section>"

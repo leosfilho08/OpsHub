@@ -8,6 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
 from . import miniyaml
@@ -22,7 +23,7 @@ SYSTEM_SRC = ("/", "/bin", "/boot", "/dev", "/etc", "/lib", "/lib64", "/proc", "
 IGNORED_SRC = {"/etc/localtime", "/etc/timezone", "/etc/hosts", "/etc/resolv.conf", "/etc/machine-id", "/etc/passwd", "/etc/group"}
 DOCKER_CAPS = {"NET_BIND_SERVICE", "CHOWN", "SETUID", "SETGID", "FOWNER", "FSETID", "DAC_OVERRIDE", "KILL", "SETPCAP", "SETFCAP", "AUDIT_WRITE", "SYS_CHROOT", "MKNOD"}     # as que o Docker já dá por padrão
 WEAK = {"", "casaos", "password", "senha", "changeme", "change-me", "admin", "root", "postgres", "mysql", "mariadb", "secret", "123456", "12345678", "test", "user", "dbpass"}
-BUILTIN = [
+BUILTIN: list[dict[str, Any]] = [
     dict(key="postgres", logo="/img/catalog/postgresql.svg", title="PostgreSQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="postgres:16-alpine", engine="postgres",
          ports=[5432], volumes=["/var/lib/postgresql/data"], env=[]),
     dict(key="mysql", logo="/img/catalog/mysql.svg", title="MySQL", description="Banco relacional. Integrado ao painel: backup agendado, URL de conexão e vínculo com aplicações.", image="mysql:8.4", engine="mysql",
@@ -49,7 +50,7 @@ class CatalogError(ValueError):
 
 
 # ------------------------------------------------------------------ rede (com proteção contra SSRF)
-def _check_host(host, allow_private):
+def _check_host(host, allow_private) -> None:
     try:
         infos = socket.getaddrinfo(host, None)
     except OSError:
@@ -63,7 +64,7 @@ def _check_host(host, allow_private):
 
 
 class _Guard(urllib.request.HTTPRedirectHandler):
-    def __init__(self, allow_private):
+    def __init__(self, allow_private) -> None:
         self.allow_private = allow_private
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -106,11 +107,11 @@ def fetch(url, limit, allow_private=False, timeout=60):
 
 
 # ------------------------------------------------------------------ normalização (o coração da segurança)
-def slug(s):
+def slug(s) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")[:60] or "item"
 
 
-def plain(s):
+def plain(s) -> str:
     """Texto da loja sem Markdown nem HTML: o painel mostra tudo como texto puro."""
     s = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", str(s or ""))
     s = re.sub(r"</?[a-zA-Z][^>]*>", "", s)
@@ -118,7 +119,7 @@ def plain(s):
     return re.sub(r"\s+", " ", re.sub(r"^\s*(#+|[-*>])\s+", "", s, flags=re.M)).strip()
 
 
-def pick_lang(v):
+def pick_lang(v) -> str:
     if isinstance(v, dict):
         for k in ("pt_BR", "pt_br", "pt_PT", "pt_pt", "en_US", "en_us", "en_GB", "en_gb"):
             if v.get(k):
@@ -169,7 +170,7 @@ def finish(spec):
     return spec
 
 
-def _port_list(raw):
+def _port_list(raw) -> list[Any]:
     out = []
     for p in raw or []:
         proto, cport = "tcp", None
@@ -195,7 +196,7 @@ def split_volume(v):
     return (parts[0], parts[1], "ro" in ",".join(parts[2:]).split(",")) if len(parts) >= 2 else ("", parts[0], False)
 
 
-def service_risks(svc, prefix=""):
+def service_risks(svc, prefix="") -> None:
     """Levanta CatalogError se um serviço de compose pede poder sobre o servidor."""
     def no(msg):
         raise CatalogError(prefix + msg)
@@ -220,7 +221,7 @@ def service_risks(svc, prefix=""):
         no("é construído a partir de código (build), não de uma imagem pronta")
 
 
-def volume_check(src, dst, spec, readonly=False):
+def volume_check(src, dst, spec, readonly=False) -> dict[str, Any] | None:
     """Decide o que fazer com uma pasta pedida: ('keep', ...) vira pasta de dados no disco escolhido; ('skip') é ignorada; levanta se perigosa."""
     dst, _, opts = str(dst).partition(":")
     readonly = readonly or "ro" in opts.split(",")
@@ -272,14 +273,14 @@ def portainer_stack(t, spec, get):
     folder = path.rpartition("/")[0]
     convert(doc, spec, values=values, fetch_file=lambda rel: get(base + urllib.parse.quote(f"{folder}/{rel}".lstrip("/"))))
     labels = {str(e.get("name")): str(e.get("label") or "") for e in t.get("env") or [] if isinstance(e, dict)}
-    for e in spec["env"]:
-        e["label"] = (labels.get(e["name"]) or e["label"])[:120]
+    for var in spec["env"]:
+        var["label"] = (labels.get(var["name"]) or var["label"])[:120]
     return finish(spec)
 
 
 def normalize_portainer(t, get=None):
     title = str(t.get("title") or t.get("name") or "").strip()
-    spec = dict(title=title, description=str(t.get("description") or "")[:600], category=", ".join(str(c) for c in (t.get("categories") or []))[:120], logo=str(t.get("logo") or "")[:300],
+    spec: dict[str, Any] = dict(title=title, description=str(t.get("description") or "")[:600], category=", ".join(str(c) for c in (t.get("categories") or []))[:120], logo=str(t.get("logo") or "")[:300],
                 image=str(t.get("image") or "").strip(), warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
     typ = t.get("type")
     if typ in (2, 3) and t.get("platform") != "windows":
@@ -324,14 +325,14 @@ def normalize_compose(doc, folder=""):
     """Um docker-compose no estilo CasaOS/ZimaOS (com `x-casaos`) → especificação segura."""
     if not isinstance(doc, dict) or not isinstance(doc.get("services"), dict) or not doc["services"]:
         return None
-    xc = doc.get("x-casaos") if isinstance(doc.get("x-casaos"), dict) else {}
+    xc: dict[str, Any] = doc["x-casaos"] if isinstance(doc.get("x-casaos"), dict) else {}
     svcs = doc["services"]
     main = str(xc.get("main") or next(iter(svcs)))
     svc = svcs.get(main) if isinstance(svcs.get(main), dict) else next(iter(svcs.values()))
     sx = svc.get("x-casaos") if isinstance(svc.get("x-casaos"), dict) else {}
     title = pick_lang(xc.get("title")) or str(doc.get("name") or folder or main)
     desc = pick_lang(xc.get("tagline")) or pick_lang(xc.get("description"))
-    spec = dict(title=title.strip(), description=desc.strip()[:600], category=str(xc.get("category") or "")[:60], logo=str(xc.get("icon") or "")[:300], image=str(svc.get("image") or "").strip(),
+    spec: dict[str, Any] = dict(title=title.strip(), description=desc.strip()[:600], category=str(xc.get("category") or "")[:60], logo=str(xc.get("icon") or "")[:300], image=str(svc.get("image") or "").strip(),
                 warnings=[], unsupported="", env=[], ports=[], volumes=[], command=None)
     if len(svcs) > 1 or svc.get("entrypoint"):
         from .catalogstack import convert
@@ -388,7 +389,7 @@ def prefetch(templates, allow_private=False):
     return get
 
 
-def parse_portainer(data, limit=MAX_ITEMS, get=None):
+def parse_portainer(data, limit=MAX_ITEMS, get=None) -> list[Any]:
     if isinstance(data, dict):
         data = data.get("templates")
     if not isinstance(data, list):
@@ -410,7 +411,7 @@ def parse_portainer(data, limit=MAX_ITEMS, get=None):
     return items
 
 
-def parse_casaos_zip(fileobj, limit=MAX_ITEMS):
+def parse_casaos_zip(fileobj, limit=MAX_ITEMS) -> list[Any]:
     try:
         z = zipfile.ZipFile(fileobj)
     except zipfile.BadZipFile:
@@ -446,7 +447,7 @@ def parse_casaos_zip(fileobj, limit=MAX_ITEMS):
     return items
 
 
-def builtin_specs():
+def builtin_specs() -> list[Any]:
     out = []
     for b in BUILTIN:
         spec = dict(title=b["title"], description=b["description"], category=b.get("category", "database"), logo=b["logo"], image=b["image"], warnings=[], unsupported="",

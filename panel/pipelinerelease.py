@@ -3,19 +3,23 @@ import json
 import time
 
 from . import halt
+from .part import Part
 from .pipelinebase import http_get, STAGE_LABELS, StageFailed, wait_healthy
 from .proxy import SETTLE_SECONDS
 from .stackbase import KEEP, KEEP_NAME
 
 
-class ReleaseStages:
-    def _backup(self):
-        def backup(log):
+class ReleaseStages(Part):
+    rollout_names: list[str]
+
+    def _backup(self) -> None:
+        def backup(log) -> str | None:
             made = self.p.copies.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes de publicar #{self.dep['id']}")
             if not made:
                 log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
                 return "skipped"
             log(f"✔ {made} backup(s) criado(s); para voltar os dados use a tela Backups")
+            return None
         self._stage("backup", backup)
 
     def _send(self, image, eng):
@@ -28,8 +32,8 @@ class ReleaseStages:
         login = ok and host and self.db.one("SELECT * FROM registries WHERE host=?", (host,))
         return eng.set_pull_login(host, login["username"], login["secret"]) if login else (ok, out)
 
-    def _release(self, image):
-        def release(log):
+    def _release(self, image) -> None:
+        def release(log) -> None:
             cmd = self.app["release_command"]
             self._gate(image, self.engine, log, "antes do release")
             log(f"$ {cmd}")
@@ -45,7 +49,7 @@ class ReleaseStages:
                 raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")
         self._stage("release", release)
 
-    def _after_restart(self, log):
+    def _after_restart(self, log) -> None:
         """Um reinício começado enquanto a aprovação esperava termina antes: os dois trocariam os mesmos containers."""
         said, since = False, time.time()
         while True:
@@ -57,10 +61,10 @@ class ReleaseStages:
                 said = True
             halt.sleep(0.2)
 
-    def _approval(self):
+    def _approval(self) -> None:
         about = f"approval:{self.id}"
 
-        def wait(log):
+        def wait(log) -> None:
             self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
             self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Publicações).", actions=self.p.deploys.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
             log("⏸ testes e segurança passaram; aguardando um administrador aprovar a publicação em produção")
@@ -81,7 +85,7 @@ class ReleaseStages:
                     raise StageFailed("tempo de aprovação esgotado")
                 halt.sleep(0.1)
 
-        def approval(log):
+        def approval(log) -> None:
             try:
                 wait(log)
             finally:
@@ -89,14 +93,14 @@ class ReleaseStages:
 
         self._stage("approval", approval)
 
-    def _candidate(self, image):
+    def _candidate(self, image) -> None:
         a = self.app
         if a["kind"] == "cron":
             return self._stage("candidate", lambda log: (log("cron job: não há container permanente para testar; o comando roda nos horários agendados"), "skipped")[1])
         if a["kind"] == "worker":
             return self._worker_candidate(image)
 
-        def cand(log):
+        def cand(log) -> str | None:
             self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
             # O banco em arquivo que o guia guardou: sem ele a candidata subiria sem as tabelas que o Release acabou de criar. O SQLite aceita dois processos
@@ -114,7 +118,7 @@ class ReleaseStages:
                 self.engine.stop(name)
         self._stage("candidate", cand)
 
-    def _traffic_cleanup(self):
+    def _traffic_cleanup(self) -> None:
         """Remove containers temporários do canário/blue-green e devolve 100% do tráfego às réplicas normais."""
         if not self.rollout_names:
             return
@@ -129,8 +133,8 @@ class ReleaseStages:
             except Exception:  # noqa: BLE001
                 pass
 
-    def _worker_candidate(self, image):
-        def cand(log):
+    def _worker_candidate(self, image) -> None:
+        def cand(log) -> None:
             self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
             self._start(name, image, 0, log, noport=True)
@@ -149,7 +153,7 @@ class ReleaseStages:
         act, self.stale = self.p.machines.placements(self.app)
         return act
 
-    def _deploy_and_smoke(self, image):
+    def _deploy_and_smoke(self, image) -> None:
         a = self.app
         plc = self._placements()
 
@@ -157,7 +161,7 @@ class ReleaseStages:
             return self._cron_deploy(image)
         worker = a["kind"] == "worker"
 
-        def deploy(log):
+        def deploy(log) -> None:
             n = len(plc)
             touched_gate = []
             log(f"{n} réplica(s); atualização uma a uma (rolling): " + ("cada réplica só é considerada pronta depois de ficar rodando" if worker else "cada réplica só é considerada pronta depois do health check"))
@@ -194,7 +198,7 @@ class ReleaseStages:
             self.p.machines.remove_replicas(a["id"], self.stale)
         self._stage("deploy", deploy)
 
-        def smoke(log):
+        def smoke(log) -> None:
             for pl in plc:
                 if pl.get("k8s"):
                     self._smoke_k8s(pl, self.engine.for_server(pl["server"]), worker, log)
@@ -223,7 +227,7 @@ class ReleaseStages:
         self.p.deploys.prune_images(a["id"])
         self.p.machines.sync_proxy(settle=SETTLE_SECONDS if a["domain"] and not worker else 0)      # recarregar cancela quem ainda espera a réplica voltar
 
-    def _deploy_k8s(self, pl, eng, image, log, worker):
+    def _deploy_k8s(self, pl, eng, image, log, worker) -> None:
         a = self.app
         log(f"destino: cluster Kubernetes {pl['server']['name']} (namespace {eng.ns}); {pl['replicas']} réplica(s) dentro de um Deployment, com atualização progressiva nativa")
         ok, msg = self._send(image, eng)
@@ -241,7 +245,7 @@ class ReleaseStages:
             raise StageFailed(f"o Deployment {pl['name']} não ficou pronto: o Kubernetes mantém as réplicas da versão anterior atendendo")
         log(f"✔ {pl['name']} no cluster {pl['server']['name']} ({pl['replicas']} réplica(s))")
 
-    def _smoke_k8s(self, pl, eng, worker, log):
+    def _smoke_k8s(self, pl, eng, worker, log) -> None:
         a = self.app
         if worker:
             if eng.status(pl["name"]) != "running":
@@ -261,10 +265,10 @@ class ReleaseStages:
                 raise StageFailed(f"/version de {pl['name']} devolveu {v}, esperado {self.sha7}")
         log(f"✔ {pl['name']} saudável ({ms:.0f} ms)")
 
-    def _cron_deploy(self, image):
+    def _cron_deploy(self, image) -> None:
         a = self.app
 
-        def deploy(log):
+        def deploy(log) -> None:
             self._gate(image, self.engine, log, "deploy")
             log(f"agendamento «{a['schedule']}» passa a usar a imagem {image}")
             log(f"comando: {a['run_command']}")
@@ -274,7 +278,7 @@ class ReleaseStages:
         self._finish("success")
         self.p.deploys.prune_images(a["id"])
 
-    def _restore(self):
+    def _restore(self) -> tuple[int, int, str]:
         """Volta cada réplica já alterada para a versão anterior. → (restauradas, total, observações)"""
         a, note = self.app, ""
         restored = 0
@@ -300,7 +304,7 @@ class ReleaseStages:
             self._containers_changed()
         return restored, len(self.touched), note
 
-    def _undo(self):
+    def _undo(self) -> str:
         """Marca o que faltava como pulado e, se a produção foi tocada, volta a versão anterior em cada réplica. Devolve o que dizer sobre isso."""
         self.db.x("UPDATE stages SET status='skipped' WHERE deployment_id=? AND status IN ('pending','running')", (self.id,))
         row = self.db.one("SELECT status FROM stages WHERE deployment_id=? AND name='deploy'", (self.id,))
@@ -311,7 +315,7 @@ class ReleaseStages:
             return extra + f" · volta automática para a publicação #{self.prev['id']} ({restored}/{total} réplicas {'ok' if restored == total else 'FALHOU'})"
         return extra + " · sem versão anterior; containers removidos"
 
-    def _on_cancel(self, who):
+    def _on_cancel(self, who) -> None:
         """Alguém cancelou: nada a diagnosticar nem a avisar, só deixar no ar o que já estava."""
         note = f"Cancelada por {who}" + self._undo()
         if self.db.one("SELECT 1 FROM stages WHERE deployment_id=? AND name='release' AND status='success'", (self.id,)):
@@ -319,7 +323,7 @@ class ReleaseStages:
         self.db.x("UPDATE deployments SET approval='expired' WHERE id=? AND approval='pending'", (self.id,))
         self._finish("cancelled", note)
 
-    def _on_failure(self, why):
+    def _on_failure(self, why) -> None:
         """Falha: explica a causa e, se a produção foi tocada, volta a versão anterior."""
         names = {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=?", (self.id,))}
         note = (f"Falhou em: {STAGE_LABELS.get(why, why)}" if why in names else f"Falhou: {why}") + self._undo()

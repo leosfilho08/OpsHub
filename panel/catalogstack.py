@@ -8,6 +8,7 @@ import json
 import posixpath
 import re
 import time
+from typing import Any
 
 from . import compose, gitops
 from .area import Area
@@ -27,7 +28,7 @@ PASSWORD = re.compile(r"(PASS|PASSWD|PASSWORD|PWD)(_\d+)?$", re.I)
 
 
 # ------------------------------------------------------------------ texto e variáveis
-def text(v):
+def text(v) -> str:
     return "" if v is None else str(v).lower() if isinstance(v, bool) else str(v)
 
 
@@ -53,7 +54,7 @@ def expand(s, values):
     return VAR.sub(one, text(s))
 
 
-def variables(tree):
+def variables(tree) -> dict[Any, Any]:
     """{nome: (padrão, obrigatória)} de tudo o que o compose pede de fora."""
     found = {}
 
@@ -71,7 +72,7 @@ def variables(tree):
     return found
 
 
-def as_map(v):
+def as_map(v) -> dict[Any, Any]:
     if isinstance(v, list):
         return {text(x).split("=", 1)[0]: (text(x).split("=", 1)[1] if "=" in text(x) else "${" + text(x) + "}") for x in v}
     return {str(k): text(x) for k, x in (v or {}).items()}
@@ -91,7 +92,7 @@ def dump(v, pad=""):
 
 # ------------------------------------------------------------------ conversão
 class _Stack:
-    def __init__(self, doc, spec, *, main="", port=None, values=None, fetch_file=None):
+    def __init__(self, doc, spec, *, main="", port=None, values=None, fetch_file=None) -> None:
         self.doc, self.spec, self.main, self.port = doc, spec, main, port
         self.values = dict(values or {})
         self.fetch_file = fetch_file
@@ -112,7 +113,7 @@ class _Stack:
             self.volumes[key] = name
         return self.volumes[key]
 
-    def config_file(self, svc, src, dst):
+    def config_file(self, svc, src, dst) -> str:
         """Arquivo que a loja monta no container: só serve se vier do mesmo repositório."""
         rel = posixpath.normpath(src)
         if self.fetch_file and not rel.startswith(("/", "..", "~")):
@@ -122,7 +123,7 @@ class _Stack:
                 return f"./files/{rel}:{dst}:ro"
         raise CatalogError(f"o serviço {svc} precisa do arquivo {src.rsplit('/', 1)[-1]}, que a loja não entrega")
 
-    def mounts(self, name, svc):
+    def mounts(self, name, svc) -> list[Any]:
         out = []
         for v in svc.get("volumes") or []:
             if isinstance(v, dict):
@@ -140,7 +141,7 @@ class _Stack:
                 out.append(f"{self.volume(src, name, r['container'])}:{r['container']}" + (":ro" if r["readonly"] else ""))
         return out
 
-    def ports(self, svc):
+    def ports(self, svc) -> list[Any]:
         """[(porta publicada, porta do container, protocolo)]"""
         out = []
         for p in svc.get("ports") or []:
@@ -155,12 +156,12 @@ class _Stack:
                 out.append((pub.strip(), int(target), proto))
         return out
 
-    def service(self, name, s, names):
+    def service(self, name, s, names) -> dict[str, Any]:
         service_risks(s, prefix=f"o serviço {name} ")
         image = self.var(s.get("image"))
         if not IMAGE_REF.match(image):
             raise CatalogError(f"o serviço {name} tem imagem inválida ou ausente ({image[:60]!r})")
-        out = {"image": text(s["image"])}
+        out: dict[str, Any] = {"image": text(s["image"])}
         out.update({k: s[k] for k in COPY if s.get(k) not in (None, "", {})})
         caps = [str(c) for c in s.get("cap_add") or []]      # só as que o Docker já dá: devolvem o que um cap_drop: ALL tirou
         if caps:
@@ -221,7 +222,7 @@ class _Stack:
         prefer = [p for p in web[first] if p in (80, 8080, 3000, 8000, 5000)]
         return first, (prefer or web[first])[0]
 
-    def secrets(self, services):
+    def secrets(self, services) -> dict[Any, Any]:
         """Senhas escritas no arquivo da loja são públicas: viram variáveis (as fracas são trocadas por uma forte na instalação)."""
         blob = json.dumps([[s.get(k) for k in ("command", "entrypoint", "healthcheck")] for s in services.values()], ensure_ascii=False)
         plain = COMMON | {v for s in services.values() for k, v in (s.get("environment") or {}).items() if not SECRET_NAME.search(k)}     # também é nome de usuário, banco ou programa
@@ -244,10 +245,10 @@ class _Stack:
             word = re.compile(rf"(?<![\w-]){re.escape(value)}(?![\w-])")
             for s in services.values():
                 if s.get("environment"):
-                    s["environment"] = {k: re.sub(rf"(://[^:/@\s]*:){re.escape(value)}@", lambda m, var=var: m.group(1) + "${" + var + "}@", v) for k, v in s["environment"].items()}
+                    s["environment"] = {k: re.sub(rf"(://[^:/@\s]*:){re.escape(value)}@", lambda m, var=var: m.group(1) + "${" + var + "}@", v) for k, v in s["environment"].items()}      # type: ignore[misc]
                 if value not in plain and len(value) > 5:
                     if s.get("environment"):
-                        s["environment"] = {k: word.sub(lambda m, var=var: "${" + var + "}", v) for k, v in s["environment"].items()}
+                        s["environment"] = {k: word.sub(lambda m, var=var: "${" + var + "}", v) for k, v in s["environment"].items()}      # type: ignore[misc]
                     for k in ("command", "entrypoint", "healthcheck"):
                         if s.get(k):
                             s[k] = walk(s[k], lambda x, word=word, var=var: word.sub(lambda m: "${" + var + "}", x))
@@ -255,7 +256,7 @@ class _Stack:
             self.spec["warnings"].append("a senha padrão da loja foi mantida em " + ", ".join(sorted(kept)) + "; troque-a depois de instalar.")
         return {var: value for value, var in made.items()}
 
-    def addresses(self, services, raw, main, port):
+    def addresses(self, services, raw, main, port) -> tuple[dict[Any, Any], dict[Any, Any]]:
         """Endereços "localhost:porta" escritos no arquivo da loja. Eles são abertos pelo navegador de quem usa, então precisam da porta de verdade.
 
         Devolve ({porta da loja: [serviço, porta do container]} das que alguém chama, [variáveis criadas]). A instalação troca uma porta pela outra."""
@@ -277,7 +278,7 @@ class _Stack:
                 s["environment"][k] = "${" + name + "}"
         return {p: d for p, d in doors.items() if services[d[0]].get("network_mode") is None}, made
 
-    def run(self):
+    def run(self) -> tuple[dict[str, Any], list[Any]]:
         raw = {str(k): v for k, v in (self.doc.get("services") or {}).items() if isinstance(v, dict)}
         if not raw:
             raise CatalogError("o compose não tem nenhum serviço")
@@ -300,7 +301,7 @@ class _Stack:
         if self.volumes:
             doc["volumes"] = {n: {} for n in sorted(self.volumes.values())}
         used = variables(services)
-        env = [dict(name=k, label=k, default=KNOWN[k], preset=True, secret=False) for k in KNOWN if k in used]
+        env: list[dict[str, Any]] = [dict(name=k, label=k, default=KNOWN[k], preset=True, secret=False) for k in KNOWN if k in used]
         for k, (_, need) in used.items():
             if k in made:
                 env.append(dict(name=k, label=k, default=made[k], preset=True, secret=False))
@@ -349,7 +350,7 @@ class CatalogStackMixin(Area):
             raise self.Error("já existem dados guardados de uma instalação anterior com esse nome, e as senhas novas não abririam o banco antigo; use outro nome ou marque a opção de apagar os dados antigos", 409)
         return old
 
-    def stack_addresses(self, aid, stack, env):
+    def stack_addresses(self, aid, stack, env) -> dict[Any, Any]:
         """O endereço que a loja sugere vira o de verdade. A tela que chama outro serviço do aplicativo ganha uma porta para ele."""
         host, extra, real = self.p.apps.get_app(aid)["host_port"], [], {}
         for pub, (service, port) in (stack.get("doors") or {}).items():
@@ -372,7 +373,7 @@ class CatalogStackMixin(Area):
             return v
         return {k: one(k, v) for k, v in env.items()}
 
-    def stack_install(self, actor, item, name, env, generated, discard=False):
+    def stack_install(self, actor, item, name, env, generated, discard=False) -> dict[str, Any]:
         """Cria uma aplicação Docker Compose com o compose convertido e já publica."""
         stack, old = item["stack"], self.stack_check(item, name, env, discard)
         for v in old:

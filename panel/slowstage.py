@@ -4,6 +4,7 @@ O normal é a mediana das últimas vezes em que esta etapa deu certo nesta aplic
 Ficam de fora as etapas que esperam de propósito: a aprovação, o CI de fora e a troca gradual de tráfego."""
 import statistics
 import time
+from typing import Any
 
 from .area import Area
 from .pipelinebase import STAGE_LABELS
@@ -46,7 +47,7 @@ class SlowStageMixin(Area):
         usual = statistics.median(r["took"] for r in rows)
         return usual, max(TIMES * usual, usual + EXTRA)
 
-    def slow_stage(self, dep_id):
+    def slow_stage(self, dep_id) -> dict[str, Any] | None:
         """A etapa que está passando do tempo agora, ou None: {name, label, seconds, normal, why}."""
         s = self.db.one("""SELECT s.name, s.started_at, s.doing, d.app_id FROM stages s JOIN deployments d ON d.id=s.deployment_id
                            WHERE s.deployment_id=? AND s.status='running' AND d.status='running' ORDER BY s.ord LIMIT 1""", (dep_id,))
@@ -57,7 +58,7 @@ class SlowStageMixin(Area):
             return None
         return {"name": s["name"], "label": label(s["name"]), "seconds": round(took), "normal": round(usual, 1) if usual is not None else None, "why": self._slow_why(s)}
 
-    def _slow_why(self, s):
+    def _slow_why(self, s) -> str:
         """Uma frase. Quem é de uma organização também a lê: nada de nomes de outras aplicações."""
         if s["doing"].startswith(("Baixando", "Descompactando")):
             return f"{s['doing']}. É um download que fica guardado: as próximas publicações não esperam por ele. Se o número não anda, confira a internet do servidor."
@@ -69,7 +70,7 @@ class SlowStageMixin(Area):
             return f"O servidor está quase sem memória livre, e tudo nele fica mais lento. Também pode ser que {why}."
         return f"Provável motivo: {why}."
 
-    def slow_tick(self):
+    def slow_tick(self) -> None:
         """Avisa uma vez por etapa, para quem não está com a tela aberta."""
         for d in self.db.q("SELECT d.id, d.app_id, a.name FROM deployments d JOIN apps a ON a.id=d.app_id WHERE d.status='running'"):
             slow = self.slow_stage(d["id"])
@@ -80,7 +81,7 @@ class SlowStageMixin(Area):
                                link=f"#/apps/{d['app_id']}/pipelines/{d['id']}", app_id=d["app_id"], about=f"deploy:{d['app_id']}")
 
 
-def spell(seconds):
+def spell(seconds) -> str:
     s = round(seconds)
     if s < 1:
         return "menos de 1 s"

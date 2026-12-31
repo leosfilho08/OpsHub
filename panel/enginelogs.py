@@ -3,32 +3,36 @@ import contextlib
 import os
 import subprocess
 import threading
+from collections.abc import Iterator
+from typing import Any
+
+from .part import Part
 
 
-class LogPipeMixin:
+class LogPipeMixin(Part):
     """Lê a saída de um comando linha a linha, sem guardar o log inteiro na memória."""
 
     @contextlib.contextmanager
-    def _pipe_lines(self, command, seconds, env=None):
+    def _pipe_lines(self, command, seconds, env=None) -> Iterator[tuple[Any, dict[str, Any]]]:
         """Linhas da mais antiga à mais nova. Passou do tempo: a leitura para onde está.
 
         Entrega `(linhas, estado)`; no fim, `estado["cut"]` diz se faltou ler e `estado["error"]` traz o motivo quando nada pôde ser lido."""
         state = {"cut": False, "error": ""}
         try:
-            p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
+            p: Any = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         except OSError as e:
             state["error"] = str(e)
             yield iter(()), state
             return
 
-        def expire():
+        def expire() -> None:
             state["cut"] = True
             p.kill()
         timer = threading.Timer(seconds, expire)
         timer.daemon = True
         timer.start()
 
-        def lines():
+        def lines() -> Iterator[str]:
             last = b""
             for raw in p.stdout:
                 last = raw
@@ -49,7 +53,7 @@ class DockerLogsMixin(LogPipeMixin):
     # 3 arquivos deste tamanho por container. Vazio = vale o que estiver no daemon.json do Docker
     log_max = os.environ.get("PANEL_LOG_MAX", "20m")
 
-    def _log_options(self):
+    def _log_options(self) -> dict[Any, Any]:
         """Sem isto, o Docker guarda o log inteiro para sempre e um container falante enche o disco. Vazio = o log vai para outro lugar (journald, syslog…)."""
         if not self.log_max:
             return {}
@@ -60,7 +64,7 @@ class DockerLogsMixin(LogPipeMixin):
             self._log_driver = out.strip()
         return {"max-size": self.log_max, "max-file": "3"} if self._log_driver in ("json-file", "local") else {}
 
-    def _log_args(self):
+    def _log_args(self) -> list[Any]:
         return [x for k, v in self._log_options().items() for x in ("--log-opt", f"{k}={v}")]
 
     def _with_log_limit(self, services):

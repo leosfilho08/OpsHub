@@ -2,6 +2,7 @@
 o navegador guarda uma cópia para aplicar antes de a tela aparecer (ui/src/core/prefs.ts)."""
 import json
 import re
+from typing import Any
 
 from .area import Area
 
@@ -35,11 +36,11 @@ class PrefsMixin(Area):
         return d
 
     # ------------------------------------------------------------------ explicação na primeira visita a cada tela
-    def my_screens(self, actor):
+    def my_screens(self, actor) -> list[Any]:
         """As telas cuja explicação esta pessoa já fechou."""
         return [r["screen"] for r in self.db.q("SELECT screen FROM screens_seen WHERE user_id=? ORDER BY screen", (actor["id"],))]
 
-    def set_my_screens(self, actor, d):
+    def set_my_screens(self, actor, d) -> dict[str, Any]:
         """`seen`: fechou a desta tela. `all`: pulou todas. `reset`: quer ver todas de novo."""
         if d.get("reset"):
             self.db.x("DELETE FROM screens_seen WHERE user_id=?", (actor["id"],))

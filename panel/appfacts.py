@@ -1,6 +1,8 @@
 """O que as telas mostram de cada aplicação e está em outras tabelas, lido de uma vez para a lista inteira.
 
 Uma consulta por assunto, em vez de uma dezena por aplicação: a lista, a Visão geral, a busca e o diagrama leem os mesmos fatos."""
+from typing import Any
+
 from . import gitlab
 from .clientaccess import OWNER
 
@@ -9,25 +11,25 @@ DEPLOY = f"d.id,d.app_id,d.status,d.trigger,d.started_at,d.finished_at,d.commit_
 SAMPLE = "cpu,mem_mb,healthy,latency_ms,ts,up,total"
 
 
-def without_owner(row):
+def without_owner(row) -> dict[Any, Any]:
     return {k: v for k, v in row.items() if k != "app_id"}
 
 
 class AppFacts:
-    def __init__(self, db, apps):
+    def __init__(self, db, apps) -> None:
         ids = [a["id"] for a in apps]
         marks = ",".join("?" * len(ids)) or "NULL"
 
         def rows(sql):
             return db.q(sql.replace("(ids)", f"({marks})"), ids)
 
-        def grouped(sql):
+        def grouped(sql) -> dict[Any, Any]:
             out = {}
             for r in rows(sql):
                 out.setdefault(r["app_id"], []).append(r)
             return out
 
-        def single(sql):
+        def single(sql) -> dict[Any, Any]:
             return {r["app_id"]: r for r in rows(sql)}
         self._hosts = db.setting("gitlab_hosts")
         self._volumes = grouped("SELECT app_id,name,path FROM app_volumes WHERE app_id IN (ids) ORDER BY name")
@@ -45,32 +47,32 @@ class AppFacts:
     def gitlab_hosts(self):
         return gitlab.parse_hosts(self._hosts)
 
-    def org(self, a):
+    def org(self, a) -> dict[Any, Any] | None:
         """A organização dona da aplicação, ou None quando é da equipe da plataforma. Ambiente de teste e prévia são da mesma da produção."""
         return without_owner(self._orgs[a["id"]]) if a["id"] in self._orgs else None
 
-    def volumes(self, a):
+    def volumes(self, a) -> list[dict[str, Any]]:
         return [{"name": v["name"], "path": v["path"], "volume": f"tb-vol-{a['slug']}-{v['name']}"} for v in self._volumes.get(a["id"], [])]
 
-    def groups(self, a):
+    def groups(self, a) -> list[Any]:
         return [r["group_id"] for r in self._groups.get(a["id"], [])]
 
     def replicas(self, a):
         return self._replicas.get(a["id"], [])
 
-    def waiting(self, a):
+    def waiting(self, a) -> list[Any]:
         return [r["id"] for r in self._waiting.get(a["id"], [])]
 
-    def current(self, a):
+    def current(self, a) -> dict[Any, Any] | None:
         return without_owner(self._current[a["id"]]) if a["id"] in self._current else None
 
-    def last(self, a):
+    def last(self, a) -> dict[Any, Any] | None:
         return without_owner(self._last[a["id"]]) if a["id"] in self._last else None
 
-    def sample(self, a):
+    def sample(self, a) -> dict[Any, Any] | None:
         return without_owner(self._sample[a["id"]]) if a["id"] in self._sample else None
 
-    def queued(self, a):
+    def queued(self, a) -> dict[Any, Any] | None:
         return without_owner(self._queue[a["id"]]) if a["id"] in self._queue else None
 
     def test_env(self, a):

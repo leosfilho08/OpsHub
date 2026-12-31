@@ -2,6 +2,8 @@
 
 Segurança: a lista segue o perfil e a organização de quem pede, igual às telas. De variáveis e de grupos vão só os NOMES, nunca os valores;
 o endereço do repositório vai sem credencial (redact_url, em app_view)."""
+from typing import Any
+
 from .area import Area
 from . import security
 
@@ -9,7 +11,7 @@ DEPLOYS = 200           # os pipelines mais novos; os antigos continuam na pági
 
 
 class SearchMixin(Area):
-    def search_index(self, user):
+    def search_index(self, user) -> dict[str, Any]:
         """O que está no banco: rápido, porque a janela espera por isto."""
         level = security.ROLES[user["role"]]
         views = self.p.apps.app_views(self.p.orgs.visible_apps(user), user)
@@ -42,14 +44,14 @@ class SearchMixin(Area):
                        services=self.db.q("SELECT id,name,title,domain FROM services ORDER BY name"))
         return out
 
-    def search_containers(self):
+    def search_containers(self) -> list[Any]:
         """À parte porque depende do Docker, que pode demorar ou estar desligado."""
         if not self.engine.available()[0]:
             return []
         owners = self.p.machines._owner_map()
         return [{"name": c["name"], "image": c["image"], "state": c["state"], "owner": (owners.get(c["name"]) or {}).get("name", "")} for c in self.engine.list_containers()]
 
-    def search_catalog(self):
+    def search_catalog(self) -> list[Any]:
         """Só o que dá para instalar."""
         return self.db.q("SELECT i.id,i.title,i.category,i.is_db,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
                          "WHERE s.enabled=1 AND i.unsupported='' ORDER BY s.builtin DESC, i.title COLLATE NOCASE")

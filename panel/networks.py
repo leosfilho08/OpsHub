@@ -4,6 +4,7 @@ As redes que o painel cuida (a comum, as de organização e as de aplicação) a
 Uma ligação feita aqui em algo do painel fica guardada em `network_links`: o container novo de cada publicação entra de novo na rede."""
 import ipaddress
 import re
+from typing import Any
 
 from .area import Area
 
@@ -13,13 +14,13 @@ OWNERS = {"app": "a aplicação", "database": "o banco", "service": "o serviço"
 NOT_HOST = re.compile(r"(USER|NAME|PASS|SECRET|TOKEN|DATABASE)\w*$", re.I)      # POSTGRES_USER=postgres não é um endereço
 
 
-def uses(env, names):
+def uses(env, names) -> bool:
     """As variáveis apontam para um destes endereços? Só conta onde cabe um nome de máquina: sozinho, depois de // @ ou , e antes de : ou /."""
     rx = re.compile(r"(?:^|//|[@,\s])(?:" + "|".join(re.escape(n) for n in names) + r")(?=$|[:/,\s?])") if names else None
-    return bool(rx) and any(not NOT_HOST.search(k) and rx.search(v) or "://" in v and rx.search(v) for k, _, v in (e.partition("=") for e in env))
+    return rx is not None and any(not NOT_HOST.search(k) and rx.search(v) or "://" in v and rx.search(v) for k, _, v in (e.partition("=") for e in env))
 
 
-def host_routes():
+def host_routes() -> list[Any]:
     """Faixas que este computador já alcança (rede da casa, VPN): uma rede do Docker em cima delas cortaria o acesso."""
     out = []
     try:
@@ -39,7 +40,7 @@ class NetworksMixin(Area):
     routes_reader = staticmethod(host_routes)
 
     # ------------------------------------------------------------------ ligações guardadas
-    def extra_networks(self, kind, ref):
+    def extra_networks(self, kind, ref) -> list[Any]:
         """Redes escolhidas pela pessoa para esta aplicação, banco ou serviço, já conferidas: a que sumiu é recriada se foi feita aqui."""
         want = [r["network"] for r in self.db.q("SELECT network FROM network_links WHERE kind=? AND ref_id=? ORDER BY network", (kind, ref))]
         if not want:
@@ -50,14 +51,14 @@ class NetworksMixin(Area):
                 there.add(n["name"])
         return [n for n in want if n in there]
 
-    def join_extra_networks(self, kind, ref, container):
+    def join_extra_networks(self, kind, ref, container) -> None:
         have = self.engine.container_networks(container)
         for net in self.extra_networks(kind, ref) if have is not None else []:
             if net not in have:
                 self.engine.join_net(net, container)
 
     # ------------------------------------------------------------------ retrato de agora
-    def _net_state(self):
+    def _net_state(self) -> tuple[Any, Any]:
         ok, why = self.engine.available()
         if not ok:
             raise self.Error("o Docker não está respondendo; confira em Diagnóstico", 503, {"detail": str(why)[:300]})
@@ -92,7 +93,7 @@ class NetworksMixin(Area):
             return "other", name, "Criada pelo Docker Compose do projeto " + n["project"] + "."
         return "other", name, "Criada fora do painel."
 
-    def _net_public(self, n, members):
+    def _net_public(self, n, members) -> tuple[dict[str, Any], list[Any]]:
         kind, title, about = self._describe(n)
         inside = [c for c in members if n["name"] in c["networks"]]
         links = [k for k in self.db.q("SELECT kind,ref_id FROM network_links WHERE network=?", (n["name"],))
@@ -114,10 +115,10 @@ class NetworksMixin(Area):
         return r["name"] if r else "?"
 
     # ------------------------------------------------------------------ separação das organizações
-    def _sides(self, c):
+    def _sides(self, c) -> set[Any]:
         return {n for n in c["networks"] if n.startswith("tb-org-")} or {""}
 
-    def _mixes(self, net, inside):
+    def _mixes(self, net, inside) -> list[Any]:
         """A rede junta gente de uma organização separada com quem é de fora? Só vale para redes que não são do painel."""
         if self._managed(net) or net in BUILTIN:
             return []
@@ -127,7 +128,7 @@ class NetworksMixin(Area):
         return sorted(self._describe({"name": n, "project": ""})[1] for n in set().union(*sides) if n)
 
     # ------------------------------------------------------------------ consultas
-    def networks_overview(self):
+    def networks_overview(self) -> dict[str, Any]:
         nets, members = self._net_state()
         out = [self._net_public(n, members)[0] for n in nets]
         order = ("common", "org", "app", "custom", "project", "other", "builtin")
@@ -140,7 +141,7 @@ class NetworksMixin(Area):
             raise self.Error("rede não encontrada", 404)
         return n
 
-    def network_view(self, name):
+    def network_view(self, name) -> dict[str, Any]:
         nets, members = self._net_state()
         n, inside = self._net_public(self._find_net(nets, name), members)
         rows = [{"name": c["name"], "image": c["image"], "state": c["state"], "owner": c["owner"], "ip": c["networks"][name]["ip"],
@@ -153,7 +154,7 @@ class NetworksMixin(Area):
         return {**n, "members": sorted(rows, key=lambda r: r["name"]), "candidates": sorted(free, key=lambda r: (bool(r["why"]), r["owner"] is None, r["name"]))}
 
     @staticmethod
-    def _addresses(c, net):
+    def _addresses(c, net) -> list[Any]:
         """Os nomes que os vizinhos de rede usam para achar este container. A rede padrão do Docker não resolve nomes."""
         return [] if net in BUILTIN else [c["name"], *[a for a in c["networks"][net]["aliases"] if a != c["name"]]]
 
@@ -166,7 +167,7 @@ class NetworksMixin(Area):
             return f"é um serviço interno de {c['owner']['name']}; ligue o principal"
         return ""
 
-    def _cant_leave(self, n, c):
+    def _cant_leave(self, n, c) -> str:
         if c["name"] == "tb-proxy":
             return "o proxy entra e sai sozinho"
         if n["kind"] == "builtin" and n["name"] != "bridge":
@@ -176,7 +177,7 @@ class NetworksMixin(Area):
         return ""
 
     # ------------------------------------------------------------------ o que deixaria de funcionar
-    def _cut(self, members, me, net):
+    def _cut(self, members, me, net) -> list[Any]:
         """Quem usa quem, só por esta rede. Enxerga os endereços guardados nas variáveis dos containers."""
         out, left = [], set(me["networks"]) - {net}
         for o in members:
@@ -193,11 +194,11 @@ class NetworksMixin(Area):
             out.append({"from": me["name"], "to": "", "text": f"{me['name']} fica só em rede sem internet{where}"})
         return out
 
-    def _find_internal(self, name):
+    def _find_internal(self, name) -> bool:
         return any(n["name"] == name and n["internal"] for n in self.engine.list_networks())
 
     # ------------------------------------------------------------------ mudar
-    def network_create(self, actor, d):
+    def network_create(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         name, note = str(d.get("name", "")).strip().lower(), str(d.get("note") or "").strip()[:200]
         if not NET_NAME.match(name) or name in (*BUILTIN, "default") or name.startswith("tb-"):
@@ -216,7 +217,7 @@ class NetworksMixin(Area):
         self.db.audit(actor["username"], "rede.criada", name, ("sem internet" if internal else "") + (f" {subnet}" if subnet else ""))
         return {"name": name}
 
-    def _check_subnet(self, text, nets):
+    def _check_subnet(self, text, nets) -> str:
         if not text:
             return ""
         try:
@@ -234,7 +235,7 @@ class NetworksMixin(Area):
                 raise self.Error(f"este computador já usa {r} para outra rede (a da casa, da empresa ou uma VPN); escolha outra faixa", 409)
         return str(want)
 
-    def network_remove(self, actor, name):
+    def network_remove(self, actor, name) -> dict[str, Any]:
         self.require(actor, "admin")
         nets, members = self._net_state()
         n, _ = self._net_public(self._find_net(nets, name), members)
@@ -247,7 +248,7 @@ class NetworksMixin(Area):
         self.db.audit(actor["username"], "rede.removida", name)
         return {"ok": True}
 
-    def _pair(self, name, container):
+    def _pair(self, name, container) -> tuple[Any, Any, Any, Any]:
         nets, members = self._net_state()
         n, inside = self._net_public(self._find_net(nets, name), members)
         c = next((x for x in members if x["name"] == container), None)
@@ -255,13 +256,13 @@ class NetworksMixin(Area):
             raise self.Error("container não encontrado", 404)
         return n, inside, members, c
 
-    def _siblings(self, members, c):
+    def _siblings(self, members, c) -> list[Any]:
         """As réplicas de uma aplicação andam juntas."""
         if c["owner"] and c["owner"]["kind"] == "app":
             return [x for x in members if x["owner"] == c["owner"] and "." not in x["name"]]
         return [c]
 
-    def network_connect(self, actor, name, container, force=False):
+    def network_connect(self, actor, name, container, force=False) -> dict[str, Any]:
         self.require(actor, "admin")
         n, inside, members, c = self._pair(name, container)
         mine = c["owner"] and c["owner"]["kind"] in OWNERS
@@ -292,7 +293,7 @@ class NetworksMixin(Area):
         self.db.audit(actor["username"], "rede.ligada", name, ", ".join(done) + (" (com aviso ignorado)" if after and not n["mixes"] else ""))
         return {"ok": True}
 
-    def network_disconnect(self, actor, name, container, force=False):
+    def network_disconnect(self, actor, name, container, force=False) -> dict[str, Any]:
         self.require(actor, "admin")
         n, _, members, c = self._pair(name, container)
         if name not in c["networks"]:

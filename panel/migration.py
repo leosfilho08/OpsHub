@@ -11,6 +11,7 @@ import socket
 import threading
 import time
 import urllib.parse
+from typing import Any
 
 from . import aws as awsmod, legacy
 from .db import ident
@@ -38,11 +39,11 @@ MAPPING = [
     ("Monitoramento e alertas", "CloudWatch Alarms + SNS", "manual"), ("Pipelines (CI/CD)", "GitHub Actions ou CodeBuild publicando no ECR", "manual"), ("O próprio painel", "ECS Fargate com EFS (SQLite) ou EC2 pequeno", "manual")]
 
 
-def _safe(s):
+def _safe(s) -> str:
     return re.sub(r"[^a-z0-9-]", "-", s.lower()).strip("-")[:40]
 
 
-def _sha_file(p):
+def _sha_file(p) -> str:
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for c in iter(lambda: f.read(1 << 20), b""):
@@ -50,13 +51,13 @@ def _sha_file(p):
     return h.hexdigest()
 
 
-def _apex(domain):
+def _apex(domain) -> str:
     parts = domain.lower().strip(".").split(".")
     n = 3 if len(parts) >= 3 and parts[-1] == "br" and parts[-2] in ("com", "org", "net", "edu", "gov") else 2
     return ".".join(parts[-n:])
 
 
-def _fargate(cpus, mem_mb):
+def _fargate(cpus, mem_mb) -> tuple[Any, Any]:
     want = max(256, int(float(cpus) * 1024))
     for units, lo, hi in FARGATE:
         if units >= want:
@@ -67,7 +68,7 @@ def _fargate(cpus, mem_mb):
 
 
 class MigrationMixin(CutoverMixin):
-    def _migration_init(self):
+    def _migration_init(self) -> None:
         self._mig_threads = {}
         self._mig_lock = threading.Lock()
         self._aws_sim = None
@@ -88,12 +89,12 @@ class MigrationMixin(CutoverMixin):
             return self._aws_sim
 
     # ------------------------------------------------------------------ configuração
-    def migration_settings(self):
+    def migration_settings(self) -> dict[str, Any]:
         g = self.db.setting
         end = g("migration_endpoint") or os.environ.get("PANEL_AWS_ENDPOINT") or BUILTIN
         return {"endpoint": end, "builtin": end == BUILTIN, "region": g("migration_region") or "sa-east-1", "prefix": g("migration_prefix") or legacy.NAME}
 
-    def migration_settings_set(self, actor, d):
+    def migration_settings_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         if "endpoint" in d:
             end = str(d["endpoint"] or "").strip().rstrip("/") or BUILTIN
@@ -114,7 +115,7 @@ class MigrationMixin(CutoverMixin):
         self.db.audit(actor["username"], "migracao.config", ",".join(sorted(d)))
         return self.migration_settings()
 
-    def _aws_forget_old_default(self):
+    def _aws_forget_old_default(self) -> None:
         """Até a versão anterior era preciso ligar um emulador na porta 4566. Quem ficou com esse endereço salvo e não tem nada nele passa para o simulador do painel."""
         s = self.migration_settings()
         u = urllib.parse.urlparse(s["endpoint"])
@@ -136,7 +137,7 @@ class MigrationMixin(CutoverMixin):
         except AwsError as e:
             raise self.Error(str(e)) from None
 
-    def migration_probe(self, actor=None):
+    def migration_probe(self, actor=None) -> dict[str, Any]:
         """Conecta ao emulador e descobre quais serviços ele realmente implementa (a lista varia entre Floci, LocalStack etc.)."""
         self._aws_forget_old_default()
         s = self.migration_settings()
@@ -169,16 +170,16 @@ class MigrationMixin(CutoverMixin):
         return out
 
     # ------------------------------------------------------------------ inventário
-    def _is_secret(self, key, src):
+    def _is_secret(self, key, src) -> bool:
         s = src.get(key)
         return bool(s["secret"]) if s else bool(SECRET_KEY_RX.search(key))
 
-    def _app_env_split(self, app_id):
+    def _app_env_split(self, app_id) -> tuple[dict[Any, Any], dict[Any, Any]]:
         env, src = self.p.apps.effective_env(app_id), self.p.apps.env_sources(app_id)
         sec = {k: v for k, v in env.items() if is_ref(v) or self._is_secret(k, src)}
         return sec, {k: v for k, v in env.items() if k not in sec}
 
-    def migration_inventory(self, actor=None):
+    def migration_inventory(self, actor=None) -> dict[str, Any]:
         apps = [a for a in self.db.q("SELECT * FROM apps WHERE preview_of IS NULL ORDER BY name")]
         dbs = self.db.q("SELECT * FROM databases ORDER BY name")
         bks = [b for b in self.db.q("SELECT * FROM backups WHERE status='ok' ORDER BY id DESC")]
@@ -190,7 +191,7 @@ class MigrationMixin(CutoverMixin):
                 "mapping": [{"service": s, "aws": t, "mode": m} for s, t, m in MAPPING]}
 
     # ------------------------------------------------------------------ plano
-    def migration_plan(self, actor, d=None):
+    def migration_plan(self, actor, d=None) -> dict[str, Any]:
         self.require(actor, "admin")
         d = d or {}
         cfg = self.migration_settings()
@@ -207,12 +208,12 @@ class MigrationMixin(CutoverMixin):
         self.db.audit(actor["username"], "migracao.plano", name, f"{len(steps)} etapas")
         return self.migration_view(rid)
 
-    def _build_steps(self, prefix, region, areas, keep, max_mb):
+    def _build_steps(self, prefix, region, areas, keep, max_mb) -> list[Any]:
         apps = self.db.q("SELECT * FROM apps WHERE preview_of IS NULL ORDER BY name")
         dbs = self.db.q("SELECT * FROM databases ORDER BY name")
         S = []
 
-        def add(area, service, title, ref, **params):
+        def add(area, service, title, ref, **params) -> None:
             S.append({"area": area, "service": service, "title": title, "ref": ref, "params": params})
         if "logs" in areas:
             for a in apps:
@@ -285,11 +286,11 @@ class MigrationMixin(CutoverMixin):
         return S
 
     # ------------------------------------------------------------------ consulta
-    def migration_runs(self, actor=None):
+    def migration_runs(self, actor=None) -> list[Any]:
         rows = self.db.q("SELECT id,name,status,created_by,created_at,started_at,finished_at,summary,cutover<>'' AS cutover FROM migration_runs ORDER BY id DESC LIMIT 30")
         return rows
 
-    def migration_view(self, rid):
+    def migration_view(self, rid) -> dict[str, Any]:
         r = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not r:
             raise self.Error("migração não encontrada", 404)
@@ -302,11 +303,11 @@ class MigrationMixin(CutoverMixin):
         return {**r, "steps": steps, "counts": counts, "area_labels": AREA_LABEL, "busy": rid in self._mig_threads and self._mig_threads[rid].is_alive()}
 
     # ------------------------------------------------------------------ execução
-    def _set_step(self, sid, **kw):
+    def _set_step(self, sid, **kw) -> None:
         cols = ",".join(f"{ident(k)}=?" for k in kw)
         self.db.x(f"UPDATE migration_steps SET {cols} WHERE id=?", (*kw.values(), sid))
 
-    def migration_execute(self, actor, rid, dry_run=False):
+    def migration_execute(self, actor, rid, dry_run=False) -> dict[str, Any]:
         self.require(actor, "admin")
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not run:
@@ -331,13 +332,13 @@ class MigrationMixin(CutoverMixin):
             t.start()
         return self.migration_view(rid)
 
-    def migration_wait(self, rid, timeout=60):
+    def migration_wait(self, rid, timeout=60) -> bool:
         t = self._mig_threads.get(rid)
         if t:
             t.join(timeout)
         return not (t and t.is_alive())
 
-    def _mig_worker(self, rid, user, dry):
+    def _mig_worker(self, rid, user, dry) -> None:
         try:
             a = self._aws()
             run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
@@ -469,7 +470,7 @@ class MigrationMixin(CutoverMixin):
         raise ValueError(f"tipo de etapa desconhecido: {k}")
 
     # ------------------------------------------------------------------ verificação
-    def migration_verify(self, actor, rid):
+    def migration_verify(self, actor, rid) -> dict[str, Any]:
         self.require(actor, "admin")
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not run:
@@ -491,7 +492,7 @@ class MigrationMixin(CutoverMixin):
         self.db.audit(actor["username"], "migracao.verificou", run["name"], summary)
         return self.migration_view(rid)
 
-    def _verify_step(self, a, run, p, undo):
+    def _verify_step(self, a, run, p, undo) -> tuple[str, str]:
         k = p["kind"]
         if k == "log":
             return ("ok", "grupo existe") if p["group"] in a.log_groups(p["group"]) else ("ausente", "grupo não encontrado")
@@ -541,7 +542,7 @@ class MigrationMixin(CutoverMixin):
         return "ok", ""
 
     # ------------------------------------------------------------------ reversão
-    def migration_rollback(self, actor, rid):
+    def migration_rollback(self, actor, rid) -> dict[str, Any]:
         self.require(actor, "admin")
         run = self.db.one("SELECT * FROM migration_runs WHERE id=?", (rid,))
         if not run:
@@ -566,7 +567,7 @@ class MigrationMixin(CutoverMixin):
         return self.migration_view(rid)
 
     @staticmethod
-    def _undo(a, u):
+    def _undo(a, u) -> None:
         if "log" in u:
             a.log_group_delete(u["log"])
         elif "key" in u:
@@ -594,7 +595,7 @@ class MigrationMixin(CutoverMixin):
             a.r53_zone_delete(u["zone"])
 
     # ------------------------------------------------------------------ relatório
-    def migration_report(self, actor, rid):
+    def migration_report(self, actor, rid) -> str:
         self.require(actor, "admin")
         v = self.migration_view(rid)
         L = [f"# Relatório de migração para a AWS (simulada): {v['name']}", "",
@@ -612,7 +613,7 @@ class MigrationMixin(CutoverMixin):
         self.db.audit(actor["username"], "migracao.relatorio", v["name"])
         return "\n".join(L)
 
-    def migration_delete(self, actor, rid):
+    def migration_delete(self, actor, rid) -> dict[str, Any]:
         self.require(actor, "admin")
         run = self.db.one("SELECT status FROM migration_runs WHERE id=?", (rid,))
         if not run:
@@ -626,5 +627,5 @@ class MigrationMixin(CutoverMixin):
         return {"ok": True}
 
 
-def rid_safe(n):
+def rid_safe(n) -> str:
     return f"{int(n):04d}"

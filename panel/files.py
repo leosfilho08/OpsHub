@@ -2,6 +2,7 @@
 import json
 import os
 import tempfile
+from typing import Any
 
 from .area import Area
 from .enginefiles import MAX_ITEMS
@@ -12,7 +13,7 @@ MAX_TEXT = 256 * 1024
 SMALL = 1 << 20
 
 
-def clean_path(path):
+def clean_path(path) -> str | None:
     """O caminho dentro da pasta, sem barras sobrando. None se ele tenta sair dela."""
     parts = [x for x in str(path or "").split("/") if x not in ("", ".")]
     return None if ".." in parts or any(ord(c) < 32 or ord(c) == 127 for x in parts for c in x) else "/".join(parts)
@@ -42,7 +43,7 @@ class FilesMixin(Area):
                     found[f"{sid}-{v['name']}"] = {"engine": eng, "src": v["volume"], "label": v["path"], "where": srv["name"] if srv and len(servers) > 1 else ""}
         return a["name"], found
 
-    def _file_at(self, kind, ref, root, path):
+    def _file_at(self, kind, ref, root, path) -> tuple[Any, Any, str | None, str]:
         owner, roots = self._file_roots(kind, ref)
         if str(root) not in roots:
             raise self.Error("pasta não encontrada", 404)
@@ -53,13 +54,13 @@ class FilesMixin(Area):
         return owner, r, where, f"{r['label'].rstrip('/')}/{where}".rstrip("/")
 
     # ------------------------------------------------------------------ o que a tela pede
-    def files_roots(self, actor, kind, ref):
+    def files_roots(self, actor, kind, ref) -> dict[str, Any]:
         self.require(actor, "admin")
         owner, roots = self._file_roots(kind, ref)
         self.db.audit(actor["username"], "arquivos.abertos", owner)
         return {"owner": owner, "roots": [{"id": k, "label": r["label"], "where": r["where"]} for k, r in roots.items()], "max": room(self.cfg.data_dir)}
 
-    def files_list(self, actor, kind, ref, root, path):
+    def files_list(self, actor, kind, ref, root, path) -> dict[str, Any]:
         self.require(actor, "admin")
         _, r, where, _ = self._file_at(kind, ref, root, path)
         rows = r["engine"].folder_list(r["src"], where)
@@ -68,7 +69,7 @@ class FilesMixin(Area):
         rows.sort(key=lambda x: (not x["dir"], x["name"].lower()))
         return {"path": where, "items": rows[:MAX_ITEMS], "more": len(rows) > MAX_ITEMS}
 
-    def _file_copy(self, r, where, limit):
+    def _file_copy(self, r, where, limit) -> tuple[Any, Any]:
         """Traz o arquivo para a pasta temporária do painel. Quem chama apaga."""
         found = r["engine"].path_size(r["src"], where)
         if not found:
@@ -89,7 +90,7 @@ class FilesMixin(Area):
             raise
         return tmp, folder
 
-    def files_text(self, actor, kind, ref, root, path):
+    def files_text(self, actor, kind, ref, root, path) -> dict[str, Any]:
         """O conteúdo de um arquivo de texto pequeno, para ver na tela."""
         self.require(actor, "admin")
         owner, r, where, shown = self._file_at(kind, ref, root, path)
@@ -108,7 +109,7 @@ class FilesMixin(Area):
         self.db.audit(actor["username"], "arquivos.visto", owner, shown)
         return {"text": text}
 
-    def files_download(self, actor, kind, ref, root, path):
+    def files_download(self, actor, kind, ref, root, path) -> tuple[Any, Any]:
         """(arquivo temporário, nome): um arquivo, ou uma pasta inteira em .tar.gz."""
         self.require(actor, "admin")
         owner, r, where, shown = self._file_at(kind, ref, root, path)
@@ -117,7 +118,7 @@ class FilesMixin(Area):
         name = shown.rsplit("/", 1)[-1] or "pasta"
         return tmp, name + ".tar.gz" if folder else name
 
-    def files_upload(self, actor, kind, ref, root, path, name, origin, replace=False):
+    def files_upload(self, actor, kind, ref, root, path, name, origin, replace=False) -> dict[str, Any]:
         self.require(actor, "admin")
         owner, r, where, shown = self._file_at(kind, ref, root, path)
         name = str(name or "")

@@ -2,6 +2,7 @@
 
 As medidas de outra máquina vêm de uma conexão SSH só, a mesma que o painel já usa para publicar. Nada é instalado nela."""
 import time
+from typing import Any
 
 from .area import Area
 from .errors import PanelError
@@ -15,7 +16,7 @@ class ServerPageMixin(Area):
             raise PanelError("servidor não encontrado", 404)
         return srv
 
-    def server_page(self, actor, server_id):
+    def server_page(self, actor, server_id) -> dict[str, Any]:
         """`server_id` 0 é a máquina do próprio painel."""
         self.require(actor, "dev")
         srv = self._server(server_id) if server_id else {"id": 0, "name": "Este computador", "kind": "local", "host": "", "status": "online", "detail": "", "checked_at": time.time()}
@@ -38,11 +39,11 @@ class ServerPageMixin(Area):
         out["containers"].sort(key=lambda c: (c["state"] != "running", -(c["mem_mb"] or 0), c["name"]))
         return out
 
-    def _server_apps(self, server_id):
+    def _server_apps(self, server_id) -> list[Any]:
         """Aplicações com alguma réplica na máquina."""
         return self.db.q("SELECT DISTINCT a.id,a.name FROM replicas r JOIN apps a ON a.id=r.app_id WHERE COALESCE(r.server_id,0)=? ORDER BY a.name", (server_id,))
 
-    def server_edit(self, actor, server_id, d):
+    def server_edit(self, actor, server_id, d) -> dict[str, Any]:
         """Corrige o cadastro. O endereço novo só é salvo se responder, e se as aplicações que já rodam ali estiverem nele."""
         self.require(actor, "admin")
         old = self._server(server_id)

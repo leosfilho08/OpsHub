@@ -5,6 +5,7 @@ publicação, o ambiente de teste, as prévias, o rollback, a escala e o reiníc
 """
 import time
 from datetime import datetime
+from typing import Any
 
 from . import publishwindow
 from .area import Area
@@ -22,17 +23,17 @@ class DeployQueueMixin(Area):
         paused = {r["app_id"] for r in self.db.q("SELECT app_id FROM deployments WHERE approval='pending'")}
         return self.p._running - paused
 
-    def window_state(self, app):
+    def window_state(self, app) -> dict[str, Any] | None:
         """Situação do horário desta aplicação agora, ou None quando ele não se aplica."""
         if app["preview_of"] or not app["current_deployment_id"] or not app["deploy_window"]:
             return None
         return {"text": app["deploy_window"], **publishwindow.state(app["deploy_window"], datetime.now(self.p.testing._tz()))}
 
-    def _clock(self, ts):
+    def _clock(self, ts) -> str:
         at = datetime.fromtimestamp(ts, self.p.testing._tz())
         return f"{publishwindow.DAYS[at.weekday()]} {at:%d/%m às %H:%M}"
 
-    def window_view(self, app, user, row):
+    def window_view(self, app, user, row) -> dict[str, Any] | None:
         """O que a página da aplicação mostra: horário, fila (`row`, o que espera) e se esta pessoa pode publicar fora de hora."""
         state = self.window_state(app)
         if not row and not state:
@@ -40,7 +41,7 @@ class DeployQueueMixin(Area):
         return {**(state or {"text": "", "open": True, "opens_at": None, "closes_at": None}), "can_skip": self._can_skip_window(app, user), "waiting": row,
                 "now": self._clock(time.time()), "opens": self._clock(state["opens_at"]) if state and state["opens_at"] else ""}
 
-    def _can_skip_window(self, app, user):
+    def _can_skip_window(self, app, user) -> bool:
         """Com o horário como regra obrigatória, só um administrador publica fora dele."""
         return user["role"] == "admin" or user["role"] == "dev" and "deploy_window" not in self.locks_for(app)
 
@@ -60,7 +61,7 @@ class DeployQueueMixin(Area):
         raise PanelError(f"fora do horário de publicar ({app['deploy_window']}): abre {self._clock(state['opens_at'])}. Deixe na fila (queue, ou tb deploy --fila) ou publique agora mesmo (now, ou tb deploy --agora)", 409, {"window": self.window_view(app, actor, AppFacts(self.db, [app]).queued(app))})
 
     # ------------------------------------------------------------------ pedir uma publicação
-    def request_deploy(self, actor, app_id, *, sha=None, direct=False, now=False, queue=False):
+    def request_deploy(self, actor, app_id, *, sha=None, direct=False, now=False, queue=False) -> dict[str, Any]:
         """Publicação pedida por uma pessoa: sai agora ou entra na fila. Devolve {deployment} ou {queued, opens_at}."""
         self.require(actor, "admin" if direct else "dev")         # pular o ambiente de teste é decisão de administrador
         a = self.p.apps.get_app(app_id)
@@ -69,7 +70,7 @@ class DeployQueueMixin(Area):
         opens = self._hold(actor, a, now, queue, trigger="direct" if direct else "manual", sha=sha or "")
         return {"queued": True, "opens_at": opens} if opens else {"deployment": self.start_deploy(actor["username"], app_id, sha=sha, direct=direct)}
 
-    def base_update(self, actor, app_id):
+    def base_update(self, actor, app_id) -> dict[str, Any]:
         """Publica de novo baixando a imagem base mais nova. Fora do horário, espera na fila; com ambiente de teste, vai primeiro para ele."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -77,7 +78,7 @@ class DeployQueueMixin(Area):
         self.db.x("UPDATE apps SET fresh_base=1 WHERE id=?", (target,))
         return self.request_deploy(actor, target, queue=True)
 
-    def request_promotion(self, actor, app_id, *, backup_first=False, now=False, queue=False):
+    def request_promotion(self, actor, app_id, *, backup_first=False, now=False, queue=False) -> dict[str, Any]:
         self.require(actor, "dev")
         a, plan = self.p.apps.get_app(app_id), self.p.apps.promote_plan(app_id)
         opens = self._hold(actor, a, now, queue, trigger="promote", source=plan["deployment"], backup_first=backup_first) if plan["safe"] else None
@@ -105,7 +106,7 @@ class DeployQueueMixin(Area):
         return None
 
     # ------------------------------------------------------------------ a fila
-    def _enqueue(self, app, *, trigger, actor, sha="", source=None, backup_first=False, seen="", msg=""):
+    def _enqueue(self, app, *, trigger, actor, sha="", source=None, backup_first=False, seen="", msg="") -> None:
         """`sha`: commit escolhido (vazio = o mais novo da branch quando chegar a vez). `seen`: o commit que apareceu, só para mostrar."""
         if source:
             dep = self.db.one("SELECT commit_sha, commit_msg FROM deployments WHERE id=?", (source,))
@@ -114,7 +115,7 @@ class DeployQueueMixin(Area):
                   (app["id"], trigger, actor, sha, source, int(bool(backup_first)), sha or seen or "", str(msg or "")[:200], time.time()))
         self.db.audit(actor, "deploy.na_fila", app["name"], (sha or seen or "")[:7] or NAMES.get(trigger, "versão mais nova"))
 
-    def queue_cancel(self, actor, app_id):
+    def queue_cancel(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
         if not self._dequeue(app_id):
@@ -122,7 +123,7 @@ class DeployQueueMixin(Area):
         self.db.audit(actor["username"], "deploy.fora_da_fila", a["name"])
         return {"ok": True}
 
-    def queue_now(self, actor, app_id):
+    def queue_now(self, actor, app_id) -> dict[str, Any]:
         """Publica já o que está na fila."""
         self.require(actor, "dev")
         a, row = self.p.apps.get_app(app_id), self.db.one("SELECT * FROM deploy_queue WHERE app_id=?", (app_id,))
@@ -137,12 +138,12 @@ class DeployQueueMixin(Area):
         row = self.db.one("SELECT created_at FROM deploy_queue WHERE app_id=?", (app_id,))
         return row["created_at"] if row else None
 
-    def _dequeue(self, app_id, created_at=None):
+    def _dequeue(self, app_id, created_at=None) -> bool:
         """Com `created_at`, só tira aquele pedido: outro que tenha tomado o lugar dele continua."""
         only, args = (" AND created_at=?", (app_id, created_at)) if created_at else ("", (app_id,))
         return bool(self.db.count_x("DELETE FROM deploy_queue WHERE app_id=?" + only, args))
 
-    def _start_queued(self, row):
+    def _start_queued(self, row) -> int:
         who = {"username": row["actor"], "role": "admin", "client_id": None}
         if row["trigger"] == "promote":
             if self.p.apps.promote_plan(row["app_id"])["deployment"] != row["source_id"]:
@@ -151,11 +152,11 @@ class DeployQueueMixin(Area):
         kind = {"direct": "manual"}.get(row["trigger"], row["trigger"])
         return self.start_deploy(row["actor"], row["app_id"], kind, sha=row["target_sha"] or None, direct=row["trigger"] == "direct")
 
-    def _already_live(self, app, sha):
+    def _already_live(self, app, sha) -> bool:
         dep = sha and self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (app["current_deployment_id"],))
         return bool(dep) and dep["commit_sha"] == sha
 
-    def queue_tick(self):
+    def queue_tick(self) -> None:
         for row in self.db.q("SELECT * FROM deploy_queue ORDER BY created_at"):
             app = self.p.apps.get_app(row["app_id"])
             state = self.window_state(app)

@@ -13,6 +13,7 @@ import tempfile
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from . import dbengines
 from .area import Area
@@ -33,35 +34,35 @@ ALERT = "backup.restore_test:"
 
 
 class RestoreTestMixin(Area):
-    _restoring = None             # o que está sendo testado agora
+    _restoring: Any = None             # o que está sendo testado agora
     _restore_cleaned = False      # as sobras de antes de o painel reiniciar já foram apagadas?
     trial_timeout = 180
 
-    def restore_test_every(self):
+    def restore_test_every(self) -> int:
         value = self.db.setting("restore_test_every_d")
         return int(value) if value else 30
 
-    def restore_test_policy(self, actor, every_d):
+    def restore_test_policy(self, actor, every_d) -> None:
         self.require(actor, "admin")
         if every_d not in CHOICES:
             raise self.Error("escolha toda semana, todo mês ou desligado")
         self.db.set_setting("restore_test_every_d", str(every_d))
         self.db.audit(actor["username"], "backup.teste_automatico", "", f"a cada {every_d} dias" if every_d else "desligado")
 
-    def restore_test_cleanup(self):
+    def restore_test_cleanup(self) -> None:
         """Um painel que parou no meio de um teste deixa para trás o banco de ensaio e a pasta temporária."""
         for folder in self.cfg.data_dir.glob("ensaio-*"):
             shutil.rmtree(folder, ignore_errors=True)
         if self.engine.available()[0]:
             self.engine.drop_trial()
 
-    def restore_test_view(self):
+    def restore_test_view(self) -> dict[str, Any]:
         items = self._restore_items()
         return {"every_d": self.restore_test_every(), "running": (self._restoring or {}).get("name", ""), "total": len(items),
                 "items": [{"kind": b["kind"], "ref_id": b["ref_id"], "name": b["ref_name"], **test} for b, test in items if test]}
 
     # ------------------------------------------------------------------ o que testar
-    def _restore_items(self):
+    def _restore_items(self) -> list[Any]:
         """O último backup de cada item que ainda existe, com o último teste: [(backup, teste ou None)]."""
         marks, out = ",".join("?" * len(SENT)), []
         rows = self.db.q(f"SELECT * FROM backups WHERE id IN (SELECT MAX(id) FROM backups WHERE status='ok' AND trigger IN ({marks}) GROUP BY kind, ref_id, ref_name)", SENT)  # nosec B608 - só marcadores "?"
@@ -76,16 +77,16 @@ class RestoreTestMixin(Area):
     def last_restore_test(self, kind, ref_id, ref_name):
         return self.db.one("SELECT ok, detail, outside, at FROM restore_tests WHERE kind=? AND ref_id IS ? AND ref_name=? ORDER BY id DESC LIMIT 1", (kind, ref_id, ref_name))
 
-    def restore_test_tick(self):
+    def restore_test_tick(self) -> bool | None:
         """Um item por vez, e nunca durante um deploy: o teste não pode atrapalhar quem está trabalhando."""
         every, now = self.restore_test_every(), time.time()
         if self._restoring or any(j["running"] for j in list(self.p._pitr_jobs.values())):      # a limpeza apagaria o banco de ensaio da volta ao minuto
-            return
+            return None
         if not self._restore_cleaned:
             self._restore_cleaned = True
             self.restore_test_cleanup()
         if not every or self.p._running:
-            return
+            return None
         items = self._restore_items()
         names = {ALERT + self._restore_key(b) for b, _ in items}
         for a in self.db.q("SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE ?", (ALERT + "%",)):
@@ -95,8 +96,9 @@ class RestoreTestMixin(Area):
             first = self.db.one("SELECT MIN(created_at) at FROM backups WHERE kind=? AND ref_id IS ? AND ref_name=?", (b["kind"], b["ref_id"], b["ref_name"]))["at"]
             if now - last["at"] >= every * DAY if last else now - first >= FIRST_AFTER:
                 return self._restore_test_start([b], "sistema")
+        return None
 
-    def restore_test_now(self, actor, d):
+    def restore_test_now(self, actor, d) -> dict[str, Any]:
         """Testa um item ou, sem dizer qual, todos."""
         self.require(actor, "admin")
         items = [b for b, _ in self._restore_items() if not d.get("kind") or (b["kind"] == d["kind"] and (b["ref_id"] == d.get("ref_id")) and d.get("name") in (None, "", b["ref_name"]))]
@@ -107,13 +109,13 @@ class RestoreTestMixin(Area):
         self.db.audit(actor["username"], "backup.teste", ", ".join(b["ref_name"] for b in items)[:200])
         return {"ok": True}
 
-    def _restore_test_start(self, items, user):
+    def _restore_test_start(self, items, user) -> bool:
         with self.p._mu:
             if self._restoring:
                 return False
             self._restoring = {"name": items[0]["ref_name"]}
 
-        def run():
+        def run() -> None:
             try:
                 for b in items:
                     self._restoring["name"] = b["ref_name"]
@@ -127,10 +129,10 @@ class RestoreTestMixin(Area):
 
     # ------------------------------------------------------------------ testar
     @staticmethod
-    def _restore_key(b):
+    def _restore_key(b) -> str:
         return f"{b['kind']}:{b['ref_name']}"
 
-    def restore_test(self, b, user="sistema"):
+    def restore_test(self, b, user="sistema") -> tuple[bool, Any]:
         started, outside = time.time(), bool(b["offsite_at"] and self.offsite_config())
         try:
             with tempfile.TemporaryDirectory(dir=self.cfg.data_dir, prefix="ensaio-") as tmp:
@@ -155,7 +157,7 @@ class RestoreTestMixin(Area):
             raise self.Error("o arquivo foi alterado ou está corrompido (checksum diferente)")
         return path
 
-    def _trial_database(self, b, path, tmp):
+    def _trial_database(self, b, path, tmp) -> str:
         d = self.db.one("SELECT * FROM databases WHERE id=?", (b["ref_id"],))
         need, free = path.stat().st_size * 12 + 2 ** 30, shutil.disk_usage(self.cfg.data_dir).free
         if need > free:
@@ -181,14 +183,14 @@ class RestoreTestMixin(Area):
             raise self.Error(f"o backup restaurou vazio, e o banco tem {count(there, *dbengines.CONTENT[d['engine']])}")
         return "restaurou" + (f" com {count(here, *dbengines.CONTENT[d['engine']])}" if here is not None else " sem erros")
 
-    def _db_content(self, d):
+    def _db_content(self, d) -> int | None:
         """Quantas tabelas (ou coleções, ou chaves) há; None se não deu para saber."""
         ok, out = self.engine.exec(d["container"], dbengines.count_command(d), timeout=60)
         m = re.fullmatch(r"\D*(\d+)", out.strip().splitlines()[-1]) if ok and out.strip() else None
         return int(m[1]) if m else None
 
     @staticmethod
-    def _trial_volume(b, path, tmp):
+    def _trial_volume(b, path, tmp) -> str:
         """Lê até o fim: um arquivo cortado ou estragado só aparece quando se chega nele."""
         files = size = 0
         with tarfile.open(path, "r|gz") as tar:
@@ -199,7 +201,7 @@ class RestoreTestMixin(Area):
 
     _trial_service = _trial_volume
 
-    def _trial_panel(self, b, path, tmp):
+    def _trial_panel(self, b, path, tmp) -> str:
         plain = tmp / "painel.db"
         with gzip.open(path, "rb") as f, open(plain, "wb") as g:
             shutil.copyfileobj(f, g, 1 << 20)

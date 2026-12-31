@@ -8,6 +8,7 @@ import sqlite3
 import time
 from importlib import metadata
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from . import __version__, releases
@@ -53,7 +54,7 @@ def written(path, before):
         return ""
 
 
-def system():
+def system() -> str:
     try:
         name = platform.freedesktop_os_release().get("PRETTY_NAME", "")
     except OSError:
@@ -61,14 +62,14 @@ def system():
     return f"{name or platform.system()}, {platform.machine()}"
 
 
-def sees_versions(user):
+def sees_versions(user) -> bool:
     return user["role"] == "admin" and user["client_id"] is None
 
 
 class AboutMixin(Area):
-    _about_versions = (0.0, None)
+    _about_versions: tuple[float, Any] = (0.0, None)
 
-    def about(self, actor):
+    def about(self, actor) -> dict[str, Any]:
         admin = sees_versions(actor)
         versions = self._versions() if admin else {}
         out = {"made_with": [{"id": key, "name": name, "why": why, "where": where, "logo": logo and f"/img/{logo}.svg", **({"version": versions[key]} if admin else {})}
@@ -78,11 +79,11 @@ class AboutMixin(Area):
             out["panel"] = self._panel_version(actor)
         return out
 
-    def _project_links(self):
+    def _project_links(self) -> dict[str, Any]:
         home = self.own_repository().removesuffix(".git").rstrip("/")
         return {"home": home, "manual": f"{home}/blob/{self._update_branch() or 'main'}/docs/MANUAL-DA-PLATAFORMA.md"} if home else {"home": "", "manual": ""}
 
-    def _panel_version(self, actor):
+    def _panel_version(self, actor) -> dict[str, Any]:
         now = self.update_status(actor)
         date = next((v["date"] for v in releases.installed(self.update_root) if v["version"] == __version__), "")
         return {"version": __version__, "date": date, "system": system(), "sha": now.get("sha", "")[:7], "exact": now.get("exact", True),
@@ -95,7 +96,7 @@ class AboutMixin(Area):
             self._about_versions = (time.time(), versions)
         return versions
 
-    def _read_versions(self):
+    def _read_versions(self) -> dict[str, Any]:
         up, docker = self.engine.available()
         caddy = self.engine.proxy_version() if up else ""
         if not caddy and self.which_fn("caddy"):

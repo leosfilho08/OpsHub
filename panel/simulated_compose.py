@@ -2,20 +2,22 @@
 import json
 import re
 from pathlib import Path
+from typing import Any
 
 from . import miniyaml
+from .part import Part
 
 _VAR = re.compile(r"\$(?:\$|\{([A-Za-z_]\w*)(?:(:?[-?])([^}]*))?\}|([A-Za-z_]\w*))")
 
 
-def _pairs(v):
+def _pairs(v) -> dict[Any, Any]:
     if isinstance(v, dict):
         return {k: x for k, x in v.items()}
-    return dict((str(x).split("=", 1) + [None])[:2] for x in v or [])
+    return dict((str(x).split("=", 1) + [None])[:2] for x in v or [])      # type: ignore[misc]
 
 
-class SimulatedComposeMixin:
-    def compose_version(self):
+class SimulatedComposeMixin(Part):
+    def compose_version(self) -> str:
         return "" if self.shared.get("no_compose") else "2.99.0-simulado"
 
     def compose_config(self, project, workdir, file, env, env_files=(), resolve=True):
@@ -102,7 +104,7 @@ class SimulatedComposeMixin:
     def _compose_state(self):
         return self.shared.setdefault("compose", {})
 
-    def _compose_owns(self, container):
+    def _compose_owns(self, container) -> bool:
         """Serviço que roda uma vez e termina: o container continua existindo, parado."""
         return any(s["container"] == container for project in self._compose_state().values() for s in project.values())
 
@@ -138,15 +140,15 @@ class SimulatedComposeMixin:
         self.history.append(("compose-up", project))
         return True, "\n".join(out)
 
-    def compose_ps(self, project):
+    def compose_ps(self, project) -> list[dict[str, Any]]:
         return [{"service": n, "name": c["container"], "state": c["state"], "health": "", "exit_code": c["exit_code"]} for n, c in self._compose_state().get(project, {}).items()]
 
-    def compose_down(self, project):
+    def compose_down(self, project) -> tuple[bool, str]:
         for c in self._compose_state().pop(project, {}).values():
             self.stop(c["container"])
         self.history.append(("compose-down", project))
         return True, ""
 
-    def container_started(self, name):
+    def container_started(self, name) -> str:
         c = self.containers.get(name)
         return str(id(c)) if c else ""

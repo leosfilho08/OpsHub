@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import time
+from typing import Any
 from urllib.parse import quote
 
 from .area import Area
@@ -10,24 +11,24 @@ from . import security
 
 
 
-def env_steps(line):
+def env_steps(line) -> tuple[str, str, str, str]:
     """Passo a passo do que se muda em uma variável do painel."""
     return ("No servidor do painel, abra o arquivo `~/.opshub/panel.env`", f"Acrescente ou corrija a linha `{line}` e salve", "Reinicie o painel com `./scripts/opshub.sh restart`", "Volte aqui e confira")
 
 
-def scan_link(apps):
+def scan_link(apps) -> str:
     """Onde ligar a varredura: na primeira aplicação sem ela ou, sem aplicações, na lista."""
     off = next((a for a in apps if not a["trivy"]), None)
     return f"#/apps/{off['id']}/flow" if off else "#/apps"
 
 class AccountMixin(Area):
     # ------------------------------------------------------------------ política
-    def security_policy(self):
+    def security_policy(self) -> dict[str, Any]:
         g = self.db.setting
         return {"require_2fa": g("require_2fa") == "1", "idle_minutes": self.cfg.idle_minutes, "session_hours": self.cfg.session_hours,
                 "backup_copy_to": g("panel_backup_copy_to"), "trusted_proxies": self.cfg.trusted_proxies, "tls": bool(self.cfg.tls_cert)}
 
-    def security_policy_set(self, actor, d):
+    def security_policy_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         if "require_2fa" in d:
             if d["require_2fa"] and not self.db.one("SELECT 1 FROM users WHERE id=? AND totp_enabled=1", (actor["id"],)):
@@ -49,11 +50,11 @@ class AccountMixin(Area):
         self.db.audit(actor["username"], "seguranca.politica", ",".join(sorted(d)))
         return self.security_policy()
 
-    def _must_2fa(self, u):
+    def _must_2fa(self, u) -> bool:
         return bool(self.db.setting("require_2fa") == "1" and u["role"] == "admin" and not u["totp_enabled"])
 
     # ------------------------------------------------------------------ 2FA
-    def _check_2fa(self, u, code):
+    def _check_2fa(self, u, code) -> bool:
         code = str(code or "").strip()
         c = security.totp_verify(u["totp_secret"], code, last=u["totp_last"] or 0)
         if c:
@@ -68,12 +69,12 @@ class AccountMixin(Area):
             return True
         return False
 
-    def twofa_status(self, actor):
+    def twofa_status(self, actor) -> dict[str, Any]:
         u = self.db.one("SELECT totp_enabled, totp_secret, recovery FROM users WHERE id=?", (actor["id"],))
         return {"enabled": bool(u["totp_enabled"]), "pending": bool(u["totp_secret"] and not u["totp_enabled"]),
                 "recovery_left": len(json.loads(u["recovery"] or "[]")), "required": self.db.setting("require_2fa") == "1" and actor["role"] == "admin"}
 
-    def twofa_setup(self, actor, password):
+    def twofa_setup(self, actor, password) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(password or "", u["pass_hash"]):
             raise self.Error("senha incorreta", 401)
@@ -85,7 +86,7 @@ class AccountMixin(Area):
         uri = f"otpauth://totp/{quote(issuer)}:{quote(u['username'])}?secret={secret}&issuer={quote(issuer)}&digits=6&period=30"
         return {"secret": secret, "uri": uri, "issuer": issuer, "account": u["username"]}
 
-    def twofa_enable(self, actor, code):
+    def twofa_enable(self, actor, code) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not u["totp_secret"] or u["totp_enabled"]:
             raise self.Error("gere uma chave primeiro")
@@ -98,7 +99,7 @@ class AccountMixin(Area):
         self.db.audit(u["username"], "2fa.ativado")
         return {"recovery_codes": codes}
 
-    def twofa_disable(self, actor, password, code):
+    def twofa_disable(self, actor, password, code) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(password or "", u["pass_hash"]):
             raise self.Error("senha incorreta", 401)
@@ -112,7 +113,7 @@ class AccountMixin(Area):
         self.db.audit(u["username"], "2fa.desativado")
         return {"ok": True}
 
-    def twofa_regenerate_codes(self, actor, password, code):
+    def twofa_regenerate_codes(self, actor, password, code) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(password or "", u["pass_hash"]) or not u["totp_enabled"] or not self._check_2fa(u, code):
             raise self.Error("senha ou código incorretos", 401)
@@ -121,7 +122,7 @@ class AccountMixin(Area):
         self.db.audit(u["username"], "2fa.codigos_regenerados")
         return {"recovery_codes": codes}
 
-    def twofa_reset(self, actor, username):
+    def twofa_reset(self, actor, username) -> None:
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE username=?", (username,))
         if not u:
@@ -131,23 +132,23 @@ class AccountMixin(Area):
         self.db.audit(actor["username"], "2fa.redefinido", username)
 
     # ------------------------------------------------------------------ sessões
-    def sessions(self, actor):
+    def sessions(self, actor) -> list[dict[str, Any]]:
         rows = self.db.q("SELECT token_hash, kind, label, created_at, last_seen, expires_at, ip, ua FROM tokens WHERE user_id=? AND kind='session' AND expires_at>? ORDER BY COALESCE(last_seen,created_at,0) DESC", (actor["id"], time.time()))
         return [{"id": r["token_hash"][:12], "current": r["token_hash"] == actor.get("token_hash"), "kind": r["kind"], "label": r["label"] or "", "created_at": r["created_at"],
                  "last_seen": r["last_seen"], "expires_at": r["expires_at"], "ip": r["ip"] or "", "ua": r["ua"] or ""} for r in rows]
 
-    def session_revoke(self, actor, sid):
+    def session_revoke(self, actor, sid) -> None:
         r = self.db.q("SELECT token_hash FROM tokens WHERE user_id=? AND token_hash LIKE ?", (actor["id"], sid[:12] + "%"))
         if len(r) != 1:
             raise self.Error("sessão não encontrada", 404)
         self.db.x("DELETE FROM tokens WHERE token_hash=?", (r[0]["token_hash"],))
         self.db.audit(actor["username"], "sessao.encerrada", sid[:12])
 
-    def sessions_revoke_others(self, actor):
+    def sessions_revoke_others(self, actor) -> None:
         self.db.x("DELETE FROM tokens WHERE user_id=? AND kind='session' AND token_hash<>?", (actor["id"], actor.get("token_hash", "")))
         self.db.audit(actor["username"], "sessao.outras_encerradas")
 
-    def sessions_revoke_user(self, actor, username):
+    def sessions_revoke_user(self, actor, username) -> None:
         self.require(actor, "admin")
         u = self.db.one("SELECT id FROM users WHERE username=?", (username,))
         if not u:
@@ -156,12 +157,12 @@ class AccountMixin(Area):
         self.db.audit(actor["username"], "sessao.usuario_encerrado", username)
 
     # ------------------------------------------------------------------ prontidão para produção
-    def readiness(self):
+    def readiness(self) -> dict[str, Any]:
         g = self.db.setting
         now = time.time()
         out = []
 
-        def add(area, name, ok, hint="", level="rec", go="", steps=()):
+        def add(area, name, ok, hint="", level="rec", go="", steps=()) -> None:
             """go: tela onde se resolve. steps: passo a passo do que só se resolve no servidor."""
             out.append({"area": area, "name": name, "ok": bool(ok), "hint": "" if ok else hint, "level": level, "go": "" if ok else go, "steps": [] if ok else list(steps)})
 
@@ -208,7 +209,7 @@ class AccountMixin(Area):
         crit = [c for c in out if not c["ok"] and c["level"] == "crit"]
         return {"checks": out, "score": round(100 * sum(1 for c in out if c["ok"]) / len(out)), "critical_open": len(crit), "total": len(out)}
 
-    def ready(self):
+    def ready(self) -> dict[str, Any]:
         """Prontidão (para balanceador/monitor externo): banco, cofre de segredos, disco e processo não encerrando."""
         now = time.time()
         if now - float(self.db.setting("readyz_seen") or 0) > 60:
@@ -216,7 +217,7 @@ class AccountMixin(Area):
         r = self.ready_state()
         return {"ready": all(r.values()), "checks": r, "uptime_s": int(now - self.p.started_at)}
 
-    def ready_state(self):
+    def ready_state(self) -> dict[Any, Any]:
         r = {}
         try:
             r["db"] = self.db.conn.execute("SELECT 1").fetchone()[0] == 1

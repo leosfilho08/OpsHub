@@ -5,6 +5,7 @@ O cofre é baixado cifrado e cada valor só é aberto quando alguém precisa del
 """
 import re
 import uuid
+from typing import Any
 
 from . import bwcrypto as crypto
 from .base import ITEM_LIMIT, Provider, SecretVaultError, pick_field
@@ -37,13 +38,15 @@ class BitwardenProvider(Provider):
     config_fields = ("region", "url", "email", "client_id")
     secret_fields = ("password", "client_secret")
 
-    def __init__(self, config, secrets):
+    def __init__(self, config, secrets) -> None:
         super().__init__(config, secrets)
-        self._token = self._user_key = self._data = self._private = None
+        self._token = self._private = None
+        self._user_key: Any = None
+        self._data: list[Any] | None = None
         self._org_keys = {}
 
     @classmethod
-    def validate(cls, config, secrets):
+    def validate(cls, config, secrets) -> None:
         crypto.require_library()
         if config.get("region") not in ("us", "eu", "self"):
             raise SecretVaultError("escolha onde o cofre está: nuvem do Bitwarden ou servidor próprio")
@@ -58,7 +61,7 @@ class BitwardenProvider(Provider):
             raise SecretVaultError("use a chave de API pessoal, cujo client_id começa com «user.»")
 
     # ---------------------------------------------------------------- sessão
-    def _login(self):
+    def _login(self) -> None:
         identity, _ = endpoints(self.config)
         email, password = self.config["email"].strip().lower(), self.secrets["password"]
         device = {"device_identifier": str(uuid.uuid5(uuid.NAMESPACE_URL, f"opshub:{identity}:{email}")), "device_name": "OpsHub", "device_type": LINUX_CLI}
@@ -86,10 +89,10 @@ class BitwardenProvider(Provider):
         return _get(_get(answer, "userDecryptionOptions", {}), "masterPasswordUnlock") or {}
 
     @staticmethod
-    def _kdf(data):
+    def _kdf(data) -> dict[str, Any]:
         return {"type": int(_get(data, "kdf") or 0), "iterations": _get(data, "kdfIterations") or 600_000, "memory": _get(data, "kdfMemory"), "parallelism": _get(data, "kdfParallelism")}
 
-    def _kdf_of(self, answer, email):
+    def _kdf_of(self, answer, email) -> tuple[Any, dict[str, Any]]:
         """(sal, derivação) informados na entrada por chave de API."""
         unlock = self._unlock(answer)
         k = _get(unlock, "kdf")
@@ -125,7 +128,7 @@ class BitwardenProvider(Provider):
                     raise
                 self._token = None          # a sessão venceu: entra de novo, uma vez
 
-    def refresh(self):
+    def refresh(self) -> None:
         self._data = None
 
     def _sync(self):
@@ -173,7 +176,7 @@ class BitwardenProvider(Provider):
             raise SecretVaultError(f"o item «{item}» não existe no cofre, ou esta conta não o vê", missing=True)
         return found[0]
 
-    def _values(self, cipher):
+    def _values(self, cipher) -> dict[Any, Any]:
         """{campo: texto cifrado}. Campos próprios do usuário vencem os padrões de mesmo nome."""
         key = self._key(cipher)
         login, ssh = _get(cipher, "login") or {}, _get(cipher, "sshKey") or {}
@@ -186,12 +189,12 @@ class BitwardenProvider(Provider):
         return {k: v for k, v in out.items() if v}
 
     # ---------------------------------------------------------------- interface
-    def check(self):
+    def check(self) -> str:
         self._token = self._data = None
         n = len(self._sync())
         return f"entrou como {self.config['email']} e encontrou {n} {'item' if n == 1 else 'itens'}"
 
-    def items(self):
+    def items(self) -> list[Any]:
         out = []
         for c in self._sync()[:ITEM_LIMIT * 5]:
             try:
@@ -203,14 +206,14 @@ class BitwardenProvider(Provider):
                 continue
         return sorted(out, key=lambda i: i["name"].lower())[:ITEM_LIMIT]
 
-    def fields(self, item):
+    def fields(self, item) -> list[Any]:
         return sorted(self._values(self._find(item)))
 
     def read(self, item, field):
         cipher = self._find(item)
         return crypto.decrypt_text(pick_field(item, field, self._values(cipher)), self._key(cipher))
 
-    def write(self, item, values):
+    def write(self, item, values) -> None:
         self.refresh()
         try:
             cipher = self._find(item)
@@ -230,7 +233,7 @@ class BitwardenProvider(Provider):
         self.refresh()
 
 
-def register_account(base_url, email, password):
+def register_account(base_url, email, password) -> None:
     """Cria a conta do painel em um Vaultwarden recém-instalado."""
     account = crypto.new_account(email, password)
     identity = f"{clean_url(base_url)}/identity"

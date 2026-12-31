@@ -7,6 +7,7 @@ import fnmatch
 import json
 import re
 import secrets
+from typing import Any
 
 from .area import Area
 from .stackbase import Project, Stack
@@ -110,13 +111,13 @@ class StackRecipesMixin(Area):
     def recipes(self):
         return json.loads(self.db.setting(SETTING) or "[]")
 
-    def languages(self, actor):
+    def languages(self, actor) -> dict[str, Any]:
         """O que o painel reconhece hoje: de fábrica e pelas receitas."""
         from . import stackdetect
         self.require(actor, "dev")
         return {"builtin": stackdetect.KNOWN, "recipes": self.recipes(), "examples": EXAMPLES if actor["role"] == "admin" else []}
 
-    def recipe_save(self, actor, d, recipe_id=None):
+    def recipe_save(self, actor, d, recipe_id=None) -> dict[str, Any]:
         self.require(actor, "admin")
         rows = self.recipes()
         old = next((r for r in rows if r["id"] == recipe_id), None)
@@ -144,7 +145,7 @@ class StackRecipesMixin(Area):
         return {**row, "warnings": self._recipe_warnings(text)}
 
     @staticmethod
-    def _recipe_warnings(text):
+    def _recipe_warnings(text) -> list[Any]:
         out = []
         if not re.search(r"(?mi)^\s*USER\s", text):
             out.append("Sem a linha USER, o programa roda como root dentro do container.")
@@ -154,7 +155,7 @@ class StackRecipesMixin(Area):
             out.append("Sem HEALTHCHECK, o Docker não acompanha a saúde do container (o painel continua conferindo pela porta).")
         return out
 
-    def recipe_remove(self, actor, recipe_id):
+    def recipe_remove(self, actor, recipe_id) -> dict[str, Any]:
         self.require(actor, "admin")
         rows = self.recipes()
         gone = next((r for r in rows if r["id"] == recipe_id), None)

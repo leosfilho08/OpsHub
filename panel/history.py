@@ -7,6 +7,7 @@ removidos de mensagens e diffs. Capturar o histórico nunca derruba uma publica�
 import json
 import re
 import time
+from typing import Any
 
 from .area import Area
 from . import diagnose, gitops, security
@@ -37,7 +38,7 @@ class HistoryMixin(Area):
     def _repo_dir(self, app):
         return self.cfg.repos_dir / app["slug"]
 
-    def _history_store(self, app_id, rows):
+    def _history_store(self, app_id, rows) -> int:
         for c in reversed(rows):      # do mais antigo ao mais novo: o id cresce com a história (desempate quando o horário é igual)
             self.db.x("""INSERT OR IGNORE INTO commits(app_id,sha,parents,author_name,author_email,authored_at,committer_name,committer_email,committed_at,
                                subject,body,files_count,additions,deletions,files,is_merge,imported_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -46,7 +47,7 @@ class HistoryMixin(Area):
                              c["deletions"], json.dumps(c["files"]), 1 if len(c["parents"]) > 1 else 0, time.time()))
         return len(rows)
 
-    def history_capture(self, app, dep_id, sha, log=lambda m: None):
+    def history_capture(self, app, dep_id, sha, log=lambda m: None) -> int:
         """Chamado pelo pipeline depois do clone: importa os commits novos e liga-os a esta publicação. Nunca levanta exceção."""
         try:
             dest = self._repo_dir(app)
@@ -74,7 +75,7 @@ class HistoryMixin(Area):
             log(f"aviso: não foi possível registrar o histórico de commits ({str(e)[:120]})")
             return 0
 
-    def history_sync(self, actor, app_id, limit=INITIAL_LIMIT):
+    def history_sync(self, actor, app_id, limit=INITIAL_LIMIT) -> dict[str, Any]:
         """Atualiza o histórico sem publicar: busca o remoto (fetch) e importa até `limit` commits da branch."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -96,10 +97,10 @@ class HistoryMixin(Area):
         return {"added": total - before, "total": total}
 
     # ------------------------------------------------------------------ leitura
-    def _can_dev(self, user):
+    def _can_dev(self, user) -> bool:
         return bool(user) and security.ROLES[user["role"]] >= security.ROLES["dev"]
 
-    def _commit_view(self, c, app, user, detail=False):
+    def _commit_view(self, c, app, user, detail=False) -> dict[str, Any]:
         full = self._can_dev(user)
         v = {"sha": c["sha"], "short": c["sha"][:7], "subject": c["subject"], "author": c["author_name"],
              "author_email": c["author_email"] if full else mask_email(c["author_email"]), "authored_at": c["authored_at"],
@@ -110,7 +111,7 @@ class HistoryMixin(Area):
                       "committer_email": c["committer_email"] if full else mask_email(c["committer_email"])})
         return v
 
-    def history_list(self, app_id, user=None, q="", author="", deployment=None, limit=50, offset=0, since=None, until=None):
+    def history_list(self, app_id, user=None, q="", author="", deployment=None, limit=50, offset=0, since=None, until=None) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         try:
             limit, offset = max(1, min(int(limit or 50), 200)), max(0, int(offset or 0))
@@ -159,7 +160,7 @@ class HistoryMixin(Area):
         return {"total": total, "items": items, "authors": authors, "limit": limit, "offset": offset, "deployed_sha": head["commit_sha"] if head else None,
                 "git_provider": (self.p.git.git_info(a) or {}).get("kind")}
 
-    def history_commit(self, app_id, sha, user=None, diff=False):
+    def history_commit(self, app_id, sha, user=None, diff=False) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         if not gitops.SHA_RE.match(sha or ""):
             raise self.Error("sha inválido")
@@ -180,7 +181,7 @@ class HistoryMixin(Area):
                 v["patch"] = {"text": "", "truncated": False, "error": str(e)}
         return v
 
-    def deployment_history(self, dep_id, user=None):
+    def deployment_history(self, dep_id, user=None) -> dict[str, Any]:
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
             raise self.Error("publicação não encontrada", 404)
@@ -196,7 +197,7 @@ class HistoryMixin(Area):
         return {"deployment": dep_id, "head": d["commit_sha"], "head_url": self.p.git.git_commit_url(a, d["commit_sha"]), "total": len(items), "items": items,
                 "authors": sorted(by.values(), key=lambda x: -x["commits"]), "additions": sum(i["additions"] for i in items), "deletions": sum(i["deletions"] for i in items)}
 
-    def history_counts(self, dep_ids):
+    def history_counts(self, dep_ids) -> dict[Any, Any]:
         if not dep_ids:
             return {}
         marks = ",".join("?" * len(dep_ids))

@@ -2,6 +2,7 @@
 import json
 import os
 import re
+from typing import Any
 
 from . import compose, proxy as proxymod
 from .area import Area
@@ -16,7 +17,7 @@ KNOWN = {22: "SSH, o acesso remoto ao servidor", 25: "servidor de e-mail", 53: "
          8080: "um servidor de páginas", 9090: "Prometheus ou Cockpit", 9100: "métricas do servidor", 27017: "MongoDB"}
 
 
-def process_names():
+def process_names() -> dict[Any, Any]:
     """{porta: programa}. Sem ser administrador, o Linux só mostra os programas do próprio usuário; o resto fica sem nome."""
     inodes, out = {}, {}
     for fn in ("/proc/net/tcp", "/proc/net/tcp6"):
@@ -40,7 +41,7 @@ def process_names():
     return out
 
 
-def overlap(a, b):
+def overlap(a, b) -> bool:
     """Dois endereços disputam a mesma porta? O curinga ocupa todos."""
     return a == b or "0.0.0.0" in (a, b) or "::" in (a, b)  # nosec B104
 
@@ -49,7 +50,7 @@ class PortsMixin(Area):
     process_reader = staticmethod(process_names)
 
     # ------------------------------------------------------------------ faixas
-    def _range_defaults(self):
+    def _range_defaults(self) -> dict[str, Any]:
         return {"apps": self.cfg.port_base, "databases": 15000, "services": 16000, "test": self.cfg.temp_port_base}
 
     def port_range(self, kind):
@@ -57,10 +58,10 @@ class PortsMixin(Area):
         first = self._range_defaults()[kind]
         return tuple(saved) if saved else (first, first + 1999)
 
-    def reserved_ports(self):
+    def reserved_ports(self) -> list[int]:
         return [int(x) for x in re.findall(r"\d+", self.db.setting("reserved_ports") or "")]
 
-    def port_settings(self):
+    def port_settings(self) -> dict[str, Any]:
         used = {"apps": "SELECT host_port p FROM replicas WHERE server_id IS NULL UNION SELECT host_port FROM apps", "databases": "SELECT port p FROM databases", "services": "SELECT host_port p FROM service_ports"}
         out = []
         for k, (label, _) in RANGES.items():
@@ -70,7 +71,7 @@ class PortsMixin(Area):
             out.append({"key": k, "label": label, "first": first, "last": last, "used": sum(first <= (p or 0) <= last for p in ports), "default": [base, base + 1999]})
         return {"ranges": out, "reserved": self.reserved_ports(), "panel_port": self.cfg.port, "panel_open": self.lan_on() or self.cfg.bind not in ("127.0.0.1", "localhost", "::1")}
 
-    def port_settings_save(self, actor, d):
+    def port_settings_save(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         out = {}
         for k, (label, least) in RANGES.items():
@@ -93,7 +94,7 @@ class PortsMixin(Area):
         return self.port_settings()
 
     # ------------------------------------------------------------------ quem usa cada porta
-    def _expected_claims(self):
+    def _expected_claims(self) -> list[Any]:
         """Portas que o painel guardou para algo que ainda não tem container (nunca publicado ou removido por fora)."""
         out = []
         for a in self.db.q("SELECT * FROM apps WHERE kind IN ('web','compose')"):
@@ -105,12 +106,12 @@ class PortsMixin(Area):
             out.append((r["container"], {"kind": "service", "id": r["id"], "name": r["title"] or r["name"]}, r["host_port"], r["container_port"], r["proto"]))
         return out
 
-    def port_rows(self):
+    def port_rows(self) -> list[Any]:
         """[{port, proto, ip, open, active, kind, id, name, container, target}] de containers, do painel e de outros programas."""
         members = self._net_state()[1]
         rows, seen = [], set()
 
-        def add(port, proto, ip, active, owner, container, target):
+        def add(port, proto, ip, active, owner, container, target) -> None:
             key = (port, proto, container, ip)
             if key not in seen:
                 seen.add(key)
@@ -140,7 +141,7 @@ class PortsMixin(Area):
                 add(port, "tcp", ip, True, {"kind": "process", "id": 0, "name": names.get(port) or "Programa deste computador"}, "", None)
         return sorted(rows, key=lambda r: (r["port"], r["proto"], not r["active"]))
 
-    def _port_conflicts(self, rows):
+    def _port_conflicts(self, rows) -> list[Any]:
         by = {}
         for r in rows:
             by.setdefault((r["port"], r["proto"]), []).append(r)
@@ -158,7 +159,7 @@ class PortsMixin(Area):
             out.append({"port": port, "proto": proto, "text": say.strip(), "services": [{"id": u["id"], "name": u["name"]} for u in users if u["kind"] == "service"], "names": [u["name"] for u in users]})
         return out
 
-    def ports_overview(self):
+    def ports_overview(self) -> dict[str, Any]:
         rows = self.port_rows()
         expected = {int(x) for x in re.findall(r"\d+", self.db.setting("allowed_ports") or "")}
         domains = {("app", a["id"]): a["domain"] for a in self.db.q("SELECT id,domain FROM apps WHERE domain!=''")} | {("service", s["id"]): s["domain"] for s in self.db.q("SELECT id,domain FROM services WHERE domain!=''")}
@@ -170,7 +171,7 @@ class PortsMixin(Area):
                      service_open=exposed.get(r["id"]) if r["kind"] == "service" and r["id"] not in vaults else None, conflict=any(c["port"] == r["port"] and c["proto"] == r["proto"] and r["name"] in c["names"] for c in conflicts))
         return {"ports": rows, "conflicts": conflicts, "open": len({(r["port"], r["proto"]) for r in rows if r["open"] and r["active"]}), "active": len({(r["port"], r["proto"]) for r in rows if r["active"]})}
 
-    def port_expected(self, actor, port, on):
+    def port_expected(self, actor, port, on) -> None:
         """Marca uma porta aberta como esperada: as Verificações automáticas param de avisar sobre ela."""
         self.require(actor, "admin")
         try:
@@ -181,7 +182,7 @@ class PortsMixin(Area):
         self.p.monitoring.set_allowed_ports(actor, ",".join(map(str, sorted(now | {port} if on else now - {port}))))
 
     # ------------------------------------------------------------------ serviços do catálogo: porta e domínio
-    def service_port(self, actor, sid, old, new, proto="tcp"):
+    def service_port(self, actor, sid, old, new, proto="tcp") -> None:
         """Troca a porta deste computador. O container é recriado com os mesmos dados; se não ligar, volta para a antiga."""
         self.require(actor, "admin")
         s = self.p.catalog._svc(sid)
@@ -201,7 +202,7 @@ class PortsMixin(Area):
             raise self.Error(f"a porta {new} já é de {busy['name'] if busy else 'OpsHub'}; escolha outra", 409)
         was = self.engine.status(s["container"])
 
-        def put(a, b):
+        def put(a, b) -> None:
             self.db.x("UPDATE service_ports SET host_port=? WHERE service_id=? AND host_port=? AND proto=?", (b, sid, a, proto))
         put(old, new)
         ok, out = self.p.catalog._service_start(s)
@@ -214,7 +215,7 @@ class PortsMixin(Area):
             raise self.Error(f"não consegui trocar a porta; ficou como estava. Motivo: {out}", 500)
         self.db.audit(actor["username"], "servico.porta", s["name"], f"{old} para {new}/{proto}")
 
-    def service_domain(self, actor, sid, domain, port):
+    def service_domain(self, actor, sid, domain, port) -> dict[str, Any]:
         """Endereço próprio, com HTTPS, para um serviço instalado. Nada reinicia: quem muda é o proxy."""
         self.require(actor, "admin")
         s = self.p.catalog._svc(sid)
@@ -238,12 +239,12 @@ class PortsMixin(Area):
         self.db.audit(actor["username"], "servico.dominio", s["name"], domain or "sem domínio")
         return {"ok": True, "proxy": self.db.setting("proxy_enabled") == "1"}
 
-    def service_domain_check(self, sid, domain):
+    def service_domain_check(self, sid, domain) -> dict[str, Any]:
         s = self.p.catalog._svc(sid)
         return self.p.git.domain_steps(domain or s["domain"], s["domain"])
 
     # ------------------------------------------------------------------ domínios
-    def domains_overview(self):
+    def domains_overview(self) -> dict[str, Any]:
         out, free = [], []
         for a in self.db.q("SELECT * FROM apps WHERE kind IN ('web','compose') ORDER BY name"):
             row = {"kind": "app", "id": a["id"], "name": a["name"], "domain": a["domain"], "live": bool(a["current_deployment_id"]), "ports": [], "port": a["container_port"]}

@@ -2,6 +2,7 @@
 import fnmatch
 import re
 import time
+from typing import Any
 
 
 SEV = ("critical", "high", "medium", "low", "info")
@@ -31,7 +32,7 @@ class PolicyError(ValueError):
     pass
 
 
-def normalize_runtime(rt):
+def normalize_runtime(rt) -> dict[str, Any]:
     rt = dict(rt or {})
     unknown = set(rt) - set(RUNTIME_DEFAULT)
     if unknown:
@@ -64,7 +65,7 @@ def normalize_runtime(rt):
     return out
 
 
-def merge_runtime(base, extra):
+def merge_runtime(base, extra) -> dict[str, Any]:
     """Soma de endurecimentos: o segundo só pode ADICIONAR restrições ao primeiro."""
     out = dict(base)
     out["read_only"] = bool(base["read_only"] or extra["read_only"])
@@ -76,7 +77,7 @@ def merge_runtime(base, extra):
     return out
 
 
-def normalize_policy(d, for_app=False):
+def normalize_policy(d, for_app=False) -> dict[str, Any]:
     """Valida {preset, overrides, runtime} vindo da tela/API. Para uma aplicação, o preset pode ser 'inherit' (herda o global)."""
     d = dict(d or {})
     unknown = set(d) - {"preset", "overrides", "runtime", "registry_allow", "reason"}
@@ -118,7 +119,7 @@ def normalize_policy(d, for_app=False):
     return {"preset": preset, "overrides": ov, "runtime": normalize_runtime(d.get("runtime")), "registry_allow": [str(x) for x in ra]}
 
 
-def resolve_policy(glob, app=None, repo_preset=None):
+def resolve_policy(glob, app=None, repo_preset=None) -> dict[str, Any]:
     """Política efetiva = preset + exceções explícitas do administrador. O preset da aplicação (se não for 'inherit') substitui o global.
     O opshub.toml só pode ESCOLHER um preset mais rígido, nunca afrouxar."""
     g = glob or normalize_policy({})
@@ -141,7 +142,7 @@ def resolve_policy(glob, app=None, repo_preset=None):
 
 
 # ----------------------------------------------------------------------------- achados
-def finding(cat, rule, sev, subject, loc, msg, fix="", extra=None):
+def finding(cat, rule, sev, subject, loc, msg, fix="", extra=None) -> dict[str, Any]:
     f = {"cat": cat, "rule": rule, "sev": sev, "subject": subject, "loc": loc, "msg": msg, "fix": fix, "fp": f"{cat}:{rule}:{subject}"}
     if extra:
         f.update(extra)
@@ -156,7 +157,7 @@ def waiver_matches(w, fp, app_id, now):
     return fnmatch.fnmatchcase(fp, w["fingerprint"])
 
 
-def evaluate(findings, policy, waivers=(), app_id=None, now=None):
+def evaluate(findings, policy, waivers=(), app_id=None, now=None) -> tuple[list[Any], list[Any], list[Any]]:
     """→ (bloqueantes, avisos, isentos). Bloqueia quando o modo da categoria é 'block' e a severidade alcança o limite."""
     now = now or time.time()
     blocking, warns, waived = [], [], []

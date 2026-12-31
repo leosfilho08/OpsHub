@@ -11,6 +11,7 @@ import secrets
 import threading
 import time
 import urllib.parse
+from typing import Any
 
 from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
@@ -32,11 +33,11 @@ PAGES = 10
 
 
 class GitHubAppMixin(Area):
-    def _gh_app_init(self):
+    def _gh_app_init(self) -> None:
         self._gh_mu, self._gh_seen = threading.RLock(), {}
 
     # ------------------------------------------------------------------ conectar
-    def github_app_start(self, actor, owner, base):
+    def github_app_start(self, actor, owner, base) -> dict[str, Any]:
         """O endereço e a ficha que o navegador envia ao GitHub. `base`: o endereço por onde a pessoa abriu o painel, para onde ela volta."""
         self.require(actor, "admin")
         owner = str(owner or "").strip()
@@ -53,9 +54,9 @@ class GitHubAppMixin(Area):
         where = f"{SITE}/organizations/{owner}/settings/apps/new" if owner else f"{SITE}/settings/apps/new"
         return {"url": where + "?" + urllib.parse.urlencode({"state": state}), "manifest": json.dumps(sheet)}
 
-    def github_app_created(self, code, state):
+    def github_app_created(self, code, state) -> str:
         """A volta do GitHub. Quem chega aqui não traz a sessão (vem de outro site): vale o `state`, de uso único. Devolve para onde ir."""
-        def back(why):
+        def back(why) -> str:
             return f"{BACK}?e={urllib.parse.quote(why)}"
         t = self.p.access._ticket_get(state, "ghapp")
         who = self.db.one("SELECT username,role,disabled FROM users WHERE id=?", (t["user_id"],)) if t else None
@@ -76,7 +77,7 @@ class GitHubAppMixin(Area):
         self.db.audit(who["username"], "github.app_conectado", d["slug"], str(owner.get("login") or ""))
         return f"{SITE}/apps/{d['slug']}/installations/new"
 
-    def github_app_remove(self, actor):
+    def github_app_remove(self, actor) -> dict[str, Any]:
         """Esquece a chave. Apagar o aplicativo no GitHub é com a pessoa: só ela pode."""
         self.require(actor, "admin")
         slug = self.db.setting("github_app_slug")
@@ -86,7 +87,7 @@ class GitHubAppMixin(Area):
         self.db.audit(actor["username"], "github.app_desconectado", slug)
         return {"ok": True}
 
-    def github_app_state(self, actor):
+    def github_app_state(self, actor) -> dict[str, Any]:
         """Como está a conexão, perguntado ao GitHub na hora."""
         self.require(actor, "admin")
         slug = self.db.setting("github_app_slug")
@@ -118,7 +119,7 @@ class GitHubAppMixin(Area):
                 return ""
             return self._gh_token(inst["id"])
 
-    def github_app_repos(self):
+    def github_app_repos(self) -> tuple[int, list[Any]]:
         """(código, repositórios que o aplicativo alcança)."""
         with self._gh_mu:
             found = self._gh_installs()
@@ -126,7 +127,7 @@ class GitHubAppMixin(Area):
         return 0 if found is None or None in lists else 200, [r for rows in lists for r in rows or []]
 
     # ------------------------------------------------------------------ conversa com o GitHub
-    def _gh_forget(self):
+    def _gh_forget(self) -> None:
         with self._gh_mu:
             self._gh_seen = {}
 
@@ -145,13 +146,13 @@ class GitHubAppMixin(Area):
         except ValueError:
             return st, {}
 
-    def _gh_jwt(self):
+    def _gh_jwt(self) -> str:
         now = int(time.time())
         body = ".".join(_b64url(json.dumps(x, separators=(",", ":")).encode()) for x in ({"alg": "RS256", "typ": "JWT"}, {"iat": now - 60, "exp": now + 540, "iss": self.db.setting("github_app_id")}))
         key = self._key(self.db.setting("github_app_key"))
         return f"{body}.{_b64url(key.sign(body.encode(), padding.PKCS1v15(), hashes.SHA256()))}" if key else ""
 
-    def _gh_failed(self, status):
+    def _gh_failed(self, status) -> None:
         self._gh_seen["pause"] = time.time() + AFTER_FAILURE
         self._gh_seen["why"] = {0: "sem conexão com o GitHub", 401: "o GitHub não reconhece mais este aplicativo; desconecte e conecte de novo", 404: "o aplicativo foi apagado no GitHub; desconecte e conecte de novo"}.get(status, f"o GitHub respondeu {status}")
 

@@ -7,7 +7,9 @@ import secrets
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from . import dbengines, dbimport, dbquery
 from .area import Area
@@ -21,7 +23,7 @@ class DbPageMixin(Area):
     """`_db_busy` guarda os bancos com troca de senha ou importação em andamento."""
 
     @contextlib.contextmanager
-    def _only_one(self, d):
+    def _only_one(self, d) -> Iterator[None]:
         with self.p._db_mu:
             if d["id"] in self.p._db_busy or self._pitr_busy(d["id"]):
                 raise self.Error("espere terminar o que está em andamento neste banco", 409)
@@ -46,7 +48,7 @@ class DbPageMixin(Area):
         return out
 
     # ------------------------------------------------------------------ uso e tabelas
-    def database_page(self, actor, db_id):
+    def database_page(self, actor, db_id) -> dict[str, Any]:
         """O que a página mostra. `usage` é None com o banco parado; `problem` diz por que não deu para perguntar a ele."""
         self.require(actor, "viewer")
         d = self._db(db_id)
@@ -63,7 +65,7 @@ class DbPageMixin(Area):
         return out
 
     # ------------------------------------------------------------------ ler os dados
-    def database_rows(self, actor, db_id, table, schema=""):
+    def database_rows(self, actor, db_id, table, schema="") -> dict[str, Any]:
         """As primeiras linhas de uma tabela, coleção ou chave."""
         self.require(actor, "admin")
         d, table = self._live_db(db_id), str(table)[:300]
@@ -76,7 +78,7 @@ class DbPageMixin(Area):
             return self._answered(d, (["timeout", str(dbquery.SECONDS), "redis-cli", *read], None))
         return self._answered(d, dbquery.rows_command(d, table, str(schema)[:300]))
 
-    def database_query(self, actor, db_id, text, collection=""):
+    def database_query(self, actor, db_id, text, collection="") -> dict[str, Any]:
         """Uma consulta que só lê. O texto fica na auditoria."""
         self.require(actor, "admin")
         d, text = self._live_db(db_id), str(text)
@@ -94,7 +96,7 @@ class DbPageMixin(Area):
         self.db.audit(actor["username"], "banco.consulta", d["name"], f"{collection} {text}".strip()[:500])
         return self._answered(d, command)
 
-    def _answered(self, d, command):
+    def _answered(self, d, command) -> dict[str, Any]:
         begin, ready = time.monotonic(), dbquery.prepare_reader(d)
         if ready:
             self._ask_db(d, ready)
@@ -107,7 +109,7 @@ class DbPageMixin(Area):
             raise self.Error("o banco respondeu algo que o painel não entendeu", 502) from None
 
     # ------------------------------------------------------------------ trocar a senha
-    def database_password(self, actor, db_id, restart=True):
+    def database_password(self, actor, db_id, restart=True) -> dict[str, Any]:
         """Cria outra senha, troca no banco e no container e, se pedido, reinicia quem está vinculado."""
         self.require(actor, "admin")
         d = self._live_db(db_id)
@@ -139,7 +141,7 @@ class DbPageMixin(Area):
         return {"ok": True, "restarted": done, "failed": failed}
 
     # ------------------------------------------------------------------ trazer um arquivo
-    def database_import(self, actor, db_id, path, confirm):
+    def database_import(self, actor, db_id, path, confirm) -> dict[str, Any]:
         """Troca o conteúdo do banco pelo do arquivo. Antes guarda uma cópia do que havia e, se o arquivo não entrar, ela volta."""
         self.require(actor, "admin")
         d = self._live_db(db_id)

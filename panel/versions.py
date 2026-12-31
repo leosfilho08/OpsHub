@@ -1,6 +1,7 @@
 """Central de versões e rollback: quais versões/commits dá para voltar, com checagens de segurança antes."""
 import json
 import time
+from typing import Any
 
 from . import gitops, pipecode, pipeline, repoconfig
 from .area import Area
@@ -9,7 +10,7 @@ from .editrev import changed_meanwhile, rev_of
 
 
 class VersionsMixin(Area):
-    def _stage_status(self, dep_id):
+    def _stage_status(self, dep_id) -> dict[Any, Any]:
         """Resultado de cada estágio. Quem reaproveita uma imagem (promoção, volta de versão, escala) mostra o que aconteceu no pipeline que a construiu."""
         out = {}
         for _ in range(20):
@@ -22,12 +23,12 @@ class VersionsMixin(Area):
             dep_id = d["origin"]
         return out
 
-    def migrations_after(self, app_id, dep_id):
+    def migrations_after(self, app_id, dep_id) -> list[Any]:
         """Publicações que rodaram o comando de release (migração do banco) depois da versão `dep_id`, do mais antigo ao mais novo."""
         rows = self.db.q("SELECT d.id FROM deployments d JOIN stages s ON s.deployment_id=d.id WHERE d.app_id=? AND d.id>? AND d.status='success' AND d.trigger NOT IN ('rollback','scale') AND s.name='release' AND s.status='success' ORDER BY d.id", (app_id, dep_id))
         return [r["id"] for r in rows]
 
-    def rollback_plan(self, app_id, dep_id, present=None):
+    def rollback_plan(self, app_id, dep_id, present=None) -> dict[str, Any]:
         """Checagens antes de voltar para a versão `dep_id`. level: ok | warn | fail. safe = nenhuma falha. `present`: imagens que já se sabe que existem aqui."""
         a = self.p.apps.get_app(app_id)
         t = self.db.one("SELECT * FROM deployments WHERE id=? AND app_id=?", (dep_id, app_id))
@@ -51,7 +52,7 @@ class VersionsMixin(Area):
             add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Publicação deste commit\" para reconstruir." if miss else "")
         st = self._stage_status(t["id"])
         tst = st.get("test")
-        add({"success": "ok", "warning": "ok"}.get(tst, "warn"), "Testes passaram quando foi publicada" if tst in ("success", "warning") else "Esta versão foi publicada sem testes",
+        add({"success": "ok", "warning": "ok"}.get(str(tst), "warn"), "Testes passaram quando foi publicada" if tst in ("success", "warning") else "Esta versão foi publicada sem testes",
             "" if tst in ("success", "warning") else "Não havia testes configurados naquele momento.")
         sec = st.get("security")
         add("ok" if sec == "success" else "warn", "Verificações de segurança passaram" if sec == "success" else "Verificação de segurança com avisos", "" if sec == "success" else "Veja o log do pipeline original.")
@@ -80,7 +81,7 @@ class VersionsMixin(Area):
         add("ok", "Conferência durante a troca", "O painel liga a versão, espera ela responder, troca uma réplica por vez e confere de novo. Se falhar, volta sozinho.")
         return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep_id}
 
-    def rollback_overview(self, app_id):
+    def rollback_overview(self, app_id) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT * FROM deployments WHERE app_id=? AND status='success' AND image!='' AND trigger NOT IN ('check') ORDER BY id DESC LIMIT 40", (app_id,))
         seen, versions, present = set(), [], self.engine.images_present([d["image"] for d in rows])
@@ -96,7 +97,7 @@ class VersionsMixin(Area):
                              "blocked": [c["title"] for c in plan["checks"] if c["level"] == "fail"] if plan else []})
         return {"current_id": a["current_deployment_id"], "versions": versions}
 
-    def commit_states(self, a, shas):
+    def commit_states(self, a, shas) -> dict[Any, Any]:
         """{commit: o que já aconteceu com ele aqui}: no ar, já publicado, só validado, com falha ou nunca publicado."""
         past = {}
         for r in self.db.q(f"SELECT commit_sha,status,id,image,trigger,published FROM deployments WHERE app_id=? AND commit_sha IN ({','.join('?' * len(shas)) or 'NULL'}) ORDER BY id", (a["id"], *shas)):  # nosec B608: só interrogações
@@ -113,12 +114,12 @@ class VersionsMixin(Area):
         return out
 
     # ------------------------------------------------------------------ código da pipeline
-    def pipeline_code_get(self, app_id):
+    def pipeline_code_get(self, app_id) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         code = a["pipeline_toml"] or ""
         return {"code": code, "rev": rev_of(code), "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": bool(repoconfig.file_in(self.cfg.repos_dir / a["slug"]))}
 
-    def pipeline_code_check(self, text):
+    def pipeline_code_check(self, text) -> dict[str, Any]:
         try:
             cfg = repoconfig.parse_text(str(text))
         except repoconfig.ConfigError as e:
@@ -127,7 +128,7 @@ class VersionsMixin(Area):
         return {"ok": True, "errors": [], "problems": [], "stages": eff, "applies": sorted(k for k in cfg if k != "stages"),
                 "values": {k: v for k, v in cfg.items() if not k.startswith("_") and k != "repo_env"}}
 
-    def pipeline_code_set(self, actor, app_id, text, seen=None):
+    def pipeline_code_set(self, actor, app_id, text, seen=None) -> dict[str, Any]:
         self.require(actor, "dev")
         self.p.apps.test_env_guard(self.p.apps.get_app(app_id), ("pipeline_toml",))
         text = str(text)

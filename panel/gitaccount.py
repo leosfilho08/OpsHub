@@ -7,6 +7,7 @@ Quando quem escolheu foi alguém de uma organização, `git_account` vale -1: a 
 e o endereço precisa ser da internet.
 O token só vai por HTTPS e só para o servidor a que pertence."""
 import urllib.parse
+from typing import Any
 
 from . import gitlab, gitops
 from .area import Area
@@ -20,7 +21,7 @@ DENIED = {401: "o token foi recusado: confira se venceu", 403: "o token não tem
 
 class GitAccountMixin(Area):
     # ------------------------------------------------------------------ quem pode e qual token
-    def may_use_account(self, actor):
+    def may_use_account(self, actor) -> bool:
         """A pessoa pode usar a conta Git da plataforma?"""
         if actor.get("client_id") is not None or actor["role"] not in ("dev", "admin"):
             return False
@@ -50,7 +51,7 @@ class GitAccountMixin(Area):
             return BY_ORG
         return int(self.may_use_account(actor) and str(url).startswith("https://") and bool(self.git_info(url)))
 
-    def git_account_share(self, actor, on):
+    def git_account_share(self, actor, on) -> dict[str, Any]:
         """Libera (ou não) a conta para os desenvolvedores da equipe. O que já foi cadastrado continua como está."""
         self.require(actor, "admin")
         self.db.set_setting(DEVS, "1" if on else "")
@@ -58,16 +59,16 @@ class GitAccountMixin(Area):
         return {"devs": bool(on)}
 
     # ------------------------------------------------------------------ repositórios da conta
-    def git_repos(self, actor):
+    def git_repos(self, actor) -> dict[str, Any]:
         """Os repositórios que os tokens de Integrações enxergam. Um provedor com problema não esconde o outro."""
         self.require(actor, "dev")
-        out = {"allowed": self.may_use_account(actor), "connected": [], "repos": [], "problems": []}
+        out: dict[str, Any] = {"allowed": self.may_use_account(actor), "connected": [], "repos": [], "problems": []}
         if not out["allowed"]:
             return out
         sources = [("GitHub", self._github_all_repos)] if self.db.setting("github_token") or self.db.setting("github_app_id") else []
         if self.db.setting("gitlab_token"):
             for host in self.gitlab_hosts() or [gitlab.DEFAULT_HOST]:
-                sources.append((f"GitLab ({host})", lambda host=host: self._gitlab_repos(self.db.setting("gitlab_token"), host)))
+                sources.append((f"GitLab ({host})", lambda host=host: self._gitlab_repos(self.db.setting("gitlab_token"), host)))      # type: ignore[misc]
         for name, load in sources:
             out["connected"].append(name)
             status, repos = load()
@@ -99,7 +100,7 @@ class GitAccountMixin(Area):
                 break
         return 200, rows
 
-    def _github_all_repos(self):
+    def _github_all_repos(self) -> tuple[Any, list[dict[str, Any]]]:
         """Os do aplicativo conectado pelo botão e os do token, sem repetir."""
         token, app = self.db.setting("github_token"), self.db.setting("github_app_id")
         st, rows = self.github_app_repos() if app else (200, [])
@@ -109,11 +110,11 @@ class GitAccountMixin(Area):
         return st, self._github_rows({r["full_name"]: r for r in rows if r.get("full_name")}.values())
 
     @staticmethod
-    def _github_rows(rows):
+    def _github_rows(rows) -> list[dict[str, Any]]:
         return [{"provider": "github", "name": r["full_name"], "url": f"https://github.com/{r['full_name']}", "private": bool(r.get("private")),
                      "branch": r.get("default_branch") or "main", "updated_at": r.get("pushed_at") or ""} for r in rows if not r.get("archived")]
 
-    def _gitlab_repos(self, token, host):
+    def _gitlab_repos(self, token, host) -> tuple[Any, list[dict[str, Any]]]:
         st, rows = self._pages(gitlab.GitLab(token, host, self.github_transport), "/projects?membership=true&archived=false&order_by=last_activity_at")
         return st, [{"provider": "gitlab", "name": r["path_with_namespace"], "url": f"https://{host}/{urllib.parse.quote(r['path_with_namespace'])}", "private": r.get("visibility") != "public",
                      "branch": r.get("default_branch") or "main", "updated_at": r.get("last_activity_at") or ""} for r in rows if r.get("path_with_namespace")]

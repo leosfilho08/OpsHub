@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
+from typing import Any
 
 from . import gitops, toolbox
 from .area import Area
@@ -26,7 +27,7 @@ LOCAL_RX = re.compile(r"^\s*-?\s*(hosts|delegate_to):\s*['\"]?(localhost|127\.0\
 REQUIREMENTS = ("requirements.yml", "requirements.yaml", "collections/requirements.yml", "roles/requirements.yml")
 
 
-def _hosts_of(text):
+def _hosts_of(text) -> list[Any]:
     """Valores de `hosts:` de cada play. É leitura de texto: o painel não carrega YAML de terceiros nem depende do PyYAML."""
     out, lines = [], text.splitlines()
     for i, line in enumerate(lines):
@@ -51,7 +52,7 @@ def _hosts_of(text):
     return out
 
 
-def find_playbooks(root):
+def find_playbooks(root) -> tuple[list[Any], Any]:
     """Arquivos .yml que são playbooks (têm `hosts:` ou importam outro playbook), com os grupos de servidores que pedem."""
     root, found, local = Path(root).resolve(), [], False
     for base, dirs, files in os.walk(root):
@@ -72,13 +73,13 @@ def find_playbooks(root):
     return sorted(found, key=lambda x: (x["path"].count("/"), x["path"])), local
 
 
-def groups_needed(playbook):
+def groups_needed(playbook) -> list[Any]:
     """Grupos que o playbook pede e que não são os do OpsHub."""
     own = {g for g, _ in GROUPS}
     return [x for x in playbook["hosts"] if x not in NOT_GROUPS and x not in own and GROUP_RX.fullmatch(x)]
 
 
-def galaxy_runner(argv, env, cwd):
+def galaxy_runner(argv, env, cwd) -> tuple[Any, Any]:
     p = subprocess.run(argv, cwd=cwd, env=env, capture_output=True, text=True, errors="replace", timeout=300, stdin=subprocess.DEVNULL)
     return p.returncode, (p.stdout + p.stderr).strip()
 
@@ -96,7 +97,7 @@ class AnsibleReposMixin(Area):
         r["playbooks"] = json.loads(r["playbooks"] or "[]")
         return r
 
-    def ansible_repos(self, actor):
+    def ansible_repos(self, actor) -> list[Any]:
         self.require(actor, "viewer")
         out = []
         for row in self.db.q("SELECT id FROM ansible_repos ORDER BY name"):
@@ -108,7 +109,7 @@ class AnsibleReposMixin(Area):
         return out
 
     # ------------------------------------------------------------------ cadastro
-    def _ans_repo_clean(self, d, old=None):
+    def _ans_repo_clean(self, d, old=None) -> dict[str, Any]:
         old = old or {}
         name = str(d.get("name", old.get("name", ""))).strip()
         url = str(d.get("url", old.get("url", ""))).strip()
@@ -135,7 +136,7 @@ class AnsibleReposMixin(Area):
             creds[k] = v or ("" if d.get(f"clear_{k}") or (k == "token" and not same_place) else old.get(k, ""))
         return {"name": name, "url": url, "branch": branch, **creds}
 
-    def ansible_repo_add(self, actor, d):
+    def ansible_repo_add(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         c = self._ans_repo_clean(d)
         if not c["url"]:
@@ -151,13 +152,13 @@ class AnsibleReposMixin(Area):
         self.db.audit(actor["username"], "ansible.repositorio.adicionado", c["name"], gitops.redact_url(c["url"]))
         return {"id": rid}
 
-    def ansible_repo_update(self, actor, rid, d):
+    def ansible_repo_update(self, actor, rid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         old = self._ans_repo(rid)
         c = self._ans_repo_clean(d, old)
         moved = (c["url"], c["branch"]) != (old["url"], old["branch"])
 
-        def save(v):
+        def save(v) -> None:
             self.db.x("UPDATE ansible_repos SET name=?,url=?,branch=?,token=?,vault_password=? WHERE id=?", (v["name"], v["url"], v["branch"], self.db.seal(v["token"]), self.db.seal(v["vault_password"]), rid))
         save(c)
         if moved:
@@ -169,7 +170,7 @@ class AnsibleReposMixin(Area):
         self.db.audit(actor["username"], "ansible.repositorio.alterado", c["name"], "novo endereço ou branch" if moved else "")
         return {"ok": True}
 
-    def ansible_repo_delete(self, actor, rid):
+    def ansible_repo_delete(self, actor, rid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._ans_repo(rid)
         used = [t["name"] for t in self.db.q("SELECT name FROM ansible_tasks WHERE repo_id=? ORDER BY name", (rid,))]
@@ -189,7 +190,7 @@ class AnsibleReposMixin(Area):
             raise self.Error("estes playbooks são escritos no painel: já estão sempre na última versão", 409)
         return r
 
-    def ansible_repo_news(self, actor, rid):
+    def ansible_repo_news(self, actor, rid) -> dict[str, Any]:
         """O que mudou no Git desde o commit em uso. Só mostra: nada passa a valer sem a atualização."""
         self.require(actor, "admin")
         r = self._ans_git(rid)
@@ -213,7 +214,7 @@ class AnsibleReposMixin(Area):
                 commits = []             # sem a lista de mudanças ainda dá para atualizar
         return {"sha": r["sha"], "head": head, "commits": commits}
 
-    def ansible_repo_sync(self, actor, rid, d):
+    def ansible_repo_sync(self, actor, rid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._ans_git(rid)
         sha = str(d.get("sha") or "")
@@ -224,10 +225,10 @@ class AnsibleReposMixin(Area):
         return info
 
     @staticmethod
-    def _ans_forget_token(src, url):
+    def _ans_forget_token(src, url) -> None:
         gitops._run(["remote", "set-url", "origin", url], cwd=src)      # um playbook que rode aqui não encontra o token no .git/config
 
-    def _ans_repo_fetch(self, rid, sha=None):
+    def _ans_repo_fetch(self, rid, sha=None) -> dict[str, Any]:
         r = self._ans_repo(rid)
         src = self._ans_repo_dir(rid) / "src"
         with self._ans_busy():
@@ -246,7 +247,7 @@ class AnsibleReposMixin(Area):
                       (info["sha"], info["message"][:200], info["author"][:100], json.dumps(playbooks), 1 if local else 0, deps, time.time(), rid))
         return {"sha": info["sha"], "playbooks": len(playbooks), "deps_error": deps}
 
-    def _ans_repo_env(self, rid):
+    def _ans_repo_env(self, rid) -> dict[str, Any]:
         """Onde o Ansible procura papéis e coleções deste repositório."""
         base = self._ans_repo_dir(rid)
         home = os.environ.get("HOME", str(base))

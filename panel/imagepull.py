@@ -12,8 +12,10 @@ import subprocess
 import termios
 import threading
 import time
+from typing import Any
 
 from . import halt, progress
+from .part import Part
 
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 LINES = re.compile(r"[\r\n]+")
@@ -47,10 +49,10 @@ def _bytes(n, unit):
 class PullProgress:
     """Lê as linhas do `docker pull` e diz quanto falta. A fração nunca anda para trás."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.layers, self.best = {}, 0.0
 
-    def feed(self, line):
+    def feed(self, line) -> bool:
         m = LAYER.match(ANSI.sub("", line).strip())
         if not m:
             return False
@@ -72,7 +74,7 @@ class PullProgress:
             lay["state"] = "had"
         return True
 
-    def snapshot(self):
+    def snapshot(self) -> dict[str, Any]:
         new = [x for x in self.layers.values() if x["state"] != "had"]
         weight = part = 0.0
         for x in new:
@@ -96,18 +98,18 @@ class BarProgress:
     BAR = re.compile(r"^([\d.]+) ([KMG])iB / ([\d.]+) ([KMG])iB")
     POWER = {"K": 2**10, "M": 2**20, "G": 2**30}
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.layers = False         # vira verdade quando há o que mostrar
         self.done = self.total = 0.0
 
-    def feed(self, line):
+    def feed(self, line) -> bool:
         m = self.BAR.match(line)
         if m:
             self.layers = True
             self.done, self.total = float(m[1]) * self.POWER[m[2]], float(m[3]) * self.POWER[m[4]]
         return bool(m)
 
-    def snapshot(self):
+    def snapshot(self) -> dict[str, Any]:
         full = self.total > 0 and self.done >= self.total
         return {"fraction": self.done / self.total if self.total else 0.0, "phase": "extract" if full else "download", "bytes": int(self.done), "total": int(self.total), "total_known": True}
 
@@ -115,10 +117,10 @@ class BarProgress:
 class Errand:
     """Um download feito uma vez só, que várias publicações podem esperar. Roda à parte: quem desiste de esperar não o interrompe."""
 
-    def __init__(self, work):
+    def __init__(self, work) -> None:
         self.text, self.result, self.done = "", (False, "o download parou no meio"), threading.Event()
 
-        def run():
+        def run() -> None:
             try:
                 with progress.heard(self._say):
                     self.result = work()
@@ -128,11 +130,11 @@ class Errand:
                 self.done.set()
         threading.Thread(target=run, daemon=True, name="download").start()
 
-    def _say(self, text):
+    def _say(self, text) -> None:
         self.text = text
 
 
-class ImagePullMixin:
+class ImagePullMixin(Part):
     _errands_mu = threading.Lock()
 
     def errand(self, key, work):
@@ -158,7 +160,7 @@ class ImagePullMixin:
             progress.note(f"ℹ esperei {took:.0f} s para baixar {what}; fica guardado para as próximas publicações")
         return job.result
 
-    def pull_said(self, ref, what="", config=None, idle=STEP_IDLE, attempts=1):
+    def pull_said(self, ref, what="", config=None, idle=STEP_IDLE, attempts=1) -> tuple[Any, Any]:
         """Baixa dentro de uma etapa: a pessoa vê o andamento e pode cancelar."""
         what = what or f"a imagem {ref}"
         stop = halt.current()
@@ -178,10 +180,10 @@ class ImagePullMixin:
                 time.sleep(2 * (n + 1))          # as camadas já baixadas ficam guardadas: a nova tentativa continua dali
         return False, out
 
-    def _pull_once(self, ref, on_update, stop, config=None, idle=IDLE_SECONDS):
+    def _pull_once(self, ref, on_update, stop, config=None, idle=IDLE_SECONDS) -> tuple[bool, str]:
         return self._watched(["docker", *(["--config", config] if config else []), "pull", ref], PullProgress(), on_update, stop, idle)
 
-    def _watched(self, cmd, prog, on_update, stop, idle=IDLE_SECONDS):
+    def _watched(self, cmd, prog, on_update, stop, idle=IDLE_SECONDS) -> tuple[bool, str]:
         """Roda um comando que mostra o andamento e o acompanha. → (ok, texto)."""
         master, slave = pty.openpty()
         proc = None
@@ -202,7 +204,7 @@ class ImagePullMixin:
                 proc.wait()
 
     @staticmethod
-    def _follow(proc, master, on_update, stop, prog=None, idle=IDLE_SECONDS):
+    def _follow(proc, master, on_update, stop, prog=None, idle=IDLE_SECONDS) -> tuple[bool, str]:
         prog, rest, tail = prog or PullProgress(), "", []
         split = getattr(prog, "SPLIT", LINES)
         begin = heard = time.time()

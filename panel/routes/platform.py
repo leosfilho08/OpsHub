@@ -1,10 +1,11 @@
 """Configurações da plataforma, marca, atualização, IA, diagnóstico e clientes."""
 import re
+from typing import Any
 
 from ..errors import PanelError
 
 
-def register(route, panel):
+def register(route, panel) -> None:
     @route("GET", "/api/update", "admin")
     def update_status(ctx): return panel.system.update_status(ctx.user)
 
@@ -21,7 +22,7 @@ def register(route, panel):
     def update_rollback(ctx): return panel.system.update_rollback(ctx.user, ctx.body)
 
     @route("GET", "/api/search", "viewer", client="list")
-    def search_all(ctx): return panel.system.search_index(ctx.user)
+    def search_all(ctx) -> dict[str, Any]: return panel.system.search_index(ctx.user)
 
     @route("GET", "/api/search/containers", "viewer")
     def search_containers(ctx): return panel.system.search_containers()
@@ -60,75 +61,75 @@ def register(route, panel):
     def readiness(ctx): return panel.access.readiness()
 
     @route("GET", "/api/clients", "dev")
-    def cl_list(ctx): return panel.orgs.clients(ctx.user)
+    def cl_list(ctx) -> list[dict[str, Any]]: return panel.orgs.clients(ctx.user)
 
     @route("POST", "/api/clients", "admin")
-    def cl_new(ctx): return panel.orgs.client_create(ctx.user, ctx.body)
+    def cl_new(ctx) -> dict[str, Any]: return panel.orgs.client_create(ctx.user, ctx.body)
 
     @route("PUT", "/api/clients/{id}", "admin")
-    def cl_put(ctx, id): return panel.orgs.client_update(ctx.user, int(id), ctx.body)
+    def cl_put(ctx, id) -> dict[str, Any]: return panel.orgs.client_update(ctx.user, int(id), ctx.body)
 
     @route("DELETE", "/api/clients/{id}", "admin")
-    def cl_del(ctx, id): return panel.orgs.client_delete(ctx.user, int(id))
+    def cl_del(ctx, id) -> dict[str, Any]: return panel.orgs.client_delete(ctx.user, int(id))
 
     @route("POST", "/api/clients/{id}/rotate", "admin")
-    def cl_rot(ctx, id): return panel.orgs.client_rotate_token(ctx.user, int(id))
+    def cl_rot(ctx, id) -> dict[str, Any]: return panel.orgs.client_rotate_token(ctx.user, int(id))
 
     @route("GET", "/api/clients/{id}/network", "admin")
-    def cl_net(ctx, id): return panel.network.org_network_plan(int(id))
+    def cl_net(ctx, id) -> dict[str, Any]: return panel.network.org_network_plan(int(id))
 
     @route("PUT", "/api/clients/{id}/network", "admin")
-    def cl_net_set(ctx, id): return panel.network.org_separate(ctx.user, int(id), bool(ctx.body.get("separated")), bool(ctx.body.get("force")))
+    def cl_net_set(ctx, id) -> dict[str, Any]: return panel.network.org_separate(ctx.user, int(id), bool(ctx.body.get("separated")), bool(ctx.body.get("force")))
 
     @route("POST", "/api/clients/{id}/members", "admin")
-    def cl_member_add(ctx, id): return panel.orgs.member_add(ctx.user, int(id), ctx.body)
+    def cl_member_add(ctx, id) -> dict[str, Any]: return panel.orgs.member_add(ctx.user, int(id), ctx.body)
 
     @route("PATCH", "/api/clients/{id}/members/{name}", "admin")
-    def cl_member_set(ctx, id, name): return panel.orgs.member_update(ctx.user, int(id), name, ctx.body)
+    def cl_member_set(ctx, id, name) -> list[Any]: return panel.orgs.member_update(ctx.user, int(id), name, ctx.body)
 
     @route("POST", "/api/clients/{id}/members/{name}/link", "admin")
-    def cl_member_link(ctx, id, name): return panel.orgs.member_link(ctx.user, int(id), name)
+    def cl_member_link(ctx, id, name) -> dict[Any, Any]: return panel.orgs.member_link(ctx.user, int(id), name)
 
     # a própria organização: o id vem sempre da sessão
     @route("GET", "/api/org", "viewer", client="org")
     def org_home(ctx): return panel.orgs.org_home(ctx.user)
 
     @route("POST", "/api/org/members", "dev", client="manager")
-    def org_member_add(ctx): return panel.orgs.member_add(ctx.user, ctx.user["client_id"], ctx.body)
+    def org_member_add(ctx) -> dict[str, Any]: return panel.orgs.member_add(ctx.user, ctx.user["client_id"], ctx.body)
 
     @route("PATCH", "/api/org/members/{name}", "dev", client="manager")
-    def org_member_set(ctx, name): return panel.orgs.member_update(ctx.user, ctx.user["client_id"], name, ctx.body)
+    def org_member_set(ctx, name) -> list[Any]: return panel.orgs.member_update(ctx.user, ctx.user["client_id"], name, ctx.body)
 
     @route("POST", "/api/org/members/{name}/link", "dev", client="manager")
-    def org_member_link(ctx, name): return panel.orgs.member_link(ctx.user, ctx.user["client_id"], name)
+    def org_member_link(ctx, name) -> dict[Any, Any]: return panel.orgs.member_link(ctx.user, ctx.user["client_id"], name)
 
     @route("GET", "/api/clients/{id}/usage", "dev")
-    def cl_usage(ctx, id):
+    def cl_usage(ctx, id) -> dict[str, Any]:
         q = ctx.query
         return panel.orgs.usage_report(ctx.user, int(id), q.get("start"), q.get("end"))
 
     @route("GET", "/api/clients/{id}/usage.csv", "dev")
-    def cl_usage_csv(ctx, id):
+    def cl_usage_csv(ctx, id) -> tuple[Any, str]:
         q = ctx.query
         return (panel.orgs.usage_csv(ctx.user, int(id), q.get("start"), q.get("end")), "text/csv")
 
     @route("GET", "/api/clients/{id}/notices", "viewer")
-    def notices(ctx, id): return panel.orgs.status_notices(ctx.user, int(id))
+    def notices(ctx, id) -> list[Any]: return panel.orgs.status_notices(ctx.user, int(id))
 
     @route("POST", "/api/clients/{id}/notices", "admin")
-    def notice_add(ctx, id): return panel.orgs.notice_save(ctx.user, int(id), ctx.body)
+    def notice_add(ctx, id) -> dict[str, Any]: return panel.orgs.notice_save(ctx.user, int(id), ctx.body)
 
     @route("PUT", "/api/clients/{id}/notices/{nid}", "admin")
-    def notice_put(ctx, id, nid): return panel.orgs.notice_save(ctx.user, int(id), ctx.body, int(nid))
+    def notice_put(ctx, id, nid) -> dict[str, Any]: return panel.orgs.notice_save(ctx.user, int(id), ctx.body, int(nid))
 
     @route("DELETE", "/api/clients/{id}/notices/{nid}", "admin")
-    def notice_del(ctx, id, nid): return panel.orgs.notice_end(ctx.user, int(id), int(nid))
+    def notice_del(ctx, id, nid) -> dict[str, Any]: return panel.orgs.notice_end(ctx.user, int(id), int(nid))
 
     @route("GET", "/api/public/status/{key}")
-    def pub_status(ctx, key): return panel.orgs.public_status(key)
+    def pub_status(ctx, key) -> dict[str, Any]: return panel.orgs.public_status(key)
 
     @route("GET", "/api/ai", "admin")
-    def ai_get(ctx): return panel.assistant.ai_settings(ctx.user)
+    def ai_get(ctx) -> dict[str, Any]: return panel.assistant.ai_settings(ctx.user)
 
     @route("PUT", "/api/ai", "admin")
     def ai_put(ctx): return panel.assistant.ai_configure(ctx.user, ctx.body)
@@ -140,16 +141,16 @@ def register(route, panel):
     def ai_use(ctx): return panel.assistant.ai_use(ctx.user, ctx.body)
 
     @route("PUT", "/api/ai/providers/{id}", "admin")
-    def ai_provider_put(ctx, id): return panel.assistant.ai_save(ctx.user, id, ctx.body)
+    def ai_provider_put(ctx, id) -> dict[str, Any]: return panel.assistant.ai_save(ctx.user, id, ctx.body)
 
     @route("DELETE", "/api/ai/providers/{id}/key", "admin")
-    def ai_provider_del(ctx, id): return panel.assistant.ai_remove_key(ctx.user, id)
+    def ai_provider_del(ctx, id) -> dict[str, Any]: return panel.assistant.ai_remove_key(ctx.user, id)
 
     @route("POST", "/api/ai/providers/{id}/test", "admin")
-    def ai_provider_test(ctx, id): return panel.assistant.ai_test_provider(ctx.user, id, ctx.body)
+    def ai_provider_test(ctx, id) -> dict[str, Any]: return panel.assistant.ai_test_provider(ctx.user, id, ctx.body)
 
     @route("GET", "/api/settings", "viewer")
-    def settings_get(ctx):
+    def settings_get(ctx) -> dict[Any, Any]:
         d = {k: panel.db.setting(k) for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org")}
         lan = panel.network.lan_view()
         d["lan"] = {"ip": lan["ip"], "grafana": lan["grafana"]} if lan["url"] else None
@@ -157,7 +158,7 @@ def register(route, panel):
         return d
 
     @route("PUT", "/api/settings", "admin")
-    def settings_put(ctx):
+    def settings_put(ctx) -> dict[str, Any]:
         for k in ("grafana_url", "prometheus_url", "alertmanager_url", "github_org"):
             if k in ctx.body:
                 v = str(ctx.body[k]).strip()
@@ -168,22 +169,22 @@ def register(route, panel):
         return {"ok": True}
 
     @route("GET", "/api/clock", "viewer")
-    def clock_get(ctx): return panel.testing.clock()
+    def clock_get(ctx) -> dict[str, Any]: return panel.testing.clock()
 
     @route("PUT", "/api/clock", "admin")
-    def clock_put(ctx): return panel.testing.set_timezone(ctx.user, ctx.body.get("timezone"))
+    def clock_put(ctx) -> dict[str, Any]: return panel.testing.set_timezone(ctx.user, ctx.body.get("timezone"))
 
     @route("GET", "/api/brand")
-    def brand_get(ctx): return panel.access.brand()
+    def brand_get(ctx) -> dict[str, Any]: return panel.access.brand()
 
     @route("PUT", "/api/brand", "admin")
-    def brand_put(ctx): return panel.access.brand_set(ctx.user, ctx.body)
+    def brand_put(ctx) -> dict[str, Any]: return panel.access.brand_set(ctx.user, ctx.body)
 
     @route("PUT", "/api/brand/logo", "admin")
-    def brand_logo_put(ctx): return panel.access.brand_logo_set(ctx.user, ctx.body.get("data", ""), str(ctx.body.get("filename", "")))
+    def brand_logo_put(ctx) -> dict[str, Any]: return panel.access.brand_logo_set(ctx.user, ctx.body.get("data", ""), str(ctx.body.get("filename", "")))
 
     @route("DELETE", "/api/brand/logo", "admin")
-    def brand_logo_del(ctx): return panel.access.brand_logo_clear(ctx.user)
+    def brand_logo_del(ctx) -> dict[str, Any]: return panel.access.brand_logo_clear(ctx.user)
 
     @route("POST", "/api/brand/reset", "admin")
     def brand_reset(ctx): return panel.access.brand_reset(ctx.user)

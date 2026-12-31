@@ -8,6 +8,7 @@ import socket
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 from . import halt
@@ -17,7 +18,7 @@ class GitError(Exception):
     pass
 
 
-box = None          # Toolbox (toolbox.py), ligada pelo painel quando o Docker é de verdade
+box: Any = None          # Toolbox (toolbox.py), ligada pelo painel quando o Docker é de verdade
 
 
 class Public(str):
@@ -31,7 +32,7 @@ CONFIG_OK = re.compile(r"^(core\.(repositoryformatversion|filemode|bare|logallre
                        r"branch\..+\.(remote|merge)|user\.(name|email)|extensions\.objectformat)$")
 
 
-def _env():
+def _env() -> dict[str, Any]:
     return {"GIT_TERMINAL_PROMPT": "0", "PATH": os.environ.get("PATH", ""), "HOME": os.environ.get("HOME", "/tmp")}
 
 
@@ -122,11 +123,11 @@ def repo_host(url):
     return m[1] if m else ""
 
 
-def public_addresses(url):
+def public_addresses(url) -> list[Any]:
     """Os IPs do servidor deste endereço, se todos forem da internet."""
     host = repo_host(url)
     try:
-        found = sorted({i[4][0].split("%")[0] for i in socket.getaddrinfo(host, None)})
+        found = sorted({str(i[4][0]).split("%")[0] for i in socket.getaddrinfo(host, None)})
     except (OSError, UnicodeError):
         raise GitError(f"não encontrei o servidor {host}; confira o endereço do repositório") from None
     if not found or not all(ipaddress.ip_address(ip).is_global for ip in found):
@@ -139,7 +140,7 @@ def _moved_to(url, ips):
     u = urlsplit(url)
     kind, port = (http.client.HTTPSConnection, 443) if u.scheme == "https" else (http.client.HTTPConnection, 80)
     conn = kind(u.hostname, u.port or port, timeout=10)
-    conn._create_connection = lambda addr, *a, **k: socket.create_connection((ips[0], addr[1]), 10)
+    conn._create_connection = lambda addr, *a, **k: socket.create_connection((ips[0], addr[1]), 10)      # type: ignore[attr-defined]
     try:
         conn.request("GET", f"{u.path.rstrip('/')}/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2 OpsHub"})
         r = conn.getresponse()
@@ -176,7 +177,7 @@ def _remote(command, url, token, timeout=180, cwd=None, folder=None):
     raise GitError("o endereço do repositório redireciona vezes demais")
 
 
-def create_repo(dest: Path, files: dict, message: str):
+def create_repo(dest: Path, files: dict, message: str) -> None:
     """Cria um repositório local com os arquivos dados e um commit inicial."""
     dest.mkdir(parents=True, exist_ok=True)
     for name, body in files.items():
@@ -187,7 +188,7 @@ def create_repo(dest: Path, files: dict, message: str):
         _run(args, cwd=dest)
 
 
-def _fetch(url: str, token: str, dest: Path, timeout=180):
+def _fetch(url: str, token: str, dest: Path, timeout=180) -> None:
     """O token só vale durante o download: guardado no .git/config, um teste ou uma etapa da pipeline poderia lê-lo."""
     try:
         _remote(lambda where: ["-c", f"remote.origin.url={where}", "fetch", "--quiet", "--prune", where, "+refs/heads/*:refs/remotes/origin/*"], url, token, timeout, cwd=dest, folder=dest)
@@ -195,7 +196,7 @@ def _fetch(url: str, token: str, dest: Path, timeout=180):
         _run(["remote", "set-url", "origin", url], cwd=dest)
 
 
-def _clone(url, token, dest, *opts, timeout=180):
+def _clone(url, token, dest, *opts, timeout=180) -> None:
     dest.mkdir(parents=True, exist_ok=True)         # a pasta precisa existir para entrar no container
     try:
         _remote(lambda where: ["clone", "--quiet", "--no-tags", *opts, where, str(dest)], url, token, timeout, folder=dest)
@@ -262,7 +263,7 @@ def remote_head(url: str, token: str, branch: str) -> str:
     return out.split()[0] if out else ""
 
 
-def remote_branches(url: str, token: str):
+def remote_branches(url: str, token: str) -> tuple[Any, list[Any]]:
     """(branch padrão, todas as branches) sem baixar o código."""
     default, names = "", []
     for line in _remote(lambda where: ["ls-remote", "--symref", where, "HEAD", "refs/heads/*"], url, token, 30).splitlines():
@@ -276,7 +277,7 @@ def remote_branches(url: str, token: str):
     return default, [default, *sorted(n for n in names if n != default)] if names else []
 
 
-def clone_shallow(url: str, token: str, branch: str, dest: Path):
+def clone_shallow(url: str, token: str, branch: str, dest: Path) -> None:
     """Só o último commit de uma branch, para olhar os arquivos."""
     _clone(url, token, dest, "--depth", "1", "--single-branch", f"--branch={branch}", timeout=90)
 
@@ -292,7 +293,7 @@ def refresh(url: str, token: str, dest: Path) -> bool:
         return False
 
 
-def commits(dest: Path, days=30, limit=200, ref="HEAD"):
+def commits(dest: Path, days=30, limit=200, ref="HEAD") -> list[Any]:
     if not (dest / ".git").exists():
         return []
     try:

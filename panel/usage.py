@@ -3,6 +3,7 @@
 Só leitura das amostras que o painel já coleta; nada novo é medido. As recomendações são sugestões: quem muda o limite é uma pessoa (dev/admin)."""
 import re
 import time
+from typing import Any
 
 from .area import Area
 from .words import count
@@ -21,7 +22,7 @@ def mem_mb(text):
 
 
 class UsageMixin(Area):
-    def app_usage(self, app_id, days=7):
+    def app_usage(self, app_id, days=7) -> dict[str, Any]:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:
             raise self.Error("aplicação não encontrada", 404)
@@ -73,7 +74,7 @@ class UsageMixin(Area):
             out["cost"] = {"cpu": round(out["totals"]["cpu_hours"] * c["price_cpu_h"], 2), "memory": round(out["totals"]["gb_hours"] * c["price_gb_h"], 2)}
         return out
 
-    def usage_overview(self, days=7):
+    def usage_overview(self, days=7) -> dict[str, Any]:
         rows = []
         for a in self.db.q("SELECT id,name FROM apps WHERE preview_of IS NULL ORDER BY name"):
             u = self.app_usage(a["id"], days)
@@ -82,10 +83,10 @@ class UsageMixin(Area):
         return {"days": days, "apps": rows}
 
     # ------------------------------------------------------------------ cache de build em registry
-    def build_cache_get(self):
+    def build_cache_get(self) -> dict[str, Any]:
         return {"ref": self.db.setting("build_cache_ref") or ""}
 
-    def build_cache_set(self, actor, d):
+    def build_cache_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         ref = str(d.get("ref", "")).strip().lower().rstrip("/")
         if ref and (not CACHE_RX.match(ref) or ".." in ref):
@@ -94,7 +95,7 @@ class UsageMixin(Area):
         self.db.audit(actor["username"], "build.cache_configurado", ref or "(desligado)", "")
         return {"ok": True, **self.build_cache_get()}
 
-    def build_cache_ref_for(self, app):
+    def build_cache_ref_for(self, app) -> str:
         base = self.db.setting("build_cache_ref") or ""
         if not base or not CACHE_RX.match(base):
             return ""

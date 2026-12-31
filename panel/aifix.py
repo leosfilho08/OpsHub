@@ -6,7 +6,9 @@ O que volta: trocas de texto só nos arquivos enviados. Cada troca precisa bater
 import json
 import os
 import re
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from . import gitops, security
 from .area import Area
@@ -29,7 +31,7 @@ Responda só com um JSON: {"title": "até 70 letras, em português", "explain": 
 "create" só serve para um Dockerfile ou .dockerignore que não existe. Se a causa não está nestes arquivos, devolva "edits" vazio e explique em "explain"."""
 
 
-def _files(root):
+def _files(root) -> Iterator[tuple[str, Any]]:
     for base, dirs, names in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP)
         for n in sorted(names):
@@ -50,7 +52,7 @@ def _clean_text(path):
     return None if leak or "\0" in text else text
 
 
-def pick_files(root, folder, log):
+def pick_files(root, folder, log) -> tuple[dict[Any, Any], list[Any]]:
     """({caminho: texto}, lista de caminhos do projeto). Primeiro os citados no log, depois os que definem a build."""
     every = {}
     for rel, p in _files(root):
@@ -86,7 +88,7 @@ def read_answer(text):
     return d
 
 
-def apply_answer(answer, sent, existing, folder):
+def apply_answer(answer, sent, existing, folder) -> tuple[dict[Any, Any], set[Any]]:
     """{caminho: texto novo} e os arquivos criados. Qualquer coisa fora do combinado recusa a resposta inteira."""
     out, new = {}, set()
     edits, create = answer.get("edits") or [], answer.get("create") or []
@@ -115,7 +117,7 @@ def apply_answer(answer, sent, existing, folder):
 
 
 class AiFixMixin(Area):
-    def ai_fix_ready(self, actor, d):
+    def ai_fix_ready(self, actor, d) -> bool:
         """Dá para pedir a correção desta publicação? Serve para a tela mostrar o botão."""
         if not actor or actor["role"] not in ("dev", "admin") or actor.get("client_id") is not None or self.db.setting("ai_fix") != "1":
             return False
@@ -124,7 +126,7 @@ class AiFixMixin(Area):
         a = self.p.apps.get_app(d["app_id"])
         return bool(not a["store_item"] and self.p.git.git_info(a))
 
-    def ai_fix_start(self, actor, dep_id):
+    def ai_fix_start(self, actor, dep_id) -> dict[str, Any]:
         self.require(actor, "dev")
         d = self.p.deploys.deployment_view(dep_id)
         if not self.ai_fix_ready(actor, d):
@@ -133,7 +135,7 @@ class AiFixMixin(Area):
         self.p.git._change_client(a, admin)
         return {"id": self.p.git._change_start(a, "ai", actor["username"], lambda cid: self._ai_fix_work(a, d, admin), dep_id)}
 
-    def _ai_fix_work(self, a, d, admin):
+    def _ai_fix_work(self, a, d, admin) -> dict[str, Any]:
         client, owner, repo = self.p.git._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
         sha = gitops.ensure_commit(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"], dest, d["commit_sha"])

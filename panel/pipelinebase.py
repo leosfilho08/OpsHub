@@ -3,6 +3,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from . import halt
 
@@ -13,13 +14,13 @@ STAGE_LABELS = {"source": "Código", "preflight": "Pré-verificação", "scan": 
                 "ci": "CI (GitHub/GitLab)", "canary": "Canário", "bluegreen": "Blue-green", "approval": "Aprovação", "backup": "Backup", "release": "Release", "candidate": "Candidato", "deploy": "Colocar no ar", "smoke": "Conferência", "verify": "Testes depois de publicar", "promote": "Versão do teste"}
 
 
-def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling", publish=False, after=False):
+def stage_names(require_approval, extra=(), backup=False, release=False, ci=False, strategy="rolling", publish=False, after=False) -> list[Any]:
     """Ordem: código, pré-verificação, análise do código, testes, estágios do repositório, build, segurança, [registry], [CI GitHub/GitLab], [aprovação], [backup], [release], candidato, deploy, smoke, [testes depois de publicar]."""
     return ["source", "preflight", "scan", "test", *extra, "build", "security", *(["publish"] if publish else []), *(["ci"] if ci else []), *(["approval"] if require_approval else []), *(["backup"] if backup else []),
             *(["release"] if release else []), "candidate", *([strategy] if strategy in ("canary", "bluegreen") else []), "deploy", "smoke", *(["verify"] if after else [])]
 
 
-def promote_names(names):
+def promote_names(names) -> list[Any]:
     """Promoção: a imagem já foi construída e verificada no ambiente de teste, então o que vem antes dela vira um estágio só."""
     return ["promote", *names[names.index("security") + 1:]]
 
@@ -51,9 +52,9 @@ def http_get(port, path, timeout=3, host="127.0.0.1"):
         return 0, "", (time.time() - t0) * 1000
 
 
-def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <= st < 400):
+def wait_healthy(port, path, seconds, log, host="127.0.0.1", ok=lambda st: 200 <= st < 400) -> bool:
     """Pergunta de 0,2 em 0,2 s nos primeiros 5 s, porque a maioria das aplicações sobe logo, e depois uma vez por segundo."""
-    start, last, missing = time.time(), 0, 0
+    start, last, missing = time.time(), 0, 0.0
     while time.time() < start + seconds:
         last, _, _ = http_get(port, path, host=host)
         if ok(last):

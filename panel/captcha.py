@@ -53,7 +53,7 @@ def _j(a=0.9):
     return _RND.uniform(-a, a)
 
 
-def _glyph_path(ch):
+def _glyph_path(ch) -> str:
     """Cada 'pixel' vira um quadrilátero com cantos levemente deslocados (a grade deixa de ser perfeita)."""
     out = []
     for r, row in enumerate(FONT[ch]):
@@ -96,11 +96,11 @@ def data_uri(svg: str) -> str:
 class CaptchaStore:
     """Desafios em memória: uso único (acertando ou errando), validade curta, tamanho limitado."""
 
-    def __init__(self, ttl=180, cap=4000, length=5):
+    def __init__(self, ttl=180, cap=4000, length=5) -> None:
         self.ttl, self.cap, self.length = ttl, cap, length
         self._d, self._mu = {}, threading.Lock()
 
-    def new(self):
+    def new(self) -> tuple[str, str, str]:
         now = time.time()
         text = "".join(secrets.choice(ALPHABET) for _ in range(self.length))
         cid = secrets.token_urlsafe(16)

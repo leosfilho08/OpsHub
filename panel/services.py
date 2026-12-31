@@ -2,6 +2,7 @@
 import json
 import socket
 import time
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
 from .area import Area
@@ -13,7 +14,7 @@ from .storage import is_temporary
 NOT_WEB = {21, 22, 25, 53, 123, 143, 445, 465, 587, 993, 1883, 1900, *DB_PORTS}
 
 
-def http_scheme(port, timeout=1.0):
+def http_scheme(port, timeout=1.0) -> str:
     """'http' ou 'https' se a porta responde como página; '' se não responde ou fala outra coisa."""
     try:
         with socket.create_connection(("127.0.0.1", port), timeout=timeout) as s:
@@ -59,7 +60,7 @@ class ServicesMixin(Area):
             raise self.Error("serviço não encontrado", 404)
         return r
 
-    def services_list(self):
+    def services_list(self) -> list[Any]:
         """Na ordem em que a loja declarou as portas: a primeira costuma ser a da tela."""
         out, logos = [], self._service_logos()
         for r in self.db.q("SELECT * FROM services ORDER BY name"):
@@ -71,7 +72,7 @@ class ServicesMixin(Area):
                         "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
         return out
 
-    def services_on_air(self):
+    def services_on_air(self) -> dict[str, Any]:
         """Os serviços que deveriam estar no ar, com a mesma leitura do Monitoramento e do Grafana (`services_now`), e quantos estão desligados."""
         now = self.p.monitoring.services_now()
         rows = {r["id"]: r for r in self.db.q("SELECT * FROM services WHERE status='running'")}
@@ -87,7 +88,7 @@ class ServicesMixin(Area):
                for (s, last), w in zip(now, webs)]
         return {"list": out, "off": self.db.one("SELECT COUNT(*) n FROM services WHERE status='stopped'")["n"]}
 
-    def service_action(self, actor, sid, action):
+    def service_action(self, actor, sid, action) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._svc(sid)
         if action not in ("start", "stop", "restart"):
@@ -105,7 +106,7 @@ class ServicesMixin(Area):
         self.db.x("UPDATE services SET status=? WHERE id=?", ("stopped" if action == "stop" else "running", sid))
         return {"ok": True}
 
-    def _service_start(self, r, mounts=None):
+    def _service_start(self, r, mounts=None) -> tuple[Any, Any]:
         """Recria o container com a configuração guardada."""
         ports = [(p["host_port"], p["container_port"], p["proto"]) for p in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))]
         self.p._svc_web.pop(r["id"], None)
@@ -115,14 +116,14 @@ class ServicesMixin(Area):
             self.p.network.settle_service(r)
         return ok, out
 
-    def _service_free(self, r):
+    def _service_free(self, r) -> None:
         """O cofre de segredos tem a própria tela, e uma mudança em andamento não pode ser atropelada."""
         if self.db.one("SELECT 1 FROM secret_vaults WHERE service_id=?", (r["id"],)):
             raise self.Error("este serviço é o cofre de segredos do painel; cuide dele na página Cofres de segredos", 409)
         if self.db.one("SELECT 1 FROM catalog_installs WHERE name=? AND status IN ('queued','running')", (r["name"],)):
             raise self.Error("há uma instalação ou mudança em andamento neste serviço; espere terminar", 409)
 
-    def service_expose(self, actor, sid, on):
+    def service_expose(self, actor, sid, on) -> None:
         """Abre (ou fecha) as portas para a rede. O container é recriado com os mesmos dados, portas e variáveis."""
         self.require(actor, "admin")
         r = self._svc(sid)
@@ -134,7 +135,7 @@ class ServicesMixin(Area):
         self.db.x("UPDATE services SET expose=?, status='running' WHERE id=?", (1 if on else 0, sid))
         self.db.audit(actor["username"], "servico.acesso", r["name"], "EXPOSTO na rede" if on else "só neste computador")
 
-    def _move_check(self, r, storage_id):
+    def _move_check(self, r, storage_id) -> tuple[Any, Any]:
         self._service_free(r)
         old = self.db.one("SELECT * FROM storage_locations WHERE id=?", (r["storage_id"],)) if r["storage_id"] else None
         if not old or not legacy.own_folder(old["path"], r["data_base"], f"svc-{r['name']}"):
@@ -146,7 +147,7 @@ class ServicesMixin(Area):
             raise self.Error("este local também é uma pasta temporária; escolha outro")
         return old, new
 
-    def service_move(self, r, old, new, say):
+    def service_move(self, r, old, new, say) -> None:
         """Copia os dados para outro local e religa o serviço lá. A cópia antiga NÃO é apagada; se algo falhar, ele volta para onde estava."""
         rel = legacy.own_folder(old["path"], r["data_base"], f"svc-{r['name']}")
         mounts = [(new["path"] + src[len(old["path"]):] if src.startswith(r["data_base"] + "/") else src, dst) for src, dst in json.loads(r["mounts"] or "[]")]
@@ -161,17 +162,17 @@ class ServicesMixin(Area):
             raise self.Error(f"não consegui mudar o local; o serviço voltou para onde estava. Motivo: {out}", 500)
         self.db.x("UPDATE services SET storage_id=?, data_base=?, mounts=?, status='running' WHERE id=?", (new["id"], f"{new['path']}/{rel}", json.dumps(mounts), r["id"]))
 
-    def service_logs(self, actor, sid):
+    def service_logs(self, actor, sid) -> dict[str, Any]:
         self.require(actor, "admin")
         return {"logs": self.engine.logs(self._svc(sid)["container"], 300)}
 
-    def service_reveal(self, actor, sid):
+    def service_reveal(self, actor, sid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._svc(sid)
         self.db.audit(actor["username"], "servico.variaveis_reveladas", r["name"])
         return {"env": json.loads(r["env"] or "{}")}
 
-    def service_remove(self, actor, sid, delete_data=False):
+    def service_remove(self, actor, sid, delete_data=False) -> None:
         self.require(actor, "admin")
         r = self._svc(sid)
         if self.db.one("SELECT 1 FROM secret_vaults WHERE service_id=?", (sid,)):

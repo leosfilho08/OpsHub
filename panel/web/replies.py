@@ -14,7 +14,7 @@ PAGE_CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inli
 PICTURE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 
-def full_type(ctype):
+def full_type(ctype) -> str:
     return ctype + ("; charset=utf-8" if (ctype.startswith("text") or ctype == "application/json") and "charset" not in ctype else "")
 
 
@@ -69,7 +69,7 @@ def static(visit, assets, path, brand_head, csp):
     return Response(a.body, 200, head, full_type(a.ctype))
 
 
-def session_cookie(visit, value="", clear=False):
+def session_cookie(visit, value="", clear=False) -> str:
     """HttpOnly (JavaScript não lê), SameSite=Strict, Secure quando o acesso é por HTTPS; sem Max-Age (some ao fechar o navegador)."""
     parts = [f"{security.SESSION_COOKIE}={'' if clear else value}", "Path=/", "HttpOnly", "SameSite=Strict"]
     return "; ".join(parts + ["Max-Age=0"] * clear + ["Secure"] * visit.secure)

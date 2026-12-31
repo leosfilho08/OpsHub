@@ -9,6 +9,7 @@ import hashlib
 import re
 import shutil
 from pathlib import Path
+from typing import Any
 
 from . import legacy
 
@@ -35,26 +36,26 @@ BUILD_DROP = {"tags", "labels", "pull", "no_cache", "shm_size", "cache_from", "c
 class ComposeError(ValueError):
     """Problemas do compose, um por item, na linguagem de quem vai corrigir o arquivo."""
 
-    def __init__(self, problems):
+    def __init__(self, problems) -> None:
         self.problems = [problems] if isinstance(problems, str) else list(problems)
         super().__init__("; ".join(self.problems))
 
 
 # ------------------------------------------------------------------ arquivo
-def project(slug):
+def project(slug) -> str:
     return f"tb-{slug}"
 
 
-def container(slug, service, main):
+def container(slug, service, main) -> str:
     """O serviço principal usa o nome de sempre (tb-<app>): proxy, terminal e métricas funcionam sem saber do compose."""
     return f"tb-{slug}" if service == main else f"tb-{slug}.{service}"
 
 
-def safe_name(name):
+def safe_name(name) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(name).lower()).strip("-") or "dados"
 
 
-def inside(root, path):
+def inside(root, path) -> bool:
     """`path` resolvido (inclusive links) fica dentro de `root`?"""
     root, path = Path(root).resolve(), Path(path).resolve()
     return path == root or root in path.parents
@@ -73,7 +74,7 @@ def find_file(folder, configured=""):
     raise ComposeError("não encontrei o arquivo do Compose (compose.yaml ou docker-compose.yml); confira a pasta e o nome do arquivo em Configuração")
 
 
-def check_source(text):
+def check_source(text) -> None:
     """Recusa, antes de chamar o Docker, o que faria o Compose ler arquivos fora deste arquivo (include e extends de outro arquivo)."""
     bad = []
     lines = text.splitlines()
@@ -102,7 +103,7 @@ def check_source(text):
         raise ComposeError(bad)
 
 
-def missing_env_files(doc, root):
+def missing_env_files(doc, root) -> dict[Any, Any]:
     """Confere os env_file de cada serviço. Devolve {serviço: [arquivos que não existem no repositório]} (o .env quase nunca vai para o Git)."""
     bad, out = [], {}
     for name, s in (doc.get("services") or {}).items():
@@ -121,11 +122,11 @@ def missing_env_files(doc, root):
 
 
 # ------------------------------------------------------------------ serviço principal
-def tcp_ports(s):
+def tcp_ports(s) -> list[int]:
     return [int(p["target"]) for p in s.get("ports") or [] if p.get("protocol", "tcp") == "tcp" and p.get("target")]
 
 
-def one_shots(services):
+def one_shots(services) -> set[Any]:
     """Serviços que rodam uma vez e terminam (migração de banco, por exemplo): alguém espera eles concluírem, ou pedem restart "no"."""
     out = {n for n, s in services.items() if s.get("restart") == "no"}
     for s in services.values():
@@ -158,7 +159,7 @@ def pick_main(services, configured="", port=0):
 
 # ------------------------------------------------------------------ transformação
 class _Builder:
-    def __init__(self, doc, **o):
+    def __init__(self, doc, **o) -> None:
         self.doc, self.o = doc, o
         self.root = Path(o["root"])
         self.files = Path(o["files_dir"])
@@ -167,15 +168,15 @@ class _Builder:
         self.volumes, self.builds, self.pulls, self.mounted = {}, {}, {}, []
         self.secret_env, self.copies = {}, set()
 
-    def block(self, msg):
+    def block(self, msg) -> None:
         if msg not in self.bad:
             self.bad.append(msg)
 
-    def note(self, msg):
+    def note(self, msg) -> None:
         if msg not in self.notes:
             self.notes.append(msg)
 
-    def volume(self, key, path):
+    def volume(self, key, path) -> str:
         """Todo volume ganha o nome desta aplicação: um compose nunca alcança o volume de outra, e os backups do painel o enxergam."""
         name = safe_name(key)[:30].strip("-")
         self.volumes.setdefault(name, {"name": f"tb-vol-{self.slug}-{name}"})
@@ -183,7 +184,7 @@ class _Builder:
             self.mounted.append({"name": name, "path": path})
         return name
 
-    def frozen(self, src):
+    def frozen(self, src) -> str:
         """Cópia da pasta/arquivo do repositório com nome pelo conteúdo: se nada mudou entre dois deploys, o caminho é o mesmo e o serviço nem reinicia."""
         h = hashlib.sha256()
         for f in [src] if src.is_file() else sorted(p for p in src.rglob("*") if p.is_file() or p.is_symlink()):
@@ -203,7 +204,7 @@ class _Builder:
         return str(dst)
 
     # ---- partes de um serviço
-    def mounts(self, name, s):
+    def mounts(self, name, s) -> list[Any]:
         out = []
         for v in s.get("volumes") or []:
             kind, src, dst = v.get("type"), v.get("source"), v.get("target")
@@ -219,7 +220,7 @@ class _Builder:
                 self.block(f"serviço {name}: montagem do tipo {kind} não é aceita")
         return out
 
-    def bind(self, name, s, src, dst):
+    def bind(self, name, s, src, dst) -> dict[str, Any] | None:
         if not inside(self.root, src):
             what = f"{src.name} é um atalho para fora do repositório" if self.root in src.parents else f"a pasta {src} é do servidor, não do repositório"
             self.block(f"serviço {name}: {what}; use um volume (ex.: dados:{dst})")
@@ -236,7 +237,7 @@ class _Builder:
         self.note(f"serviço {name}: {src.name} do repositório montado em {dst} só para leitura")
         return {"type": "bind", "source": self.frozen(src), "target": dst, "read_only": True}
 
-    def build(self, name, b):
+    def build(self, name, b) -> None:
         extra = set(b) - BUILD_OK - BUILD_DROP
         if extra:
             self.block(f"serviço {name}: opção de build não aceita: {', '.join(sorted(extra))}")
@@ -247,7 +248,7 @@ class _Builder:
             return
         self.builds[name] = {"context": str(ctx), "dockerfile": str(df), "args": {k: "" if v is None else str(v).replace("$$", "$") for k, v in (b.get("args") or {}).items()}, "target": b.get("target") or ""}
 
-    def limits(self, name, s, main):
+    def limits(self, name, s, main) -> dict[str, Any]:
         lim = ((s.get("deploy") or {}).get("resources") or {}).get("limits") or {}
         out = {"pids_limit": min(int(s.get("pids_limit") or lim.get("pids") or 512), 4096)}
         if main:
@@ -258,7 +259,7 @@ class _Builder:
             return out
         return {**out, "mem_limit": str(mem or self.o["side_memory"]), "cpus": float(cpus or 1)}
 
-    def checks(self, name, s):
+    def checks(self, name, s) -> None:
         if s.get("privileged"):
             self.block(f"serviço {name}: privileged não é aceito (dá controle total do servidor)")
         nm = s.get("network_mode")
@@ -280,7 +281,7 @@ class _Builder:
         if int(s.get("scale") or (s.get("deploy") or {}).get("replicas") or 1) > 1:
             self.note(f"serviço {name}: roda com 1 réplica (Compose no painel ainda não replica serviços)")
 
-    def service(self, name, s, main, once):
+    def service(self, name, s, main, once) -> dict[Any, Any]:
         self.checks(name, s)
         out = {k: copy.deepcopy(s[k]) for k in s if k in PASS and s[k] not in (None, "", [], {})}
         # comando vazio de propósito (entrypoint: []) precisa continuar vazio
@@ -334,11 +335,11 @@ class _Builder:
             self.block(f"serviço {name}: falta image ou build")
         return out
 
-    def side_image(self, name):
+    def side_image(self, name) -> str:
         repo, _, tag = self.o["image"].rpartition(":")
         return f"{repo}.{safe_name(name)}:{tag}"
 
-    def files_of(self, kind):
+    def files_of(self, kind) -> dict[Any, Any]:
         """configs/secrets do topo: só arquivos do repositório (copiados), variáveis ou conteúdo escrito no próprio compose."""
         out = {}
         for key, c in (self.doc.get(kind) or {}).items():
@@ -366,7 +367,7 @@ class _Builder:
                     out[key] = {"environment": alias}
         return out
 
-    def networks(self):
+    def networks(self) -> dict[Any, Any]:
         out = {}
         for key, n in (self.doc.get("networks") or {}).items():
             n = n or {}
@@ -378,7 +379,7 @@ class _Builder:
                 out[key] = {k: n[k] for k in ("internal", "ipam", "enable_ipv6") if n.get(k)}
         return out
 
-    def run(self):
+    def run(self) -> tuple[dict[str, Any], set[Any]]:
         services = self.doc.get("services") or {}
         for key, v in (self.doc.get("volumes") or {}).items():
             if (v or {}).get("external") or (v or {}).get("driver_opts") or (v or {}).get("driver") not in (None, "", "local"):
@@ -397,7 +398,7 @@ class _Builder:
         return out, once
 
 
-def build_document(doc, *, slug, main, image, port, host_port, env, root, files_dir, memory="512m", cpus="1", side_memory="512m", env_missing=(), doors=()):
+def build_document(doc, *, slug, main, image, port, host_port, env, root, files_dir, memory="512m", cpus="1", side_memory="512m", env_missing=(), doors=()) -> dict[str, Any]:
     """Do compose resolvido (`docker compose config`) para o documento que o painel aplica.
 
     Devolve dict: doc, builds {serviço: context/dockerfile/args/target}, pulls {serviço: imagem}, volumes [{name,path}],
@@ -414,7 +415,7 @@ def build_document(doc, *, slug, main, image, port, host_port, env, root, files_
 
 
 # ------------------------------------------------------------------ situação
-def progress(services, rows):
+def progress(services, rows) -> tuple[list[Any], list[Any], list[Any]]:
     """Compara o que deveria rodar com o `docker compose ps`. → (prontos, esperando, com falha), cada um lista de textos."""
     by = {r["service"]: r for r in rows}
     ok, wait, bad = [], [], []

@@ -1,4 +1,6 @@
 """Testes que o código tem e ninguém ligou. Sem este aviso, a etapa Testes aparecia como «não rodou» e parecia defeito."""
+from typing import Any
+
 from . import testdetect
 from .area import Area
 from .apptests import MAX_TESTS
@@ -21,14 +23,14 @@ class IdleTestsMixin(Area):
             self._idle_seen[a["id"]] = (last, found)
         return found
 
-    def idle_view(self, a, stages, trigger=""):
+    def idle_view(self, a, stages, trigger="") -> dict[str, Any] | None:
         """O que a tela diz quando a etapa Testes foi pulada: {"names": [...]} ou None quando pular era o esperado."""
         if trigger in ("rollback", "scale", "promote") or not any(s["name"] == "test" and s["status"] == "skipped" for s in stages):
             return None
         found = self.idle_tests(a)
         return None if found is None else {"names": [t["name"] for t in found]}
 
-    def adopt_tests(self, actor, app_id):
+    def adopt_tests(self, actor, app_id) -> dict[str, Any]:
         """Liga os testes do código e já roda cada um na versão no ar. Eles só avisam: barrar a publicação é escolha de quem cuida da aplicação."""
         self.require(actor, "dev")
         with self.p._edit_mu:                           # dois cliques não cadastram duas vezes

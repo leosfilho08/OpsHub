@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from typing import Any
 
 from .area import Area
 from .credentials import LABELS, TEMPORARY, failure_kind
@@ -18,7 +19,7 @@ LABEL = {"gemini": "Google Gemini", "anthropic": "Anthropic Claude", "openai": "
 OFFICIAL = {"gemini": GEMINI_URL, "anthropic": "https://api.anthropic.com", "openai": "https://api.openai.com/v1"}
 
 
-def key_problem(provider, url, key):
+def key_problem(provider, url, key) -> str:
     """Motivo para nem tentar esta chave, ou "". Pega o caso comum de o navegador preencher o campo com uma senha salva:
     sem isto a senha da pessoa seria enviada ao provedor. Com endereço próprio (proxy da empresa) o formato é livre."""
     if provider != "gemini" or not key or (url and url.rstrip("/") != GEMINI_URL) or GEMINI_KEY.fullmatch(key):
@@ -32,7 +33,7 @@ class AssistantMixin(Area):
     e nenhum teste apaga credencial: só `ai_remove_key` faz isso."""
     _ai_limited_until: dict[str, float] = {}      # sempre trocado por um novo, nunca alterado no lugar
     ai_transport = None         # os testes trocam por um transporte falso
-    AI_PROVIDERS = [{"id": "none", "label": "Desligada (somente regras)"},
+    AI_PROVIDERS: list[dict[str, Any]] = [{"id": "none", "label": "Desligada (somente regras)"},
                     {"id": "gemini", "label": "Google Gemini (AI Studio, tem plano gratuito)", "short": LABEL["gemini"], "default_model": GEMINI_DEFAULT_MODEL,
                      "models": GEMINI_MODELS, "key_url": "https://aistudio.google.com/app/apikey"},
                     {"id": "anthropic", "label": "Anthropic (Claude)", "short": LABEL["anthropic"], "default_model": "claude-sonnet-5-6",
@@ -41,7 +42,7 @@ class AssistantMixin(Area):
                      "key_url": "https://platform.openai.com/api-keys"}]
 
     # ------------------------------------------------------------------ configuração guardada
-    def _ai_migrate(self):
+    def _ai_migrate(self) -> None:
         """Até dezembro de 2026 havia uma chave só para todos os provedores: passa para o provedor dono dela."""
         g, s = self.db.setting, self.db.set_setting
         key, model, url = g("ai_key"), g("ai_model"), g("ai_url")
@@ -55,23 +56,23 @@ class AssistantMixin(Area):
         for k in ("ai_key", "ai_model", "ai_url", "ai_key_for", "ai_last_test"):
             s(k, "")
 
-    def _ai_config(self, prov):
+    def _ai_config(self, prov) -> dict[str, Any]:
         """Tudo que a chamada precisa. Uso interno: contém a chave."""
         self._ai_migrate()
         c = json.loads(self.db.setting("ai_cfg_" + prov) or "{}") if prov in IDS else {}
         return {"provider": prov, "model": c.get("model", ""), "url": c.get("url", ""), "key": self.db.setting("ai_key_" + prov) if prov in IDS else ""}
 
-    def ai_active(self):
+    def ai_active(self) -> dict[str, Any]:
         return self._ai_config(self.db.setting("ai_provider") or "none")
 
-    def ai_limited_for(self, prov=None):
+    def ai_limited_for(self, prov=None) -> int:
         until = self._ai_limited_until.get(prov or self.db.setting("ai_provider"), 0)
         return max(0, int(until - time.time()))
 
-    def _ai_limit(self, prov, seconds):
+    def _ai_limit(self, prov, seconds) -> None:
         self._ai_limited_until = {**self._ai_limited_until, prov: time.time() + seconds}
 
-    def _ai_view(self, spec):
+    def _ai_view(self, spec) -> dict[str, Any]:
         """Um provedor como a tela mostra: nunca inclui a chave."""
         c = self._ai_config(spec["id"])
         bad = key_problem(c["provider"], c["url"], c["key"])
@@ -89,7 +90,7 @@ class AssistantMixin(Area):
         return {**spec, "model": c["model"], "url": c["url"], "official_url": OFFICIAL[c["provider"]], "credential": cred, "key_problem": bad, "state": state, "limited_for": wait,
                 "seen_models": json.loads(self.db.setting("ai_models_" + c["provider"]) or "[]")}
 
-    def ai_settings(self, actor=None):
+    def ai_settings(self, actor=None) -> dict[str, Any]:
         self._ai_migrate()
         active = self.db.setting("ai_provider") or "none"
         views = [self._ai_view(p) if p["id"] in IDS else {**p, "state": "none"} for p in self.AI_PROVIDERS]
@@ -104,7 +105,7 @@ class AssistantMixin(Area):
             raise self.Error("provedor inválido", 404)
         return prov
 
-    def ai_save(self, actor, prov, d):
+    def ai_save(self, actor, prov, d) -> dict[str, Any]:
         """Grava só o que veio: trocar o modelo não pede a chave, e trocar a chave não mexe no modelo."""
         self.require(actor, "admin")
         cur = self._ai_config(self._ai_known(prov))
@@ -136,7 +137,7 @@ class AssistantMixin(Area):
         self.db.audit(actor["username"], "ia.chave_trocada" if key and cur["key"] else "ia.configurada", prov, model)      # nunca a chave
         return self.ai_settings()
 
-    def ai_use(self, actor, d):
+    def ai_use(self, actor, d) -> dict[str, Any]:
         """Escolhe o provedor em uso (ou desliga) e se toda falha é analisada sozinha. Não mexe em chave nenhuma."""
         self.require(actor, "admin")
         if "provider" in d:
@@ -152,7 +153,7 @@ class AssistantMixin(Area):
             self.db.audit(actor["username"], "ia.correcao_por_pull_request", "", "ligada" if d["fix"] else "desligada")
         return self.ai_settings()
 
-    def ai_remove_key(self, actor, prov):
+    def ai_remove_key(self, actor, prov) -> dict[str, Any]:
         """Remove a chave de um provedor. Se era o que estava em uso, a IA desliga; os outros continuam como estão."""
         self.require(actor, "admin")
         self._ai_migrate()
@@ -174,7 +175,7 @@ class AssistantMixin(Area):
             self.ai_remove_key(actor, self.db.setting("ai_provider"))
         return self.ai_use(actor, {"provider": prov, "auto": bool(d.get("auto"))})
 
-    def ai_connect(self, actor, d):
+    def ai_connect(self, actor, d) -> dict[str, Any]:
         """Formato antigo de “salvar e testar”."""
         self.require(actor, "admin")
         prov = self._ai_known(str(d["provider"]))
@@ -219,7 +220,7 @@ class AssistantMixin(Area):
             return error("provider_down", f"o Gemini está instável agora ({status}); tente em alguns minutos", 502)
         return error("other", f"o Gemini respondeu {status}: {msg or 'erro'}", 502)
 
-    def _gemini_generate(self, c, system, prompt, max_tokens=700):
+    def _gemini_generate(self, c, system, prompt, max_tokens=700) -> str:
         endpoint = f"{(c['url'] or GEMINI_URL).rstrip('/')}/v1beta/models/{c['model'] or GEMINI_DEFAULT_MODEL}:generateContent"
         headers = {"content-type": "application/json", "x-goog-api-key": c["key"]}      # chave no cabeçalho, nunca na URL
         body = json.dumps({"systemInstruction": {"parts": [{"text": system}]}, "contents": [{"role": "user", "parts": [{"text": prompt}]}],
@@ -243,14 +244,14 @@ class AssistantMixin(Area):
             raise self.Error(f"o Gemini não devolveu texto (motivo: {why})", 502)
         return out
 
-    def ai_test(self, actor):
+    def ai_test(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         prov = self.db.setting("ai_provider") or "none"
         if prov == "none":
             raise self.Error("escolha um provedor e salve antes de testar", 409)
         return self.ai_test_provider(actor, prov)
 
-    def _ai_list_models(self, c):
+    def _ai_list_models(self, c) -> list[Any]:
         """Só o Gemini: confirma a chave antes de gastar uma pergunta e devolve os modelos que ela enxerga."""
         status, text, _ = self._ai_http()("GET", f"{(c['url'] or GEMINI_URL).rstrip('/')}/v1beta/models?pageSize=200", {"x-goog-api-key": c["key"]}, None, timeout=20)
         if status != 200:
@@ -258,7 +259,7 @@ class AssistantMixin(Area):
         ms = [m.get("name", "").removeprefix("models/") for m in json.loads(text).get("models", []) if "generateContent" in m.get("supportedGenerationMethods", [])]
         return sorted(m for m in ms if m.startswith("gemini"))[:60]
 
-    def ai_test_provider(self, actor, prov, d=None):
+    def ai_test_provider(self, actor, prov, d=None) -> dict[str, Any]:
         """“Testar conexão”. Com `d`, salva antes ("Salvar e testar"); se o provedor recusar uma chave nova e a anterior funcionava, ela volta."""
         self.require(actor, "admin")
         before, worked = self._ai_config(self._ai_known(prov)), False

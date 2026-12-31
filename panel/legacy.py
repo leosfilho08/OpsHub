@@ -20,7 +20,7 @@ TOFU = Path(__file__).resolve().parent.parent / "infra" / "tofu"
 _METRIC = re.compile(rf"^(# (?:HELP|TYPE) )?{NAME}_", re.M)
 
 
-def remember(db):
+def remember(db) -> None:
     """Na primeira vez que esta versão abre o banco, anota se a instalação já existia e guarda nos clusters dela o nome que já está em uso lá."""
     if db.one("SELECT 1 FROM settings WHERE key=?", (_FLAG,)):
         return
@@ -38,7 +38,7 @@ def remember(db):
     db.set_setting(_FLAG, "1" if old else "")
 
 
-def is_old(db):
+def is_old(db) -> bool:
     return db.setting(_FLAG) == "1"
 
 
@@ -47,7 +47,7 @@ def label(labels, key):
     return labels.get(f"{NAME}.{key}", labels.get(f"{OLD}.{key}"))
 
 
-def data_folder(base, leaf):
+def data_folder(base, leaf) -> str:
     """Pasta de dados de um banco ou serviço dentro de um local, como caminho relativo. Se já houver dados com esse nome na pasta antiga, são eles que valem."""
     try:
         kept = Path(base, OLD, leaf).is_dir() and not Path(base, NAME, leaf).exists()
@@ -61,10 +61,10 @@ def own_folder(base, data_base, *leaves):
     return next((rel for root in (NAME, OLD) for leaf in leaves if data_base == f"{base}/{(rel := f'{root}/{leaf}')}"), None)
 
 
-def is_data_folder(rel, prefix=""):
+def is_data_folder(rel, prefix="") -> bool:
     return bool(re.fullmatch(rf"({NAME}|{OLD})/{prefix}[a-z0-9-]+", rel))
 
 
-def with_old_metrics(text):
+def with_old_metrics(text) -> str:
     """As mesmas métricas também com o nome antigo: um Prometheus que ainda não releu a configuração continua avisando."""
     return text + "\n".join(_METRIC.sub(lambda m: f"{m[1] or ''}{OLD}_", ln) for ln in text.splitlines() if _METRIC.match(ln)) + "\n"

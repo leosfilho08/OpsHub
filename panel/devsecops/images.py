@@ -2,6 +2,7 @@
 import fnmatch
 import re
 from pathlib import Path
+from typing import Any
 
 from .code import read_text
 from .policy import finding
@@ -10,7 +11,7 @@ from .policy import finding
 MUTABLE_TAGS = {"latest", "main", "master", "dev", "develop", "edge", "nightly", "rolling", "current", "stable", "head"}
 
 
-def parse_ref(ref):
+def parse_ref(ref) -> dict[str, Any]:
     """'ghcr.io/org/app:1.2@sha256:…' → registry, repo, tag, digest."""
     digest = ""
     if "@" in ref:
@@ -31,11 +32,11 @@ def parse_ref(ref):
     return {"registry": reg, "repo": repo, "tag": tag, "digest": digest, "name": f"{reg}/{repo}"}
 
 
-def is_mutable(p):
+def is_mutable(p) -> bool:
     return not p["digest"] and (not p["tag"] or p["tag"].lower() in MUTABLE_TAGS)
 
 
-def registry_allowed(p, allow):
+def registry_allowed(p, allow) -> bool:
     if not allow:
         return True
     for pat in allow:
@@ -47,7 +48,7 @@ def registry_allowed(p, allow):
     return False
 
 
-def dockerfile_refs(path: Path):
+def dockerfile_refs(path: Path) -> tuple[list[Any], list[Any]]:
     """→ ([{ref, line, parsed}], [avisos]). Resolve ARG com padrão; ignora estágios internos e 'scratch'."""
     text = read_text(path)
     lines, buf = [], ""
@@ -89,7 +90,7 @@ def dockerfile_refs(path: Path):
     return refs, notes
 
 
-def analyze_dockerfile(path: Path, policy):
+def analyze_dockerfile(path: Path, policy) -> tuple[Any, list[Any]]:
     refs, notes = dockerfile_refs(path)
     out = []
     rel = path.name

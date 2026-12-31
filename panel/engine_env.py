@@ -2,10 +2,12 @@
 import contextlib
 import os
 import tempfile
+from collections.abc import Iterator
+from typing import Any
 
 
 @contextlib.contextmanager
-def _temp(text):
+def _temp(text) -> Iterator[Any]:
     fd, path = tempfile.mkstemp(prefix="tb-env-")
     try:
         with os.fdopen(fd, "w") as f:
@@ -23,6 +25,6 @@ def env_file(env):
 
 def quoted_env_file(env):
     """Formato do Compose: entre aspas, com $ escapado, para o valor chegar exatamente como foi cadastrado."""
-    def q(v):
+    def q(v) -> str:
         return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$")
     return _temp("".join(f'{k}="{q(v)}"\n' for k, v in env.items()))

@@ -38,11 +38,11 @@ from .vault import Vault, VaultError, available
 from .words import count
 
 
-def rebuild(p):
+def rebuild(p) -> int:
     """Recria nesta máquina o que está cadastrado e não existe no Docker daqui, mostrando cada passo."""
     marks = {"ok": "ok", "failed": "FALHOU", "manual": "PENDENTE"}
 
-    def show(step):
+    def show(step) -> None:
         print(f"[{marks[step['status']]}] {step['name']}: {step['detail']}", flush=True)
     try:
         steps = p.copies.rebuild_run("terminal", log=show)
@@ -54,13 +54,13 @@ def rebuild(p):
     return 1 if bad else 0
 
 
-def first_access(p):
+def first_access(p) -> None:
     """Mostra a senha sorteada do administrador. Só existe no processo que criou o banco."""
     if getattr(p, "generated_admin_password", None):
         print(f"\nPrimeiro acesso → usuário: {p.cfg.admin_user}   senha: {p.generated_admin_password}\n(troque a senha depois do login; ela não será mostrada de novo)")
 
 
-def lan(p, words):
+def lan(p, words) -> int:
     """`panel lan on|off` abre ou fecha o painel no IP da máquina; `panel lan url` mostra só o endereço, para o instalador."""
     if words[:1] in (["on"], ["off"]):
         try:
@@ -88,7 +88,7 @@ def main(guard):
         return 1
 
 
-def panel_is_open(cfg):
+def panel_is_open(cfg) -> bool:
     """Trocar o banco ou a chave com o painel ligado estragaria os dois."""
     free = routines.lock(cfg.data_dir)
     if free:
@@ -98,7 +98,7 @@ def panel_is_open(cfg):
     return True
 
 
-def rotate_env_key(cfg):
+def rotate_env_key(cfg) -> int:
     new = os.environ.get("PANEL_NEW_MASTER_KEY", "")
     if not os.environ.get("PANEL_MASTER_KEY") or not new:
         print("Pare o painel e rode: PANEL_MASTER_KEY=atual PANEL_NEW_MASTER_KEY=nova python3 -m panel master-key --rotate\n(com a chave em data/master.key, troque pela tela Segurança)")
@@ -118,7 +118,7 @@ def run(guard):
         from .demo import main as demo
         return demo()
     if len(sys.argv) > 1 and sys.argv[1] == "check":
-        p = Visitor(cfg)
+        p: Panel = Visitor(cfg)
         ok, ver = p.engine.available()
         print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL'} · git: {'ok' if shutil.which('git') else 'AUSENTE'}")
         return 0 if ok and shutil.which("git") else 1
@@ -235,7 +235,7 @@ def run(guard):
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas as publicações vão falhar)'}")
     first_access(p)
-    def stop(*_):
+    def stop(*_) -> None:
         print("\nencerrando...")
         p.stop_flag.set()
         p.machines.terminal_shutdown()

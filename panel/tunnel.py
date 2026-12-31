@@ -9,6 +9,7 @@ import secrets
 import threading
 import time
 import urllib.parse
+from typing import Any
 
 from . import proxy as proxymod
 from .area import Area
@@ -24,12 +25,12 @@ NEEDS = "Cloudflare Tunnel (Edit), DNS (Edit) e Zone (Read)"
 
 
 class CloudflareError(PanelError):
-    def __init__(self, msg, code=502):
+    def __init__(self, msg, code=502) -> None:
         super().__init__(msg, code)
 
 
 class Cloudflare:
-    def __init__(self, token, transport=None):
+    def __init__(self, token, transport=None) -> None:
         self.token, self.transport = token, transport or urllib_transport
 
     def call(self, method, path, payload=None):
@@ -49,7 +50,7 @@ class Cloudflare:
             raise CloudflareError(f"a Cloudflare respondeu {status}{': ' + why if why else ''}", 404 if status == 404 else 502)
         return data.get("result")
 
-    def zones(self):
+    def zones(self) -> list[dict[str, Any]]:
         return [{"id": z["id"], "name": z["name"], "account": z["account"]["id"]} for z in self.call("GET", "/zones?status=active&per_page=50") or []]
 
     def record(self, zone, name):
@@ -69,7 +70,7 @@ class Cloudflare:
             return "", old["content"]
         return self.call("PUT", f"/zones/{zone}/dns_records/{old['id']}", want)["id"], ""
 
-    def unpoint(self, zone, name, tunnel):
+    def unpoint(self, zone, name, tunnel) -> None:
         old = self.record(zone, name)
         if old and old["content"] == f"{tunnel}.cfargotunnel.com":
             self.call("DELETE", f"/zones/{zone}/dns_records/{old['id']}")
@@ -79,14 +80,14 @@ class TunnelMixin(Area):
     cloudflare_transport = None         # os testes trocam por uma Cloudflare de mentira
     _tunnel_mu = threading.Lock()
 
-    def _cloudflare(self, token=""):
+    def _cloudflare(self, token="") -> Cloudflare:
         return Cloudflare(token or self.db.setting("tunnel_api_token"), self.cloudflare_transport)
 
     def tunnel(self):
         """{id, account, name, zones, hosts, taken, error, status} ou {} quando não há túnel."""
         return json.loads(self.db.setting("tunnel") or "{}")
 
-    def _tunnel_save(self, t):
+    def _tunnel_save(self, t) -> None:
         self.db.set_setting("tunnel", json.dumps(t) if t else "")
 
     @staticmethod
@@ -95,15 +96,15 @@ class TunnelMixin(Area):
         hits = [z for z in t.get("zones") or [] if domain == z["name"] or domain.endswith("." + z["name"])]
         return max(hits, key=lambda z: len(z["name"]), default=None)
 
-    def tunnel_hosts(self):
+    def tunnel_hosts(self) -> set[Any]:
         """Domínios que chegam pelo túnel: o proxy atende estes sem certificado próprio, porque o HTTPS é da Cloudflare."""
         return set(self.tunnel().get("hosts") or [])
 
-    def _tunnel_wanted(self, t):
+    def _tunnel_wanted(self, t) -> set[Any]:
         return {e["domain"] for e in self.p.machines.proxy_entries() if not proxymod.is_internal(e["domain"]) and self._zone_of(t, e["domain"])}
 
     # ------------------------------------------------------------------ ligar e desligar
-    def tunnel_zones(self, actor, token):
+    def tunnel_zones(self, actor, token) -> list[Any]:
         """Confere a chave e devolve os domínios da conta, para a pessoa escolher."""
         self.require(actor, "admin")
         zones = self._cloudflare(str(token or "").strip()).zones() if str(token or "").strip() else []
@@ -111,7 +112,7 @@ class TunnelMixin(Area):
             raise PanelError("esta chave não enxerga nenhum domínio ativo; coloque um domínio na Cloudflare e dê à chave acesso a ele" if token else "cole a chave criada na Cloudflare", 400)
         return [z["name"] for z in zones]
 
-    def tunnel_start(self, actor, token, zone):
+    def tunnel_start(self, actor, token, zone) -> dict[str, Any]:
         self.require(actor, "admin")
         token = str(token or "").strip()
         if self.tunnel():
@@ -123,7 +124,7 @@ class TunnelMixin(Area):
             raise PanelError("escolha um domínio da sua conta na Cloudflare", 400)
         account, name = chosen["account"], "opshub-" + secrets.token_hex(3)
         if self.db.setting("proxy_enabled") != "1":
-            self.p.machines.proxy_configure(actor, True, *self._tunnel_proxy_ports(), self.db.setting("proxy_email"))
+            self.p.machines.proxy_configure(actor, True, *self._tunnel_proxy_ports(), self.db.setting("proxy_email"))      # type: ignore[call-arg]  # são sempre duas portas
         made = cf.call("POST", f"/accounts/{account}/cfd_tunnel", {"name": name, "config_src": "cloudflare"})
         t = {"id": made["id"], "account": account, "name": name, "zones": [{"id": z["id"], "name": z["name"]} for z in zones if z["account"] == account], "hosts": [], "taken": {}, "error": "", "status": "inactive"}
         try:
@@ -145,7 +146,7 @@ class TunnelMixin(Area):
         self.tunnel_sync()
         return self.tunnel_view()
 
-    def _tunnel_proxy_ports(self):
+    def _tunnel_proxy_ports(self) -> list[Any]:
         """Pelo túnel, as portas do proxy não precisam ser 80 e 443. Se estiverem ocupadas, usa duas livres."""
         ports = [int(self.db.setting("proxy_http_port") or 80), int(self.db.setting("proxy_https_port") or 443)]
         try:
@@ -155,7 +156,7 @@ class TunnelMixin(Area):
             first = self.p.apps.free_port("apps")
             return [first, self.p.apps.free_port("apps", first - self.port_range("apps")[0] + 1)]
 
-    def _tunnel_drop(self, cf, t):
+    def _tunnel_drop(self, cf, t) -> list[Any]:
         """Apaga da Cloudflare só o que o painel criou lá. Devolve o que não deu para apagar."""
         left = []
         self.engine.remove_tunnel()
@@ -171,7 +172,7 @@ class TunnelMixin(Area):
         self.db.set_setting("tunnel_token", "")
         return left
 
-    def tunnel_stop(self, actor):
+    def tunnel_stop(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         t = self.tunnel()
         if not t:
@@ -186,7 +187,7 @@ class TunnelMixin(Area):
         return {"left": left}
 
     # ------------------------------------------------------------------ domínios
-    def tunnel_sync(self, replace=""):
+    def tunnel_sync(self, replace="") -> None:
         """Deixa os registros DNS iguais aos domínios em uso. `replace`: domínio que a pessoa mandou trocar."""
         with self._tunnel_mu:
             t = self.tunnel()
@@ -215,13 +216,13 @@ class TunnelMixin(Area):
         if sorted(hosts) != before:
             self.p.machines.sync_proxy()
 
-    def tunnel_follow(self):
+    def tunnel_follow(self) -> None:
         """Chamado quando os domínios podem ter mudado: só fala com a Cloudflare se mudaram mesmo."""
         t = self.tunnel()
         if t and self._tunnel_wanted(t) != set(t.get("tried") or []):
             self.tunnel_sync()
 
-    def tunnel_take(self, actor, domain):
+    def tunnel_take(self, actor, domain) -> dict[str, Any]:
         self.require(actor, "admin")
         t = self.tunnel()
         if domain not in (t.get("taken") or {}):
@@ -233,7 +234,7 @@ class TunnelMixin(Area):
             raise PanelError(t["error"], 502)
         return {"ok": True}
 
-    def tunnel_tick(self):
+    def tunnel_tick(self) -> None:
         t = self.tunnel()
         if not t:
             return
@@ -255,7 +256,7 @@ class TunnelMixin(Area):
         self.p.monitoring.set_alert("tunnel.down", fails >= 3, "critical", "O túnel da Cloudflare está sem conexão",
                        error or "os domínios que passam por ele não abrem. Confira a internet deste computador")
 
-    def _tunnel_steps(self, d, step, steps, ok_all):
+    def _tunnel_steps(self, d, step, steps, ok_all) -> dict[str, Any]:
         """Verificação de um domínio que chega pelo túnel: não há IP, porta nem certificado deste servidor para conferir."""
         t = self.tunnel_view(fresh=True)
         step("tunnel", t["status"] in ("healthy", "degraded"), "Túnel da Cloudflare", t["word"], "" if t["status"] == "healthy" else "Confira a internet deste computador. Se acabou de ligar, espere um minuto.")
@@ -264,7 +265,7 @@ class TunnelMixin(Area):
             step("tls", False, "Certificado HTTPS", "a Cloudflare só dá certificado grátis para um nível de nome, como app.seudominio.com.br", "Use um nome mais curto para esta aplicação.")
         return {"domain": d, "server_ip": "", "ok": ok_all(), "steps": steps, "saved": True}
 
-    def tunnel_view(self, fresh=False):
+    def tunnel_view(self, fresh=False) -> dict[str, Any]:
         """O que a tela mostra. `fresh`: pergunta à Cloudflare agora, enquanto o túnel ainda está conectando."""
         t = self.tunnel()
         if not t:

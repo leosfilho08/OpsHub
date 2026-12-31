@@ -10,6 +10,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 
 from .area import Area
 from .credentials import failure_kind
@@ -22,7 +23,7 @@ OWN_CONTEXTS = (CONTEXT, legacy.COMMIT_STATUS)       # o que o próprio painel p
 CACHE_TTL = 300
 
 
-def parse_repo(url: str):
+def parse_repo(url: str) -> tuple[Any, Any] | None:
     """https://github.com/org/repo(.git) ou git@github.com:org/repo.git -> (org, repo); outro host -> None."""
     m = re.match(r"^(?:https://(?:[^/@]+@)?github\.com/|git@github\.com:|ssh://git@github\.com/)([\w.-]+)/([\w.-]+?)(?:\.git)?/?$", url or "")
     return (m.group(1), m.group(2)) if m else None
@@ -59,10 +60,10 @@ from . import gitlab  # noqa: E402  (depois de CONTEXT/urllib_transport, que o g
 class GitHub:
     kind = "github"
 
-    def __init__(self, token, transport=None):
+    def __init__(self, token, transport=None) -> None:
         self.token, self.transport = token, transport or urllib_transport
 
-    def request(self, method, path, payload=None):
+    def request(self, method, path, payload=None) -> tuple[Any, Any, Any]:
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "opshub-panel",
                    "Authorization": f"Bearer {self.token}"}
         body = None
@@ -76,17 +77,17 @@ class GitHub:
             data = {"message": text[:200]}
         return status, data, hdr
 
-    def whoami(self):
+    def whoami(self) -> tuple[Any, Any, Any]:
         st, d, hdr = self.request("GET", "/user")
         return st, d, hdr
 
-    def set_status(self, owner, repo, sha, state, target_url="", description=""):
+    def set_status(self, owner, repo, sha, state, target_url="", description="") -> tuple[Any, Any, Any]:
         payload = {"state": state, "context": CONTEXT, "description": description[:140]}
         if target_url:
             payload["target_url"] = target_url
         return self.request("POST", f"/repos/{owner}/{repo}/statuses/{sha}", payload)
 
-    def ci_state(self, owner, repo, sha):
+    def ci_state(self, owner, repo, sha) -> tuple[str, str]:
         """Resume o CI do commit: success | failure | pending | none, ignorando o status do próprio painel."""
         checks, st1 = [], 0
         st1, d1, _ = self.request("GET", f"/repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100")
@@ -111,13 +112,13 @@ class GitHub:
         st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/actions/runs?branch={branch}&per_page={n}")
         return d.get("workflow_runs", []) if st == 200 else None
 
-    def job_log(self, owner, repo, job_id):
+    def job_log(self, owner, repo, job_id) -> tuple[Any, Any]:
         """(código, texto) do log de um job do Actions; 404 enquanto ele não termina."""
         st, text, _ = self.transport("GET", f"{API}/repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
                                      {"Accept": "application/vnd.github+json", "User-Agent": "opshub-panel", "Authorization": f"Bearer {self.token}"}, None)
         return st, text
 
-    def open_pulls(self, owner, repo):
+    def open_pulls(self, owner, repo) -> int | None:
         st, d, _ = self.request("GET", f"/repos/{owner}/{repo}/pulls?state=open&per_page=100")
         return len(d) if st == 200 and isinstance(d, list) else None
 
@@ -129,7 +130,7 @@ class GitHub:
         st, d, _ = self.request("POST", f"/repos/{owner}/{repo}/issues/{number}/comments", {"body": text})
         return d.get("id") if st in (200, 201) else None
 
-    def edit_comment(self, owner, repo, cid, text, number=None):
+    def edit_comment(self, owner, repo, cid, text, number=None) -> bool:
         st, _, _ = self.request("PATCH", f"/repos/{owner}/{repo}/issues/comments/{cid}", {"body": text})
         return st == 200
 
@@ -138,7 +139,7 @@ class GitHub:
         return d if st == 200 and isinstance(d, list) else None
 
 
-def a_enabled(app):
+def a_enabled(app) -> bool:
     return bool(app.get("previews_enabled"))
 
 
@@ -149,7 +150,7 @@ class GitHubMixin(Area):
 
     # ------------------------------------------------------------------ configuração
     @staticmethod
-    def _only_own_token(app):
+    def _only_own_token(app) -> bool:
         """O repositório foi escolhido por uma organização: com o token da plataforma, ela leria o CI de qualquer repositório da conta."""
         return bool(app) and app.get("git_account") == -1
 
@@ -162,7 +163,7 @@ class GitHubMixin(Area):
     def gitlab_hosts(self):
         return gitlab.parse_hosts(self.db.setting("gitlab_hosts"))
 
-    def git_info(self, app_or_url, hosts=None):
+    def git_info(self, app_or_url, hosts=None) -> dict[str, Any] | None:
         """{'kind': 'github'|'gitlab', 'host', 'owner', 'repo'} ou None (repositório local/outro provedor). `hosts`: os de `gitlab_hosts`, já lidos."""
         url = app_or_url if isinstance(app_or_url, str) else app_or_url["repo_url"]
         pr = parse_repo(url)
@@ -186,7 +187,7 @@ class GitHubMixin(Area):
             return GitHub(token, self.github_transport)
         return gitlab.GitLab(token, info["host"], self.github_transport)
 
-    def github_for(self, app):
+    def github_for(self, app) -> tuple[Any, Any, Any] | None:
         """(cliente, owner, repo) ou None se o repositório não é do GitHub/GitLab ou falta token (vale para os dois provedores)."""
         info = self.git_info(app)
         if not info:
@@ -196,7 +197,7 @@ class GitHubMixin(Area):
             return None
         return self.git_client(info, tok), info["owner"], info["repo"]
 
-    def git_commit_url(self, app, sha):
+    def git_commit_url(self, app, sha) -> str:
         info = self.git_info(app)
         if not info or not sha:
             return ""
@@ -208,13 +209,13 @@ class GitHubMixin(Area):
         info = self.git_info(app)
         return {"github": "GitHub", "gitlab": "GitLab"}.get(info["kind"] if info else "", "Git")
 
-    def github_settings(self):
+    def github_settings(self) -> dict[str, Any]:
         t = self.db.setting("github_token")
         g = self.db.setting("gitlab_token")
         return {"token_set": bool(t), "app_set": bool(self.db.setting("github_app_id")), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.p.access.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
                 "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.p.access.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
 
-    def github_configure(self, actor, d):
+    def github_configure(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         # O GitLab passou a gerar tokens com dois pontos no fim (glpat-<dados>.01.<verificação>), de até 333 caracteres.
         for key, name, rx in (("token", "GitHub", r"[\w-]{20,255}"), ("gitlab_token", "GitLab", r"[A-Za-z0-9_.-]{20,333}")):
@@ -238,7 +239,7 @@ class GitHubMixin(Area):
         self.db.audit(actor["username"], "github.configurado", "", ",".join(k for k in d if k not in ("token", "gitlab_token")) + (" token" if "token" in d else "") + (" gitlab_token" if "gitlab_token" in d else ""))
         return self.github_settings()
 
-    def github_test(self, actor, d=None):
+    def github_test(self, actor, d=None) -> dict[str, Any]:
         """Pergunta ao provedor de quem é o token e guarda o resultado; o token salvo não muda, dê certo ou não."""
         self.require(actor, "admin")
         d = d or {}
@@ -248,7 +249,7 @@ class GitHubMixin(Area):
             check["detail"] = "conectado como " + str(r["login"]) + (f" em {r['host']}" if r.get("host") else "")
         return r
 
-    def _git_whoami(self, d):
+    def _git_whoami(self, d) -> dict[str, Any]:
         if d.get("provider") == "gitlab":
             tok = self.db.setting("gitlab_token")
             if not tok:
@@ -276,7 +277,7 @@ class GitHubMixin(Area):
         return self.Error(text.get(kind, f"o {who} recusou o token ({status}){said}"), extra={"kind": kind})
 
     # ------------------------------------------------------------------ status do commit (aparece no PR e no commit)
-    def github_report(self, app, dep_id, state, description, sha=None):
+    def github_report(self, app, dep_id, state, description, sha=None) -> bool:
         sha = sha or (self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (dep_id,)) or {}).get("commit_sha")
         gh = self.github_for(app)
         if not gh or not sha:
@@ -320,14 +321,14 @@ class GitHubMixin(Area):
             halt.sleep(self.ci_poll)
 
     # ------------------------------------------------------------------ métricas e saúde do CI por aplicação
-    def github_refresh(self, app):
+    def github_refresh(self, app) -> dict[str, Any] | None:
         gh = self.github_for(app)
         if not gh:
             return None
         client, owner, repo = gh
         runs = client.runs(owner, repo, app["branch"], 20)
         if runs is None:
-            data = {"error": f"não foi possível ler o CI do {self.git_label(app)} (token sem permissão ou repositório privado?)", "repo": f"{owner}/{repo}"}
+            data: dict[str, Any] = {"error": f"não foi possível ler o CI do {self.git_label(app)} (token sem permissão ou repositório privado?)", "repo": f"{owner}/{repo}"}
         else:
             done = [r for r in runs if r.get("status") == "completed"]
             ok = [r for r in done if r.get("conclusion") == "success"]
@@ -352,14 +353,14 @@ class GitHubMixin(Area):
                        f"último workflow “{(data.get('last') or {}).get('name')}” em {app['branch']} terminou com {(data.get('last') or {}).get('conclusion')}")
         return data
 
-    def github_tick(self):
+    def github_tick(self) -> None:
         for a in self.db.q("SELECT * FROM apps"):
             try:
                 self.github_refresh(a)
             except Exception:  # noqa: BLE001
                 continue
 
-    def github_overview(self, refresh=False):
+    def github_overview(self, refresh=False) -> dict[str, Any]:
         rows = []
         for a in self.db.q("SELECT * FROM apps ORDER BY name"):
             row = self.db.one("SELECT data, updated_at FROM gh_state WHERE app_id=?", (a["id"],))
@@ -376,7 +377,7 @@ class GitHubMixin(Area):
                          "require_ci": bool(a["require_ci"]), "state": data})
         return {"settings": self.github_settings(), "apps": rows}
 
-    def github_check_webhook(self, app):
+    def github_check_webhook(self, app) -> bool | None:
         """True/False se o webhook do painel está cadastrado no repositório; None se não deu para saber."""
         gh = self.github_for(app)
         base = self.db.setting("public_url")
@@ -388,7 +389,7 @@ class GitHubMixin(Area):
         want = f"/api/webhooks/{gh[0].kind}/{app['id']}"
         return any(want in (h.get("config", {}).get("url", "")) and h.get("active") for h in hooks)
 
-    def github_webhook_event(self, app, event, payload):
+    def github_webhook_event(self, app, event, payload) -> dict[str, Any] | None:
         """workflow_run/check_suite (GitHub) e Pipeline Hook (GitLab) concluídos atualizam o estado do CI na hora."""
         if event == "pull_request" and a_enabled(app):
             try:
@@ -404,7 +405,7 @@ class GitHubMixin(Area):
             return {"ok": True, "msg": "estado do CI atualizado"}
         return None
 
-    def github_prometheus(self):
+    def github_prometheus(self) -> dict[str, Any]:
         rows = {"ratio": [], "ok": [], "pulls": []}
         for a in self.db.q("SELECT * FROM apps"):
             r = self.db.one("SELECT data FROM gh_state WHERE app_id=?", (a["id"],))

@@ -8,9 +8,11 @@ import os
 import subprocess
 import tarfile
 from datetime import datetime
+from typing import Any
 
 from . import pkgcache
 from .engine_env import env_file
+from .part import Part
 
 TESTS_NET = "tb-testes"
 TEST_LABEL = "opshub.test"
@@ -38,7 +40,7 @@ def host_memory():
         return 0
 
 
-def read_report(data):
+def read_report(data) -> dict[Any, Any]:
     """{arquivo: conteúdo} dos XML que o teste deixou. O tar vem de um container de terceiros: só arquivo comum, pequeno e em número limitado."""
     out = {}
     try:
@@ -47,15 +49,15 @@ def read_report(data):
                 if len(out) >= REPORT_FILES:
                     break
                 if m.isfile() and m.name.lower().endswith(".xml") and m.size <= FILE_BYTES:
-                    out[m.name.partition("/")[2]] = tar.extractfile(m).read()
+                    out[m.name.partition("/")[2]] = tar.extractfile(m).read()      # type: ignore[union-attr]
     except (tarfile.TarError, OSError, EOFError):
         pass
     return out
 
 
-class TestRunsMixin:
+class TestRunsMixin(Part):
     @staticmethod
-    def _confined():
+    def _confined() -> list[Any]:
         return ["--security-opt", "no-new-privileges", "--cap-drop", "ALL", *(x for c in CAPS for x in ("--cap-add", c))]
 
     def _tests_network(self):
@@ -64,7 +66,7 @@ class TestRunsMixin:
             self._run(["network", "create", "--label", f"{TEST_LABEL}=1", "-o", "com.docker.network.bridge.enable_icc=false", TESTS_NET], timeout=30)
         return TESTS_NET
 
-    def run_tests(self, image, command, mount, workdir, name="", timeout=1200, cache=""):
+    def run_tests(self, image, command, mount, workdir, name="", timeout=1200, cache="") -> tuple[bool, Any]:
         """Comando na pasta do código da publicação. Fica com até 3/4 da memória e cede o processador às aplicações. `cache`: a aplicação dona dos pacotes baixados."""
         limit = ["--memory", str(host_memory() * 3 // 4)] if host_memory() else []
         # o git do painel roda depois nesta pasta: quem escreve no .git escolhe comandos que ele executaria aqui fora
@@ -80,7 +82,7 @@ class TestRunsMixin:
                 self._run(["rm", "-f", "-v", name], timeout=60)
         return rc == 0, out[-6000:]
 
-    def _packages(self, slug):
+    def _packages(self, slug) -> list[Any]:
         """O volume com os pacotes que os testes desta aplicação já baixaram."""
         if not slug:
             return []
@@ -89,7 +91,7 @@ class TestRunsMixin:
             return []
         return ["-v", f"{name}:{pkgcache.FOLDER}", *(x for k, v in pkgcache.TEST_ENV.items() for x in ("-e", f"{k}={pkgcache.FOLDER}/{v}"))]
 
-    def old_packages(self, now):
+    def old_packages(self, now) -> None:
         """Apaga os volumes de pacotes com mais de um mês. O Docker recusa os que estão em uso, e eles ficam para a próxima."""
         rc, out = self._run(["volume", "ls", "-q", "--filter", f"label={pkgcache.LABEL}=1"], timeout=30)
         for name in out.split() if rc == 0 else ():
@@ -137,7 +139,7 @@ class TestRunsMixin:
             self._drop_net(name)
         return name if ok else ""
 
-    def _drop_net(self, net):
+    def _drop_net(self, net) -> None:
         for c in self._run(["network", "inspect", "-f", "{{range .Containers}}{{.Name}} {{end}}", net], timeout=15)[1].split():
             self._run(["network", "disconnect", "-f", net, c], timeout=30)
         self._run(["network", "rm", net], timeout=30)
@@ -160,14 +162,14 @@ class TestRunsMixin:
         code = out.strip().splitlines()[-1] if out.strip() else ""
         return -9 if oom else int(code) if code.isdigit() else 125
 
-    def test_log(self, name, lines=LOG_LINES):
+    def test_log(self, name, lines=LOG_LINES) -> str:
         """Saída normal e de erro na ordem em que saíram. Serve também para acompanhar um teste ainda rodando."""
         with self._pipe_lines(["docker", "logs", "--tail", str(lines), name], 30, env=self._env()) as (rows, _):
             return "\n".join(rows)
 
-    def _test_report(self, name):
+    def _test_report(self, name) -> dict[Any, Any]:
         try:
-            p = subprocess.Popen(["docker", "cp", f"{name}:{REPORT_DIR}", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self._env())
+            p: Any = subprocess.Popen(["docker", "cp", f"{name}:{REPORT_DIR}", "-"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=self._env())
         except OSError:
             return {}
         with p:
@@ -175,11 +177,11 @@ class TestRunsMixin:
             p.kill()
         return read_report(data)
 
-    def stop_test(self, name):
+    def stop_test(self, name) -> None:
         with contextlib.suppress(Exception):
             self._run(["kill", name], timeout=30)
 
-    def clean_tests(self):
+    def clean_tests(self) -> None:
         """Tira o que ficou de testes interrompidos (o painel caiu ou reiniciou no meio)."""
         rc, out = self._run(["ps", "-aq", "--filter", f"label={TEST_LABEL}=1"], timeout=30)
         for c in out.split() if rc == 0 else ():

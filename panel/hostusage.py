@@ -1,5 +1,6 @@
 """Processador, memória e disco de outra máquina Linux: o comando que ela roda e a leitura da resposta."""
 import re
+from typing import Any
 
 # Lê o contador do processador duas vezes, com 1 segundo no meio: uma leitura só não diz quanto está em uso agora.
 READ = ("head -n1 /proc/stat; sleep 1; head -n1 /proc/stat; echo; cat /proc/meminfo; echo; cat /proc/loadavg /proc/uptime; echo; nproc; echo;"
@@ -11,12 +12,12 @@ def read_command(root):
     return READ.format(root=root if FOLDER.match(root or "") else "/")
 
 
-def _cpu(line):
+def _cpu(line) -> tuple[Any, Any]:
     n = [int(x) for x in line.split()[1:]]
     return n[3] + (n[4] if len(n) > 4 else 0), sum(n[:8])
 
 
-def parse_usage(text):
+def parse_usage(text) -> dict[str, Any] | None:
     """A resposta de READ. None se a máquina não for Linux ou a resposta vier pela metade."""
     try:
         stat, mem, load, cores, disk = text.strip().split("\n\n")

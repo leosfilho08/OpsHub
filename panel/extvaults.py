@@ -10,6 +10,8 @@ import json
 import re
 import threading
 import time
+from collections.abc import Iterator
+from typing import Any
 
 from .area import Area
 from .secretvault import PROVIDERS, SecretVaultError, is_ref, make_ref, parse_ref
@@ -23,13 +25,13 @@ KINDS = {"bitwarden": "Bitwarden ou Vaultwarden", "bwsm": "Bitwarden Secrets Man
 class _Session:
     """Conexão aberta com um cofre. O adaptador não aceita uso simultâneo: quem usa segura `lock`."""
 
-    def __init__(self, provider, stamp):
+    def __init__(self, provider, stamp) -> None:
         self.provider, self.stamp = provider, stamp
         self.lock, self.read_at = threading.RLock(), 0
 
 
 class ExtVaultsMixin(Area):
-    def _extvaults_init(self):
+    def _extvaults_init(self) -> None:
         self._vault_sessions, self._vault_mu = {}, threading.Lock()
 
     # ------------------------------------------------------------------ conexões
@@ -43,14 +45,14 @@ class ExtVaultsMixin(Area):
     def _vault_apps(v):
         return json.loads(v["app_ids"] or "[]")
 
-    def _vault_allows_app(self, v, app):
+    def _vault_allows_app(self, v, app) -> bool:
         """Conexão sem lista vale para todas; o preview de um PR herda a permissão da aplicação de origem."""
         ids = self._vault_apps(v)
         if not ids and app.get("client_id"):
             return False      # o cliente controla o código e o opshub.toml: só usa o cofre que alguém liberou para esta aplicação
         return not ids or app["id"] in ids or app.get("preview_of") in ids
 
-    def vault_list(self, actor):
+    def vault_list(self, actor) -> list[Any]:
         admin, out = actor["role"] == "admin", []
         for v in self.db.q("SELECT * FROM secret_vaults ORDER BY name"):
             if not admin and not (v["dev_use"] and actor["role"] == "dev"):
@@ -63,7 +65,7 @@ class ExtVaultsMixin(Area):
             out.append(row)
         return out
 
-    def _vault_input(self, d, old=None):
+    def _vault_input(self, d, old=None) -> tuple[Any, dict[Any, Any], dict[Any, Any], list[Any]]:
         kind = old["kind"] if old else str(d.get("kind", ""))
         if kind not in PROVIDERS or (kind == "simulado" and not self.p.simulated_vaults):
             raise self.Error("tipo de cofre desconhecido")
@@ -89,10 +91,10 @@ class ExtVaultsMixin(Area):
         return kind, cfg, secrets, app_ids
 
     @staticmethod
-    def _vault_address(cfg):
+    def _vault_address(cfg) -> tuple[Any, Any]:
         return cfg.get("region"), cfg.get("url")
 
-    def vault_create(self, actor, d):
+    def vault_create(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         self._check_vault_name(name)
@@ -107,18 +109,18 @@ class ExtVaultsMixin(Area):
         self.db.audit(actor["username"], "cofre.conectado", name, KINDS[kind])
         return {"id": vid, "message": message}
 
-    def _check_vault_name(self, name):
+    def _check_vault_name(self, name) -> None:
         if not NAME.match(name):
             raise self.Error("nome: 3 a 40 caracteres, minúsculas, números e hífen")
         if self.db.one("SELECT 1 FROM secret_vaults WHERE name=?", (name,)):
             raise self.Error("já existe um cofre com esse nome", 409)
 
-    def _vault_insert(self, name, kind, cfg, secrets, message, dev_use=True, keep_copy=True, app_ids=(), service_id=None):
+    def _vault_insert(self, name, kind, cfg, secrets, message, dev_use=True, keep_copy=True, app_ids=(), service_id=None) -> int:
         now = time.time()
         return self.db.x("INSERT INTO secret_vaults(name,kind,config,secrets,dev_use,keep_copy,app_ids,service_id,last_check,last_ok,last_message,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                          (name, kind, json.dumps(cfg), self.db.seal(json.dumps(secrets)), int(dev_use), int(keep_copy), json.dumps(list(app_ids)) if app_ids else "", service_id, now, 1, message, now, now))
 
-    def vault_update(self, actor, vid, d):
+    def vault_update(self, actor, vid, d) -> dict[str, Any]:
         self.require(actor, "admin")
         v = self._vault(vid)
         if v["service_id"]:
@@ -138,7 +140,7 @@ class ExtVaultsMixin(Area):
         self.db.audit(actor["username"], "cofre.alterado", v["name"])
         return {"message": message}
 
-    def vault_delete(self, actor, vid, delete_data=False):
+    def vault_delete(self, actor, vid, delete_data=False) -> None:
         self.require(actor, "admin")
         v = self._vault(vid)
         used = self.vault_usage(v["name"])
@@ -152,7 +154,7 @@ class ExtVaultsMixin(Area):
         self.p.monitoring.set_alert(f"vault:{vid}", False, title=f"Cofre {v['name']} fora do ar")
         self.db.audit(actor["username"], "cofre.removido", v["name"], "a conexão e as cópias locais foram apagadas")
 
-    def vault_check(self, actor, vid):
+    def vault_check(self, actor, vid) -> dict[str, Any]:
         self.require(actor, "admin")
         v = self._vault(vid)
         try:
@@ -163,11 +165,11 @@ class ExtVaultsMixin(Area):
         self._vault_health(v, ok, message)
         return {"ok": ok, "message": message}
 
-    def _vault_health(self, v, ok, message):
+    def _vault_health(self, v, ok, message) -> None:
         self.db.x("UPDATE secret_vaults SET last_check=?,last_ok=?,last_message=? WHERE id=?", (time.time(), int(ok), message[:300], v["id"]))
         self.p.monitoring.set_alert(f"vault:{v['id']}", not ok, "warning", f"Cofre {v['name']} fora do ar", message[:300])
 
-    def _vault_refs(self):
+    def _vault_refs(self) -> Iterator[Any]:
         """Toda variável do painel que aponta para um cofre: (onde, link, chave, texto da referência)."""
         for r in self.db.q("SELECT a.id,a.name,e.key,e.value FROM envs e JOIN apps a ON a.id=e.app_id"):
             if is_ref(r["value"]):
@@ -180,7 +182,7 @@ class ExtVaultsMixin(Area):
                 if is_ref(value):
                     yield f"{a['name']} (opshub.toml)", f"#/apps/{a['id']}/env", k, value
 
-    def vault_usage(self, name):
+    def vault_usage(self, name) -> list[Any]:
         out = []
         for where, link, key, value in self._vault_refs():
             with contextlib.suppress(SecretVaultError):
@@ -190,7 +192,7 @@ class ExtVaultsMixin(Area):
 
     # ------------------------------------------------------------------ navegar (nomes, nunca valores)
     @contextlib.contextmanager
-    def _vault_open(self, v):
+    def _vault_open(self, v) -> Iterator[Any]:
         with self._vault_mu:
             s = self._vault_sessions.get(v["id"])
             if not s or s.stamp != v["updated_at"]:
@@ -206,7 +208,7 @@ class ExtVaultsMixin(Area):
             raise self.Error("este cofre só pode ser usado por administradores", 403)
         return v
 
-    def vault_items(self, actor, vid, q=""):
+    def vault_items(self, actor, vid, q="") -> list[dict[str, Any]]:
         v = self._vault_for(actor, vid)
         try:
             with self._vault_open(v) as s:
@@ -220,7 +222,7 @@ class ExtVaultsMixin(Area):
         # nome repetido só pode ser citado pelo identificador
         return [{**i, "ref": i["id"] if names.count(i["name"]) > 1 else i["name"]} for i in items if q in i["name"].lower() or q in i["group"].lower()][:200]
 
-    def vault_fields(self, actor, vid, item):
+    def vault_fields(self, actor, vid, item) -> list[dict[str, Any]]:
         v = self._vault_for(actor, vid)
         try:
             with self._vault_open(v) as s:
@@ -229,7 +231,7 @@ class ExtVaultsMixin(Area):
             raise self.Error(str(e), 404 if e.missing else 502) from None
 
     # ------------------------------------------------------------------ gravar referências
-    def check_env_ref(self, actor, value, app=None, previous=None):
+    def check_env_ref(self, actor, value, app=None, previous=None) -> None:
         """Chamado ao salvar uma variável. Uma referência que já estava lá pode ficar, mesmo que a pessoa não possa criar outra igual."""
         if not is_ref(value) or value == previous:
             return
@@ -246,7 +248,7 @@ class ExtVaultsMixin(Area):
         if app and not self._vault_allows_app(v, app):
             raise self.Error(f"o cofre {v['name']} não está liberado para esta aplicação", 403)
 
-    def vault_move(self, actor, app_id, vid, keys):
+    def vault_move(self, actor, app_id, vid, keys) -> dict[str, Any]:
         """Leva variáveis da aplicação para o cofre e deixa a referência no lugar. Confere a leitura antes de trocar."""
         v, a = self._vault_for(actor, vid), self.p.apps.get_app(app_id)
         if not self._vault_allows_app(v, a):
@@ -269,7 +271,7 @@ class ExtVaultsMixin(Area):
         return {"moved": sorted(values), "item": item}
 
     # ------------------------------------------------------------------ usar os valores
-    def runtime_env(self, app_id, log=lambda m: None, fresh=True):
+    def runtime_env(self, app_id, log=lambda m: None, fresh=True) -> dict[Any, Any]:
         """`effective_env` com as referências trocadas pelos valores. Se um segredo faltar, falha dizendo qual, antes de tocar na aplicação."""
         env = self.p.apps.effective_env(app_id)
         refs = {k: value for k, value in env.items() if is_ref(value)}
@@ -277,7 +279,7 @@ class ExtVaultsMixin(Area):
             env.update(self._resolve_refs(self.p.apps.get_app(app_id), refs, log, fresh))
         return env
 
-    def check_vault_refs(self, actor, app_id):
+    def check_vault_refs(self, actor, app_id) -> list[Any]:
         """Testa cada referência da aplicação, sem mostrar valores."""
         self.require(actor, "dev")
         a, out = self.p.apps.get_app(app_id), []
@@ -290,7 +292,7 @@ class ExtVaultsMixin(Area):
                     out.append({"key": k, "ok": False, "message": str(e)})
         return out
 
-    def _resolve_refs(self, app, refs, log, fresh, copies=True):
+    def _resolve_refs(self, app, refs, log, fresh, copies=True) -> dict[Any, Any]:
         by_vault, source = {}, self.p.apps.env_sources(app["id"])
         for key, value in refs.items():
             try:
@@ -341,23 +343,23 @@ class ExtVaultsMixin(Area):
     def _vault_failed(self, v, wanted, error):
         raise self.Error(f"não consegui ler {', '.join(k for k, _ in wanted)} no cofre {v['name']}: {error}", 502)
 
-    def _save_copies(self, v, wanted, values):
+    def _save_copies(self, v, wanted, values) -> None:
         old = {(r["item"], r["field"]): r["value"] for r in self.db.q("SELECT item,field,value FROM vault_copies WHERE vault_id=?", (v["id"],))}
         for key, ref in wanted:
             if old.get((ref.item, ref.field)) != values[key]:
                 self.db.x("INSERT OR REPLACE INTO vault_copies(vault_id,item,field,value,saved_at) VALUES(?,?,?,?,?)", (v["id"], ref.item, ref.field, self.db.seal(values[key]), time.time()))
 
-    def _vault_copies(self, v, wanted, log, error):
+    def _vault_copies(self, v, wanted, log, error) -> dict[Any, Any]:
         """Cofre fora do ar: usa a última cópia, se houver para TODAS as variáveis pedidas."""
         have = {(r["item"], r["field"]): r for r in self.db.q("SELECT * FROM vault_copies WHERE vault_id=?", (v["id"],))} if v["keep_copy"] else {}
-        rows = {key: have.get((ref.item, ref.field)) for key, ref in wanted}
+        rows: dict[Any, Any] = {key: have.get((ref.item, ref.field)) for key, ref in wanted}
         if not all(rows.values()):
             self._vault_failed(v, wanted, error)
         oldest = min(r["saved_at"] for r in rows.values())
         log(f"⚠ o cofre {v['name']} não respondeu ({error}); usando a última cópia, de {time.strftime('%d/%m/%Y %H:%M', time.localtime(oldest))}")
         return {key: r["value"] for key, r in rows.items()}
 
-    def prune_vault_copies(self):
+    def prune_vault_copies(self) -> None:
         """Apaga a cópia local dos segredos que nenhuma variável usa mais."""
         used = set()
         for _, _, _, value in self._vault_refs():

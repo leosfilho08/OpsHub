@@ -89,9 +89,11 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: "22"
-      - run: pip install bandit yamllint ansible-core ansible-lint
+      - run: pip install -r panel/requirements.txt && pip install bandit mypy==2.3.1 cryptography yamllint ansible-core ansible-lint
       - name: Telas (tipos, formatação e compilado em dia)
         run: ./scripts/check-ui.sh
+      - name: Tipos do Python (mypy)
+        run: python -m mypy
       - name: Bandit (apenas severidade média ou alta)
         run: bandit -q -r panel -c bandit.yaml -ll
       - name: yamllint

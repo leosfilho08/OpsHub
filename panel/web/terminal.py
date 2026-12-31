@@ -1,6 +1,7 @@
 """O WebSocket do terminal: a ponte entre a conexão, que vive no laço do servidor, e a sessão, que vive em uma linha de execução própria."""
 import asyncio
 import threading
+from typing import Any
 from urllib.parse import parse_qsl
 
 from starlette.requests import Request
@@ -20,7 +21,7 @@ class Closed(Exception):
 class TerminalSocket:
     """A conexão como o terminal a usa: chamadas que esperam, feitas de qualquer linha de execução."""
 
-    def __init__(self, ws, loop):
+    def __init__(self, ws, loop) -> None:
         self.ws, self.loop, self.closed, self.waiting, self.lock = ws, loop, False, set(), threading.Lock()
 
     def _do(self, make):
@@ -36,26 +37,26 @@ class TerminalSocket:
         finally:
             self.waiting.discard(job)
 
-    def send_bytes(self, data):
+    def send_bytes(self, data) -> None:
         self._do(lambda: self.ws.send_bytes(data))
 
-    def send_text(self, text):
+    def send_text(self, text) -> None:
         self._do(lambda: self.ws.send_text(text))
 
-    def recv(self):
+    def recv(self) -> tuple[Any, Any]:
         """(tipo, conteúdo) da próxima mensagem."""
         message = self._do(self.ws.receive)
         if message["type"] == "websocket.disconnect":
             raise Closed
         return (BINARY, message["bytes"]) if message.get("bytes") is not None else (TEXT, message.get("text") or "")
 
-    def close(self, code=1000, reason=""):
+    def close(self, code=1000, reason="") -> None:
         try:
             self._do(lambda: self.ws.close(code, reason))
         except Closed:
             pass
 
-    def abort(self):
+    def abort(self) -> None:
         """Solta quem estiver esperando a conexão, sem depender da outra ponta."""
         with self.lock:
             self.closed = True
@@ -63,13 +64,13 @@ class TerminalSocket:
                 job.cancel()
 
 
-def register(app, panel, limits, errors):
+def register(app, panel, limits, errors) -> None:
     @app.websocket("/ws/terminal")
     async def terminal(ws: WebSocket):
         """A autenticação é o ticket de uso único: navegadores não enviam cabeçalhos próprios no WebSocket."""
         visit = ws.scope["state"]["visit"]
 
-        async def refuse(code, message):
+        async def refuse(code, message) -> None:
             await ws.send_denial_response(replies.error(visit, code, message))
         if not limits.public.hit(visit.ip):
             return await refuse(429, "muitas requisições")
@@ -85,7 +86,7 @@ def register(app, panel, limits, errors):
         loop, over = asyncio.get_running_loop(), asyncio.Event()
         line = TerminalSocket(ws, loop)
 
-        def run():
+        def run() -> None:
             try:
                 panel.machines.terminal_run(sess, line, line.abort)
             except Exception:  # noqa: BLE001

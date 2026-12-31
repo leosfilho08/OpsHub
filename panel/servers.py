@@ -1,6 +1,7 @@
 """Réplicas, servidores, clusters e proxy com HTTPS."""
 import re
 import time
+from typing import Any
 
 from . import legacy, proxy as proxymod
 from .area import Area
@@ -72,11 +73,11 @@ class ServersMixin(Area):
         return "\n\n".join(f"===== {pl['name']} ({pl['where']}) =====\n{text}" for pl, text in parts)
 
     @staticmethod
-    def _placement(a, idx, srv, port):
+    def _placement(a, idx, srv, port) -> dict[str, Any]:
         return {"idx": idx, "server": srv, "port": port, "name": f"tb-{a['slug']}" if idx == 0 else f"tb-{a['slug']}-r{idx}",
                 "bind": "0.0.0.0" if srv else "127.0.0.1", "host": srv["host"] if srv else "127.0.0.1", "where": srv["name"] if srv else "este computador"}
 
-    def remove_replicas(self, app_id, stale):
+    def remove_replicas(self, app_id, stale) -> None:
         for pl in stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
             if not pl.get("keep_row"):
@@ -90,11 +91,11 @@ class ServersMixin(Area):
             raise PanelError("nome: 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name"})
         return name
 
-    def _server_name_free(self, name, server_id=0):
+    def _server_name_free(self, name, server_id=0) -> None:
         if self.db.one("SELECT id FROM servers WHERE name=? AND id<>?", (name, server_id)):
             raise PanelError("já existe um servidor com esse nome", 409, {"field": "name"})
 
-    def _server_fields(self, name, host, ssh_user, ssh_port):
+    def _server_fields(self, name, host, ssh_user, ssh_port) -> dict[str, Any]:
         """O cadastro de uma máquina com Docker, conferido campo a campo."""
         name, host, ssh_user = self._server_name(name), str(host).strip(), str(ssh_user).strip()
         if not self.HOST.match(host) or host.startswith("-"):
@@ -109,7 +110,7 @@ class ServersMixin(Area):
             raise PanelError("porta SSH inválida", 400, {"field": "ssh_port"})
         return {"name": name, "host": host, "ssh_user": ssh_user, "ssh_port": ssh_port}
 
-    def add_server(self, actor, name, host, ssh_user, ssh_port=22):
+    def add_server(self, actor, name, host, ssh_user, ssh_port=22) -> int:
         self.require(actor, "admin")
         f = self._server_fields(name, host, ssh_user, ssh_port)
         self._server_name_free(f["name"])
@@ -123,7 +124,7 @@ class ServersMixin(Area):
     KUBE_REG = re.compile(r"^[a-z0-9][a-z0-9.:/_-]{0,200}$")
     KUBE_NAME = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")
 
-    def _cluster_fields(self, d):
+    def _cluster_fields(self, d) -> dict[str, Any]:
         """O cadastro de um cluster Kubernetes, conferido campo a campo."""
         name = self._server_name(d.get("name", ""))
         ctx = str(d.get("context", "")).strip()
@@ -148,7 +149,7 @@ class ServersMixin(Area):
             raise PanelError("ClusterIssuer inválido", 400, {"field": "issuer"})
         return {"name": name, "host": ctx, "kube_context": ctx, "kube_namespace": ns, "kube_registry": reg, "kube_load_mode": mode, "kube_ingress_class": ing, "kube_issuer": iss}
 
-    def add_cluster(self, actor, d):
+    def add_cluster(self, actor, d) -> int:
         """Registra um cluster Kubernetes (contexto do kubeconfig da máquina do painel) como destino de publicação."""
         self.require(actor, "admin")
         f = {**self._cluster_fields(d), "ssh_user": "-", "ssh_port": 0, "created_at": time.time(), "kind": "kubernetes"}
@@ -158,7 +159,7 @@ class ServersMixin(Area):
         self.check_server(actor, sid)
         return sid
 
-    def check_server(self, actor, server_id):
+    def check_server(self, actor, server_id) -> dict[str, Any]:
         self.require(actor, "dev")
         srv = self.db.one("SELECT * FROM servers WHERE id=?", (server_id,))
         if not srv:
@@ -170,13 +171,13 @@ class ServersMixin(Area):
         self.db.x("UPDATE servers SET status=?, detail=?, checked_at=? WHERE id=?", ("online" if ok else "offline", str(detail)[:300], time.time(), server_id))
         return {"status": "online" if ok else "offline", "detail": detail}
 
-    def servers(self):
+    def servers(self) -> list[Any]:
         rows = self.db.q("SELECT * FROM servers ORDER BY name")
         for r in rows:
             r["apps"] = [x["name"] for x in self.db.q("SELECT DISTINCT a.name FROM replicas rp JOIN apps a ON a.id=rp.app_id WHERE rp.server_id=?", (r["id"],))]
         return rows
 
-    def delete_server(self, actor, server_id):
+    def delete_server(self, actor, server_id) -> None:
         self.require(actor, "admin")
         srv = self.db.one("SELECT * FROM servers WHERE id=?", (server_id,))
         if not srv:
@@ -188,13 +189,13 @@ class ServersMixin(Area):
         self.db.audit(actor["username"], "servidor.removido", srv["name"])
 
     # ------------------------------------------------------------------ domínios e HTTPS (proxy Caddy)
-    def proxy_status(self):
+    def proxy_status(self) -> dict[str, Any]:
         g = self.db.setting
         return {"enabled": g("proxy_enabled") == "1", "http_port": int(g("proxy_http_port") or 80), "https_port": int(g("proxy_https_port") or 443), "email": g("proxy_email"),
                 "running": self.engine.status("tb-proxy") == "running" if g("proxy_enabled") == "1" else False,
                 "domains": [{"app": a["name"], "domain": d, "internal": proxymod.is_internal(d)} for a in self.db.q("SELECT name,domain,extra_domains FROM apps WHERE domain!='' ORDER BY name") for d, _ in self.p.network.app_domains(a)]}
 
-    def _proxy_ports_free(self, ports):
+    def _proxy_ports_free(self, ports) -> None:
         """O Docker só diz 'port is already allocated'; aqui a pessoa fica sabendo quem está com a porta."""
         try:
             rows = self.p.network.port_rows()
@@ -204,7 +205,7 @@ class ServersMixin(Area):
             if r["port"] in ports and r["proto"] == "tcp" and r["active"] and r["container"] != "tb-proxy":
                 raise PanelError(f"a porta {r['port']} já está em uso por {r['name']}; escolha outra ou libere esta antes", 409)
 
-    def proxy_configure(self, actor, enabled, http_port=80, https_port=443, email=""):
+    def proxy_configure(self, actor, enabled, http_port=80, https_port=443, email="") -> dict[str, Any]:
         self.require(actor, "admin")
         try:
             http_port, https_port = int(http_port), int(https_port)
@@ -236,7 +237,7 @@ class ServersMixin(Area):
             raise PanelError(f"proxy não iniciou: {msg}", 500)
         return {"ok": True}
 
-    def proxy_entries(self):
+    def proxy_entries(self) -> list[Any]:
         out = []
         for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND kind IN ('web','compose') ORDER BY name"):
             ups = []
@@ -277,7 +278,7 @@ class ServersMixin(Area):
         text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"), self.p.network.down_page(), VISITS_LOG)
         f.write_text(text)
 
-        def join():
+        def join() -> None:
             self.p.network._connect(self.engine, "tb-proxy", self.p.network.proxy_networks())
         try:
             if force or self.engine.status("tb-proxy") != "running":

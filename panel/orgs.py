@@ -8,6 +8,7 @@ Quem não tem organização é da equipe da plataforma e segue os perfis de semp
 import re
 import secrets
 import threading
+from typing import Any
 
 from .area import Area
 from . import gitops
@@ -36,18 +37,18 @@ class OrgsMixin(Area):
     def _org_app_count(self, cid):
         return self.db.one("SELECT COUNT(*) n FROM apps WHERE client_id=? AND preview_of IS NULL", (cid,))["n"]
 
-    def org_brief(self, user):
+    def org_brief(self, user) -> dict[str, Any]:
         """Resumo que acompanha a sessão."""
         c, n = self._own_org(user), self._org_app_count(user["client_id"])
         return {"id": c["id"], "name": c["name"], "manager": bool(user.get("org_admin")), "apps": n, "max_apps": c["max_apps"],
                 "can_create": bool(user.get("org_admin")) and n < c["max_apps"]}
 
-    def org_home(self, user):
+    def org_home(self, user) -> dict[str, Any]:
         c = self._own_org(user)
         return {**self.org_brief(user), "separated": bool(c["net_isolated"]), "contact": c["contact"], "members": self.org_members(c["id"], full=bool(user.get("org_admin")))}
 
     # ------------------------------------------------------------------ membros
-    def org_members(self, cid, full=True):
+    def org_members(self, cid, full=True) -> list[Any]:
         rows = self.db.q("SELECT username,role,org_admin,disabled,email,totp_enabled,created_at FROM users WHERE client_id=? ORDER BY disabled, username", (cid,))
         out = [{"username": r["username"], "role": org_role(r), "disabled": bool(r["disabled"])} for r in rows]
         if full:
@@ -77,11 +78,11 @@ class OrgsMixin(Area):
             raise self.Error("papel inválido: use manager, dev ou viewer")
         return ("dev", 1) if value == "manager" else (value, 0)
 
-    def _password_link(self, actor, u):
+    def _password_link(self, actor, u) -> dict[Any, Any]:
         link = self.p.access._new_reset_link(actor, u)
         return {k: link[k] for k in ("link", "expires_minutes", "needs_base")}
 
-    def member_add(self, actor, cid, d):
+    def member_add(self, actor, cid, d) -> dict[str, Any]:
         """Cria a conta sem senha e devolve o link em que a própria pessoa cria a dela. O e-mail só vale depois de confirmado por ela."""
         org = self._org_scope(actor, cid)
         role, manager = self._member_role(d.get("role", "viewer"))
@@ -92,7 +93,7 @@ class OrgsMixin(Area):
         self.db.audit(actor["username"], "organizacao.membro_adicionado", username, f"{org['name']}: {ROLE_NAMES['manager' if manager else role]}")
         return {"username": username, **self._password_link(actor, self._member(org, username))}
 
-    def member_update(self, actor, cid, username, d):
+    def member_update(self, actor, cid, username, d) -> list[Any]:
         org = self._org_scope(actor, cid)
         u = self._member(org, username)
         if username == actor["username"]:
@@ -111,14 +112,14 @@ class OrgsMixin(Area):
         self.db.audit(actor["username"], "organizacao.membro_alterado", username, f"{org['name']}: {', '.join(done)}")
         return self.org_members(cid)
 
-    def member_link(self, actor, cid, username):
+    def member_link(self, actor, cid, username) -> dict[Any, Any]:
         u = self._member(self._org_scope(actor, cid), username)
         if u["disabled"]:
             raise self.Error("reative a pessoa antes de gerar o link", 409)
         return self._password_link(actor, u)
 
     # ------------------------------------------------------------------ aplicações cadastradas pela própria organização
-    def org_repo_guard(self, user, url):
+    def org_repo_guard(self, user, url) -> None:
         """Quem é de uma organização não pode apontar o painel para arquivos deste computador nem para a rede interna."""
         if user.get("client_id") is None:
             return
@@ -141,7 +142,7 @@ class OrgsMixin(Area):
                                  "a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
             return self.p.apps.create_app(actor, {**body, "name": d.get("name"), "client_id": org["id"]})
 
-    def org_app_update(self, actor, app_id, d):
+    def org_app_update(self, actor, app_id, d) -> None:
         """O Responsável corrige a origem e a porta. Domínio, recursos, servidores e estratégia continuam com a equipe."""
         self._own_org(actor, manager=True)
         app = self.p.apps.get_app(app_id)

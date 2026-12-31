@@ -3,6 +3,7 @@ que é atualizada a cada push e REMOVIDA quando o PR fecha. PRs de forks são ig
 import json
 import re
 import time
+from typing import Any
 
 from . import proxy as proxymod
 from .area import Area
@@ -14,7 +15,7 @@ BRANCH = re.compile(r"^[A-Za-z0-9._/-]{1,80}$")
 DEFAULTS = {"max": 5, "db": "", "memory": "256m", "cpus": "0.5", "comment": True}
 
 
-def opts_of(a):
+def opts_of(a) -> dict[str, Any]:
     try:
         o = json.loads(a.get("preview_opts") or "{}")
     except ValueError:
@@ -23,13 +24,13 @@ def opts_of(a):
 
 
 class PreviewsMixin(Area):
-    def preview_settings(self, app_id):
+    def preview_settings(self, app_id) -> dict[str, Any]:
         a = self.get_app(app_id)
         o = opts_of(a)
         return {"enabled": bool(a["previews_enabled"]), **o, "base_domain": self.db.setting("preview_domain"), "github_ok": bool(self.p.git.github_for(a)),
                 "is_preview": bool(a["preview_of"])}
 
-    def previews_configure(self, actor, app_id, d):
+    def previews_configure(self, actor, app_id, d) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self.get_app(app_id)
         if a["preview_of"]:
@@ -69,7 +70,7 @@ class PreviewsMixin(Area):
         self.db.audit(actor["username"], "previews.configurados", a["name"], "ligados" if d.get("enabled", a["previews_enabled"]) else "desligados")
         return self.preview_settings(app_id)
 
-    def previews_list(self, app_id):
+    def previews_list(self, app_id) -> list[Any]:
         self.get_app(app_id)
         out = []
         for p in self.db.q("SELECT * FROM apps WHERE preview_of=? AND environment='' ORDER BY pr_number", (app_id,)):
@@ -79,15 +80,15 @@ class PreviewsMixin(Area):
                         "last": last, "running": p["id"] in self.p._running, "commit": (cur or {}).get("commit_sha", "")[:7] if cur else ""})
         return out
 
-    def preview_url(self, p):
+    def preview_url(self, p) -> str:
         if p["domain"]:
             return f"https://{p['domain']}"
         return self.p.network.app_address(p)
 
-    def _preview_name(self, parent, n):
+    def _preview_name(self, parent, n) -> str:
         return f"{parent['slug'][:30].rstrip('-')}-pr{n}"
 
-    def _clone_envs(self, parent, child):
+    def _clone_envs(self, parent, child) -> list[Any]:
         skipped = []
         for e in self.db.q("SELECT key,value,secret FROM envs WHERE app_id=?", (parent["id"],)):
             if DB_URL.match(e["value"]):
@@ -96,7 +97,7 @@ class PreviewsMixin(Area):
             self.db.x("INSERT OR REPLACE INTO envs(app_id,key,value,secret) VALUES(?,?,?,?)", (child, e["key"], self.db.seal(e["value"]), e["secret"]))
         return skipped
 
-    def previews_sync(self, app_id):
+    def previews_sync(self, app_id) -> dict[str, Any]:
         """Cria/atualiza os previews dos PRs abertos e remove os dos PRs que fecharam. Devolve um resumo."""
         parent = self.get_app(app_id)
         if not parent["previews_enabled"] or parent["preview_of"]:
@@ -166,7 +167,7 @@ class PreviewsMixin(Area):
         self.db.audit("preview-bot", "preview.criado", name, f"PR #{n}" + (f"; variáveis de banco não copiadas: {', '.join(skipped)}" if skipped else ""))
         return pid
 
-    def _preview_deploy(self, pid):
+    def _preview_deploy(self, pid) -> int | None:
         try:
             did = self.p.deploys.start_deploy("preview-bot", pid, "preview")
         except Exception:  # noqa: BLE001
@@ -174,7 +175,7 @@ class PreviewsMixin(Area):
         # quando terminar, comenta no PR com a URL
         import threading
 
-        def after():
+        def after() -> None:
             end = time.time() + 1800
             while time.time() < end and pid in self.p._running:
                 time.sleep(0.2)
@@ -185,7 +186,7 @@ class PreviewsMixin(Area):
         threading.Thread(target=after, daemon=True).start()
         return did
 
-    def _preview_comment(self, pid, did):
+    def _preview_comment(self, pid, did) -> None:
         p = self.db.one("SELECT * FROM apps WHERE id=?", (pid,))
         if not p:
             return
@@ -207,7 +208,7 @@ class PreviewsMixin(Area):
         if new:
             self.db.set_setting(key, str(new))
 
-    def _preview_remove(self, p, client=None, owner=None, repo=None):
+    def _preview_remove(self, p, client=None, owner=None, repo=None) -> None:
         if not p["preview_of"] or not p["pr_number"]:
             return
         for _ in range(100):
@@ -218,7 +219,7 @@ class PreviewsMixin(Area):
         self.db.x("DELETE FROM settings WHERE key=?", (f"prcomment:{p['id']}",))
         self.db.audit("preview-bot", "preview.removido", p["name"], f"PR #{p['pr_number']} fechado")
 
-    def previews_remove(self, actor, preview_id):
+    def previews_remove(self, actor, preview_id) -> dict[str, Any]:
         self.require(actor, "dev")
         p = self.get_app(preview_id)
         if not p["preview_of"] or p["environment"]:
@@ -226,7 +227,7 @@ class PreviewsMixin(Area):
         self._preview_remove(p)
         return {"ok": True}
 
-    def previews_tick(self):
+    def previews_tick(self) -> None:
         for a in self.db.q("SELECT id FROM apps WHERE previews_enabled=1 AND preview_of IS NULL"):
             try:
                 self.previews_sync(a["id"])

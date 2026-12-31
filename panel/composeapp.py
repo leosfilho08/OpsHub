@@ -8,6 +8,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from . import compose, halt
@@ -16,14 +17,14 @@ KEEP = 5            # versões guardadas por aplicação
 UP_TIMEOUT = 900    # inclui o tempo de uma migração de banco feita por um serviço do compose
 
 
-def release_id(image):
+def release_id(image) -> int:
     """A imagem tb/<app>:<deploy>-<commit> diz qual cópia do repositório pertence à versão, inclusive depois de um rollback."""
     m = re.search(r":(\d+)-[0-9a-f]*$", image or "")
     return int(m.group(1)) if m else 0
 
 
 class ComposeAppMixin(Area):
-    def check_compose_app(self, a):
+    def check_compose_app(self, a) -> None:
         """Combinações que não fazem sentido para Compose, avisadas ao salvar e não no meio da publicação."""
         if a.get("server_ids"):
             raise self.Error("aplicação Docker Compose roda neste computador; remova os servidores escolhidos")
@@ -36,7 +37,7 @@ class ComposeAppMixin(Area):
         d = self.cfg.data_dir / "compose" / a["slug"]
         return d if rid is None else d / str(rid)
 
-    def compose_env(self, a):
+    def compose_env(self, a) -> dict[Any, Any]:
         return self.effective_env(a["id"])
 
     # ------------------------------------------------------------------ versões guardadas
@@ -57,10 +58,10 @@ class ComposeAppMixin(Area):
         except (OSError, ValueError):
             return None
 
-    def compose_save_meta(self, a, rid, meta):
+    def compose_save_meta(self, a, rid, meta) -> None:
         (self.compose_dir(a, rid) / "meta.json").write_text(json.dumps(meta))
 
-    def compose_missing(self, a, image, published=False):
+    def compose_missing(self, a, image, published=False) -> str:
         """Motivo para não conseguir voltar a esta versão, ou "" se está tudo guardado."""
         meta = self.compose_meta(a, image)
         if not meta:
@@ -69,7 +70,7 @@ class ComposeAppMixin(Area):
         return "Imagens removidas: " + ", ".join(gone) if gone else ""
 
     # ------------------------------------------------------------------ resolver e aplicar
-    def compose_resolve(self, a, rid, image, env, *, file, main="", port=None, adopt=False):
+    def compose_resolve(self, a, rid, image, env, *, file, main="", port=None, adopt=False) -> dict[str, Any]:
         """Resolve o compose da versão `rid` e devolve o plano de build_document (mais port, main e warnings). Levanta ComposeError."""
         src = self.compose_dir(a, rid) / "src"
         path = src / file
@@ -109,7 +110,7 @@ class ComposeAppMixin(Area):
     def compose_port(self, a):
         return self.p.machines.placements(a, persist=False)[0][0]["port"]
 
-    def compose_apply(self, a, image, env, log=lambda m: None):
+    def compose_apply(self, a, image, env, log=lambda m: None) -> dict[str, Any]:
         """Sobe a versão da imagem `image`. Só recria os serviços que mudaram. Devolve o plano aplicado."""
         meta = self.compose_meta(a, image)
         if not meta:
@@ -136,7 +137,7 @@ class ComposeAppMixin(Area):
         self.db.x("UPDATE apps SET compose_services=? WHERE id=?", (json.dumps(plan["services"]), a["id"]))
         return {**plan, "output": out}
 
-    def compose_wait(self, a, services, seconds, log=lambda m: None):
+    def compose_wait(self, a, services, seconds, log=lambda m: None) -> tuple[bool, str]:
         """Espera cada serviço ficar como deveria. → (ok, resumo)"""
         end, last = time.time() + seconds, None
         while True:
@@ -152,7 +153,7 @@ class ComposeAppMixin(Area):
                 return False, f"depois de {seconds:g}s ainda faltava: " + ", ".join(wait)
             halt.sleep(0.5)
 
-    def compose_restart(self, a, cur, env):
+    def compose_restart(self, a, cur, env) -> None:
         """Aplica as variáveis de agora. Se nada mudou, reinicia o serviço principal, que é o que quem clica espera."""
         main = compose.container(a["slug"], "", "")
         before = self.engine.container_started(main)
@@ -163,7 +164,7 @@ class ComposeAppMixin(Area):
                 raise self.Error(out, 502)
 
     # ------------------------------------------------------------------ logs e limpeza
-    def compose_logs(self, a, tail=300, only=""):
+    def compose_logs(self, a, tail=300, only="") -> str:
         services = json.loads(a["compose_services"] or "[]")
         if not services:
             return "(a aplicação ainda não foi publicada)"
@@ -172,13 +173,13 @@ class ComposeAppMixin(Area):
         each = max(40, tail // max(1, len(services)))
         return "\n\n".join(f"===== {s['name']}{' (principal)' if s['main'] else ''} =====\n{self.engine.logs(s['container'], each)}" for s in services)
 
-    def compose_sync_volumes(self, a, volumes):
+    def compose_sync_volumes(self, a, volumes) -> None:
         """Os volumes do compose entram na lista de volumes da aplicação: backup, restauração e telas funcionam sem caso especial."""
         self.db.x("DELETE FROM app_volumes WHERE app_id=?", (a["id"],))
         for v in volumes:
             self.db.x("INSERT INTO app_volumes(app_id,name,path) VALUES(?,?,?)", (a["id"], v["name"], v["path"]))
 
-    def compose_prune(self, a):
+    def compose_prune(self, a) -> None:
         """Guarda as últimas versões publicadas; apaga cópias, imagens e arquivos montados que ninguém mais usa."""
         base = self.compose_dir(a)
         if not base.is_dir():
@@ -207,12 +208,12 @@ class ComposeAppMixin(Area):
             if f.name not in used:
                 shutil.rmtree(f, ignore_errors=True)
 
-    def compose_remove(self, a):
+    def compose_remove(self, a) -> None:
         """Aplicação excluída: containers e redes saem; os volumes com dados ficam, como nas outras aplicações."""
         self.engine.compose_down(compose.project(a["slug"]))
         shutil.rmtree(self.compose_dir(a), ignore_errors=True)
 
-    def compose_status(self, app_id):
+    def compose_status(self, app_id) -> dict[str, Any]:
         """Serviços do compose e a situação de cada um, para a tela da aplicação."""
         a = self.get_app(app_id)
         services = json.loads(a["compose_services"] or "[]")
@@ -224,5 +225,5 @@ class ComposeAppMixin(Area):
         return {"services": out, "project": compose.project(a["slug"])}
 
 
-def rel(path, root):
+def rel(path, root) -> str:
     return str(Path(path).resolve().relative_to(Path(root).resolve()))

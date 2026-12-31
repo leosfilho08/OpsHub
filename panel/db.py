@@ -3,6 +3,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from typing import Any
 
 from . import __version__, migrations
 from .vault import NEXT_KEY, P_AES, Vault, VaultError, require_aes
@@ -11,7 +12,7 @@ import re as _re
 _IDENT = _re.compile(r"^[a-z_][a-z0-9_]{0,40}$")
 
 
-def next_id(table, kind):
+def next_id(table, kind) -> str:
     """Para usar em um INSERT: um número que nem um item já removido teve. O SQLite repete o do último, e os backups dele passariam a ser do novo."""
     return f"(SELECT 1+MAX(COALESCE((SELECT MAX(id) FROM {ident(table)}),0), COALESCE((SELECT MAX(ref_id) FROM backups WHERE kind='{ident(kind)}'),0)))"  # nosec B608 - nomes fixos do código
 
@@ -284,7 +285,7 @@ SHRINK_FROM = 16 << 20           # abaixo disso, o espaço livre dentro do arqui
 
 
 class DB:
-    def __init__(self, path, vault=None):
+    def __init__(self, path, vault=None) -> None:
         self.conn = sqlite3.connect(str(path), timeout=WAIT_SECONDS, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
         self.lock, self.path = threading.RLock(), Path(path)
@@ -309,7 +310,7 @@ class DB:
             self._selfcheck()
             self.seal_existing()
 
-    def _finish_key_change(self, folder):
+    def _finish_key_change(self, folder) -> None:
         """A máquina caiu entre cifrar com a chave nova e guardá-la no lugar da antiga: a que abre o banco é a que vale."""
         coming = folder / NEXT_KEY
         if self.key_source != "arquivo" or not coming.exists():
@@ -328,13 +329,13 @@ class DB:
         else:
             coming.unlink()
 
-    def _has_sealed(self):
+    def _has_sealed(self) -> bool:
         for t, c in SEALED_COLUMNS:
             if self.conn.execute(f"SELECT 1 FROM {t} WHERE {c} LIKE 'enc:%' LIMIT 1").fetchone():
                 return True
         return bool(self.conn.execute("SELECT 1 FROM settings WHERE value LIKE 'enc:%' LIMIT 1").fetchone())
 
-    def _selfcheck(self):
+    def _selfcheck(self) -> None:
         """Falha cedo (e com mensagem clara) se a chave não corresponder ao banco."""
         for t, c in [*SEALED_COLUMNS, ("settings", "value")]:
             r = self.conn.execute(f"SELECT {c} FROM {t} WHERE {c} LIKE 'enc:%' LIMIT 1").fetchone()
@@ -345,7 +346,7 @@ class DB:
     def seal(self, v):
         return self.vault.seal(v) if (self.vault and isinstance(v, str)) else v
 
-    def not_aes(self):
+    def not_aes(self) -> list[Any]:
         """[(tabela, coluna, rowid ou chave, valor como está no arquivo)] do que ainda não está em AES-GCM."""
         out = []
         for t, c in SEALED_COLUMNS:
@@ -353,7 +354,7 @@ class DB:
         out += [("settings", "value", k, v) for k, v in self.conn.execute(f"SELECT key, value FROM settings WHERE value<>'' AND value NOT LIKE '{P_AES}%'") if k in SEALED_SETTINGS]  # nosec B608
         return out
 
-    def seal_existing(self):
+    def seal_existing(self) -> int:
         """Passa para AES-GCM o que estiver em texto puro ou na cifra das versões antigas, tudo ou nada. Idempotente."""
         with self.lock:
             rows = self.not_aes()
@@ -368,7 +369,7 @@ class DB:
                     raise
         return len(rows)
 
-    def rekey(self, new_vault):
+    def rekey(self, new_vault) -> int:
         """Rotação da chave mestra: reabre tudo com a chave antiga e cifra de novo com a nova, numa única transação (tudo ou nada)."""
         if not self.vault:
             raise VaultError("o painel está sem cofre; nada a rotacionar")
@@ -399,24 +400,24 @@ class DB:
                     row[k] = self.vault.open(v)
         return row
 
-    def q(self, sql, args=()):
+    def q(self, sql, args=()) -> list[Any]:
         with self.lock:
             return [self._open(dict(r)) for r in self.conn.execute(sql, args).fetchall()]
 
-    def one(self, sql, args=()):
+    def one(self, sql, args=()) -> Any:
         rows = self.q(sql, args)
         return rows[0] if rows else None
 
-    def x(self, sql, args=()):
+    def x(self, sql, args=()) -> int:
         with self.lock:
-            return self.conn.execute(sql, args).lastrowid
+            return self.conn.execute(sql, args).lastrowid      # type: ignore[return-value]  # só fica vazio antes de qualquer INSERT, e quem usa o valor acabou de fazer um
 
-    def count_x(self, sql, args=()):
+    def count_x(self, sql, args=()) -> int:
         """Como `x`, mas devolve quantas linhas mudaram."""
         with self.lock:
             return self.conn.execute(sql, args).rowcount
 
-    def shrink(self):
+    def shrink(self) -> bool:
         """Devolve ao disco o espaço do que foi apagado, se for mais da metade do arquivo. As telas esperam enquanto isso (menos de 1 s a cada 50 MB)."""
         with self.lock:
             free, pages, size = (self.conn.execute(f"PRAGMA {p}").fetchone()[0] for p in ("freelist_count", "page_count", "page_size"))
@@ -430,7 +431,7 @@ class DB:
                 self.conn.execute("PRAGMA temp_store=MEMORY")
             return True
 
-    def many(self, sql, rows):
+    def many(self, sql, rows) -> None:
         """Várias linhas numa transação só: uma ida ao disco em vez de uma por linha."""
         if rows:
             with self.lock:
@@ -442,16 +443,16 @@ class DB:
                     self.conn.execute("ROLLBACK")
                     raise
 
-    def setting(self, key, default=""):
+    def setting(self, key, default="") -> str:
         r = self.one("SELECT value FROM settings WHERE key=?", (key,))
         return r["value"] if r else default
 
-    def setting_at(self, key):
+    def setting_at(self, key) -> float | None:
         """Quando o valor mudou pela última vez (None em bancos anteriores a esta coluna)."""
         r = self.one("SELECT updated_at FROM settings WHERE key=?", (key,))
         return r["updated_at"] if r else None
 
-    def set_setting(self, key, value):
+    def set_setting(self, key, value) -> None:
         if key in SEALED_SETTINGS:
             if value == self.setting(key):
                 return              # salvar de novo o mesmo segredo não é uma troca
@@ -459,5 +460,5 @@ class DB:
         self.x("INSERT INTO settings(key,value,updated_at) VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
                (key, value, time.time()))
 
-    def audit(self, user, action, target="", detail="", ip=""):
+    def audit(self, user, action, target="", detail="", ip="") -> None:
         self.x("INSERT INTO audit(ts,user,action,target,detail,ip) VALUES(?,?,?,?,?,?)", (time.time(), user, action, target, detail[:500], ip))

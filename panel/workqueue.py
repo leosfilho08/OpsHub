@@ -4,7 +4,9 @@ O limite é pela memória e não por um número fixo: em um servidor folgado nad
 vez de derrubarem o que está no ar. A primeira sempre passa, então a fila nunca para. Quem chegou antes sai antes."""
 import threading
 import time
+from collections.abc import Iterator
 from contextlib import contextmanager
+from typing import Any
 
 from . import halt
 
@@ -17,7 +19,7 @@ class Postponed(Exception):
     """O painel está fechando: a publicação continua na fila e recomeça quando ele abrir."""
 
 
-def free_memory_mb():
+def free_memory_mb() -> tuple[Any, Any] | None:
     """Memória que dá para usar agora sem tirar de ninguém, e a total. None se o sistema não disser."""
     try:
         with open("/proc/meminfo") as f:
@@ -28,11 +30,11 @@ def free_memory_mb():
 
 
 class WorkQueue:
-    def __init__(self, need_mb, stop, reader=free_memory_mb):
+    def __init__(self, need_mb, stop, reader=free_memory_mb) -> None:
         self.need, self.stop, self.reader = need_mb, stop, reader
         self._turn, self._line, self._working = threading.Condition(), [], {}
 
-    def _why_wait(self, ticket):
+    def _why_wait(self, ticket) -> str:
         """Vazio se `ticket` pode começar. Chamado com a trava na mão."""
         if not self._working and self._line[0] == ticket or self.need <= 0:
             return ""
@@ -46,13 +48,13 @@ class WorkQueue:
         left = free - young * self.need - max(total // 10, 512)         # a sobra fica para o que já está no ar
         return "" if left >= self.need else f"há {free / 1024:.1f} GB de memória livre e {len(self._working)} em andamento"
 
-    def starting(self, ticket):
+    def starting(self, ticket) -> None:
         """Quem já tinha a vez começou só agora: a memória dele ainda vai aparecer."""
         with self._turn:
             self._working[ticket] = time.monotonic()
 
     @contextmanager
-    def turn(self, ticket, waiting, offer=None):
+    def turn(self, ticket, waiting, offer=None) -> Iterator[bool]:
         """Espera a vez de `ticket`. `waiting(motivo)` é chamada uma vez, só se ele não puder começar já. `offer` (farm.py): outra máquina
         também pode pegar; se ela pegar, não ocupa lugar aqui."""
         told = False

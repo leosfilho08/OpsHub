@@ -8,6 +8,7 @@ import io
 import json
 import re
 import shlex
+from typing import Any
 
 from .dbengines import _MARIA, _MONGO_READY, mongo_js
 
@@ -29,13 +30,13 @@ class BadQuery(ValueError):
     """A consulta não pode ser feita; o texto do erro é para a pessoa."""
 
 
-def reader_password(password):
+def reader_password(password) -> str:
     """Senha da conta que só lê, sempre a mesma para a mesma senha do banco."""
     return hashlib.sha256(f"{READER}:{password}".encode()).hexdigest()[:40]
 
 
 # ------------------------------------------------------------------ o texto da consulta
-def one_statement(text, engine):
+def one_statement(text, engine) -> str:
     """O comando sem comentários e sem o ponto e vírgula do fim. Recusa o que não é uma leitura única."""
     escapes, out, i, quote = engine != "postgres", [], 0, ""
     if len(text) > MAX_QUERY:
@@ -75,13 +76,13 @@ def one_statement(text, engine):
     sql = "".join(out).strip()
     if not sql:
         raise BadQuery("escreva uma consulta")
-    word = re.match(r"\(*\s*(\w*)", sql)[1].lower()
+    word = re.match(r"\(*\s*(\w*)", sql)[1].lower()      # type: ignore[index]  # sempre casa
     if word not in FIRST[engine]:
         raise BadQuery("esta tela só lê: comece com SELECT. Para mudar os dados, use a aplicação ou um programa de banco")
     return sql
 
 
-def redis_command(text):
+def redis_command(text) -> list[Any]:
     try:
         parts = shlex.split(text)
     except ValueError:
@@ -107,32 +108,32 @@ def mongo_filter(text):
 
 
 # ------------------------------------------------------------------ comandos (programa, entrada)
-def _ident(name):
+def _ident(name) -> str:
     return '"' + name.replace('"', '""') + '"'
 
 
-def _tick(name):
+def _tick(name) -> str:
     return "`" + name.replace("`", "``") + "`"
 
 
-def _text(value):
+def _text(value) -> str:
     return "'" + value.replace("'", "''") + "'"
 
 
-def _psql(user, d, *more):
+def _psql(user, d, *more) -> list[Any]:
     return ["timeout", str(SECONDS + 5), "psql", "-X", "-U", user, "-d", d["db_name"], "-v", "ON_ERROR_STOP=1", *more]
 
 
-def _mysql(d, *more):
+def _mysql(d, *more) -> list[Any]:
     pw = _MARIA if d["engine"] == "mariadb" else 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; '
     return ["sh", "-c", pw + 'exec timeout 60 "$(command -v mariadb || command -v mysql)" --default-character-set=utf8mb4 -uroot "$@"', "sh", *more]
 
 
-def _mongosh(script):
+def _mongosh(script) -> list[Any]:
     return mongo_js(script, SECONDS + 5)
 
 
-MONGO_LOGIN = re.search(r"const e = .*?p\); ", _MONGO_READY, re.S)[0]
+MONGO_LOGIN = re.search(r"const e = .*?p\); ", _MONGO_READY, re.S)[0]      # type: ignore[index]
 
 
 def prepare_reader(d):
@@ -169,7 +170,7 @@ def rows_command(d, table, schema=""):
     return query_command(d, f"SELECT * FROM {_tick(table)} LIMIT {MAX_ROWS}")
 
 
-def find_command(d, collection, wanted):
+def find_command(d, collection, wanted) -> tuple[list[Any], None]:
     lit = lambda v: json.dumps(v).replace("<", "\\u003c")  # noqa: E731
     return _mongosh(MONGO_LOGIN + f"print(EJSON.stringify(db.getSiblingDB({lit(d['db_name'])}).getCollection({lit(collection)}).find(EJSON.parse({lit(json.dumps(wanted))})).maxTimeMS({SECONDS * 1000}).limit({MAX_ROWS}).toArray()))"), None
 
@@ -212,7 +213,7 @@ def _cell(v):
 _ESCAPES = {"\\t": "\t", "\\n": "\n", "\\0": "\0", "\\\\": "\\"}
 
 
-def read_rows(engine, out):
+def read_rows(engine, out) -> dict[str, Any]:
     """{columns, rows, more} de uma consulta; `more` diz que havia mais do que cabe na tela."""
     if engine == "mongo":
         docs = json.loads(out.strip().splitlines()[-1]) if out.strip() else []
@@ -253,7 +254,7 @@ def read_usage(engine, out):
     return {"version": got.get("v", ""), "bytes": sum(t["bytes"] for t in tables), "connections": int(got.get("c", 0)), "max_connections": int(got.get("m", 0)), "tables": tables}
 
 
-def said(out):
+def said(out) -> str:
     """O motivo do banco, em uma linha e sem o que é do programa."""
     lines = [x.strip() for x in out.splitlines() if x.strip() and "Using a password" not in x]
     text = next((x for x in lines if re.search(r"ERROR|Error|error", x)), lines[-1] if lines else "o banco não respondeu")

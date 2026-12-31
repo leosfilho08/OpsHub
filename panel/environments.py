@@ -5,6 +5,7 @@ O pipeline é sempre o da produção: `test_env_follow` copia os ajustes antes d
 Enquanto ele existe, os pushes publicam no teste. Com `apps.test_gate` ligado, a produção só recebe o que foi promovido (ou o que um administrador publicar direto).
 """
 import json
+from typing import Any
 
 from . import gitops
 from .area import Area
@@ -30,7 +31,7 @@ class EnvironmentsMixin(Area):
         return self.db.one("SELECT * FROM apps WHERE preview_of=? AND environment=?", (app_id, TEST))
 
     @staticmethod
-    def _test_env_refusal(a):
+    def _test_env_refusal(a) -> str:
         if a["environment"] == TEST or a["preview_of"]:
             return "Uma cópia não pode ter o próprio ambiente de teste."
         if a["store_item"]:
@@ -42,7 +43,7 @@ class EnvironmentsMixin(Area):
         return ""
 
     # ------------------------------------------------------------------ tela
-    def environments_view(self, actor, app_id):
+    def environments_view(self, actor, app_id) -> dict[str, Any]:
         a = self.get_app(app_id)
         if a["environment"] == TEST:
             a = self.get_app(a["preview_of"])
@@ -57,7 +58,7 @@ class EnvironmentsMixin(Area):
             out["vars"] = {"only_production": sorted(here - there), "only_test": sorted(there - here)}
         return out
 
-    def _env_card(self, a):
+    def _env_card(self, a) -> dict[str, Any]:
         v = self.app_view(a, full=False)
         cur = self.db.one("SELECT id,commit_sha,commit_msg,commit_author,finished_at,promoted_from FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if cur:
@@ -69,20 +70,20 @@ class EnvironmentsMixin(Area):
         r = self.db.one("SELECT d.engine FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=? ORDER BY d.id LIMIT 1", (app_id,))
         return r["engine"] if r else ""
 
-    def test_env_link(self, a, t):
+    def test_env_link(self, a, t) -> dict[str, Any] | None:
         """Resumo para a página da aplicação: o ambiente de teste dela (`t`) e se há versão testada esperando."""
         if not t:
             return None
         cur = t["current_deployment_id"]
         return {"id": t["id"], "gate": bool(a["test_gate"]), "waiting": bool(cur) and not self._in_production(a, cur)}
 
-    def _in_production(self, a, test_dep_id):
+    def _in_production(self, a, test_dep_id) -> bool:
         """A produção está rodando a imagem desta publicação do teste? Vale também para uma volta de versão, que reusa a imagem."""
         cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         return bool(cur and cur["image"] and self.db.one("SELECT 1 FROM deployments WHERE app_id=? AND promoted_from=? AND image=?", (a["id"], test_dep_id, cur["image"])))
 
     # ------------------------------------------------------------------ criar, ajustar e remover
-    def test_env_create(self, actor, app_id, d):
+    def test_env_create(self, actor, app_id, d) -> dict[str, Any]:
         """Cria a cópia e já publica nela. Devolve o id, a publicação iniciada e as variáveis que ficaram de fora."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
@@ -112,14 +113,14 @@ class EnvironmentsMixin(Area):
         self.db.audit(actor["username"], "ambiente.teste.criado", a["name"], name + (f"; variáveis não copiadas: {', '.join(skipped)}" if skipped else ""))
         return {"id": tid, "skipped": skipped, "deployment": self.p.deploys.start_deploy(actor["username"], tid) if d.get("deploy", True) else None}
 
-    def _free_name(self, slug, end="-teste"):
+    def _free_name(self, slug, end="-teste") -> str:
         for n in ("", *range(2, 100)):
             name = f"{slug[:40 - len(end) - 2].rstrip('-')}{end}{n}"
             if not self.db.one("SELECT 1 FROM apps WHERE slug=?", (name,)):
                 return name
         raise self.Error("não achei um nome livre para o ambiente de teste", 409)
 
-    def _copy_vars(self, src, dst):
+    def _copy_vars(self, src, dst) -> list[Any]:
         """Copia as variáveis (as próprias e as dos grupos), menos as que apontam para um banco: o teste nunca grava nos dados da produção."""
         names = [r["container"] for r in self.db.q("SELECT d.container FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=?", (src,))]
         rows = self.db.q("SELECT v.key,v.value,v.secret FROM app_env_groups x JOIN env_group_vars v ON v.group_id=x.group_id WHERE x.app_id=? ORDER BY x.group_id", (src,))
@@ -131,14 +132,14 @@ class EnvironmentsMixin(Area):
             self.db.x("INSERT OR REPLACE INTO envs(app_id,key,value,secret) VALUES(?,?,?,?)", (dst, e["key"], self.db.seal(e["value"]), e["secret"]))
         return sorted(skipped)
 
-    def _test_database(self, actor, tid, name, engine):
+    def _test_database(self, actor, tid, name, engine) -> None:
         dbname = f"{name}-db"[:40].strip("-")
         self.p.data.create_database(actor, dbname, engine)
         did = self.db.one("SELECT id FROM databases WHERE name=?", (dbname,))["id"]
         self.db.x("UPDATE apps SET preview_db=? WHERE id=?", (did, tid))
         self.p.data.link_database(actor, tid, did)
 
-    def test_env_update(self, actor, app_id, d):
+    def test_env_update(self, actor, app_id, d) -> dict[str, Any]:
         self.require(actor, "dev")
         a, t = self._env_pair(app_id)
         own = {k: d[k] for k in OWN if k in d}
@@ -151,7 +152,7 @@ class EnvironmentsMixin(Area):
             self.db.audit(actor["username"], "ambiente.teste.regra", a["name"], "a produção só recebe versões promovidas" if d["gate"] else "a produção também pode ser publicada direto")
         return self.environments_view(actor, app_id)
 
-    def test_env_remove(self, actor, app_id):
+    def test_env_remove(self, actor, app_id) -> None:
         """Remove a cópia, o banco que foi criado para ela e devolve os pushes à produção, sem publicar nada agora."""
         self.require(actor, "admin")
         a, t = self._env_pair(app_id)
@@ -161,20 +162,20 @@ class EnvironmentsMixin(Area):
         self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", ((t["last_seen_sha"] if t["branch"] == a["branch"] else "") or a["last_seen_sha"], app_id))
         self.db.audit(actor["username"], "ambiente.teste.removido", a["name"], t["name"])
 
-    def _drop_copy(self, copy):
+    def _drop_copy(self, copy) -> None:
         """Apaga uma cópia (teste ou prévia) e o banco que o painel criou só para ela."""
         self.delete_app(BOT, copy["id"])
         if copy["preview_db"] and not self.db.one("SELECT 1 FROM app_databases WHERE database_id=?", (copy["preview_db"],)):
             self.p.data.delete_database(BOT, copy["preview_db"])
 
-    def _env_pair(self, app_id):
+    def _env_pair(self, app_id) -> tuple[Any, Any]:
         a, t = self.get_app(app_id), self.test_env(app_id)
         if not t:
             raise self.Error("esta aplicação não tem ambiente de teste", 404)
         return a, t
 
     # ------------------------------------------------------------------ deploys e pushes
-    def test_env_follow(self, t):
+    def test_env_follow(self, t) -> None:
         """O teste passa a usar o mesmo pipeline da produção."""
         a = self.get_app(t["preview_of"])
         a.update(self.p.deploys._follow_columns(a))
@@ -183,12 +184,12 @@ class EnvironmentsMixin(Area):
         cols["pipeline_follow"] = json.dumps([k for k in self.p.deploys.follows(a) if k in STEPS])     # testes e release de reserva da pipeline padrão
         self.p.deploys._write_app(t["id"], cols)
 
-    def test_env_guard(self, a, fields):
+    def test_env_guard(self, a, fields) -> None:
         """No ambiente de teste só muda o que é dele: o resto seria trocado de volta na próxima publicação."""
         if a["environment"] and set(fields) - set(OWN):
             raise self.Error(f"o ambiente de teste usa a configuração de {self.get_app(a['preview_of'])['name']}; mude lá", 409)
 
-    def test_gate(self, a):
+    def test_gate(self, a) -> bool:
         """A produção só pode receber versões promovidas?"""
         return bool(a["test_gate"]) and bool(self.test_env(a["id"]))
 
@@ -200,7 +201,7 @@ class EnvironmentsMixin(Area):
         return a if branch == a["branch"] and not (t and a["test_gate"]) else None
 
     # ------------------------------------------------------------------ promover
-    def promote_plan(self, app_id):
+    def promote_plan(self, app_id) -> dict[str, Any]:
         """Checagens antes de levar a versão do teste para a produção. level: ok | warn | fail. safe = nenhuma falha."""
         a, t = self._env_pair(app_id)
         checks = []
@@ -229,12 +230,12 @@ class EnvironmentsMixin(Area):
         """O que identifica uma versão para quem vai confirmar a promoção."""
         return self.db.one("SELECT id,commit_sha,commit_msg FROM deployments WHERE id=?", (dep_id,)) if dep_id else None
 
-    def _running_state(self, t):
+    def _running_state(self, t) -> str:
         """Situação da versão que está no ar, mesmo com um pipeline novo em andamento."""
         s = self.db.one("SELECT healthy FROM samples WHERE app_id=? ORDER BY ts DESC LIMIT 1", (t["id"],))
         return "checking" if not s else "live" if s["healthy"] else "down"
 
-    def _plan_image(self, add, dep):
+    def _plan_image(self, add, dep) -> None:
         if self.engine.image_exists(dep["image"]):
             add("ok", "É a mesma imagem que está no teste", "Nada é construído de novo.")
         else:
@@ -244,7 +245,7 @@ class EnvironmentsMixin(Area):
         sec = st.get("security") == "success"
         add("ok" if sec else "warn", "Verificações de segurança passaram" if sec else "Verificação de segurança com avisos", "" if sec else "Veja o log do estágio Segurança no teste.")
 
-    def _plan_tests(self, add, dep, ran):
+    def _plan_tests(self, add, dep, ran) -> None:
         """Vale o último resultado de cada teste nesta versão: um que barra e falhou segura a promoção até passar de novo."""
         rows = self.db.q("""SELECT t.name, t.blocking, r.status FROM test_runs r JOIN app_tests t ON t.id=r.test_id AND t.enabled=1
             WHERE r.id IN (SELECT MAX(id) FROM test_runs WHERE deployment_id=? AND status NOT IN ('queued','running','canceled') GROUP BY test_id)""", (dep["id"],))
@@ -257,7 +258,7 @@ class EnvironmentsMixin(Area):
             ran = ran or bool(rows)
             add("ok" if ran else "warn", "Testes passaram" if ran else "Esta versão não passou por testes automáticos", "" if ran else "Cadastre os testes desta aplicação na aba Testes.")
 
-    def _plan_settings(self, add, a, t):
+    def _plan_settings(self, add, a, t) -> None:
         missing = sorted(set(self.effective_env(t["id"])) - set(self.effective_env(a["id"])) - {"PORT", "APP_VERSION"})
         if missing:
             add("warn", "O teste usa variáveis que a produção não tem: " + ", ".join(missing[:6]), "Crie na produção as que esta versão precisar.")
@@ -272,7 +273,7 @@ class EnvironmentsMixin(Area):
         if a["require_approval"]:
             add("ok", "Um administrador ainda vai aprovar antes da troca")
 
-    def _promote_changes(self, a, t, sha):
+    def _promote_changes(self, a, t, sha) -> list[Any]:
         """Commits que estão no teste e ainda não estão na produção, do mais novo ao mais antigo."""
         cur = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         dest = self.p.deploys._repo_dir(t)
@@ -283,7 +284,7 @@ class EnvironmentsMixin(Area):
         except gitops.GitError:
             return []
 
-    def start_promotion(self, actor, app_id, backup_first=False):
+    def start_promotion(self, actor, app_id, backup_first=False) -> int:
         """Leva para a produção a imagem que está no ar no teste, passando por aprovação, backup, release, candidata e troca gradual."""
         self.require(actor, "dev")
         a, _ = self._env_pair(app_id)

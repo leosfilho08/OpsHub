@@ -13,7 +13,7 @@ try:
     from cryptography.exceptions import InvalidTag
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except ImportError:
-    AESGCM = InvalidTag = None
+    AESGCM = InvalidTag = None      # type: ignore[assignment,misc]
 
 MAGIC, SALT, PREFIX, CHUNK, TAG = b"OPSBKP1\n", 16, 7, 1 << 20, 16
 HEADER = len(MAGIC) + SALT + PREFIX
@@ -46,12 +46,12 @@ def sealed_size(size):
 
 class Sealed:
     """Lê `source` (arquivo aberto, com `size` bytes) já cifrado, sem gravar uma cópia no disco."""
-    def __init__(self, source, size, passphrase, salt):
+    def __init__(self, source, size, passphrase, salt) -> None:
         prefix = os.urandom(PREFIX)
         self.size, self._source, self._left, self._prefix, self._number = sealed_size(size), source, size, prefix, 0
         self._cipher, self._ready, self._done = _cipher(passphrase, salt), bytearray(MAGIC + salt + prefix), False
 
-    def read(self, n=-1):
+    def read(self, n=-1) -> bytes:
         while not self._done and (n < 0 or len(self._ready) < n):
             piece = self._source.read(min(CHUNK, self._left))
             self._left -= len(piece)
@@ -66,7 +66,7 @@ class Sealed:
         return out
 
 
-def unseal(source, target, passphrase):
+def unseal(source, target, passphrase) -> None:
     """Decifra `source` em `target` (arquivos abertos). CryptError se a senha não serve ou se o arquivo foi alterado."""
     head = source.read(HEADER)
     if len(head) != HEADER or not head.startswith(MAGIC):
@@ -84,7 +84,7 @@ def unseal(source, target, passphrase):
         piece, number = after, number + 1
 
 
-def _exactly(source, n):
+def _exactly(source, n) -> bytes:
     """Conexões de rede entregam aos pedaços; só devolve menos que `n` no fim do arquivo."""
     out = bytearray()
     while len(out) < n and (piece := source.read(n - len(out))):

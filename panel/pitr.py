@@ -8,6 +8,7 @@ import shutil
 import threading
 import time
 from datetime import datetime, timezone
+from typing import Any
 
 from . import dbengines, legacy
 from .area import Area
@@ -21,7 +22,7 @@ STUCK = 600                       # segundos sem conseguir guardar mudanças at�
 RETRY = 3600                      # uma cópia completa que falhou espera isto para tentar de novo
 
 
-def location(d):
+def location(d) -> str:
     """Onde fica o histórico: no mesmo disco escolhido para os dados ou em um volume do Docker ao lado do deles."""
     return f"{os.path.dirname(d['data_base'])}/minuto-{d['name']}" if d["data_base"] else f"tb-minuto-{d['name']}"
 
@@ -48,7 +49,7 @@ class PitrMixin(Area):
     def _pitr_history(self, d):
         return self.engine.history_list(d["container"], self._db_image(d), location(d)) or ([], 0)
 
-    def pitr_view(self, actor, db_id):
+    def pitr_view(self, actor, db_id) -> dict[str, Any]:
         self.require(actor, "dev")
         d = self._pitr_db(db_id)
         bases, size = self._pitr_history(d) if d["pitr_days"] else ([], 0)
@@ -57,7 +58,7 @@ class PitrMixin(Area):
                 "now_local": local(time.time()), "job": self.p._pitr_jobs.get(d["id"])}
 
     # ------------------------------------------------------------------ ligar e desligar
-    def pitr_set(self, actor, db_id, body):
+    def pitr_set(self, actor, db_id, body) -> dict[str, Any]:
         self.require(actor, "admin")
         d, days = self._pitr_db(db_id), body.get("days")
         if days not in CHOICES:
@@ -74,7 +75,7 @@ class PitrMixin(Area):
             self.engine.history_prune(d["container"], time.time() - days * DAY)
         return self.pitr_view(actor, db_id)
 
-    def _pitr_switch(self, d, days):
+    def _pitr_switch(self, d, days) -> None:
         """Guardar as mudanças é uma opção de partida do PostgreSQL: o container é recriado com ela, com os mesmos dados."""
         if self.engine.status(d["container"]) != "running":
             raise self.Error("inicie o banco antes", 409)
@@ -90,7 +91,7 @@ class PitrMixin(Area):
         if not days:
             self.pitr_forget(d)
 
-    def _pitr_restart(self, d):
+    def _pitr_restart(self, d) -> tuple[Any, Any]:
         """Recria o container sem perder os limites que alguém ajustou."""
         kept = self.engine.container_limits(d["container"])
         self.engine.container_action(d["container"], "stop")
@@ -104,7 +105,7 @@ class PitrMixin(Area):
                 ok, out = False, f"{e}. {self.engine.logs(d['container'], 5)[-300:]}"
         return ok, out
 
-    def _pitr_prepare(self, d, fresh=False):
+    def _pitr_prepare(self, d, fresh=False) -> None:
         folder = location(d)
         if folder.startswith("/"):
             base, leaf = os.path.split(folder)
@@ -122,7 +123,7 @@ class PitrMixin(Area):
         self._pitr_prepare(d)
         return self.engine.history_command(self._db_image(d)), ((location(d), HISTORY),)
 
-    def pitr_new_cluster(self, d):
+    def pitr_new_cluster(self, d) -> None:
         """O banco vai nascer vazio em outra máquina: o histórico que houver aqui é de outro banco."""
         if d["pitr_days"]:
             self._pitr_prepare(d, fresh=True)
@@ -138,7 +139,7 @@ class PitrMixin(Area):
         if legacy.is_data_folder(rel, "minuto-"):
             self.engine.remove_dirs(os.path.dirname(base), rel, self._db_image(d))
 
-    def pitr_drop_state(self, d):
+    def pitr_drop_state(self, d) -> None:
         for key in ("wal", "base"):
             self.p.monitoring.set_alert(f"pitr.{key}:{d['id']}", False)
         self.p._pitr_jobs.pop(d["id"], None)
@@ -147,13 +148,13 @@ class PitrMixin(Area):
     def _pitr_busy(self, db_id):
         return (self.p._pitr_jobs.get(db_id) or {}).get("running", False)
 
-    def _pitr_run(self, d, kind, work, *args):
+    def _pitr_run(self, d, kind, work, *args) -> None:
         with self.p._mu:
             if self._pitr_busy(d["id"]):
                 raise self.Error("já há um trabalho em andamento neste banco; espere terminar", 409)
             job = self.p._pitr_jobs[d["id"]] = {"kind": kind, "running": True, "step": "", "error": "", "done": "", "at": time.time()}
 
-        def run():
+        def run() -> None:
             try:
                 job["done"] = work(d, job, *args) or ""
             except Exception as e:  # noqa: BLE001 - o motivo aparece na tela e nas notificações
@@ -165,7 +166,7 @@ class PitrMixin(Area):
         self.p.threads.append(t)
 
     # ------------------------------------------------------------------ cópias completas e limpeza
-    def _pitr_base(self, d, job):
+    def _pitr_base(self, d, job) -> None:
         job["step"] = "Fazendo a cópia completa de partida"
         ok, out = self.engine.history_base(d["container"], d["db_user"])
         if ok:
@@ -174,7 +175,7 @@ class PitrMixin(Area):
         if not ok:
             raise self.Error(f"a cópia completa falhou: {out}")
 
-    def pitr_tick(self):
+    def pitr_tick(self) -> None:
         now = time.time()
         for d in self.db.q("SELECT * FROM databases WHERE pitr_days>0 AND status='running'"):
             job = self.p._pitr_jobs.get(d["id"]) or {}
@@ -185,7 +186,7 @@ class PitrMixin(Area):
             if not waiting and (not bases or now - bases[-1] >= gap(d["pitr_days"])):
                 self._pitr_run(d, "base", self._pitr_base)
 
-    def _pitr_health(self, d, now):
+    def _pitr_health(self, d, now) -> bool:
         """As mudanças estão sendo guardadas? O que não é guardado se acumula na pasta de dados do banco, que não para de crescer."""
         seen = self.engine.history_health(d["container"], d["db_user"])
         if not seen:
@@ -205,10 +206,10 @@ class PitrMixin(Area):
             raise self.Error("escolha a data e a hora") from None
         return (at if at.tzinfo else at.replace(tzinfo=self.p.testing._tz())).timestamp()
 
-    def _moment_text(self, ts):
+    def _moment_text(self, ts) -> str:
         return datetime.fromtimestamp(ts, self.p.testing._tz()).strftime("%d/%m/%Y às %H:%M:%S")
 
-    def pitr_back(self, actor, db_id, body):
+    def pitr_back(self, actor, db_id, body) -> dict[str, Any]:
         self.require(actor, "admin")
         d, at, replace = self._pitr_db(db_id), self._pitr_moment(body.get("at")), bool(body.get("restore"))
         if not d["pitr_days"]:
@@ -229,7 +230,7 @@ class PitrMixin(Area):
         self.db.audit(actor["username"], "banco.voltar_no_tempo", d["name"], f"{self._moment_text(at)}, {'troca os dados' if replace else 'só o backup'}")
         return self.pitr_view(actor, db_id)
 
-    def _pitr_build(self, d, job, actor, at, base, replace):
+    def _pitr_build(self, d, job, actor, at, base, replace) -> str:
         trial = f"tb-ensaio-minuto-{d['name']}"
         job["step"] = "Guardando as últimas mudanças"
         self.engine.history_flush(d["container"], d["db_user"])
@@ -265,7 +266,7 @@ class PitrMixin(Area):
                 break
         raise self.Error("refazer as mudanças demorou demais" if state == RECOVERING else f"o banco de ensaio parou: {detail}")
 
-    def _pitr_wait(self, trial, user):
+    def _pitr_wait(self, trial, user) -> tuple[Any, Any]:
         end = time.monotonic() + self.pitr_timeout
         while True:
             state, detail = self.engine.history_state(trial, user)

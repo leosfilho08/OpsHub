@@ -5,7 +5,7 @@ TABLES = [("pedidos", 18420, 6_291_456), ("clientes", 2310, 1_572_864), ("produt
 ROWS = {"postgres": "id,nome,cidade\n1,Ana Souza,Recife\n2,Bruno Lima,\u2400\n", "sql": "id\tnome\tcidade\n1\tAna Souza\tRecife\n2\tBruno Lima\tNULL\n", "mongo": '[{"_id":{"$oid":"65a1"},"nome":"Ana Souza"}]', "redis": "Ana Souza\n"}
 
 
-def _engine(args):
+def _engine(args) -> str:
     text = " ".join(args)
     return "mongo" if "mongosh" in text else "redis" if "redis-cli" in text else "postgres" if "psql" in text else "sql"
 

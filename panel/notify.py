@@ -7,6 +7,8 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
+from typing import Any
 from email.message import EmailMessage
 
 from . import inbox, telegram
@@ -26,16 +28,16 @@ ICON = {"deploy.success": "✅", "deploy.failed": "❌", "rollback": "↩️", "
 
 
 class Notifier:
-    def __init__(self, db, sync=False):
+    def __init__(self, db, sync=False) -> None:
         self.db, self.sync = db, sync
 
-    def config(self):
+    def config(self) -> dict[str, Any]:
         g = self.db.setting
         return {"webhook": g("notify_webhook"), "smtp_host": g("smtp_host"), "smtp_port": int(g("smtp_port") or 587), "smtp_user": g("smtp_user"),
                 "smtp_password": g("smtp_password"), "smtp_from": g("smtp_from"), "smtp_to": [x.strip() for x in g("smtp_to").split(",") if x.strip()],
                 "events": [x for x in (g("notify_events") or ",".join(EVENTS)).split(",") if x]}
 
-    def send(self, event, title, text="", actions=None, link="", severity="", app_id=None, about="", problem="", problems=None):
+    def send(self, event, title, text="", actions=None, link="", severity="", app_id=None, about="", problem="", problems=None) -> None:
         """about: do que o aviso trata. Quando isso se resolve, quem avisou chama settled(about).
         problems: {código: (título, detalhes)}; na caixa de entrada cada um vira a sua própria linha (veja problems.py)."""
         for code, (head, body) in (problems or {}).items():
@@ -54,13 +56,13 @@ class Notifier:
         else:
             threading.Thread(target=job, daemon=True).start()
 
-    def settled(self, about):
+    def settled(self, about) -> None:
         inbox.settle(self.db, about)
 
     opener = staticmethod(lambda req: urllib.request.urlopen(req, timeout=10).read())
 
     @staticmethod
-    def kind_of(url):
+    def kind_of(url) -> str:
         u = url.lower()
         if "hooks.slack.com" in u:
             return "slack"
@@ -70,26 +72,26 @@ class Notifier:
             return "discord"
         return "generic"
 
-    def whatsapp(self):
+    def whatsapp(self) -> dict[str, Any]:
         g = self.db.setting
         to = [x.strip() for x in g("wa_to").replace(";", ",").split(",") if x.strip().isdigit()]
         return {"phone_id": g("wa_phone_id"), "token": g("wa_token"), "to": to, "ready": bool(g("wa_phone_id") and g("wa_token") and to)}
 
-    def telegram(self):
+    def telegram(self) -> dict[str, Any]:
         g = self.db.setting
         to = json.loads(g("tg_to") or "[]")
         return {"token": g("tg_token"), "bot": g("tg_bot"), "to": to, "ready": bool(g("tg_token") and to)}
 
-    def _telegram_moved(self, old, new):
+    def _telegram_moved(self, old, new) -> None:
         to = [{**t, "id": new} if t["id"] == old else t for t in self.telegram()["to"]]
         self.db.set_setting("tg_to", json.dumps(to, ensure_ascii=False))
 
-    def payload(self, url, event, title, text, actions):
+    def payload(self, url, event, title, text, actions) -> dict[str, Any]:
         """Monta o corpo certo para cada serviço; botões de ação viram links que abrem uma confirmação no painel."""
         msg = f"{ICON.get(event, '')} {title}".strip()
         kind = self.kind_of(url)
         if kind == "slack":
-            blocks = [{"type": "section", "text": {"type": "mrkdwn", "text": f"*{msg}*" + (f"\n{text}" if text else "")}}]
+            blocks: list[dict[str, Any]] = [{"type": "section", "text": {"type": "mrkdwn", "text": f"*{msg}*" + (f"\n{text}" if text else "")}}]
             if actions:
                 blocks.append({"type": "actions", "elements": [{"type": "button", "text": {"type": "plain_text", "text": a["label"]}, "url": a["url"],
                                                                 **({"style": a["style"]} if a.get("style") in ("primary", "danger") else {})} for a in actions[:5]]})
@@ -103,11 +105,11 @@ class Notifier:
             return {"content": f"{msg}\n{text}".strip()[:1900] + "".join(f"\n[{a['label']}]({a['url']})" for a in actions)}
         return {"text": f"{msg}\n{text}".strip() + "".join(f"\n{a['label']}: {a['url']}" for a in actions), "event": event, "title": title, "detail": text, "actions": actions}
 
-    def _post(self, url, body, headers=None):
+    def _post(self, url, body, headers=None) -> None:
         # o Discord bloqueia o User-Agent padrão do Python
         self.opener(urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "OpsHub-Notificacoes/1.0", **(headers or {})}))
 
-    def _targets(self, c, event, title, text):
+    def _targets(self, c, event, title, text) -> Iterator[Any]:
         """Cada destino configurado: (canal, nome do destino, função que envia)."""
         actions = c.get("actions", [])
         msg = f"{ICON.get(event, '')} {title}".strip()
@@ -127,7 +129,7 @@ class Notifier:
         if c["smtp_host"] and c["smtp_to"]:
             yield "email", ", ".join(c["smtp_to"]), lambda: self._mail_or_raise(c["smtp_to"], title, f"{title}\n\n{text}\n", c)
 
-    def _deliver(self, c, event, title, text, only=""):
+    def _deliver(self, c, event, title, text, only="") -> list[Any]:
         """Envia para os destinos (todos ou só os de um canal), guarda o último resultado de cada canal e devolve a lista de resultados."""
         out = []
         for channel, target, send in self._targets(c, event, title, text):
@@ -148,14 +150,14 @@ class Notifier:
             self.db.set_setting(f"notify_last_{channel}", json.dumps({"ok": bad is None, "detail": bad["detail"] if bad else "", "at": time.time()}))
         return out
 
-    def test(self, title, text, channel=""):
+    def test(self, title, text, channel="") -> list[Any]:
         """Teste de verdade: espera a resposta de cada destino."""
         return self._deliver(self.config(), "test", title, text, channel)
 
     def last(self, channel):
         return json.loads(self.db.setting(f"notify_last_{channel}") or "null")
 
-    def mail_ready(self):
+    def mail_ready(self) -> bool:
         c = self.config()
         return bool(c["smtp_host"] and (c["smtp_from"] or c["smtp_user"]))
 
@@ -167,7 +169,7 @@ class Notifier:
         except Exception as e:  # noqa: BLE001
             return False, explain(e, "email")
 
-    def _mail_or_raise(self, to, subject, text, c):
+    def _mail_or_raise(self, to, subject, text, c) -> None:
         if not c["smtp_host"]:
             raise ValueError("SMTP não configurado")
         m = EmailMessage()

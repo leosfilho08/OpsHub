@@ -1,4 +1,6 @@
 """Cofre de mentira para a demonstração e os testes: nada sai do computador."""
+from typing import Any
+
 from .base import Provider, SecretVaultError, pick_field
 
 
@@ -23,19 +25,19 @@ class SimulatedProvider(Provider):
             raise SecretVaultError(f"o item «{item}» não existe no cofre", missing=True)
         return data[item]
 
-    def check(self):
+    def check(self) -> str:
         n = len(self._data())
         return f"cofre simulado com {n} {'item' if n == 1 else 'itens'}"
 
-    def items(self):
+    def items(self) -> list[dict[str, Any]]:
         return [{"id": k, "name": k, "group": "Demonstração"} for k in sorted(self._data())]
 
-    def fields(self, item):
+    def fields(self, item) -> list[Any]:
         return sorted(self._item(item))
 
     def read(self, item, field):
         type(self).reads += 1
         return pick_field(item, field, self._item(item))
 
-    def write(self, item, values):
+    def write(self, item, values) -> None:
         self._data().setdefault(item, {}).update(values)

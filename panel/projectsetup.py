@@ -4,6 +4,7 @@ Tudo passa pelas mesmas funções de quem faz passo a passo (create_app, create_
 chamada criou é desfeito. As publicações saem em turnos, para o build de um projeto grande não tomar o computador das aplicações no ar."""
 import threading
 import time
+from typing import Any
 
 from . import testdetect
 from .area import Area
@@ -19,7 +20,7 @@ FIELDS = ("context_dir", "kind", "container_port", "health_path", "release_comma
 
 
 class ProjectSetupMixin(Area):
-    def project_create(self, actor, d):
+    def project_create(self, actor, d) -> dict[str, Any]:
         """{repo_url, branch, git_token, tag, parts: [...], deploy}. Cada parte: os campos da aplicação, `tests`, `block_tests`, `backup`, `keep` (guardar a pasta do banco em arquivo) e `env`,
         em que cada linha tem um `value`, um `database` (tipo do banco a criar) ou um `uses` (nome de outra parte)."""
         self.require(actor, "dev")
@@ -50,13 +51,13 @@ class ProjectSetupMixin(Area):
             self._undo_project(made, databases)
             raise
         order = sorted(names, key=lambda n: any(e.get("uses") for e in parts[names.index(n)].get("env") or []))      # primeiro quem as outras usam
-        out = {"apps": [{"id": made[n], "name": n} for n in names], "databases": [db["name"] for db in databases.values()], "notes": notes, "deployment": None}
+        out: dict[str, Any] = {"apps": [{"id": made[n], "name": n} for n in names], "databases": [db["name"] for db in databases.values()], "notes": notes, "deployment": None}
         self.db.audit(actor["username"], "projeto.criado", (tags or names)[0], ", ".join(names + out["databases"]))
         if d.get("deploy", True):
             out.update(self._publish_in_turn(actor, [made[n] for n in order]))
         return out
 
-    def _check_part_names(self, names):
+    def _check_part_names(self, names) -> None:
         bad = next((n for n in names if not SLUG.match(n)), None)
         if bad is not None:
             raise PanelError(f"nome «{bad[:40]}»: use de 3 a 40 caracteres, minúsculas, números e hífen", 400, {"field": "name", "value": bad})
@@ -66,7 +67,7 @@ class ProjectSetupMixin(Area):
         if taken:
             raise PanelError(f"já existe uma aplicação chamada {taken['name']}", 409, {"field": "name", "value": taken["name"]})
 
-    def _part_env(self, actor, made, name, part, databases, tags, notes):
+    def _part_env(self, actor, made, name, part, databases, tags, notes) -> None:
         """Variáveis de uma parte. Partes que pedem o mesmo tipo de banco usam o mesmo: é um projeto só."""
         plain = []
         for e in part.get("env") or []:
@@ -85,14 +86,14 @@ class ProjectSetupMixin(Area):
         if plain:
             self.set_env(actor, made[name], plain)
 
-    def _part_address(self, key, target, notes):
+    def _part_address(self, key, target, notes) -> str:
         """Quem abre o endereço decide a forma dele: o navegador da pessoa usa o de fora; outro container, o nome dentro da rede do Docker."""
         if PUBLIC_ENV.match(key) or FRONT_KEY.search(key):
             notes.append(f"{key} ficou com o endereço deste servidor (porta {target['host_port']}). Quando cadastrar o domínio de {target['name']}, troque o valor e publique de novo.")
             return self.p.network.app_address(target)
         return f"http://tb-{target['slug']}:{target['container_port']}"
 
-    def _new_database_name(self, base, engine, databases):
+    def _new_database_name(self, base, engine, databases) -> str:
         """projeto-db; com mais de um tipo de banco, projeto-redis. Se já existir, ganha um número."""
         slug = "".join(c if c.isascii() and c.isalnum() else "-" for c in base.lower()).strip("-")[:30].strip("-") or "projeto"
         name, n, first = "", 1, f"{slug}-{engine if databases else 'db'}"
@@ -100,7 +101,7 @@ class ProjectSetupMixin(Area):
             name, n = first if n == 1 else f"{first}-{n}", n + 1
         return name
 
-    def _undo_project(self, made, databases):
+    def _undo_project(self, made, databases) -> None:
         for aid in made.values():
             self.delete_app(BOT, aid)
         for db in databases.values():
@@ -109,11 +110,11 @@ class ProjectSetupMixin(Area):
                 self.p.data.delete_database(BOT, row["id"])
                 self.engine.remove_volume(row["volume"])        # nasceu agora, vazio; com a senha antiga, atrapalharia a próxima tentativa
 
-    def _publish_in_turn(self, actor, ids):
+    def _publish_in_turn(self, actor, ids) -> dict[str, Any]:
         """A primeira publicação sai já; as outras, até duas ao mesmo tempo, conforme as anteriores terminam."""
         first = self.p.deploys.request_deploy(actor, ids[0], queue=True)        # fora do horário de publicar, espera a abertura
 
-        def rest():
+        def rest() -> None:
             for aid in ids[1:]:
                 while len(self.p._running & set(ids)) >= AT_ONCE and not self.p.stop_flag.is_set():
                     time.sleep(0.5)

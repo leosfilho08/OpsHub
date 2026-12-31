@@ -10,6 +10,7 @@ import mimetypes
 import re
 import time
 from pathlib import Path
+from typing import Any
 
 STATIC = Path(__file__).parent / "static"
 mimetypes.add_type("font/woff2", ".woff2")      # nem todo sistema conhece
@@ -18,14 +19,14 @@ FOREVER, REVALIDATE = "public, max-age=31536000, immutable", "public, max-age=60
 CHECK_SECONDS = 2
 
 
-def compressible(ctype):
+def compressible(ctype) -> bool:
     return ctype.startswith("text/") or ctype in COMPRESSIBLE
 
 
 class Asset:
     __slots__ = ("body", "gz", "ctype", "etag")
 
-    def __init__(self, path):
+    def __init__(self, path) -> None:
         self.body = path.read_bytes()
         self.ctype = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
         self.gz = gzip.compress(self.body, 6, mtime=0) if len(self.body) > 1200 and compressible(self.ctype) else None
@@ -33,11 +34,12 @@ class Asset:
 
 
 class Assets:
-    def __init__(self, root=STATIC):
+    def __init__(self, root=STATIC) -> None:
         self.root = root.resolve()
-        self.files, self.version, self._stamp, self._checked = {}, "", None, 0
+        self.files, self.version, self._checked = {}, "", 0.0
+        self._stamp: list[Any] | None = None
 
-    def _refresh(self):
+    def _refresh(self) -> None:
         """Relê os arquivos quando algum muda (atualização do painel ou desenvolvimento), olhando o disco no máximo a cada 2 s."""
         if self._stamp and time.monotonic() - self._checked < CHECK_SECONDS:
             return
@@ -57,7 +59,7 @@ class Assets:
         a = self.files.get(name) if name != "index.html" else None
         return (a, FOREVER if m and m.group(1) == self.version else REVALIDATE) if a else (None, None)
 
-    def index(self, head=""):
+    def index(self, head="") -> str:
         """Página inicial, com os endereços desta versão e a marca no cabeçalho."""
         self._refresh()
         base = f"/v/{self.version}/"

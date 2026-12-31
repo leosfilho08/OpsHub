@@ -1,7 +1,9 @@
 """Parte do motor Docker que lê e muda redes: quem está em cada uma, com que endereço, e que portas cada container usa."""
 import json
+from typing import Any
 
 from . import legacy
+from .part import Part
 
 
 def first_json(out):
@@ -12,7 +14,7 @@ def first_json(out):
         return []
 
 
-def _ports(c, running):
+def _ports(c, running) -> list[Any]:
     """Ligado: as portas que o Docker abriu. Parado: as que ele vai pedir quando ligar."""
     table = ((c.get("NetworkSettings") or {}).get("Ports") if running else (c.get("HostConfig") or {}).get("PortBindings")) or {}
     out = {}
@@ -25,13 +27,13 @@ def _ports(c, running):
     return [out[k] for k in sorted(out)]
 
 
-class NetworksCliMixin:
+class NetworksCliMixin(Part):
     def _inspect_all(self, ls, inspect):
         rc, out = self._run(ls, timeout=30)
         ids = out.split() if rc == 0 else []
         return first_json(self._run([*inspect, *ids], timeout=60)[1]) if ids else []
 
-    def list_networks(self):
+    def list_networks(self) -> list[Any]:
         """[{name, driver, internal, subnets, project, custom}]"""
         res = []
         for n in self._inspect_all(["network", "ls", "-q"], ["network", "inspect"]):
@@ -41,7 +43,7 @@ class NetworksCliMixin:
                         "project": labels.get("com.docker.compose.project", ""), "custom": legacy.label(labels, "custom") == "1"})
         return res
 
-    def network_members(self):
+    def network_members(self) -> list[Any]:
         """Todos os containers, inclusive parados. `env` serve só para o painel descobrir quem usa quem; nunca vai para a tela."""
         res = []
         for c in self._inspect_all(["ps", "-aq"], ["inspect"]):
@@ -63,6 +65,6 @@ class NetworksCliMixin:
             return self.connect_net(net, container, aliases)
         return rc == 0 or "already exists" in out, out.strip()[-200:]
 
-    def create_network(self, name, internal=False, subnet=""):
+    def create_network(self, name, internal=False, subnet="") -> tuple[bool, Any]:
         rc, out = self._run(["network", "create", "--label", "opshub.custom=1", *(["--internal"] if internal else []), *(["--subnet", subnet] if subnet else []), name], timeout=30)
         return rc == 0, out.strip()[-300:]

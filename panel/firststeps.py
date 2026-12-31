@@ -8,7 +8,9 @@ import os
 import re
 import tempfile
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import compose, dbneeds, envguide, gitops, langversions, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
@@ -34,7 +36,7 @@ GIT_ERRORS = (
 )
 
 
-def clean_repo_url(text):
+def clean_repo_url(text) -> tuple[Any, Any]:
     """Aceita o que a pessoa copia do navegador: sem https://, com /tree/<branch>, com .git ou com barra no fim. Devolve (endereço, branch)."""
     url, branch = str(text or "").strip().rstrip("/"), ""
     if re.match(r"^(www\.)?(github\.com|gitlab\.com|bitbucket\.org)/", url):
@@ -67,7 +69,7 @@ def suggest_name(url, taken):
     return name
 
 
-def _text(root, path):
+def _text(root, path) -> str:
     """Conteúdo de um arquivo do repositório; vazio se for link, grande demais ou estiver fora da pasta."""
     try:
         if path.is_symlink() or not path.is_file() or not compose.inside(root, path):
@@ -78,7 +80,7 @@ def _text(root, path):
         return ""
 
 
-def _sources(folder):
+def _sources(folder) -> Iterator[Any]:
     seen = 0
     for base, dirs, files in os.walk(folder):        # não segue links
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS and not d.startswith("."))
@@ -90,11 +92,11 @@ def _sources(folder):
                 yield Path(base) / f
 
 
-def _port_ok(value):
+def _port_ok(value) -> bool:
     return 1 <= int(value) <= 65535
 
 
-def guess_runtime(root, folder, dockerfile):
+def guess_runtime(root, folder, dockerfile) -> tuple[int, Any, bool]:
     """(porta, caminho do health check, porta encontrada?). Na dúvida, 3000 e a página inicial."""
     port = health = None
     for ln in dockerfile.replace("\\\n", " ").splitlines():
@@ -131,13 +133,13 @@ def env_example(root, folder):
 FILE_DB = re.compile(r"""["'](?:better-sqlite3|sqlite3|sqlite)["']\s*:|provider\s*=\s*"sqlite"|sqlite:///|\bsqlite3\.connect\(|jdbc:sqlite:""")
 
 
-def file_database(root, folder):
+def file_database(root, folder) -> bool:
     """O projeto guarda dados num arquivo SQLite? Só diz que sim quando a pista está no código ou nas dependências."""
     names = ("package.json", "prisma/schema.prisma", ".env.example", "src/main/resources/application.properties", "app.py", "main.py", "config.py", "database.py", "app/database.py", "app/__init__.py", "src/main.py")
     return any(FILE_DB.search(_text(root, folder / n)) for n in names)
 
 
-def node_tests(root, folder):
+def node_tests(root, folder) -> dict[str, Any] | None:
     try:
         test = json.loads(_text(root, folder / "package.json") or "{}")["scripts"]["test"]
     except (ValueError, KeyError, TypeError):
@@ -148,7 +150,7 @@ def node_tests(root, folder):
     return {"image": f"node:{langversions.node(stackdetect.Project(folder, 0, '/', False))}-alpine", "command": f"{'npm ci' if lock else 'npm install'} && npm test"}
 
 
-def read_folder(root, folder, recipes=()):
+def read_folder(root, folder, recipes=()) -> dict[str, Any] | None:
     """O que o painel sabe publicar nesta pasta; None quando não reconhece nada."""
     dockerfile = _text(root, folder / "Dockerfile")
     port, health, sure = guess_runtime(root, folder, dockerfile)
@@ -173,7 +175,7 @@ API_KEY = re.compile(r"(?:API|BACKEND|SERVER)(?:_|$).*(?:URL|URI|HOST|BASE|ENDPO
 FRONT_KEY = re.compile(r"FRONT|CLIENT_URL|CORS|ALLOWED_ORIGIN|SITE_URL|WEB_URL", re.I)
 
 
-def read_setup(root, folder, info):
+def read_setup(root, folder, info) -> dict[str, Any]:
     """O que dá para ligar sozinho nesta pasta: os testes que só precisam do código, a migração do banco e a variável que ela usa."""
     rel = "" if folder == root else folder.relative_to(root).as_posix() + "/"
     tests = [{**t, "dir": (rel + t["dir"]).removesuffix("/.") if rel else t["dir"]} for t in testdetect.detect(folder)]
@@ -198,11 +200,11 @@ def read_setup(root, folder, info):
     return {**info, "env": env, "tests": tests, "migration": migration}
 
 
-def _is_front(part):
+def _is_front(part) -> bool:
     return bool(part["stack"] and part["stack"]["id"] in ("node-site", "static")) or bool(FRONT_NAME.search(part["path"].split("/")[-1]))
 
 
-def link_parts(parts):
+def link_parts(parts) -> None:
     """Num projeto com frontend e backend, as variáveis de um que pedem o endereço do outro. Só quando há um candidato só: na dúvida, a pessoa escolhe."""
     fronts, backs = [p for p in parts if _is_front(p)], [p for p in parts if not _is_front(p)]
     for part, others, wanted in [(p, backs, API_KEY) for p in fronts] + [(p, fronts, FRONT_KEY) for p in backs]:
@@ -210,12 +212,12 @@ def link_parts(parts):
             e["uses"] = others[0]["path"] if len(others) == 1 and not e["database"] and wanted.search(e["key"]) else ""
 
 
-def candidate_folders(root, recipes=()):
+def candidate_folders(root, recipes=()) -> list[dict[str, Any]]:
     """Subpastas (até dois níveis) com algo que o painel sabe publicar: repositórios com frontend/ e backend/."""
     return [{"path": p["path"], "name": p["name"]} for p in read_folders(root, recipes)]
 
 
-def read_folders(root, recipes=()):
+def read_folders(root, recipes=()) -> list[Any]:
     """O mesmo de candidate_folders, com tudo o que foi lido de cada pasta."""
     out = []
     for level in ("*", "*/*"):
@@ -230,7 +232,7 @@ def read_folders(root, recipes=()):
 
 class FirstStepsMixin(Area):
     # ------------------------------------------------------------------ andamento
-    def onboarding(self, user=None):
+    def onboarding(self, user=None) -> dict[str, Any]:
         apps = [a for a in self.p.orgs.visible_apps(user) if not a["preview_of"]]
         live = [a for a in apps if a["current_deployment_id"]]
         steps = [
@@ -246,7 +248,7 @@ class FirstStepsMixin(Area):
         return {"steps": out, "done": done, "total": len(out), "dismissed": self.db.setting("onboarding_dismissed") == "1", "complete": done == len(out),
                 "published": bool(live), "pending_app": {"id": pending["id"], "name": pending["name"]} if pending else None}
 
-    def _platform_steps(self):
+    def _platform_steps(self) -> list[Any]:
         g = self.db.setting
         two_factor = self.db.one("SELECT 1 FROM users WHERE role='admin' AND disabled=0 AND totp_enabled=1")
         return [
@@ -256,18 +258,18 @@ class FirstStepsMixin(Area):
             ("2fa", "Ativar a verificação em duas etapas do administrador", two_factor, "#/settings/conta", "É a proteção mais importante da conta que pode publicar containers."),
         ]
 
-    def onboarding_dismiss(self, actor):
+    def onboarding_dismiss(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         self.db.set_setting("onboarding_dismissed", "1")
         self.db.audit(actor["username"], "onboarding.ocultado", "", "")
         return {"ok": True}
 
-    def onboarding_seen(self, actor):
+    def onboarding_seen(self, actor) -> dict[str, Any]:
         """A pessoa abriu ou adiou o guia: ele não abre mais sozinho para ela."""
         self.db.x("UPDATE users SET guide_at=? WHERE id=?", (time.time(), actor["id"]))
         return {"ok": True}
 
-    def guide_first(self, actor):
+    def guide_first(self, actor) -> bool:
         """Abrir o guia sozinho? Só para quem nunca o viu, pode publicar e ainda não tem nenhuma aplicação."""
         if actor["role"] not in ("dev", "admin"):
             return False
@@ -275,7 +277,7 @@ class FirstStepsMixin(Area):
         return bool(row and not row["guide_at"] and not self.p.orgs.visible_apps(actor))
 
     # ------------------------------------------------------------------ leitura do repositório
-    def repo_inspect(self, actor, d):
+    def repo_inspect(self, actor, d) -> dict[str, Any]:
         self.require(actor, "dev")
         url, url_branch = clean_repo_url(d.get("repo_url"))
         err = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
@@ -304,7 +306,7 @@ class FirstStepsMixin(Area):
             text, kind = explain_git(e)
             raise self.Error(text, 422, {"kind": kind}) from None
 
-    def _inspect_tree(self, root, wanted):
+    def _inspect_tree(self, root, wanted) -> dict[str, Any]:
         root = root.resolve()
         folder = root / wanted
         if not compose.inside(root, folder) or not folder.is_dir():

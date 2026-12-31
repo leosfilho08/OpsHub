@@ -15,6 +15,7 @@ import shutil
 import string
 import time
 from pathlib import Path
+from typing import Any
 
 from .ansiblejobs import AnsibleJobsMixin
 from .ansiblefiles import AnsibleFilesMixin
@@ -28,7 +29,7 @@ VERSIONS_KEEP = 60
 
 class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, AnsibleJobsMixin):
     # ------------------------------------------------------------------ leitura/gravação da configuração
-    def _ans_values(self):
+    def _ans_values(self) -> dict[Any, Any]:
         try:
             saved = json.loads(self.db.setting("ansible_values") or "{}")
         except ValueError:
@@ -52,11 +53,11 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         except ValueError:
             return {}
 
-    def _ans_visible(self, values):
+    def _ans_visible(self, values) -> dict[Any, Any]:
         """Campos que contam: os que dependem de um interruptor desligado são ignorados."""
         return {k: v for k, v in values.items() if not FIELDS[k].get("requires") or values.get(FIELDS[k]["requires"][0]) == FIELDS[k]["requires"][1]}
 
-    def ansible_config(self, actor):
+    def ansible_config(self, actor) -> dict[str, Any]:
         self.require(actor, "viewer")
         values, secrets = self._ans_values(), self._ans_secrets()
         saved = json.loads(self.db.setting("ansible_values") or "{}") if self.db.setting("ansible_values") else {}
@@ -64,7 +65,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
                 "secrets": [{**s, "set": bool(secrets.get(s["key"])), "required": bool(s["required"]) and (s["required"] is True or bool(values.get(s["required"])))} for s in SECRETS],
                 "findings": self.ansible_findings(values, self._ans_inventory(), secrets), "tags": TAGS, "binary": bool(shutil.which("ansible-playbook")), "can_edit": actor["role"] == "admin"}
 
-    def ansible_save_config(self, actor, d):
+    def ansible_save_config(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         incoming = d.get("values")
         if not isinstance(incoming, dict):
@@ -91,7 +92,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         self.db.audit(actor["username"], "ansible.config", "variáveis", ", ".join(sorted(diff)) or ("inventário" if inv != before_inv else "sem mudanças"))
         return {"ok": True, "changed": sorted(changes), "findings": self.ansible_findings(new, inv, self._ans_secrets())}
 
-    def _ans_clean_inventory(self, items):
+    def _ans_clean_inventory(self, items) -> list[Any]:
         if not isinstance(items, list) or len(items) > 200:
             raise self.Error("lista de servidores inválida")
         out, names = [], set()
@@ -106,7 +107,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
             out.append(c)
         return out
 
-    def ansible_apply_preset(self, actor, d):
+    def ansible_apply_preset(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         p = PRESETS.get(str(d.get("preset", "")))
         if not p:
@@ -114,7 +115,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         return {"values": p["values"]}
 
     # ------------------------------------------------------------------ segredos (somente escrita)
-    def ansible_set_secrets(self, actor, d):
+    def ansible_set_secrets(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         secrets, changed = self._ans_secrets(), []
         spec = {s["key"]: s for s in SECRETS}
@@ -135,7 +136,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         self.db.audit(actor["username"], "ansible.segredos", "cofre", ", ".join(sorted(set(changed))) or "sem mudanças")      # só os nomes, nunca os valores
         return {"ok": True, "set": sorted(k for k, v in secrets.items() if v)}
 
-    def ansible_generate_secret(self, actor, d):
+    def ansible_generate_secret(self, actor, d) -> dict[str, Any]:
         """Gera um valor forte, guarda cifrado e devolve UMA vez (para o admin anotar, p. ex. a senha do backup)."""
         self.require(actor, "admin")
         spec = next((s for s in SECRETS if s["key"] == d.get("key")), None)
@@ -153,7 +154,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         self.db.audit(actor["username"], "ansible.segredo.gerado", spec["key"])
         return {"key": spec["key"], "value": v}
 
-    def ansible_reveal_secret(self, actor, key):
+    def ansible_reveal_secret(self, actor, key) -> dict[str, Any]:
         self.require(actor, "admin")
         if key not in SECRET_KEYS:
             raise self.Error("segredo desconhecido", 404)
@@ -164,10 +165,10 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         return {"key": key, "value": v}
 
     # ------------------------------------------------------------------ avisos (o que falta e o que é arriscado)
-    def ansible_findings(self, values, inv, secrets):
+    def ansible_findings(self, values, inv, secrets) -> list[Any]:
         out = []
 
-        def add(level, msg, key=""):
+        def add(level, msg, key="") -> None:
             out.append({"level": level, "msg": msg, "key": key})
         v = self._ans_visible(values)
         control = [h for h in inv if h["group"] == "control"]
@@ -214,7 +215,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         order = {"error": 0, "warn": 1, "info": 2}
         return sorted(out, key=lambda x: order[x["level"]])
 
-    def ansible_validate(self, actor, d):
+    def ansible_validate(self, actor, d) -> dict[str, Any]:
         self.require(actor, "viewer")
         values = self._ans_values()
         for k, v in (d.get("values") or {}).items():
@@ -227,7 +228,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         return {"findings": self.ansible_findings(values, inv, self._ans_secrets())}
 
     # ------------------------------------------------------------------ arquivos gerados
-    def _ans_extra_vars(self, values):
+    def _ans_extra_vars(self, values) -> dict[Any, Any]:
         v = self._ans_visible(values)
         ev = {k: val for k, val in v.items() if k not in PANEL_ONLY}
         ev["monitoring_enabled"] = bool(values.get("monitoring_enabled"))
@@ -236,7 +237,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
             del ev["panel_repo_url"]
         return ev
 
-    def _ans_inventory_doc(self, inv, values):
+    def _ans_inventory_doc(self, inv, values) -> dict[str, Any]:
         key = values.get("ssh_key_path") or str(Path.home() / ".ssh" / "id_ed25519")
         children = {}
         for g, _ in GROUPS:
@@ -246,7 +247,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         return {"all": {"children": children, "vars": {"ansible_ssh_private_key_file": key,
                 "ansible_ssh_common_args": f"-o StrictHostKeyChecking={values.get('ssh_host_key_policy', 'accept-new')} -o BatchMode=yes"}}}
 
-    def ansible_preview(self, actor):
+    def ansible_preview(self, actor) -> dict[str, Any]:
         self.require(actor, "viewer")
         values, inv = self._ans_values(), self._ans_inventory()
         secrets = self._ans_secrets()
@@ -262,7 +263,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         return {"vars_yaml": vars_yaml, "inventory": "\n".join(ini), "vault_example": vault, "command": cmd, "secrets_defined": names}
 
     # ------------------------------------------------------------------ versões da configuração
-    def _ans_snapshot(self, actor, note, values, inv):
+    def _ans_snapshot(self, actor, note, values, inv) -> None:
         saved = {k: v for k, v in values.items() if v != FIELDS[k]["default"]}
         last = self.db.one("SELECT values_json, inventory FROM ansible_cfg_versions ORDER BY id DESC LIMIT 1")
         if last and json.loads(last["values_json"]) == saved and json.loads(last["inventory"]) == inv:
@@ -271,7 +272,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
                   (time.time(), actor["username"], str(note or "")[:200], json.dumps(saved), json.dumps(inv)))
         self.db.x("DELETE FROM ansible_cfg_versions WHERE id NOT IN (SELECT id FROM ansible_cfg_versions ORDER BY id DESC LIMIT ?)", (VERSIONS_KEEP,))
 
-    def ansible_versions(self, actor):
+    def ansible_versions(self, actor) -> list[Any]:
         self.require(actor, "viewer")
         rows = self.db.q("SELECT * FROM ansible_cfg_versions ORDER BY id DESC LIMIT 40")
         out = []
@@ -284,7 +285,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
                         "changes": [{"key": k, "label": FIELDS[k]["label"], "from": pv.get(k, FIELDS[k]["default"]), "to": vals.get(k, FIELDS[k]["default"])} for k in keys] + ([{"key": "inventory", "label": "Servidores", "from": count(len(pi), "servidor", "servidores"), "to": count(len(inv), "servidor", "servidores")}] if pi != inv else [])})
         return out
 
-    def ansible_restore_version(self, actor, vid):
+    def ansible_restore_version(self, actor, vid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM ansible_cfg_versions WHERE id=?", (vid,))
         if not r:
@@ -298,7 +299,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         self.db.audit(actor["username"], "ansible.config.restaurada", f"#{vid}")
         return {"ok": True}
 
-    def ansible_import_servers(self, actor):
+    def ansible_import_servers(self, actor) -> dict[str, Any]:
         """Servidores já cadastrados no painel (aba Servidores) viram workers do inventário."""
         self.require(actor, "admin")
         have = {h["host"] for h in self._ans_inventory()}

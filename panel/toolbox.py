@@ -14,6 +14,7 @@ import subprocess
 import time
 import uuid
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import halt, progress
@@ -42,16 +43,16 @@ def home():
     return os.environ.get("HOME") or "/tmp"
 
 
-def proxies():
+def proxies() -> dict[Any, Any]:
     return {k: os.environ[k] for k in PROXIES if os.environ.get(k)}
 
 
-def _loopback(address):
+def _loopback(address) -> bool:
     return (urlsplit(address if "://" in address else f"http://{address}").hostname or "") in LOOPBACK
 
 
 class Toolbox:
-    def __init__(self, engine, folder, on=True, memory="2g"):
+    def __init__(self, engine, folder, on=True, memory="2g") -> None:
         self.engine, self.folder, self.on, self.memory = engine, Path(folder), on, memory
         self._failed = {}           # imagem que não baixou -> quando
 
@@ -72,7 +73,7 @@ class Toolbox:
             raise ToolError(f"não consegui preparar a imagem {image}: {out.strip()[-300:]}")
         return image
 
-    def _build_ansible(self):
+    def _build_ansible(self) -> tuple[bool, Any]:
         lent = proxies()
         net = ["--network", "host"] if any(_loopback(v) for k, v in lent.items() if "no" not in k.lower()) else []
         rc, out = self._docker(["build", "-t", ANSIBLE_IMAGE, *net, *(x for k in lent for x in ("--build-arg", k)), "-"], 1800, ANSIBLE_FILE)
@@ -88,7 +89,7 @@ class Toolbox:
         return p.returncode, p.stdout + p.stderr
 
     @staticmethod
-    def tofu_image(version_text):
+    def tofu_image(version_text) -> str:
         """A imagem da mesma versão que `tofu version` mostrou na máquina; sem nada instalado, a padrão."""
         m = re.search(r"\bv(\d+\.\d+\.\d+(?:-[0-9a-z.]+)?)", version_text or "")
         return f"{TERRAFORM_IMAGE if 'Terraform' in (version_text or '') else TOFU_IMAGE}:{m[1] if m else TOFU_VERSION}"
@@ -104,7 +105,7 @@ class Toolbox:
             part.replace(f)
         return f
 
-    def command(self, image, argv, env, write=(), read=(), cwd=None, network="bridge"):
+    def command(self, image, argv, env, write=(), read=(), cwd=None, network="bridge") -> tuple[list[Any], dict[str, Any], str]:
         """(comando, variáveis, nome do container). O valor das variáveis vai pelo ambiente do Docker: na linha de comando, outro usuário o veria."""
         name, base = f"tb-ferramenta-{uuid.uuid4().hex[:12]}", home()
         ca = next((f for f in CA_FILES if os.path.isfile(f)), None)
@@ -121,11 +122,11 @@ class Toolbox:
             args += ["-w", str(cwd)]
         return [*args, image, *argv], {**self.engine._env(), **env}, name
 
-    def drop(self, name):
+    def drop(self, name) -> None:
         """Parar de esperar pelo comando não para o container."""
         self._docker(["rm", "-f", "-v", name], 60)
 
-    def clean(self):
+    def clean(self) -> None:
         """Sobras de um painel que caiu no meio."""
         found = self._docker(["ps", "-aq", "--filter", f"label={LABEL}=1"], 30)[1].split() if self.on else []
         if found:
@@ -158,7 +159,7 @@ class Toolbox:
             raise
 
     @staticmethod
-    def _machine_login():
+    def _machine_login() -> bool:
         """O Git desta máquina tem login guardado? Um repositório pode depender dele, e ele não entra no container."""
         base = Path(home())
         try:

@@ -9,6 +9,8 @@ import signal
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
+from typing import Any
 
 TERM_SECONDS = 5            # o que não encerrar com o pedido educado é encerrado à força
 
@@ -20,29 +22,29 @@ class Cancelled(Exception):
 
 
 class Stop:
-    def __init__(self):
+    def __init__(self) -> None:
         self.asked, self.who = threading.Event(), ""
         self._told, self._firm, self._proc, self._mu = False, 0, None, threading.Lock()
 
-    def ask(self, who):
+    def ask(self, who) -> None:
         with self._mu:
             self.who = self.who or who
             self.asked.set()
             if not self._firm:
                 self._kill()
 
-    def check(self):
+    def check(self) -> None:
         if self.asked.is_set() and not self._told:
             self._told = True
             raise Cancelled(self.who)
 
-    def _kill(self):
+    def _kill(self) -> None:
         proc = self._proc
         if not proc:
             return
         _signal(proc, signal.SIGTERM)
 
-        def force():
+        def force() -> None:
             if proc.poll() is None:
                 _signal(proc, signal.SIGKILL)
         late = threading.Timer(TERM_SECONDS, force)
@@ -50,7 +52,7 @@ class Stop:
         late.start()
 
     @contextlib.contextmanager
-    def watching(self, proc):
+    def watching(self, proc) -> Iterator[None]:
         with self._mu:
             self._proc = proc
             if self.asked.is_set() and not self._told and not self._firm:
@@ -62,7 +64,7 @@ class Stop:
                 self._proc = None
 
     @contextlib.contextmanager
-    def firm(self):
+    def firm(self) -> Iterator[None]:
         with self._mu:
             self._firm += 1
         try:
@@ -72,7 +74,7 @@ class Stop:
                 self._firm -= 1
 
 
-def _signal(proc, sig):
+def _signal(proc, sig) -> None:
     """Para o grupo inteiro: o `docker build` é um programa que chama outro, e o filho seguraria a saída aberta."""
     with contextlib.suppress(OSError):
         os.killpg(proc.pid, sig)
@@ -83,7 +85,7 @@ def current():
 
 
 @contextlib.contextmanager
-def bound(stop):
+def bound(stop) -> Iterator[Any]:
     _line.stop = stop
     try:
         yield stop
@@ -91,7 +93,7 @@ def bound(stop):
         _line.stop = None
 
 
-def sleep(seconds):
+def sleep(seconds) -> None:
     check()
     stop = current()
     if not stop or stop.asked.is_set():         # já avisado: é a limpeza que espera
@@ -100,7 +102,7 @@ def sleep(seconds):
         stop.check()
 
 
-def check():
+def check() -> None:
     stop = current()
     if stop:
         stop.check()

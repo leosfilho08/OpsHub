@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 from pathlib import Path
+from typing import Any
 from urllib.parse import urldefrag, urljoin, urlsplit
 
 from .testreport import FAILED, PASSED, SKIPPED, case
@@ -39,12 +40,12 @@ class Check:
     url: str                     # endereço direto da versão testada (http://127.0.0.1:porta)
     config: dict
     domain: str = ""             # domínio público, quando há
-    log: object = print
+    log: Any = print
     stop: threading.Event = field(default_factory=threading.Event)
 
 
 # ------------------------------------------------------------------ pedidos
-def _once(url, timeout):
+def _once(url, timeout) -> tuple[Any, dict[str, Any], Any]:
     u = urlsplit(url)
     conn = (http.client.HTTPSConnection(u.hostname, u.port, timeout=timeout, context=ssl.create_default_context()) if u.scheme == "https"
             else http.client.HTTPConnection(u.hostname, u.port, timeout=timeout))
@@ -73,13 +74,13 @@ def fetch(url, domain="", timeout=WAIT):
         return 0, b"", (time.monotonic() - t0) * 1000, why, hop
 
 
-def _percentile(values, p):
+def _percentile(values, p) -> float:
     values = sorted(values)
     return values[min(len(values) - 1, int(len(values) * p / 100))] if values else 0.0
 
 
 # ------------------------------------------------------------------ tipos
-def page(c: Check):
+def page(c: Check) -> list[Any]:
     out = []
     for p in c.config["pages"]:
         status, body, ms, err, _ = fetch(c.url + p["path"], c.domain)
@@ -90,7 +91,7 @@ def page(c: Check):
     return out
 
 
-def speed(c: Check):
+def speed(c: Check) -> list[dict[str, Any]]:
     path, limit, times = c.config["path"], c.config["max_ms"], []
     for _ in range(20):
         status, _, ms, err, _ = fetch(c.url + path, c.domain)
@@ -104,12 +105,12 @@ def speed(c: Check):
     return [case(f"{path} responde em até {limit} ms", FAILED if slow > limit else PASSED, slow, f"levou {slow:.0f} ms" if slow > limit else "")]
 
 
-def load(c: Check):
+def load(c: Check) -> list[dict[str, Any]]:
     """Várias pessoas ao mesmo tempo, por pouco tempo. Os limites do formulário evitam que o teste derrube a aplicação."""
     path, end = c.config["path"], time.monotonic() + c.config["seconds"]
     times, errors, lock = [], [], threading.Lock()
 
-    def person():
+    def person() -> None:
         while time.monotonic() < end and not c.stop.is_set():
             status, _, ms, err, _ = fetch(c.url + path, c.domain, 10)
             with lock:
@@ -128,12 +129,13 @@ def load(c: Check):
             case(f"{path} responde em até {limit} ms com {c.config['users']} pessoas", FAILED if slow > limit or not times else PASSED, slow, f"os mais lentos levaram {slow:.0f} ms" if times and slow > limit else "" if times else "nenhum pedido deu certo")]
 
 
-def https(c: Check):
+def https(c: Check) -> list[dict[str, Any]]:
     if not c.domain:
         raise NotApplicable("a aplicação não tem domínio cadastrado")
     try:
         with socket.create_connection((c.domain, 443), timeout=WAIT) as raw, ssl.create_default_context().wrap_socket(raw, server_hostname=c.domain) as s:
-            ends = ssl.cert_time_to_seconds(s.getpeercert()["notAfter"])
+            cert: Any = s.getpeercert()
+            ends = ssl.cert_time_to_seconds(cert["notAfter"])
     except ssl.SSLCertVerificationError as e:
         return [case("Certificado válido", FAILED, 0, f"o navegador recusaria este endereço: {e.verify_message}")]
     except OSError as e:
@@ -146,15 +148,15 @@ def https(c: Check):
 
 
 class _Links(HTMLParser):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
         self.found = []
 
-    def handle_starttag(self, tag, attrs):
+    def handle_starttag(self, tag, attrs) -> None:
         self.found += [v for k, v in attrs if v and (tag, k) in {("a", "href"), ("link", "href"), ("script", "src"), ("img", "src")}]
 
 
-def links(c: Check):
+def links(c: Check) -> list[Any]:
     """Segue os endereços da própria aplicação a partir de uma página, em largura, e aponta os que não abrem."""
     start = c.url + c.config["path"]
     queue, origin, bad = [(start, "")], {start: ""}, []
@@ -177,7 +179,7 @@ def links(c: Check):
     return bad or [case(f"{count(seen, 'link abre', 'links abrem')} a partir de {c.config['path']}", PASSED)]
 
 
-def browser_job(c):
+def browser_job(c) -> tuple[Any, str, dict[str, Any], Any]:
     """(imagem, comando, variáveis, código) do teste que abre as páginas num Chromium de verdade."""
     out, body = tempfile.TemporaryFile(), (Path(__file__).parent / "testbrowser.py").read_bytes()
     with tarfile.open(fileobj=out, mode="w") as tar:
@@ -196,7 +198,7 @@ def _path(v):
 
 
 def _number(label, lo, hi):
-    def read(v):
+    def read(v) -> int:
         try:
             n = int(v)
         except (TypeError, ValueError):
@@ -207,7 +209,7 @@ def _number(label, lo, hi):
     return read
 
 
-def _pages(v):
+def _pages(v) -> list[Any]:
     rows = [{"path": _path(x.get("path")), "text": str(x.get("text") or "").strip()[:200]} for x in v or [] if isinstance(x, dict)]
     if not rows or len(rows) > 20:
         raise KindError("informe de 1 a 20 páginas")
@@ -216,7 +218,7 @@ def _pages(v):
 
 HOME = [{"path": "/", "text": ""}]
 # tipo → (função, {campo: (como ler, valor padrão)}); função None = roda em container
-KINDS = {
+KINDS: dict[str, Any] = {
     "page": (page, {"pages": (_pages, HOME)}),
     "speed": (speed, {"path": (_path, "/"), "max_ms": (_number("tempo máximo", 10, 60000), 800)}),
     "https": (https, {"days": (_number("dias", 1, 90), 14)}),
@@ -227,7 +229,7 @@ KINDS = {
 NAMES = {"page": "Páginas abrem", "speed": "Tempo de resposta", "https": "HTTPS válido", "links": "Links quebrados", "load": "Várias pessoas ao mesmo tempo", "browser": "Abrir no navegador"}
 
 
-def clean_config(kind, config):
+def clean_config(kind, config) -> dict[Any, Any]:
     """Só os campos do tipo, cada um conferido e com o valor padrão quando não veio."""
     if kind not in KINDS:
         raise KindError("tipo de teste desconhecido")

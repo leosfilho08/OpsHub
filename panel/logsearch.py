@@ -11,8 +11,10 @@ import re
 import time
 import unicodedata
 from collections import deque
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 
@@ -34,7 +36,7 @@ def fold(text):
     return text if text.isascii() else "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
 
 
-def words_of(query):
+def words_of(query) -> list[Any]:
     """Palavras que precisam aparecer na mesma linha. Entre aspas, a frase inteira."""
     return [fold(a or b) for a, b in re.findall(r'"([^"]+)"|(\S+)', query)]
 
@@ -57,7 +59,7 @@ def split_line(line):
 
 class LogSearchMixin(Area):
     # ------------------------------------------------------------------ de onde vêm as linhas
-    def _log_sources(self, actor, scope):
+    def _log_sources(self, actor, scope) -> list[Any]:
         """Containers em que procurar. `scope`: vazio (aplicações), "infra" (bancos e serviços), "all" ou o id de uma aplicação.
         Log de serviço é só para administradores, como na tela dele."""
         out = []
@@ -70,7 +72,7 @@ class LogSearchMixin(Area):
                 out += [{"kind": kind, "id": r["id"], "name": r["name"], "container": r["container"], "engine": self.engine} for r in self.db.q(f"SELECT id,name,container FROM {table} ORDER BY name")]  # nosec B608: nomes fixos
         return out
 
-    def _app_log_sources(self, a):
+    def _app_log_sources(self, a) -> list[dict[str, Any]]:
         base = {"kind": "app", "id": a["id"], "name": a["name"], "slug": a["slug"], "engine": self.engine}
         if a["kind"] == "cron":
             return [{**base, "container": f"tb-{a['slug']}", "runs": True}]
@@ -81,7 +83,7 @@ class LogSearchMixin(Area):
         return [{**base, "container": pl["name"], "part": f"réplica {pl['idx'] + 1}" if len(act) > 1 else "", "engine": self.engine.for_server(pl["server"]), "live": published} for pl in act]
 
     @contextlib.contextmanager
-    def _source_lines(self, src, since, until=None):
+    def _source_lines(self, src, since, until=None) -> Iterator[tuple[Any, Any]]:
         """→ (gerador de (horário, texto), estado): primeiro o que foi guardado das versões anteriores, depois o container de agora."""
         state = {"cut": False, "error": ""}
         if src.get("runs"):
@@ -92,19 +94,19 @@ class LogSearchMixin(Area):
             if src.get("live", True):
                 live, state = stack.enter_context(src["engine"].log_lines(src["container"], since, until))
 
-            def lines():
+            def lines() -> Iterator[Any]:
                 for path in self._kept_files(src):
                     yield from self._kept_lines(path, since, until)
                 yield from map(split_line, live)
             yield lines(), state
 
-    def _run_lines(self, app_id, since, until):
+    def _run_lines(self, app_id, since, until) -> Iterator[tuple[Any, Any]]:
         for r in self.db.q("SELECT started_at,log FROM cron_runs WHERE app_id=? AND started_at>=? AND started_at<=? ORDER BY id", (app_id, since or 0, until or time.time())):
             for line in (r["log"] or "").splitlines():
                 yield r["started_at"], ANSI.sub("", line)
 
     # ------------------------------------------------------------------ buscar
-    def logs_search(self, actor, query, hours=1, scope="", errors=False):
+    def logs_search(self, actor, query, hours=1, scope="", errors=False) -> dict[str, Any]:
         """Linhas com todas as palavras, das mais novas às mais antigas, com quantas cada lugar tem."""
         self.require(actor, "dev")
         words = words_of(str(query or "")[:200])
@@ -121,7 +123,7 @@ class LogSearchMixin(Area):
         return {"lines": lines, "total": sum(f["total"] for f in found), "places": [{k: f[k] for k in ("kind", "id", "name", "container", "part", "total")} for f in found if f["total"]],
                 "searched": len(sources), "problems": [{"name": f["name"], "why": f["why"]} for f in found if f["why"]], "seconds": round(time.time() - t0, 1), "since": since}
 
-    def _search_source(self, src, words, errors, since):
+    def _search_source(self, src, words, errors, since) -> dict[str, Any]:
         keep, total, last = deque(maxlen=LIMIT), 0, since
         try:
             with self._source_lines(src, since) as (lines, state):
@@ -149,7 +151,7 @@ class LogSearchMixin(Area):
             return "o Docker deste servidor não guarda os logs (veja o log-driver no daemon.json)"
         return error
 
-    def logs_around(self, actor, container, at):
+    def logs_around(self, actor, container, at) -> dict[str, Any]:
         """O que aconteceu logo antes e logo depois de uma linha."""
         self.require(actor, "dev")
         src = next((s for s in self._log_sources(actor, "all") if s["container"] == container), None)
@@ -174,13 +176,13 @@ class LogSearchMixin(Area):
     def _kept_dir(self) -> Path:
         return self.cfg.logs_dir / "apps"
 
-    def _kept_files(self, src):
+    def _kept_files(self, src) -> list[Any]:
         """Do mais antigo ao mais novo. O nome termina no horário em que o container saiu."""
         folder = self._kept_dir() / src.get("slug", "")
         return sorted(folder.glob(f"{src['container']}.*.log.gz")) if src.get("slug") and folder.is_dir() else []
 
     @staticmethod
-    def _kept_lines(path, since, until):
+    def _kept_lines(path, since, until) -> Iterator[tuple[Any, Any]]:
         if since and int(path.name.split(".")[-3]) < since:       # o container saiu antes do período
             return
         with gzip.open(path, "rt", errors="replace") as f:
@@ -189,7 +191,7 @@ class LogSearchMixin(Area):
                 if (not since or at is None or at >= since) and (not until or at is None or at <= until):
                     yield at, text
 
-    def keep_logs(self, a, container, eng):
+    def keep_logs(self, a, container, eng) -> None:
         """Guarda as últimas linhas de um container que vai ser trocado. Nunca atrapalha a publicação."""
         try:
             if getattr(eng, "kind", "docker") == "kubernetes" or eng.status(container) == "absent":
@@ -207,13 +209,13 @@ class LogSearchMixin(Area):
         except Exception:  # noqa: BLE001
             return
 
-    def kept_logs_cleanup(self):
+    def kept_logs_cleanup(self) -> None:
         """Apaga o que passou do prazo, também de aplicações que ninguém publica mais."""
         for p in self._kept_dir().glob("*/*.log.gz"):
             if int(p.name.split(".")[-3]) < time.time() - KEEP_DAYS * 86400:
                 p.unlink(missing_ok=True)
 
-    def drop_kept_logs(self, a):
+    def drop_kept_logs(self, a) -> None:
         """A aplicação foi removida: os logs guardados dela também saem."""
         folder = self._kept_dir() / a["slug"]
         for p in folder.glob("*.log.gz") if folder.is_dir() else ():

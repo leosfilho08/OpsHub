@@ -4,6 +4,7 @@ Quem veio do Catálogo usa o logo do aplicativo. As outras são reconhecidas pel
 nada é executado nem buscado na internet. O que não é reconhecido fica sem logo, e a tela mostra a primeira letra do nome."""
 import json
 import re
+from typing import Any
 
 from .area import Area
 from .catalogart import logo_url
@@ -36,7 +37,7 @@ def _python(p):
     return next((t for t in PYTHON if re.search(rf"(?<![\w-]){t}(?![\w-])", text)), "python")
 
 
-def _java(p):
+def _java(p) -> str:
     return "spring" if any("springframework.boot" in p.read(f) for f in ("pom.xml", "build.gradle", "build.gradle.kts")) else "java"
 
 
@@ -63,7 +64,7 @@ def recognize(folder, dockerfile="Dockerfile"):
 
 
 class AppTechMixin(Area):
-    def _tech_init(self):
+    def _tech_init(self) -> None:
         self._tech = {}         # {aplicação: (publicação e pastas de quando foi lida, tecnologia)}
 
     def app_tech(self, a, last_id):
@@ -82,13 +83,13 @@ class AppTechMixin(Area):
             self._tech[a["id"]] = (seen, tech)
         return tech
 
-    def store_logos(self):
+    def store_logos(self) -> dict[str, Any]:
         """{"loja/item": (título, endereço do logo)} do que foi instalado pelo Catálogo como aplicação ou banco."""
         return {f"{r['source']}/{r['key']}": (r["title"], logo_url(r["id"], r["logo"])) for r in self.db.q(
             "SELECT i.id,i.key,i.title,i.logo,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id "
             "WHERE s.name || '/' || i.key IN (SELECT store_item FROM apps UNION SELECT store_item FROM databases)")}
 
-    def apps_with_faces(self, actor):
+    def apps_with_faces(self, actor) -> list[Any]:
         """A lista de Aplicações, cada uma com `face`: {name, logo} do aplicativo do Catálogo ou da tecnologia do código."""
         apps, store, own = self.p.orgs.visible_apps(actor), self.store_logos(), self.app_logos()
         views = self.app_views(apps, actor)
@@ -96,19 +97,19 @@ class AppTechMixin(Area):
             v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), store, own)
         return views
 
-    def app_with_face(self, actor, app_id):
+    def app_with_face(self, actor, app_id) -> dict[Any, Any]:
         a = self.get_app(app_id)
         v = self.app_view(a, actor)
         v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), self.store_logos(), self.app_logos())
         return v
 
-    def _face(self, a, last_id, store, own=None):
+    def _face(self, a, last_id, store, own=None) -> dict[str, Any]:
         """`own`: a imagem que alguém escolheu para a aplicação (applogo.py). O teste e o preview usam a da original."""
         face = self._known_face(a, last_id, store)
         mine = (own or {}).get(a.get("preview_of") or a["id"])
         return {**face, "logo": mine, "own": True} if mine else face
 
-    def _known_face(self, a, last_id, store):
+    def _known_face(self, a, last_id, store) -> dict[str, Any]:
         if a["store_item"] in store:
             title, logo = store[a["store_item"]]
             return {"name": title, "logo": logo}

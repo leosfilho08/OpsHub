@@ -3,6 +3,7 @@ import json
 import re
 import threading
 import time
+from typing import Any
 
 from .area import Area
 
@@ -16,13 +17,13 @@ STATS_TTL = 10
 
 
 class DockerHostMixin(Area):
-    _dstats = {"data": {}, "at": 0.0, "busy": False}
+    _dstats: dict[str, Any] = {"data": {}, "at": 0.0, "busy": False}
 
     def _stats_cached(self):
         """`docker stats` leva 1-3 s; devolve o último resultado e renova em segundo plano (a tela nunca espera por ele)."""
         c = self._dstats
         if time.time() - c["at"] > STATS_TTL and not c["busy"]:
-            def refresh():
+            def refresh() -> None:
                 try:
                     c["data"], c["at"] = self.engine.stats(), time.time()
                 finally:
@@ -36,7 +37,7 @@ class DockerHostMixin(Area):
                 threading.Thread(target=refresh, daemon=True).start()
         return c["data"]
 
-    def _owner_map(self):
+    def _owner_map(self) -> dict[Any, Any]:
         """container -> {kind, ref, name} para o que o painel gerencia."""
         m = {}
         for a in self.db.q("SELECT id,name,slug,compose_services FROM apps"):
@@ -53,7 +54,7 @@ class DockerHostMixin(Area):
         m["tb-tunel"] = {"kind": "proxy", "id": 0, "name": "Túnel da Cloudflare"}
         return m
 
-    def docker_overview(self):
+    def docker_overview(self) -> dict[str, Any]:
         ok, ver = self.engine.available()
         if not ok:
             return {"available": False, "detail": ver, "containers": [], "counts": {}}
@@ -76,7 +77,7 @@ class DockerHostMixin(Area):
                 return c
         raise self.Error("container não encontrado", 404)
 
-    def docker_action(self, actor, name, action):
+    def docker_action(self, actor, name, action) -> dict[str, Any]:
         self.require(actor, "admin" if action == "remove" else "dev")
         if action not in ACTIONS:
             raise self.Error("ação inválida")
@@ -89,7 +90,7 @@ class DockerHostMixin(Area):
             raise self.Error(f"falhou: {out}", 500)
         return {"ok": True, "msg": f"{name} {ACTIONS[action]}"}
 
-    def docker_logs(self, actor, name, tail=300):
+    def docker_logs(self, actor, name, tail=300) -> dict[str, Any]:
         self.require(actor, "dev")
         self._container(name)
         return {"logs": self.engine.logs(name, max(10, min(int(tail), 2000)))}

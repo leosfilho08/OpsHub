@@ -5,6 +5,7 @@ de qual container é pelo cgroup. No Docker Desktop os containers ficam dentro d
 import os
 import re
 import time
+from typing import Any
 
 from .area import Area
 from .imagescan import SCAN_NAME
@@ -22,7 +23,7 @@ ADVICE = {
 }
 
 
-def _ticks():
+def _ticks() -> dict[Any, Any]:
     out = {}
     for pid in filter(str.isdigit, os.listdir("/proc")):
         try:
@@ -43,7 +44,7 @@ def _cgroup(pid):
         return ""
 
 
-def read_busy(wait=1.0):
+def read_busy(wait=1.0) -> list[Any]:
     """[(nome do processo, id do container ou "", % do servidor, é deste painel, é de um build)], do que mais usa para o que menos usa."""
     try:
         before, t0 = _ticks(), time.monotonic()
@@ -65,7 +66,7 @@ def read_busy(wait=1.0):
 class BusyMixin(Area):
     busy_reader = staticmethod(read_busy)
 
-    def busy_now(self):
+    def busy_now(self) -> list[dict[str, Any]]:
         """[{"name", "kind", "pct"}] de quem mais usa o processador deste servidor. `pct` é parte do servidor inteiro."""
         rows, total = self.busy_reader(), {}
         if any(r[1] for r in rows):
@@ -74,7 +75,7 @@ class BusyMixin(Area):
             ids = {}
         known = self.p.machines._owner_map()
 
-        def add(who, pct):
+        def add(who, pct) -> None:
             total[who] = total.get(who, 0) + pct
         for name, cid, pct, mine, build in rows:
             if cid:
@@ -113,7 +114,7 @@ class BusyMixin(Area):
         return f"container {container}" if container else "um container que já saiu", "container"
 
 
-def busy_text(busy):
+def busy_text(busy) -> str:
     """"Quem mais usa agora: varredura de vulnerabilidades (62%), loja (14%). Costuma passar…"."""
     if not busy:
         return ""

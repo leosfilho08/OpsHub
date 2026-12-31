@@ -5,6 +5,7 @@ não guarda de quem foi o acesso (o endereço já chega sem o fim, vira o nome d
 import json
 import re
 import time
+from typing import Any
 
 from .area import Area
 from . import geoip
@@ -20,7 +21,7 @@ ID = re.compile(r"^(?:\d+|[0-9a-f]{8}-[0-9a-f-]{27}|[0-9a-f]{16,}|(?=[\w-]*\d)(?
 ASSET = re.compile(r"\.(?:js|mjs|css|map|png|jpe?g|gif|svg|webp|avif|ico|woff2?|ttf|txt|xml|webmanifest|mp4)$", re.I)
 
 
-def shape(path):
+def shape(path) -> str:
     """/pedidos/123 e /pedidos/456 são a mesma página; os arquivos do site (imagens, scripts) contam juntos."""
     path = path.split("?")[0][:300] or "/"
     if ASSET.search(path):
@@ -28,12 +29,12 @@ def shape(path):
     return "/".join(":id" if ID.match(x) else x for x in path.split("/"))[:160] or "/"
 
 
-def local_day(ts):
+def local_day(ts) -> int:
     """O número do dia no relógio deste servidor, para "hoje" virar à meia-noite daqui."""
     return int((ts + time.localtime(ts).tm_gmtoff) // 86400)
 
 
-def tally(lines):
+def tally(lines) -> tuple[dict[Any, Any], dict[Any, Any], dict[Any, Any]]:
     """{(endereço, hora): [acessos, erros 4xx, erros 5xx, ms]}, {(endereço, dia, página): [acessos, erros 5xx, ms, maior ms]} e
     {(endereço, dia, rede de onde veio): acessos}."""
     hours, pages, nets = {}, {}, {}
@@ -63,7 +64,7 @@ def tally(lines):
 class VisitsMixin(Area):
     _visits_at = None           # (arquivo, posição) até onde já foi lido
 
-    def visits_tick(self):
+    def visits_tick(self) -> None:
         """Soma o que chegou desde a última leitura."""
         if self.db.setting("proxy_enabled") != "1":
             return
@@ -77,19 +78,19 @@ class VisitsMixin(Area):
             self._visits_add(now[:cut].decode("utf-8", "replace").splitlines())
         self.db.set_setting("visits_at", json.dumps(self._visits_at))
 
-    def _log_as_expected(self):
+    def _log_as_expected(self) -> None:
         """Depois de uma atualização do painel, o proxy ainda usa o arquivo da versão anterior, que pode registrar menos."""
         file = self.cfg.data_dir / "proxy" / "Caddyfile"
         if file.is_file() and proxymod.LOGS % LOG not in file.read_text(encoding="utf-8"):
             self.p.machines.sync_proxy()
 
-    def _visits_saved(self):
+    def _visits_saved(self) -> tuple[Any, ...] | None:
         try:
             return tuple(json.loads(self.db.setting("visits_at") or "null") or ()) or None
         except ValueError:
             return None
 
-    def _visits_add(self, lines):
+    def _visits_add(self, lines) -> None:
         hours, pages, nets = tally(lines)
         owner = {d: a["id"] for a in self.db.q("SELECT * FROM apps WHERE domain!=''") for d, leads_to in self.app_domains(a) if not leads_to}
         self.db.many("INSERT INTO app_visits(app_id,hour,hits,err4,err5,ms) VALUES(?,?,?,?,?,?) ON CONFLICT(app_id,hour) DO UPDATE SET hits=hits+excluded.hits, err4=err4+excluded.err4, "
@@ -110,7 +111,7 @@ class VisitsMixin(Area):
 
         self._countries_add({(owner[host], day, net): n for (host, day, net), n in nets.items() if host in owner})
 
-    def _countries_add(self, nets):
+    def _countries_add(self, nets) -> None:
         if not nets:
             return
         table, rows = geoip.Countries(), {}
@@ -120,13 +121,13 @@ class VisitsMixin(Area):
             rows[key] = rows.get(key, 0) + n
         self.db.many("INSERT INTO app_countries(app_id,day,country,hits) VALUES(?,?,?,?) ON CONFLICT(app_id,day,country) DO UPDATE SET hits=hits+excluded.hits", [(*k, n) for k, n in rows.items()])
 
-    def visits_cleanup(self):
+    def visits_cleanup(self) -> None:
         now = time.time()
         self.db.x("DELETE FROM app_visits WHERE hour<?", (int(now // 3600) - KEEP_HOURS,))
         self.db.x("DELETE FROM app_pages WHERE day<?", (int(now // 86400) - KEEP_PAGES,))
         self.db.x("DELETE FROM app_countries WHERE day<=?", (local_day(now) - KEEP_COUNTRIES,))
 
-    def visits_map(self, days=7, app_id=None):
+    def visits_map(self, days=7, app_id=None) -> dict[str, Any]:
         """De onde vêm os acessos de todas as aplicações, ou de uma: [{code, hits}] do maior para o menor. "local" é a rede daqui, e "" o que a tabela não conhece."""
         since = local_day(time.time()) - max(1, min(int(days or 7), KEEP_COUNTRIES))
         one = [self.p.apps.get_app(int(app_id))["id"]] if app_id else []
@@ -134,7 +135,7 @@ class VisitsMixin(Area):
         return {"proxy": self.db.setting("proxy_enabled") == "1", "places": rows, "table_from": geoip.DATA_FROM,
                 "apps": self.db.q("SELECT id, name FROM apps WHERE domain!='' ORDER BY name")}
 
-    def app_visits(self, app_id, hours=24):
+    def app_visits(self, app_id, hours=24) -> dict[str, Any]:
         """O que a aba Métricas mostra. Os horários sem acesso aparecem com zero."""
         a, hours = self.p.apps.get_app(app_id), max(1, min(int(hours or 24), KEEP_HOURS))
         why = "" if a["domain"] and self.db.setting("proxy_enabled") == "1" else "domain" if not a["domain"] else "proxy"

@@ -5,6 +5,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from typing import Any
 from urllib.parse import urlsplit
 
 API = "https://api.telegram.org"
@@ -25,7 +26,7 @@ SAID = [("bot was blocked", "a pessoa bloqueou o bot. Peça para ela abrir a con
 
 
 class TelegramError(Exception):
-    def __init__(self, code, said, params=None):
+    def __init__(self, code, said, params=None) -> None:
         self.code, self.params = code, params or {}
         known = next((text for part, text in SAID if part in said.lower()), "")
         super().__init__("o Telegram recusou o token. Copie de novo no @BotFather" if code in (401, 404) else known or f"o Telegram recusou a mensagem, código {code}" + (f": {said[:160]}" if said else ""))
@@ -43,11 +44,11 @@ def call(opener, token, method, **body):
         raise TelegramError(e.code, str(said.get("description") or ""), said.get("parameters")) from None
 
 
-def bot_name(opener, token):
+def bot_name(opener, token) -> str:
     return str((call(opener, token, "getMe") or {}).get("username") or "")
 
 
-def conversations(opener, token):
+def conversations(opener, token) -> list[Any]:
     """Quem falou com o bot nas últimas 24 horas (o tempo que o Telegram guarda), sem repetir: [{"id", "name", "kind"}]."""
     found = {}
     for update in call(opener, token, "getUpdates", limit=100, allowed_updates=["message", "channel_post", "my_chat_member"]) or []:
@@ -59,12 +60,12 @@ def conversations(opener, token):
     return list(found.values())
 
 
-def opens_in_telegram(url):
+def opens_in_telegram(url) -> bool:
     """O Telegram recusa a mensagem inteira quando um botão aponta para um endereço sem ponto, como localhost."""
     return "." in (urlsplit(url).hostname or "")
 
 
-def message(title, text, actions):
+def message(title, text, actions) -> dict[str, Any]:
     """Corpo da mensagem: título em negrito e as ações como botões; a que não pode ser botão vai escrita."""
     buttons = [a for a in actions if opens_in_telegram(a["url"])]
     lines = [f"<b>{html.escape(title)}</b>"] + ([html.escape(text[:MAX_TEXT])] if text else []) + [html.escape(f"{a['label']}: {a['url']}") for a in actions if a not in buttons]

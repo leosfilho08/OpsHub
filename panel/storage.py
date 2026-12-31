@@ -13,26 +13,27 @@ administrador vê o caminho e confirma com a própria senha do painel. A senha d
 import os
 import re
 import time
+from typing import Any
 
 from .area import Area
 from . import security
 
 PROC_MOUNTS = "/proc/mounts"      # trocado nos testes
 PATH_OK = re.compile(r"^/[A-Za-z0-9._@+/-]{1,200}$")
-FORBIDDEN = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/lib/docker", "/var/run", "/snap", "/tmp")
+FORBIDDEN: tuple[str, ...] = ("/bin", "/boot", "/dev", "/etc", "/lib", "/lib32", "/lib64", "/libx32", "/proc", "/root", "/run", "/sbin", "/sys", "/usr", "/var/lib/docker", "/var/run", "/snap", "/tmp")
 NO_CREATE = ("/var/lib", "/var/log", "/var/cache", "/var/spool", "/var/mail", "/var/backups")   # guardam dados de outros programas: não criamos nada ali
-TEMPORARY = ("/var/tmp", "/tmp")       # o sistema apaga sozinho arquivos antigos destas pastas
+TEMPORARY: tuple[str, ...] = ("/var/tmp", "/tmp")       # o sistema apaga sozinho arquivos antigos destas pastas
 BLOCK_FS = {"ntfs": "NTFS", "ntfs3": "NTFS", "fuseblk": "NTFS/exFAT (fuseblk)", "exfat": "exFAT", "vfat": "FAT", "msdos": "FAT", "cifs": "CIFS/SMB", "smb3": "CIFS/SMB", "9p": "9p", "vboxsf": "pasta compartilhada do VirtualBox"}
 WARN_FS = {"nfs": "NFS", "nfs4": "NFS", "fuse.sshfs": "SSHFS", "fuse.mergerfs": "mergerfs"}
 PSEUDO = {"proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "cgroup", "cgroup2", "overlay", "squashfs", "securityfs", "debugfs", "tracefs", "configfs", "fusectl", "mqueue",
           "hugetlbfs", "pstore", "bpf", "autofs", "binfmt_misc", "efivarfs", "ramfs", "nsfs", "rpc_pipefs", "fuse.lxcfs", "fuse.gvfsd-fuse", "fuse.portal"}
 
 
-def _unescape(s):
+def _unescape(s) -> str:
     return re.sub(r"\\([0-7]{3})", lambda m: chr(int(m.group(1), 8)), s)
 
 
-def read_mounts():
+def read_mounts() -> list[Any]:
     out = []
     try:
         with open(PROC_MOUNTS) as f:
@@ -54,7 +55,7 @@ def covering_mount(path):
     return best
 
 
-def is_temporary(path):
+def is_temporary(path) -> bool:
     return any(str(path) == t or str(path).startswith(t + "/") for t in TEMPORARY)
 
 
@@ -75,11 +76,11 @@ def validate_path(path):
     return path
 
 
-def _inside(path, base):
+def _inside(path, base) -> bool:
     return path == base or path.startswith(base + "/")
 
 
-def can_write(folder):
+def can_write(folder) -> bool:
     return os.access(folder, os.W_OK | os.X_OK)
 
 
@@ -98,7 +99,7 @@ def nearest_folder(path):
     return path
 
 
-def plan(path):
+def plan(path) -> dict[str, Any]:
     """O que falta para usar `path`: nada, criar a pasta, ou criar com autorização. Não altera nada."""
     real = os.path.realpath(path)
     base = nearest_folder(real)
@@ -112,7 +113,7 @@ def plan(path):
             "mountpoint": state["mountpoint"], "device": state["device"], "fstype": state["fstype"], "free": state["free"], "blocked": state["blocked"]}
 
 
-def probe(path):
+def probe(path) -> dict[str, Any]:
     """Estado atual de um caminho: existe, onde está montado, sistema de arquivos, espaço livre e avisos."""
     info = {"path": path, "exists": False, "mountpoint": "", "device": "", "fstype": "", "total": 0, "free": 0, "system_disk": False, "blocked": "", "warning": ""}
     try:
@@ -140,7 +141,7 @@ def probe(path):
     return info
 
 
-def discover():
+def discover() -> list[Any]:
     """Discos/partições montados que servem de candidatos (somente leitura; nada é alterado)."""
     seen, out = set(), []
     for dev, mp, fs in read_mounts():
@@ -168,7 +169,7 @@ class StorageMixin(Area):
             raise self.Error("local de armazenamento não encontrado", 404)
         return r
 
-    def storage_locations(self):
+    def storage_locations(self) -> list[Any]:
         out = []
         for r in self.db.q("SELECT * FROM storage_locations ORDER BY name"):
             pr = probe(r["path"])
@@ -180,7 +181,7 @@ class StorageMixin(Area):
         return out
 
     @staticmethod
-    def _disk_gone(loc):
+    def _disk_gone(loc) -> bool:
         """O disco onde o local foi cadastrado não está mais montado?"""
         return bool(loc["mountpoint"]) and loc["mountpoint"] != "/" and covering_mount(os.path.realpath(loc["path"]))[1] != loc["mountpoint"]
 
@@ -195,7 +196,7 @@ class StorageMixin(Area):
             return pr["blocked"]
         return ""
 
-    def storage_discover(self, actor):
+    def storage_discover(self, actor) -> list[Any]:
         self.require(actor, "admin")
         return discover()
 
@@ -213,7 +214,7 @@ class StorageMixin(Area):
         self.require(actor, "admin")
         return self._storage_plan(path)
 
-    def _storage_create(self, actor, p, d, ip):
+    def _storage_create(self, actor, p, d, ip) -> None:
         """Cria a pasta do plano `p`, se faltar. Sem permissão, só com a senha do administrador e para o caminho que ele viu na tela."""
         if p["exists"]:
             return
@@ -241,7 +242,7 @@ class StorageMixin(Area):
             raise self.Error(f"não consegui criar {p['real']}: {out}", 500)
         self.db.audit(actor["username"], "armazenamento.pasta_criada", p["real"], how, ip)
 
-    def storage_create_folder(self, actor, loc_id, d, ip=""):
+    def storage_create_folder(self, actor, loc_id, d, ip="") -> None:
         """Recria a pasta de um local já cadastrado que sumiu do disco."""
         self.require(actor, "admin")
         loc = self._loc(loc_id)
@@ -249,7 +250,7 @@ class StorageMixin(Area):
             raise self.Error(self.storage_problem(loc), 409)
         self._storage_create(actor, self._storage_plan(loc["path"]), d, ip)
 
-    def storage_add(self, actor, d, ip=""):
+    def storage_add(self, actor, d, ip="") -> int:
         self.require(actor, "admin")
         name = str(d.get("name", "")).strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
@@ -267,7 +268,7 @@ class StorageMixin(Area):
         self.db.audit(actor["username"], "armazenamento.adicionado", name, f"{path} ({pr['fstype']})")
         return lid
 
-    def storage_remove(self, actor, loc_id):
+    def storage_remove(self, actor, loc_id) -> None:
         self.require(actor, "admin")
         r = self._loc(loc_id)
         if self.db.one("SELECT 1 FROM databases WHERE storage_id=?", (loc_id,)) or self.db.one("SELECT 1 FROM services WHERE storage_id=?", (loc_id,)):

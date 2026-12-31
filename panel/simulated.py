@@ -6,6 +6,8 @@ import hashlib
 import re
 import threading
 import time
+from collections.abc import Iterator
+from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import legacy, simulated_db
@@ -16,13 +18,13 @@ from .simulated_tests import SimulatedTestsMixin
 
 
 class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrMixin, SimulatedTestsMixin):
-    def __init__(self, name="local", shared=None):
+    def __init__(self, name="local", shared=None) -> None:
         self.name = name
         self.images = {}          # imagem -> {"broken","wrong_version","sha"}
         self.containers = {}      # nome -> {"server","image","env","port"}
         self.dbs = {}
         self.docker_ok = True
-        self.shared = shared if shared is not None else {"history": [], "servers": {}, "proxy": {"running": False, "caddyfile": "", "reloads": 0}}
+        self.shared: dict[str, Any] = shared if shared is not None else {"history": [], "servers": {}, "proxy": {"running": False, "caddyfile": "", "reloads": 0}}
         self.history = self.shared["history"]   # (acao, nome/imagem), compartilhado entre os servidores simulados
         self.cstate, self.ext, self.limits = {}, {}, {}   # estado forçado, containers de terceiros, limites
         self.fail_start_names = set()
@@ -44,7 +46,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             self.shared["servers"][key] = SimulatedEngine(key, self.shared)
         return self.shared["servers"][key]
 
-    def _run(self, args, timeout=0, input_=None, config=None):
+    def _run(self, args, timeout=0, input_=None, config=None) -> tuple[int, str]:
         self.history.append(("docker", *args))
         return 0, "ok"
 
@@ -59,17 +61,17 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("transfer", image, dest.name))
         return True, "ok"
 
-    def ensure_proxy(self, caddyfile, http_port, https_port):
+    def ensure_proxy(self, caddyfile, http_port, https_port) -> tuple[bool, str]:
         self.shared["proxy"].update(running=True, path=str(caddyfile), ports=(http_port, https_port))
         self.history.append(("proxy-up",))
         return True, "ok"
 
-    def read_proxy_log(self, path, since, limit):
+    def read_proxy_log(self, path, since, limit) -> tuple[Any, tuple[int, Any]]:
         data = self.shared["proxy"].get("log", b"")
         start = since[1] if since else 0
         return data[start:], (1, start)
 
-    def reload_proxy(self):
+    def reload_proxy(self) -> tuple[bool, str]:
         from pathlib import Path
         pr = self.shared["proxy"]
         pr["caddyfile"] = Path(pr["path"]).read_text() if pr.get("path") else ""
@@ -82,24 +84,24 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return False, "Cannot connect to the Docker daemon (simulado)"
         return self.docker_ok, "fake-1.0"
 
-    def proxy_version(self):
+    def proxy_version(self) -> str:
         return "v2.0.0-fake" if self.docker_ok else ""
 
-    def ensure_tunnel(self, token):
+    def ensure_tunnel(self, token) -> tuple[bool, str]:
         self.ext["tb-tunel"] = {"image": "cloudflare/cloudflared:latest", "state": "running", "ports": ""}
         return True, "ok"
 
-    def remove_tunnel(self):
+    def remove_tunnel(self) -> None:
         self.ext.pop("tb-tunel", None)
 
-    def remove_proxy(self):
+    def remove_proxy(self) -> None:
         self.shared["proxy"]["running"] = False
 
-    def ensure_network(self):
+    def ensure_network(self) -> None:
         pass
 
     # --- imagens
-    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target=""):
+    def build(self, image, context, dockerfile, build_args, config=None, cache_ref="", target="") -> tuple[bool, str]:
         from pathlib import Path
         ctx = Path(context)
         if (ctx / "FAIL_BUILD").exists():
@@ -112,30 +114,30 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             self.history.append(("cache_from", cache_ref))
         return True, f"build ok {image}"
 
-    def trust_host(self, host, user, port):
+    def trust_host(self, host, user, port) -> str:
         return "SHA256:simulado"
 
-    def scan_ready(self):
+    def scan_ready(self) -> tuple[bool, str]:
         return True, ""
 
-    def scan_image(self, image):
+    def scan_image(self, image) -> tuple[bool, str, bool]:
         return True, "sem críticas", True
 
     # --- cadeia de suprimentos (simulado: os "registries" e as assinaturas são controlados por self.shared)
-    def push_as(self, image, ref, config=None):
+    def push_as(self, image, ref, config=None) -> tuple[bool, str]:
         if self.shared.get("push_fail") or image not in self.images:
             return False, "denied: requested access to the resource is denied"
         self.shared.setdefault("registry", {})[ref] = dict(self.images[image])
         self.history.append(("push", ref))
         return True, ""
 
-    def push_cache(self, image, cache_ref, config=None):
+    def push_cache(self, image, cache_ref, config=None) -> tuple[bool, str]:
         if self.shared.get("cache_push_fail"):
             return False, "denied: requested access to the resource is denied"
         self.history.append(("cache_push", cache_ref))
         return True, ""
 
-    def login_registry(self, host, user, password, config):
+    def login_registry(self, host, user, password, config) -> tuple[bool, str]:
         self.history.append(("login", host, user, config))
         self.shared.setdefault("login_inputs", []).append((host, user, password))
         cred = self.shared.get("registries", {}).get(host)
@@ -144,7 +146,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.shared.setdefault("logged", {}).setdefault(config, set()).add(host)
         return True, "Login Succeeded"
 
-    def image_available(self, ref, config=None):
+    def image_available(self, ref, config=None) -> tuple[bool, str]:
         from .devsecops import parse_ref
         if ref in self.images:
             return True, "presente localmente"
@@ -172,7 +174,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             self.history.append(("pull", ref))
         return ok, why
 
-    def tag(self, src, dst):
+    def tag(self, src, dst) -> bool:
         found = self.images.get(src) or next((m for m in self.images.values() if m.get("id") == src), None)
         if not found:
             return False
@@ -180,7 +182,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("tag", src, dst))
         return True
 
-    def image_fingerprint(self, image):
+    def image_fingerprint(self, image) -> dict[str, Any] | None:
         m = self.images.get(image)
         return {"layers": [m.get("content") or m.get("id")]} if m else None
 
@@ -189,7 +191,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         n = len(self.containers)
         return self.shared.get("host_usage", {}).get(server["name"], {"cpu": 12.0 + n, "load1": 0.4, "uptime": 1_036_800, "cores": 4, "mem_total_mb": 7963.0, "mem_used_mb": 2100.0 + 180 * n, "disk_total_gb": 78.6, "disk_used_gb": 31.2})
 
-    def hash_password(self, password):
+    def hash_password(self, password) -> str:
         return "$2a$14$" + hashlib.sha256(password.encode()).hexdigest()[:53]
 
     def container_image(self, name):
@@ -207,25 +209,25 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         m = self.images.get(image)
         return m.get("id") if m else None
 
-    def sbom_image(self, image):
+    def sbom_image(self, image) -> tuple[None, str]:
         return None, ""
 
-    def cosign_verify(self, image, pubkey_path, config=None):
+    def cosign_verify(self, image, pubkey_path, config=None) -> tuple[bool, str, bool]:
         if not self.shared.get("cosign"):
             return False, "cosign não instalado", False
         ok = image in self.shared.get("cosign_signed", set())
         return ok, "assinatura válida" if ok else "no matching signatures", True
 
-    def inspect_runtimes(self, names):
+    def inspect_runtimes(self, names) -> dict[Any, Any]:
         return {n: info for n in names if (info := self.inspect_runtime(n))}
 
-    def inspect_runtime(self, name):
+    def inspect_runtime(self, name) -> dict[str, Any] | None:
         c = self.containers.get(name) or self.dbs.get(name)
         if not c:
             return None
         rt = c.get("runtime") or {}
         base = {"image_id": (self.images.get(c.get("image")) or {}).get("id", ""), "image": c.get("image", ""), "privileged": False, "cap_add": ["NET_BIND_SERVICE"], "read_only": bool(rt.get("read_only")),
-                "network_mode": rt.get("network") or "opshub", "networks": sorted(self.container_networks(name)), "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
+                "network_mode": rt.get("network") or "opshub", "networks": sorted(self.container_networks(name) or ()), "pid_mode": "", "ipc_mode": "", "mounts": [], "devices": 0, "security_opt": ["no-new-privileges"], "user": rt.get("user", ""),
                 "restart_count": 0, "oom_killed": False, "running": self.cstate.get(name, "running") == "running"}
         base.update(self.shared.get("drift", {}).get(name, {}))
         return base
@@ -233,20 +235,20 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
     def daemon_info(self):
         return self.shared.get("daemon_info", {"SecurityOptions": ["name=seccomp,profile=builtin", "name=cgroupns"], "LiveRestoreEnabled": True, "LoggingDriver": "json-file", "ServerVersion": "29.0.0"})
 
-    def ensure_net(self, name):
+    def ensure_net(self, name) -> tuple[bool, str]:
         self.shared.setdefault("networks", {}).setdefault(name, set())
         self.history.append(("net", name))
         return True, ""
 
-    def _known_nets(self):
+    def _known_nets(self) -> set[Any]:
         used = set().union(*(self._nets().get((self.name, n), set()) for n in [*self.containers, *self.dbs, *self.ext])) if self.name else set()
         return {"opshub", "bridge", *used, *self.shared.setdefault("networks", {})}
 
-    def list_networks(self):
+    def list_networks(self) -> list[dict[str, Any]]:
         meta = self.shared.setdefault("net_meta", {})
         return [{"name": n, "driver": "bridge", "internal": False, "subnets": [f"172.{17 + i}.0.0/16"], "project": "", "custom": False, **meta.get(n, {})} for i, n in enumerate(sorted(self._known_nets()))]
 
-    def create_network(self, name, internal=False, subnet=""):
+    def create_network(self, name, internal=False, subnet="") -> tuple[bool, str]:
         if self.shared.get("no_pools") and not subnet:
             return False, "Error response from daemon: all predefined address pools have been fully subnetted"
         self.shared.setdefault("networks", {})[name] = set()
@@ -254,7 +256,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("net-create", name))
         return True, ""
 
-    def network_members(self):
+    def network_members(self) -> list[Any]:
         res = []
         for i, c in enumerate(self.list_containers()):
             box = self.containers.get(c["name"]) or self.dbs.get(c["name"]) or self.ext.get(c["name"], {})
@@ -271,25 +273,25 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
     def _nets(self):
         return self.shared.setdefault("attached", {})
 
-    def container_networks(self, container):
+    def container_networks(self, container) -> set[Any] | None:
         if container in self.ext:
             return set(self._nets().setdefault((self.name, container), {"bridge"}))
         known = container in self.containers or container in self.dbs or (container == "tb-proxy" and self.shared["proxy"]["running"])
         return set(self._nets().setdefault((self.name, container), {"opshub"})) if known else None
 
-    def disconnect_net(self, net, container):
+    def disconnect_net(self, net, container) -> tuple[bool, str]:
         if (net, container) in self.shared.get("fail_disconnect", ()):
             return False, "falha simulada"
         self._nets().setdefault((self.name, container), {"opshub"}).discard(net)
         self.history.append(("net-disconnect", net, container))
         return True, ""
 
-    def remove_net(self, name):
+    def remove_net(self, name) -> tuple[bool, str]:
         self.shared.setdefault("networks", {}).pop(name, None)
         self._nets().get((self.name, "tb-proxy"), set()).discard(name)
         return True, ""
 
-    def connect_net(self, net, container, aliases=()):
+    def connect_net(self, net, container, aliases=()) -> tuple[bool, str]:
         if (net, container) in self.shared.get("fail_connect", ()):
             return False, "falha simulada"
         self._nets().setdefault((self.name, container), {"opshub"}).add(net)
@@ -309,7 +311,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             time.sleep(delay)
         return self.pull(ref)
 
-    def copy_dir(self, base, dest, rel, image=None):
+    def copy_dir(self, base, dest, rel, image=None) -> tuple[bool, str]:
         import shutil
         if self.shared.get("fail_copy"):
             return False, "No space left on device"
@@ -317,17 +319,17 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("copy_dir", base, dest, rel))
         return True, ""
 
-    def images_present(self, images):
+    def images_present(self, images) -> set[Any]:
         return {i for i in images if self.image_exists(i)}
 
-    def image_exists(self, image):
+    def image_exists(self, image) -> bool:
         return image in self.images
 
-    def remove_image(self, image):
+    def remove_image(self, image) -> None:
         self.images.pop(image, None)
 
     # --- containers
-    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None):
+    def start(self, name, image, env, host_port, container_port, labels=None, memory="512m", cpus="1", hardened=True, bind="127.0.0.1", volumes=None, command=None, k8s=None, runtime=None) -> tuple[bool, str]:
         if name in self.fail_start_names:
             return False, f"falha simulada ao iniciar {name}"
         self.stop(name)
@@ -357,9 +359,9 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
 
     def _handler(self, meta, env):
         class H(BaseHTTPRequestHandler):
-            def log_message(self, *a): pass
+            def log_message(self, *a) -> None: pass
 
-            def do_GET(self):
+            def do_GET(self) -> None:
                 if self.path.startswith("/health"):
                     code, body = (503, {"status": "broken"}) if meta["broken"] else (200, {"status": "ok"})
                 elif self.path.startswith("/version"):
@@ -371,7 +373,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
                 self.send_response(code); self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
         return H
 
-    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()):
+    def start_db(self, name, image, env, volume, mount_path, host_port, container_port, command=None, extra=()) -> tuple[bool, str]:
         for src, _ in ((volume, mount_path), *extra):
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"      # como o Docker real com --mount
@@ -384,7 +386,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.dbs[name] = {"image": image, "env": env, "cmd": command, "port": host_port, "cport": container_port, "bind": "127.0.0.1", "volume": volume, "mount": mount_path, "extra": list(extra)}
         return True, "ok"
 
-    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1"):
+    def start_service(self, name, image, env, ports, mounts, command=None, memory="1g", bind="127.0.0.1") -> tuple[bool, str]:
         for src, _ in mounts:
             if str(src).startswith("/") and not os.path.isdir(src):
                 return False, f"invalid mount config for type \"bind\": bind source path does not exist: {src}"
@@ -396,14 +398,14 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("service", name, image))
         return True, "ok"
 
-    def create_folder(self, path, uid, gid):
+    def create_folder(self, path, uid, gid) -> tuple[bool, str]:
         self.history.append(("create_folder", path))
         if self.shared.get("fail_ensure_dirs"):
             return False, "permission denied"
         os.makedirs(path, exist_ok=True)
         return True, ""
 
-    def ensure_dirs(self, base, rels, image=None):
+    def ensure_dirs(self, base, rels, image=None) -> tuple[bool, str]:
         self.history.append(("ensure_dirs", base, tuple(rels)))
         if self.shared.get("fail_ensure_dirs"):
             return False, "permission denied"
@@ -411,7 +413,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             os.makedirs(os.path.join(base, r), exist_ok=True)
         return True, ""
 
-    def remove_dirs(self, base, rel, image=None):
+    def remove_dirs(self, base, rel, image=None) -> tuple[bool, str]:
         import shutil
         if not legacy.is_data_folder(rel):
             return False, "caminho recusado"
@@ -419,7 +421,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         shutil.rmtree(os.path.join(base, rel), ignore_errors=True)
         return True, ""
 
-    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory=""):
+    def run_release(self, image, command, env, volumes=None, timeout=900, runtime=None, memory="") -> tuple[bool, str]:
         self.shared["release_memory"] = memory
         self.history.append(("release", image, command))
         self.shared["release_network"] = (runtime or {}).get("network") or "opshub"
@@ -427,63 +429,63 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return False, f"$ {command}\nmigração falhou"
         return True, f"$ {command}\nmigração aplicada (DATABASE_URL={'definida' if 'DATABASE_URL' in env else 'ausente'})"
 
-    def halt(self, name):
+    def halt(self, name) -> tuple[bool, str]:
         self.history.append(("halt", name))
         self.cstate[name] = "exited"
         return True, "ok"
 
-    def volume_users(self, volume):
+    def volume_users(self, volume) -> list[Any]:
         mine = [n for n, c in self.containers.items() if any(v == volume for v, _ in c.get("volumes") or [])]
         return mine + [s["container"] for p in self._compose_state().values() for s in p.values() if volume in s.get("volumes", ()) and s["state"] == "running"]
 
-    def warming(self, name):
+    def warming(self, name) -> bool:
         return False
 
-    def resume(self, name):
+    def resume(self, name) -> tuple[bool, str]:
         self.history.append(("resume", name))
         self.cstate.pop(name, None)
         return True, "ok"
 
-    def restart(self, name):
+    def restart(self, name) -> tuple[bool, str]:
         self.history.append(("restart", name))
         return True, "ok"
 
-    def compose_container(self, workdir, service):
+    def compose_container(self, workdir, service) -> str:
         return ""
 
-    def bridge_address(self):
+    def bridge_address(self) -> str:
         return "127.0.0.1"
 
-    def compose_refresh(self, workdir, file, services, env):
+    def compose_refresh(self, workdir, file, services, env) -> tuple[bool, str]:
         return False, "na demonstração o Docker é simulado, e o Grafana de verdade não tem onde rodar"
 
-    def compose_here(self, workdir):
+    def compose_here(self, workdir) -> dict[Any, Any]:
         return {}
 
-    def dump_to_file(self, container, args, dest, timeout=3600):
+    def dump_to_file(self, container, args, dest, timeout=3600) -> tuple[bool, str]:
         import gzip
         with gzip.open(dest, "wb") as f:
             f.write(f"-- dump {container} {' '.join(args[:1])}\n{self.db_data.get(container, '')}".encode())
         self.history.append(("dump", container))
         return True, ""
 
-    def restore_from_file(self, container, args, src, timeout=3600):
+    def restore_from_file(self, container, args, src, timeout=3600) -> tuple[bool, str]:
         import gzip
         self.db_data[container] = gzip.open(src, "rb").read().decode().split("\n", 1)[1]
         self.history.append(("restore", container))
         return True, ""
 
-    def cp_from(self, container, path, dest):
+    def cp_from(self, container, path, dest) -> tuple[bool, str]:
         from pathlib import Path
         Path(dest).write_text(self.db_data.get(container, ""))
         return True, ""
 
-    def cp_to(self, container, src, path):
+    def cp_to(self, container, src, path) -> tuple[bool, str]:
         from pathlib import Path
         self.db_data[container] = Path(src).read_text()
         return True, ""
 
-    def backup_volume(self, volume, dest_dir, filename):
+    def backup_volume(self, volume, dest_dir, filename) -> tuple[bool, str]:
         from pathlib import Path
         import gzip
         with gzip.open(Path(dest_dir) / filename, "wb") as f:
@@ -492,11 +494,11 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         return True, ""
 
     # as pastas dos serviços existem de verdade (ensure_dirs), então a cópia também é de verdade
-    def folder_sizes(self, mounts, timeout=120):
+    def folder_sizes(self, mounts, timeout=120) -> dict[Any, Any]:
         from pathlib import Path
         return {dst: self.shared.get("folder_size") or sum(f.stat().st_size for f in Path(src).rglob("*") if f.is_file()) for src, dst in mounts}
 
-    def backup_folders(self, container, mounts, path):
+    def backup_folders(self, container, mounts, path) -> tuple[bool, str]:
         import io
         import json
         import tarfile
@@ -511,7 +513,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("folders-backup", container))
         return True, ""
 
-    def restore_folders(self, mounts, path):
+    def restore_folders(self, mounts, path) -> tuple[bool, str]:
         import shutil
         import tarfile
         from pathlib import Path
@@ -528,31 +530,31 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append(("folders-restore", len(mounts)))
         return True, ""
 
-    def start_trial(self, name, image, env, command=None):
+    def start_trial(self, name, image, env, command=None) -> tuple[bool, str]:
         if self.shared.get("fail_trial"):
             return False, "no space left on device"
         self.trials.add(name)
         self.history.append(("trial", name, image))
         return True, "ok"
 
-    def drop_trial(self, name=""):
+    def drop_trial(self, name="") -> None:
         self.trials.discard(name)
         self.db_data.pop(name, None)
 
-    def _create_volumes(self, mounts):
+    def _create_volumes(self, mounts) -> None:
         """Como o Docker: o volume nomeado que ainda não existe nasce vazio."""
         for src, _ in mounts:
             if not str(src).startswith("/"):
                 self.volumes.setdefault(src, "")
 
-    def volumes_with(self, prefix):
+    def volumes_with(self, prefix) -> list[Any]:
         return [v for v in self.volumes if v.startswith(prefix)]
 
-    def remove_volume(self, volume):
+    def remove_volume(self, volume) -> None:
         self.volumes.pop(volume, None)
         self.history.append(("vol-remove", volume))
 
-    def restore_volume(self, volume, src_dir, filename):
+    def restore_volume(self, volume, src_dir, filename) -> tuple[bool, str]:
         from pathlib import Path
         import gzip
         self.volumes[volume] = gzip.open(Path(src_dir) / filename, "rb").read().decode()
@@ -567,7 +569,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return known
         return True, f"-- dump de {name} ({args[0]})\nCREATE TABLE t();\n"
 
-    def terminal_command(self, name):
+    def terminal_command(self, name) -> tuple[list[Any], None]:
         """Shell FALSO para demonstração/testes: nunca executa o que o usuário digita."""
         import sys
         code = ("import sys\n"
@@ -578,7 +580,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
                 "    print('simulado: recebi ' + repr(line)); sys.stdout.write('$ '); sys.stdout.flush()\n")
         return [sys.executable, "-I", "-c", code, name], None
 
-    def stop(self, name):
+    def stop(self, name) -> None:
         c = self.containers.pop(name, None)
         self.cstate.pop(name, None)
         self.shared.get("logs", {}).pop(name, None)        # como no Docker: o log vai embora com o container
@@ -595,47 +597,47 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
             return "running" if self.shared["proxy"]["running"] else "missing"
         return self.cstate.get(name, "running") if name in self.containers or name in self.dbs else "absent"
 
-    def statuses(self):
+    def statuses(self) -> dict[Any, Any]:
         return {n: self.status(n) for n in (*self.containers, *self.dbs)}
 
-    def fate(self, name):
+    def fate(self, name) -> dict[str, Any]:
         """`shared["fate"]`: o que um teste quer que o container conte."""
         status = self.status(name)
         return {"status": status, "exit": 0, "oom": False, "restarts": 0, "up": 3600 if status == "running" else 0, **self.shared.get("fate", {}).get(name, {})}
 
-    def no_avx(self):
+    def no_avx(self) -> bool:
         return bool(self.shared.get("no_avx"))
 
     def data_names(self, volume, image):
         return self.shared.get("data_names", {}).get(volume, [])
 
-    def logs(self, name, tail=200):
+    def logs(self, name, tail=200) -> str:
         rows = self.shared.get("logs", {}).get(name, [])
         return "\n".join(self._log_rows(rows[-tail:])) or f"logs de {name}"
 
-    def write_log(self, name, text, at=None):
+    def write_log(self, name, text, at=None) -> None:
         """Escreve uma linha no log do container simulado."""
         self.shared.setdefault("logs", {}).setdefault(name, []).append((at or time.time(), text))
 
     @staticmethod
-    def _log_rows(rows):
+    def _log_rows(rows) -> list[str]:
         return [f"{time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(at))}.{int(at % 1 * 1e9):09d}Z {text}" for at, text in rows]
 
     @contextlib.contextmanager
-    def log_lines(self, name, since=None, until=None, tail=None, seconds=15):
+    def log_lines(self, name, since=None, until=None, tail=None, seconds=15) -> Iterator[tuple[Any, dict[str, Any]]]:
         rows = [r for r in sorted(self.shared.get("logs", {}).get(name, [])) if (not since or r[0] >= since) and (not until or r[0] <= until)]
         yield iter(self._log_rows(rows[-tail:] if tail else rows)), {"cut": False, "error": "" if self.status(name) != "absent" or self._compose_owns(name) else f"Error: No such container: {name}"}
 
-    def published_ports(self):
+    def published_ports(self) -> list[Any]:
         res = [{"name": n, "ip": c["bind"], "host_port": c["port"], "container_port": c["cport"]} for n, c in self.containers.items() if c["port"]]
         res += [{"name": n, "ip": d["bind"], "host_port": d["port"], "container_port": d["cport"]} for n, d in self.dbs.items() if d.get("port")]
         return res
 
-    def stats(self):
+    def stats(self) -> dict[Any, Any]:
         return {n: (1.5, 42.0) for n in self.containers}
 
     # --- gerenciador de containers da máquina
-    def list_containers(self):
+    def list_containers(self) -> list[Any]:
         res = []
         for n, c in list(self.containers.items()) + list(self.dbs.items()):
             st = self.cstate.get(n, "running")
@@ -662,7 +664,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
         self.history.append((action, name))
         return True, name
 
-    def container_update(self, name, memory=None, cpus=None, restart=None):
+    def container_update(self, name, memory=None, cpus=None, restart=None) -> tuple[bool, Any]:
         self.limits[name] = {"memory_mb": int(memory.rstrip("m")) if memory else self.limits.get(name, {}).get("memory_mb", 0), "cpus": float(cpus) if cpus else self.limits.get(name, {}).get("cpus", 0),
                              "restart": restart or self.limits.get(name, {}).get("restart", "no")}
         return True, name
@@ -670,7 +672,7 @@ class SimulatedEngine(SimulatedFilesMixin, SimulatedComposeMixin, SimulatedPitrM
     def container_limits(self, name):
         return self.limits.get(name, {"memory_mb": 0, "cpus": 0, "restart": "no"})
 
-    def shutdown(self):
+    def shutdown(self) -> None:
         for n in list(self.containers):
             self.stop(n)
         if self.name == "local":
@@ -687,7 +689,7 @@ class SimulatedTofu:
                                  {"address": "aws_instance.worker[0]", "type": "aws_instance", "change": {"actions": ["create"]}},
                                  {"address": "aws_s3_bucket.backups", "type": "aws_s3_bucket", "change": {"actions": ["create"]}}]}
 
-    def __call__(self, cmd, cwd, env, timeout, on_line):
+    def __call__(self, cmd, cwd, env, timeout, on_line) -> int:
         import json as _j
         from pathlib import Path as _P
         args = [a for a in cmd[2:]] if len(cmd) > 2 and cmd[1].startswith("-chdir") else cmd[1:]
@@ -726,7 +728,7 @@ class FakeKubectl:
     """kubectl SIMULADO (demo e testes): guarda os manifestos aplicados e responde como um cluster saudável.
     A saúde da versão vem do cadastro de imagens do motor simulado (broken / wrong_version / sha), como no Docker simulado."""
 
-    def __init__(self, sim):
+    def __init__(self, sim) -> None:
         self.sim = sim
         self.deploys, self.secrets, self.services, self.ingresses, self.pvcs, self.pdbs, self.jobs = {}, {}, {}, {}, {}, {}, {}
         self.namespaces, self.calls, self.history = set(), [], {}
@@ -739,7 +741,7 @@ class FakeKubectl:
                 return v
         return {"broken": False, "wrong_version": False, "sha": "0000000"}
 
-    def __call__(self, argv, input_):
+    def __call__(self, argv, input_) -> tuple[int, str]:
         a = list(argv[1:])
         ns = "opshub"
         for flag in ("--context", "-n"):
@@ -791,7 +793,7 @@ class FakeKubectl:
             return 0, "deleted"
         if verb == "get" and a[1] == "--raw":
             m = re.match(r"/api/v1/namespaces/[^/]+/services/([^:]+):(\d+)/proxy(/.*)", a[2])
-            name, path = m.group(1), m.group(3)
+            name, path = m.group(1), m.group(3)      # type: ignore[union-attr]
             d = self.deploys.get(name)
             if not d or d["replicas"] == 0 or self._meta(d["image"])["broken"]:
                 return 1, "Error from server (ServiceUnavailable): no endpoints available"
@@ -812,7 +814,7 @@ class FakeKubectl:
             return 0, "condition met"
         return 0, ""
 
-    def _apply(self, it):
+    def _apply(self, it) -> None:
         k, name = it["kind"], it["metadata"]["name"]
         if k == "Namespace":
             self.namespaces.add(name)
@@ -833,7 +835,7 @@ class FakeKubectl:
         elif k == "Job":
             self.jobs[name] = it
 
-    def _view(self, name, d):
+    def _view(self, name, d) -> dict[str, Any]:
         m = d["manifest"]
         want = d["replicas"]
         ok = not self._meta(d["image"])["broken"]

@@ -7,6 +7,7 @@ import contextlib
 import json
 import secrets as _secrets
 import time
+from typing import Any
 
 from . import proxy as proxymod
 from .area import Area
@@ -27,9 +28,9 @@ START_TIMEOUT = 60
 class HostedVaultMixin(Area):
     # Trocados nos testes e na demonstração, onde não existe um servidor de verdade
     vault_register = staticmethod(register_account)
-    vault_client = BitwardenProvider
+    vault_client: Any = BitwardenProvider
 
-    def _hosted(self, vid):
+    def _hosted(self, vid) -> tuple[Any, Any]:
         v = self._vault(vid)
         s = self.db.one("SELECT * FROM services WHERE id=?", (v["service_id"],)) if v["service_id"] else None
         if not s:
@@ -39,7 +40,7 @@ class HostedVaultMixin(Area):
     def _hosted_port(self, s):
         return self.db.one("SELECT host_port FROM service_ports WHERE service_id=?", (s["id"],))["host_port"]
 
-    def hosted_vault_view(self, v):
+    def hosted_vault_view(self, v) -> dict[str, Any] | None:
         s = self.db.one("SELECT * FROM services WHERE id=?", (v["service_id"],)) if v["service_id"] else None
         if not s:
             return None
@@ -58,7 +59,7 @@ class HostedVaultMixin(Area):
                 raise self.Error("este domínio já está em uso", 409)
         return domain
 
-    def hosted_vault_install(self, actor, d):
+    def hosted_vault_install(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         name = str(d.get("name") or "cofre").strip().lower()
         self._check_vault_name(name)
@@ -97,12 +98,12 @@ class HostedVaultMixin(Area):
         self.db.audit(actor["username"], "cofre.instalado", name, f"{IMAGE}" + (f" em {domain}" if domain else ""))
         return {"id": vid, "email": ACCOUNT, "password": password, "note": note}
 
-    def _hosted_env(self, sid, **changes):
+    def _hosted_env(self, sid, **changes) -> None:
         env = json.loads(self.db.one("SELECT env FROM services WHERE id=?", (sid,))["env"])
         env.update(changes)
         self.db.x("UPDATE services SET env=? WHERE id=?", (self.db.seal(json.dumps({k: v for k, v in env.items() if v})), sid))
 
-    def _hosted_start(self, sid):
+    def _hosted_start(self, sid) -> None:
         """(Re)cria o container com a configuração guardada e espera ele responder."""
         s = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
         port = self._hosted_port(s)
@@ -114,7 +115,7 @@ class HostedVaultMixin(Area):
         if not ok:
             raise self.Error(out[-400:] or "o container não iniciou", 502)
 
-    def _hosted_wait(self, port):
+    def _hosted_wait(self, port) -> bool:
         limit = time.time() + START_TIMEOUT
         while time.time() < limit:
             with contextlib.suppress(SecretVaultError):
@@ -124,7 +125,7 @@ class HostedVaultMixin(Area):
         return False
 
     # ------------------------------------------------------------------ ações
-    def hosted_vault_action(self, actor, vid, action, d):
+    def hosted_vault_action(self, actor, vid, action, d) -> dict[str, Any]:
         self.require(actor, "admin")
         v, s = self._hosted(vid)
         if action == "signups":
@@ -154,7 +155,7 @@ class HostedVaultMixin(Area):
             raise self.Error("ação inválida")
         return {"ok": True}
 
-    def _hosted_update(self, actor, v, s):
+    def _hosted_update(self, actor, v, s) -> None:
         """Troca a imagem pela versão que este painel conhece. Antes, faz backup; se a nova não responder, volta para a anterior com os dados de antes."""
         self.p.security.image_policy_gate(IMAGE)
         safety = self.backup_vault(s, "manual", actor["username"])
@@ -171,7 +172,7 @@ class HostedVaultMixin(Area):
             raise self.Error(f"a versão nova não iniciou e o cofre voltou para a anterior: {e}", 502) from None
         self.db.audit(actor["username"], "cofre.atualizado", v["name"], f"{s['image']} para {IMAGE}")
 
-    def hosted_vault_remove(self, actor, v, delete_data):
+    def hosted_vault_remove(self, actor, v, delete_data) -> None:
         s = self.db.one("SELECT * FROM services WHERE id=?", (v["service_id"],))
         if s:
             self._hosted_erase(s, delete_data)
@@ -179,7 +180,7 @@ class HostedVaultMixin(Area):
                 self.p.machines.sync_proxy()
             self.db.audit(actor["username"], "cofre.desinstalado", s["name"], "dados APAGADOS" if delete_data else f"dados preservados no volume {s['container']}-dados")
 
-    def _hosted_erase(self, s, delete_data):
+    def _hosted_erase(self, s, delete_data) -> None:
         self.engine.stop(s["container"])
         if delete_data:
             self.engine.remove_volume(f"{s['container']}-dados")
@@ -187,7 +188,7 @@ class HostedVaultMixin(Area):
         self.db.x("DELETE FROM services WHERE id=?", (s["id"],))
 
     # ------------------------------------------------------------------ backup
-    def vault_backup_row(self):
+    def vault_backup_row(self) -> dict[str, Any] | None:
         """O cofre na lista da tela Backups; None quando não há um hospedado aqui."""
         s = self.db.one("SELECT * FROM services WHERE item_key=?", (ITEM_KEY,))
         last = self.p.copies._last_backup("service", s["id"]) if s else None
@@ -202,7 +203,7 @@ class HostedVaultMixin(Area):
         self.p.copies.prune_backups("service", s["id"], BACKUP_KEEP)
         return row
 
-    def restore_vault(self, r, s, user):
+    def restore_vault(self, r, s, user) -> dict[str, Any]:
         """Volta os dados do cofre para um backup. Antes, guarda o estado atual."""
         safety = self.backup_vault(s, "pre-restore", user)
         if safety["status"] != "ok":
@@ -216,7 +217,7 @@ class HostedVaultMixin(Area):
             raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']}.", 500)
         return {"ok": True, "safety_backup": safety["id"]}
 
-    def vaults_tick(self):
+    def vaults_tick(self) -> None:
         for s in self.db.q("SELECT * FROM services WHERE item_key=? AND status='running'", (ITEM_KEY,)):
             last = self.db.one("SELECT created_at FROM backups WHERE kind='service' AND ref_id=? AND trigger='schedule' ORDER BY id DESC LIMIT 1", (s["id"],))
             if not last or time.time() - last["created_at"] >= BACKUP_EVERY:

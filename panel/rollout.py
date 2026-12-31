@@ -2,6 +2,7 @@
 é medida (erros e latência) e só então substitui a antiga. Se piorar, a produção continua na versão anterior."""
 import json
 import time
+from typing import Any
 
 from .area import Area
 from . import halt
@@ -10,7 +11,7 @@ DEFAULT = {"steps": [10, 50], "step_seconds": 30, "probes": 20, "max_error_pct":
 LIMITS = {"step_seconds": (0, 3600), "probes": (3, 500), "max_error_pct": (0, 100), "max_latency_ms": (10, 60000), "hold_seconds": (0, 3600)}
 
 
-def normalize(d):
+def normalize(d) -> dict[str, Any]:
     """Valida o JSON de configuração do rollout e devolve com os padrões preenchidos."""
     d = d or {}
     if not isinstance(d, dict):
@@ -52,7 +53,7 @@ def pctl(values, p):
 
 
 class TrafficMixin(Area):
-    def set_traffic(self, app_id, extras, extra_pct=None, only_extras=False):
+    def set_traffic(self, app_id, extras, extra_pct=None, only_extras=False) -> None:
         """extras: ['host:porta', ...] recebem extra_pct% do tráfego (ou 100% se only_extras)."""
         if extras is None:
             self.p.traffic.pop(app_id, None)
@@ -71,11 +72,11 @@ class TrafficMixin(Area):
         p = max(1, min(99, int(t["pct"] or 1)))
         return stable + t["extras"], [(100 - p) * m] * len(stable) + [p * n] * len(t["extras"])
 
-    def rollout_view(self, dep_id):
+    def rollout_view(self, dep_id) -> list[Any]:
         return self.db.q("SELECT step,weight,probes,errors,avg_ms,p95_ms,baseline_ms,ok,ts FROM rollout_steps WHERE deployment_id=? ORDER BY id", (dep_id,))
 
 
-def probe(http_get, port, path, host, n, interval):
+def probe(http_get, port, path, host, n, interval) -> tuple[int, list[Any]]:
     errs, lat = 0, []
     for i in range(n):
         st, _, ms = http_get(port, path, timeout=3, host=host)
@@ -87,7 +88,7 @@ def probe(http_get, port, path, host, n, interval):
     return errs, lat
 
 
-def run_stage(run, image, http_get, wait_healthy, StageFailed):
+def run_stage(run, image, http_get, wait_healthy, StageFailed) -> None:
     """Executa o estágio 'canary' ou 'bluegreen' dentro de Run. Devolve 'skipped' quando não há versão anterior para comparar."""
     p, a = run.p, run.app
     strat = a["strategy"]
@@ -96,7 +97,7 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
     plc = run._placements()
     stage = strat
 
-    def body(log):
+    def body(log) -> str | None:
         if not run.prev or not run.prev.get("image"):
             log("primeiro deploy: não há versão anterior para comparar; seguindo para a publicação normal")
             return "skipped"
@@ -148,4 +149,5 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
                 if e >= 2:
                     raise StageFailed("a versão verde começou a falhar durante a espera; tráfego devolvido à versão antiga")
         log("✔ versão nova aprovada pelas métricas; seguindo para a troca definitiva (a versão antiga só sai depois da publicação)")
+        return None
     run._stage(stage, body)

@@ -13,7 +13,7 @@
 ATTENTION = ("failed", "down")
 
 
-def app_state(*, kind, current, running, awaiting_approval, last_status, healthy, stopped=False):
+def app_state(*, kind, current, running, awaiting_approval, last_status, healthy, stopped=False) -> str:
     """`healthy`: True/False da última medição, ou None quando ainda não houve nenhuma."""
     if awaiting_approval:
         return "waiting"

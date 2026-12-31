@@ -4,6 +4,7 @@ import os
 import re
 import secrets
 import time
+from typing import Any
 
 from . import dbengines, dbtrouble, legacy
 from .area import Area
@@ -23,7 +24,7 @@ class DatabasesMixin(Area):
 
     IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 
-    def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None, version="", store_item=""):
+    def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None, version="", store_item="") -> int:
         """Cria o banco. Com `storage_id`, os dados ficam em <local>/opshub/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
@@ -65,11 +66,11 @@ class DatabasesMixin(Area):
             raise PanelError(f"banco criado, mas falhou ao iniciar: {out}", 500)
         return did
 
-    def _storage_label(self, sid):
+    def _storage_label(self, sid) -> dict[str, Any] | None:
         r = self.db.one("SELECT name, path FROM storage_locations WHERE id=?", (sid,)) if sid else None
         return {"id": sid, "name": r["name"], "path": r["path"]} if r else None
 
-    def databases(self, actor):
+    def databases(self, actor) -> list[Any]:
         rows, store = self.db.q("SELECT * FROM databases ORDER BY name"), self.p.apps.store_logos()
         out = []
         for d in rows:
@@ -87,7 +88,7 @@ class DatabasesMixin(Area):
             raise PanelError("banco não encontrado", 404)
         return d
 
-    def database_action(self, actor, db_id, action):
+    def database_action(self, actor, db_id, action) -> dict[str, Any]:
         self.require(actor, "dev")
         d = self._db(db_id)
         if action not in ("start", "stop", "restart"):
@@ -111,7 +112,7 @@ class DatabasesMixin(Area):
         """A imagem pedida, ou a 4.4 quando é um MongoDB que este processador não roda."""
         return dbengines.MONGO_NO_AVX if dbengines.needs_avx(image) and self.engine.no_avx() else image
 
-    def database_now(self, d):
+    def database_now(self, d) -> dict[str, Any]:
         """{status, trouble}: `trouble` diz por que o banco não fica no ar e o que fazer; None quando está tudo certo ou alguém o parou."""
         image = d["image"] or DB_ENGINES[d["engine"]]["image"]
         if d["status"] == "error":
@@ -123,7 +124,7 @@ class DatabasesMixin(Area):
             return {"status": f["status"], "trouble": None}
         return {"status": f["status"], "trouble": dbtrouble.explain(d["engine"], image, f, self.engine.logs(d["container"], 80))}
 
-    def database_switch(self, actor, db_id, version):
+    def database_switch(self, actor, db_id, version) -> dict[str, Any]:
         """Troca a versão de um banco que nunca chegou a ligar. Só com a pasta de dados vazia: outra versão não abre os arquivos que já existem."""
         self.require(actor, "admin")
         d = self._db(db_id)
@@ -160,13 +161,13 @@ class DatabasesMixin(Area):
         history, extra = self.pitr_options(d)
         return self.engine.start_db(d["container"], d["image"] or spec["image"], env, d["volume"], d["mount"] or spec["mount"], d["port"], spec["port"], history or cmd, extra)
 
-    def database_dirs(self, d, base):
+    def database_dirs(self, d, base) -> list[Any]:
         """Pastas de dados do banco dentro do local de armazenamento `base` (caminhos relativos)."""
         sources = [m[0] for m in json.loads(d["origin"])["mounts"]] if d["origin"] else [d["volume"]]
         return [os.path.relpath(s, base) for s in sources]
 
     # ------------------------------------------------------------------ bancos que vieram do catálogo como serviço
-    def adopt_service_database(self, sid):
+    def adopt_service_database(self, sid) -> int | None:
         """MariaDB ou MongoDB instalado como serviço passa a ser um banco do painel: backup automático, URL e vínculo.
         O container não é tocado; o jeito de recriá-lo fica guardado em `origin`. Devolve o id do banco, ou None se não der."""
         s = self.db.one("SELECT * FROM services WHERE id=?", (sid,))
@@ -188,12 +189,12 @@ class DatabasesMixin(Area):
         self.db.audit("sistema", "banco.integrado", s["name"], f"{spec['label']} do catálogo agora tem backup automático")
         return did
 
-    def _adopt_catalog_databases(self):
+    def _adopt_catalog_databases(self) -> None:
         """Quem já tinha instalado MariaDB ou MongoDB ganha o backup automático ao atualizar o painel."""
         for s in self.db.q("SELECT id FROM services WHERE is_db=1"):
             self.adopt_service_database(s["id"])
 
-    def database_logs(self, actor, db_id):
+    def database_logs(self, actor, db_id) -> dict[str, Any]:
         self.require(actor, "dev")
         return {"logs": self.engine.logs(self._db(db_id)["container"], 300)}
 
@@ -205,11 +206,11 @@ class DatabasesMixin(Area):
         self.db.audit(actor["username"], "banco.editado", row["name"], str({k: d.get(k) for k in ("memory_mb", "cpus", "restart")}))
         return out
 
-    def database_detail(self, actor, db_id):
+    def database_detail(self, actor, db_id) -> dict[str, Any]:
         d = self._db(db_id)
         return {"limits": self.engine.container_limits(d["container"]), "links": self.db.q("SELECT a.id,a.name,ad.env_name FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (db_id,))}
 
-    def database_reveal(self, actor, db_id):
+    def database_reveal(self, actor, db_id) -> dict[str, Any]:
         self.require(actor, "admin")
         d = self._db(db_id)
         self.db.audit(actor["username"], "banco.senha_revelada", d["name"])
@@ -217,7 +218,7 @@ class DatabasesMixin(Area):
         local = internal.replace(f"{d['container']}:{DB_ENGINES[d['engine']]['port']}", f"127.0.0.1:{d['port']}")
         return {"url_internal": internal, "url_local": local, "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}
 
-    def link_database(self, actor, app_id, db_id, env_name=None):
+    def link_database(self, actor, app_id, db_id, env_name=None) -> None:
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
@@ -231,13 +232,13 @@ class DatabasesMixin(Area):
         self.p.network.settle_database(d)
         self.db.audit(actor["username"], "banco.vinculado", f"{a['name']}↔{d['name']}", env_name)
 
-    def _same_org_database(self, a, d):
+    def _same_org_database(self, a, d) -> None:
         """Um banco usado por uma organização com rede separada não pode ser aberto para quem está fora dela."""
         for o in self.db.q("SELECT a.* FROM app_databases x JOIN apps a ON a.id=x.app_id WHERE x.database_id=? AND x.app_id<>?", (d["id"], a["id"])):
             if self.p.network.org_network(o) != self.p.network.org_network(a):
                 raise PanelError(f"o banco {d['name']} já é usado por {o['name']}, que é de outra organização; crie um banco para esta aplicação", 409)
 
-    def unlink_database(self, actor, app_id, db_id):
+    def unlink_database(self, actor, app_id, db_id) -> None:
         self.require(actor, "dev")
         self.db.x("DELETE FROM app_databases WHERE app_id=? AND database_id=?", (app_id, db_id))
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
@@ -245,7 +246,7 @@ class DatabasesMixin(Area):
             self.p.network.settle_database(d)
         self.db.audit(actor["username"], "banco.desvinculado", f"{app_id}↔{db_id}")
 
-    def delete_database(self, actor, db_id, delete_data=False):
+    def delete_database(self, actor, db_id, delete_data=False) -> None:
         self.require(actor, "admin")
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:

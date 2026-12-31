@@ -5,6 +5,7 @@ import os
 import re
 import threading
 import time
+from typing import Any
 
 from .area import Area
 from .errors import whole
@@ -14,7 +15,7 @@ PLAN_TTL = 6 * 3600
 INSTALL_HINT = "Um administrador instala o OpenTofu com um botão em Diagnóstico. O Terraform também funciona."
 
 
-def _run_view(r):
+def _run_view(r) -> dict[Any, Any] | None:
     if not r:
         return None
     v = {k: r[k] for k in ("id", "action", "status", "started_at", "finished_at") if k in r.keys()}
@@ -28,10 +29,10 @@ def _run_view(r):
 
 class InfraRunMixin(Area):
     # ---- execução
-    def _infra_busy(self, wid):
+    def _infra_busy(self, wid) -> bool:
         return ("infra", wid) in self.p._running
 
-    def _build_inputs(self, w):
+    def _build_inputs(self, w) -> tuple[dict[Any, Any], dict[Any, Any], str, list[Any]]:
         """Devolve (variáveis comuns em JSON, segredos em env, hash das entradas)."""
         decl = {v["name"]: v for v in self._ws_vars(w)}
         vals, secrets_names = json.loads(w["vars"] or "{}"), set(json.loads(w["secret_vars"] or "[]"))
@@ -44,7 +45,7 @@ class InfraRunMixin(Area):
         h = hashlib.sha256(json.dumps([plain, sorted(secret.items())], sort_keys=True, default=str).encode()).hexdigest()
         return plain, secret, h, missing
 
-    def _var_in_file(self, w, name):
+    def _var_in_file(self, w, name) -> bool:
         if not w["var_file"]:
             return False
         try:
@@ -53,7 +54,7 @@ class InfraRunMixin(Area):
         except Exception:  # noqa: BLE001
             return False
 
-    def _plan_ready(self, w, lastplan):
+    def _plan_ready(self, w, lastplan) -> dict[str, Any] | None:
         if not lastplan or lastplan["applied_by"]:
             return None
         if time.time() - lastplan["started_at"] > PLAN_TTL:
@@ -61,7 +62,7 @@ class InfraRunMixin(Area):
         s = _summary(lastplan["summary"])
         return {"id": lastplan["id"], "changes": s.get("add", 0) + s.get("change", 0) + s.get("destroy", 0), "destroy": s.get("destroy", 0), "mode": s.get("mode", "apply")}
 
-    def infra_action(self, actor, wid, action, d=None):
+    def infra_action(self, actor, wid, action, d=None) -> dict[str, Any]:
         """action: init | validate | plan | plan-destroy | apply | outputs | register-servers"""
         d = d or {}
         w = self._ws(wid)
@@ -85,7 +86,7 @@ class InfraRunMixin(Area):
                 raise self.Error("já existe uma execução em andamento neste workspace", 409)
             self.p._running.add(("infra", wid))
         try:
-            plan_ref = None
+            plan_ref: Any = None
             if action == "apply":
                 plan_ref = self._validate_apply(w, d)
             if action in ("plan", "plan-destroy", "apply"):
@@ -108,7 +109,7 @@ class InfraRunMixin(Area):
                 time.sleep(0.05)
         return {"run_id": rid}
 
-    def _validate_apply(self, w, d):
+    def _validate_apply(self, w, d) -> dict[str, Any]:
         pid = d.get("plan_id")
         if not pid:
             raise self.Error("informe o plan que foi revisado (plan_id)")
@@ -130,14 +131,14 @@ class InfraRunMixin(Area):
             raise self.Error(f"para destruir, digite o nome do workspace ({w['name']}) para confirmar", 400)
         return {"id": p["id"], "file": str(f), "inputs_hash": s.get("inputs_hash", ""), "mode": s.get("mode", "apply")}
 
-    def _infra_run(self, w, wdir, sdir, b, action, rid, user, plan_ref):
+    def _infra_run(self, w, wdir, sdir, b, action, rid, user, plan_ref) -> None:
         wid = w["id"]
         lines, secret_vals = [], []
         w = self._ws(wid)
         plain, secret, ihash, _ = self._build_inputs(w)
         secret_vals = [str(v) for v in secret.values() if len(str(v)) >= 4]
 
-        def on_line(s):
+        def on_line(s) -> None:
             for sv in secret_vals:
                 s = s.replace(sv, "••••")
             lines.append(s)
@@ -205,27 +206,27 @@ class InfraRunMixin(Area):
         if action == "apply" and status == "success":
             self.db.x("DELETE FROM settings WHERE key=?", (f"infra_out:{wid}",))
 
-    def _prune_plans(self, sdir):
+    def _prune_plans(self, sdir) -> None:
         plans = sorted(sdir.glob("plan-*.tfplan"), key=lambda p: p.stat().st_mtime, reverse=True)
         for p in plans[5:]:
             p.unlink(missing_ok=True)
 
     # ---- resultados
-    def infra_runs(self, actor, wid, limit=20):
+    def infra_runs(self, actor, wid, limit=20) -> list[dict[Any, Any] | None]:
         self.require(actor, "dev")
         self._ws(wid)
         return [_run_view(r) for r in self.db.q("SELECT id,action,status,started_at,finished_at,created_by,summary,applied_by FROM infra_runs WHERE workspace_id=? ORDER BY id DESC LIMIT ?", (wid, limit))]
 
-    def infra_run(self, actor, run_id):
+    def infra_run(self, actor, run_id) -> dict[Any, Any] | None:
         self.require(actor, "dev")
         r = self.db.one("SELECT * FROM infra_runs WHERE id=?", (run_id,))
         if not r:
             raise self.Error("execução não encontrada", 404)
         v = _run_view(r)
-        v["log"] = r["log"]
+        v["log"] = r["log"]      # type: ignore[index]
         return v
 
-    def infra_outputs(self, wid):
+    def infra_outputs(self, wid) -> dict[str, Any]:
         w = self._ws(wid)
         b = self._infra_bin()
         if not b:
@@ -245,7 +246,7 @@ class InfraRunMixin(Area):
             raise self.Error("saída inesperada do OpenTofu", 502) from None
         return {"outputs": [{"name": k, "sensitive": bool(v.get("sensitive")), "value": None if v.get("sensitive") else v.get("value"), "type": v.get("type")} for k, v in sorted(data.items())]}
 
-    def infra_resources(self, actor, wid):
+    def infra_resources(self, actor, wid) -> dict[str, Any]:
         self.require(actor, "dev")
         w = self._ws(wid)
         b = self._infra_bin()
@@ -258,7 +259,7 @@ class InfraRunMixin(Area):
         rc = self._infra_call(w, [b, f"-chdir={self._ws_dir(w)}", "state", "list", f"-state={sdir / 'terraform.tfstate'}"], env, 60, buf.append)
         return {"resources": [l.strip() for l in buf if l.strip()] if rc == 0 else []}
 
-    def infra_register_servers(self, actor, wid, d):
+    def infra_register_servers(self, actor, wid, d) -> dict[str, Any]:
         """Cadastra no painel os IPs `worker_public_ips` criados pelo OpenTofu (sem duplicar)."""
         self.require(actor, "admin")
         outs = {o["name"]: o["value"] for o in self.infra_outputs(wid)["outputs"]}

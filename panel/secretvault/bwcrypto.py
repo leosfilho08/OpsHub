@@ -7,6 +7,7 @@ import binascii
 import hashlib
 import hmac
 import os
+from typing import Any
 
 from .base import SecretVaultError
 
@@ -17,19 +18,19 @@ try:
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
     from cryptography.hazmat.primitives.padding import PKCS7
 except Exception:  # noqa: BLE001  (biblioteca opcional do painel)
-    Cipher = None
+    Cipher = None       # type: ignore[assignment,misc]
 
 PBKDF2, ARGON2ID = 0, 1
 AES_CBC_HMAC, RSA_SHA256, RSA_SHA1 = "2", "3", "4"
 NEW_FORMAT = "este cofre usa o formato de criptografia mais novo do Bitwarden, que o painel ainda não lê"
 
 
-def require_library():
+def require_library() -> None:
     if Cipher is None:
         raise SecretVaultError("para usar o Bitwarden, instale a biblioteca de criptografia do Python (no Ubuntu: sudo apt install python3-cryptography) e reinicie o painel")
 
 
-def b64(raw):
+def b64(raw) -> str:
     return base64.b64encode(raw).decode()
 
 
@@ -68,7 +69,7 @@ def master_key(password, salt, kdf):
         raise SecretVaultError("esta conta usa Argon2id, que a versão instalada da biblioteca de criptografia não tem; atualize-a ou troque a conta para PBKDF2") from None
 
 
-def password_hash(key, password):
+def password_hash(key, password) -> str:
     """O que o servidor recebe no lugar da senha."""
     return b64(hashlib.pbkdf2_hmac("sha256", key, password.encode(), 1))
 
@@ -101,11 +102,11 @@ def decrypt(text, key):
         raise SecretVaultError("o cofre devolveu um dado que não consegui ler") from None
 
 
-def decrypt_text(text, key):
+def decrypt_text(text, key) -> str:
     return decrypt(text, key).decode("utf-8", "replace") if text else ""
 
 
-def encrypt(raw, key):
+def encrypt(raw, key) -> str:
     raw = raw.encode() if isinstance(raw, str) else raw
     iv, p = os.urandom(16), PKCS7(128).padder()
     e = Cipher(algorithms.AES(key[:32]), modes.CBC(iv)).encryptor()
@@ -121,14 +122,14 @@ def unwrap_rsa(text, private_der):
     # O protocolo do Bitwarden usa SHA-1 no OAEP, onde as fraquezas conhecidas dele (colisões) não se aplicam.
     algo = hashes.SHA1() if kind == RSA_SHA1 else hashes.SHA256()  # nosec B303
     try:
-        key = serialization.load_der_private_key(private_der, None)
+        key: Any = serialization.load_der_private_key(private_der, None)
         return key.decrypt(unb64(rest.split("|")[0]), padding.OAEP(padding.MGF1(algo), algo, None))
     except (ValueError, InvalidKey):
         raise SecretVaultError("não consegui abrir a chave da organização") from None
 
 
 # ------------------------------------------------------------------ conta nova
-def new_account(email, password, iterations=600_000):
+def new_account(email, password, iterations=600_000) -> dict[str, Any]:
     """Tudo que o servidor precisa para criar uma conta, sem revelar a senha a ele."""
     require_library()
     kdf = {"type": PBKDF2, "iterations": iterations}

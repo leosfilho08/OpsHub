@@ -17,7 +17,7 @@ PROMETHEUS = "text/plain; version=0.0.4"
 def create_metrics_app(panel):
     app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
 
-    def signed(request: Request):
+    def signed(request: Request) -> None:
         token = request.headers.get("authorization", "")[7:]
         if not token or not hmac.compare_digest(token.encode(), panel.monitoring.metrics_token().encode()):
             raise HTTPException(401, "token de métricas inválido")

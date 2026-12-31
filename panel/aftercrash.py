@@ -4,6 +4,7 @@ Uma publicação interrompida fica registrada como falha, com o motivo, e a vers
 ainda esperava a vez de construir não tinha mexido em nada: recomeça do início. Só o
 processo que serve o painel faz isto: um comando no terminal também abre o banco, e não pode encerrar o que o painel está fazendo."""
 import time
+from typing import Any
 
 from .area import Area
 from .logs import get_logger
@@ -13,7 +14,7 @@ WHY = "o painel parou no meio desta operação"
 
 
 class AfterCrashMixin(Area):
-    def finish_interrupted(self):
+    def finish_interrupted(self) -> list[Any]:
         """Registros que ficaram "em andamento" sem ninguém trabalhando neles. Devolve as publicações interrompidas, já reservadas."""
         before, now = (self.p.started_at,), time.time()
         self.db.x("UPDATE cron_runs SET status='failed', finished_at=?, log=log||? WHERE status='running' AND started_at<?", (now, f"\n{WHY}", *before))
@@ -24,7 +25,7 @@ class AfterCrashMixin(Area):
             self.p._running.update(r["app_id"] for r in rows)          # ninguém publica por cima antes de a versão anterior voltar
         return rows
 
-    def recover_deploys(self, rows):
+    def recover_deploys(self, rows) -> None:
         log = get_logger(self.cfg.logs_dir, "panel")
         while rows and not self.engine.available()[0]:
             if self.p.stop_flag.wait(DOCKER_RETRY):
@@ -46,16 +47,16 @@ class AfterCrashMixin(Area):
             self.release(app_id)
 
     @staticmethod
-    def _only_waited(row):
+    def _only_waited(row) -> bool:
         """Estava na fila de workqueue.py. Rollback e escala já nascem com a imagem e não passam por ela."""
         return row["status"] == "queued" and not row["image"] and row["trigger"] != "promote"
 
-    def _start_over(self, did):
+    def _start_over(self, did) -> None:
         self.db.x("UPDATE stages SET status='pending', started_at=NULL, finished_at=NULL, log='', doing='', slow_at=NULL WHERE deployment_id=?", (did,))
         self.db.x("UPDATE deployments SET note='' WHERE id=?", (did,))
         self._spawn(did)
 
-    def _recover_deploy(self, did):
+    def _recover_deploy(self, did) -> None:
         run = self._pipeline(did)
         slug, web = run.slug, run.app["kind"] in ("web", "worker")
         self.db.x("UPDATE deployments SET approval='expired' WHERE id=? AND approval='pending'", (did,))
@@ -69,7 +70,7 @@ class AfterCrashMixin(Area):
         run._on_failure(WHY)
         self.p.machines.sync_proxy()
 
-    def _was_touched(self, run, pl):
+    def _was_touched(self, run, pl) -> bool:
         """A réplica que continua no ar com a versão anterior fica como está: recriar todas derrubaria a aplicação à toa."""
         if pl.get("k8s") or run.app["kind"] == "compose":
             return True

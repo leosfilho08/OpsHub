@@ -13,6 +13,7 @@ import re
 import secrets
 import threading
 import time
+from typing import Any
 
 from . import security
 from .authbase import CAPTCHA_VERIFY, CSP_EXTRA, DOMAIN_RE, EXTERNAL, post_form, RESET_TTL
@@ -25,7 +26,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
     auth_transport = staticmethod(post_form)
     mail_sync = False
 
-    def _authx_init(self):
+    def _authx_init(self) -> None:
         self.captchas = CaptchaStore()
         big = 10 ** 9
         self._cap_ip, self._cap_user = security.LoginLimiter(big, 900), security.LoginLimiter(big, 900)
@@ -36,14 +37,14 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
 
     # ------------------------------------------------------------------ utilidades
     @staticmethod
-    def _count(lim, key):
+    def _count(lim, key) -> int:
         lim.blocked(key)    # poda as falhas antigas
         return len(lim.fails.get(key, []))
 
-    def _base_url(self):
+    def _base_url(self) -> str:
         return (self.db.setting("public_url") or "").rstrip("/")
 
-    def _ticket_new(self, kind, user_id=0, data=None, ttl=RESET_TTL, ip=""):
+    def _ticket_new(self, kind, user_id=0, data=None, ttl=RESET_TTL, ip="") -> str:
         tok = secrets.token_urlsafe(32)
         now = time.time()
         self.db.x("DELETE FROM auth_tickets WHERE expires_at<?", (now - 3600,))
@@ -59,20 +60,20 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             r["data"] = json.loads(r["data"] or "{}")
         return r
 
-    def _ticket_use(self, t):
+    def _ticket_use(self, t) -> bool:
         """Consome o ticket de forma atômica; False se alguém já o usou."""
         with self.db.lock:
             return self.db.conn.execute("UPDATE auth_tickets SET used=1 WHERE hash=? AND used=0", (t["hash"],)).rowcount == 1
 
-    def _ticket_bump(self, t, limit=5):
+    def _ticket_bump(self, t, limit=5) -> None:
         """Conta uma tentativa errada no ticket; depois de `limit`, ele é invalidado."""
         n = int(t["data"].get("n", 0)) + 1
         t["data"]["n"] = n
         self.db.x("UPDATE auth_tickets SET data=?, used=? WHERE hash=?", (json.dumps(t["data"]), 1 if n >= limit else 0, t["hash"]))
 
-    def send_mail(self, to, subject, body):
+    def send_mail(self, to, subject, body) -> None:
         """Envia em segundo plano (a resposta HTTP não demora nem revela se o e-mail existe)."""
-        def job():
+        def job() -> None:
             ok, err = self.p.notifier.mail(to, subject, body)
             if not ok:
                 self.db.audit("sistema", "email.falhou", subject, err[:200])
@@ -82,7 +83,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             threading.Thread(target=job, daemon=True).start()
 
     # ------------------------------------------------------------------ captcha
-    def captcha_config(self):
+    def captcha_config(self) -> dict[str, Any]:
         g = self.db.setting
         mode = g("captcha_mode") or "adaptive"
         if mode not in ("off", "adaptive", "always"):
@@ -98,7 +99,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             after = 3
         return {"mode": mode, "provider": provider, "site_key": g("captcha_site_key") if provider in EXTERNAL else "", "after": after}
 
-    def captcha_required(self, ip, username=""):
+    def captcha_required(self, ip, username="") -> bool:
         c = self.captcha_config()
         if c["mode"] == "off":
             return False
@@ -106,7 +107,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             return True
         return self._count(self._cap_ip, ip) >= c["after"] or (bool(username) and self._count(self._cap_user, username.lower()) >= c["after"])
 
-    def captcha_new(self):
+    def captcha_new(self) -> dict[str, Any]:
         if self.captcha_config()["provider"] != "builtin":
             raise self.Error("o captcha usa um provedor externo; o widget é carregado pela página de login", 400)
         cid, svg, _ = self.captchas.new()
@@ -137,12 +138,12 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
                 return r["username"]
         return ident
 
-    def _login_failed(self, username, ip, key):
+    def _login_failed(self, username, ip, key) -> None:
         self.p.limiter.fail(key)
         self._cap_ip.fail(ip)
         self._cap_user.fail(username.lower())
 
-    def _login_gate(self, username, ip, captcha, key):
+    def _login_gate(self, username, ip, captcha, key) -> None:
         """Se o captcha é exigido agora, ele vem ANTES da conferência de senha (robô sem captcha não testa senhas)."""
         if not self.captcha_required(ip, username):
             return
@@ -157,7 +158,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         raise self.Error(reason, 401, {"captcha_required": True})
 
     # ------------------------------------------------------------------ sessão (compartilhado por senha, 2FA e Google)
-    def _open_session(self, u, ip, ua, how=""):
+    def _open_session(self, u, ip, ua, how="") -> tuple[Any, dict[str, Any]]:
         tok, h = security.new_token()
         now = time.time()
         self.db.x("INSERT INTO tokens(token_hash,user_id,expires_at,kind,created_at,last_seen,ip,ua) VALUES(?,?,?, 'session',?,?,?,?)",
@@ -165,7 +166,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         self.db.audit(u["username"], "login.ok", "", how, ip)
         return tok, {"username": u["username"], "role": u["role"], "totp": bool(u["totp_enabled"]), "must_2fa": self._must_2fa(u), "email": u.get("email") or ""}
 
-    def login_mfa(self, ticket, code, ip="", ua=""):
+    def login_mfa(self, ticket, code, ip="", ua="") -> tuple[Any, dict[str, Any]]:
         """Segunda etapa com o ticket devolvido pelo login (senha ou Google já conferidos): só falta o código 2FA."""
         if self._count(self._mfa_lim, ip) >= 8:
             raise self.Error("muitas tentativas; aguarde 15 minutos", 429)
@@ -186,20 +187,20 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         return self._open_session(u, ip, ua, "2fa" if not t["data"].get("google") else "google+2fa")
 
     # ------------------------------------------------------------------ configuração pública e do admin
-    def auth_public(self, ip=""):
+    def auth_public(self, ip="") -> dict[str, Any]:
         c = self.captcha_config()
         return {"captcha": {"mode": c["mode"], "provider": c["provider"], "site_key": c["site_key"], "required": self.captcha_required(ip)},
                 "google": {"enabled": self.google_enabled()},
                 "reset": {"enabled": self.reset_enabled(), "captcha": c["mode"] != "off"}}
 
-    def reset_enabled(self):
+    def reset_enabled(self) -> bool:
         return self.db.setting("reset_enabled") != "0" and self.p.notifier.mail_ready() and bool(self._base_url())
 
-    def google_enabled(self):
+    def google_enabled(self) -> bool:
         g = self.db.setting
         return g("google_enabled") == "1" and bool(g("google_client_id") and g("google_client_secret") and self._base_url())
 
-    def auth_settings(self, actor):
+    def auth_settings(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         g = self.db.setting
         c = self.captcha_config()
@@ -213,7 +214,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             "reset": {"enabled": g("reset_enabled") != "0", "smtp_ready": self.p.notifier.mail_ready(), "public_url": self._base_url(), "active": self.reset_enabled()},
         }
 
-    def auth_settings_set(self, actor, d):
+    def auth_settings_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         g, s = self.db.setting, self.db.set_setting
         cap, goo, rst = d.get("captcha") or {}, d.get("google") or {}, d.get("reset") or {}
@@ -280,7 +281,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         self.db.audit(actor["username"], "acesso.configuracao", "", " ".join(changes))
         return self.auth_settings(actor)
 
-    def csp(self):
+    def csp(self) -> str:
         """Política de conteúdo da página: só abre origens externas quando um captcha externo está ativo."""
         c = self.captcha_config()
         ex = CSP_EXTRA.get(c["provider"]) if c["mode"] != "off" else None

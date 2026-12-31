@@ -2,6 +2,7 @@
 
 O texto em volta é escrito à mão. Um teste recusa a página desatualizada, então uma rota nova sempre aparece nela."""
 from pathlib import Path
+from typing import Any
 
 from . import routes
 
@@ -11,7 +12,7 @@ ROLE = {None: "Pública", "viewer": "Só leitura", "dev": "Desenvolvedor", "admi
 ORG = {None: "não", "manager": "só o Responsável"}
 
 
-def collect(module):
+def collect(module) -> list[Any]:
     """[(método, caminho, perfil, marca de organização)] de um módulo de rotas, sem criar um painel."""
     seen = []
 
@@ -21,16 +22,16 @@ def collect(module):
     return seen
 
 
-def table():
+def table() -> str:
     out = []
     for module in routes.MODULES:
-        out += [f"### {module.__doc__.splitlines()[0].rstrip('.')}", "", "| Pedido | Perfil mínimo | Contas de organização |", "|---|---|---|"]
+        out += [f"### {module.__doc__.splitlines()[0].rstrip('.')}", "", "| Pedido | Perfil mínimo | Contas de organização |", "|---|---|---|"]      # type: ignore[union-attr]
         out += [f"| `{method} {path}` | {ROLE[role]} | {'não se aplica' if role is None else ORG.get(client, 'sim')} |" for method, path, role, client in collect(module)]
         out.append("")
     return "\n".join(out)
 
 
-def updated(text):
+def updated(text) -> str:
     head, _, rest = text.partition(START)
     return f"{head}{START}\n\n{table()}\n{END}{rest.partition(END)[2]}"
 

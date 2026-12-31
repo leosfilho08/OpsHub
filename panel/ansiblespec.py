@@ -2,6 +2,7 @@
 import ipaddress
 import json
 import re
+from typing import Any
 
 TAGS = ["common", "docker", "panel", "caddy", "monitoring", "backup", "registry", "worker", "k3s", "register"]
 GROUPS = [("control", "Controle (OpsHub)"), ("workers", "Aplicação (workers)"), ("k3s_server", "Kubernetes: servidor"), ("k3s_agents", "Kubernetes: agentes")]
@@ -12,12 +13,12 @@ PORT_RX = re.compile(r"^\d{1,5}(:\d{1,5})?$")
 SECRET_CHARS = re.compile(r"^[A-Za-z0-9!@#%^&*()_+=\-\[\]:;,.<>?/~|]+$")      # sem aspas, $, `, \, { } e espaço: seguro em shell, systemd e Jinja
 
 
-def F(key, label, typ, default, help_="", **kw):
+def F(key, label, typ, default, help_="", **kw) -> dict[str, Any]:
     return {"key": key, "label": label, "type": typ, "default": default, "help": help_, **kw}
 
 
 # ---------------------------------------------------------------- catálogo (fonte da verdade das variáveis dos papéis)
-SECTIONS = [
+SECTIONS: list[dict[str, Any]] = [
     {"id": "geral", "title": "Geral e rede", "icon": "globe", "tags": ["common"],
      "desc": "Quem pode entrar por SSH e quais portas ficam abertas ao mundo.", "fields": [
          F("admin_cidr", "IP/rede do administrador (SSH)", "cidr", "", "Seu IP/32 ou a faixa da VPN. É o único lugar de onde o SSH é aceito. Obrigatório.", required=True, placeholder="203.0.113.7/32"),
@@ -98,7 +99,7 @@ SECTIONS = [
          F("drift_every_days", "Verificar desvios automaticamente a cada (dias)", "int", 0, "Roda a simulação (--check) sozinha e alerta se algum servidor saiu do estado desejado. 0 desliga.", min=0, max=90, panel_only=True),
          F("run_timeout_minutes", "Tempo máximo de uma execução (min)", "int", 45, min=5, max=240, panel_only=True)]},
 ]
-SECRETS = [
+SECRETS: list[dict[str, Any]] = [
     {"key": "panel_admin_password", "label": "Senha do administrador do OpsHub", "section": "painel", "min": 10, "required": True, "help": "10+ caracteres com maiúscula, minúscula e número.", "complex": True},
     {"key": "panel_repo_token", "label": "Token do repositório do painel (se for privado)", "section": "painel", "min": 0, "required": False, "help": "Token do GitHub ou GitLab com leitura do código. Vai só na hora de baixar; não fica gravado no servidor."},
     {"key": "panel_api_token", "label": "Token de API do painel (opcional)", "section": "painel", "min": 20, "required": False, "help": "Para cadastrar os workers sem usar a senha do admin. Crie em Configurações, Minha conta."},
@@ -199,7 +200,7 @@ def clean_secret(spec, v):
     return v
 
 
-def clean_host(h):
+def clean_host(h) -> dict[str, Any]:
     if not isinstance(h, dict):
         raise ValueError("servidor inválido")
     name, host, group = str(h.get("name", "")).strip().lower(), str(h.get("host", "")).strip(), str(h.get("group", ""))
@@ -220,11 +221,11 @@ def clean_host(h):
     return {"name": name, "host": host, "group": group, "user": user, "port": int(port)}
 
 
-def _yaml_scalar(v):
+def _yaml_scalar(v) -> str:
     return json.dumps(v, ensure_ascii=False)        # JSON é YAML válido: strings sempre entre aspas, sem surpresas ("no", "1e3"...)
 
 
-def to_yaml(d, indent=0):
+def to_yaml(d, indent=0) -> str:
     pad, out = "  " * indent, []
     for k, v in d.items():
         if isinstance(v, dict):

@@ -1,6 +1,7 @@
 """Canais de aviso (Slack, Teams, Discord, webhook, WhatsApp, Telegram e e-mail) e o teste de cada um."""
 import json
 import re
+from typing import Any
 from urllib.parse import urlsplit
 
 from . import telegram
@@ -13,17 +14,17 @@ WHATSAPP_HINT = ("isto não parece um token do WhatsApp: o da Meta começa com �
                  "Pode ser uma senha que o navegador preencheu sozinho; copie o token no painel da Meta e cole de novo")
 
 
-def local_address(url):
+def local_address(url) -> bool:
     """O endereço só abre no próprio computador do painel."""
     return bool(url and LOCAL.match(urlsplit(url).hostname or ""))
 
 
-def whatsapp_token_ok(token):
+def whatsapp_token_ok(token) -> bool:
     return bool(re.fullmatch(r"EAA\S+|\S{40,}", token))
 
 
 class NotifyConfigMixin(Area):
-    def notify_settings(self, actor):
+    def notify_settings(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         c = self.p.notifier.config()
         hook = c["webhook"]
@@ -46,7 +47,7 @@ class NotifyConfigMixin(Area):
             raise PanelError("cada webhook deve começar com http:// ou https:// (um por linha)")
         return u
 
-    def _notify_webhooks(self, d):
+    def _notify_webhooks(self, d) -> None:
         urls = self.db.setting("notify_webhook").split()
         hook = d.get("webhook")
         if hook is not None and "••••" not in hook:
@@ -63,7 +64,7 @@ class NotifyConfigMixin(Area):
             urls.pop(i)
         self._save_channel("webhook", {"notify_webhook": " ".join(urls)})
 
-    def _save_channel(self, channel, values):
+    def _save_channel(self, channel, values) -> None:
         """Grava só o que mudou; se algo mudou, o resultado do último envio deixa de valer."""
         changed = {k: v for k, v in values.items() if v != self.db.setting(k)}
         for k, v in changed.items():
@@ -71,7 +72,7 @@ class NotifyConfigMixin(Area):
         if changed:
             self.db.set_setting(f"notify_last_{channel}", "")
 
-    def _notify_whatsapp(self, w):
+    def _notify_whatsapp(self, w) -> None:
         out = {}
         if w.get("phone_id") is not None:
             if w["phone_id"] and not str(w["phone_id"]).isdigit():
@@ -91,7 +92,7 @@ class NotifyConfigMixin(Area):
             out = {"wa_phone_id": "", "wa_to": "", "wa_token": ""}
         self._save_channel("whatsapp", out)
 
-    def _notify_telegram(self, t):
+    def _notify_telegram(self, t) -> None:
         if t.get("clear"):
             return self._save_channel("telegram", {"tg_token": "", "tg_bot": "", "tg_to": ""})
         out, now = {}, self.p.notifier.telegram()
@@ -123,7 +124,7 @@ class NotifyConfigMixin(Area):
         except (OSError, ValueError):
             return ""
 
-    def telegram_chats(self, actor):
+    def telegram_chats(self, actor) -> dict[str, Any]:
         """Conversas que o bot já conhece, para escolher sem procurar o número."""
         self.require(actor, "admin")
         tg = self.p.notifier.telegram()
@@ -140,7 +141,7 @@ class NotifyConfigMixin(Area):
         have = {t["id"] for t in tg["to"]}
         return {"bot": bot, "chats": [c for c in found if c["id"] not in have]}
 
-    def _notify_email(self, d):
+    def _notify_email(self, d) -> None:
         out = {k: str(d[k]).strip() for k in ("smtp_host", "smtp_user", "smtp_from", "smtp_to") if d.get(k) is not None}
         for m in [x.strip() for x in out.get("smtp_to", "").split(",") if x.strip()]:
             if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", m):
@@ -156,7 +157,7 @@ class NotifyConfigMixin(Area):
             out = {k: "" for k in ("smtp_host", "smtp_port", "smtp_user", "smtp_from", "smtp_to", "smtp_password")}
         self._save_channel("email", out)
 
-    def notify_configure(self, actor, d):
+    def notify_configure(self, actor, d) -> None:
         """Só mexe no que veio no pedido: cada canal da tela salva a sua parte."""
         self.require(actor, "admin")
         self._notify_webhooks(d)
@@ -176,7 +177,7 @@ class NotifyConfigMixin(Area):
             self.db.set_setting("notify_events", ",".join(ev) if ev else "-")
         self.db.audit(actor["username"], "notificacoes.configuradas")
 
-    def notify_test(self, actor, channel=""):
+    def notify_test(self, actor, channel="") -> dict[str, Any]:
         """Envia uma mensagem de teste e espera a resposta: a tela mostra se chegou ou o motivo de não ter chegado."""
         self.require(actor, "admin")
         if channel and channel not in CHANNELS:

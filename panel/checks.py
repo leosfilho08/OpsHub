@@ -7,6 +7,7 @@ import re
 import socket
 import threading
 import time
+from typing import Any
 
 from .area import Area
 from . import inbox, problems
@@ -17,7 +18,7 @@ SEV_RANK = {s: i for i, s in enumerate(SEVERITIES)}
 SECRET_KEY = re.compile(r"(PASSWORD|PASSWD|SECRET|TOKEN|API_?KEY|PRIVATE_?KEY|CREDENTIAL)", re.I)
 
 
-def probe_tcp(host, port, timeout=1.5):
+def probe_tcp(host, port, timeout=1.5) -> bool:
     try:
         with socket.create_connection((host, port), timeout=timeout):
             return True
@@ -25,7 +26,7 @@ def probe_tcp(host, port, timeout=1.5):
         return False
 
 
-def read_listening():
+def read_listening() -> list[Any]:
     """Portas TCP em escuta e o endereço: [(ip, porta)] lendo /proc/net/tcp e tcp6 (Linux)."""
     out = []
     for fn, v6 in (("/proc/net/tcp", False), ("/proc/net/tcp6", True)):
@@ -36,8 +37,8 @@ def read_listening():
                     cols = line.split()
                     if cols[3] != "0A":
                         continue
-                    addr, port = cols[1].split(":")
-                    port = int(port, 16)
+                    addr, hexport = cols[1].split(":")
+                    port = int(hexport, 16)
                     if v6 and addr.startswith("0000000000000000FFFF0000"):      # IPv4 dentro de um soquete IPv6 (Java, Node)
                         ip = ".".join(str(b) for b in bytes.fromhex(addr[24:])[::-1])
                     elif v6:
@@ -51,7 +52,7 @@ def read_listening():
     return out
 
 
-def _is_public(ip):
+def _is_public(ip) -> bool:
     return ip in ("0.0.0.0", "::", "other") or not (ip.startswith("127.") or ip == "::1")
 
 
@@ -59,10 +60,10 @@ class ChecksMixin(Area):
     port_probe = staticmethod(probe_tcp)
     listen_reader = staticmethod(read_listening)
     _port_state = {}
-    _checks_last = 0
+    _checks_last = 0.0
 
     # ------------------------------------------------------------------ portas
-    def _check_ports(self, F):
+    def _check_ports(self, F) -> None:
         known = {self.cfg.port, 22}
         if self.metrics_address():
             known.add(self.metrics_address()[1])
@@ -125,7 +126,7 @@ class ChecksMixin(Area):
               "se for esperada, adicione em Verificações automáticas, Portas permitidas; senão feche-a ou bloqueie no firewall (ufw)")
 
     # ------------------------------------------------------------------ aplicações
-    def _check_apps(self, F):
+    def _check_apps(self, F) -> None:
         now = time.time()
         for a in self.db.q("SELECT * FROM apps"):
             n = a["name"]
@@ -167,7 +168,7 @@ class ChecksMixin(Area):
                     F(f"app.webhook:{a['id']}", "apps", "low", f"{n}: webhook do {self.p.git.git_label(a)} não cadastrado", "o painel só descobre commits pela consulta a cada 60 s", "cadastre o webhook (URL e segredo em Configuração da aplicação) para deploy imediato")
 
     # ------------------------------------------------------------------ postura do painel
-    def _check_posture(self, F):
+    def _check_posture(self, F) -> None:
         now = time.time()
         if self.cfg.bind not in ("127.0.0.1", "localhost", "::1"):
             F("sec.panel-exposed", "security", "high", "Painel escutando em todas as interfaces", f"PANEL_BIND={self.cfg.bind}: login e tokens trafegam sem HTTPS se acessados direto",
@@ -189,10 +190,10 @@ class ChecksMixin(Area):
             F("sec.no-notify", "security", "low", "Nenhuma notificação configurada", "alertas só aparecem dentro do painel", "configure webhook (Slack/Teams) ou e-mail em Integrações, Canais de aviso")
 
     # ------------------------------------------------------------------ execução
-    def run_checks(self):
+    def run_checks(self) -> dict[str, Any]:
         found = {}
 
-        def F(key, category, severity, title, detail="", hint="", ref=""):
+        def F(key, category, severity, title, detail="", hint="", ref="") -> None:
             found[key] = {"key": key, "category": category, "severity": severity, "title": title, "detail": detail, "hint": hint, "ref": ref}
         for fn in (self._check_ports, self._check_apps, self._check_posture, self.p.security._check_devsecops):
             try:
@@ -218,7 +219,7 @@ class ChecksMixin(Area):
         self.db.set_setting("checks_last_run", str(now))
         return self.checks_overview()
 
-    def checks_overview(self):
+    def checks_overview(self) -> dict[str, Any]:
         rows = self.db.q("SELECT * FROM findings WHERE resolved_at IS NULL")
         rows.sort(key=lambda r: (SEV_RANK.get(r["severity"], 9), r["category"], r["title"]))
         counts = {s: 0 for s in SEVERITIES}
@@ -230,7 +231,7 @@ class ChecksMixin(Area):
                 "allowed_ports": self.db.setting("allowed_ports"), "scans": [{"app_id": k, "ts": v["ts"], "ok": bool(v["ok"]), "ran": bool(v["ran"]), "image": v["image"]} for k, v in scans.items()],
                 "recent": self.db.q("SELECT key,title,severity,resolved_at FROM findings WHERE resolved_at IS NOT NULL ORDER BY resolved_at DESC LIMIT 10")}
 
-    def set_allowed_ports(self, actor, text):
+    def set_allowed_ports(self, actor, text) -> None:
         self.require(actor, "admin")
         nums = re.findall(r"\d+", str(text))
         if any(not 1 <= int(n) <= 65535 for n in nums) or len(nums) > 100:
@@ -239,21 +240,21 @@ class ChecksMixin(Area):
         self.db.audit(actor["username"], "verificacoes.portas", "", ",".join(nums))
 
     # ------------------------------------------------------------------ nova varredura das imagens em produção
-    def _scan_note(self, app_id, dep_id, image, ok, out, ran):
+    def _scan_note(self, app_id, dep_id, image, ok, out, ran) -> None:
         self.db.x("INSERT INTO scans(app_id,deployment_id,image,ts,ok,ran,summary) VALUES(?,?,?,?,?,?,?)", (app_id, dep_id, image, time.time(), int(ok), int(ran), out[-500:]))
 
-    def scan_later(self, app_id, dep_id, image, why):
+    def scan_later(self, app_id, dep_id, image, why) -> None:
         """A publicação passou sem varredura: fica anotado, e a imagem é conferida assim que a lista chegar."""
         self._scan_note(app_id, dep_id, image, True, why, False)
         self.p.system._prepare_at = 0.0
 
-    def _scan_owed(self):
+    def _scan_owed(self) -> list[Any]:
         """Publicações cuja última varredura não rodou: as que estão no ar e as que ainda estão andando."""
         return self.db.q("""SELECT s.app_id, s.deployment_id, d.image, (a.current_deployment_id=d.id AND d.status<>'running') live FROM scans s JOIN apps a ON a.id=s.app_id JOIN deployments d ON d.id=s.deployment_id
             WHERE s.id IN (SELECT MAX(id) FROM scans GROUP BY app_id) AND s.ran=0 AND a.trivy=1
               AND (SELECT COUNT(*) FROM scans t WHERE t.deployment_id=s.deployment_id AND t.ran=0)<? AND (a.current_deployment_id=d.id OR d.status='running')""", (SCAN_TRIES,))
 
-    def _scan_arrived(self, s, ok, out):
+    def _scan_arrived(self, s, ok, out) -> None:
         """A imagem que passou sem varredura foi conferida: o aviso se encerra e, se há falha, sai outro com ela."""
         inbox.settle_problem(self.db, s["app_id"], problems.NOSCAN)
         if ok:
@@ -263,7 +264,7 @@ class ChecksMixin(Area):
         self.p.notifier.send("deploy.attention", f"Publicação #{s['deployment_id']} de {name}: a imagem no ar tem falha crítica", str(out), link=f"#/apps/{s['app_id']}/pipelines/{s['deployment_id']}",
                            app_id=s["app_id"], problems={code: (problems.title(code, ""), str(out)[:900])})
 
-    def scan_owed(self):
+    def scan_owed(self) -> bool:
         """Confere o que ficou sem varredura. → se há publicação andando que ainda vai precisar disto."""
         owed = self._scan_owed()
         for s in owed:
@@ -276,7 +277,7 @@ class ChecksMixin(Area):
             self.run_checks()
         return any(not s["live"] for s in owed)
 
-    def rescan_images(self):
+    def rescan_images(self) -> int:
         n = 0
         for a in self.db.q("SELECT * FROM apps WHERE trivy=1 AND current_deployment_id IS NOT NULL"):
             d = self.db.one("SELECT id, image FROM deployments WHERE id=?", (a["current_deployment_id"],))
@@ -290,7 +291,7 @@ class ChecksMixin(Area):
         self.db.set_setting("last_rescan", str(time.time()))
         return n
 
-    def rescan_start(self, actor):
+    def rescan_start(self, actor) -> dict[str, Any]:
         self.require(actor, "dev")
         t = threading.Thread(target=lambda: (self.rescan_images(), self.run_checks()), daemon=True)
         t.start()
@@ -298,7 +299,7 @@ class ChecksMixin(Area):
         self.db.audit(actor["username"], "verificacoes.rescan", "", "")
         return {"started": True}
 
-    def checks_tick(self):
+    def checks_tick(self) -> None:
         if time.time() - float(self.db.setting("last_rescan") or 0) > 86400:
             try:
                 self.rescan_images()
@@ -306,7 +307,7 @@ class ChecksMixin(Area):
                 pass
         self.run_checks()
 
-    def checks_prometheus(self):
+    def checks_prometheus(self) -> tuple[dict[Any, Any], Any, float]:
         counts, cat = {}, {}
         for r in self.db.q("SELECT severity, category, COUNT(*) n FROM findings WHERE resolved_at IS NULL GROUP BY severity, category"):
             cat[(r["severity"], r["category"])] = r["n"]

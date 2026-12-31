@@ -11,6 +11,8 @@ Assim, uma rota nova esquecida nasce fechada. O valor da marca diz como conferir
     "org"         dados da própria organização; a função usa só o client_id da sessão, nunca um id que veio no pedido
     "manager"     como "org", mas só para o Responsável pela organização
 """
+from typing import Any
+
 from .area import Area
 
 
@@ -24,7 +26,7 @@ APP_OF = {
 
 
 class ClientAccessMixin(Area):
-    def visible_apps(self, user):
+    def visible_apps(self, user) -> list[Any]:
         """As aplicações que a pessoa pode ver, em ordem de nome."""
         cid, only = (user or {}).get("client_id"), (user or {}).get("token_app")
         if only:                        # token que só publica uma aplicação
@@ -33,7 +35,7 @@ class ClientAccessMixin(Area):
             return self.db.q("SELECT * FROM apps ORDER BY name")
         return self.db.q(f"SELECT a.* FROM apps a WHERE {OWNER}=? ORDER BY a.name", (cid,))  # nosec B608: OWNER é constante
 
-    def client_guard(self, user, mark, params):
+    def client_guard(self, user, mark, params) -> None:
         """Chamado antes de cada rota. Não faz nada para quem é da equipe."""
         cid = user.get("client_id")
         if cid is None:
@@ -55,7 +57,7 @@ class ClientAccessMixin(Area):
         row = self.db.one(APP_OF[mark], (int(ref),)) if ref.isascii() and ref.isdigit() else None
         return row and int(row["app_id"])
 
-    def user_client(self, value, role):
+    def user_client(self, value, role) -> int | None:
         """Valida a organização escolhida para um usuário ou convite. Vazio = pessoa da equipe, sem restrição."""
         if value in ("", None, 0):
             return None

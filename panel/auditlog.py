@@ -8,6 +8,7 @@ import json
 import re
 import time
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from .area import Area
 from .clients import csv_safe
@@ -23,14 +24,15 @@ EXPORT_MAX = 200_000                       # o arquivo é montado na memória
 COLUMNS = "id,ts,user,action,target,detail,ip"
 
 
-def _like(text):
+def _like(text) -> str:
     return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
 class AuditLogMixin(Area):
-    def _audit_where(self, f):
+    def _audit_where(self, f) -> tuple[str, list[Any]]:
         """Filtros da tela → (condição SQL, parâmetros). Os valores do usuário só entram como parâmetro."""
-        cond, args = ["1=1"], []
+        cond = ["1=1"]
+        args: list[Any] = []
         for key, sql in (("since", "ts>=?"), ("until", "ts<?"), ("before", "id<?")):
             if f.get(key):
                 try:
@@ -52,12 +54,12 @@ class AuditLogMixin(Area):
             args += [*named, text, *BY_APP, text]
         return " AND ".join(cond), args
 
-    def audit_log(self, filters=None, limit=PAGE_MAX):
+    def audit_log(self, filters=None, limit=PAGE_MAX) -> list[Any]:
         """Uma página, do mais novo ao mais antigo; `before` (id do último recebido) traz a seguinte."""
         where, args = self._audit_where(filters or {})
         return self.db.q(f"SELECT {COLUMNS} FROM audit WHERE {where} ORDER BY id DESC LIMIT ?", (*args, limit))  # nosec B608: condição montada só com textos fixos
 
-    def audit_page(self, filters):
+    def audit_page(self, filters) -> list[Any]:
         """Uma página para a tela: `about` dá o nome da aplicação quando o alvo foi gravado só com um número."""
         try:
             size = max(1, min(int(filters.get("limit") or PAGE_MAX), PAGE_MAX))
@@ -79,7 +81,7 @@ class AuditLogMixin(Area):
                 r["about"] = f"{apps.get(str(owner[target[1:]])) or 'aplicação já removida'}, publicação {target}"
         return rows
 
-    def audit_info(self):
+    def audit_info(self) -> dict[str, Any]:
         """O que a tela precisa para montar os filtros e mostrar o tempo de guarda."""
         r = self.db.one("SELECT COUNT(*) n, MIN(ts) oldest FROM audit")
         return {"total": r["n"], "oldest": r["oldest"], "retention_days": self.audit_retention(),
@@ -87,7 +89,7 @@ class AuditLogMixin(Area):
                 "areas": sorted({x["action"].split(".")[0] for x in self.db.q("SELECT DISTINCT action FROM audit")})}
 
     # ------------------------------------------------------------------ exportação
-    def audit_export(self, actor, fmt, filters):
+    def audit_export(self, actor, fmt, filters) -> tuple[str, str]:
         """Todos os registros do filtro → (texto, tipo). As horas saem no fuso de quem pediu (`tz`: minutos em relação a UTC)."""
         self.require(actor, "admin")
         if fmt not in ("csv", "json"):
@@ -111,13 +113,13 @@ class AuditLogMixin(Area):
         return "\ufeff" + buf.getvalue(), "text/csv"
 
     # ------------------------------------------------------------------ tempo de guarda
-    def audit_retention(self):
+    def audit_retention(self) -> int:
         return int(self.db.setting("audit_retention_days") or FOREVER)
 
-    def _audit_older_than(self, days, now=None):
+    def _audit_older_than(self, days, now=None) -> tuple[Any]:
         return ((now or time.time()) - days * DAY,)
 
-    def audit_retention_preview(self, days):
+    def audit_retention_preview(self, days) -> dict[str, Any]:
         """Quantos registros seriam apagados agora com esse prazo."""
         days = self._audit_days(days)
         return {"days": days, "would_delete": self.db.one("SELECT COUNT(*) n FROM audit WHERE ts<?", self._audit_older_than(days))["n"] if days else 0}
@@ -131,7 +133,7 @@ class AuditLogMixin(Area):
             raise self.Error(f"prazo: guardar tudo (0) ou de {MIN_DAYS} a {MAX_DAYS} dias")
         return days
 
-    def set_audit_retention(self, actor, days, confirm=False):
+    def set_audit_retention(self, actor, days, confirm=False) -> dict[str, Any]:
         self.require(actor, "admin")
         plan, old = self.audit_retention_preview(days), self.audit_retention()
         if plan["would_delete"] and confirm is not True:

@@ -1,6 +1,7 @@
 """Configuração profissional de aplicações: modelos, grupos de variáveis, volumes e exportação/importação como código."""
 import json
 import re
+from typing import Any
 
 from . import gitops, legacy
 from .area import Area
@@ -24,7 +25,7 @@ TEMPLATES = [
 ]
 
 
-def _toml(t):
+def _toml(t) -> str:
     out = ["[app]", f"port = {t['container_port']}", f'health_path = "{t["health_path"]}"', ""]
     if t["test_command"]:
         out += ["[test]", f'image = "{t["test_image"]}"', f'command = "{t["test_command"]}"', ""]
@@ -45,7 +46,7 @@ class AppConfigMixin(Area):
         return TEMPLATES
 
     # ------------------------------------------------------------------ grupos de variáveis compartilhadas
-    def env_groups(self, actor, reveal=False):
+    def env_groups(self, actor, reveal=False) -> list[Any]:
         if reveal:
             self.require(actor, "admin")
             self.db.audit(actor["username"], "grupo_env.revelado")
@@ -57,7 +58,7 @@ class AppConfigMixin(Area):
                         "apps": [{"id": a["id"], "name": a["name"]} for a in self.db.q("SELECT a.id,a.name FROM app_env_groups x JOIN apps a ON a.id=x.app_id WHERE x.group_id=?", (g["id"],))]})
         return out
 
-    def create_env_group(self, actor, name, description=""):
+    def create_env_group(self, actor, name, description="") -> int:
         self.require(actor, "dev")
         name = name.strip().lower()
         if not re.match(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$", name):
@@ -68,7 +69,7 @@ class AppConfigMixin(Area):
         self.db.audit(actor["username"], "grupo_env.criado", name)
         return gid
 
-    def set_group_vars(self, actor, gid, items, delete=()):
+    def set_group_vars(self, actor, gid, items, delete=()) -> None:
         self.require(actor, "dev")
         g = self.db.one("SELECT * FROM env_groups WHERE id=?", (gid,))
         if not g:
@@ -90,7 +91,7 @@ class AppConfigMixin(Area):
             self.db.x("DELETE FROM env_group_vars WHERE group_id=? AND key=?", (gid, k))
         self.db.audit(actor["username"], "grupo_env.alterado", g["name"], ",".join([i["key"] for i in items] + [f"-{k}" for k in delete]))
 
-    def delete_env_group(self, actor, gid):
+    def delete_env_group(self, actor, gid) -> None:
         self.require(actor, "admin")
         g = self.db.one("SELECT * FROM env_groups WHERE id=?", (gid,))
         if not g:
@@ -101,7 +102,7 @@ class AppConfigMixin(Area):
             self.db.x(f"DELETE FROM {t} WHERE {'group_id' if t == 'env_group_vars' else 'id'}=?", (gid,))
         self.db.audit(actor["username"], "grupo_env.removido", g["name"])
 
-    def attach_env_group(self, actor, app_id, gid, attach=True):
+    def attach_env_group(self, actor, app_id, gid, attach=True) -> None:
         self.require(actor, "dev")
         a = self.get_app(app_id)
         g = self.db.one("SELECT * FROM env_groups WHERE id=?", (gid,))
@@ -113,10 +114,10 @@ class AppConfigMixin(Area):
             self.db.x("DELETE FROM app_env_groups WHERE app_id=? AND group_id=?", (app_id, gid))
         self.db.audit(actor["username"], "grupo_env.vinculado" if attach else "grupo_env.desvinculado", f"{a['name']}↔{g['name']}")
 
-    def app_env_groups(self, app_id):
+    def app_env_groups(self, app_id) -> list[Any]:
         return [r["group_id"] for r in self.db.q("SELECT group_id FROM app_env_groups WHERE app_id=?", (app_id,))]
 
-    def effective_env(self, app_id):
+    def effective_env(self, app_id) -> dict[Any, Any]:
         """Variáveis como estão guardadas; as que moram num cofre externo continuam como referência (veja `runtime_env`).
 
         Prioridade (menor → maior): grupos compartilhados < [env] do opshub.toml < variáveis da aplicação < URLs dos bancos."""
@@ -133,7 +134,7 @@ class AppConfigMixin(Area):
             env[l["env_name"]] = self.p.data.db_url(l)
         return env
 
-    def env_sources(self, app_id):
+    def env_sources(self, app_id) -> dict[Any, Any]:
         """Mostra de onde vem cada variável (sem valores secretos) — ajuda a entender a prioridade."""
         src = {}
         for r in self.db.q("SELECT v.key,v.secret,g.name FROM app_env_groups x JOIN env_group_vars v ON v.group_id=x.group_id JOIN env_groups g ON g.id=x.group_id WHERE x.app_id=?", (app_id,)):
@@ -148,14 +149,14 @@ class AppConfigMixin(Area):
         return src
 
     # ------------------------------------------------------------------ volumes persistentes
-    def volumes(self, app_id):
+    def volumes(self, app_id) -> list[dict[str, Any]]:
         a = self.get_app(app_id)
         return [{"name": v["name"], "path": v["path"], "volume": f"tb-vol-{a['slug']}-{v['name']}"} for v in self.db.q("SELECT * FROM app_volumes WHERE app_id=? ORDER BY name", (app_id,))]
 
-    def volume_mounts(self, app_id):
+    def volume_mounts(self, app_id) -> list[tuple[Any, Any]]:
         return [(v["volume"], v["path"]) for v in self.volumes(app_id)]
 
-    def set_volumes(self, actor, app_id, items):
+    def set_volumes(self, actor, app_id, items) -> None:
         self.require(actor, "dev")
         a = self.get_app(app_id)
         if a["kind"] == "compose":
@@ -181,7 +182,7 @@ class AppConfigMixin(Area):
     EXPORT_KEYS = ("branch", "context_dir", "dockerfile", "container_port", "health_path", "test_image", "test_command", "trivy", "trivy_block", "auto_deploy", "deploy_window", "memory", "cpus",
                    "replicas", "domain", "require_approval", "backup_before_deploy", "release_command", "require_ci", "custom_stages", "kind", "schedule", "run_command", "compose_file", "compose_service")
 
-    def export_app(self, actor, app_id):
+    def export_app(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self.get_app(app_id)
         envs = self.db.q("SELECT key,value,secret FROM envs WHERE app_id=? ORDER BY key", (app_id,))
@@ -194,7 +195,7 @@ class AppConfigMixin(Area):
         self.db.audit(actor["username"], "app.exportada", a["name"])
         return d
 
-    def export_all(self, actor):
+    def export_all(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         groups = []
         for g in self.db.q("SELECT * FROM env_groups ORDER BY name"):
@@ -203,7 +204,7 @@ class AppConfigMixin(Area):
         return {"opshub_export_all": 1, "apps": [self.export_app(actor, a["id"]) for a in self.db.q("SELECT id FROM apps ORDER BY name")], "env_groups": groups,
                 "servers": [{"name": s["name"], "host": s["host"], "ssh_user": s["ssh_user"], "ssh_port": s["ssh_port"]} for s in self.db.q("SELECT * FROM servers ORDER BY name")]}
 
-    def import_app(self, actor, d, repo_url=None, name=None):
+    def import_app(self, actor, d, repo_url=None, name=None) -> dict[str, Any]:
         """Cria uma aplicação a partir de um export. Segredos nunca viajam no arquivo: voltam como pendências a preencher."""
         self.require(actor, "dev")
         if not isinstance(d, dict) or 1 not in (d.get(f"{who}_export") for who in (legacy.NAME, legacy.OLD)):

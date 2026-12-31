@@ -35,7 +35,7 @@ class Plan:
 
 
 class Package:
-    def __init__(self, p, pkg):
+    def __init__(self, p, pkg) -> None:
         self.p = p
         self.scripts = {k: v for k, v in pkg["scripts"].items() if isinstance(v, str)} if isinstance(pkg.get("scripts"), dict) else {}
         self.deps = {k: str(v) for part in ("dependencies", "devDependencies") if isinstance(pkg.get(part), dict) for k, v in pkg[part].items()}
@@ -44,7 +44,7 @@ class Package:
         self.linked = bool(pkg.get("workspaces") or pkg.get("pnpm") or re.search(r': "(?:(?:file|link|portal|patch|workspace):|[.~/])', asked))
         self.main = next((pkg[k] for k in ("main", "module") if isinstance(pkg.get(k), str) and p.has(pkg[k])), None)
 
-    def config(self, *names):
+    def config(self, *names) -> str:
         """O texto da configuração da ferramenta, com a extensão que o projeto usa."""
         return "".join(self.p.read(f"{n}.{ext}") for n in names for ext in ("js", "mjs", "cjs", "ts", "mts"))
 
@@ -54,7 +54,7 @@ def _folder(text, key, default):
     return m[1] if m and ".." not in m[1] else default
 
 
-def _angular(k: Package):
+def _angular(k: Package) -> Plan | None:
     if "@angular/core" not in k.deps or not k.p.has("angular.json"):
         return None
     try:
@@ -77,7 +77,7 @@ def _angular(k: Package):
     return Plan("Angular", "ng build", before=quiet, site=base if builder.endswith((":browser", ":browser-esbuild")) or not browser else f"{base}/{browser}")
 
 
-def _svelte(k: Package):
+def _svelte(k: Package) -> Plan | None:
     if "@sveltejs/kit" not in k.deps:
         return None
     conf = k.config("svelte.config", "vite.config")
@@ -95,7 +95,7 @@ def _svelte(k: Package):
     return Plan("SvelteKit", "vite build", cmd=["node", "build"], before=f"RUN {_manager(k)[2]} {adapter} && sed -i -E 's#@sveltejs/adapter-[a-z-]+#@sveltejs/adapter-node#' {files}\n")
 
 
-def _nuxt(k: Package):
+def _nuxt(k: Package) -> Plan | None:
     if not {"nuxt", "nuxt3", "nuxt-nightly"} & set(k.deps) or re.match(r"[~^]?2\.", k.deps.get("nuxt", "")):
         return None
     if "nuxt generate" in k.scripts.get("build", "") or "nuxi generate" in k.scripts.get("build", ""):
@@ -103,7 +103,7 @@ def _nuxt(k: Package):
     return Plan("Nuxt", "nuxt build", cmd=["node", ".output/server/index.mjs"], keep=".output")
 
 
-def _astro(k: Package):
+def _astro(k: Package) -> Plan | None:
     if "astro" not in k.deps:
         return None
     conf = k.config("astro.config")
@@ -113,7 +113,7 @@ def _astro(k: Package):
     return Plan("Astro", "astro build", site=out, pages=True)
 
 
-def _documents(k: Package):
+def _documents(k: Package) -> Plan | None:
     if "@docusaurus/core" in k.deps:
         return Plan("Docusaurus", "docusaurus build", site="build", pages=True)
     if "gatsby" in k.deps:
@@ -121,7 +121,7 @@ def _documents(k: Package):
     return None
 
 
-def _site(k: Package):
+def _site(k: Package) -> Plan | None:
     """As ferramentas que só geram arquivos. Quem tem um `start` que não é o servidor de desenvolvimento sabe se servir sozinho."""
     tool = next((d for d in SITES if d in k.deps), None)
     if not tool or "build" not in k.scripts or ("start" in k.scripts and tool != "react-scripts" and not DEV_SERVER.search(k.scripts["start"])):
@@ -160,7 +160,7 @@ READS_PROJECT = {"prisma", "@prisma/client", "puppeteer", "patch-package"}      
 IGNORES_LOCK = re.compile(r"\s*(?:/|\*\*/)?(?:\*+\s*$|\*\.|\.\*|package|yarn|pnpm|bun|\.npm|\.yarn|\.pnpm)")
 
 
-def _locked(k: Package):
+def _locked(k: Package) -> str:
     """Os arquivos que bastam para instalar as dependências, ou vazio se a instalação pode precisar do resto do código. Copiados antes, a etapa só
     se repete quando uma dependência muda."""
     p = k.p

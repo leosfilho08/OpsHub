@@ -3,6 +3,7 @@
 O código do problema vai junto com cada linha da caixa de entrada; quem lê agrupa por ele. `base` é o único que se resolve sem mexer no
 projeto: a falha está no sistema da imagem base, e publicar de novo com a base atualizada costuma bastar."""
 import re
+from typing import Any
 
 BASE, PACKAGE, READY, NOSCAN = "imagem-base", "pacote", "imagem-pronta", "sem-varredura"
 TITLES = {
@@ -39,7 +40,7 @@ def reason(out):
     return next((say for rx, say in REASONS if re.search(rx, out, re.I)), out)
 
 
-def no_scan(out):
+def no_scan(out) -> str:
     why = reason(out)
     return (f"{why[:1].upper()}{why[1:].rstrip('.')}. A publicação foi concluída, mas ninguém conferiu se a imagem tem falhas críticas conhecidas.\n"
             "Não precisa publicar de novo: o painel tenta outra vez sozinho, e este aviso se encerra quando a imagem for conferida. Se continuar, veja «Primeira publicação» em Diagnóstico.")
@@ -49,17 +50,17 @@ def title(code, label):
     return TITLES.get(code) or f"A etapa {label} deixou avisos"
 
 
-def _marks(log):
+def _marks(log) -> set[Any]:
     return {x.strip() for x in (log or "").splitlines() if x.strip()[:1] in "⚠⊘✘" and x.strip()}
 
 
-def seen_before(name, log, before):
+def seen_before(name, log, before) -> bool:
     """A etapa repetiu só avisos que a publicação anterior já tinha dado? `before`: o log da mesma etapa nela."""
     marks = _marks(log)
     return name in REPEATS and bool(marks) and marks <= _marks(before) and not any(URGENT.search(x) for x in marks)
 
 
-def details(log):
+def details(log) -> str:
     """As linhas de aviso do log da etapa, que é o que a pessoa iria procurar lá."""
     lines = [re.sub(r"^[^⚠]*⚠\s*", "", x).strip() for x in (log or "").splitlines() if "⚠" in x]
     if not lines:                   # etapa escrita pelo próprio projeto: vale o fim do que ela disse

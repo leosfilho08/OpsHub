@@ -18,7 +18,7 @@ from . import legacy
 try:
     from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 except Exception:  # noqa: BLE001
-    AESGCM = None
+    AESGCM = None       # type: ignore[assignment,misc]
 
 WRONG_KEY = "não foi possível decifrar: a chave mestra não confere com a deste banco"
 P_AES, P_OLD = "enc:v1:", "enc:s1:"
@@ -34,12 +34,12 @@ def available() -> bool:
     return AESGCM is not None
 
 
-def require_aes():
+def require_aes() -> None:
     if not available():
         raise VaultError(MISSING)
 
 
-def write_key(path: Path, text: str):
+def write_key(path: Path, text: str) -> None:
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         f.write(text)
@@ -47,7 +47,7 @@ def write_key(path: Path, text: str):
         os.fsync(f.fileno())
 
 
-def _b64(b):
+def _b64(b) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
@@ -56,7 +56,7 @@ def _unb64(s):
 
 
 class Vault:
-    def __init__(self, key: bytes):
+    def __init__(self, key: bytes) -> None:
         if len(key) != 32:
             raise VaultError("a chave mestra precisa ter 32 bytes (base64)")
         self.key = key

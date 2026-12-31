@@ -13,7 +13,9 @@ import sys
 import tempfile
 import threading
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from .engine import DockerEngine
 from .redislink import ALIVE_SECONDS, Channel, Lost, Redis, Sealer
@@ -21,23 +23,23 @@ from .vault import Vault, VaultError
 from .workqueue import Postponed, WorkQueue, free_memory_mb
 
 
-def say(text):
+def say(text) -> None:
     print(text, flush=True)
 
 
 class Session:
     """Uma publicação, do código recebido à imagem devolvida."""
 
-    def __init__(self, engine, channel, folder):
+    def __init__(self, engine, channel, folder) -> None:
         self.engine, self.channel, self.folder = engine, channel, Path(folder)
         self.source, self.tested = self.folder / "codigo", ""
 
-    def run(self, name):
+    def run(self, name) -> None:
         self.channel.send({"name": name})
         while (ask := self.channel.recv())["op"] != "fim":
             {"codigo": self._source, "testes": self._tests, "build": self._build}[ask["op"]](ask)
 
-    def _source(self, _):
+    def _source(self, _) -> None:
         self.source.mkdir()
         with subprocess.Popen(["tar", "-xzp", "-C", str(self.source)], stdin=subprocess.PIPE) as tar:
             self.channel.recv_file(tar.stdin)
@@ -45,7 +47,7 @@ class Session:
             raise OSError("o código não chegou inteiro")
 
     @contextlib.contextmanager
-    def _login(self, ask):
+    def _login(self, ask) -> Iterator[Any]:
         """O acesso ao registry vale só durante o pedido."""
         folder = self.folder / "login"
         if not ask["login"]:
@@ -58,7 +60,7 @@ class Session:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def _tests(self, ask):
+    def _tests(self, ask) -> None:
         if not self.engine.image_exists(ask["image"]):
             with self._login(ask) as config:
                 ok, out = self.engine.pull(ask["image"], config=config)
@@ -69,12 +71,12 @@ class Session:
         ok, out = self.engine.run_tests(ask["image"], ask["command"], str(self.source), ask["workdir"], name=f"tb-maquina-{uuid.uuid4().hex[:8]}")
         self.channel.send({"ok": ok, "out": out})
 
-    def clean(self):
+    def clean(self) -> None:
         """O que os testes criaram pertence ao root do container, e só um container apaga."""
         if self.tested:
             self.engine._run(["run", "--rm", "--user", "0", "--entrypoint", "sh", "-v", f"{self.folder}:/tudo:z", self.tested, "-c", "rm -rf /tudo/codigo"], timeout=120)
 
-    def _build(self, ask):
+    def _build(self, ask) -> None:
         ref = f"tb-maquina:{uuid.uuid4().hex[:12]}"         # o nome de verdade quem dá é o painel, quando a imagem chega
         with self._login(ask) as config:
             ok, out = self.engine.build(ref, self.source / ask["context"], self.source / ask["dockerfile"], ask["args"], config=config, cache_ref=ask["cache"], target=ask["target"])
@@ -83,7 +85,7 @@ class Session:
             return
         try:
             with subprocess.Popen(["docker", "save", ref], stdout=subprocess.PIPE) as save, subprocess.Popen(["gzip", "-1"], stdin=save.stdout, stdout=subprocess.PIPE) as pack:
-                save.stdout.close()
+                save.stdout.close()      # type: ignore[union-attr]
                 try:
                     self.channel.send_file(pack.stdout)
                 except Lost:
@@ -95,7 +97,7 @@ class Session:
 
 
 class Builder:
-    def __init__(self, cfg, engine=None):
+    def __init__(self, cfg, engine=None) -> None:
         self.cfg, self.engine = cfg, engine or DockerEngine(host=os.environ.get("DOCKER_HOST") or None)
         self.sealer, self.redis = Sealer(cfg.queue_key), Redis(cfg.redis_url)
         self.name, self.id = cfg.builder_name or socket.gethostname(), uuid.uuid4().hex[:8]
@@ -103,7 +105,7 @@ class Builder:
         self.work = WorkQueue(cfg.build_memory_mb, self.stop)
         self.mu = threading.Lock()
 
-    def announce(self):
+    def announce(self) -> None:
         key, up = f"{self.sealer.space}:maquina:{self.id}", None
         me = Redis(self.cfg.redis_url)
         while not self.stop.is_set():
@@ -121,7 +123,7 @@ class Builder:
         with contextlib.suppress(Lost):
             me("DEL", key)
 
-    def _next(self):
+    def _next(self) -> None:
         """Espera memória livre e só então tira uma publicação da lista: o que esta máquina não consegue fazer agora fica para outra."""
         ticket, redis, where = uuid.uuid4().hex, Redis(self.cfg.redis_url), f"{self.sealer.space}:fila"
         with contextlib.suppress(Postponed), self.work.turn(ticket, lambda why: None):
@@ -138,7 +140,7 @@ class Builder:
                     return
         redis.close()
 
-    def _do(self, job, where):
+    def _do(self, job, where) -> None:
         with self.mu:
             self.doing += 1
         try:
@@ -162,13 +164,13 @@ class Builder:
             with self.mu:
                 self.doing -= 1
 
-    def _spawn(self):
+    def _spawn(self) -> None:
         if not self.stop.is_set():
             t = threading.Thread(target=self._next, daemon=True)
             self.threads.append(t)
             t.start()
 
-    def run(self):
+    def run(self) -> int:
         ok, out = self.engine.available()
         if not ok:
             say(f"o Docker desta máquina não responde: {out}")

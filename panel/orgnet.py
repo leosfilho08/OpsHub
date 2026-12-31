@@ -6,6 +6,8 @@ continuam respondendo e desfaz se alguma parar. Na dúvida, falha fechado: sem a
 import contextlib
 import re
 import time
+from collections.abc import Iterator
+from typing import Any
 
 from . import pipeline
 from .area import Area
@@ -15,7 +17,7 @@ from .words import count
 PREFIXES = ("tb-org-", "tb-app-")
 
 
-def mentions(text, name):
+def mentions(text, name) -> bool:
     """O texto usa este nome de container como endereço?"""
     return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) is not None
 
@@ -24,12 +26,12 @@ class OrgNetMixin(Area):
     net_check_seconds = 12
 
     # ------------------------------------------------------------------ em que rede cada coisa fica
-    def org_network(self, app):
+    def org_network(self, app) -> str:
         """Rede da organização dona da aplicação, ou "" quando ela usa a comum. Um preview segue a aplicação de origem."""
         r = self.db.one(f"SELECT c.id FROM apps a JOIN clients c ON c.id={OWNER} WHERE a.id=? AND c.net_isolated=1", (app["id"],))  # nosec B608: OWNER é constante
         return f"tb-org-{r['id']}" if r else ""
 
-    def app_network(self, app):
+    def app_network(self, app) -> str:
         """Rede própria da aplicação (opção "rede por aplicação") ou da organização; "" = rede comum."""
         if app["kind"] != "compose" and self.p.security.effective_policy(app)["runtime"]["network_isolation"]:
             return f"tb-app-{app['slug']}"
@@ -41,14 +43,14 @@ class OrgNetMixin(Area):
         nets = {n for a, org in zip(apps, orgs) for n in (org, self.app_network(a)) if n}
         return nets | ({self.cfg.network} if not all(orgs) or not apps else set())
 
-    def _service_networks(self, s):
+    def _service_networks(self, s) -> set[Any]:
         r = self.db.one("SELECT id FROM clients WHERE id=? AND net_isolated=1", (s["client_id"],)) if s["client_id"] else None
         return {f"tb-org-{r['id']}" if r else self.cfg.network}
 
-    def _managed(self, net):
+    def _managed(self, net) -> bool:
         return net == self.cfg.network or net.startswith(PREFIXES)
 
-    def _app_containers(self, a):
+    def _app_containers(self, a) -> list[Any]:
         """(motor, container) de tudo que a aplicação mantém ligado e que fala com bancos, serviços ou proxy. Cluster fica de fora."""
         if not a["current_deployment_id"] or a["kind"] == "cron":
             return []
@@ -69,7 +71,7 @@ class OrgNetMixin(Area):
                 return have, f"{container}: não consegui ligar à rede {net} ({msg})"
         return have, ""
 
-    def _leave(self, eng, container, want):
+    def _leave(self, eng, container, want) -> str:
         for net in sorted(eng.container_networks(container) or ()):
             if self._managed(net) and net not in want:
                 ok, msg = eng.disconnect_net(net, container)
@@ -77,7 +79,7 @@ class OrgNetMixin(Area):
                     return f"{container}: não consegui sair da rede {net} ({msg})"
         return ""
 
-    def _apply_networks(self, plan):
+    def _apply_networks(self, plan) -> list[Any]:
         """plan: [(motor, container, redes)]. Primeiro liga todos, depois desliga: ninguém fica sem rede no meio. Falhou = volta ao que era."""
         before, err = [], ""
         for eng, name, want in plan:
@@ -95,22 +97,22 @@ class OrgNetMixin(Area):
             raise self.Error(f"a rede não foi alterada. {err}", 502)
         return before
 
-    def _undo_networks(self, before):
+    def _undo_networks(self, before) -> None:
         for eng, name, have in before:
             self._connect(eng, name, have)
         for eng, name, have in before:
             self._leave(eng, name, have)
 
-    def settle_database(self, d):
+    def settle_database(self, d) -> None:
         """Depois de criar, recriar ou vincular: deixa o banco nas redes certas. Container novo sempre nasce na rede comum."""
         self._apply_networks([(self.engine, d["container"], self._database_networks(d["id"]))])
         self.join_extra_networks("database", d["id"], d["container"])
 
-    def settle_service(self, s):
+    def settle_service(self, s) -> None:
         self._apply_networks([(self.engine, s["container"], self._service_networks(s))])
         self.join_extra_networks("service", s["id"], s["container"])
 
-    def settle_app_databases(self, app_id):
+    def settle_app_databases(self, app_id) -> None:
         for d in self.db.q("SELECT d.* FROM app_databases x JOIN databases d ON d.id=x.database_id WHERE x.app_id=?", (app_id,)):
             self.settle_database(d)
 
@@ -124,7 +126,7 @@ class OrgNetMixin(Area):
         return nets
 
     # ------------------------------------------------------------------ o que mudaria ao separar
-    def _org_apps(self, cid):
+    def _org_apps(self, cid) -> list[Any]:
         return self.db.q(f"SELECT a.* FROM apps a WHERE {OWNER}=? ORDER BY a.name", (cid,))  # nosec B608: OWNER é constante
 
     def _env_texts(self):
@@ -132,12 +134,12 @@ class OrgNetMixin(Area):
         out = {("app", a["id"]): "\n".join(map(str, self.p.apps.effective_env(a["id"]).values())) for a in self.db.q("SELECT id FROM apps")}
         return out | {("service", s["id"]): f"{s['env'] or ''}\n{s['command'] or ''}" for s in self.db.q("SELECT * FROM services")}
 
-    def _service_users(self, text):
+    def _service_users(self, text) -> dict[Any, Any]:
         """{serviço: quem o cita nas variáveis}. O cofre de segredos é do painel e nunca muda de lugar."""
         return {("service", s["id"]): {k for k, t in text.items() if k != ("service", s["id"]) and mentions(t, s["container"])}
                 for s in self.db.q("SELECT id,container FROM services WHERE id NOT IN (SELECT service_id FROM secret_vaults WHERE service_id IS NOT NULL)")}
 
-    def org_network_plan(self, cid):
+    def org_network_plan(self, cid) -> dict[str, Any]:
         """O que vai junto e o que deixaria de se falar quando a organização tem rede própria. Só enxerga endereços guardados em variáveis."""
         org = self.p.orgs._client(cid)
         apps = self.db.q(f"SELECT a.*, {OWNER} AS owner FROM apps a ORDER BY a.name")  # nosec B608: OWNER é constante
@@ -172,7 +174,7 @@ class OrgNetMixin(Area):
                 "pending_services": [s["name"] for s in services if ("service", s["id"]) in inside and s["client_id"] != cid],
                 "apps": [a["name"] for a in mine], "wrong": self._org_strays(cid) if org["net_isolated"] else []}
 
-    def _org_strays(self, cid):
+    def _org_strays(self, cid) -> list[Any]:
         """Containers da organização ligados a uma rede que não é a dela (alguém mexeu pelo terminal, por exemplo)."""
         out = []
         for eng, name, want in self._org_plan(cid):
@@ -182,7 +184,7 @@ class OrgNetMixin(Area):
         return out
 
     # ------------------------------------------------------------------ mudar
-    def _org_plan(self, *cids, app_ids=(), services=()):
+    def _org_plan(self, *cids, app_ids=(), services=()) -> list[Any]:
         """Redes que cada container destas organizações (e destas aplicações) deveria ter agora."""
         apps = {a["id"]: a for cid in cids for a in self._org_apps(cid)}
         for i in app_ids:
@@ -194,7 +196,7 @@ class OrgNetMixin(Area):
         return plan
 
     @contextlib.contextmanager
-    def _hold_apps(self, ids):
+    def _hold_apps(self, ids) -> Iterator[None]:
         """Nenhum pipeline começa enquanto a rede muda."""
         held = []
         try:
@@ -209,7 +211,7 @@ class OrgNetMixin(Area):
             for i in held:
                 self.p.deploys.release(i)
 
-    def _healthy(self, ids):
+    def _healthy(self, ids) -> set[Any]:
         """Aplicações web publicadas que respondem agora."""
         out = set()
         for i in ids:
@@ -221,7 +223,7 @@ class OrgNetMixin(Area):
                 out.add(i)
         return out
 
-    def change_networks(self, cids, app_ids, change, revert, services=()):
+    def change_networks(self, cids, app_ids, change, revert, services=()) -> None:
         """Aplica `change` (só no banco do painel), leva os containers para as redes que resultam disso e confere. Se der errado, `revert`."""
         ids = sorted({a["id"] for cid in cids for a in self._org_apps(cid)} | {a["id"] for i in app_ids for a in self.db.q("SELECT id FROM apps WHERE id=? OR preview_of=?", (i, i))})
         with self._hold_apps(ids):
@@ -255,18 +257,18 @@ class OrgNetMixin(Area):
         d = None if s else self.db.one("SELECT id FROM databases WHERE container=?", (name,))
         return self._service_networks(s) if s else self._database_networks(d["id"]) if d else {self.cfg.network}
 
-    def _refuse_problems(self, problems, force):
+    def _refuse_problems(self, problems, force) -> None:
         if problems and not force:
             raise self.Error("com a rede separada, isto para de funcionar: " + "; ".join(p["text"] for p in problems[:4]), 409, {"problems": problems})
 
-    def org_separate(self, actor, cid, on=True, force=False):
+    def org_separate(self, actor, cid, on=True, force=False) -> dict[str, Any]:
         self.require(actor, "admin")
         org, plan = self.p.orgs._client(cid), self.org_network_plan(cid)
         if on:
             self._refuse_problems(plan["problems"], force)
         old = [s["id"] for s in self.db.q("SELECT id FROM services WHERE client_id=?", (cid,))]
 
-        def put(flag, services):
+        def put(flag, services) -> None:
             self.db.x("UPDATE clients SET net_isolated=? WHERE id=?", (flag, cid))
             self.db.x("UPDATE services SET client_id=NULL WHERE client_id=?", (cid,))
             for i in services:
@@ -278,7 +280,7 @@ class OrgNetMixin(Area):
                       count(len(plan["apps"]), "aplicação", "aplicações") + (f"; serviços: {', '.join(plan['services'])}" if on and plan["services"] else "") + ("; com avisos ignorados" if on and plan["problems"] else ""))
         return self.org_network_plan(cid)
 
-    def _service_owners(self):
+    def _service_owners(self) -> dict[Any, Any]:
         """{serviço: organização | None} depois que aplicações mudaram de dona: ele acompanha quando todos que o usam estão do mesmo lado."""
         apart = {c["id"] for c in self.db.q("SELECT id FROM clients WHERE net_isolated=1")}
         side = {("app", a["id"]): a["owner"] if a["owner"] in apart else None for a in self.db.q(f"SELECT a.id, {OWNER} AS owner FROM apps a")}  # nosec B608: OWNER é constante
@@ -302,7 +304,7 @@ class OrgNetMixin(Area):
             return
         svc_now = {s["id"]: s["client_id"] for s in self.db.q("SELECT id,client_id FROM services")}
 
-        def put(owners, services):
+        def put(owners, services) -> None:
             for t, rows in (("apps", owners), ("services", services)):
                 for i, c in rows.items():
                     self.db.x(f"UPDATE {t} SET client_id=? WHERE id=?", (c, i))  # nosec B608: nomes fixos
@@ -322,7 +324,7 @@ class OrgNetMixin(Area):
         self._refuse_problems(list(found.values()), force)
         self.change_networks([], list(moves), lambda: put(moves, services), lambda: put(back, svc_now), services=list(services))
 
-    def drop_org_network(self, cid):
+    def drop_org_network(self, cid) -> None:
         net = f"tb-org-{cid}"
         engines = [self.engine] + [self.engine.for_server(s) for s in self.db.q("SELECT * FROM servers WHERE kind!='kubernetes' AND status='online'")]
         for eng in engines:

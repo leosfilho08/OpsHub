@@ -20,7 +20,7 @@ WHY = "veio pelo snap de um jeito que o serviço do painel não consegue abrir. 
 _folder = None
 
 
-def restricted():
+def restricted() -> bool:
     """Este processo está proibido de ganhar privilégios?"""
     try:
         return bool(re.search(r"^NoNewPrivs:\s*1$", Path("/proc/self/status").read_text(), re.M))
@@ -28,11 +28,11 @@ def restricted():
         return False
 
 
-def refused(said):
+def refused(said) -> bool:
     return REFUSED in (said or "").lower()
 
 
-def open_folder(data_dir):
+def open_folder(data_dir) -> None:
     """Na partida: põe a pasta de atalhos no PATH. Fora do serviço o snap abre normalmente e nada muda."""
     global _folder
     if not restricted():
@@ -44,7 +44,7 @@ def open_folder(data_dir):
     refresh()
 
 
-def refresh(names=NAMES):
+def refresh(names=NAMES) -> None:
     """Refaz os atalhos: um programa pode ser instalado ou retirado com o painel ligado."""
     if not _folder:
         return
@@ -74,8 +74,7 @@ def program(path):
     except OSError:
         return None
     target = home / command if command else None
-    inside = target and home.resolve() in target.resolve().parents
-    return target if inside and target.is_file() and os.access(target, os.X_OK) else None
+    return target if target and home.resolve() in target.resolve().parents and target.is_file() and os.access(target, os.X_OK) else None
 
 
 def _called(path):

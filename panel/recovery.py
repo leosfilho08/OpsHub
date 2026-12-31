@@ -1,6 +1,7 @@
 """Esqueci minha senha e e-mail verificado da conta."""
 import secrets
 import time
+from typing import Any
 
 from . import security
 from .area import Area
@@ -9,7 +10,7 @@ from .authbase import EMAIL_RE, GENERIC_FORGOT, RESET_TTL
 
 class RecoveryMixin(Area):
     # ------------------------------------------------------------------ esqueci minha senha
-    def forgot_password(self, identifier, ip="", captcha=None):
+    def forgot_password(self, identifier, ip="", captcha=None) -> dict[str, Any]:
         if self.db.setting("reset_enabled") == "0":
             raise self.Error("a recuperação de senha por e-mail está desativada; peça a um administrador", 403)
         if self._count(self._forgot_lim, ip) >= 5:
@@ -38,12 +39,12 @@ class RecoveryMixin(Area):
             self.db.audit(u["username"], "senha.recuperacao_solicitada", "", "link enviado por e-mail", ip)
         return {"ok": True, "message": GENERIC_FORGOT}
 
-    def reset_check(self, token):
+    def reset_check(self, token) -> dict[str, Any]:
         t = self._ticket_get(token, "reset")
         u = self.db.one("SELECT totp_enabled FROM users WHERE id=? AND disabled=0", (t["user_id"],)) if t else None
         return {"valid": bool(t and u), "needs_code": bool(u and u["totp_enabled"])}
 
-    def reset_password(self, token, password, code="", ip=""):
+    def reset_password(self, token, password, code="", ip="") -> dict[str, Any]:
         if self._count(self._reset_lim, ip) >= 10:
             raise self.Error("muitas tentativas; aguarde 15 minutos", 429)
         t = self._ticket_get(token, "reset")
@@ -75,7 +76,7 @@ class RecoveryMixin(Area):
                            f"Se não foi você, avise um administrador imediatamente.\n")
         return {"ok": True}
 
-    def admin_reset_link(self, actor, username):
+    def admin_reset_link(self, actor, username) -> dict[str, Any]:
         """Para quando o e-mail não está configurado: o administrador gera um link de uso único e entrega por outro canal."""
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE username=? AND disabled=0", (username,))
@@ -83,13 +84,13 @@ class RecoveryMixin(Area):
             raise self.Error("usuário não encontrado ou desativado", 404)
         return self._new_reset_link(actor, u)
 
-    def _new_reset_link(self, actor, u):
+    def _new_reset_link(self, actor, u) -> dict[str, Any]:
         tok = self._ticket_new("reset", u["id"], {"by": actor["username"]}, RESET_TTL, "")
         self.db.audit(actor["username"], "senha.link_gerado", u["username"], "link de redefinição gerado pelo administrador")
         base = self._base_url()
         return {"link": f"{base}/#/reset?token={tok}" if base else f"#/reset?token={tok}", "token": tok, "expires_minutes": RESET_TTL // 60, "needs_base": not base}
 
-    def reset_password_local(self, username):
+    def reset_password_local(self, username) -> str:
         """Linha de comando (python -m panel reset-password USUARIO): para quem perdeu o acesso e não tem e-mail configurado."""
         u = self.db.one("SELECT * FROM users WHERE username=?", (username,))
         if not u:
@@ -101,12 +102,12 @@ class RecoveryMixin(Area):
         return pw
 
     # ------------------------------------------------------------------ e-mail da conta
-    def my_profile(self, actor):
+    def my_profile(self, actor) -> dict[str, Any]:
         u = self.db.one("SELECT username, email, email_verified, google_sub FROM users WHERE id=?", (actor["id"],))
         return {"username": u["username"], "email": u["email"] or "", "email_verified": bool(u["email_verified"]), "google_linked": bool(u["google_sub"]),
                 "google_enabled": self.google_enabled(), "mail_ready": self.p.notifier.mail_ready() and bool(self._base_url())}
 
-    def set_my_email(self, actor, password, email):
+    def set_my_email(self, actor, password, email) -> dict[str, Any]:
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         if not security.verify_password(password or "", u["pass_hash"]):
             raise self.Error("senha incorreta", 401)
@@ -123,7 +124,7 @@ class RecoveryMixin(Area):
         self.db.audit(u["username"], "email.alterado", "", "aguardando confirmação" if sent else "sem envio (SMTP/URL pública ausentes)")
         return {"email": email, "verified": False, "sent": sent}
 
-    def verify_email(self, token):
+    def verify_email(self, token) -> dict[str, Any]:
         t = self._ticket_get(token, "verify")
         u = self.db.one("SELECT * FROM users WHERE id=?", (t["user_id"],)) if t else None
         if not t or not u or u["email"] != t["data"].get("email") or not self._ticket_use(t):

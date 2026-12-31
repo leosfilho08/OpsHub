@@ -3,13 +3,15 @@ import json
 import os
 import re
 import subprocess
+from typing import Any
 
 from . import halt
 from .engine_env import quoted_env_file
+from .part import Part
 
 
-class ComposeCliMixin:
-    def _compose_env(self):
+class ComposeCliMixin(Part):
+    def _compose_env(self) -> dict[str, Any]:
         """Ambiente mínimo: sem isso, um compose com ${PANEL_ADMIN_PASSWORD} leria os segredos do próprio painel."""
         full = self._env()
         keep = {k: full[k] for k in ("PATH", "HOME", "DOCKER_HOST", "DOCKER_CONFIG", "XDG_RUNTIME_DIR", "SSH_AUTH_SOCK", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY") if k in full}
@@ -55,7 +57,7 @@ class ComposeCliMixin:
             rc, out, err = self._compose([*base, "up", "-d", "--no-build"], timeout, text, env)
         return rc == 0, (out + err).strip()[-3000:]
 
-    def compose_ps(self, project):
+    def compose_ps(self, project) -> list[Any]:
         rc, out, _ = self._compose(["-p", project, "ps", "-a", "--format", "json"], 30)
         rows = []
         for line in out.splitlines() if rc == 0 else []:
@@ -66,18 +68,18 @@ class ComposeCliMixin:
             rows += [{"service": x.get("Service", ""), "name": x.get("Name", ""), "state": x.get("State", ""), "health": x.get("Health", ""), "exit_code": x.get("ExitCode", 0)} for x in (d if isinstance(d, list) else [d])]
         return rows
 
-    def compose_down(self, project):
+    def compose_down(self, project) -> tuple[bool, Any]:
         """Remove containers e redes; os volumes (dados) ficam."""
         rc, out, err = self._compose(["-p", project, "down", "--remove-orphans", "-t", "20"], 180)
         return rc == 0, (out + err).strip()[-800:]
 
-    def compose_here(self, workdir):
+    def compose_here(self, workdir) -> dict[Any, Any]:
         """{serviço: {"name", "image"}} dos containers que estão no ar e foram criados a partir desta pasta."""
         rc, out = self._run(["ps", "--filter", f"label=com.docker.compose.project.working_dir={workdir}", "--format", '{{.Label "com.docker.compose.service"}}|{{.Names}}|{{.Image}}'], timeout=15)
         rows = [line.split("|") for line in out.splitlines() if line.count("|") == 2] if rc == 0 else []
         return {service: {"name": name, "image": image} for service, name, image in rows}
 
-    def compose_refresh(self, workdir, file, services, env):
+    def compose_refresh(self, workdir, file, services, env) -> tuple[bool, Any]:
         """Baixa as imagens do arquivo e recria só o que mudou. Se não conseguir baixar, os containers atuais continuam no ar."""
         base = ["--project-directory", str(workdir), "-f", str(workdir / file)]
         rc, out, err = self._compose([*base, "pull", "--quiet", *services], 1800, env=env)
@@ -85,7 +87,7 @@ class ComposeCliMixin:
             rc, out, err = self._compose([*base, "up", "-d", "--no-deps", *services], 300, env=env)
         return rc == 0, (out + err).strip()
 
-    def compose_remove(self, workdir, file, env):
+    def compose_remove(self, workdir, file, env) -> tuple[bool, Any]:
         """Para e remove os containers do arquivo; os volumes (dados) ficam."""
         rc, out, err = self._compose(["--project-directory", str(workdir), "-f", str(workdir / file), "down", "-t", "20"], 180, env=env)
         return rc == 0, (out + err).strip()

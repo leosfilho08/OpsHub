@@ -2,15 +2,16 @@
 import json
 
 from . import gitops
+from .part import Part
 from .pipelinebase import StageFailed
 
 
-class PromoteStages:
-    def _promote(self):
+class PromoteStages(Part):
+    def _promote(self) -> str:
         """→ nome da imagem na produção. O nome é próprio dela: limpar as versões antigas do teste não apaga o que a produção usa."""
         image = f"tb/{self.slug}:{self.id}-{self.sha7}"
 
-        def promote(log):
+        def promote(log) -> None:
             tested = self.db.one("SELECT * FROM deployments WHERE id=?", (self.dep["promoted_from"],))
             test = self.db.one("SELECT * FROM apps WHERE id=?", (tested["app_id"],)) if tested else None
             if not test:
@@ -22,7 +23,7 @@ class PromoteStages:
         self._stage("promote", promote)
         return image
 
-    def _bring_history(self, test, log):
+    def _bring_history(self, test, log) -> None:
         """O clone da produção acompanha o commit, para o histórico e a comparação entre versões. Sem o provedor de Git no ar, a promoção segue."""
         try:
             gitops.sync(self.p.git.repo_of(self.app), self.p.git.clone_token(self.app), test["branch"], self.repo, ref=self.dep["commit_sha"])
@@ -31,7 +32,7 @@ class PromoteStages:
             return
         self.p.deploys.history_capture(self.app, self.id, self.dep["commit_sha"], log)
 
-    def _bring_image(self, tested, test, image, log):
+    def _bring_image(self, tested, test, image, log) -> None:
         try:
             self.p.security.gate_artifact(test, tested["image"], self.engine, self.policy, log, "imagem testada")
         except self.p.Error as e:

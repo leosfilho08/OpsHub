@@ -5,8 +5,10 @@ banco de ensaio isolado: a cópia completa anterior a ele mais as mudanças até
 import json
 import re
 import time
+from typing import Any
 
 from .engine_env import env_file
+from .part import Part
 
 RECOVERING, READY, SHORT, DEAD = "recovering", "ready", "short", "dead"       # como está o banco de ensaio; short = o histórico acaba antes do momento pedido
 HISTORY = "/opshub-historico"        # onde a pasta aparece dentro do container do banco
@@ -35,22 +37,22 @@ rm -f "$PGDATA/standby.signal"; touch "$PGDATA/recovery.signal"; chown -R postgr
 exec docker-entrypoint.sh "$@"'''
 
 
-class PitrEngineMixin:
+class PitrEngineMixin(Part):
     def _image_command(self, image):
         """O comando da imagem. Algumas, como as que trazem extensões, passam opções próprias que não podem se perder."""
         rc, out = self._run(["image", "inspect", "--format", "{{json .Config.Cmd}}", image], timeout=15)
         cmd = json.loads(out) if rc == 0 and out.strip().startswith("[") else []
         return cmd if cmd and cmd[0] == "postgres" else ["postgres"]
 
-    def history_command(self, image):
+    def history_command(self, image) -> list[Any]:
         return [*self._image_command(image), "-c", "archive_mode=on", "-c", f"archive_command={_ARCHIVE}", "-c", f"archive_timeout={SEGMENT_SECONDS}", "-c", "wal_level=replica"]
 
-    def history_prepare(self, image, history, fresh=False):
+    def history_prepare(self, image, history, fresh=False) -> tuple[bool, Any]:
         """Com `fresh`, o banco é outro: o histórico do antigo não serve para ele e fica separado até o prazo acabar."""
         rc, out = self._run(["run", "--rm", "--network", "none", "--user", "0", "--entrypoint", "sh", *self._mount_args(history, HISTORY), image, "-c", _PREPARE, "sh", "novo" if fresh else ""], timeout=300)
         return rc == 0, out.strip()[-400:]
 
-    def _as_postgres(self, container, args, timeout=60):
+    def _as_postgres(self, container, args, timeout=60) -> tuple[bool, Any]:
         rc, out = self._run(["exec", "-u", "postgres", container, *args], timeout=timeout)
         return rc == 0, out
 
@@ -58,15 +60,15 @@ class PitrEngineMixin:
         ok, out = self._as_postgres(container, ["psql", "-U", user, "-d", "template1", "-v", "ON_ERROR_STOP=1", "-qAtc", sql], timeout)
         return out.strip() if ok else ""
 
-    def history_base(self, container, user):
+    def history_base(self, container, user) -> tuple[Any, Any]:
         """Cópia completa, com o banco no ar. Devolve (ok, erro)."""
         ok, out = self._as_postgres(container, ["sh", "-c", _BASE, "sh", user], timeout=6 * 3600)
         return ok and bool(re.search(r"^pronta \d+$", out, re.M)), out.strip()[-400:]
 
-    def history_prune(self, container, oldest):
+    def history_prune(self, container, oldest) -> tuple[bool, Any]:
         return self._as_postgres(container, ["sh", "-c", _PRUNE, "sh", str(int(oldest))], timeout=600)
 
-    def history_list(self, container, image, history):
+    def history_list(self, container, image, history) -> tuple[list[Any], int] | None:
         """(momentos das cópias completas, bytes ocupados), ou None quando não deu para ler. Funciona também com o banco parado."""
         ok, out = self._as_postgres(container, ["sh", "-c", _LIST])
         if not ok:
@@ -77,12 +79,12 @@ class PitrEngineMixin:
             return None
         return sorted(int(x) for x in lines[:-1] if x.isdigit()), int(lines[-1]) * 1024
 
-    def history_health(self, container, user):
+    def history_health(self, container, user) -> tuple[Any, ...] | None:
         """(última mudança guardada, última falha), em segundos desde 1970; 0 = nunca. None quando o banco não respondeu."""
         out = self._ask(container, user, "SELECT coalesce(extract(epoch FROM last_archived_time), 0)::bigint || ' ' || coalesce(extract(epoch FROM last_failed_time), 0)::bigint FROM pg_stat_archiver")
         return tuple(map(int, out.split())) if re.fullmatch(r"\d+ \d+", out) else None
 
-    def history_flush(self, container, user, seconds=60):
+    def history_flush(self, container, user, seconds=60) -> bool:
         """Fecha o arquivo de mudanças em uso e espera ele ser guardado. O comando vazio deixa uma marca depois do momento pedido: é ela que diz onde parar."""
         self._ask(container, user, "SELECT txid_current()")
         name, end = self._ask(container, user, "SELECT pg_walfile_name(pg_switch_wal())"), time.monotonic() + seconds
@@ -92,11 +94,11 @@ class PitrEngineMixin:
             time.sleep(0.3)
         return False
 
-    def cluster_bytes(self, container, user):
+    def cluster_bytes(self, container, user) -> int:
         out = self._ask(container, user, "SELECT sum(pg_database_size(oid))::bigint FROM pg_database")
         return int(out) if out.isdigit() else 0
 
-    def history_replay(self, name, image, env, history, base, until=None):
+    def history_replay(self, name, image, env, history, base, until=None) -> tuple[bool, Any]:
         """Liga o banco de ensaio e deixa ele refazer as mudanças até `until` (data e hora em UTC) ou, sem isso, até a última guardada."""
         self.drop_trial(name)
         target = ["-c", f"recovery_target_time={until}", "-c", "recovery_target_action=promote"] if until else []

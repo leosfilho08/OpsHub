@@ -2,6 +2,7 @@
 import json
 import re
 import tomllib
+from typing import Any
 
 from . import publishwindow, repoconfig
 
@@ -62,7 +63,7 @@ def _plain(message):
     return "não consegui ler esta linha: o formato é chave = valor, dentro de uma [seção]"
 
 
-def problems(text, error):
+def problems(text, error) -> list[Any]:
     out = []
     for message in (x.strip() for x in str(error).split("; ")):
         if message:
@@ -71,11 +72,12 @@ def problems(text, error):
 
 
 # ------------------------------------------------------------------ Pipeline padrão ↔ código
-def parse_defaults(text, builtin):
+def parse_defaults(text, builtin) -> dict[Any, Any]:
     """Ajustes escritos no código. O que ele não diz vale o de fábrica."""
     if not text.strip():
         raise repoconfig.ConfigError("o código está vazio")
-    data, errs, extra = repoconfig.read(text), [], {}
+    data, errs = repoconfig.read(text), []
+    extra: dict[str, Any] = {}
     for sec, why in ELSEWHERE.items():
         if sec in data:
             errs.append(f"[{sec}] não entra na Pipeline padrão: {why}")
@@ -132,13 +134,13 @@ def parse_defaults(text, builtin):
     return {k: bool(v) if isinstance(builtin[k], bool) else v for k, v in out.items()}
 
 
-def _t(v):
+def _t(v) -> str:
     return "true" if v is True else "false" if v is False else json.dumps(v, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
-def write_defaults(v):
+def write_defaults(v) -> str:
     """O código que produz exatamente estes ajustes, com uma explicação ao lado de cada um."""
-    def row(key, value, note=""):
+    def row(key, value, note="") -> str:
         left = f"{key} = {_t(value)}"
         return f"{left:<28}# {note}" if note else left
     out = ["# Pipeline padrão: vale para todas as aplicações que seguem o padrão.", "# O que você apagar daqui volta ao valor de fábrica.", "",

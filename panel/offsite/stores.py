@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
+from typing import Any
 from xml.etree import ElementTree as ET
 
 from .. import security
@@ -28,7 +29,7 @@ class StoreError(Exception):
 
 class Folder:
     """Pasta de um disco externo ou de rede já montado."""
-    def __init__(self, path):
+    def __init__(self, path) -> None:
         self.path = Path(path)
 
     def _io(self, fn):
@@ -37,8 +38,8 @@ class Folder:
         except OSError as e:
             raise StoreError(f"{self.path}: {e.strerror or e}") from None
 
-    def put(self, name, source):
-        def write():
+    def put(self, name, source) -> None:
+        def write() -> None:
             self.path.mkdir(parents=True, exist_ok=True)
             part = self.path / (name + ".parte")
             try:
@@ -53,8 +54,8 @@ class Folder:
                 part.unlink(missing_ok=True)
         self._io(write)
 
-    def get(self, name, target):
-        def read():
+    def get(self, name, target) -> None:
+        def read() -> None:
             with open(self.path / name, "rb") as f:
                 shutil.copyfileobj(f, target, BLOCK)
         self._io(read)
@@ -62,24 +63,24 @@ class Folder:
     def files(self):
         return self._io(lambda: [{"name": f.name, "size": f.stat().st_size} for f in self.path.glob("*" + SUFFIX)])
 
-    def delete(self, name):
+    def delete(self, name) -> None:
         self._io(lambda: (self.path / name).unlink(missing_ok=True))
 
 
 class Server:
     """Outro servidor, com a mesma chave SSH que o painel já usa para falar com ele. Só precisa de um shell comum do outro lado."""
-    def __init__(self, server, path):
+    def __init__(self, server, path) -> None:
         self.where = f"{server['ssh_user']}@{server['host']}"
         self.args = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20", "-o", "StrictHostKeyChecking=accept-new",
                      "-p", str(int(server["ssh_port"])), "-l", server["ssh_user"], "--", server["host"]]
         self.dir = shlex.quote(path)
 
-    def _file(self, name):
+    def _file(self, name) -> str:
         return f"{self.dir}/{shlex.quote(name)}"
 
-    def _run(self, command, source=None, target=None):
+    def _run(self, command, source=None, target=None) -> str:
         """`source` tem read() e vai para a entrada do comando; `target` recebe a saída. Sem ele, devolve o texto."""
-        p = subprocess.Popen([*self.args, command], stdin=subprocess.PIPE if source else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        p: Any = subprocess.Popen([*self.args, command], stdin=subprocess.PIPE if source else subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         try:
             if source:
                 try:
@@ -107,7 +108,7 @@ class Server:
             raise StoreError(self._why(err.decode("utf-8", "replace").strip()))
         return (out or b"").decode("utf-8", "replace")
 
-    def _why(self, err):
+    def _why(self, err) -> str:
         low = err.lower()
         if "permission denied (" in low:
             return f"{self.where} não aceitou a chave SSH do painel. Confira o servidor em Infraestrutura, Servidores"
@@ -115,23 +116,23 @@ class Server:
             return f"não consegui conectar em {self.where}: {err.splitlines()[-1][:160]}"
         return f"{self.where}: {err.splitlines()[-1][:200] if err else 'a cópia ficou incompleta'}"
 
-    def put(self, name, source):
+    def put(self, name, source) -> None:
         part = self._file(name + ".parte")
         self._run(f'umask 077; mkdir -p {self.dir} && rm -f {self.dir}/*.parte && cat > {part} && [ "$(wc -c < {part})" -eq {int(source.size)} ] && mv {part} {self._file(name)} || {{ rm -f {part}; exit 1; }}', source)
 
-    def get(self, name, target):
+    def get(self, name, target) -> None:
         self._run(f"cat {self._file(name)}", target=target)
 
-    def files(self):
+    def files(self) -> list[dict[str, Any]]:
         out = self._run(f'cd {self.dir} 2>/dev/null || exit 0; for f in *{SUFFIX}; do [ -f "$f" ] && echo "$(wc -c < "$f") $f"; done; true')
         return [{"name": name, "size": int(size)} for size, name in (line.strip().split(" ", 1) for line in out.splitlines() if line.strip())]
 
-    def delete(self, name):
+    def delete(self, name) -> None:
         self._run(f"rm -f {self._file(name)}")
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
+    def redirect_request(self, *a, **k) -> None:
         return None           # a assinatura vale só para o endereço pedido
 
 
@@ -143,7 +144,7 @@ S3_WHY = {"InvalidAccessKeyId": "a chave de acesso não existe neste serviço", 
 
 class S3:
     """AWS S3, Cloudflare R2, Backblaze B2, MinIO e qualquer serviço que fale o protocolo S3."""
-    def __init__(self, endpoint, region, bucket, prefix, access_key, secret_key):
+    def __init__(self, endpoint, region, bucket, prefix, access_key, secret_key) -> None:
         self.base = endpoint.rstrip("/") + "/" + urllib.parse.quote(bucket)
         self.region, self.prefix, self.access, self.secret = region or "us-east-1", prefix.strip("/"), access_key, secret_key
         self.opener = urllib.request.build_opener(_NoRedirect)
@@ -176,18 +177,18 @@ class S3:
         code = said.get("Code", "")
         return S3_WHY.get(code) or f"o serviço recusou, código {e.code}" + (f": {said.get('Message') or code}"[:200] if code else "")
 
-    def _call(self, *a, **k):
+    def _call(self, *a, **k) -> tuple[Any, Any]:
         with self._open(*a, **k) as r:
             return r.read(), r.headers
 
-    def put(self, name, source):
+    def put(self, name, source) -> None:
         key, first = self._key(name), source.read(PART)
         if source.size <= PART:
             self._call("PUT", key, body=first)
         else:
             self._put_parts(key, source, first)
 
-    def _put_parts(self, key, source, piece):
+    def _put_parts(self, key, source, piece) -> None:
         root = ET.fromstring(self._call("POST", key, {"uploads": ""})[0])        # nosec B314
         upload, tags = next(c.text for c in root if c.tag.endswith("UploadId")), []
         try:
@@ -206,11 +207,11 @@ class S3:
                 pass
             raise
 
-    def get(self, name, target):
+    def get(self, name, target) -> None:
         with self._open("GET", self._key(name), timeout=600) as r:
             shutil.copyfileobj(r, target, BLOCK)
 
-    def files(self):
+    def files(self) -> list[Any]:
         out, token = [], ""
         while True:
             query = {"list-type": "2", "prefix": self._key(""), **({"continuation-token": token} if token else {})}
@@ -224,5 +225,5 @@ class S3:
             if not token:
                 return out
 
-    def delete(self, name):
+    def delete(self, name) -> None:
         self._call("DELETE", self._key(name))

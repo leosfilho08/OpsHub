@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from typing import Any
 
 from .area import Area
 from .appfacts import AppFacts
@@ -9,7 +10,7 @@ from .dbengines import engine_label
 
 
 class DiagramMixin(Area):
-    def diagram(self):
+    def diagram(self) -> dict[str, Any]:
         """Blocos e ligações. A posição é decidida pela tela (colunas por tipo), então aqui só entra o que existe e quem fala com quem."""
         live = {c["name"]: c for c in self.engine.list_containers()} if self.engine.available()[0] else {}
         servers = [{"id": "server:local", "kind": "server", "ref": 0, "label": "Este computador", "sub": "onde o painel roda", "status": "ok"}]
@@ -32,7 +33,7 @@ class DiagramMixin(Area):
             n["links"] = links[n["id"]]
         return {"nodes": nodes, "edges": edges, "integrations": self.integration_status()}
 
-    def _diagram_apps(self, server_names):
+    def _diagram_apps(self, server_names) -> tuple[list[Any], list[Any]]:
         nodes, edges = [], []
         viewer = {"id": 0, "username": "sistema", "role": "viewer"}
         apps = self.db.q("SELECT * FROM apps ORDER BY name")
@@ -60,7 +61,7 @@ class DiagramMixin(Area):
                           "cfg": {k: a[k] for k in ("domain", "container_port", "health_path", "strategy", "kind", "schedule")} | {"auto_deploy": bool(a["auto_deploy"])}})
         return nodes, edges
 
-    def _diagram_databases(self, edges):
+    def _diagram_databases(self, edges) -> list[Any]:
         nodes = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             did, state = f"db:{d['id']}", self.engine.status(d["container"])
@@ -69,7 +70,7 @@ class DiagramMixin(Area):
                 edges.append({"id": f"app:{ln['app_id']}>{did}", "from": f"app:{ln['app_id']}", "to": did, "kind": "data", "label": ln["env_name"], "removable": True})
         return nodes
 
-    def _diagram_infra(self, edges, servers):
+    def _diagram_infra(self, edges, servers) -> list[Any]:
         nodes = []
         for w in self.db.q("SELECT id,name FROM infra_workspaces ORDER BY name"):
             wid = f"infra:{w['id']}"
@@ -80,7 +81,7 @@ class DiagramMixin(Area):
                       for s in servers if s["label"].startswith(w["name"] + "-worker")]
         return nodes
 
-    def _diagram_containers(self, live):
+    def _diagram_containers(self, live) -> list[Any]:
         """O que roda na máquina e não é aplicação nem banco do painel."""
         nodes, owners = [], self._owner_map()
         mon = [c for c in live.values() if c["labels"].get("com.docker.compose.project") == "monitoring"]
@@ -97,7 +98,7 @@ class DiagramMixin(Area):
         """Só o nome do repositório, sem endereço, pasta nem credencial."""
         return re.sub(r"\.git$", "", (url or "").rstrip("/")).split("/")[-1].split(":")[-1]
 
-    def integration_status(self):
+    def integration_status(self) -> list[dict[str, Any]]:
         """Resumo honesto do que está realmente integrado (lido do banco, sem chamadas de rede)."""
         db = self.db
         now = time.time()
@@ -119,7 +120,7 @@ class DiagramMixin(Area):
             {"id": "infra", "label": "OpenTofu", "ok": ws > 0, "detail": f"{ws} workspace{'s' if ws > 1 else ''}" if ws else "nenhum workspace", "link": "#/infra"},
         ]
 
-    def _app_detail(self, a, last):
+    def _app_detail(self, a, last) -> dict[str, Any]:
         d = {"Tipo": {"web": "Aplicação web", "worker": "Worker (sem porta)", "cron": "Cron job", "compose": "Docker Compose"}.get(a["kind"], a["kind"]), "Branch": a["branch"], "Estratégia de publicação": {"rolling": "Rolling (padrão)", "canary": "Canário", "bluegreen": "Blue-green"}.get(a["strategy"], a["strategy"]),
              "Memória / CPU": f"{a['memory']} / {a['cpus']}"}
         if a["kind"] in ("web", "compose"):
@@ -132,6 +133,6 @@ class DiagramMixin(Area):
         d["CI exigido"] = "sim" if a["require_ci"] else "não"
         return d
 
-    def _db_detail(self, d, stt):
+    def _db_detail(self, d, stt) -> dict[str, Any]:
         return {"Motor": engine_label(d["engine"]), "Estado": "rodando" if stt == "running" else stt, "Porta local": d["port"], "Backup automático": f"a cada {d['backup_every_h']} h (guarda {d['backup_keep']})",
                 "Último backup": time.strftime("%d/%m %H:%M", time.localtime(d["last_backup_at"])) if d["last_backup_at"] else "nunca"}

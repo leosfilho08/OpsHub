@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import time
 from pathlib import Path
+from typing import Any
 
 from . import dbengines
 from .area import Area
@@ -15,7 +16,7 @@ from .appfacts import AppFacts
 from .words import count
 
 
-def file_sha(path):
+def file_sha(path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):
@@ -30,7 +31,7 @@ KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada pub
 
 class BackupsMixin(Area):
     # ------------------------------------------------------------------ núcleo
-    def _slot(self, kind, ref_id, ref_name, trigger, user, ext):
+    def _slot(self, kind, ref_id, ref_name, trigger, user, ext) -> tuple[Any, Any]:
         ts = time.strftime("%Y%m%d-%H%M%S")
         name = re.sub(r"[^a-z0-9-]", "-", ref_name.lower())
         # o número sorteado no final separa dois pedidos no mesmo milissegundo, inclusive em processos diferentes:
@@ -55,7 +56,7 @@ class BackupsMixin(Area):
             self.p.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups", about=about)
         return row
 
-    def prune_backups(self, kind, ref_id, keep, ref_name=None, triggers=("manual", "schedule")):
+    def prune_backups(self, kind, ref_id, keep, ref_name=None, triggers=("manual", "schedule")) -> None:
         marks = ",".join("?" * len(triggers))
         rows = self.db.q(f"SELECT id,file FROM backups WHERE kind=? AND ref_id IS ? AND (? IS NULL OR ref_name=?) AND status='ok' AND trigger IN ({marks}) ORDER BY created_at DESC, id DESC",  # nosec B608 - só marcadores "?"
                          (kind, ref_id, ref_name, ref_name, *triggers))
@@ -105,7 +106,7 @@ class BackupsMixin(Area):
         self.prune_backups("database", db_id, d["backup_keep"])
         return row
 
-    def set_backup_policy(self, actor, db_id, every_h, keep):
+    def set_backup_policy(self, actor, db_id, every_h, keep) -> None:
         self.require(actor, "dev")
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:
@@ -120,7 +121,7 @@ class BackupsMixin(Area):
         self.db.audit(actor["username"], "backup.politica", d["name"], f"a cada {every_h}h, manter {keep}")
 
     # ------------------------------------------------------------------ volumes e painel
-    def backup_volumes_of(self, a, trigger, user):
+    def backup_volumes_of(self, a, trigger, user) -> list[Any]:
         """Volumes que ainda não existem ficam de fora: copiar um volume ausente faria o Docker criar um vazio."""
         rows, existing = [], set(self.engine.volumes_with(f"tb-vol-{a['slug']}-"))
         for v in self.p.apps.volumes(a["id"]):
@@ -131,7 +132,7 @@ class BackupsMixin(Area):
             rows.append(self._close(bid, path, ok, out))
         return rows
 
-    def backup_volumes(self, actor, app_id):
+    def backup_volumes(self, actor, app_id) -> list[Any]:
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
         rows = self.backup_volumes_of(a, "manual", actor["username"])
@@ -143,12 +144,12 @@ class BackupsMixin(Area):
         self.db.audit(actor["username"], "backup.volumes", a["name"], count(len(rows), "volume", "volumes"))
         return rows
 
-    def backup_app_data(self, a, trigger, user, log=lambda m: None, why=""):
+    def backup_app_data(self, a, trigger, user, log=lambda m: None, why="") -> int:
         """Bancos vinculados + volumes da aplicação (antes de uma publicação ou rollback). Falha de qualquer um aborta.
         `why` aparece na lista de backups, para saber qual deles restaurar."""
         n = 0
 
-        def done(row):
+        def done(row) -> None:
             self.db.x("UPDATE backups SET note=? WHERE id=?", (why, row["id"]))
             self.prune_backups(row["kind"], row["ref_id"], KEEP_AUTO, row["ref_name"], AUTO_TRIGGERS)
         for d in self.db.q("SELECT d.* FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (a["id"],)):
@@ -188,7 +189,7 @@ class BackupsMixin(Area):
             self.prune_backups("panel", None, int(self.db.setting("panel_backup_keep") or 7))
         return row
 
-    def _copy_panel_backup(self, path):
+    def _copy_panel_backup(self, path) -> None:
         """Copia o backup para a pasta externa configurada (disco/rede montado), confere o hash e mantém só os mais recentes."""
         dest = self.db.setting("panel_backup_copy_to")
         if not dest:
@@ -218,7 +219,7 @@ class BackupsMixin(Area):
         return row
 
     # ------------------------------------------------------------------ listar, baixar, apagar
-    def backups(self, kind=None, ref_id=None, limit=100):
+    def backups(self, kind=None, ref_id=None, limit=100) -> list[Any]:
         q, args = "SELECT * FROM backups", []
         cond = []
         if kind:
@@ -236,7 +237,7 @@ class BackupsMixin(Area):
     def backups_size(self):
         return self.db.one("SELECT COALESCE(SUM(size),0) s FROM backups WHERE status='ok'")["s"]
 
-    def backup_overview(self):
+    def backup_overview(self) -> dict[str, Any]:
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             last = self.db.one("SELECT id,created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' AND trigger<>? ORDER BY id DESC LIMIT 1", (d["id"], MOMENT))
@@ -253,16 +254,16 @@ class BackupsMixin(Area):
         panel = {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24), "keep": int(self.db.setting("panel_backup_keep") or 7)}
         return {"databases": dbs, "apps": apps, "services": services, "vault": self.p.vaults.vault_backup_row(), "volumes": self.volume_backup_policy(), "panel": panel, "total_bytes": self.backups_size(), "restore": self.restore_test_view()}
 
-    def backup_file(self, actor, bid):
+    def backup_file(self, actor, bid) -> tuple[Any, Any]:
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM backups WHERE id=? AND status='ok'", (bid,))
         p = self.cfg.backups_dir / r["file"] if r else None
-        if not r or not p.exists():
+        if not p or not p.exists():
             raise self.Error("backup não encontrado", 404)
         self.db.audit(actor["username"], "backup.baixado", r["file"])
         return p, r
 
-    def delete_backup(self, actor, bid):
+    def delete_backup(self, actor, bid) -> None:
         self.require(actor, "admin")
         r = self.db.one("SELECT * FROM backups WHERE id=?", (bid,))
         if not r:
@@ -271,7 +272,7 @@ class BackupsMixin(Area):
         self.db.x("DELETE FROM backups WHERE id=?", (bid,))
         self.db.audit(actor["username"], "backup.removido", r["file"])
 
-    def set_panel_backup_policy(self, actor, every_h, keep):
+    def set_panel_backup_policy(self, actor, every_h, keep) -> None:
         self.require(actor, "admin")
         try:
             every_h, keep = int(every_h), int(keep)
@@ -284,7 +285,7 @@ class BackupsMixin(Area):
         self.db.audit(actor["username"], "backup.politica", "painel", f"a cada {every_h}h, manter {keep}")
 
     # ------------------------------------------------------------------ restauração
-    def restore_backup(self, actor, bid, confirm, target=0):
+    def restore_backup(self, actor, bid, confirm, target=0) -> dict[str, Any]:
         """Restaura banco ou volume. Exige admin e a digitação do nome do alvo; antes cria um backup de segurança do estado atual.
         `target`: outro banco do mesmo tipo, para quando o do backup foi removido."""
         self.require(actor, "admin")
@@ -309,7 +310,7 @@ class BackupsMixin(Area):
             return self.restore_service(r, user)
         return self._restore_app_volume(r, user)
 
-    def _swap_content(self, d, user, load):
+    def _swap_content(self, d, user, load) -> tuple[Any, Any]:
         """Guarda uma cópia do que o banco tem e troca o conteúdo com `load()`. PostgreSQL troca o banco inteiro no fim, e o Redis para enquanto
         recebe o arquivo; nos outros, quem grava precisa parar. Devolve (cópia de segurança, quem não voltou ao ar)."""
         apps = self.db.q("SELECT a.* FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],)) if d["engine"] in dbengines.LIVE_RESTORE else []
@@ -326,7 +327,7 @@ class BackupsMixin(Area):
             raise self.Error(f"o banco recusou o arquivo: {out.strip()[-500:]}. {kept}", 500)
         return safety, lost
 
-    def _restore_database(self, d, r, path, rename, user):
+    def _restore_database(self, d, r, path, rename, user) -> dict[str, Any]:
         try:
             safety, lost = self._swap_content(d, user, lambda: self.load_database_backup(d, path, rename))
         except self.Error as e:
@@ -336,7 +337,7 @@ class BackupsMixin(Area):
         self.p.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
         return self._restored(safety, lost)
 
-    def _restore_app_volume(self, r, user):
+    def _restore_app_volume(self, r, user) -> dict[str, Any]:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (r["ref_id"],))
         if not a or not r["ref_name"].startswith(a["slug"] + "-"):
             raise self.Error("a aplicação deste backup não existe mais", 404)
@@ -358,13 +359,13 @@ class BackupsMixin(Area):
             raise self.Error(f"restauração falhou: {out}. " + ("Os dados de antes foram mantidos." if undone else f"O estado anterior está no backup #{safety['id']}."), 500)
         return self._restored(safety, lost)
 
-    def _restored(self, safety, lost):
+    def _restored(self, safety, lost) -> dict[str, Any]:
         if lost:
             raise self.Error(f"os dados foram trocados, mas não voltou ao ar: {'; '.join(lost)}. O estado anterior está no backup #{safety['id']}.", 502)
         return {"ok": True, "safety_backup": safety["id"]}
 
     # ------------------------------------------------------------------ agendador
-    def set_volume_backup_policy(self, actor, every_h, keep):
+    def set_volume_backup_policy(self, actor, every_h, keep) -> None:
         self.require(actor, "admin")
         try:
             every_h, keep = int(every_h), int(keep)
@@ -376,10 +377,10 @@ class BackupsMixin(Area):
         self.db.set_setting("volumes_backup_keep", str(keep))
         self.db.audit(actor["username"], "backup.politica", "volumes", f"a cada {every_h}h, manter {keep}")
 
-    def volume_backup_policy(self):
+    def volume_backup_policy(self) -> dict[str, Any]:
         return {"every_h": int(self.db.setting("volumes_backup_every_h") or 24), "keep": int(self.db.setting("volumes_backup_keep") or 3)}
 
-    def backup_volumes_tick(self, now):
+    def backup_volumes_tick(self, now) -> None:
         pol = self.volume_backup_policy()
         if not pol["every_h"] or now - float(self.db.setting("volumes_last_backup") or 0) < pol["every_h"] * 3600:
             return
@@ -390,7 +391,7 @@ class BackupsMixin(Area):
             for name in {r["ref_name"] for r in self.backup_volumes_of(a, "schedule", "sistema")}:
                 self.prune_backups("volume", a["id"], pol["keep"], name)
 
-    def backup_tick(self):
+    def backup_tick(self) -> None:
         now = time.time()
         for d in self.db.q("SELECT * FROM databases WHERE backup_every_h>0 AND status='running'"):
             if now - (d["last_backup_at"] or 0) >= d["backup_every_h"] * 3600 and self.engine.status(d["container"]) != "absent":

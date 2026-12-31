@@ -3,6 +3,7 @@
 É uma ESTIMATIVA: usa preços públicos sob demanda de us-east-1 (referência dez/2026), 730 horas por mês e suposições
 explícitas (listadas na resposta). Não consulta a AWS. Para orçamento, confira na Calculadora de Preços da AWS."""
 import re
+from typing import Any
 
 from .area import Area
 from .migration import _fargate
@@ -31,7 +32,7 @@ ASSUMPTIONS = [
 ]
 
 
-def _mem_mb(v):
+def _mem_mb(v) -> int:
     m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*([mg]?)b?\s*", str(v or "512m").lower())
     if not m:
         return 512
@@ -40,7 +41,7 @@ def _mem_mb(v):
 
 
 class MigrationEstimateMixin(Area):
-    def migration_estimate(self, actor=None):
+    def migration_estimate(self, actor=None) -> dict[str, Any]:
         if actor:
             self.require(actor, "admin")
         region = self.migration_settings()["region"]
@@ -48,7 +49,7 @@ class MigrationEstimateMixin(Area):
         P = PRICES
         items = []
 
-        def add(area, item, detail, usd):
+        def add(area, item, detail, usd) -> None:
             items.append({"area": area, "item": item, "detail": detail, "usd": round(usd * factor, 2)})
         apps = self.db.q("SELECT * FROM apps WHERE preview_of IS NULL ORDER BY name")
         web = False

@@ -19,7 +19,7 @@ from .toolbox import Toolbox
 from .workqueue import WorkQueue
 
 
-def _names():
+def _names() -> dict[Any, Any]:
     """{nome: área dona}. Nenhum nome se repete entre as áreas (test_areas.py)."""
     return {name: key for key, cls in areas.AREAS.items() for part in cls.__mro__ if part not in (Area, object) for name in vars(part) if not name.startswith("__") and name != "needs"}
 
@@ -51,7 +51,7 @@ class Panel:
     cloud: areas.Cloud
     system: areas.System
 
-    def __init__(self, cfg: Config | None = None, engine=None):
+    def __init__(self, cfg: Config | None = None, engine=None) -> None:
         for key, cls in areas.AREAS.items():
             setattr(self, key, self._area(key, cls))
         self.cfg = cfg or Config()

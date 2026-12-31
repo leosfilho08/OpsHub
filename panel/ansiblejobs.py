@@ -9,7 +9,9 @@ import shutil
 import subprocess
 import threading
 import time
+from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 from . import diagnose, toolbox
 from .area import Area
@@ -26,7 +28,7 @@ BUSY = "o Ansible está ocupado com outra execução ou atualização; aguarde t
 
 def default_runner(argv, env, cwd, on_line, timeout, holder):
     """Roda o processo, entrega cada linha de saída e devolve o código de saída. holder['proc'] permite cancelar."""
-    p = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", stdin=subprocess.DEVNULL, start_new_session=True)
+    p: Any = subprocess.Popen(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", stdin=subprocess.DEVNULL, start_new_session=True)
     holder["proc"] = p
     timer = threading.Timer(timeout, lambda: holder.get("kill") and holder["kill"]())
     timer.start()
@@ -67,7 +69,7 @@ class AnsibleJobsMixin(Area):
         return line
 
     @contextlib.contextmanager
-    def _ans_busy(self):
+    def _ans_busy(self) -> Iterator[None]:
         """Nada roda enquanto o código de um repositório muda, e nada muda enquanto roda."""
         if not self._ans_lock.acquire(blocking=False):
             raise self.Error(BUSY, 409)
@@ -76,7 +78,7 @@ class AnsibleJobsMixin(Area):
         finally:
             self._ans_lock.release()
 
-    def ansible_recover(self):
+    def ansible_recover(self) -> None:
         """Ao ligar: o que estava rodando quando o painel parou não vai terminar, e os arquivos dessa execução têm segredos."""
         if AnsibleJobsMixin._ans_current or not self.p.owns_work:
             return
@@ -86,7 +88,7 @@ class AnsibleJobsMixin(Area):
             for f in RUN_FILES:
                 (d / f).unlink(missing_ok=True)
 
-    def ansible_start(self, actor, d, task=None):
+    def ansible_start(self, actor, d, task=None) -> dict[str, Any]:
         """`task`: modelo salvo por um administrador (ansibletasks.py). Só ele leva variáveis próprias, por isso não vem no pedido da tela."""
         mode = str(d.get("mode", "check"))
         if mode not in ("syntax", "ping", "check", "apply"):
@@ -167,24 +169,25 @@ class AnsibleJobsMixin(Area):
             run["secret_vars" if v["secret"] else "extra"][v["name"]] = v["value"] if v["secret"] else typed(v["value"])
         return run
 
-    def _ans_job(self, jid, run, user):
+    def _ans_job(self, jid, run, user) -> None:
         mode, playbook, tags, limit, extra, repo = (run[k] for k in ("mode", "playbook", "tags", "limit", "extra", "repo"))
         values, inv = self._ans_values(), self._ans_inventory()
         secrets = run["secret_vars"] if repo else self._ans_secrets()      # um playbook de fora só recebe o que o modelo dele define
         run_dir = Path(self.cfg.data_dir) / "ansible" / "runs" / str(jid)
         run_dir.mkdir(parents=True, exist_ok=True)
         os.chmod(run_dir, 0o700)
-        holder, buf, last_flush, state = {}, [], [0.0], {"cancel": False, "size": 0}
+        holder, buf, last_flush = {}, [], [0.0]
+        state: dict[str, Any] = {"cancel": False, "size": 0}
         AnsibleJobsMixin._ans_current = (jid, holder, state)
         secret_values = [v for v in secrets.values() if v] + [values.get("ssh_key_path") or ""] + ([repo["vault_password"], repo["token"]] if repo else [])
         secret_values = [s for s in secret_values if s and not s.startswith("/")]
 
-        def flush(force=False):
+        def flush(force=False) -> None:
             if force or time.time() - last_flush[0] > 0.8:
                 self.db.x("UPDATE ansible_jobs SET log=? WHERE id=?", ("\n".join(buf)[-LOG_CAP:], jid))
                 last_flush[0] = time.time()
 
-        def on_line(line):
+        def on_line(line) -> None:
             line = self._ans_scrub(line, secret_values)
             buf.append(line)
             state["size"] += len(line) + 1
@@ -239,7 +242,7 @@ class AnsibleJobsMixin(Area):
                    **(self._ans_repo_env(repo["id"]) if repo else {})}
             timeout = int(values.get("run_timeout_minutes", 45)) * 60
 
-            def kill():
+            def kill() -> None:
                 state["cancel"] = state.get("cancel") or "timeout"
                 p = holder.get("proc")
                 if p and p.poll() is None:
@@ -277,8 +280,8 @@ class AnsibleJobsMixin(Area):
             flush(True)
             if box:
                 self.p.tools.drop(box)
-            for f in RUN_FILES:
-                (run_dir / f).unlink(missing_ok=True)
+            for name in RUN_FILES:
+                (run_dir / name).unlink(missing_ok=True)
             shutil.rmtree(run_dir / "tmp", ignore_errors=True)
             shutil.rmtree(run_dir / "home", ignore_errors=True)
             AnsibleJobsMixin._ans_current = None
@@ -294,7 +297,7 @@ class AnsibleJobsMixin(Area):
                 self.p.notifier.settled(f"ansible:{what}")
             self.ansible_after(run["task"], status, user)
 
-    def _ans_boxed(self, argv, env, cwd, run_dir, rid):
+    def _ans_boxed(self, argv, env, cwd, run_dir, rid) -> tuple[list[Any], dict[str, Any], str]:
         """O mesmo comando, no container do Ansible. Entram a pasta do repositório, a desta execução e a chave que abre os servidores."""
         base, ssh = self._ans_repo_dir(rid), Path(toolbox.home()) / ".ssh"
         base.mkdir(parents=True, exist_ok=True)
@@ -315,7 +318,7 @@ class AnsibleJobsMixin(Area):
         except (OSError, ValueError):
             return None
 
-    def ansible_cancel(self, actor, jid):
+    def ansible_cancel(self, actor, jid) -> dict[str, Any]:
         self.require(actor, "dev")
         cur = AnsibleJobsMixin._ans_current
         if not cur or cur[0] != jid:
@@ -327,7 +330,7 @@ class AnsibleJobsMixin(Area):
         self.db.audit(actor["username"], "ansible.cancelar", f"#{jid}")
         return {"ok": True}
 
-    def ansible_jobs(self, actor, jid=None, offset=0):
+    def ansible_jobs(self, actor, jid=None, offset=0) -> dict[str, Any]:
         self.require(actor, "viewer")
         if jid:
             r = self.db.one("SELECT * FROM ansible_jobs WHERE id=?", (jid,))
@@ -338,12 +341,12 @@ class AnsibleJobsMixin(Area):
         return {"jobs": [self._ans_job_row(r) for r in self.db.q("SELECT * FROM ansible_jobs ORDER BY id DESC LIMIT 30")], "running": bool(AnsibleJobsMixin._ans_current)}
 
     @staticmethod
-    def _ans_job_row(r):
+    def _ans_job_row(r) -> dict[str, Any]:
         return {"id": r["id"], "status": r["status"], "mode": r["mode"], "playbook": r["playbook"], "tags": [t for t in (r["tags"] or "").split(",") if t], "limit": [t for t in (r["limit_hosts"] or "").split(",") if t],
                 "actor": r["actor"], "started_at": r["started_at"], "finished_at": r["finished_at"], "rc": r["rc"], "task_id": r["task_id"], "task": r["task_name"] or "", "repo": r["repo_name"] or "", "sha": r["sha"] or "", "trigger": r["trigger"] or "manual", "summary": json.loads(r["summary"] or "{}")}
 
     # ------------------------------------------------------------------ desvio automático (--check agendado)
-    def ansible_drift_tick(self):
+    def ansible_drift_tick(self) -> None:
         values = self._ans_values()
         days = int(values.get("drift_every_days") or 0)
         if days <= 0 or AnsibleJobsMixin._ans_current or not shutil.which("ansible-playbook"):

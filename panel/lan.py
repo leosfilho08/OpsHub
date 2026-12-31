@@ -13,6 +13,7 @@ import ssl
 import struct
 import threading
 import time
+from typing import Any
 from urllib.parse import urlsplit
 
 from cryptography import x509
@@ -47,7 +48,7 @@ def machine_ip():
     return "" if ip.startswith("127.") or ip == "0.0.0.0" else ip      # nosec B104: só compara
 
 
-def machine_ips():
+def machine_ips() -> list[Any]:
     """Os IPs das placas de rede desta máquina, sem as que o Docker cria."""
     if os.environ.get("PANEL_LAN_IP"):
         return [os.environ["PANEL_LAN_IP"]]
@@ -62,7 +63,7 @@ def machine_ips():
     return list(dict.fromkeys(out))
 
 
-def is_private(ip):
+def is_private(ip) -> bool:
     try:
         return any(ipaddress.ip_address(ip) in n for n in PRIVATE)
     except ValueError:
@@ -70,7 +71,7 @@ def is_private(ip):
 
 
 # ───────────────────────── certificado
-def _write(path, data):
+def _write(path, data) -> None:
     tmp = path.with_suffix(".novo")
     with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "wb") as f:
         f.write(data)
@@ -92,7 +93,7 @@ def _usage(**on):
     return x509.KeyUsage(**{n: on.get(n, False) for n in names})
 
 
-def _authority(folder, host):
+def _authority(folder, host) -> tuple[Any, Any]:
     """A autoridade deste painel. Se a chave dela vazar, ainda assim só serve para endereços de rede local, e nunca para um site da internet."""
     cert_file, key_file = folder / "autoridade.crt", folder / "autoridade.key"
     with contextlib.suppress(OSError, ValueError):
@@ -113,7 +114,7 @@ def _days_left(cert):
     return ((end or cert.not_valid_after.replace(tzinfo=datetime.timezone.utc)) - datetime.datetime.now(datetime.timezone.utc)).days
 
 
-def ensure_cert(folder, ip):
+def ensure_cert(folder, ip) -> tuple[Any, Any, bool]:
     """→ (certificado, chave, foi trocado). Serve para o IP de agora; troca quando o IP muda ou a validade chega perto do fim."""
     folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o700)
@@ -137,7 +138,7 @@ def ensure_cert(folder, ip):
     return cert_file, key_file, True
 
 
-def fingerprint(folder):
+def fingerprint(folder) -> str:
     """A impressão digital da autoridade, para conferir que o arquivo baixado em outro aparelho é o deste painel."""
     try:
         raw = x509.load_pem_x509_certificate((folder / "autoridade.crt").read_bytes()).fingerprint(hashes.SHA256()).hex().upper()
@@ -153,13 +154,14 @@ class Front:
     O primeiro byte diz se a conversa é cifrada. O painel e o Grafana têm senha e só atendem cifrados: quem chega por http:// é mandado para o
     https://. Uma aplicação atende dos dois jeitos, porque um celular ou outro programa pode não aceitar um certificado que não conhece."""
 
-    def __init__(self, server=None):
-        self.server, self.doors, self.busy, self.ssl = server, {}, 0, None
+    def __init__(self, server=None) -> None:
+        self.server, self.doors, self.busy = server, {}, 0
+        self.ssl: Any = None
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self._run, daemon=True, name="rede-local-portas")
         self.thread.start()
 
-    def _run(self):
+    def _run(self) -> None:
         asyncio.set_event_loop(self.loop)
         self.loop.run_forever()
         for t in asyncio.all_tasks(self.loop):
@@ -167,31 +169,31 @@ class Front:
         self.loop.run_until_complete(asyncio.sleep(0.05))
         self.loop.close()
 
-    def certificate(self, cert, key):
+    def certificate(self, cert, key) -> None:
         """Vale para as conexões novas."""
         ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
         ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.load_cert_chain(cert, key)
         self.ssl = ctx
 
-    def open(self, at, ports, plain=False):
+    def open(self, at, ports, plain=False) -> None:
         """`ports` são as portas de 127.0.0.1, uma por réplica; None entrega ao próprio painel."""
         sock = socket.create_server(at, backlog=256)
         sock.setblocking(False)
         self.doors[at] = {"socket": sock, "ports": ports, "plain": plain, "next": 0}
         self.loop.call_soon_threadsafe(self.loop.add_reader, sock, self._accept, at)
 
-    def close(self, at):
+    def close(self, at) -> None:
         sock, done = self.doors.pop(at)["socket"], threading.Event()
 
-        def drop():
+        def drop() -> None:
             self.loop.remove_reader(sock)
             sock.close()
             done.set()
         self.loop.call_soon_threadsafe(drop)
         done.wait(5)
 
-    def stop(self):
+    def stop(self) -> None:
         for at in list(self.doors):
             self.close(at)
         self.loop.call_soon_threadsafe(self.loop.stop)
@@ -212,7 +214,7 @@ class Front:
         self.busy += 1
         self.loop.create_task(self._serve(conn, at, door))
 
-    async def _serve(self, conn, at, door):
+    async def _serve(self, conn, at, door) -> None:
         given = False
         try:
             secure = await asyncio.wait_for(self._first(conn), HELLO_SECONDS) == b"\x16"
@@ -241,7 +243,7 @@ class Front:
             self.loop.remove_reader(conn)
         return conn.recv(1, socket.MSG_PEEK)
 
-    async def _redirect(self, conn, at):
+    async def _redirect(self, conn, at) -> None:
         head = b""
         while b"\r\n\r\n" not in head and len(head) < 16384:
             part = await self.loop.sock_recv(conn, 4096)
@@ -252,14 +254,14 @@ class Front:
         path = words[1] if len(words) == 3 and words[1].startswith("/") else "/"
         await self.loop.sock_sendall(conn, f"HTTP/1.1 308 Permanent Redirect\r\nLocation: https://{at[0]}:{at[1]}{path}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".encode("latin-1"))
 
-    async def _to_panel(self, conn):
+    async def _to_panel(self, conn) -> None:
         """Roda no laço do painel, que passa a cuidar da conexão como se ela tivesse chegado nele. O IP de quem acessa continua o verdadeiro."""
         u = self.server.uvicorn
         with contextlib.suppress(OSError):
             await asyncio.get_running_loop().connect_accepted_socket(
                 lambda: u.config.http_protocol_class(config=u.config, server_state=u.server_state, app_state=u.lifespan.state), conn, ssl=self.ssl, ssl_handshake_timeout=HELLO_SECONDS)
 
-    async def _relay(self, conn, door, ctx):
+    async def _relay(self, conn, door, ctx) -> None:
         reader = asyncio.StreamReader()
         protocol = asyncio.StreamReaderProtocol(reader)
         transport, _ = await self.loop.connect_accepted_socket(lambda: protocol, conn, ssl=ctx, **({"ssl_handshake_timeout": HELLO_SECONDS} if ctx else {}))
@@ -283,7 +285,7 @@ class Front:
         raise OSError("ninguém atende")
 
     @staticmethod
-    async def _pipe(reader, writer):
+    async def _pipe(reader, writer) -> None:
         with contextlib.suppress(OSError, ssl.SSLError):
             while data := await reader.read(65536):
                 writer.write(data)
@@ -293,11 +295,11 @@ class Front:
 
 
 class LanMixin(Area):
-    lan_front = None                # só no processo das telas
+    lan_front: Any = None                # só no processo das telas
     _lan_error, _lan_seen = "", (0.0, "")
-    _lan_lock = None                # criado em lan_start
+    _lan_lock: Any = None                # criado em lan_start
 
-    def lan_on(self):
+    def lan_on(self) -> bool:
         return (self.db.setting("lan") or os.environ.get("PANEL_LAN", "0")) == "1"
 
     @property
@@ -323,14 +325,14 @@ class LanMixin(Area):
             self._lan_seen = (time.monotonic(), ip)
         return ip
 
-    def lan_view(self):
+    def lan_view(self) -> dict[str, Any]:
         on, ip = self.lan_on(), self.lan_ip()
         why = self.lan_refusal(ip) or (self._lan_error if on else "")
         ok, port = on and not why, self._grafana_port()
         return {"on": on, "ip": ip, "ips": [i for i in machine_ips() if is_private(i)], "chosen": self.db.setting("lan_ip") or "", "why": why, "apps": self.lan_apps_on(),
                 "url": f"https://{ip}:{self.cfg.port}" if ok else "", "grafana": f"https://{ip}:{port}" if ok and port else "", "fingerprint": fingerprint(self.lan_dir) if ok else ""}
 
-    def lan_save(self, actor, d):
+    def lan_save(self, actor, d) -> dict[str, Any]:
         """Só muda o que vier: `on`, `apps` (as aplicações sem escolha própria) e `ip` (vazio é automático)."""
         self.require(actor, "admin")
         ip = str(d.get("ip") or "")
@@ -359,10 +361,10 @@ class LanMixin(Area):
         return (u.port or 80) if u.scheme == "http" and local_address(url) else 0
 
     # ------------------------------------------------------------------ aplicações
-    def lan_apps_on(self):
+    def lan_apps_on(self) -> bool:
         return self.db.setting("lan_apps") != "0"
 
-    def app_lan(self, a):
+    def app_lan(self, a) -> tuple[bool, str]:
         """(aberta na rede, motivo de não estar). `lan` vazio segue a escolha geral. Bancos nunca passam por aqui."""
         if a["access_user"]:
             return False, "ela pede senha no domínio, e pela porta entraria sem senha"
@@ -370,7 +372,7 @@ class LanMixin(Area):
             return False, ""
         return True, ""
 
-    def app_lan_save(self, actor, app_id, choice):
+    def app_lan_save(self, actor, app_id, choice) -> dict[str, Any]:
         self.require(actor, "admin")
         if choice not in ("", "1", "0"):
             raise self.Error("escolha inválida")
@@ -382,16 +384,16 @@ class LanMixin(Area):
         self.lan_sync()
         return self.app_lan_view(self.p.apps.get_app(app_id))
 
-    def app_lan_view(self, a):
+    def app_lan_view(self, a) -> dict[str, Any]:
         ip, (opened, why) = self.lan_now(), self.app_lan(a)
         return {"choice": a["lan"] or "", "default": self.lan_apps_on(), "panel": bool(ip), "on": bool(ip and opened), "why": why}
 
-    def app_address(self, a, host="127.0.0.1"):
+    def app_address(self, a, host="127.0.0.1") -> str:
         """Onde abrir a aplicação sem domínio: no IP da máquina, quando ela está na rede, ou só aqui."""
         ip = self.lan_now() if host == "127.0.0.1" and a["kind"] in ("web", "compose") else ""
         return f"https://{ip}:{a['host_port']}" if ip and self.app_lan(a)[0] else f"http://{host}:{a['host_port']}"
 
-    def _lan_app_ports(self):
+    def _lan_app_ports(self) -> dict[Any, Any]:
         """{porta: portas de 127.0.0.1}: a da primeira réplica é o endereço, e as outras réplicas desta máquina dividem as conexões."""
         out, ports = {}, {}
         for r in self.db.q("SELECT app_id, idx, server_id, host_port FROM replicas ORDER BY app_id, idx"):
@@ -403,7 +405,7 @@ class LanMixin(Area):
         return out
 
     # ------------------------------------------------------------------ só no processo das telas
-    def lan_start(self, server):
+    def lan_start(self, server) -> None:
         self._lan_lock, self.lan_front = threading.Lock(), Front(server)
 
         def watch():
@@ -416,7 +418,7 @@ class LanMixin(Area):
                     return self.lan_front.stop()
         threading.Thread(target=watch, daemon=True, name="rede-local").start()
 
-    def lan_sync(self):
+    def lan_sync(self) -> None:
         """Deixa as portas abertas iguais ao que está escolhido, com o IP de agora."""
         front = self.lan_front
         if not front:
@@ -447,7 +449,7 @@ class LanMixin(Area):
                         self._lan_error = f"a porta {at[1]} não abriu em {at[0]} ({e.strerror or e})"
             self._lan_links(f"https://{ip}:{self.cfg.port}" if on and not self._lan_error else "")
 
-    def _lan_links(self, url):
+    def _lan_links(self, url) -> None:
         """Os links dos avisos acompanham, a não ser que alguém tenha escolhido um endereço."""
         now, ours = self.db.setting("public_url") or "", self.db.setting("lan_url") or ""
         if url and url != now and (local_address(now) or now == ours):

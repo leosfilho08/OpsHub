@@ -3,6 +3,7 @@
 Usa as amostras que o painel já coleta. Um pico não avisa: precisa durar os últimos cinco minutos inteiros. Depois de aberto, o aviso só
 fecha quando a média desses minutos volta para baixo do limite, para não ficar abrindo e fechando."""
 import json
+from typing import Any
 
 from .area import Area
 from .usage import mem_mb
@@ -14,7 +15,7 @@ LIMITS = {"alert_app_mem": ("mem", 90, 10, 100), "alert_app_cpu": ("cpu", 90, 10
 KEY = "app.usage."
 
 
-def _over(row, now, limit, active):
+def _over(row, now, limit, active) -> bool:
     """`row` traz n, since, lo (menor) e avg (média) da janela."""
     if not row or not row["n"] or not limit:
         return False
@@ -24,16 +25,16 @@ def _over(row, now, limit, active):
 
 
 class UsageAlertsMixin(Area):
-    def _alert_limits(self, a):
+    def _alert_limits(self, a) -> dict[Any, Any]:
         """Os limites desta aplicação: os dela e, no que ela não trocou, os gerais."""
         own, general = json.loads(a["alert_limits"] or "{}"), self.thresholds()
         return {name: own.get(name, general[key]) for key, (name, *_) in LIMITS.items()}
 
-    def alert_limits_view(self, a):
+    def alert_limits_view(self, a) -> dict[str, Any]:
         general = self.thresholds()
         return {"own": json.loads(a["alert_limits"] or "{}"), "general": {name: general[key] for key, (name, *_) in LIMITS.items()}}
 
-    def set_app_alert_limits(self, actor, app_id, d):
+    def set_app_alert_limits(self, actor, app_id, d) -> None:
         """Campo vazio volta a seguir o limite geral."""
         self.require(actor, "dev")
         a = self.p.apps.get_app(app_id)
@@ -41,7 +42,7 @@ class UsageAlertsMixin(Area):
         self.db.x("UPDATE apps SET alert_limits=? WHERE id=?", (json.dumps(own) if own else "", app_id))
         self.db.audit(actor["username"], "alertas.limites", a["name"], ",".join(f"{k}={v:g}" for k, v in own.items()) or "segue o geral")
 
-    def _limit_value(self, raw, name, lo, hi):
+    def _limit_value(self, raw, name, lo, hi) -> float:
         try:
             v = float(raw)
         except (TypeError, ValueError):
@@ -51,7 +52,7 @@ class UsageAlertsMixin(Area):
         return v
 
     # ------------------------------------------------------------------ avaliar
-    def usage_alerts(self, a, act, now):
+    def usage_alerts(self, a, act, now) -> None:
         """`act` são os lugares onde a aplicação roda, como na coleta."""
         limits, since = self._alert_limits(a), now - WINDOW
         active = {r["key"] for r in self.db.q("SELECT key FROM alerts WHERE resolved_at IS NULL AND key GLOB ?", (f"{KEY}*:{a['id']}",))}
@@ -65,14 +66,14 @@ class UsageAlertsMixin(Area):
         self._usage_alert(a, "ms", slow, limits["ms"], active, now, f"{a['name']}: resposta lenta",
                           lambda r: f"o health check leva {r['avg']:.0f} ms em média há 5 minutos (limite de {limits['ms']:.0f} ms)")
 
-    def _usage_alert(self, a, name, row, limit, active, now, title, detail):
+    def _usage_alert(self, a, name, row, limit, active, now, title, detail) -> None:
         key = f"{KEY}{name}:{a['id']}"
         firing = _over(row, now, limit, key in active)
         if firing or key in active:
             self.set_alert(key, firing, "warning", title, detail(row) if firing else "")
 
     @staticmethod
-    def _cores(text):
+    def _cores(text) -> float:
         try:
             return float(text or 0)
         except ValueError:

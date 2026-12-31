@@ -7,6 +7,7 @@ import re
 import shutil
 import time
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from . import devsecops as ds
@@ -20,11 +21,11 @@ class RuntimeSecMixin(Area):
         os.chmod(d, 0o700)
         return d
 
-    def seccomp_list(self, actor):
+    def seccomp_list(self, actor) -> list[Any]:
         self.require(actor, "admin")
         return self.db.q("SELECT name,sha256,created_by,created_at FROM seccomp_profiles ORDER BY name")
 
-    def seccomp_put(self, actor, name, content):
+    def seccomp_put(self, actor, name, content) -> dict[str, Any]:
         self.require(actor, "admin")
         if not ds.NAME_RX.match(name or "") or name in ("unconfined", "default"):
             raise self.Error("nome de perfil inválido (letras minúsculas, números, . _ -)")
@@ -48,7 +49,7 @@ class RuntimeSecMixin(Area):
         self.db.audit(actor["username"], "seccomp.perfil", name, h[:12])
         return {"name": name, "sha256": h}
 
-    def seccomp_delete(self, actor, name):
+    def seccomp_delete(self, actor, name) -> None:
         self.require(actor, "admin")
         self.db.x("DELETE FROM seccomp_profiles WHERE name=?", (name,))
         (self._seccomp_dir() / f"{name}.json").unlink(missing_ok=True)
@@ -68,7 +69,7 @@ class RuntimeSecMixin(Area):
         return p
 
     # ------------------------------------------------------------------ opções de runtime (usadas em TODOS os caminhos que iniciam containers)
-    def runtime_for(self, app, eng=None, log=None, local=True):
+    def runtime_for(self, app, eng=None, log=None, local=True) -> dict[Any, Any]:
         """Opções de endurecimento para engine.start(runtime=…): rootfs somente leitura, tmpfs, seccomp/AppArmor, usuário, limite de processos e rede própria."""
         rt = self.effective_policy(app)["runtime"]
         out = {"read_only": bool(rt["read_only"]), "tmpfs": list(rt["tmpfs"]), "apparmor": rt["apparmor"], "user": rt["user"], "pids_limit": rt["pids_limit"]}
@@ -94,7 +95,7 @@ class RuntimeSecMixin(Area):
             out["extra_networks"] = self.p.network.extra_networks("app", app["id"])
         return {k: v for k, v in out.items() if v not in ("", None, [], False) or k in ("pids_limit",)}
 
-    def runtime_audit(self, apply_response=True):
+    def runtime_audit(self, apply_response=True) -> list[Any]:
         """Inspeciona os containers das aplicações e devolve achados; em modo `quarantine`, para o container com desvio crítico."""
         out, todo, wanted = [], [], {}
         for a in self.db.q("SELECT * FROM apps"):
@@ -157,12 +158,12 @@ class RuntimeSecMixin(Area):
         return out
 
     # ------------------------------------------------------------------ postura do host (CIS-lite)
-    def host_posture(self, root="/", engine=None):
+    def host_posture(self, root="/", engine=None) -> list[Any]:
         """Conferências simples de configuração do host/Docker. `root` é injetável nos testes. Cada item: {id, ok|None, severity, title, detail, hint}."""
         R = Path(root)
         res = []
 
-        def add(i, ok, sev, title, detail="", hint=""):
+        def add(i, ok, sev, title, detail="", hint="") -> None:
             res.append({"id": i, "ok": ok, "severity": sev, "title": title, "detail": detail, "hint": hint})
 
         def mode(p):

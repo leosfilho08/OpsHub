@@ -9,6 +9,7 @@ import threading
 import time
 import urllib.parse
 from datetime import datetime
+from typing import Any
 
 from . import ciflow, diagnose, gitlab, inbox
 from .area import Area
@@ -47,7 +48,7 @@ def _clean(t, n=120):
     return diagnose.redact(re.sub(r"[\r\n\t]+", " ", str(t or ""))).strip()[:n]
 
 
-def _url_ok(url, hosts):
+def _url_ok(url, hosts) -> str:
     try:
         u = urllib.parse.urlparse(str(url or ""))
     except ValueError:
@@ -55,7 +56,7 @@ def _url_ok(url, hosts):
     return str(url)[:400] if u.scheme == "https" and u.hostname in hosts else ""
 
 
-def _status(status, concl):
+def _status(status, concl) -> str:
     if status in QUEUED:
         return "queued"
     if status in ("in_progress", "running", "canceling"):
@@ -81,7 +82,7 @@ def hint_for(*names):
 NO_PROVIDER = "O repositório desta aplicação não é do GitHub nem do GitLab."
 
 
-def worked(jobs):
+def worked(jobs) -> int | None:
     """Segundos em que havia job rodando. Fica de fora a espera entre eles, que pode durar dias (ex.: um job manual)."""
     if any(j["status"] in ("queued", "running", "pending") for j in jobs):
         return None
@@ -138,7 +139,7 @@ class CiViewMixin(Area):
         return ("github.com",) if client.kind == "github" else (client.host,)
 
     # ------------------------------------------------------------------ lista de execuções
-    def ci_runs(self, app_id, sha=""):
+    def ci_runs(self, app_id, sha="") -> dict[str, Any]:
         app = self.p.apps.get_app(app_id)
         if sha and not SHA_RX.match(sha):
             raise self.Error("commit inválido")
@@ -175,7 +176,7 @@ class CiViewMixin(Area):
                 self._ci_cache[key] = (time.time() + ttl(val), val)
         return val
 
-    def _ci_fetch(self, app, client, owner, repo, hosts, sha=""):
+    def _ci_fetch(self, app, client, owner, repo, hosts, sha="") -> list[Any]:
         branch = app["branch"]
         if client.kind == "github":
             st, d, hdr = client.request("GET", f"/repos/{owner}/{repo}/actions/runs?{'head_sha=' + sha if sha else 'branch=' + urllib.parse.quote(branch, safe='')}&per_page=20")
@@ -223,7 +224,7 @@ class CiViewMixin(Area):
             raise self.Error("execução não encontrada neste repositório", 404)
         if st != 200 or not isinstance(d, dict if field else list):
             raise self._ci_refused(app, client, answer)
-        return (d.get(field) or [] if field else d)[:ciflow.MAX_JOBS]
+        return (d.get(field) or [] if field else d)[:ciflow.MAX_JOBS]      # type: ignore[union-attr]
 
     def _ci_github_run(self, app, client, owner, repo, run_id, hosts):
         jobs = []
@@ -247,7 +248,7 @@ class CiViewMixin(Area):
         if not WORKFLOW.match(path) or not SHA_RX.match(sha):       # ex.: análise automática do próprio GitHub, que não tem arquivo no repositório
             return {}, finished
 
-        def read():
+        def read() -> dict[Any, Any] | None:
             code, d, _ = client.request("GET", f"/repos/{owner}/{repo}/contents/{urllib.parse.quote(path)}?ref={sha}")
             if code != 200 or not isinstance(d, dict):
                 return None
@@ -273,7 +274,7 @@ class CiViewMixin(Area):
         return ciflow.arrange_gitlab(jobs, [_clean(s, 40) for s in stages], {_clean(k): [_clean(n) for n in v] for k, v in needs.items()})
 
     @staticmethod
-    def _ci_summary(flow):
+    def _ci_summary(flow) -> dict[str, Any]:
         jobs = flow["jobs"]
         bad = [j for j in jobs if j["status"] == "failed" and not j["allow_failure"]]
         first = bad[0] if bad else None
@@ -285,7 +286,7 @@ class CiViewMixin(Area):
                 "hint": hint_for(step["name"] if step else "", first["name"] if first else "") if first else "", "log_url": first["url"] if first else ""}
 
     # ------------------------------------------------------------------ log de um job
-    def ci_job_log(self, app_id, job_id):
+    def ci_job_log(self, app_id, job_id) -> dict[str, Any]:
         if not RUN_ID.match(str(job_id)):
             raise self.Error("job inválido")
         app = self.p.apps.get_app(app_id)
@@ -304,7 +305,7 @@ class CiViewMixin(Area):
         return {"available": False, "log": "", "truncated": False, "reason": reason}
 
     # ------------------------------------------------------------------ aviso quando o CI da aplicação quebra
-    def ci_notify_failure(self, app, last):
+    def ci_notify_failure(self, app, last) -> None:
         """Chamado pelo refresh do estado do CI com a última execução concluída. Avisa uma vez por execução; nunca avisa o passado ao ligar."""
         if not last or not last.get("id"):
             return

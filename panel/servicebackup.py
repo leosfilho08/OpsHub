@@ -8,6 +8,7 @@ import shutil
 import tarfile
 import time
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from .backups import AUTO_TRIGGERS, KEEP_AUTO
@@ -27,17 +28,17 @@ def folders_in(path):
         first = tar.next()
         if not first or first.name != LIST:
             raise ValueError("este arquivo não é uma cópia de serviço")
-        return json.loads(tar.extractfile(first).read())
+        return json.loads(tar.extractfile(first).read())      # type: ignore[union-attr]
 
 
 class ServiceBackupMixin(Area):
     @staticmethod
-    def _service_folders(s):
+    def _service_folders(s) -> list[tuple[Any, Any, bool]]:
         """[(origem, pasta no container, vai na cópia?)]"""
         chosen = json.loads(s["backup_skip"]) if s["backup_skip"] else None
         return [(src, dst, dst not in chosen if chosen is not None else not REMADE.search(dst)) for src, dst in json.loads(s["mounts"] or "[]")]
 
-    def services_with_data(self):
+    def services_with_data(self) -> list[Any]:
         """Serviços do catálogo que guardam dados; o cofre fica de fora."""
         return [s for s in self.db.q("SELECT * FROM services WHERE item_key<>? ORDER BY name", (ITEM_KEY,)) if json.loads(s["mounts"] or "[]")]
 
@@ -50,7 +51,7 @@ class ServiceBackupMixin(Area):
         return s
 
     # ------------------------------------------------------------------ escolher
-    def service_backup_view(self, actor, sid):
+    def service_backup_view(self, actor, sid) -> dict[str, Any]:
         """As pastas do serviço com o tamanho de cada uma, para escolher o que copiar."""
         self.require(actor, "admin")
         s = self._service_to_copy(sid)
@@ -59,7 +60,7 @@ class ServiceBackupMixin(Area):
         return {"every_h": s["backup_every_h"], "keep": s["backup_keep"], "chosen": s["backup_skip"] is not None, "free": shutil.disk_usage(self.cfg.backups_dir).free,
                 "folders": [{"path": dst, "size": sizes.get(dst), "copy": copy, "remade": bool(REMADE.search(dst))} for _, dst, copy in folders]}
 
-    def service_backup_policy(self, actor, sid, d):
+    def service_backup_policy(self, actor, sid, d) -> None:
         self.require(actor, "admin")
         s = self._service_to_copy(sid)
         try:
@@ -90,7 +91,7 @@ class ServiceBackupMixin(Area):
             self.prune_backups("service", s["id"], KEEP_AUTO, triggers=AUTO_TRIGGERS)
         return row
 
-    def _service_copy_problem(self, s, mounts, trigger):
+    def _service_copy_problem(self, s, mounts, trigger) -> str:
         """Motivo para não copiar: encher o disco do servidor seria pior do que ficar sem esta cópia."""
         sizes = self.engine.folder_sizes(mounts)
         if len(sizes) < len(mounts):
@@ -112,7 +113,7 @@ class ServiceBackupMixin(Area):
             raise self.Error(f"backup falhou: {row['note']}", 500)
         return row
 
-    def services_backup_tick(self, now):
+    def services_backup_tick(self, now) -> None:
         for s in self.services_with_data():
             busy = self.db.one("SELECT 1 FROM catalog_installs WHERE name=? AND status IN ('queued','running')", (s["name"],))
             if not busy and s["status"] == "running" and s["backup_every_h"] and now - (s["last_backup_at"] or s["created_at"] or 0) >= s["backup_every_h"] * 3600 and self.engine.status(s["container"]) == "running":
@@ -120,7 +121,7 @@ class ServiceBackupMixin(Area):
                 self.backup_service(s, "schedule", "sistema")
 
     # ------------------------------------------------------------------ restaurar
-    def restore_service(self, r, user):
+    def restore_service(self, r, user) -> dict[str, Any]:
         s = self.db.one("SELECT * FROM services WHERE id=?", (r["ref_id"],))
         if not s or s["name"] != r["ref_name"]:
             raise self.Error("o serviço deste backup não existe mais", 404)
@@ -141,7 +142,7 @@ class ServiceBackupMixin(Area):
             raise self.Error(f"restauração falhou: {out}. O estado anterior está no backup #{safety['id']}.", 500)
         return {"ok": True, "safety_backup": safety["id"]}
 
-    def _mounts_in(self, s, path):
+    def _mounts_in(self, s, path) -> list[Any]:
         """As pastas do serviço que estão nesta cópia. As outras ficam como estão."""
         try:
             saved = folders_in(path)
@@ -152,7 +153,7 @@ class ServiceBackupMixin(Area):
             raise self.Error("as pastas deste backup não existem mais no serviço", 409)
         return mounts
 
-    def rebuild_service_folders(self, s, backup):
+    def rebuild_service_folders(self, s, backup) -> bool:
         """Em máquina nova: cria no local cadastrado as pastas que faltam e põe nelas o último backup. False se o local não está montado."""
         loc = self.db.one("SELECT path FROM storage_locations WHERE id=?", (s["storage_id"],))
         if not loc or not Path(loc["path"]).is_dir():

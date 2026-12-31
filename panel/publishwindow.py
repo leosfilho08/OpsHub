@@ -5,6 +5,7 @@ Um horário que termina antes de começar (`sex 22:00-02:00`) atravessa a meia-n
 """
 import re
 from datetime import datetime, timedelta
+from typing import Any
 
 DAYS = ("seg", "ter", "qua", "qui", "sex", "sab", "dom")
 MAX_ROWS = 7
@@ -12,7 +13,7 @@ _ROW = re.compile(r"^([a-z,\s-]+?)\s+(\d{1,2}):(\d{2})\s*(?:-|às|as|até)\s*(\d
 EXAMPLE = "ex.: seg-sex 08:00-18:00"
 
 
-def _days(text):
+def _days(text) -> tuple[Any, ...]:
     out = set()
     for part in filter(None, re.split(r"[,\s]+", re.sub(r"\s*-\s*", "-", text.strip()))):
         ends = part.split("-")
@@ -23,7 +24,7 @@ def _days(text):
     return tuple(sorted(out))
 
 
-def parse(text):
+def parse(text) -> list[Any]:
     """[(dias, início, fim)], em minutos do dia. Levanta ValueError com o que está errado."""
     rows = []
     for raw in filter(None, (x.strip() for x in re.split(r"[;\n]", str(text or "").lower().replace("á", "a")))):
@@ -41,7 +42,7 @@ def parse(text):
     return rows
 
 
-def _write_days(days):
+def _write_days(days) -> str:
     out, i = [], 0
     while i < len(days):
         j = i
@@ -52,13 +53,13 @@ def _write_days(days):
     return ",".join(out)
 
 
-def normalize(text):
+def normalize(text) -> str:
     """O mesmo horário, escrito sempre do mesmo jeito (para comparar com o padrão)."""
     clock = lambda m: f"{m // 60:02d}:{m % 60:02d}"  # noqa: E731
     return "; ".join(f"{_write_days(days)} {clock(start)}-{clock(end)}" for days, start, end in parse(text))
 
 
-def _spans(rows, now):
+def _spans(rows, now) -> list[Any]:
     """Os períodos abertos de ontem até daqui a oito dias, em ordem e sem sobreposição."""
     midnight, found = now.replace(hour=0, minute=0, second=0, microsecond=0), []
     for days, start, end in rows:
@@ -76,7 +77,7 @@ def _spans(rows, now):
     return out
 
 
-def state(text, now: datetime):
+def state(text, now: datetime) -> dict[str, Any]:
     """{open, opens_at, closes_at}. Sem horário definido, ou aberto a semana toda, `closes_at` é None."""
     rows = parse(text)
     if not rows:

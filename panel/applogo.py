@@ -4,6 +4,7 @@ import binascii
 import hashlib
 import re
 import time
+from typing import Any
 
 from .area import Area
 from .brand import sniff_image
@@ -13,11 +14,11 @@ KINDS = ("png", "jpg", "webp")  # sem SVG: ele pode levar código, e quem envia 
 
 
 class AppLogoMixin(Area):
-    def app_logos(self):
+    def app_logos(self) -> dict[Any, Any]:
         """{aplicação: endereço da imagem}. O endereço muda a cada troca, e o navegador pode guardar a imagem."""
         return {r["app_id"]: f"/api/apps/{r['app_id']}/logo?v={r['v']}" for r in self.db.q("SELECT app_id, v FROM app_logos")}
 
-    def app_logo_set(self, actor, app_id, data):
+    def app_logo_set(self, actor, app_id, data) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self._logo_owner(app_id)
         text = re.sub(r"^data:[^,]*,", "", str(data or ""))
@@ -35,7 +36,7 @@ class AppLogoMixin(Area):
         self.db.audit(actor["username"], "app.imagem_trocada", a["name"], f"{ext}, {len(raw)} bytes")
         return {"logo": self.app_logos()[a["id"]]}
 
-    def app_logo_clear(self, actor, app_id):
+    def app_logo_clear(self, actor, app_id) -> dict[str, Any]:
         self.require(actor, "dev")
         a = self._logo_owner(app_id)
         if self.db.one("SELECT 1 FROM app_logos WHERE app_id=?", (a["id"],)):
@@ -43,7 +44,7 @@ class AppLogoMixin(Area):
             self.db.audit(actor["username"], "app.imagem_removida", a["name"])
         return {"ok": True}
 
-    def app_logo(self, app_id):
+    def app_logo(self, app_id) -> tuple[bytes, Any] | None:
         r = self.db.one("SELECT data, ctype FROM app_logos WHERE app_id=?", (app_id,))
         return (bytes(r["data"]), r["ctype"]) if r else None
 

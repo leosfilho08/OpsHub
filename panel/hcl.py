@@ -1,12 +1,13 @@
 """Leitura simples dos arquivos do OpenTofu/Terraform: variáveis, saídas, recursos e o resumo de um plan."""
 import json
 import re
+from typing import Any
 
 SECRET_HINT = re.compile(r"(password|passwd|secret|token|private)", re.I)
 
 
 # ------------------------------------------------------------------ leitura dos arquivos .tf
-def _blocks(text, kind):
+def _blocks(text, kind) -> list[Any]:
     """Extrai blocos `kind "nome" { ... }` respeitando chaves aninhadas e strings."""
     out = []
     for m in re.finditer(rf'^\s*{kind}\s+"([^"]+)"\s*\{{', text, re.M):
@@ -38,7 +39,7 @@ def _attr(body, name):
     return m.group(1).strip() if m else None
 
 
-def parse_variables(text):
+def parse_variables(text) -> list[Any]:
     out = []
     for name, body in _blocks(text, "variable"):
         top = re.sub(r"\n\s*validation\s*\{.*?\n\s*\}", "", body, flags=re.S)
@@ -51,11 +52,11 @@ def parse_variables(text):
     return out
 
 
-def parse_outputs(text):
+def parse_outputs(text) -> list[dict[str, Any]]:
     return [{"name": n, "description": (_attr(b, "description") or "").strip('"'), "sensitive": (_attr(b, "sensitive") or "") == "true"} for n, b in _blocks(text, "output")]
 
 
-def parse_resources(text):
+def parse_resources(text) -> list[dict[str, Any]]:
     return [{"type": b[0], "name": n} for n, b in [(m.group(2), (m.group(1),)) for m in re.finditer(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"', text, re.M)]]
 
 
@@ -96,7 +97,7 @@ def _summary(text):
         return {}
 
 
-def _plan_summary(js):
+def _plan_summary(js) -> dict[Any, Any]:
     """Lê `show -json` do plan: contagem de recursos a criar/alterar/destruir e a lista com o endereço de cada um."""
     try:
         d = json.loads(js)

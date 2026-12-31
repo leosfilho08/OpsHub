@@ -18,7 +18,7 @@ LATEST = 10 ** 6            # a imagem de uma versão traz sempre a última corr
 _PART = re.compile(r"(\^|~=|~>|~|>=|<=|!=|===?|>|<|=)?\s*v?(\d+(?:\.\d+)*)((?:\.[*xX])*)(?:[-+@][\w.@]+)?")
 
 
-def _fits(cand, op, num, wild):
+def _fits(cand, op, num, wild) -> bool:
     full, near = cand + (LATEST,) * 3, min(len(num), len(cand))
     padded = num + (0,) * (4 - len(num))
     if op == ">=":
@@ -39,7 +39,7 @@ def _fits(cand, op, num, wild):
     return cand[:near] == num[:near]
 
 
-def fits(version, spec):
+def fits(version, spec) -> bool:
     """A versão ("22", "8.3") atende ao pedido? Texto que não dá para ler não impede nada."""
     cand = tuple(int(x) for x in version.split("."))
     for option in re.split(r"\|\|?", str(spec)):
@@ -73,7 +73,7 @@ def node(p):
     wanted = _word(p.read(".nvmrc")) or _word(p.read(".node-version"))
     wanted = LTS.get(wanted.lower().removeprefix("lts/") if wanted.lower() != "lts/*" else "lts/*", wanted)
     if re.match(r"v?\d", wanted):
-        return pick([re.match(r"v?(\d+)", wanted)[1]], NODES) or NODE
+        return pick([re.match(r"v?(\d+)", wanted)[1]], NODES) or NODE      # type: ignore[index]  # o formato já foi conferido
     engines = _json(p.read("package.json")).get("engines")
     return pick([engines.get("node") if isinstance(engines, dict) else ""], NODES) or NODE
 
@@ -96,7 +96,7 @@ def php(p):
     return pick([project, *packages], PHPS) or pick(packages, PHPS) or pick([project], PHPS) or PHP
 
 
-def java(p, marker):
+def java(p, marker) -> str:
     """JDK 21 compila o que pede uma versão menor; acima dela, o 25."""
     m = re.search(r"<(?:java\.version|maven\.compiler\.(?:release|source))>\s*(\d+)|JavaLanguageVersion\.of\(\s*(\d+)|JavaVersion\.VERSION_(\d+)", p.read(marker))
     return "25" if m and int(next(g for g in m.groups() if g)) > 21 else "21"

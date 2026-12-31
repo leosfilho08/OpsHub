@@ -4,17 +4,21 @@ import re
 import shlex
 import shutil
 import time
+from typing import Any
 
 from . import compose, devsecops as ds, gitops, problems, repoconfig, security, stackdetect
 from .farm import Away, can_leave
+from .part import Part
 from .pipelinebase import StageFailed
 
 
-class ChecksStages:
-    def _source_to_security(self):
+class ChecksStages(Part):
+    _cves: set[str]
+
+    def _source_to_security(self) -> str:
         a = self.app
 
-        def source(log):
+        def source(log) -> None:
             info = self._retry_net(log, "buscar o código", lambda: gitops.sync(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
             self.p.git.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
@@ -49,31 +53,31 @@ class ChecksStages:
             elif offer:
                 offer.withdraw()
 
-    def _can_leave(self):
+    def _can_leave(self) -> bool:
         """Dá para testar e construir em outra máquina? Não, se usa uma imagem que só existe aqui ou se a assinatura da base foi conferida aqui."""
         images = [self.app["test_image"] or "", *(st["image"] for st in self.extra)]
         return self.policy["verify_signatures"] == "off" and all(can_leave(x) for x in [*images, *(df.read_text(errors="replace") for df in self._dockerfiles() if df.is_file())])
 
-    def _dockerfiles(self):
+    def _dockerfiles(self) -> list[Any]:
         return [self.repo / self.app["context_dir"] / self.app["dockerfile"]]
 
     @staticmethod
     def host_of(image):
         return ds.parse_ref(image)["registry"]
 
-    def _started(self):
+    def _started(self) -> None:
         self.db.x("UPDATE deployments SET status='running', note='' WHERE id=?", (self.id,))
 
-    def _in_line(self, why):
+    def _in_line(self, why) -> None:
         self.db.x("UPDATE deployments SET status='queued', note=? WHERE id=?", (f"Na fila para testar e construir: {why}. Começa sozinha quando houver memória.", self.id))
 
-    def _test_to_security(self):
+    def _test_to_security(self) -> str:
         """A parte que gasta memória: testes, etapas extras, build e verificação da imagem."""
         a = self.app
         self._test_stage()
 
         for st in self.extra:
-            def custom(log, st=st):
+            def custom(log, st=st) -> str | None:
                 self._test_image(st["image"], log)
                 ok, out = self.maker.run_tests(st["image"], st["command"], self.repo, a["context_dir"], name=f"tb-{self.slug}-etapa", cache=self.slug)
                 log(out)
@@ -82,6 +86,7 @@ class ChecksStages:
                         log("✘ falhou, mas o estágio permite falha (allow_failure) — o pipeline continua")
                         return "warning"
                     raise StageFailed(f"estágio {st['name']} falhou")
+                return None
             self._stage(st["name"], custom)
 
         image = f"tb/{self.slug}:{self.id}-{self.sha7}"
@@ -106,11 +111,11 @@ class ChecksStages:
             self._release(image)
         return image
 
-    def _public_env(self):
+    def _public_env(self) -> dict[Any, Any]:
         """Variáveis que o build do frontend grava no site (VITE_, NEXT_PUBLIC_…). Só essas entram no build: as outras ficam para quando o container roda."""
         return {k: v for k, v in self._values().items() if stackdetect.PUBLIC_ENV.match(k)} if self.app["kind"] != "compose" else {}
 
-    def _build_env(self, df, log):
+    def _build_env(self, df, log) -> dict[Any, Any]:
         """As públicas que o Dockerfile declara com ARG. As que faltam viram um aviso: sem o ARG, o site sai sem o valor."""
         declared = set(re.findall(r"(?mi)^\s*ARG\s+([A-Za-z_]\w*)", df.read_text(errors="ignore")))
         public = self._public_env()
@@ -118,10 +123,10 @@ class ChecksStages:
             log(f"ℹ {', '.join(missing[:8])}: para o site usar no build, acrescente ARG com esse nome no Dockerfile, antes do comando de build")
         return {k: v for k, v in public.items() if k in declared}
 
-    def _build(self, image):
+    def _build(self, image) -> None:
         a = self.app
 
-        def build(log):
+        def build(log) -> None:
             ctx = (self.repo / a["context_dir"]).resolve()
             df = (ctx / a["dockerfile"]).resolve()
             if not compose.inside(self.repo, ctx) or not compose.inside(self.repo, df):
@@ -147,10 +152,10 @@ class ChecksStages:
                 log(f"imagem {self.image_id[7:19]} registrada para verificação de integridade")
         self._stage("build", build)
 
-    def _security(self, image):
+    def _security(self, image) -> None:
         a = self.app
 
-        def sec(log):
+        def sec(log) -> str | None:
             warn = False
             df = self.repo / a["context_dir"] / a["dockerfile"]
             for level, msg in security.lint_dockerfile(df):
@@ -163,7 +168,7 @@ class ChecksStages:
             return "warning" if warn else None
         self._stage("security", sec)
 
-    def _fresh_base(self):
+    def _fresh_base(self) -> bool:
         """Alguém pediu a imagem base nova: vale só para esta publicação."""
         fresh = self.db.one("SELECT fresh_base FROM apps WHERE id=?", (self.app["id"],))["fresh_base"]
         if fresh:
@@ -200,16 +205,17 @@ class ChecksStages:
             log("a publicação segue: atualize a imagem base ou o pacote quando puder. Para barrar nesses casos, ligue «CVE crítica bloqueia a publicação» em Configuração")
         return warn
 
-    def _publish(self):
-        def publish(log):
+    def _publish(self) -> None:
+        def publish(log) -> str | None:
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
             if not self.p.deploys.image_publish(self.p.deploys._images_of(self.app, dep), self.engine, log):
                 log("a publicação segue com a imagem que está no computador; confira o login em Integrações, Docker Hub e registries")
                 return "warning"
             self.db.x("UPDATE deployments SET published=1 WHERE id=?", (self.id,))
+            return None
         self._stage("publish", publish)
 
-    def _registry_hosts(self):
+    def _registry_hosts(self) -> set[Any]:
         df = self.repo / self.app["context_dir"] / self.app["dockerfile"]
         try:
             refs, _ = ds.dockerfile_refs(df)
@@ -217,7 +223,7 @@ class ChecksStages:
             return set()
         return {r["parsed"]["registry"] for r in refs}
 
-    def _test_image(self, ref, log):
+    def _test_image(self, ref, log) -> None:
         try:
             self.p.security.own_images_gate(ref, self.app)
             if self.maker is self.engine:           # em outra máquina, quem baixa é ela
@@ -226,10 +232,10 @@ class ChecksStages:
             raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
 
     # ------------------------------------------------------------ pré-verificação (falhar cedo)
-    def _preflight(self):
+    def _preflight(self) -> None:
         a = self.app
 
-        def preflight(log):
+        def preflight(log) -> str | None:
             warn = False
             act, _ = self.p.machines.placements(a, persist=False)
             for pl in act:
@@ -263,8 +269,8 @@ class ChecksStages:
             hosts = {r["parsed"]["registry"] for r in refs}
             fresh = self._fresh_base()
             with self.p.security.registry_scope(hosts=hosts) as (cfg, errs):
-                for e in errs:
-                    raise StageFailed(e)
+                for problem in errs:
+                    raise StageFailed(problem)
                 if cfg:
                     log("✔ login nos registries privados: " + ", ".join(sorted(h for h in hosts if h in {r['host'] for r in self.db.q('SELECT host FROM registries')})))
                 pk = self.cfg.data_dir / "cosign.pub"
@@ -333,10 +339,10 @@ class ChecksStages:
         return self.repo / self.app["context_dir"] / self.app["dockerfile"]
 
     # ------------------------------------------------------------ análise do código (shift-left)
-    def _scan(self):
+    def _scan(self) -> None:
         a = self.app
 
-        def scan(log):
+        def scan(log) -> str | None:
             pol = self.policy
             df = self._dockerfile()
             log(f"política: {pol['preset']} · segredos={pol['secrets']} histórico={pol['history']} SAST={pol['sast']} SCA={pol['sca']} tags={pol['tags']}")
@@ -374,7 +380,7 @@ class ChecksStages:
             return "warning" if (warns or waived or broken) else None
         self._stage("scan", scan)
 
-    def _record_artifact(self, image, log):
+    def _record_artifact(self, image, log) -> None:
         pol = self.policy
         if not pol["sbom"] and pol["attest"] == "off":
             return
@@ -385,7 +391,7 @@ class ChecksStages:
         info = self.p.security.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res, source or "embutido")
         log(f"✔ SBOM CycloneDX com {info['components']} componente(s) (sha256 {info['sbom_sha256'][:12]}…) e atestado " + ("assinado" if info["signed"] else "SEM assinatura (cofre desligado)"))
 
-    def _image_components(self, image):
+    def _image_components(self, image) -> tuple[list[dict[str, Any]], Any]:
         raw, tool = self.engine.sbom_image(image)
         try:
             found = json.loads(raw).get("components", []) if raw else []
@@ -393,13 +399,14 @@ class ChecksStages:
             found = []
         return [{"name": c["name"], "version": c.get("version", ""), "purl": c["purl"]} for c in found if c.get("name") and c.get("purl")], tool
 
-    def _ci(self):
+    def _ci(self) -> None:
         """Porta de qualidade: só segue se o CI do GitHub/GitLab (checks, pipelines e status) do mesmo commit estiver verde."""
-        def ci(log):
+        def ci(log) -> str | None:
             state, detail = self.p.git.github_wait_ci(self.app, self.dep["commit_sha"] or "", log)
             if state == "skipped":
                 return "skipped"
             if state != "success":
                 raise StageFailed(detail)
             log(f"✔ {detail}")
+            return None
         self._stage("ci", ci)

@@ -5,6 +5,7 @@ novo. Aplicar é sempre um clique de uma pessoa, passa pelas mesmas regras de qu
 Ficam de fora os ajustes que o opshub.toml define: lá é o arquivo que vale, e a troca no painel não teria efeito."""
 import json
 import re
+from typing import Any
 
 from . import firststeps, gitops, repoconfig, stackdetect
 from .area import Area
@@ -29,14 +30,14 @@ def more_memory(now):
     return next((s for s in MEMORY if have and _mb(s) >= have * 1.9), "")
 
 
-def node_test_command(command):
+def node_test_command(command) -> str:
     """`node --test test/` → `node --test`: o Node 21+ trata a pasta como arquivo."""
     new = re.sub(r"(node\s+--test)((?:\s+--[\w=-]+)*)\s+(?:\./)?(?:tests?|__tests__|spec)/?(?=\s|$)", r"\1\2", command or "")
     return new if new != command else ""
 
 
 class AutoFixMixin(Area):
-    def suggest_fix(self, d, r, stage):
+    def suggest_fix(self, d, r, stage) -> dict[str, Any] | None:
         """{field, label, before, after, why} para guardar no diagnóstico, ou None. Nunca derruba o diagnóstico."""
         try:
             a = self.p.apps.get_app(d["app_id"])
@@ -49,7 +50,7 @@ class AutoFixMixin(Area):
         except (PanelError, OSError, ValueError, gitops.GitError):
             return None
 
-    def _in_toml(self, a, field):
+    def _in_toml(self, a, field) -> bool:
         if field not in IN_TOML:
             return False
         try:
@@ -116,7 +117,7 @@ class AutoFixMixin(Area):
         now = self._fix_owner(a, field)[field]
         return fix if field == "git_account" and not now or str(now) == str(fix["before"]) else None
 
-    def fix_apply(self, actor, dep_id):
+    def fix_apply(self, actor, dep_id) -> dict[str, Any]:
         """Aplica a correção sugerida e publica de novo, pelo mesmo caminho (e com as mesmas regras) de quem faz isso à mão."""
         self.require(actor, "dev")
         d = self.p.deploys.deployment_view(dep_id)

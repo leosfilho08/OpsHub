@@ -12,6 +12,7 @@ import ssl
 import threading
 import time
 from urllib.parse import unquote, urlsplit
+from typing import Any
 
 from . import halt
 from .vault import AESGCM, VaultError, _unb64, require_aes
@@ -30,13 +31,15 @@ class Lost(Exception):
 class Redis:
     """Só o que é usado aqui, com a biblioteca padrão. Uma conexão, um pedido por vez."""
 
-    def __init__(self, url):
+    def __init__(self, url) -> None:
         u = urlsplit(url)
         if u.scheme not in ("redis", "rediss") or not u.hostname:
             raise ValueError("PANEL_REDIS_URL deve ser redis://[usuario:senha@]servidor[:porta][/banco] (rediss:// com TLS)")
-        self.u, self.lock, self.sock, self.file = u, threading.Lock(), None, None
+        self.u, self.lock = u, threading.Lock()
+        self.sock: Any = None
+        self.file: Any = None
 
-    def _open(self):
+    def _open(self) -> None:
         sock = socket.create_connection((self.u.hostname, self.u.port or 6379), timeout=REPLY_SECONDS)
         sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         if self.u.scheme == "rediss":
@@ -47,7 +50,7 @@ class Redis:
         if self.u.path.strip("/"):
             self._ask("SELECT", self.u.path.strip("/"))
 
-    def close(self):
+    def close(self) -> None:
         for x in (self.file, self.sock):
             with contextlib.suppress(OSError, AttributeError):
                 x.close()
@@ -96,7 +99,7 @@ class Redis:
 
 
 class Sealer:
-    def __init__(self, key):
+    def __init__(self, key) -> None:
         require_aes()
         try:
             raw = _unb64(key.strip())
@@ -121,7 +124,7 @@ class Sealer:
 class Channel:
     """Conversa de uma publicação. `me`/`peer`: "painel" ou "maquina"."""
 
-    def __init__(self, url, sealer, sid, me, peer):
+    def __init__(self, url, sealer, sid, me, peer) -> None:
         self.sealer, self.sid, self.me, self.peer = sealer, sid, me, peer
         self.base = f"{sealer.space}:{sid}"
         self.redis, self.pulse = Redis(url), Redis(url)
@@ -130,28 +133,28 @@ class Channel:
         self._beat()
         threading.Thread(target=self._pulse, daemon=True, name=f"sinal-{sid}").start()
 
-    def _beat(self):
+    def _beat(self) -> None:
         self.pulse("SET", f"{self.base}:{self.me}", "1", "EX", ALIVE_SECONDS)
         if self.pulse("EXISTS", f"{self.base}:{self.peer}"):
             self.seen_at = time.monotonic()
 
-    def _pulse(self):
+    def _pulse(self) -> None:
         while not self.closed.wait(ALIVE_SECONDS / 5):
             with contextlib.suppress(Lost):
                 self._beat()
 
-    def _check(self):
+    def _check(self) -> None:
         if time.monotonic() - self.seen_at > ALIVE_SECONDS:
             raise Lost("parou de responder")
 
-    def close(self):
+    def close(self) -> None:
         self.closed.set()
         with contextlib.suppress(Lost):
             self.pulse("DEL", f"{self.base}:{self.me}", f"{self.base}:para-{self.me}")
         self.redis.close()
         self.pulse.close()
 
-    def _push(self, data):
+    def _push(self, data) -> None:
         key = f"{self.base}:para-{self.peer}"
         while self.redis("LLEN", key) >= WINDOW:
             self._check()
@@ -172,18 +175,18 @@ class Channel:
             self._check()
             halt.check()
 
-    def send(self, message):
+    def send(self, message) -> None:
         self._push(json.dumps(message).encode())
 
     def recv(self):
         return json.loads(self._pop())
 
-    def send_file(self, reader):
+    def send_file(self, reader) -> None:
         while piece := reader.read(PIECE):
             self._push(piece)
         self._push(b"")
 
-    def recv_file(self, writer):
+    def recv_file(self, writer) -> bool:
         """Consome tudo mesmo se quem grava desistir, para a conversa continuar no lugar certo."""
         broken = False
         while piece := self._pop():

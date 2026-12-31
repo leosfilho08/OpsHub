@@ -28,12 +28,12 @@ for finder in finders.get_finders() if base.startswith("/") else ():
 '''
 
 
-def _write(path, text):
+def _write(path, text) -> str:
     """Etapa que grava um arquivo pequeno na imagem, sem depender do repositório."""
     return "RUN printf '%s\\n' \\\n" + "".join(f"    {json.dumps(ln)} \\\n" for ln in text.rstrip("\n").splitlines()).replace("$", "\\$") + f"    > {path}\n"
 
 
-def _settings(p, module):
+def _settings(p, module) -> str:
     """Texto das configurações do Django: um arquivo ou uma pasta settings/."""
     path = module.replace(".", "/")
     return p.read(path + ".py") + "".join(p.read(f"{path}/{n}.py") for n in ("__init__", "base", "production", "prod"))
@@ -73,7 +73,7 @@ def _screens(p, needs, files):
     return None
 
 
-def _tool(p):
+def _tool(p) -> tuple[list[str], str] | None:
     """uv e Poetry instalam as versões travadas em um ambiente próprio: (etapas, comando para instalar mais um pacote) ou None.
 
     Primeiro tentam instalar também o próprio projeto; quando ele não é um pacote (várias pastas soltas, por exemplo), ficam só as dependências."""

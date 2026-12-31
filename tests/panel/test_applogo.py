@@ -30,7 +30,7 @@ def test_the_chosen_image_replaces_the_icon_and_can_go_back(panel, admin, app):
     assert face(panel, admin, app) == before and panel.app_logo(app) is None
 
 
-@pytest.mark.parametrize("data", [sent(b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"), sent(b"GIF89a"), "isto não é base64", "", sent(PNG + b"x" * APP_LOGO_MAX)])
+@pytest.mark.parametrize("data", [sent(b"<svg xmlns='http://www.w3.org/2000/svg'><script/></svg>"), sent(b"GIF89a"), "isto não é base64", "", sent(PNG + b"x" * APP_LOGO_MAX)], ids=["svg", "gif", "texto", "vazio", "grande"])
 def test_only_small_pictures_get_in(panel, admin, app, data):
     with pytest.raises(PanelError):
         panel.app_logo_set(admin, app, data)

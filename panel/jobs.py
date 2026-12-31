@@ -3,6 +3,7 @@ import re
 import threading
 import time
 from datetime import datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
 from .area import Area
@@ -20,7 +21,7 @@ class CronError(ValueError):
     pass
 
 
-def _field(txt, idx):
+def _field(txt, idx) -> set[Any]:
     lo, hi = RANGES[idx]
     out = set()
     for part in txt.lower().split(","):
@@ -39,7 +40,7 @@ def _field(txt, idx):
                 x, y = part.split("-", 1)
             else:
                 x = y = part
-            def num(v):
+            def num(v) -> int:
                 v = NAMES.get(idx, {}).get(v, v)
                 if not str(v).isdigit():
                     raise CronError(f"valor inválido: {v}")
@@ -55,7 +56,7 @@ def _field(txt, idx):
     return out
 
 
-def parse(expr):
+def parse(expr) -> dict[str, Any]:
     """Expressão cron de 5 campos (min hora dia mês dia-da-semana) ou @hourly/@daily/@weekly/@monthly. Devolve os conjuntos."""
     e = ALIASES.get(expr.strip().lower(), expr.strip())
     parts = e.split()
@@ -65,13 +66,13 @@ def parse(expr):
     return {"min": sets[0], "hour": sets[1], "dom": sets[2], "mon": sets[3], "dow": sets[4], "dom_star": parts[2] == "*", "dow_star": parts[4] == "*"}
 
 
-def matches(c, t):
+def matches(c, t) -> bool:
     dom_ok, dow_ok = t.day in c["dom"], ((t.weekday() + 1) % 7) in c["dow"]
     day_ok = (dom_ok and dow_ok) if (c["dom_star"] or c["dow_star"]) else (dom_ok or dow_ok)   # regra do cron: dia do mês OU da semana quando ambos restritos
     return t.minute in c["min"] and t.hour in c["hour"] and t.month in c["mon"] and day_ok
 
 
-def next_runs(expr, after=None, n=3, tz=None):
+def next_runs(expr, after=None, n=3, tz=None) -> list[Any]:
     c = parse(expr)
     t = (after or datetime.now(tz)).replace(second=0, microsecond=0) + timedelta(minutes=1)
     out, limit = [], t + timedelta(days=370)
@@ -123,11 +124,11 @@ class JobsMixin(Area):
                 return None
         return None
 
-    def clock(self):
+    def clock(self) -> dict[str, Any]:
         """Fuso usado nos agendamentos e no horário para publicar, e que horas são nele."""
         return {"timezone": self.db.setting("timezone"), "now": f"{datetime.now(self._tz()):%H:%M}", "name": self.db.setting("timezone") or time.tzname[time.localtime().tm_isdst > 0]}
 
-    def set_timezone(self, actor, name):
+    def set_timezone(self, actor, name) -> dict[str, Any]:
         self.require(actor, "admin")
         name = str(name or "").strip()
         try:
@@ -138,7 +139,7 @@ class JobsMixin(Area):
         self.db.audit(actor["username"], "config.fuso", name or "do servidor")
         return self.clock()
 
-    def validate_schedule(self, expr):
+    def validate_schedule(self, expr) -> str:
         if not str(expr or "").strip():
             raise self.Error("informe o agendamento (ex.: 0 3 * * * = todo dia às 03:00)")
         try:
@@ -147,14 +148,14 @@ class JobsMixin(Area):
             raise self.Error(f"agendamento inválido: {e}") from None
         return str(expr).strip()
 
-    def cron_preview(self, expr):
+    def cron_preview(self, expr) -> dict[str, Any]:
         try:
             runs = next_runs(expr, datetime.now(self._tz()), 3, self._tz())
         except CronError as e:
             return {"ok": False, "error": str(e)}
         return {"ok": True, "text": describe(expr), "next": [r.strftime("%d/%m/%Y %H:%M") for r in runs]}
 
-    def job_runs(self, app_id, limit=30):
+    def job_runs(self, app_id, limit=30) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT id,trigger,status,started_at,finished_at FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT ?", (app_id, limit))
         nxt = None
@@ -175,7 +176,7 @@ class JobsMixin(Area):
         """Limite do comando que roda uma vez (release e tarefa agendada): PANEL_RELEASE_MEMORY, ou a memória da aplicação se for maior."""
         return max(self.cfg.release_memory, a["memory"] or "", key=lambda text: mem_mb(text) or 0)
 
-    def run_job(self, app_id, trigger="schedule", actor=None, wait=False):
+    def run_job(self, app_id, trigger="schedule", actor=None, wait=False) -> int:
         a = self.p.apps.get_app(app_id)
         if a["kind"] != "cron":
             raise self.Error("esta aplicação não é um cron job", 409)
@@ -190,7 +191,7 @@ class JobsMixin(Area):
             self.p._running.add(("job", app_id))
         rid = self.db.x("INSERT INTO cron_runs(app_id,trigger,status,started_at) VALUES(?,?,?,?)", (app_id, trigger, "running", time.time()))
 
-        def go():
+        def go() -> None:
             try:
                 env = {**self.p.vaults.runtime_env(app_id, fresh=False), **self.p.apps.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
                 ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.p.apps.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.p.security.runtime_for(a, self.engine), memory=self.once_memory(a))
@@ -213,7 +214,7 @@ class JobsMixin(Area):
             t.join(30)
         return rid
 
-    def cron_tick(self, now=None):
+    def cron_tick(self, now=None) -> list[Any]:
         """Chamado a cada ~30 s: dispara os jobs cujo minuto chegou (uma vez por minuto, sem sobreposição)."""
         t = (now or datetime.now(self._tz())).replace(second=0, microsecond=0)
         last = self._cron_last

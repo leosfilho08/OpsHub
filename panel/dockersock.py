@@ -8,17 +8,18 @@ import json
 import socket
 import threading
 import time
+from typing import Any
 
 ONE_SHOT = (1, 41)          # Docker 20.10: antes disso cada container demoraria 1 s para responder
 FIRST_WAIT, FRESH, STALE = 0.5, 1, 300
 
 
 class _UnixConnection(http.client.HTTPConnection):
-    def __init__(self, path):
+    def __init__(self, path) -> None:
         super().__init__("localhost", timeout=10)
         self.path = path
 
-    def connect(self):
+    def connect(self) -> None:
         self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         self.sock.settimeout(self.timeout)
         self.sock.connect(self.path)
@@ -32,13 +33,13 @@ def used_mb(memory):
 
 
 class ContainerStats:
-    def __init__(self, path):
+    def __init__(self, path) -> None:
         self.path = path
         self._lock = threading.Lock()
         self._before = {}           # id do container: (quando, nanossegundos de CPU desde que ligou)
-        self._last = (0, {})        # (quando, resultado)
+        self._last: tuple[float, dict[Any, Any]] = (0, {})        # (quando, resultado)
 
-    def _measure(self, conn, cid):
+    def _measure(self, conn, cid) -> tuple[float, Any, Any] | None:
         """(quando, CPU acumulada, memória) ou None se o container saiu do ar no meio da leitura."""
         conn.request("GET", f"/containers/{cid}/stats?stream=false&one-shot=1")
         res = conn.getresponse()

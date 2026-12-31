@@ -17,7 +17,7 @@ MUTED = ("notify_webhook", "smtp_host", "wa_token", "tg_token")
 PAGES = ("/healthz", "/", "/app/main.js")
 
 
-def can_rehearse(root):
+def can_rehearse(root) -> bool:
     """Versões antigas não conhecem o ensaio e ligariam as tarefas de fundo."""
     return (Path(root) / "panel" / "bootguard.py").exists()
 
@@ -28,7 +28,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-def copy_data(source, folder):
+def copy_data(source, folder) -> None:
     folder.mkdir(mode=0o700)
     src, dst = sqlite3.connect(f"file:{source / 'panel.db'}?mode=ro", uri=True), sqlite3.connect(folder / "panel.db")
     try:
@@ -47,7 +47,7 @@ def _get(url):
         return r.status
 
 
-def _answers(proc, base, deadline):
+def _answers(proc, base, deadline) -> bool:
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             return False

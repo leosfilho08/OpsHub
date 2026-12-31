@@ -5,7 +5,7 @@ responde 500 com uma referência, e o motivo fica em panel.log (web/gate.py)."""
 
 
 class PanelError(Exception):
-    def __init__(self, msg, status=400, extra=None):
+    def __init__(self, msg, status=400, extra=None) -> None:
         super().__init__(msg)
         self.status = status
         self.extra = extra or {}
@@ -18,7 +18,7 @@ class Sent(dict):
         raise PanelError(f"falta o campo {key}", 400, {"field": key})
 
 
-def whole(value, what, field=None):
+def whole(value, what, field=None) -> int:
     """O número inteiro que a pessoa mandou, ou um aviso que diz qual campo está errado."""
     try:
         return int(value)

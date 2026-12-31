@@ -5,6 +5,7 @@ registry. A consulta pergunta só pelo resumo da imagem, sem baixar nada, uma ve
 import json
 import re
 import time
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
 from .area import Area
@@ -22,11 +23,11 @@ def split_ref(ref):
     return (name, tag) if name and "/" not in tag else (base, "latest")
 
 
-def _numbers(tag):
+def _numbers(tag) -> list[int]:
     return [int(x) for x in re.findall(r"\d+", re.split(r"[-+]", tag.lstrip("v"))[0])]
 
 
-def newer(old, new):
+def newer(old, new) -> bool:
     """A loja indica uma versão mais nova da mesma imagem? Outra imagem, ou um número menor, não conta."""
     (a, x), (b, y) = split_ref(old), split_ref(new)
     if a != b or x == y or "@" in new:
@@ -52,7 +53,7 @@ class ServiceUpdateMixin(Area):
         there, here = self.engine.remote_digest(s["image"]), self.engine.container_digests(s["container"])
         return None if not there or not here else "" if there in here else s["image"]
 
-    def _check_updates(self, rows):
+    def _check_updates(self, rows) -> list[Any]:
         with ThreadPoolExecutor(4) as pool:
             found = list(pool.map(self._find_update, rows))
         now = time.time()
@@ -61,20 +62,20 @@ class ServiceUpdateMixin(Area):
                 self.db.x("UPDATE services SET update_image=?, update_checked=? WHERE id=?", (image, now, s["id"]))
         return found
 
-    def services_check_updates(self, actor):
+    def services_check_updates(self, actor) -> dict[str, Any]:
         """Procura versões novas de todos os aplicativos agora."""
         self.require(actor, "admin")
         found = self._check_updates(self.db.q("SELECT * FROM services WHERE item_key<>?", (ITEM_KEY,)))
         return {"found": sum(bool(x) for x in found), "unknown": sum(x is None for x in found)}
 
-    def service_updates_tick(self, now=None):
+    def service_updates_tick(self, now=None) -> None:
         """Uma vez por dia, só os que ainda não foram conferidos hoje."""
         now = now or time.time()
         due = self.db.q("SELECT * FROM services WHERE item_key<>? AND status='running' AND COALESCE(update_checked,0)<?", (ITEM_KEY, now - CHECK_SECONDS))
         if due:
             self._check_updates(due)
 
-    def service_update_start(self, actor, sid):
+    def service_update_start(self, actor, sid) -> int:
         """Atualiza em segundo plano, com o mesmo acompanhamento de uma instalação."""
         self.require(actor, "admin")
         with self._inst_mu:
@@ -132,7 +133,7 @@ class ServiceUpdateMixin(Area):
         self.db.x("UPDATE services SET image=?, update_image='', update_checked=?, status='running' WHERE id=?", (image, time.time(), s["id"]))
         return result
 
-    def _wait_page(self, iid, s, ports):
+    def _wait_page(self, iid, s, ports) -> None:
         end, begin = time.time() + self.update_web_seconds, time.time()
         while not (self._service_web(s, ports, "running") or {}).get("ready"):
             if time.time() > end:
@@ -143,12 +144,12 @@ class ServiceUpdateMixin(Area):
             time.sleep(1)
             self.p._svc_web.pop(s["id"], None)
 
-    def _undo_tag(self, s, image, old):
+    def _undo_tag(self, s, image, old) -> None:
         """O download trocou o conteúdo desta versão: o nome volta para a imagem que funcionava."""
         if image == s["image"]:
             self.engine.tag(old, image)
 
-    def _go_back(self, iid, s, image, old, saved):
+    def _go_back(self, iid, s, image, old, saved) -> str:
         """Volta a versão e os dados de antes. Devolve a frase que explica como ficou."""
         self._install_log(iid, "A versão nova falhou; voltando a anterior")
         self._inst_live[iid] = {"fraction": 0.0, "message": "Voltando a versão anterior"}

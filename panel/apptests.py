@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from . import devsecops as ds, gitops, jobs, testdetect, testkinds, testreport
 from .area import Area
@@ -73,32 +74,32 @@ class AppTestsMixin(Area):
             raise self.Error("teste não encontrado", 404)
         return t
 
-    def tests_for(self, a, moment, opens=None):
+    def tests_for(self, a, moment, opens=None) -> list[Any]:
         """Os testes ligados deste momento da publicação. `opens`: só os que abrem (ou não abrem) a aplicação."""
         rows = self.db.q("SELECT * FROM app_tests WHERE app_id=? AND enabled=1 AND moment=? ORDER BY id", (self._tests_owner(a), moment))
         return [t for t in rows if opens is None or bool(t["opens_app"]) == opens]
 
-    def tests_after(self, a, trigger=""):
+    def tests_after(self, a, trigger="") -> bool:
         """Esta publicação tem testes depois de ir ao ar? Voltar versão, escalar e promover usam uma imagem que já passou por eles."""
         return trigger not in ("rollback", "scale", "promote", "check") and bool(self.tests_for(a, "after"))
 
-    def has_gate_test(self, app_id):
+    def has_gate_test(self, app_id) -> bool:
         """Existe um teste ligado que barra a publicação antes de ela acontecer? É o que a regra obrigatória pede."""
         return bool(self.db.one("SELECT 1 FROM app_tests WHERE app_id=? AND enabled=1 AND blocking=1 AND moment='before'", (app_id,)))
 
     @staticmethod
-    def _run_public(r):
+    def _run_public(r) -> dict[str, Any]:
         return {**{k: r[k] for k in ("id", "status", "place", "deployment_id", "sha", "trigger", "actor", "started_at", "finished_at", "total", "failed", "skipped", "note")},
                 "seconds": round((r["finished_at"] or time.time()) - r["started_at"], 1) if r["started_at"] else None}
 
-    def _test_public(self, t, runs):
+    def _test_public(self, t, runs) -> dict[Any, Any]:
         out = {k: t[k] for k in ("id", "name", "source", "kind", "image", "command", "dir", "repo_url", "branch", "moment", "schedule", "minutes", "memory", "created_by")}
         out.update({k: bool(t[k]) for k in ("opens_app", "blocking", "enabled", "locked")})
         out.update(config=json.loads(t["config"]), env_keys=json.loads(t["env_keys"]), has_token=bool(t["token"]), schedule_text=jobs.describe(t["schedule"]) if t["schedule"] else "",
                    kind_name=testkinds.NAMES.get(t["kind"], ""), last=self._run_public(runs[0]) if runs else None, history=[self._run_public(r) for r in runs])
         return out
 
-    def tests_overview(self, app_id, user=None):
+    def tests_overview(self, app_id, user=None) -> dict[str, Any]:
         """Tudo o que a aba Testes mostra, inclusive o teste que já mora na configuração da pipeline.
         Quem é de uma organização acompanha os resultados dos testes ligados; o comando, o repositório e as variáveis ficam com a equipe."""
         a = self.p.apps.get_app(app_id)
@@ -115,7 +116,7 @@ class AppTestsMixin(Area):
                 "pipeline": {"image": steps["test_image"] or "", "command": steps["test_command"] or ""}, "required": "tests" in self.p.deploys.locks_for(a), "has_page": a["kind"] in ("web", "compose"),
                 "candidate": a["kind"] == "web", "test_env": bool(self.p.apps.test_env(app_id)), "published": bool(a["current_deployment_id"]), "variables": sorted(self.p.apps.effective_env(app_id)), "domain": a["domain"] or ""}
 
-    def test_run_view(self, app_id, run_id, user=None):
+    def test_run_view(self, app_id, run_id, user=None) -> dict[str, Any]:
         """Um resultado com os casos e o log. Numa organização, o log do teste segue a regra do log da aplicação: só o perfil dev lê."""
         r = self.db.one("SELECT r.*, t.name FROM test_runs r JOIN app_tests t ON t.id=r.test_id WHERE r.id=? AND r.app_id=?", (run_id, app_id))
         if not r:
@@ -128,7 +129,7 @@ class AppTestsMixin(Area):
         return {**self._run_public(r), "name": r["name"], "test_id": r["test_id"], "cases": json.loads(r["cases"]), "log": text}
 
     # ------------------------------------------------------------------ cadastro
-    def _checked_test(self, a, d, old):
+    def _checked_test(self, a, d, old) -> dict[str, Any]:
         """Os campos do pedido conferidos, prontos para gravar. O que não veio fica como estava."""
         t = {**BLANK, **{k: old[k] for k in EDITABLE if old}, **{k: d[k] for k in EDITABLE if k in d and k not in ("config", "env_keys", "token")}}
         t["name"] = str(t["name"]).strip()
@@ -149,7 +150,7 @@ class AppTestsMixin(Area):
         self._moment_rules(a, t)
         return t
 
-    def _ready_fields(self, t, d, old):
+    def _ready_fields(self, t, d, old) -> None:
         given = d.get("config", json.loads(old["config"]) if old and old["kind"] == t["kind"] else {})
         try:
             t["config"] = json.dumps(testkinds.clean_config(t["kind"], given), ensure_ascii=False)
@@ -157,7 +158,7 @@ class AppTestsMixin(Area):
             raise self.Error(str(e)) from None
         t.update(opens_app=1, image="", command="", dir=".", repo_url="", token="", env_keys="[]")
 
-    def _code_fields(self, a, t, d, old):
+    def _code_fields(self, a, t, d, old) -> None:
         t.update(kind="", config="{}", image=str(t["image"]).strip(), command=str(t["command"]).replace("\r\n", "\n").strip(), dir=str(t["dir"] or ".").strip().strip("/") or ".")
         if not IMAGE.match(t["image"]):
             raise self.Error("imagem do teste inválida (ex.: node:22-alpine)")
@@ -185,7 +186,7 @@ class AppTestsMixin(Area):
         elif old and old["repo_url"] != t["repo_url"]:
             t["token"] = ""              # token de um endereço nunca é enviado a outro
 
-    def _moment_rules(self, a, t):
+    def _moment_rules(self, a, t) -> None:
         if not t["opens_app"]:
             return
         if a["kind"] not in ("web", "compose"):
@@ -193,7 +194,7 @@ class AppTestsMixin(Area):
         if a["kind"] == "compose" and t["moment"] == "before":
             raise self.Error("numa aplicação Docker Compose só há uma cópia no ar por vez: escolha «Depois de publicar» para um teste que abre a aplicação")
 
-    def _test_guard(self, actor, t, d):
+    def _test_guard(self, actor, t, d) -> None:
         """Teste travado: só administrador muda, desliga ou remove. O cadeado também é só dele."""
         if actor["role"] != "admin" and ((t and t["locked"]) or ("locked" in d and bool(d["locked"]) != bool(t and t["locked"]))):
             raise self.Error("este teste é obrigatório: só um administrador pode mudar" if t and t["locked"] else "só um administrador pode tornar um teste obrigatório", 403)
@@ -219,7 +220,7 @@ class AppTestsMixin(Area):
         self.db.audit(actor["username"], "teste.alterado" if old else "teste.criado", a["name"], t["name"])
         return test_id
 
-    def test_remove(self, actor, app_id, test_id):
+    def test_remove(self, actor, app_id, test_id) -> None:
         self.require(actor, "dev")
         a, t = self.p.apps.get_app(app_id), self._get_test(app_id, test_id)
         self._test_guard(actor, t, {})
@@ -228,7 +229,7 @@ class AppTestsMixin(Area):
         self._forget_tests([t])
         self.db.audit(actor["username"], "teste.removido", a["name"], t["name"])
 
-    def _forget_tests(self, tests):
+    def _forget_tests(self, tests) -> None:
         for t in tests:
             self.db.x("DELETE FROM test_runs WHERE test_id=?", (t["id"],))
             self.db.x("DELETE FROM app_tests WHERE id=?", (t["id"],))
@@ -236,7 +237,7 @@ class AppTestsMixin(Area):
             shutil.rmtree(self._test_repo(t), ignore_errors=True)
 
     # ------------------------------------------------------------------ procurar testes num repositório
-    def tests_found(self, actor, app_id, d):
+    def tests_found(self, actor, app_id, d) -> dict[str, Any]:
         """Sugestões prontas para salvar: do repositório da aplicação ou de outro endereço, sem rodar nada."""
         self.require(actor, "dev")
         a, url = self.p.apps.get_app(app_id), str(d.get("repo_url") or "").strip()
@@ -263,13 +264,13 @@ class AppTestsMixin(Area):
             raise self.Error(f"não foi possível ler o repositório: {e}", 502) from None
 
     # ------------------------------------------------------------------ onde o teste roda
-    def _place_at(self, a, pl, sha, dep_id):
+    def _place_at(self, a, pl, sha, dep_id) -> Place:
         """O endereço de uma réplica no ar. Num cluster só se chega pelo domínio."""
         if pl.get("k8s"):
             return Place(a, sha, dep_id, url=f"https://{a['domain']}" if a["domain"] else "", why="" if a["domain"] else "num cluster Kubernetes, o teste precisa de um domínio para abrir a aplicação")
         return Place(a, sha, dep_id, url=f"http://{pl['host']}:{pl['port']}", container="" if pl["server"] else pl["name"])
 
-    def _live_place(self, a, t):
+    def _live_place(self, a, t) -> Place:
         """A versão que está no ar. Um teste escrito pela equipe que abre a aplicação pode criar dados: havendo ambiente de teste, é lá que ele roda;
         os prontos só leem páginas e conferem a produção. Quem só precisa do código usa, na falta de uma versão, o último commit da branch."""
         opens = t["opens_app"]
@@ -280,35 +281,35 @@ class AppTestsMixin(Area):
         if opens and not dep:
             raise self.Error("publique a aplicação antes: este teste precisa dela no ar", 409)
         if opens:
-            return self._place_at(a, self.p.machines.placements(a, persist=False)[0][0], dep["commit_sha"], dep["id"])
+            return self._place_at(a, self.p.machines.placements(a, persist=False)[0][0], dep["commit_sha"], dep["id"])      # type: ignore[index]
         return Place(a, dep["commit_sha"] if dep else "", dep["id"] if dep else None)
 
     # ------------------------------------------------------------------ execução
     @staticmethod
-    def _test_box(run_id):
+    def _test_box(run_id) -> str:
         return f"tb-testes-{run_id}"
 
     @staticmethod
-    def _test_alert(t):
+    def _test_alert(t) -> str:
         return f"test.failed:{t['app_id']}:{t['id']}"
 
     def _test_repo(self, t):
         return self.cfg.data_dir / "tests" / str(t["id"])
 
-    def tests_init(self):
+    def tests_init(self) -> None:
         """Ao ligar o painel: o que ficou pela metade é encerrado, e os containers que sobraram saem."""
         self._test_slots, self._test_stops, self._test_git, self._idle_seen = threading.BoundedSemaphore(AT_ONCE), {}, threading.Lock(), {}
         if self.p.owns_work and self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
             self.db.x("UPDATE test_runs SET status='error', note='o painel reiniciou no meio do teste', finished_at=? WHERE status IN ('queued','running')", (time.time(),))
             threading.Thread(target=self.engine.clean_tests, daemon=True, name="limpa-testes").start()
 
-    def _new_run(self, t, place, trigger, actor):
+    def _new_run(self, t, place, trigger, actor) -> int:
         rid = self.db.x("INSERT INTO test_runs(test_id,app_id,place,deployment_id,sha,trigger,status,actor,started_at) VALUES(?,?,?,?,?,?,'queued',?,?)",
                         (t["id"], t["app_id"], "preview" if place.app["preview_of"] and not place.app["environment"] else place.app["environment"] or "", place.deployment, place.sha, trigger, actor, time.time()))
         self._test_stops[rid] = threading.Event()
         return rid
 
-    def start_test(self, actor, app_id, test_id, trigger="manual"):
+    def start_test(self, actor, app_id, test_id, trigger="manual") -> int:
         """Roda um teste agora, contra a versão que está no ar. Devolve o número da execução."""
         a, t = self.p.apps.get_app(app_id), self._get_test(app_id, test_id)
         with self.p._mu:
@@ -318,7 +319,7 @@ class AppTestsMixin(Area):
         threading.Thread(target=self._test_job, args=(t, app_id, rid, trigger), daemon=True, name=f"test-{rid}").start()
         return rid
 
-    def start_tests(self, actor, app_id):
+    def start_tests(self, actor, app_id) -> dict[str, Any]:
         """Roda todos os ligados. Os que não podem rodar agora voltam com o motivo."""
         self.require(actor, "dev")
         out = {"runs": [], "skipped": []}
@@ -329,7 +330,7 @@ class AppTestsMixin(Area):
                 out["skipped"].append(f"{t['name']}: {e}")
         return out
 
-    def _test_job(self, t, app_id, rid, trigger):
+    def _test_job(self, t, app_id, rid, trigger) -> None:
         stop = self._test_stops[rid]
         while app_id in self.p.deploys.busy_apps() and not stop.is_set() and not self.p.stop_flag.wait(1):
             pass                                  # no meio de uma publicação os containers estão sendo trocados
@@ -369,7 +370,7 @@ class AppTestsMixin(Area):
         self.db.x("DELETE FROM test_runs WHERE test_id=? AND status NOT IN ('queued','running') AND id NOT IN (SELECT id FROM test_runs WHERE test_id=? ORDER BY id DESC LIMIT ?)", (t["id"], t["id"], KEEP_RUNS))
         return self.db.one("SELECT * FROM test_runs WHERE id=?", (rid,))
 
-    def test_cancel(self, actor, app_id, run_id):
+    def test_cancel(self, actor, app_id, run_id) -> None:
         self.require(actor, "dev")
         r = self.db.one("SELECT * FROM test_runs WHERE id=? AND app_id=?", (run_id, app_id))
         stop = self._test_stops.get(run_id)
@@ -378,7 +379,7 @@ class AppTestsMixin(Area):
         stop.set()
         self.engine.stop_test(self._test_box(run_id))
 
-    def tests_stop(self, dep_id):
+    def tests_stop(self, dep_id) -> None:
         """A publicação foi cancelada: os testes dela param junto."""
         for r in self.db.q("SELECT id FROM test_runs WHERE deployment_id=? AND status IN ('queued','running')", (dep_id,)):
             stop = self._test_stops.get(r["id"])
@@ -386,14 +387,14 @@ class AppTestsMixin(Area):
                 stop.set()
                 self.engine.stop_test(self._test_box(r["id"]))
 
-    def _perform(self, t, place, rid, stop):
+    def _perform(self, t, place, rid, stop) -> Result:
         if t["opens_app"] and not place.url:
             return Result("skipped", place.why or "a aplicação não está no ar")
         if t["source"] == "ready" and t["kind"] != "browser":
             return self._perform_ready(t, place, stop)
         return self._perform_boxed(t, place, rid)
 
-    def _perform_ready(self, t, place, stop):
+    def _perform_ready(self, t, place, stop) -> Result:
         lines = []
         cases = testkinds.run(t["kind"], testkinds.Check(place.url, json.loads(t["config"]), place.app["domain"] or "", lines.append, stop))
         cases.sort(key=lambda c: c["status"] != testreport.FAILED)
@@ -401,7 +402,7 @@ class AppTestsMixin(Area):
         status = "failed" if bad else "skipped" if cases and all(c["status"] == testreport.SKIPPED for c in cases) else "passed"
         return Result(status, cases[0]["message"] if status != "passed" else "", tuple(cases), "\n".join(str(x) for x in lines))
 
-    def _perform_boxed(self, t, place, rid):
+    def _perform_boxed(self, t, place, rid) -> Result:
         """Teste em container: leva uma cópia do código, só as variáveis escolhidas e nenhum acesso às pastas do painel."""
         said, code, secret = [], [], {}
         env = {"CI": "true", "COMMIT_SHA": place.sha}
@@ -433,7 +434,7 @@ class AppTestsMixin(Area):
         bad = rc != 0 or (files and any(c["status"] == testreport.FAILED for c in cases))
         return Result("failed" if bad else "passed", (EXIT_NOTES.get(rc) or ("" if cases else f"o comando terminou com o código {rc}")) if bad else "", tuple(cases), text)
 
-    def _test_code(self, t, place, env):
+    def _test_code(self, t, place, env) -> list[Any]:
         """Os arquivos que o teste recebe. O da aplicação vai em /src; num teste de outro repositório, ele vai em /src e a aplicação em /app."""
         own = self._app_code(place, "src" if t["source"] == "app" else "app", needed=t["source"] == "app")
         if t["source"] == "app":
@@ -445,7 +446,7 @@ class AppTestsMixin(Area):
             env["APP_DIR"] = "/app"
         return [tar, *own]
 
-    def _app_code(self, place, prefix, needed):
+    def _app_code(self, place, prefix, needed) -> list[Any]:
         """O código da versão testada. Falta no clone quando a aplicação nunca publicou ou recebeu a versão promovida do ambiente de teste."""
         a, dest = place.app, self.p.deploys._repo_dir(place.app)
         if not a["repo_url"]:
@@ -457,13 +458,13 @@ class AppTestsMixin(Area):
                 raise
             return []
 
-    def ensure_test_image(self, ref, log):
+    def ensure_test_image(self, ref, log) -> None:
         """Baixa a imagem do teste se faltar, com o login do registry e a proteção contra o limite do Docker Hub."""
         with self.p.security.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
             log(f"imagem de teste {ref}: {self.p.security.ensure_base_image(ref, cfg, log, engine=self.engine)}")
 
     # ------------------------------------------------------------------ vários de uma vez (pipeline)
-    def run_tests_in(self, tests, place, log):
+    def run_tests_in(self, tests, place, log) -> tuple[list[Any], list[Any]]:
         """Roda os testes contra um lugar, dois de cada vez, e escreve o resultado de cada um. Devolve (nomes que barram, nomes que só avisam)."""
         ids = {t["id"]: self._new_run(t, place, "pipeline", "pipeline") for t in tests}
         with ThreadPoolExecutor(max_workers=AT_ONCE) as pool:
@@ -481,7 +482,7 @@ class AppTestsMixin(Area):
         return stops, warns
 
     @staticmethod
-    def test_summary(r):
+    def test_summary(r) -> str:
         """«42 passaram em 12 s», «2 de 42 falharam em 12 s», ou o motivo."""
         took = (r["finished_at"] or 0) - (r["started_at"] or 0)
         spent = " em menos de 1 s" if took < 1 else f" em {took:.0f} s"
@@ -497,7 +498,7 @@ class AppTestsMixin(Area):
         return (f"{done} passaram" if done > 1 else "passou") + spent
 
     # ------------------------------------------------------------------ agenda
-    def tests_tick(self, now=None):
+    def tests_tick(self, now=None) -> list[Any]:
         """Dispara os testes cujo minuto chegou, uma vez por minuto."""
         t = (now or datetime.now(self._tz())).replace(second=0, microsecond=0)
         stamp, fired = t.strftime("%Y-%m-%d %H:%M"), []

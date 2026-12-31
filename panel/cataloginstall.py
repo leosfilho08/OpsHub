@@ -6,6 +6,7 @@ import json
 import re
 import threading
 import time
+from typing import Any
 
 from . import inbox
 from .area import Area
@@ -30,7 +31,7 @@ class Cancelled(Exception):
 class CatalogInstallMixin(Area):
     install_watch = 8            # segundos olhando o container novo antes de dizer que deu certo
 
-    def _installs_init(self):
+    def _installs_init(self) -> None:
         self._inst_live, self._inst_stop, self._inst_mu, self._inst_slots = {}, set(), threading.Lock(), threading.Semaphore(PARALLEL)
         if not self.p.owns_work:
             return
@@ -40,7 +41,7 @@ class CatalogInstallMixin(Area):
         self.db.x("DELETE FROM catalog_installs WHERE finished_at IS NOT NULL AND finished_at<?", (time.time() - KEEP_DAYS * 86400,))
 
     # ------------------------------------------------------------------ pedir, ver, cancelar
-    def install_start(self, actor, item_id, d):
+    def install_start(self, actor, item_id, d) -> int:
         """Confere tudo o que dá para conferir na hora (o erro aparece no formulário) e segue em segundo plano."""
         self.require(actor, "admin")
         item = self.catalog_item(item_id)
@@ -56,7 +57,7 @@ class CatalogInstallMixin(Area):
         self._install_spawn(iid, actor)
         return iid
 
-    def service_move_start(self, actor, sid, storage_id):
+    def service_move_start(self, actor, sid, storage_id) -> int:
         """Muda os dados de um serviço para outro local, com o mesmo acompanhamento de uma instalação."""
         self.require(actor, "admin")
         with self._inst_mu:
@@ -80,7 +81,7 @@ class CatalogInstallMixin(Area):
         i = self.db.one("SELECT id,logo FROM catalog_items WHERE id=? AND title=?", (r["item_id"], r["title"])) if r["item_id"] else None
         return logo_url(i["id"], i["logo"]) if i else ""
 
-    def _install_view(self, r):
+    def _install_view(self, r) -> dict[str, Any]:
         live = self._inst_live.get(r["id"], {}) if r["status"] in ACTIVE else {}
         steps, pct, reached = [], 0.0, False
         for key, weight in WEIGHT[r["kind"]]:
@@ -95,11 +96,11 @@ class CatalogInstallMixin(Area):
         return {"logo": self._install_logo(r), **{k: r[k] for k in ("id", "name", "title", "item_id", "kind", "status", "step", "error", "created_by", "created_at", "finished_at", "ref_kind", "ref_id")},
                 "steps": steps, "percent": 100 if r["status"] == "done" else min(99, int(pct)), "progress": live, "stopping": r["id"] in self._inst_stop}
 
-    def installs_list(self, actor):
+    def installs_list(self, actor) -> list[dict[str, Any]]:
         self.require(actor, "admin")
         return [self._install_view(r) for r in self.db.q("SELECT * FROM catalog_installs ORDER BY id DESC LIMIT 50")]
 
-    def install_get(self, actor, iid):
+    def install_get(self, actor, iid) -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._install_row(iid)
         res = json.loads(r["result"] or "{}")
@@ -107,7 +108,7 @@ class CatalogInstallMixin(Area):
             res["generated"], res["hidden_passwords"] = {}, True          # os outros revelam pela tela do serviço, que fica na auditoria
         return dict(self._install_view(r), log=r["log"], result=res)
 
-    def install_cancel(self, actor, iid):
+    def install_cancel(self, actor, iid) -> None:
         self.require(actor, "admin")
         with self._inst_mu:
             r = self._install_row(iid)
@@ -122,7 +123,7 @@ class CatalogInstallMixin(Area):
             self._inst_stop.add(iid)
         self.db.audit(actor["username"], "catalogo.instalacao_cancelada", r["name"])
 
-    def install_retry(self, actor, iid):
+    def install_retry(self, actor, iid) -> None:
         self.require(actor, "admin")
         with self._inst_mu:
             r = self._install_row(iid)
@@ -134,7 +135,7 @@ class CatalogInstallMixin(Area):
             self.db.x("UPDATE catalog_installs SET status='queued', step=?, error='', result='', finished_at=NULL WHERE id=?", (WEIGHT[r["kind"]][0][0], iid))
         self._install_spawn(iid, actor)
 
-    def install_dismiss(self, actor, iid):
+    def install_dismiss(self, actor, iid) -> None:
         """Tira o aviso da lista; o que foi instalado continua onde está."""
         self.require(actor, "admin")
         if self._install_row(iid)["status"] in ACTIVE:
@@ -142,15 +143,15 @@ class CatalogInstallMixin(Area):
         self.db.x("DELETE FROM catalog_installs WHERE id=?", (iid,))
 
     # ------------------------------------------------------------------ trabalho em segundo plano
-    def _install_spawn(self, iid, actor):
+    def _install_spawn(self, iid, actor) -> None:
         t = threading.Thread(target=self._install_run, args=(iid, {"username": actor["username"], "role": actor["role"]}), daemon=True, name=f"catalogo-{iid}")
         self.p.threads.append(t)
         t.start()
 
-    def _install_log(self, iid, text):
+    def _install_log(self, iid, text) -> None:
         self.db.x("UPDATE catalog_installs SET log=substr(log || ?, -8000) WHERE id=?", (f"{time.strftime('%H:%M:%S')} {text}\n", iid))
 
-    def _install_step(self, iid, step, text):
+    def _install_step(self, iid, step, text) -> None:
         with self._inst_mu:              # o cancelamento olha a etapa sob a mesma trava: ou ele chega antes, ou a etapa já mudou
             if step != "image" and iid in self._inst_stop:
                 raise Cancelled
@@ -158,7 +159,7 @@ class CatalogInstallMixin(Area):
             self._inst_live[iid] = {"fraction": 0.0, "message": text}
         self._install_log(iid, text)
 
-    def _install_run(self, iid, actor):
+    def _install_run(self, iid, actor) -> None:
         r, status, error, result = self._install_row(iid), "failed", "", {}
         stopped = lambda: iid in self._inst_stop or self.p.stop_flag.is_set()      # noqa: E731
         got = False
@@ -189,7 +190,7 @@ class CatalogInstallMixin(Area):
             inbox.settle(self.db, about)
             inbox.record(self.db, "catalog.installed" if ok else "catalog.failed", f"{r['title']} {done if ok else failed}", "" if ok else error, "#/catalog/installed", about=about)
 
-    def _install_target(self, r):
+    def _install_target(self, r) -> tuple[Any, Any] | None:
         """O que já foi criado com esse nome: (tipo, id) ou None. O nome é único, então é desta instalação."""
         for kind, sql in (("app", "SELECT id FROM apps WHERE slug=?"),) if r["kind"] == "app" else (("database", "SELECT id FROM databases WHERE name=?"), ("service", "SELECT id FROM services WHERE name=?")):
             hit = self.db.one(sql, (r["name"],))
@@ -226,12 +227,12 @@ class CatalogInstallMixin(Area):
         self._install_watch(iid, result)
         return result
 
-    def _install_move(self, iid, name, storage_id):
+    def _install_move(self, iid, name, storage_id) -> dict[str, Any]:
         self._install_step(iid, "copy", "Parando o serviço")
         svc = self.db.one("SELECT * FROM services WHERE name=?", (name,))
         old, new = (self.db.one("SELECT * FROM storage_locations WHERE id=?", (x,)) for x in (svc["storage_id"], storage_id))
         if old["id"] != new["id"]:
-            def say(text):
+            def say(text) -> None:
                 self._inst_live[iid] = {"fraction": 0.0, "message": text, "unmeasured": True}
                 self._install_log(iid, text)
             self.service_move(svc, old, new, say)
@@ -240,14 +241,14 @@ class CatalogInstallMixin(Area):
         self._install_watch(iid, result)
         return result
 
-    def _install_ports(self, sid):
+    def _install_ports(self, sid) -> list[dict[str, Any]]:
         return [{"host": x["host_port"], "container": x["container_port"], "proto": x["proto"]} for x in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY host_port", (sid,))]
 
-    def _install_pull(self, iid, ref, index, count, stopped, fresh=False):
+    def _install_pull(self, iid, ref, index, count, stopped, fresh=False) -> None:
         self._install_log(iid, f"Baixando {ref}")
         rate = {"at": time.time(), "bytes": 0, "speed": 0.0}
 
-        def update(snap):
+        def update(snap) -> None:
             now, dt = time.time(), time.time() - rate["at"]
             if dt >= 1:
                 now_speed = max(0.0, snap["bytes"] - rate["bytes"]) / dt
@@ -265,7 +266,7 @@ class CatalogInstallMixin(Area):
             return
         raise self.Error(f"não consegui baixar {ref}: {friendly(out)}", 502)
 
-    def _install_watch(self, iid, result):
+    def _install_watch(self, iid, result) -> None:
         """Um container que inicia e cai em seguida não está instalado: olha por alguns segundos antes de dizer que deu certo."""
         table = "databases" if result["kind"] == "database" else "services"
         row = self.db.one(f"SELECT * FROM {table} WHERE id=?", (result["id"],))      # nosec B608 (duas tabelas fixas)
@@ -286,7 +287,7 @@ class CatalogInstallMixin(Area):
                 raise self.Error(f"o banco foi criado, mas não inicia. {why['cause']} {why['fix'][0]}")
             raise self.Error("o container foi criado, mas não fica ligado. Veja o registro abaixo: quase sempre é uma variável que faltou")
 
-    def _install_follow_deploy(self, iid, did):
+    def _install_follow_deploy(self, iid, did) -> None:
         while not self.p.stop_flag.is_set():
             d = self.db.one("SELECT status, note FROM deployments WHERE id=?", (did,))
             rows = self.db.q("SELECT name, status FROM stages WHERE deployment_id=? ORDER BY ord", (did,))

@@ -7,6 +7,7 @@ Prioridade (menor → maior): padrão < ajuste da aplicação < código da pipel
 Regra obrigatória (`locked`): o ajuste é o do padrão em toda aplicação que pode segui-lo, e só muda aqui. Nos testes, cada uma pode ter os próprios; o que não pode é ficar sem.
 """
 import json
+from typing import Any
 
 from . import pipecode, repoconfig, rollout
 from .area import Area
@@ -40,16 +41,16 @@ def _rollout(raw):
 
 
 class PipelineDefaultsMixin(Area):
-    def pipeline_defaults(self):
+    def pipeline_defaults(self) -> dict[str, Any]:
         saved = _load(self.db.setting(SETTING), {})
         return {**BUILTIN, **{k: v for k, v in saved.items() if k in BUILTIN}}
 
     @staticmethod
-    def can_follow(app):
+    def can_follow(app) -> bool:
         """A prévia de um Pull Request copia a aplicação de origem, e um aplicativo do catálogo não tem código para testar."""
         return not app.get("preview_of") and not app.get("store_item")
 
-    def follows(self, app, locked=None):
+    def follows(self, app, locked=None) -> list[Any]:
         """O que esta aplicação acompanha: o que ela escolheu e o que é obrigatório."""
         chosen = _load(app.get("pipeline_follow"), [])
         must = (self.pipeline_defaults()["locked"] if locked is None else locked) if self.can_follow(app) else []
@@ -61,14 +62,14 @@ class PipelineDefaultsMixin(Area):
             app = self.p.apps.get_app(app["preview_of"])
         return self.pipeline_defaults()["locked"] if self.can_follow(app) else []
 
-    def split_locked(self, app, cfg):
+    def split_locked(self, app, cfg) -> tuple[dict[Any, Any], list[Any]]:
         """O opshub.toml sem o que é obrigatório, e o nome do que ficou de fora."""
         out = {c: k for k in self.locks_for(app) if k not in STEPS for c in GROUPS[k]}
         names = {"stages": "custom_stages"}
         gone = {k: out[names.get(k, k)] for k in cfg if names.get(k, k) in out}
         return {k: v for k, v in cfg.items() if k not in gone}, sorted({LABELS[v] for v in gone.values()})
 
-    def _default_columns(self, app, key, values):
+    def _default_columns(self, app, key, values) -> dict[Any, Any]:
         """O que o padrão grava nesta aplicação. O que não se aplica a ela fica no comportamento simples."""
         if key in STEPS:
             return {}
@@ -96,7 +97,7 @@ class PipelineDefaultsMixin(Area):
     def _default_value(self, app, key, values):
         return self._value(self._default_columns(app, key, values), key)
 
-    def _from_code(self, app, values):
+    def _from_code(self, app, values) -> list[Any]:
         """Ajustes que acompanham o padrão, mas que o opshub.toml (ou o código da pipeline) trocou na última publicação."""
         return [k for k in self.follows(app) if self._value(app, k) != self._default_value(app, k, values)]
 
@@ -106,13 +107,13 @@ class PipelineDefaultsMixin(Area):
         own = app.get(STEPS[key][-1]) or key == "release" and app.get("kind") == "compose"
         return "" if own else values[STEPS[key][-1]]
 
-    def default_steps(self, app):
+    def default_steps(self, app) -> dict[Any, Any]:
         """Testes e comando de release que valem nesta publicação."""
         values = self.pipeline_defaults()
         return {c: values[c] for key in STEPS if key in self.follows(app) and self._step(app, key, values) for c in STEPS[key]}
 
     # ------------------------------------------------------------------ usado no cadastro, na edição e na publicação
-    def follow_on_create(self, v):
+    def follow_on_create(self, v) -> None:
         """Aplicação nova acompanha tudo, menos o que já veio diferente. Recebe e completa as colunas validadas."""
         values, follow = self.pipeline_defaults(), []
         for key, cols in GROUPS.items():
@@ -122,7 +123,7 @@ class PipelineDefaultsMixin(Area):
                 v.update(default)
         v["pipeline_follow"] = json.dumps(follow)
 
-    def follow_on_update(self, cur, v, asked):
+    def follow_on_update(self, cur, v, asked) -> None:
         """`asked` = {ajuste: segue ou não}, das telas que mostram o padrão. Sem ele, mudar um ajuste já faz a aplicação deixar de acompanhar."""
         asked = asked or {}
         if not isinstance(asked, dict) or set(asked) - set(GROUPS):
@@ -147,7 +148,7 @@ class PipelineDefaultsMixin(Area):
         if follow != before:
             v["pipeline_follow"] = json.dumps(follow)
 
-    def _follow_columns(self, app):
+    def _follow_columns(self, app) -> dict[Any, Any]:
         """O que precisa mudar nas colunas para a aplicação voltar ao padrão no que ela acompanha."""
         cols, values = {}, self.pipeline_defaults()
         for key in self.follows(app):
@@ -155,28 +156,28 @@ class PipelineDefaultsMixin(Area):
                 cols.update(self._default_columns(app, key, values))
         return cols
 
-    def follow_refresh(self, app, log):
+    def follow_refresh(self, app, log) -> None:
         """No começo do deploy: volta ao padrão o que o opshub.toml trocava antes e pode não trocar mais. O arquivo é aplicado logo depois."""
         self._write_app(app["id"], self._follow_columns(app))
         if self.follows(app):
             log("pipeline padrão: " + ("todos os ajustes seguem o padrão do painel" if len(self.follows(app)) == len(GROUPS) else "seguem o padrão do painel: " + ", ".join(self.follows(app))))
 
-    def _write_app(self, app_id, cols):
+    def _write_app(self, app_id, cols) -> None:
         if cols:
             self.db.x(f"UPDATE apps SET {','.join(ident(c) + '=?' for c in cols)} WHERE id=?", (*cols.values(), app_id))
 
     # ------------------------------------------------------------------ tela da aplicação
-    def pipeline_link(self, app):
+    def pipeline_link(self, app) -> dict[str, Any]:
         """Como esta aplicação se liga ao padrão: o que ela acompanha e quanto vale cada ajuste no padrão."""
         values = self.pipeline_defaults()
         return {"can_follow": self.can_follow(app), "follow": self.follows(app), "locked": values["locked"] if self.can_follow(app) else [], "from_code": self._from_code(app, values),
                 "defaults": {**{k: self._default_value(app, k, values) for k in GROUPS if k != "strategy" and k not in STEPS}, "tests": values["test_command"], "release": values["release_command"], "strategy": values["strategy"], "rollout": _rollout(values["rollout"])}}
 
     # ------------------------------------------------------------------ tela Pipeline padrão
-    def _followable(self):
+    def _followable(self) -> list[Any]:
         return [a for a in self.db.q("SELECT * FROM apps ORDER BY name") if self.can_follow(a)]
 
-    def pipeline_defaults_view(self):
+    def pipeline_defaults_view(self) -> dict[str, Any]:
         values, apps = self.pipeline_defaults(), []
         for a in self._followable():
             follow = self.follows(a)
@@ -195,10 +196,10 @@ class PipelineDefaultsMixin(Area):
             pass
         return pipecode.write_defaults(values)
 
-    def _parse_defaults(self, text):
+    def _parse_defaults(self, text) -> dict[str, Any]:
         return self._clean_defaults(pipecode.parse_defaults(text, BUILTIN))
 
-    def pipeline_defaults_code(self, d):
+    def pipeline_defaults_code(self, d) -> dict[str, Any]:
         """Confere o código (com a linha de cada erro) ou escreve o código dos ajustes da tela."""
         if "values" in d:
             values = self._clean_defaults(d["values"])
@@ -220,7 +221,7 @@ class PipelineDefaultsMixin(Area):
             raise self.Error("; ".join((f"linha {p['line']}: " if p["line"] else "") + p["text"] for p in r["problems"]))
         return r["values"], str(d["code"])
 
-    def _clean_defaults(self, d):
+    def _clean_defaults(self, d) -> dict[str, Any]:
         if not isinstance(d, dict):
             raise self.Error("configuração inválida")
         extra = sorted(set(d) - set(BUILTIN))
@@ -240,20 +241,20 @@ class PipelineDefaultsMixin(Area):
             raise self.Error("testes: preencha a imagem e o comando, ou deixe os dois vazios")
         return out
 
-    def _changes(self, app, keys, new, old=None):
+    def _changes(self, app, keys, new, old=None) -> list[Any]:
         """`old` é o padrão que a aplicação já seguia; sem ele, ela ainda não seguia nada."""
         steps = [{"key": k, "from": self._step(app, k, old) if old else "", "to": self._step(app, k, new)} for k in keys if k in STEPS]
         return [c for c in steps if c["from"] != c["to"]] + [{"key": k, "from": self._value(app, k), "to": self._default_value(app, k, new)} for k in keys if self._value(app, k) != self._default_value(app, k, new)]
 
-    def _impact(self, app, changes, values):
+    def _impact(self, app, changes, values) -> dict[str, Any]:
         lacks = any(c["key"] == "require_ci" and c["to"] for c in changes) and not self.p.git.github_for(app)
         return {"id": app["id"], "name": app["name"], "changes": changes, "needs_token": bool(lacks), "needs_tests": self._lacks_tests(app, values)}
 
-    def _lacks_tests(self, app, values):
+    def _lacks_tests(self, app, values) -> bool:
         """Testes obrigatórios, e nem a aplicação nem o padrão têm um que barre: a próxima publicação dela para."""
         return "tests" in values["locked"] and not (app["test_command"] or values["test_command"] or self.p.testing.has_gate_test(app["id"]))
 
-    def _defaults_plan(self, d):
+    def _defaults_plan(self, d) -> tuple[Any, Any, Any, Any]:
         (new, text), old, plan = self._from_request(d), self.pipeline_defaults(), []
         for a in self._followable():
             before, code = self.follows(a), self._from_code(a, old)
@@ -263,13 +264,13 @@ class PipelineDefaultsMixin(Area):
                 plan.append((a, changes))
         return old, new, plan, text
 
-    def pipeline_defaults_preview(self, actor, d):
+    def pipeline_defaults_preview(self, actor, d) -> dict[str, Any]:
         """O que mudaria em cada aplicação, sem gravar nada."""
         self.require(actor, "admin")
         old, new, plan, text = self._defaults_plan(d)
         return {"changed": [k for k in BUILTIN if old[k] != new[k]], "text_changed": bool(text) and text != self.db.setting(CODE), "apps": [self._impact(a, c, new) for a, c in plan]}
 
-    def pipeline_defaults_set(self, actor, d):
+    def pipeline_defaults_set(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         d = dict(d) if isinstance(d, dict) else d
         seen = d.pop("seen", False) if isinstance(d, dict) else False       # False: não veio (None é "nunca foi salvo")
@@ -289,7 +290,7 @@ class PipelineDefaultsMixin(Area):
         self.db.audit(actor["username"], "pipeline.padrao_alterado", ", ".join(changed) or "sem mudança", "aplicações: " + (", ".join(a["name"] for a, _ in plan) or "nenhuma"))
         return {"changed": changed, "apps": len(plan)}
 
-    def pipeline_follow_all(self, actor, app_ids, dry_run=False):
+    def pipeline_follow_all(self, actor, app_ids, dry_run=False) -> dict[str, Any]:
         """Faz as aplicações escolhidas acompanharem o padrão em tudo. Com `dry_run`, só diz o que mudaria."""
         self.require(actor, "admin")
         if not isinstance(app_ids, list) or not app_ids:

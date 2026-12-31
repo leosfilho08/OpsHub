@@ -6,6 +6,7 @@ import hmac
 import json
 import secrets
 import time
+from typing import Any
 
 from .area import Area
 
@@ -14,7 +15,7 @@ LABEL = {"approve": "Aprovar deploy", "reject": "Rejeitar", "rollback": "Voltar 
 NEEDS = {"approve": "admin", "reject": "admin", "rollback": "dev"}
 
 
-def _b64(b):
+def _b64(b) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
@@ -23,14 +24,14 @@ def _unb64(s):
 
 
 class ActionsMixin(Area):
-    def _action_secret(self):
+    def _action_secret(self) -> bytes:
         k = self.db.setting("action_secret")
         if not k:
             k = secrets.token_hex(32)
             self.db.set_setting("action_secret", k)
         return k.encode()
 
-    def action_token(self, action, app_id, dep_id, ttl=TTL):
+    def action_token(self, action, app_id, dep_id, ttl=TTL) -> str:
         body = _b64(json.dumps({"a": action, "app": app_id, "dep": dep_id, "exp": int(time.time()) + ttl, "j": secrets.token_hex(6)}, separators=(",", ":")).encode())
         sig = _b64(hmac.new(self._action_secret(), body.encode(), hashlib.sha256).digest())
         return f"{body}.{sig}"
@@ -51,7 +52,7 @@ class ActionsMixin(Area):
         d["jti"] = d["j"]
         return d
 
-    def notify_actions(self, app_id, dep_id, event):
+    def notify_actions(self, app_id, dep_id, event) -> list[Any]:
         """Botões que acompanham a notificação (só se a URL pública do painel estiver configurada)."""
         base = self.db.setting("public_url")
         if not base:
@@ -65,7 +66,7 @@ class ActionsMixin(Area):
             out = [{"label": "Voltar versão anterior", "url": f"{base}/#/action/{self.action_token('rollback', app_id, dep_id)}", "style": "danger"}]
         return out + [view]
 
-    def action_preview(self, actor, token):
+    def action_preview(self, actor, token) -> dict[str, Any]:
         d = self._action_parse(token)
         a = self.db.one("SELECT id,name FROM apps WHERE id=?", (d["app"],))
         dep = self.db.one("SELECT id,commit_sha,commit_msg,status,approval FROM deployments WHERE id=?", (d["dep"],))
@@ -96,11 +97,11 @@ class ActionsMixin(Area):
                 pass
         return info
 
-    def require_role_ok(self, actor, role):
+    def require_role_ok(self, actor, role) -> bool:
         from . import security
         return security.ROLES[actor["role"]] >= security.ROLES[role]
 
-    def action_execute(self, actor, token):
+    def action_execute(self, actor, token) -> dict[str, Any]:
         info = self.action_preview(actor, token)
         if not info["can"]:
             raise self.Error(info["reason"], 409)

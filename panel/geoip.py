@@ -18,7 +18,7 @@ NOBODY = "ZZ"
 class Countries:
     """A tabela aberta. Fica com quem a criou: quando ele termina, a memória volta."""
 
-    def __init__(self, file=FILE):
+    def __init__(self, file=FILE) -> None:
         raw = lzma.decompress(file.read_bytes())
         n = int.from_bytes(raw[:2], "little")
         self.names = [raw[2 + 2 * i:4 + 2 * i].decode() for i in range(n)]

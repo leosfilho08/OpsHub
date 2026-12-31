@@ -3,6 +3,7 @@ import sys
 import tarfile
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from .crypt import CryptError
 from .stores import StoreError
@@ -23,12 +24,12 @@ Para restaurar em uma máquina nova:
 """
 
 
-def write(c, secret, passphrase, server=None):
+def write(c, secret, passphrase, server=None) -> str:
     values = {**c, **(server or {}), "secret": secret, "passphrase": passphrase}
     return f"{TITLE}\n{'=' * len(TITLE)}\n\n{HELP}\n" + "".join(f"{label}: {values[key]}\n" for key, label in FIELDS if values.get(key) not in (None, ""))
 
 
-def read(text):
+def read(text) -> dict[str, Any]:
     labels, out = {label: key for key, label in FIELDS}, {}
     for line in text.splitlines():
         label, found, value = line.partition(":")
@@ -39,7 +40,7 @@ def read(text):
     return {"region": "", "prefix": "", "secret": "", **out}
 
 
-def restore(cfg, text, restore_panel_file, say=print):
+def restore(cfg, text, restore_panel_file, say=print) -> int:
     """Em uma máquina nova: traz o banco do painel, a pasta dele com a chave mestra e o último backup de cada banco e volume."""
     from . import download, make_store, newest_of_each
     c = read(text)
@@ -61,8 +62,9 @@ def restore(cfg, text, restore_panel_file, say=print):
         key = cfg.data_dir / "master.key"
         if key.exists():
             key.rename(key.with_name(f"master.key.antes-{int(key.stat().st_mtime)}"))
+        filtered: Any = {"filter": "data"}
         with tarfile.open(Path(tmp) / folder) as tar:
-            tar.extractall(cfg.data_dir, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))        # nosec B202 - o arquivo foi feito por nós e a cifra confere que ninguém mexeu
+            tar.extractall(cfg.data_dir, **(filtered if hasattr(tarfile, "data_filter") else {}))        # nosec B202 - o arquivo foi feito por nós e a cifra confere que ninguém mexeu
         key.chmod(0o600)
     failed = 0
     for item, f in sorted(newest.items()):
@@ -81,7 +83,7 @@ def restore(cfg, text, restore_panel_file, say=print):
     return failed
 
 
-def main(cfg, args, restore_panel_file):
+def main(cfg, args, restore_panel_file) -> int:
     if len(args) != 1:
         print("uso: python3 -m panel offsite-restore folha-de-recuperacao.txt   (com o painel parado; a folha é baixada em Backups)", file=sys.stderr)
         return 2

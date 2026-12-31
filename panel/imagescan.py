@@ -11,12 +11,15 @@ import sys
 import threading
 import time
 import uuid
+from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from . import halt, progress
 from .imagepull import BarProgress
+from .part import Part
 
 TRIVY_IMAGE = os.environ.get("PANEL_TRIVY_IMAGE") or "aquasec/trivy:0.77.0"
 CACHE_VOLUME = "tb-trivy-cache"
@@ -60,11 +63,11 @@ class Found(str):
 
     def __new__(cls, text, origins=()):
         self = super().__new__(cls, text)
-        self.origins = set(origins)
+        self.origins = set(origins)      # type: ignore[attr-defined]
         return self
 
 
-def origins(out):
+def origins(out) -> set[Any]:
     """De onde vêm os achados: {"base"} para o sistema da imagem base, {"pacote"} para o que o projeto instala."""
     try:
         data = json.loads(out[out.index("{"):])
@@ -86,11 +89,11 @@ def local_cache():
     return os.environ.get("TRIVY_CACHE_DIR") or str(base / "trivy")
 
 
-class ImageScanMixin:
+class ImageScanMixin(Part):
     _scan_lock = threading.Lock()       # o Trivy não aceita duas varreduras usando a mesma pasta de cache
 
     @contextmanager
-    def _scan_turn(self):
+    def _scan_turn(self) -> Iterator[None]:
         while not self._scan_lock.acquire(timeout=0.5):
             progress.say("Esperando outra varredura terminar")
             halt.check()
@@ -99,7 +102,7 @@ class ImageScanMixin:
         finally:
             self._scan_lock.release()
 
-    def _trivy_command(self, args):
+    def _trivy_command(self, args) -> tuple[list[Any], Any]:
         """(argumentos do Docker, nome do container)."""
         proxy = [x for k in ("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "TRIVY_DB_REPOSITORY") if os.environ.get(k) for x in ("-e", k)]
         if any(re.search(r"//(localhost|127\.)", os.environ.get(k, "")) for k in ("HTTP_PROXY", "HTTPS_PROXY")):
@@ -159,7 +162,7 @@ class ImageScanMixin:
         ok, out = self.bring("trivy-db", LIST, self._fetch_db, LIST_WAIT)
         return ok or bool(made), out
 
-    def _fetch_db(self):
+    def _fetch_db(self) -> tuple[bool, Any]:
         """Baixa a lista em uma pasta à parte e só então troca: quem estiver varrendo continua com a antiga."""
         out = ""
         for order in (SOURCES, SOURCES[::-1]):
@@ -170,13 +173,13 @@ class ImageScanMixin:
                 return rc == 0, out
         return False, out
 
-    def _fetch_from(self, order):
+    def _fetch_from(self, order) -> tuple[Any, Any]:
         progress.say("Conferindo " + LIST)
         repos = "" if os.environ.get("TRIVY_DB_REPOSITORY") else "--db-repository " + ",".join(order)
         cmd, name = self._in_cache(f'rm -rf "$1/nova"; trivy --cache-dir "$1/nova" {" ".join(FETCH_DB)} {repos}')
         bar, seen = BarProgress(), [-1.0, time.time()]
 
-        def stuck():
+        def stuck() -> bool:
             if bar.done != seen[0]:
                 seen[:] = bar.done, time.time()
             unpacking = bar.total and bar.done >= bar.total
@@ -186,7 +189,7 @@ class ImageScanMixin:
             self._run(["rm", "-f", name], timeout=60)       # parar de esperar pelo comando não para o container
         return ok, "timeout: o download da lista de vulnerabilidades parou de andar" if out == "cancelado" else out
 
-    def scan_image(self, image):
+    def scan_image(self, image) -> tuple[bool, Any, bool]:
         """→ (sem CVE crítica corrigível, resumo, a varredura rodou)."""
         ready, why = self._list_for_scan()
         if not ready:

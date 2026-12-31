@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import time
+from typing import Any
 
 from . import inbox, legacy
 from .area import Area
@@ -11,10 +12,10 @@ from .db import ident
 from .usagealerts import LIMITS
 
 DEFAULT_THRESHOLDS = {"alert_cpu": 90, "alert_mem": 90, "alert_disk": 85}
-_prev = {"cpu": None}
+_prev: dict[str, Any] = {"cpu": None}
 
 
-def read_host(path="/"):
+def read_host(path="/") -> dict[str, Any] | None:
     """CPU/memória/disco/carga do computador do painel, lendo /proc (sem dependências). Devolve None se não for Linux."""
     try:
         with open("/proc/stat") as f:
@@ -51,7 +52,7 @@ def downsample(rows, n=120):
     return [rows[int(i * step)] for i in range(n)]
 
 
-def _prom_escape(v):
+def _prom_escape(v) -> str:
     return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
 
 
@@ -81,7 +82,7 @@ class MonitorMixin(Area):
                       (now, h["cpu"], h["load1"], h["mem_used_mb"], h["mem_total_mb"], h["disk_used_gb"], h["disk_total_gb"], json.dumps(busy, ensure_ascii=False) if busy else ""))
         return h
 
-    def sample_databases(self, now, stats):
+    def sample_databases(self, now, stats) -> None:
         rows = []
         for d in self.db.q("SELECT * FROM databases"):
             up = 1 if self.p.data.database_now(d)["status"] == "running" else 0
@@ -89,7 +90,7 @@ class MonitorMixin(Area):
             rows.append((now, "db", d["id"], d["container"], "local", cpu, mem, up))
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", rows)
 
-    def sample_services(self, now, stats):
+    def sample_services(self, now, stats) -> None:
         """Serviços do catálogo. O que a pessoa parou de propósito não é falha e fica de fora."""
         rows = []
         for s in self.db.q("SELECT id,container FROM services WHERE status='running'"):
@@ -97,12 +98,12 @@ class MonitorMixin(Area):
             rows.append((now, "svc", s["id"], s["container"], "local", cpu, mem, 1 if self.engine.status(s["container"]) == "running" else 0))
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", rows)
 
-    def services_now(self):
+    def services_now(self) -> list[tuple[Any, Any]]:
         """Serviços do catálogo que deveriam estar no ar, cada um com as duas últimas amostras (a mais nova primeiro)."""
         return [(s, self.db.q("SELECT ts,cpu,mem_mb,up FROM ctr_samples WHERE kind='svc' AND ref_id=? AND ts>? ORDER BY ts DESC LIMIT 2", (s["id"], s["created_at"] or 0)))
                 for s in self.db.q("SELECT id,name,title,container,created_at FROM services WHERE status='running' ORDER BY name")]
 
-    def app_situation(self, a, last):
+    def app_situation(self, a, last) -> tuple[str, str]:
         """(estado, frase) do que está acontecendo com a aplicação agora, para quem lê a tela."""
         if a["current_deployment_id"] is None:
             return "off", "Ainda não foi publicada. Faça a primeira publicação."
@@ -123,21 +124,21 @@ class MonitorMixin(Area):
             return "bad", f"O container responde, mas {a['health_path']} devolve o código {codes[0]}." + (" Troque o caminho do health check na configuração da aplicação." if codes[0] == 404 else " Veja os logs da aplicação.")
         return "bad", "Nada responde na porta da aplicação. O container pode ter parado: veja os logs."
 
-    def sample_proxy(self):
+    def sample_proxy(self) -> tuple[bool, bool]:
         enabled = self.db.setting("proxy_enabled") == "1"
         return enabled, (self.engine.status("tb-proxy") == "running") if enabled else False
 
-    def check_servers_tick(self):
+    def check_servers_tick(self) -> None:
         for s in self.db.q("SELECT * FROM servers"):
             eng = self.engine.for_server(s)
             ok, detail = eng.available()
             self.db.x("UPDATE servers SET status=?, detail=?, checked_at=? WHERE id=?", ("online" if ok else "offline", str(detail)[:300], time.time(), s["id"]))
 
     # ------------------------------------------------------------------ alertas
-    def thresholds(self):
+    def thresholds(self) -> dict[Any, Any]:
         return {k: float(self.db.setting(k) or v) for k, v in {**DEFAULT_THRESHOLDS, **{k: x[1] for k, x in LIMITS.items()}}.items()}
 
-    def set_thresholds(self, actor, d):
+    def set_thresholds(self, actor, d) -> None:
         self.require(actor, "admin")
         new = {}
         for k in (*DEFAULT_THRESHOLDS, *LIMITS):
@@ -156,7 +157,7 @@ class MonitorMixin(Area):
             self.db.set_setting(k, str(v))
         self.db.audit(actor["username"], "alertas.limites", "", ",".join(f"{k}={v:g}" for k, v in new.items()))
 
-    def set_alert(self, key, firing, severity="warning", title="", detail="", ev_fire="alert.firing", ev_res="alert.resolved"):
+    def set_alert(self, key, firing, severity="warning", title="", detail="", ev_fire="alert.firing", ev_res="alert.resolved") -> None:
         row = self.db.one("SELECT * FROM alerts WHERE key=? AND resolved_at IS NULL", (key,))
         if firing and not row:
             self.db.x("INSERT INTO alerts(key,severity,title,detail,since) VALUES(?,?,?,?,?)", (key, severity, title, detail, time.time()))
@@ -168,7 +169,7 @@ class MonitorMixin(Area):
             self.p.notifier.settled(f"alert:{key}")
             self.p.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
 
-    def drop_app_alerts(self, app_id, tests=True):
+    def drop_app_alerts(self, app_id, tests=True) -> None:
         """A aplicação foi apagada ou parada de propósito: os alertas dela saem da tela sem mandar um "resolvido", que daria a entender que ela voltou."""
         for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*" if tests else "")):
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), r["id"]))
@@ -177,15 +178,15 @@ class MonitorMixin(Area):
             inbox.settle_problems(self.db, app_id)
 
     @staticmethod
-    def backup_late(d):
+    def backup_late(d) -> bool:
         return d["backup_every_h"] > 0 and (time.time() - (d["last_backup_at"] or d["created_at"] or time.time())) > 2 * d["backup_every_h"] * 3600
 
     @staticmethod
-    def _busy_text(samples):
+    def _busy_text(samples) -> str:
         """Da leitura mais nova que tem os nomes: a última pode ter caído em um instante de folga."""
         return busy_text(next((json.loads(s["busy"]) for s in samples if s["busy"]), []))
 
-    def evaluate_alerts(self):
+    def evaluate_alerts(self) -> None:
         th = self.thresholds()
         last = self.db.q("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 3")
         if len(last) == 3:                      # 3 amostras seguidas acima do limite (evita picos)
@@ -214,13 +215,13 @@ class MonitorMixin(Area):
         enabled, running = self.sample_proxy()
         self.set_alert("proxy.down", enabled and not running, "critical", "Proxy HTTPS parado", "o container tb-proxy não está em execução; os domínios das aplicações estão fora do ar")
 
-    def alerts(self, limit=50):
+    def alerts(self, limit=50) -> dict[str, Any]:
         active = self.db.q("SELECT * FROM alerts WHERE resolved_at IS NULL ORDER BY since DESC")
         recent = self.db.q("SELECT * FROM alerts WHERE resolved_at IS NOT NULL ORDER BY resolved_at DESC LIMIT ?", (limit,))
         return {"active": active, "recent": recent, "thresholds": self.thresholds()}
 
     # ------------------------------------------------------------------ painel central
-    def _series(self, table, columns, where, args, hours, points=CHART_POINTS):
+    def _series(self, table, columns, where, args, hours, points=CHART_POINTS) -> list[Any]:
         """No máximo `points` pontos, resumidos pelo próprio SQLite; com poucas amostras, todas elas."""
         many = self.db.one(f"SELECT COUNT(*) n FROM {ident(table)} WHERE {where}", args)["n"] > points
         width = hours * 3600 / points if many else 0.001
@@ -248,11 +249,11 @@ class MonitorMixin(Area):
         self._history = (key, out)
         return out
 
-    def monitoring_overview(self, hours=6):
+    def monitoring_overview(self, hours=6) -> dict[str, Any]:
         now = time.time()
         since = now - hours * 3600
         host = [dict(r) for r in downsample(self.db.q("SELECT * FROM host_samples WHERE ts>? ORDER BY ts", (since,)))]
-        out = {"host": {"latest": host[-1] if host else None, "series": host}, "thresholds": self.thresholds()}
+        out: dict[str, Any] = {"host": {"latest": host[-1] if host else None, "series": host}, "thresholds": self.thresholds()}
         servers = [{"name": "este computador", "host": "local", "status": "online", "id": None}] + [
             {"name": s["name"], "host": s["host"], "status": s["status"], "id": s["id"], "checked_at": s["checked_at"]} for s in self.db.q("SELECT * FROM servers ORDER BY name")]
         apps = []
@@ -278,7 +279,7 @@ class MonitorMixin(Area):
                    backups={"total_bytes": self.p.copies.backups_size(), "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
         return out
 
-    def deploy_stats(self, days=14):
+    def deploy_stats(self, days=14) -> dict[str, Any]:
         now = time.time()
         rows = self.db.q("SELECT d.id,d.app_id,d.status,d.trigger,d.started_at,d.finished_at FROM deployments d WHERE d.started_at>? AND d.status IN ('success','failed') ORDER BY d.id", (now - days * 86400,))
         per_day = {}
@@ -303,7 +304,7 @@ class MonitorMixin(Area):
                 "mttr_s": round(sum(mttr) / len(mttr)) if mttr else None, "rollbacks": len([r for r in rows if r["trigger"] == "rollback"])}
 
     # ------------------------------------------------------------------ Alertmanager → painel
-    def alertmanager_webhook(self, payload):
+    def alertmanager_webhook(self, payload) -> dict[str, Any]:
         """Recebe o webhook do Alertmanager e transforma cada alerta do Prometheus em alerta do painel (com resolução)."""
         alerts = payload.get("alerts") if isinstance(payload, dict) else None
         if not isinstance(alerts, list) or len(alerts) > 200:
@@ -331,7 +332,7 @@ class MonitorMixin(Area):
         """Métricas do painel. Numa instalação antiga saem também com o nome anterior, a não ser que o Prometheus peça só as atuais (`current_only`)."""
         L = []
 
-        def metric(name, typ, help_, rows):
+        def metric(name, typ, help_, rows) -> None:
             L.append(f"# HELP {name} {help_}")
             L.append(f"# TYPE {name} {typ}")
             for labels, val in rows:

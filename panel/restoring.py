@@ -5,6 +5,8 @@ Por isso, quem usa os dados para antes e volta sozinho no fim, dê certo ou não
 import contextlib
 import json
 import time
+from collections.abc import Iterator
+from typing import Any
 
 from .area import Area
 from . import dbengines
@@ -16,7 +18,7 @@ class RestoringMixin(Area):
     settle_seconds = 3               # um banco com os arquivos ruins liga e cai em um ou dois segundos
     settle_timeout = 60
 
-    def _boxes(self, a):
+    def _boxes(self, a) -> list[tuple[Any, Any]]:
         """Os containers da aplicação que estão no ar: [(motor, nome)]."""
         if a["kind"] == "compose":
             found = [(self.engine, s["container"]) for s in json.loads(a["compose_services"] or "[]")]
@@ -25,7 +27,7 @@ class RestoringMixin(Area):
         return [(eng, name) for eng, name in found if eng.status(name) in ON]
 
     @contextlib.contextmanager
-    def paused(self, apps, volume=""):
+    def paused(self, apps, volume="") -> Iterator[list[Any]]:
         """Para as aplicações e, por último, quem usa o volume. Entrega a lista dos que não voltaram, preenchida na saída."""
         lost, stopped = [], []
         with contextlib.ExitStack() as held:
@@ -53,9 +55,10 @@ class RestoringMixin(Area):
                         lost.append(f"{name} ({out})")
                 lost += self._not_steady(waiting)
 
-    def _not_steady(self, names):
+    def _not_steady(self, names) -> list[str]:
         """Dos containers que acabaram de ligar, os que não ficaram de pé."""
-        end, since = time.monotonic() + self.settle_timeout, dict.fromkeys(names, None)
+        end = time.monotonic() + self.settle_timeout
+        since: dict[str, Any] = dict.fromkeys(names, None)
         while since:
             now = time.monotonic()
             for name, at in list(since.items()):
@@ -96,7 +99,7 @@ class RestoringMixin(Area):
         except ValueError as e:
             raise self.Error(str(e), 409) from None
 
-    def _mark_gone(self, rows):
+    def _mark_gone(self, rows) -> None:
         """Nos backups de bancos já removidos, o tipo do banco, para a tela oferecer os destinos possíveis."""
         for r in rows:
             if r["kind"] == "database" and r["exists"] and r["status"] == "ok" and not self._owner(r):

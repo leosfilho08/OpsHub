@@ -8,6 +8,7 @@ import json
 import re
 import shutil
 import time
+from typing import Any
 
 from . import gitops, miniyaml
 from .area import Area
@@ -19,12 +20,12 @@ NAME_RX = re.compile(r"(?!.*(?:^|/)\.)[A-Za-z0-9_][\w./ +@-]{0,150}\.(ya?ml|j2|c
 BARE_JINJA = re.compile(r"^\s*(?:- )?[\w.-]+:\s+\{\{")
 
 
-def is_playbook(path):
+def is_playbook(path) -> bool:
     """Arquivo que deve ser um playbook inteiro, e não uma parte de papel, um modelo ou uma lista de variáveis."""
     return path.endswith((".yml", ".yaml")) and not SKIP_DIRS & set(path.split("/")[:-1]) and not path.endswith(("requirements.yml", "requirements.yaml"))
 
 
-def problems(path, text):
+def problems(path, text) -> list[Any]:
     """[{line, text}] do que impede o Ansible de ler o arquivo. É a conferência rápida, da digitação; a completa é o modo Sintaxe, em Executar."""
     if not path.endswith((".yml", ".yaml")) or not text.strip():
         return []
@@ -53,10 +54,10 @@ class AnsibleFilesMixin(Area):
             raise self.Error("este código vem do Git: mude lá e traga as novidades", 409)
         return r
 
-    def _ans_files(self, rid):
+    def _ans_files(self, rid) -> list[Any]:
         return self.db.q("SELECT path,content,updated_by,updated_at FROM ansible_files WHERE repo_id=? ORDER BY path", (rid,))
 
-    def ansible_local_add(self, actor, name):
+    def ansible_local_add(self, actor, name) -> dict[str, Any]:
         """Conjunto vazio de playbooks escritos no painel."""
         rid = self.db.x("INSERT INTO ansible_repos(name,url,branch,created_by,created_at,synced_at) VALUES(?,'','',?,?,?)", (name, actor["username"], time.time(), time.time()))
         self.db.audit(actor["username"], "ansible.playbooks.criado", name)
@@ -73,7 +74,7 @@ class AnsibleFilesMixin(Area):
             p.write_text(f["content"])
         return src
 
-    def _ans_local_refresh(self, rid, actor, what):
+    def _ans_local_refresh(self, rid, actor, what) -> None:
         """Depois de salvar ou remover: refaz a lista de playbooks e a versão, que é a impressão digital do conteúdo."""
         playbooks, local = find_playbooks(self._ans_local_tree(rid))
         files = self._ans_files(rid)
@@ -81,7 +82,7 @@ class AnsibleFilesMixin(Area):
         self.db.x("UPDATE ansible_repos SET sha=?,commit_msg=?,commit_author=?,playbooks=?,runs_local=?,deps_error=?,synced_at=? WHERE id=?",
                   (sha, what, actor["username"], json.dumps(playbooks), int(local), self._ans_repo_deps(rid), time.time(), rid))
 
-    def ansible_file(self, actor, rid, path=""):
+    def ansible_file(self, actor, rid, path="") -> dict[str, Any]:
         """O código de um playbook, do jeito que vai rodar. Sem caminho, a lista de arquivos (só do que foi escrito no painel)."""
         self.require(actor, "dev")
         r = self._ans_repo(rid)
@@ -101,12 +102,12 @@ class AnsibleFilesMixin(Area):
             raise self.Error("arquivo não encontrado. Se o painel foi restaurado de um backup, atualize o repositório", 404)
         return {"path": path, "rev": rev_of(text), "content": text[:MAX_FILE], "cut": len(text) > MAX_FILE, "editable": not r["url"], "runs_local": bool(LOCAL_RX.search(text))}
 
-    def ansible_file_check(self, actor, d):
+    def ansible_file_check(self, actor, d) -> dict[str, Any]:
         self.require(actor, "dev")
         found = problems(str(d.get("path") or "playbook.yml"), str(d.get("code") or "")[:MAX_FILE])
         return {"ok": not found, "problems": found, "runs_local": bool(LOCAL_RX.search(str(d.get("code") or "")))}
 
-    def ansible_file_save(self, actor, rid, d):
+    def ansible_file_save(self, actor, rid, d) -> dict[str, Any]:
         """Cria, muda ou renomeia (`was`) um arquivo. Arquivo com erro de escrita não é salvo."""
         self.require(actor, "admin")
         r = self._ans_local(rid)
@@ -140,7 +141,7 @@ class AnsibleFilesMixin(Area):
         self.db.audit(actor["username"], "ansible.playbooks.salvo", r["name"], path if was in ("", path) else f"{was} para {path}")
         return {"path": path, "sha": self._ans_repo(rid)["sha"]}
 
-    def _ans_file_unchanged(self, rid, path, seen):
+    def _ans_file_unchanged(self, rid, path, seen) -> None:
         """`seen`: o `rev` do arquivo que a tela abriu. Apagado ou salvo por outra pessoa desde então, não grava por cima."""
         if not seen or not path:
             return
@@ -150,7 +151,7 @@ class AnsibleFilesMixin(Area):
         if rev_of(text) != seen:
             raise changed_meanwhile(f"{path} mudou")
 
-    def ansible_file_delete(self, actor, rid, path, seen=""):
+    def ansible_file_delete(self, actor, rid, path, seen="") -> dict[str, Any]:
         self.require(actor, "admin")
         r = self._ans_local(rid)
         if not any(f["path"] == path for f in self._ans_files(rid)):
@@ -163,7 +164,7 @@ class AnsibleFilesMixin(Area):
         self.db.audit(actor["username"], "ansible.playbooks.removido", r["name"], path)
         return {"ok": True}
 
-    def _ans_in_use(self, rid, path, verb):
+    def _ans_in_use(self, rid, path, verb) -> None:
         used = [t["name"] for t in self.db.q("SELECT name FROM ansible_tasks WHERE repo_id=? AND playbook=? ORDER BY name", (rid, path))]
         if used:
             raise self.Error(f"não dá para {verb}: {path} é usado por {', '.join(used[:5])} em Modelos. Troque o playbook deles antes.", 409)

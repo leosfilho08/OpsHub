@@ -1,5 +1,5 @@
 ANSIBLE_VENV := .venv-ansible
-.PHONY: test-load install uninstall up down status logs panel panel-demo panel-check test-panel test-ui ui ui-watch check-ui security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
+.PHONY: test-load install uninstall up down status logs panel panel-demo panel-check test-panel test-ui ui ui-watch check-ui types security-scan ci-local install-oneline lab-ansible lab-ansible-down pipeline-local ansible-setup ansible-check ansible-drift configure help setup doctor test test-app app-local aws-up aws-down scale-test k8s-lab-up k8s-lab-down tb metrics-token monitoring-up monitoring-down fmt
 
 PY      := $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
 COMPOSE := $(shell docker compose version >/dev/null 2>&1 && echo "docker compose" || echo "docker-compose")
@@ -27,7 +27,7 @@ help:           ## lista os comandos
 
 setup:          ## cria .venv com pytest (rode uma vez)
 	python3 -m venv .venv
-	.venv/bin/pip install -q -r panel/requirements.txt && .venv/bin/pip install -q cryptography pytest pytest-xdist pytest-cov pyyaml awscli
+	.venv/bin/pip install -q -r panel/requirements.txt && .venv/bin/pip install -q cryptography pytest pytest-xdist pytest-cov pyyaml mypy==2.3.1 awscli
 
 doctor:         ## confere se a máquina está pronta
 	bash scripts/doctor.sh
@@ -118,8 +118,11 @@ check-ui:       ## confere os tipos das telas e se o compilado está em dia
 security-scan:  ## revisão interna de segurança do código (bandit, severidade média ou alta)
 	$(PY) -m bandit -q -r panel -c bandit.yaml -ll
 
-ci-local:       ## o mesmo que o CI roda: JS, bandit e testes
-	./scripts/check-ui.sh && $(MAKE) security-scan && $(MAKE) test-panel
+types:          ## confere os tipos do Python (mypy, com as regras de mypy.ini)
+	$(PY) -m mypy
+
+ci-local:       ## o mesmo que o CI roda: JS, tipos, bandit e testes
+	./scripts/check-ui.sh && $(MAKE) types && $(MAKE) security-scan && $(MAKE) test-panel
 
 install-oneline: ## instalação completa em um comando (Ubuntu/Debian)
 	./scripts/install.sh

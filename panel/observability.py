@@ -10,6 +10,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from . import legacy, security
@@ -33,7 +34,7 @@ JOBS = {
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **k):
+    def redirect_request(self, *a, **k) -> None:
         return None
 
 
@@ -52,11 +53,11 @@ def fetch(url, timeout=3, limit=MAX_METRICS):
         return 0, "", str(getattr(e, "reason", e))
 
 
-def is_metrics(status, ctype, text):
+def is_metrics(status, ctype, text) -> bool:
     return status == 200 and "html" not in ctype and bool(METRIC_LINE.search(text))
 
 
-def explain_scrape(job, error):
+def explain_scrape(job, error) -> tuple[str, str]:
     """(por que falhou, o que fazer) a partir do erro que o Prometheus devolve em inglês."""
     e, panel = (error or "").lower(), job in PANEL_JOBS
     if "401" in e or "403" in e:
@@ -94,15 +95,15 @@ class ObservabilityMixin(Area):
     mon_fetch = staticmethod(fetch)
 
     # ------------------------------------------------------------------ métricas próprias das aplicações
-    def _metrics_apps(self):
+    def _metrics_apps(self) -> list[Any]:
         return self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND stopped_at IS NULL AND kind NOT IN ('cron','worker') ORDER BY name")
 
-    def _metrics_urls(self, a):
+    def _metrics_urls(self, a) -> dict[Any, Any]:
         """{réplica: endereço do /metrics}, só do que o painel alcança por HTTP direto (em cluster não há porta aberta)."""
         return {pl["idx"]: f"http://{pl['host']}:{pl['port']}/metrics" for pl in self.p.machines.placements(a, persist=False)[0]
                 if not pl.get("k8s") and not (pl["server"] and pl["server"]["status"] == "offline")}
 
-    def app_metrics(self):
+    def app_metrics(self) -> list[Any]:
         """[(aplicação, endereços, estado)] com estado 'yes', 'no', 'down' ou 'cluster'. A resposta vale 10 minutos ou até a próxima publicação,
         para não encher de 404 o log de quem não publica métricas."""
         known, now = self.__dict__.setdefault("_app_metrics", {}), time.time()
@@ -124,7 +125,7 @@ class ObservabilityMixin(Area):
         with ThreadPoolExecutor(min(8, len(apps))) as ex:
             return list(ex.map(look, apps))
 
-    def metrics_targets(self, address):
+    def metrics_targets(self, address) -> list[dict[str, Any]]:
         """Lista no formato http_sd do Prometheus. `address` é por onde ele acabou de falar com o painel."""
         return [{"targets": [address], "labels": {"app": a["name"], "replica": str(i), "instance": f"{a['name']}-{i}", "__metrics_path__": f"/app-metrics/{a['id']}/{i}"}}
                 for a, urls, state in self.app_metrics() if state == "yes" for i in urls]
@@ -157,7 +158,7 @@ class ObservabilityMixin(Area):
         self._mon_stack = (time.time() + STACK_SECONDS, out)
         return out
 
-    def _read_stack(self):
+    def _read_stack(self) -> dict[str, Any]:
         ask = {"targets": ("prometheus_url", "/api/v1/targets?state=active"), "rules": ("prometheus_url", "/api/v1/rules?type=alert"),
                "alertmanager": ("alertmanager_url", "/api/v2/status"), "grafana": ("grafana_url", "/api/health")}
         ask = {k: v for k, v in ask.items() if self.db.setting(v[0])}
@@ -182,7 +183,7 @@ class ObservabilityMixin(Area):
                 "apps": [{"id": a["id"], "name": a["name"], "metrics": state} for a, _, state in own]}
 
     @staticmethod
-    def _scrapes(doc):
+    def _scrapes(doc) -> list[Any]:
         rows = []
         for t in (doc.get("data") or {}).get("activeTargets") or []:
             lab = t.get("labels") or {}
@@ -198,7 +199,7 @@ class ObservabilityMixin(Area):
         return sorted(rows, key=lambda r: (order[r["state"]], r["name"]))
 
     @staticmethod
-    def _rules(doc):
+    def _rules(doc) -> list[Any]:
         rows = []
         for r in (r for g in (doc.get("data") or {}).get("groups") or [] for r in g.get("rules") or []):
             ann, lab = r.get("annotations") or {}, r.get("labels") or {}
@@ -211,12 +212,12 @@ class ObservabilityMixin(Area):
         return sorted(rows, key=lambda r: (order.get(r["state"], 3), r["title"]))
 
     # ------------------------------------------------------------------ rotina de fundo
-    def monitoring_tick(self):
+    def monitoring_tick(self) -> None:
         if self.db.setting("prometheus_url"):
             self._apply_monitoring_files()
             self._close_stale_alerts()
 
-    def _apply_monitoring_files(self):
+    def _apply_monitoring_files(self) -> None:
         """Depois de uma atualização do painel, o Prometheus e o Alertmanager continuam com a configuração antiga: o arquivo novo só entra
         quando o container reinicia. Mexe apenas nos containers criados por esta pasta, e uma vez por mudança."""
         for service, setting, path, field, files in (("prometheus", "prometheus_url", "/api/v1/status/runtimeinfo", ("data", "lastConfigTime"), ("prometheus.yml", "alerts.yml")),
@@ -237,7 +238,7 @@ class ObservabilityMixin(Area):
                 ok, out = self.engine.restart(container)
                 self.db.audit("painel", "monitoramento.configuracao_aplicada", service, "" if ok else out)
 
-    def _close_stale_alerts(self):
+    def _close_stale_alerts(self) -> None:
         """Fecha alertas do Prometheus que ele mesmo já não sustenta: o aviso de fim se perde se o Alertmanager reiniciar no meio.
         Só fecha na segunda conferência seguida, porque logo depois de reiniciar as regras ainda não têm dados."""
         active = self.db.q("SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE 'prom:%'")

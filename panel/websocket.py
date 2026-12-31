@@ -3,6 +3,7 @@ import base64
 import hashlib
 import struct
 import threading
+from typing import Any
 
 GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 TEXT, BINARY, CLOSE, PING, PONG = 0x1, 0x2, 0x8, 0x9, 0xA
@@ -18,13 +19,13 @@ def accept_key(key: str) -> str:
 
 
 class WebSocket:
-    def __init__(self, rfile, wfile):
+    def __init__(self, rfile, wfile) -> None:
         self.r, self.w = rfile, wfile
         self._lock = threading.Lock()
         self.closed = False
 
     # ------------------------------------------------------------------ envio
-    def _send(self, opcode, payload: bytes):
+    def _send(self, opcode, payload: bytes) -> None:
         n = len(payload)
         head = bytes([0x80 | opcode])
         if n < 126:
@@ -43,13 +44,13 @@ class WebSocket:
                 self.closed = True
                 raise WSClosed() from e
 
-    def send_bytes(self, data: bytes):
+    def send_bytes(self, data: bytes) -> None:
         self._send(BINARY, data)
 
-    def send_text(self, text: str):
+    def send_text(self, text: str) -> None:
         self._send(TEXT, text.encode())
 
-    def close(self, code=1000, reason=""):
+    def close(self, code=1000, reason="") -> None:
         if self.closed:
             return
         try:
@@ -68,7 +69,7 @@ class WebSocket:
             buf += chunk
         return buf
 
-    def recv(self):
+    def recv(self) -> tuple[Any, Any]:
         """Devolve (opcode, bytes) de uma mensagem completa de texto/binário; responde ping e trata fechamento."""
         data, op0 = b"", None
         while True:

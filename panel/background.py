@@ -3,6 +3,7 @@ import json
 import shutil
 import threading
 import time
+from typing import Any
 from concurrent.futures import ThreadPoolExecutor
 
 from . import gitops, pipeline, security
@@ -26,7 +27,7 @@ AUTO_DEPLOYED = """SELECT a.* FROM apps a LEFT JOIN apps p ON p.id=a.preview_of 
 
 class BackgroundMixin(Area):
     # ------------------------------------------------------------------ webhook GitHub
-    def webhook(self, app_id, headers, body, provider="github"):
+    def webhook(self, app_id, headers, body, provider="github") -> dict[str, Any]:
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if provider == "gitlab":
             ok = bool(a) and security.verify_gitlab_token(a["webhook_secret"], headers.get("X-Gitlab-Token", ""))
@@ -64,7 +65,7 @@ class BackgroundMixin(Area):
         return {"ok": True, "deployment": did} if did else {"ok": True, "msg": "na fila: publica quando chegar a vez"}
 
     # ------------------------------------------------------------------ rotinas em segundo plano
-    def _probe(self, a, pl):
+    def _probe(self, a, pl) -> tuple[Any, Any]:
         """(status HTTP, ms) do health check: direto na porta do container ou pelo proxy do API server quando é cluster."""
         if pl.get("k8s"):
             st, _, ms = self.engine.for_server(pl["server"]).probe(pl["name"], a["container_port"], a["health_path"], 3)
@@ -72,7 +73,7 @@ class BackgroundMixin(Area):
         st, _, ms = pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])
         return st, ms
 
-    def _ask_all(self, apps):
+    def _ask_all(self, apps) -> tuple[dict[Any, Any], dict[Any, Any]]:
         """({servidor: consumo de cada container}, {(aplicação, container): (status, ms)}), perguntando a várias ao mesmo tempo: uma aplicação
         travada leva 2 s para desistir, e em fila poucas delas tomavam o ciclo inteiro das outras."""
         def stats(server):
@@ -95,10 +96,10 @@ class BackgroundMixin(Area):
         return {k: f.result() for k, f in reading.items()}, {k: f.result() for k, f in answers.items()}
 
     @staticmethod
-    def _compose_sides(a):
+    def _compose_sides(a) -> list[Any]:
         return [s["container"] for s in json.loads(a["compose_services"] or "[]") if not s["main"] and not s["once"]] if a["kind"] == "compose" else []
 
-    def sample_once(self):
+    def sample_once(self) -> None:
         now = time.time()
         samples, containers, local_placements, on_air = [], [], [], []
         apps = [(a, self.p.machines.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron' AND stopped_at IS NULL")]
@@ -151,7 +152,7 @@ class BackgroundMixin(Area):
 
     _housekept = 0.0
 
-    def _housekeeping(self, now):
+    def _housekeeping(self, now) -> None:
         """Limpeza que varre tabelas inteiras: de hora em hora basta."""
         for t, days in KEEP_DAYS.items():
             while self.db.count_x(f"DELETE FROM {ident(t)} WHERE rowid IN (SELECT rowid FROM {ident(t)} WHERE ts<? LIMIT {DELETE_ROWS})", (now - days * 86400,)) == DELETE_ROWS:
@@ -165,13 +166,13 @@ class BackgroundMixin(Area):
                 pass
         self.db.seal_existing()   # rede de segurança: cifra qualquer segredo que tenha entrado em texto puro
 
-    def _leftovers(self):
+    def _leftovers(self) -> None:
         """Arquivos enviados ou preparados para baixar que sobraram de um painel desligado no meio."""
         for f in [x for name in ("envio-*", "importar-*", "baixar-*") for x in self.cfg.data_dir.glob(name)]:
             if time.time() - f.stat().st_mtime > 86400:
                 f.unlink() if f.is_file() else shutil.rmtree(f)
 
-    def _health_alert(self, a, up, total):
+    def _health_alert(self, a, up, total) -> None:
         """Aplicação fora do ar (2 amostras seguidas sem resposta, evita alarme falso) ou degradada (parte das réplicas)."""
         st = self.p._health.setdefault(a["id"], {"fails": 0})
         st["fails"] = st["fails"] + 1 if up == 0 else 0
@@ -179,7 +180,7 @@ class BackgroundMixin(Area):
                        self.p.monitoring.app_situation(a, {"up": up, "total": total})[1], "health.down", "health.up")
         self.p.monitoring.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
 
-    def poll_once(self):
+    def poll_once(self) -> None:
         for a in self.db.q(AUTO_DEPLOYED):
             try:
                 head = gitops.remote_head(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"])
@@ -195,12 +196,12 @@ class BackgroundMixin(Area):
                 except PanelError:
                     pass
 
-    def start_background(self):
+    def start_background(self) -> None:
         log = get_logger(self.cfg.logs_dir, "panel")
         self._ticking = set()
         threading.Thread(target=self.p.deploys.recover_deploys, args=(self.p.deploys.finish_interrupted(),), daemon=True).start()
 
-        def loop(fn, every, stretch=1):
+        def loop(fn, every, stretch=1) -> None:
             # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes
             # (a espera é reavaliada a cada volta: assim que alguém abre o painel, a coleta retoma o ritmo normal)
             skipped = 0
@@ -222,11 +223,11 @@ class BackgroundMixin(Area):
     # ------------------------------------------------------------------ modo econômico
     _last_activity = 0.0
 
-    def touch(self):
+    def touch(self) -> None:
         """Chamado a cada requisição autenticada: marca que há alguém usando o painel agora."""
         self._last_activity = time.time()
 
-    def eco_factor(self):
+    def eco_factor(self) -> int:
         """1 com o painel em uso (ou com alerta aberto); N vezes mais espaçado quando está ocioso. PANEL_ECO_IDLE_FACTOR=1 desliga."""
         n = int(getattr(self.cfg, "eco_idle_factor", 1) or 1)
         if n <= 1 or time.time() - self._last_activity < 300:
@@ -238,13 +239,13 @@ class BackgroundMixin(Area):
             pass
         return n
 
-    _ticking = frozenset()        # rotinas trabalhando agora
+    _ticking: Any = frozenset()        # rotinas trabalhando agora
 
-    def idle(self):
+    def idle(self) -> bool:
         """Nada em andamento que uma parada interromperia, nem mesmo uma publicação à espera de aprovação."""
         return not (self.p._running or self.p._restarting or any(t.is_alive() for t in self.p.threads) or self.p.testing._test_stops or self._ticking or self.p.ansible._ans_lock.locked() or (self.p.monitoring._mon_update or {}).get("running"))
 
-    def wait_idle(self, timeout=60, paused_ok=False):
+    def wait_idle(self, timeout=60, paused_ok=False) -> bool:
         """Espera os pipelines terminarem; com `paused_ok`, os pausados à espera de aprovação não seguram a espera."""
         end = time.time() + timeout
         while time.time() < end:

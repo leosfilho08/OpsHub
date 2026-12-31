@@ -3,6 +3,7 @@
 Um token nunca pode mais do que a conta que o criou. Além disso, ele pode nascer menor: só para ler, ou só para publicar uma aplicação. O
 limite é conferido na portaria das rotas (web/app.py), pelo que está liberado: uma rota nova nasce fechada para o token que só publica."""
 import time
+from typing import Any
 
 from .area import Area
 from . import security
@@ -31,11 +32,11 @@ class ApiTokensMixin(Area):
         now = time.time()
         self.db.x("INSERT INTO tokens(token_hash,user_id,created_at,expires_at,kind,label,scope,app_id) VALUES(?,?,?,?,'api',?,?,?)",
                   (digest, actor["id"], now, now + days * 86400, label, scope, app["id"] if app else None))
-        can = {FULL: "tudo da conta", READ: "só ler"}.get(scope) or f"só publicar {app['name']}"
+        can = {FULL: "tudo da conta", READ: "só ler"}.get(scope) or f"só publicar {app['name']}"      # type: ignore[index]
         self.db.audit(actor["username"], "token_api.criado", label, f"{can}, {days} dias")
         return token
 
-    def api_tokens(self, actor):
+    def api_tokens(self, actor) -> list[dict[str, Any]]:
         rows = self.db.q("""SELECT t.token_hash, t.label, t.created_at, t.last_seen, t.expires_at, t.scope, t.app_id, a.name AS app_name FROM tokens t LEFT JOIN apps a ON a.id=t.app_id
                             WHERE t.user_id=? AND t.kind='api' AND t.expires_at>? ORDER BY t.expires_at""", (actor["id"], time.time()))
         return [{"id": r.pop("token_hash")[:12], **r} for r in rows]
@@ -49,7 +50,7 @@ class ApiTokensMixin(Area):
             user["role"] = "dev"                # publicar direto na produção, pulando o teste, é decisão de administrador
         return user
 
-    def token_guard(self, user, method, pattern, mark, params):
+    def token_guard(self, user, method, pattern, mark, params) -> None:
         scope = user.get("scope")
         if scope == READ and method != "GET":
             raise self.Error("este token só lê: crie outro em Configurações, Minha conta para mudar algo", 403)

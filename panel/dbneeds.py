@@ -4,6 +4,7 @@ A leitura acontece no guia, antes de publicar, e a cada publicação. O painel a
 endereço próprio dentro do código. Na dúvida (dois bancos possíveis, SQLite como alternativa), ele não diz nada."""
 import json
 import re
+from typing import Any
 
 from . import firststeps
 from .area import Area
@@ -29,7 +30,7 @@ NEVER_RAN = re.compile(r"Error response from daemon|failed to set up container n
 VAGUE = (None, "wrong_port", "db_conn", "missing_env", "app_5xx", "migration")
 
 
-def _folders(folder):
+def _folders(folder) -> list[Any]:
     """A pasta e as de dentro, até dois níveis: há projetos com o Dockerfile na raiz e o código em backend/."""
     out = [folder]
     for level in ("*", "*/*"):
@@ -37,12 +38,12 @@ def _folders(folder):
     return out[:60]
 
 
-def detect(root, folder):
+def detect(root, folder) -> list[Any]:
     """[{engine, envs, where}] dos bancos que o código procura. `envs`: qualquer uma dessas variáveis serve, a mais usada primeiro."""
     root, folder = root.resolve(), folder.resolve()
     found, libs = {}, set()
 
-    def add(engine, env, where):
+    def add(engine, env, where) -> None:
         row = found.setdefault(engine, {"engine": engine, "envs": [], "where": where})
         if env not in row["envs"]:
             row["envs"].append(env)
@@ -80,7 +81,7 @@ class DbNeedsMixin(Area):
         except ValueError:
             return []
 
-    def note_needs(self, a, folder, log):
+    def note_needs(self, a, folder, log) -> bool:
         """Na pré-verificação: guarda o que o código pede e diz no log o que falta. Devolve True quando há algo a resolver."""
         root = self.cfg.repos_dir / a["slug"]
         needs = detect(root, folder)
@@ -118,7 +119,7 @@ class DbNeedsMixin(Area):
                 return self._need(a, n, "missing", None)
         return None
 
-    def _need(self, a, n, state, mine):
+    def _need(self, a, n, state, mine) -> dict[str, Any]:
         label, env = DB_ENGINES[n["engine"]]["label"], best_env(n)
         reads = f"Ela procura o endereço na variável {env}." if n["envs"] else ""
         choices = [] if mine else [{"id": d["id"], "name": d["name"]} for d in self.db.q("SELECT * FROM databases ORDER BY name") if d["engine"] in SAME.get(n["engine"], (n["engine"],)) and self._can_link(a, d)]
@@ -134,14 +135,14 @@ class DbNeedsMixin(Area):
             fix = why["fix"][0] if why else "Abra a página do banco, clique em Iniciar e publique de novo."
         return {"engine": n["engine"], "label": label, "env": env, "state": state, "database": {"id": mine["id"], "name": mine["name"]} if mine else None, "choices": choices, "cause": cause, "fix": fix}
 
-    def _can_link(self, a, d):
+    def _can_link(self, a, d) -> bool:
         try:
             self.p.data._same_org_database(a, d)
         except PanelError:
             return False
         return True
 
-    def db_envs(self, a):
+    def db_envs(self, a) -> dict[Any, Any]:
         return {n["engine"]: best_env(n) for n in self.app_needs(a)}
 
     def wanted_env(self, a, engine):
@@ -175,7 +176,7 @@ class DbNeedsMixin(Area):
         failed = next((s["log"] for s in d["stages"] if s["status"] == "failed"), "") or ""
         return self.db_need(a, failed, g.get("engine", ""))
 
-    def need_solve(self, actor, app_id, engine, database_id=None):
+    def need_solve(self, actor, app_id, engine, database_id=None) -> dict[str, Any]:
         """Vincula o banco escolhido, ou cria um, na variável que o código lê; espera ele responder e publica de novo."""
         self.require(actor, "dev")
         a = self.get_app(app_id)

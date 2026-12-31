@@ -11,6 +11,7 @@ import tempfile
 import time
 import uuid
 from pathlib import Path
+from typing import Any
 
 from .imagetrust import BUILT
 from .logs import get_logger
@@ -23,7 +24,7 @@ IMAGE_SECONDS = 1800
 
 
 class Farm:
-    def __init__(self, cfg):
+    def __init__(self, cfg) -> None:
         self.url, self.on = cfg.redis_url, bool(cfg.redis_url)
         self.log = get_logger(cfg.logs_dir, "panel")
         if self.on:
@@ -32,7 +33,7 @@ class Farm:
             except ValueError as e:
                 raise VaultError(str(e)) from None
 
-    def machines(self):
+    def machines(self) -> list[Any]:
         """[{"name", "free_mb", "doing"}] das que deram sinal agora há pouco."""
         out, cursor = [], b"0"
         while True:
@@ -58,7 +59,7 @@ class Farm:
 class Offer:
     """Uma publicação oferecida às máquinas. workqueue.py pergunta se alguém pegou enquanto a vez daqui não chega."""
 
-    def __init__(self, farm):
+    def __init__(self, farm) -> None:
         self.farm, self.sid, self.name = farm, uuid.uuid4().hex, ""
         self.list = f"{farm.sealer.space}:fila"
         self.job = farm.sealer.seal(self.sid.encode(), self.list)
@@ -66,7 +67,7 @@ class Offer:
         self.channel = Channel(farm.url, farm.sealer, self.sid, "painel", "maquina")
         farm.redis("RPUSH", self.list, self.job)
 
-    def taken(self):
+    def taken(self) -> bool:
         """Uma máquina começou? Falso para sempre depois que a publicação ficou com o painel."""
         if self.dead:
             return False
@@ -78,7 +79,7 @@ class Offer:
             self.drop()
         return False
 
-    def waiting(self):
+    def waiting(self) -> bool:
         """O painel ainda deve esperar por uma máquina antes de fazer ele mesmo?"""
         return not self.dead and time.monotonic() - self.since < PREFER_SECONDS
 
@@ -98,7 +99,7 @@ class Offer:
             self.drop()
         return self.dead
 
-    def drop(self):
+    def drop(self) -> None:
         self.dead = True
         self.channel.close()
 
@@ -106,23 +107,23 @@ class Offer:
 class Away:
     """Faz o papel do motor do Docker nos testes e no build, em outra máquina. Se ela cair, refaz aqui o que já tinha sido feito lá."""
 
-    def __init__(self, run, offer):
+    def __init__(self, run, offer) -> None:
         self.run, self.offer, self.channel = run, offer, offer.channel
         self.here = False
         self.sent = False
         self.done = []              # testes e etapas já rodados: podem ter criado arquivos que o build usa
 
-    def close(self):
+    def close(self) -> None:
         if not self.here:
             self._bye()
 
-    def _bye(self):
+    def _bye(self) -> None:
         with contextlib.suppress(Lost):
             self.channel.send({"op": "fim"})
         # a máquina apaga a lista dela ao fechar; aqui só sai o sinal
         self.channel.close()
 
-    def _source(self):
+    def _source(self) -> None:
         if self.sent:
             return
         self.channel.send({"op": "codigo"})
@@ -136,7 +137,7 @@ class Away:
         path = Path(config or "/nada") / "config.json"
         return path.read_text() if path.exists() else ""
 
-    def _fall_back(self, why):
+    def _fall_back(self, why) -> str:
         self.here = True
         self._bye()
         return f"⚠ a máquina {self.offer.name} {why}; continuando neste servidor\n"
@@ -151,7 +152,7 @@ class Away:
             self.done = []
             return getattr(self.run.engine, action)(*args, **kwargs)
 
-    def run_tests(self, image, command, mount, workdir, **kwargs):
+    def run_tests(self, image, command, mount, workdir, **kwargs) -> tuple[Any, str]:
         said = ""
         if not self.here:
             try:
@@ -189,9 +190,9 @@ class Away:
         ok, out = self._ours("build", image, context, dockerfile, build_args, config=config, cache_ref=cache_ref, target=target)
         return ok, said + out
 
-    def _receive(self, ref, image):
+    def _receive(self, ref, image) -> tuple[Any, str]:
         with tempfile.TemporaryFile() as said:
-            load = subprocess.Popen(["docker", "load"], stdin=subprocess.PIPE, stdout=said, stderr=said)
+            load: Any = subprocess.Popen(["docker", "load"], stdin=subprocess.PIPE, stdout=said, stderr=said)
             try:
                 self.channel.recv_file(load.stdin)
                 load.stdin.close()
@@ -209,6 +210,6 @@ class Away:
         return ok, out[-200:]
 
 
-def can_leave(text):
+def can_leave(text) -> bool:
     """Quem usa como base uma imagem construída por este painel precisa dela, e ela só existe aqui."""
     return not BUILT.search(text) and not re.search(r"\btb/", text)

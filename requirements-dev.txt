@@ -7,4 +7,5 @@ playwright>=1.45        # depois: playwright install chromium
 ansible-core>=2.16
 ansible-lint>=24
 yamllint>=1.35
+mypy==2.3.1            # número fixo: cada versão confere de um jeito, e `make types` tem que dar o mesmo em qualquer máquina
 bandit>=1.7

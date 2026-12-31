@@ -6,6 +6,7 @@ andamento na etapa. A lista de vulnerabilidades vale um dia: enquanto houver pub
 import json
 import shutil
 import time
+from typing import Any
 
 from . import progress
 from .area import Area
@@ -24,7 +25,7 @@ WRITE_SECONDS = 2
 class PrepareMixin(Area):
     _prepare_at = 0.0
 
-    def prepare_tick(self):
+    def prepare_tick(self) -> None:
         if time.time() < self._prepare_at or not hasattr(self.engine, "bring") or not self.engine.available()[0]:
             return
         self._prepare_at = time.time() + AGAIN          # antes do trabalho: uma publicação sem varredura, no meio dele, pede outra volta
@@ -33,14 +34,14 @@ class PrepareMixin(Area):
         elif self.p.monitoring.scan_owed():
             self._prepare_at = time.time() + SOON
 
-    def _prepare_forget(self, name):
+    def _prepare_forget(self, name) -> None:
         """O que estava pronto não serve mais: a próxima volta confere de novo."""
         state = self.prepare_state()
         state.pop(name, None)
         self.db.set_setting(KEY, json.dumps(state, ensure_ascii=False))
         self._prepare_at = 0.0
 
-    def _wants_scan(self):
+    def _wants_scan(self) -> bool:
         if self.tools_pending("trivy"):
             return False
         apps = self.db.one("SELECT COUNT(*) n, COALESCE(SUM(trivy),0) scan FROM apps")
@@ -57,7 +58,7 @@ class PrepareMixin(Area):
                 continue
             last = [0.0]
 
-            def tell(text, name=name, last=last):
+            def tell(text, name=name, last=last) -> None:
                 if time.time() - last[0] >= WRITE_SECONDS:
                     last[0] = time.time()
                     self._prepare_note(state, name, None, text)
@@ -70,21 +71,21 @@ class PrepareMixin(Area):
             all_ok = all_ok and ok
         return all_ok
 
-    def _prepare_git(self):
+    def _prepare_git(self) -> tuple[bool, str]:
         try:
             self.p.tools.ready(GIT_IMAGE)
         except ToolError as e:
             return False, str(e)
         return True, ""
 
-    def _prepare_note(self, state, name, ok, text):
+    def _prepare_note(self, state, name, ok, text) -> None:
         state[name] = {"ok": ok, "text": text, "at": time.time()}
         self.db.set_setting(KEY, json.dumps(state, ensure_ascii=False))
 
     def prepare_state(self):
         return json.loads(self.db.setting(KEY) or "{}")
 
-    def prepare_checks(self):
+    def prepare_checks(self) -> list[Any]:
         """Para o Diagnóstico: [(nome, pronto, detalhe)]."""
         state, out = self.prepare_state(), []
         for name, title in (("git", "Git isolado, que baixa o código"), ("scan", "Scanner e lista de vulnerabilidades")):

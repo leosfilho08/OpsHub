@@ -13,6 +13,7 @@ import json
 import re
 import secrets
 import time
+from typing import Any
 
 from .area import Area
 from .authbase import EMAIL_RE
@@ -27,11 +28,11 @@ MODES = ("off", "google", "all")
 MAX_INVITES = 200
 
 
-def _digest(salt, code):
+def _digest(salt, code) -> str:
     return hashlib.sha256(f"{salt}:{code}".encode()).hexdigest()
 
 
-def hint(email):
+def hint(email) -> str:
     """l***@dominio.com — mostra só o suficiente para a pessoa reconhecer o e-mail."""
     name, _, dom = (email or "").partition("@")
     return (name[:1] + "***@" + dom) if name and dom else ""
@@ -39,11 +40,11 @@ def hint(email):
 
 class OtpMixin(Area):
     # ------------------------------------------------------------------ política
-    def otp_mode(self):
+    def otp_mode(self) -> str:
         m = self.db.setting("email_otp_mode") or "off"
         return m if m in MODES else "off"
 
-    def _otp_needed(self, u, google):
+    def _otp_needed(self, u, google) -> bool:
         mode = self.otp_mode()
         if mode == "off" or u["totp_enabled"]:
             return False
@@ -52,7 +53,7 @@ class OtpMixin(Area):
         return bool(u.get("email") and u.get("email_verified"))
 
     @staticmethod
-    def otp_hint(u):
+    def otp_hint(u) -> str:
         return hint(u.get("email"))
 
     def _otp_mail(self, u, code):
@@ -65,7 +66,7 @@ class OtpMixin(Area):
         return ok
 
     # ------------------------------------------------------------------ etapa de login
-    def otp_challenge(self, u, ip="", google=False):
+    def otp_challenge(self, u, ip="", google=False) -> dict[str, Any]:
         """Cria o desafio, envia o código e devolve o que a tela precisa. Falha fechada se o e-mail não sair."""
         code, salt = "%06d" % secrets.randbelow(10 ** 6), secrets.token_hex(8)
         ticket = self._ticket_new("otp", u["id"], {"salt": salt, "h": _digest(salt, code), "n": 0, "resends": 0, "sent": time.time(), "google": bool(google)}, OTP_TTL, ip)
@@ -77,7 +78,7 @@ class OtpMixin(Area):
         self.db.audit(u["username"], "login.otp_enviado", "", "google" if google else "senha", ip)
         return {"need_email_otp": True, "otp_ticket": ticket, "hint": hint(u["email"]), "expires_in": OTP_TTL, "resend_in": OTP_WAIT}
 
-    def login_otp(self, ticket, code, ip="", ua=""):
+    def login_otp(self, ticket, code, ip="", ua="") -> tuple[Any, dict[str, Any]]:
         if self._count(self._mfa_lim, ip) >= 8:
             raise self.Error("muitas tentativas; aguarde 15 minutos", 429)
         t = self._ticket_get(ticket, "otp")
@@ -100,7 +101,7 @@ class OtpMixin(Area):
         self._cap_user.ok(u["username"].lower())
         return self._open_session(u, ip, ua, "google+email" if t["data"].get("google") else "senha+email")
 
-    def login_otp_resend(self, ticket, ip=""):
+    def login_otp_resend(self, ticket, ip="") -> dict[str, Any]:
         if self._count(self._forgot_lim, ip) >= 5:
             raise self.Error("muitos pedidos de código; aguarde 15 minutos", 429)
         t = self._ticket_get(ticket, "otp")
@@ -140,12 +141,12 @@ class OtpMixin(Area):
         return mode
 
     # ------------------------------------------------------------------ convites (lista de e-mails autorizados)
-    def invites_list(self, actor):
+    def invites_list(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         return {"invites": self.db.q("SELECT email, role, note, created_by, created_at, used_at, client_id FROM access_invites ORDER BY created_at DESC"),
                 "smtp_ready": self.p.notifier.mail_ready(), "google_active": self.google_enabled()}
 
-    def invite_add(self, actor, d):
+    def invite_add(self, actor, d) -> dict[str, Any]:
         self.require(actor, "admin")
         email = str(d.get("email", "")).strip().lower()
         role = d.get("role", "viewer")
@@ -173,7 +174,7 @@ class OtpMixin(Area):
             sent = True
         return {"ok": True, "email": email, "role": role, "mail_sent": sent}
 
-    def invite_remove(self, actor, email):
+    def invite_remove(self, actor, email) -> dict[str, Any]:
         self.require(actor, "admin")
         email = str(email or "").strip().lower()
         if not self.db.one("SELECT 1 FROM access_invites WHERE email=?", (email,)):

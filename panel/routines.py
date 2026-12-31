@@ -16,8 +16,10 @@ import subprocess
 import sys
 import threading
 import time
+from collections.abc import Iterator
 from multiprocessing.connection import Client, Listener
 from pathlib import Path
+from typing import Any
 
 from . import bootguard, extras, snapbin
 from .area import Area
@@ -50,14 +52,14 @@ def code_version():
     return bootguard.git("rev-parse", "HEAD")
 
 
-def socket_path(data_dir):
+def socket_path(data_dir) -> str:
     """O caminho de um soquete não passa de 107 letras; pela pasta aberta, o tamanho da pasta de dados não importa."""
     return f"/proc/self/fd/{os.open(data_dir, os.O_RDONLY | os.O_DIRECTORY)}/rotinas.sock"
 
 
 # ---------------------------------------------------------------------- o processo das rotinas
 class Server:
-    def __init__(self, panel):
+    def __init__(self, panel) -> None:
         self.panel, self.version = panel, code_version()
         self.mu, self.asked, self.watchers, self.alone_since = threading.Lock(), 0, 0, time.monotonic()
         self.held = set()                # aplicações que o processo das telas reservou (troca de rede)
@@ -68,7 +70,7 @@ class Server:
         os.chmod(self.address, stat.S_IRUSR | stat.S_IWUSR)
         self.log = get_logger(panel.cfg.logs_dir, "panel")
 
-    def serve(self):
+    def serve(self) -> None:
         while not self.stop.is_set():
             try:
                 conn = self.listener.accept()
@@ -78,12 +80,12 @@ class Server:
                 continue
             threading.Thread(target=self._talk, args=(conn,), daemon=True).start()
 
-    def close(self):
+    def close(self) -> None:
         self.stop.set()
         with contextlib.suppress(OSError):
             self.listener.close()          # apaga o soquete: quem chegar agora espera o próximo processo
 
-    def _talk(self, conn):
+    def _talk(self, conn) -> None:
         with conn, contextlib.suppress(EOFError, OSError):
             while True:
                 name, args, kwargs = conn.recv()
@@ -120,7 +122,7 @@ class Server:
             self.log.exception("%s falhou", name)
             return False, None
 
-    def _watch(self, conn, version):
+    def _watch(self, conn, version) -> None:
         """O processo das telas fica ligado aqui enquanto existir. Se ele voltou com outra versão, este sai quando puder."""
         with self.mu:
             self.watchers += 1
@@ -136,7 +138,7 @@ class Server:
             for app_id in left:                # quem reservou não existe mais para soltar
                 self.panel.deploys.release(app_id)
 
-    def _hold(self, conn):
+    def _hold(self, conn) -> None:
         """Troca da chave mestra: ninguém aqui lê nem grava segredo até o outro processo terminar e mandar a chave nova."""
         with self.panel.db.lock:
             conn.send((True, None))
@@ -175,7 +177,7 @@ def lock(data_dir):
         return None
 
 
-def main(cfg):
+def main(cfg) -> int:
     held = lock(cfg.data_dir)
     if not held:
         return 0
@@ -205,24 +207,25 @@ def main(cfg):
 class Routines:
     """Liga o processo das rotinas, religa se ele cair e leva os pedidos até ele."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg) -> None:
         self.cfg, self.version = cfg, code_version()
         self.address = socket_path(cfg.data_dir)
-        self.closing, self.up, self.proc = threading.Event(), threading.Event(), None
+        self.closing, self.up = threading.Event(), threading.Event()
+        self.proc: Any = None
         self.free, self.mu = [], threading.Lock()
         self.last, self.read_at = dict(SEEN), 0.0
         self.log = get_logger(cfg.logs_dir, "panel")
         self.watcher = threading.Thread(target=self._watch, daemon=True, name="vigia-rotinas")
 
-    def start(self):
+    def start(self) -> None:
         self.watcher.start()
 
-    def _launch(self):
+    def _launch(self) -> None:
         # grupo próprio: o Ctrl+C no terminal chega só ao processo das telas, que avisa este e espera
         self.proc = subprocess.Popen([sys.executable, "-m", "panel", "routines"], cwd=str(bootguard.ROOT), stdin=subprocess.DEVNULL, start_new_session=True,
                                      env={**os.environ, "PANEL_DATA": str(self.cfg.data_dir)})
 
-    def _watch(self):
+    def _watch(self) -> None:
         pause, born = 0.5, 0.0
         while not self.closing.is_set():
             try:
@@ -246,7 +249,7 @@ class Routines:
             self.up.clear()
 
     @contextlib.contextmanager
-    def _line(self, wait):
+    def _line(self, wait) -> Iterator[Any]:
         """Uma conexão livre, ou uma nova. A que falhou não volta para a lista."""
         conn, end = None, time.monotonic() + wait
         with self.mu:
@@ -296,7 +299,7 @@ class Routines:
         return self.last[name]
 
     @contextlib.contextmanager
-    def held(self):
+    def held(self) -> Iterator[Any]:
         """Segura o banco do outro lado. Quem usa chama a função recebida com a chave nova; sem isso, a chave de lá não muda."""
         new = []
         with self._line(WAIT_SECONDS) as conn:
@@ -326,7 +329,7 @@ class Routines:
 class ScreensPanel(Visitor):
     """O painel visto pelo processo das telas."""
 
-    def __init__(self, cfg, engine=None):
+    def __init__(self, cfg, engine=None) -> None:
         cfg.ensure_dirs()                   # na primeira vez, a pasta de dados ainda não existe
         self.routines = Routines(cfg)
         self._touched = 0.0
@@ -357,24 +360,24 @@ for _name in SEEN:
 class ScreensSystem(Area):
     """O que muda na área `system` do processo das telas."""
 
-    def start_background(self):
+    def start_background(self) -> None:
         self.p.routines.start()
 
-    def touch(self):
+    def touch(self) -> None:
         now = time.monotonic()
         if now - self.p._touched > TOUCH_SECONDS:
             self.p._touched = now
             with contextlib.suppress(PanelError):
                 self.p.routines.call("touch", wait=0)
 
-    def restart_keeps_work(self):
+    def restart_keeps_work(self) -> bool:
         return keeps_children()
 
 
 class ScreensSecurity(Area):
     def rekey(self, new):
         with self.p.routines.held() as changed:
-            n = super().rekey(new)
+            n = super().rekey(new)      # type: ignore[misc]  # vem da área de verdade, à qual esta se soma (_area)
             changed(new.text())
         return n
 
@@ -382,7 +385,7 @@ class ScreensSecurity(Area):
 HERE = {"system": (ScreensSystem,), "security": (ScreensSecurity,)}
 
 
-def keeps_children(cgroup=Path("/proc/self/cgroup")):
+def keeps_children(cgroup=Path("/proc/self/cgroup")) -> bool:
     """O systemd deixa este processo reiniciar sem encerrar o outro? Serviços registrados por versões antigas encerram os dois."""
     try:
         unit = next((p for line in cgroup.read_text().splitlines() for p in reversed(line.split("/")) if p.endswith(".service")), "")
@@ -394,7 +397,7 @@ def keeps_children(cgroup=Path("/proc/self/cgroup")):
         return False
 
 
-def leaving_work(data_dir):
+def leaving_work(data_dir) -> bool:
     """O opshub.sh deixou o bilhete de que o serviço só vai reiniciar? Vale uma vez, e por pouco tempo."""
     note = Path(data_dir) / STAY
     try:

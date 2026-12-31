@@ -10,6 +10,7 @@ import time
 import unicodedata
 import urllib.parse
 from pathlib import Path
+from typing import Any
 
 from .area import Area
 from .catalogspec import CatalogError, fetch, plain, slug
@@ -20,17 +21,17 @@ ICONS = "https://raw.githubusercontent.com/homarr-labs/dashboard-icons/main/png/
 _downloads = threading.BoundedSemaphore(8)
 
 
-def fold(s):
+def fold(s) -> str:
     """Minúsculas e sem acento: "musica" acha "Músicas"."""
     return "".join(c for c in unicodedata.normalize("NFKD", str(s or "")) if not unicodedata.combining(c)).lower()
 
 
-def text_key(title):
+def text_key(title) -> str:
     """"Adguard Home (stack)" → "adguard-home"."""
     return slug(str(title).split("(")[0])
 
 
-def load_texts():
+def load_texts() -> dict[Any, Any]:
     lines = (x.partition("|") for x in TEXTS_FILE.read_text(encoding="utf-8").splitlines() if x and not x.startswith("#"))
     return {key: text.strip() for key, _, text in lines}
 
@@ -49,7 +50,7 @@ def find_text(spec, summary):
     return fold(" ".join((spec["title"], summary, spec.get("description") or "", spec.get("image") or "", spec.get("category") or "")))
 
 
-def picture_type(data):
+def picture_type(data) -> str | None:
     """Tipo pelo conteúdo, nunca pelo que o site diz. None: não é uma imagem que o painel mostra."""
     if data[:8] == b"\x89PNG\r\n\x1a\n":
         return "image/png"
@@ -75,7 +76,7 @@ def logo_url(item_id, logo):
 
 
 class CatalogArtMixin(Area):
-    def _catalog_texts_init(self):
+    def _catalog_texts_init(self) -> None:
         """O arquivo de textos mudou com a atualização do painel: refaz o que está no banco, sem baixar as lojas de novo."""
         version = hashlib.sha256(TEXTS_FILE.read_bytes()).hexdigest()[:16]
         if self.db.setting("catalog_texts") == version:
@@ -93,10 +94,10 @@ class CatalogArtMixin(Area):
         return d
 
     @staticmethod
-    def _logo_file(url):
+    def _logo_file(url) -> str:
         return hashlib.sha256(url.encode()).hexdigest()[:40]
 
-    def _logo_candidates(self, item):
+    def _logo_candidates(self, item) -> list[Any]:
         """O logo da loja; depois o do mesmo aplicativo em outra loja; por fim, o da coleção aberta."""
         urls = [item["logo"] or ""]
         urls += [r["logo"] for r in self.db.q("SELECT DISTINCT logo FROM catalog_items WHERE logo<>'' AND id<>? AND (title=? COLLATE NOCASE OR (image<>'' AND image=?)) ORDER BY logo LIMIT 2",
@@ -127,7 +128,7 @@ class CatalogArtMixin(Area):
         tmp.replace(path)           # quem lê ao mesmo tempo nunca vê meio arquivo
         return data
 
-    def catalog_logo(self, item_id):
+    def catalog_logo(self, item_id) -> tuple[Any, str | None] | None:
         """(conteúdo, tipo) ou None, caso em que a tela fica com a letra."""
         item = self.db.one("SELECT id,title,image,logo FROM catalog_items WHERE id=?", (item_id,))
         if not item:
@@ -143,7 +144,7 @@ class CatalogArtMixin(Area):
                 return data, picture_type(data)
         return None
 
-    def _logos_prune(self):
+    def _logos_prune(self) -> None:
         """Depois de atualizar uma loja: apaga os logos que nenhum item usa mais."""
         rows = self.db.q("SELECT title,logo FROM catalog_items")
         keep = {self._logo_file(u) for r in rows for u in (r["logo"] or "", ICONS.format(text_key(r["title"])))}
@@ -151,7 +152,7 @@ class CatalogArtMixin(Area):
             if path.name not in keep and not path.name.endswith(".tmp"):
                 path.unlink(missing_ok=True)
 
-    def _service_logos(self):
+    def _service_logos(self) -> dict[Any, Any]:
         """{(loja, item): endereço do logo} para as telas que mostram serviços instalados."""
         return {(r["source"], r["key"]): logo_url(r["id"], r["logo"]) for r in
                 self.db.q("SELECT i.id,i.key,i.logo,s.name source FROM catalog_items i JOIN catalog_sources s ON s.id=i.source_id JOIN services v ON v.source=s.name AND v.item_key=i.key")}

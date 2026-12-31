@@ -10,13 +10,14 @@ import socket
 import urllib.error
 import urllib.parse
 import urllib.request
+from typing import Any
 from xml.etree import ElementTree as ET
 
 from . import security
 
 
 class AwsError(Exception):
-    def __init__(self, msg, status=0, code=""):
+    def __init__(self, msg, status=0, code="") -> None:
         super().__init__(msg)
         self.status, self.code = status, code
 
@@ -50,7 +51,7 @@ def signing_key(secret, date, region, service):
     return _h(_h(_h(_h(("AWS4" + secret).encode(), date), region), service), "aws4_request")
 
 
-def sign(method, url, headers, body, access, secret, region, service, now=None, content_sha=True):
+def sign(method, url, headers, body, access, secret, region, service, now=None, content_sha=True) -> dict[Any, Any]:
     """Devolve os cabeçalhos com Authorization (AWS Signature V4)."""
     now = now or dt.datetime.now(dt.timezone.utc)
     amz, date = now.strftime("%Y%m%dT%H%M%SZ"), now.strftime("%Y%m%d")
@@ -80,10 +81,10 @@ def sign(method, url, headers, body, access, secret, region, service, now=None, 
 
 # ------------------------------------------------------------------ cliente
 class Aws:
-    def __init__(self, endpoint, region="sa-east-1", access="test", secret="test", timeout=20):
+    def __init__(self, endpoint, region="sa-east-1", access="test", secret="test", timeout=20) -> None:
         self.endpoint, self.region, self.access, self.secret, self.timeout = check_endpoint(endpoint), region, access, secret, timeout
 
-    def _send(self, method, path, service, body=b"", headers=None, query=""):
+    def _send(self, method, path, service, body=b"", headers=None, query="") -> tuple[Any, dict[str, Any], Any]:
         url = self.endpoint + path + (("?" + query) if query else "")
         h = sign(method, url, headers or {}, body, self.access, self.secret, self.region, service)
         req = urllib.request.Request(security.http_only(url), data=body if method != "GET" else None, method=method, headers=h)
@@ -114,7 +115,7 @@ class Aws:
         return self._send(method, path, service, body, headers, query)
 
     # ---- S3 (caminho-estilo)
-    def s3_create_bucket(self, name):
+    def s3_create_bucket(self, name) -> None:
         # fora de us-east-1 a AWS exige que o pedido repita a região no corpo
         body = b"" if self.region == "us-east-1" else f"<CreateBucketConfiguration><LocationConstraint>{self.region}</LocationConstraint></CreateBucketConfiguration>".encode()
         try:
@@ -123,18 +124,18 @@ class Aws:
             if e.code not in ("BucketAlreadyOwnedByYou",):
                 raise
 
-    def s3_put(self, bucket, key, data: bytes, meta=None):
+    def s3_put(self, bucket, key, data: bytes, meta=None) -> None:
         h = {"Content-Type": "application/octet-stream", **{f"x-amz-meta-{k}": v for k, v in (meta or {}).items()}}
         self.rest("PUT", f"/{bucket}/{urllib.parse.quote(key)}", "s3", data, h)
 
-    def s3_get(self, bucket, key):
+    def s3_get(self, bucket, key) -> tuple[Any, dict[Any, Any]]:
         _, h, data = self.rest("GET", f"/{bucket}/{urllib.parse.quote(key)}", "s3")
         return data, {k.lower(): v for k, v in h.items()}
 
-    def s3_delete(self, bucket, key=None):
+    def s3_delete(self, bucket, key=None) -> None:
         self.rest("DELETE", f"/{bucket}" + (f"/{urllib.parse.quote(key)}" if key else ""), "s3")
 
-    def s3_list(self, bucket, prefix=""):
+    def s3_list(self, bucket, prefix="") -> list[Any]:
         _, _, data = self.rest("GET", f"/{bucket}", "s3", query=urllib.parse.urlencode({"list-type": "2", "prefix": prefix}))
         return [e.text for e in ET.fromstring(data).iter() if e.tag.endswith("Key")]
 
@@ -150,19 +151,19 @@ class Aws:
     def secret_get(self, name):
         return self.json_call("secretsmanager", "secretsmanager", "GetSecretValue", {"SecretId": name}).get("SecretString", "")
 
-    def secret_delete(self, name):
+    def secret_delete(self, name) -> None:
         self.json_call("secretsmanager", "secretsmanager", "DeleteSecret", {"SecretId": name, "ForceDeleteWithoutRecovery": True})
 
-    def param_put(self, name, value, secure=False):
+    def param_put(self, name, value, secure=False) -> None:
         self.json_call("ssm", "AmazonSSM", "PutParameter", {"Name": name, "Value": value, "Type": "SecureString" if secure else "String", "Overwrite": True})
 
     def param_get(self, name):
         return self.json_call("ssm", "AmazonSSM", "GetParameter", {"Name": name, "WithDecryption": True})["Parameter"]["Value"]
 
-    def param_delete(self, name):
+    def param_delete(self, name) -> None:
         self.json_call("ssm", "AmazonSSM", "DeleteParameter", {"Name": name})
 
-    def log_group(self, name, days=30):
+    def log_group(self, name, days=30) -> None:
         try:
             self.json_call("logs", "Logs_20140328", "CreateLogGroup", {"logGroupName": name})
         except AwsError as e:
@@ -170,10 +171,10 @@ class Aws:
                 raise
         self.json_call("logs", "Logs_20140328", "PutRetentionPolicy", {"logGroupName": name, "retentionInDays": days})
 
-    def log_groups(self, prefix):
+    def log_groups(self, prefix) -> list[Any]:
         return [g["logGroupName"] for g in self.json_call("logs", "Logs_20140328", "DescribeLogGroups", {"logGroupNamePrefix": prefix}).get("logGroups", [])]
 
-    def log_group_delete(self, name):
+    def log_group_delete(self, name) -> None:
         self.json_call("logs", "Logs_20140328", "DeleteLogGroup", {"logGroupName": name})
 
     def ecr_create(self, name):
@@ -185,7 +186,7 @@ class Aws:
                 raise
             return self.json_call("ecr", "AmazonEC2ContainerRegistry_V20150921", "DescribeRepositories", {"repositoryNames": [name]})["repositories"][0]["repositoryUri"]
 
-    def ecr_exists(self, name):
+    def ecr_exists(self, name) -> bool:
         try:
             self.json_call("ecr", "AmazonEC2ContainerRegistry_V20150921", "DescribeRepositories", {"repositoryNames": [name]})
             return True
@@ -194,7 +195,7 @@ class Aws:
                 return False
             raise
 
-    def ecr_delete(self, name):
+    def ecr_delete(self, name) -> None:
         self.json_call("ecr", "AmazonEC2ContainerRegistry_V20150921", "DeleteRepository", {"repositoryName": name, "force": True})
 
     def ecs(self, op, payload):
@@ -205,11 +206,11 @@ class Aws:
         return self.query_call("rds", "CreateDBInstance", {"DBInstanceIdentifier": ident, "Engine": engine, "DBInstanceClass": klass, "AllocatedStorage": str(storage),
                                                            "MasterUsername": user, "MasterUserPassword": password, "StorageEncrypted": "true", "BackupRetentionPeriod": "7"}, "2014-10-31")
 
-    def rds_describe(self, ident):
+    def rds_describe(self, ident) -> dict[str, Any]:
         x = self.query_call("rds", "DescribeDBInstances", {"DBInstanceIdentifier": ident}, "2014-10-31")
         return {"status": _find(x, "DBInstanceStatus"), "engine": _find(x, "Engine"), "encrypted": _find(x, "StorageEncrypted")}
 
-    def rds_delete(self, ident):
+    def rds_delete(self, ident) -> None:
         self.query_call("rds", "DeleteDBInstance", {"DBInstanceIdentifier": ident, "SkipFinalSnapshot": "true"}, "2014-10-31")
 
     def r53_zone(self, domain, ref):
@@ -218,13 +219,13 @@ class Aws:
         _, _, data = self.rest("POST", "/2013-04-01/hostedzone", "route53", body, {"Content-Type": "application/xml"})
         return _find(_xml(data), "Id").split("/")[-1]
 
-    def r53_record(self, zone, name, value, rtype="CNAME", action="UPSERT"):
+    def r53_record(self, zone, name, value, rtype="CNAME", action="UPSERT") -> None:
         body = ('<?xml version="1.0" encoding="UTF-8"?><ChangeResourceRecordSetsRequest xmlns="https://route53.amazonaws.com/doc/2013-04-01/"><ChangeBatch><Changes><Change>'
                 f"<Action>{action}</Action><ResourceRecordSet><Name>{name}</Name><Type>{rtype}</Type><TTL>300</TTL><ResourceRecords><ResourceRecord><Value>{value}</Value></ResourceRecord></ResourceRecords></ResourceRecordSet>"
                 "</Change></Changes></ChangeBatch></ChangeResourceRecordSetsRequest>").encode()
         self.rest("POST", f"/2013-04-01/hostedzone/{zone}/rrset/", "route53", body, {"Content-Type": "application/xml"})
 
-    def r53_records(self, zone):
+    def r53_records(self, zone) -> list[Any]:
         _, _, data = self.rest("GET", f"/2013-04-01/hostedzone/{zone}/rrset", "route53")
         root, out = _xml(data), []
         for rs in root.iter():
@@ -232,10 +233,10 @@ class Aws:
                 out.append((_find(rs, "Name"), _find(rs, "Type"), _find(rs, "Value")))
         return out
 
-    def r53_zone_delete(self, zone):
+    def r53_zone_delete(self, zone) -> None:
         self.rest("DELETE", f"/2013-04-01/hostedzone/{zone}", "route53")
 
-    def ping(self):
+    def ping(self) -> bool:
         """Teste de conexão: lista buckets (S3 existe em todo emulador)."""
         self.rest("GET", "/", "s3")
         return True
@@ -255,7 +256,7 @@ def _find(root, tag):
     return ""
 
 
-def _err(data):
+def _err(data) -> tuple[Any, Any]:
     try:
         j = json.loads(data)
         return (j.get("__type") or j.get("code") or "").split("#")[-1], j.get("message") or j.get("Message") or ""

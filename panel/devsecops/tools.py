@@ -11,6 +11,7 @@ import tempfile
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 from .. import halt
 from .policy import finding
@@ -49,7 +50,7 @@ def _json(text, what):
     return data
 
 
-def trivy(repo, runner=None):
+def trivy(repo, runner=None) -> list[Any]:
     """Vulnerabilidades das dependências e segredos nos arquivos."""
     out = []
     data = _json(_run(["trivy", "fs", "--quiet", "--format", "json", "--scanners", "vuln,secret", "--skip-dirs", ".git", str(repo)], runner).stdout, dict)
@@ -73,7 +74,7 @@ def _gitleaks_report(repo, runner, extra):
         return _json(report.read_text(errors="replace").strip() or "null", (list, type(None))) or []
 
 
-def gitleaks(repo, runner=None):
+def gitleaks(repo, runner=None) -> list[Any]:
     """Segredos nos arquivos de agora e no histórico. O que ainda está no código não é repetido como achado do histórico."""
     out, current = [], set()
     for r in _gitleaks_report(repo, runner, ["--no-git"]):
@@ -91,7 +92,7 @@ def gitleaks(repo, runner=None):
     return out
 
 
-def _rules_reachable(config):
+def _rules_reachable(config) -> None:
     """Sem acesso ao site das regras o Semgrep insiste por mais de um minuto e termina calado: melhor saber antes."""
     try:
         urllib.request.urlopen(f"https://semgrep.dev/c/{config}", timeout=10).close()
@@ -101,7 +102,7 @@ def _rules_reachable(config):
         raise ToolFailed(f"sem acesso a semgrep.dev, de onde vêm as regras ({getattr(e, 'reason', e)}). Para usar regras locais, defina PANEL_SEMGREP_CONFIG") from None
 
 
-def semgrep(repo, runner=None):
+def semgrep(repo, runner=None) -> list[Any]:
     """Código inseguro. As regras vêm de semgrep.dev a cada varredura; PANEL_SEMGREP_CONFIG aponta para um arquivo ou pasta de regras local."""
     config = os.environ.get("PANEL_SEMGREP_CONFIG") or "p/default"
     if runner is None and config.startswith(("p/", "r/")):
@@ -124,7 +125,7 @@ def semgrep(repo, runner=None):
 TOOLS = (("Trivy fs", "trivy", trivy), ("Gitleaks", "gitleaks", gitleaks), ("Semgrep", "semgrep", semgrep))
 
 
-def external_scans(repo: Path, which=shutil.which, runner=None):
+def external_scans(repo: Path, which=shutil.which, runner=None) -> tuple[Any, list[Any]]:
     """Roda as ferramentas que estiverem instaladas → (achados, linhas de log)."""
     out, log = [], []
     for label, program, scan in TOOLS:
@@ -149,7 +150,7 @@ def _secret_place(f):
     return (f["subject"], commit.group(1)) if f["cat"] == "history" and commit else None
 
 
-def drop_repeated_secrets(known, extra):
+def drop_repeated_secrets(known, extra) -> list[Any]:
     """Tira de `extra` o segredo que outra ferramenta já apontou no mesmo lugar: um problema é um achado e, se for aceito, uma exceção."""
     seen, out = {_secret_place(f) for f in known}, []
     for f in extra:

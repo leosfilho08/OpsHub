@@ -7,6 +7,7 @@ import re
 import threading
 import urllib.parse
 import uuid
+from typing import Any
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from xml.sax.saxutils import escape
 
@@ -14,16 +15,16 @@ from .aws import signing_key
 
 
 class SimulatedAws:
-    def __init__(self, access="test", secret="test", unsupported=(), region="sa-east-1", store=None):
+    def __init__(self, access="test", secret="test", unsupported=(), region="sa-east-1", store=None) -> None:
         self.store = store                          # pasta para os arquivos do S3; sem ela, tudo fica na memória
         self.access, self.secret, self.region = access, secret, region
         self.unsupported, self.fail = set(unsupported), set()      # serviços ausentes; "servico:Operacao" que devem falhar
         self.lock = threading.Lock()
         self.calls = []
         self.reset()
-        self.srv = None
+        self.srv: Any = None
 
-    def reset(self):
+    def reset(self) -> None:
         self.s3, self.secrets, self.params, self.logs, self.ecr = {}, {}, {}, {}, {}
         self.ecs = {"clusters": {}, "taskdefs": {}, "services": {}}
         self.rds, self.r53 = {}, {}
@@ -34,19 +35,19 @@ class SimulatedAws:
 
         class H(BaseHTTPRequestHandler):
             protocol_version = "HTTP/1.1"
-            def log_message(self, *a): pass
-            def do_GET(self): outer._handle(self, "GET")
-            def do_POST(self): outer._handle(self, "POST")
-            def do_PUT(self): outer._handle(self, "PUT")
-            def do_DELETE(self): outer._handle(self, "DELETE")
-            def do_HEAD(self): outer._handle(self, "HEAD")
+            def log_message(self, *a) -> None: pass
+            def do_GET(self) -> None: outer._handle(self, "GET")
+            def do_POST(self) -> None: outer._handle(self, "POST")
+            def do_PUT(self) -> None: outer._handle(self, "PUT")
+            def do_DELETE(self) -> None: outer._handle(self, "DELETE")
+            def do_HEAD(self) -> None: outer._handle(self, "HEAD")
         self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
         self.srv.daemon_threads = True
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.endpoint = f"http://127.0.0.1:{self.srv.server_address[1]}"
         return self
 
-    def stop(self):
+    def stop(self) -> None:
         if self.srv:
             self.srv.shutdown()
             self.srv.server_close()
@@ -74,7 +75,7 @@ class SimulatedAws:
         return (service, None) if hmac.compare_digest(exp, sig) else (None, "SignatureDoesNotMatch")
 
     # ------------------------------------------------------------------ despacho
-    def _handle(self, h, method):
+    def _handle(self, h, method) -> None:
         path, _, query = h.path.partition("?")
         n = int(h.headers.get("Content-Length") or 0)
         body = h.rfile.read(n) if n else b""
@@ -95,7 +96,7 @@ class SimulatedAws:
         self._reply(h, code, payload, ctype, hdr)
 
     @staticmethod
-    def _reply(h, code, payload, ctype="application/x-amz-json-1.1", hdr=None):
+    def _reply(h, code, payload, ctype="application/x-amz-json-1.1", hdr=None) -> None:
         data = payload if isinstance(payload, bytes) else (payload.encode() if isinstance(payload, str) else json.dumps(payload).encode())
         h.send_response(code)
         h.send_header("Content-Type", ctype)
@@ -106,7 +107,7 @@ class SimulatedAws:
         if h.command != "HEAD":
             h.wfile.write(data)
 
-    def _json(self, h, service, body, ops):
+    def _json(self, h, service, body, ops) -> tuple[int, Any, str, dict[Any, Any]]:
         op = h.headers.get("X-Amz-Target", "").split(".")[-1]
         self.calls.append((service, op, "ok"))
         if f"{service}:{op}" in self.fail:
@@ -169,76 +170,76 @@ class SimulatedAws:
 
     # ---- Secrets Manager
     def _svc_secretsmanager(self, h, method, path, query, body):
-        def create(d):
+        def create(d) -> dict[str, Any]:
             if d["Name"] in self.secrets:
                 raise _Err(400, "ResourceExistsException", d["Name"])
             self.secrets[d["Name"]] = d.get("SecretString", "")
             return {"ARN": f"arn:aws:secretsmanager:{self.region}:000000000000:secret:{d['Name']}-AbCdEf", "Name": d["Name"]}
 
-        def put(d):
+        def put(d) -> dict[str, Any]:
             self._need(self.secrets, d["SecretId"], "ResourceNotFoundException")
             self.secrets[d["SecretId"]] = d["SecretString"]
             return {"Name": d["SecretId"]}
 
-        def get(d):
+        def get(d) -> dict[str, Any]:
             self._need(self.secrets, d["SecretId"], "ResourceNotFoundException")
             return {"Name": d["SecretId"], "SecretString": self.secrets[d["SecretId"]]}
 
-        def delete(d):
+        def delete(d) -> dict[str, Any]:
             self.secrets.pop(d["SecretId"], None)
             return {"Name": d["SecretId"]}
         return self._json(h, "secretsmanager", body, {"CreateSecret": create, "PutSecretValue": put, "GetSecretValue": get, "DeleteSecret": delete})
 
     @staticmethod
-    def _need(store, key, code):
+    def _need(store, key, code) -> None:
         if key not in store:
             raise _Err(400, code, key)
 
     def _svc_ssm(self, h, method, path, query, body):
-        def put(d):
+        def put(d) -> dict[str, Any]:
             self.params[d["Name"]] = {"v": d["Value"], "t": d.get("Type", "String")}
             return {"Version": 1}
 
-        def get(d):
+        def get(d) -> dict[str, Any]:
             self._need(self.params, d["Name"], "ParameterNotFound")
             return {"Parameter": {"Name": d["Name"], "Value": self.params[d["Name"]]["v"], "Type": self.params[d["Name"]]["t"]}}
 
-        def delete(d):
+        def delete(d) -> dict[Any, Any]:
             self._need(self.params, d["Name"], "ParameterNotFound")
             del self.params[d["Name"]]
             return {}
         return self._json(h, "ssm", body, {"PutParameter": put, "GetParameter": get, "DeleteParameter": delete})
 
     def _svc_logs(self, h, method, path, query, body):
-        def create(d):
+        def create(d) -> dict[Any, Any]:
             if d["logGroupName"] in self.logs:
                 raise _Err(400, "ResourceAlreadyExistsException", d["logGroupName"])
             self.logs[d["logGroupName"]] = {"days": None}
             return {}
 
-        def retention(d):
+        def retention(d) -> dict[Any, Any]:
             self._need(self.logs, d["logGroupName"], "ResourceNotFoundException")
             self.logs[d["logGroupName"]]["days"] = d["retentionInDays"]
             return {}
 
-        def describe(d):
+        def describe(d) -> dict[str, Any]:
             return {"logGroups": [{"logGroupName": k, "retentionInDays": v["days"]} for k, v in self.logs.items() if k.startswith(d.get("logGroupNamePrefix", ""))]}
 
-        def delete(d):
+        def delete(d) -> dict[Any, Any]:
             self._need(self.logs, d["logGroupName"], "ResourceNotFoundException")
             del self.logs[d["logGroupName"]]
             return {}
         return self._json(h, "logs", body, {"CreateLogGroup": create, "PutRetentionPolicy": retention, "DescribeLogGroups": describe, "DeleteLogGroup": delete})
 
     def _svc_ecr(self, h, method, path, query, body):
-        def create(d):
+        def create(d) -> dict[str, Any]:
             n = d["repositoryName"]
             if n in self.ecr:
                 raise _Err(400, "RepositoryAlreadyExistsException", n)
             self.ecr[n] = {"uri": f"000000000000.dkr.ecr.{self.region}.amazonaws.com/{n}", "immutable": d.get("imageTagMutability") == "IMMUTABLE", "scan": bool(d.get("imageScanningConfiguration", {}).get("scanOnPush"))}
             return {"repository": {"repositoryName": n, "repositoryUri": self.ecr[n]["uri"]}}
 
-        def describe(d):
+        def describe(d) -> dict[str, Any]:
             out = []
             for n in d.get("repositoryNames", []):
                 if n not in self.ecr:
@@ -246,7 +247,7 @@ class SimulatedAws:
                 out.append({"repositoryName": n, "repositoryUri": self.ecr[n]["uri"], "imageTagMutability": "IMMUTABLE" if self.ecr[n]["immutable"] else "MUTABLE"})
             return {"repositories": out}
 
-        def delete(d):
+        def delete(d) -> dict[Any, Any]:
             if d["repositoryName"] not in self.ecr:
                 raise _Err(400, "RepositoryNotFoundException", d["repositoryName"])
             del self.ecr[d["repositoryName"]]
@@ -256,44 +257,44 @@ class SimulatedAws:
     def _svc_ecs(self, h, method, path, query, body):
         e = self.ecs
 
-        def cluster(d):
+        def cluster(d) -> dict[str, Any]:
             e["clusters"][d["clusterName"]] = True
             return {"cluster": {"clusterName": d["clusterName"], "status": "ACTIVE"}}
 
-        def taskdef(d):
+        def taskdef(d) -> dict[str, Any]:
             rev = sum(1 for k in e["taskdefs"] if k.split(":")[0] == d["family"]) + 1
             arn = f"{d['family']}:{rev}"
             e["taskdefs"][arn] = d
             return {"taskDefinition": {"taskDefinitionArn": f"arn:aws:ecs:{self.region}:000000000000:task-definition/{arn}", "family": d["family"], "revision": rev}}
 
-        def service(d):
+        def service(d) -> dict[str, Any]:
             self._need(e["clusters"], d["cluster"], "ClusterNotFoundException")
             if not d.get("networkConfiguration", {}).get("awsvpcConfiguration", {}).get("subnets"):
                 raise _Err(400, "InvalidParameterException", "networkConfiguration é obrigatório com awsvpc")
             e["services"][(d["cluster"], d["serviceName"])] = d
             return {"service": {"serviceName": d["serviceName"], "desiredCount": d.get("desiredCount", 1), "status": "ACTIVE"}}
 
-        def describe(d):
+        def describe(d) -> dict[str, Any]:
             sv = [{"serviceName": n, "desiredCount": e["services"][(d["cluster"], n)]["desiredCount"], "status": "ACTIVE", "taskDefinition": e["services"][(d["cluster"], n)]["taskDefinition"]}
                   for n in d.get("services", []) if (d["cluster"], n) in e["services"]]
             return {"services": sv, "failures": []}
 
-        def delsvc(d):
+        def delsvc(d) -> dict[Any, Any]:
             e["services"].pop((d["cluster"], d["service"]), None)
             return {}
 
-        def delcluster(d):
+        def delcluster(d) -> dict[Any, Any]:
             e["clusters"].pop(d["cluster"], None)
             return {}
 
-        def deregister(d):
+        def deregister(d) -> dict[Any, Any]:
             e["taskdefs"].pop(d["taskDefinition"].split("/")[-1], None)
             return {}
         return self._json(h, "ecs", body, {"CreateCluster": cluster, "RegisterTaskDefinition": taskdef, "CreateService": service, "DescribeServices": describe,
                                            "DeleteService": delsvc, "DeleteCluster": delcluster, "DeregisterTaskDefinition": deregister})
 
     # ---- RDS (protocolo query, resposta XML)
-    def _svc_rds(self, h, method, path, query, body):
+    def _svc_rds(self, h, method, path, query, body) -> tuple[int, str, str, dict[Any, Any]]:
         p = dict(urllib.parse.parse_qsl(body.decode()))
         act = p.get("Action", "")
         self.calls.append(("rds", act, "ok"))
@@ -301,7 +302,7 @@ class SimulatedAws:
             raise _Err(500, "InternalFailure", "falha injetada")
         ident = p.get("DBInstanceIdentifier", "")
 
-        def node():
+        def node() -> str:
             r = self.rds[ident]
             return (f"<DBInstance><DBInstanceIdentifier>{ident}</DBInstanceIdentifier><Engine>{r['engine']}</Engine><DBInstanceStatus>available</DBInstanceStatus>"
                     f"<StorageEncrypted>{r['enc']}</StorageEncrypted></DBInstance>")
@@ -323,14 +324,14 @@ class SimulatedAws:
         raise _Err(400, "InvalidAction", act)
 
     # ---- Route 53 (REST/XML)
-    def _svc_route53(self, h, method, path, query, body):
+    def _svc_route53(self, h, method, path, query, body) -> tuple[int, str, str, dict[Any, Any]]:
         self.calls.append(("route53", method, path))
         m = re.match(r"^/2013-04-01/hostedzone(?:/([^/]+))?(?:/(rrset)/?)?$", path)
         if not m:
             raise _Err(404, "NoSuchHostedZone", path)
         zid, sub = m.group(1), m.group(2)
         if not zid and method == "POST":
-            name = re.search(rb"<Name>([^<]+)</Name>", body).group(1).decode()
+            name = re.search(rb"<Name>([^<]+)</Name>", body).group(1).decode()      # type: ignore[union-attr]
             zid = "Z" + uuid.uuid4().hex[:12].upper()
             self.r53[zid] = {"name": name, "records": {}}
             return 201, f"<CreateHostedZoneResponse><HostedZone><Id>/hostedzone/{zid}</Id><Name>{name}</Name></HostedZone></CreateHostedZoneResponse>", "text/xml", {}
@@ -338,7 +339,7 @@ class SimulatedAws:
             raise _Err(404, "NoSuchHostedZone", zid or "")
         if sub and method == "POST":
             for ch in re.findall(rb"<Change>(.*?)</Change>", body, re.S):
-                f = lambda t: re.search(rb"<" + t + rb">([^<]+)</" + t + rb">", ch).group(1).decode()
+                f = lambda t: re.search(rb"<" + t + rb">([^<]+)</" + t + rb">", ch).group(1).decode()      # type: ignore[union-attr]
                 act, name, typ, val = f(b"Action"), f(b"Name"), f(b"Type"), f(b"Value")
                 if act == "DELETE":
                     self.r53[zid]["records"].pop((name, typ), None)
@@ -355,7 +356,7 @@ class SimulatedAws:
 
 
 class _Err(Exception):
-    def __init__(self, status, code, msg):
+    def __init__(self, status, code, msg) -> None:
         super().__init__(msg)
         self.status, self.code, self.msg = status, code, msg
 

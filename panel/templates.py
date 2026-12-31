@@ -5,6 +5,7 @@ import json
 import re
 import zipfile
 from pathlib import Path
+from typing import Any
 
 from . import gitops
 from .area import Area
@@ -13,7 +14,7 @@ from .templates_compose import TEMPLATE as TEMPLATE_COMPOSE
 IGNORE = "node_modules\n.git\n.env\n*.log\ndist\n.next\ntarget\n"
 
 
-def _dockerfile_node(extra=""):
+def _dockerfile_node(extra="") -> str:
     return f"""FROM node:22-alpine AS build
 WORKDIR /app
 COPY package*.json ./
@@ -30,7 +31,7 @@ HEALTHCHECK --interval=30s --timeout=3s CMD wget -qO- http://127.0.0.1:${{PORT:-
 """
 
 
-TEMPLATES = {
+TEMPLATES: dict[str, dict[str, Any]] = {
     "nestjs": {
         "name": "NestJS (API)", "stack": "Node 22 · NestJS · TypeScript", "kind": "web", "port": 3000, "health": "/health", "needs_db": None,
         "desc": "API REST com /health e /version, testes com Jest e Dockerfile multi-stage.",
@@ -133,7 +134,7 @@ TEMPLATES = {
 }
 
 
-def toml_for(t):
+def toml_for(t) -> str:
     L = ["[app]", f"port = {t['port'] or 3000}", f'health_path = "{t["health"]}"', ""]
     if t.get("test_command"):
         L += ["[test]", f'image = "{t["test_image"]}"', f'command = "{t["test_command"]}"', ""]
@@ -141,7 +142,7 @@ def toml_for(t):
     return "\n".join(L)
 
 
-def files_of(tid):
+def files_of(tid) -> dict[str, Any]:
     t = TEMPLATES[tid]
     f = dict(t["files"])
     f["opshub.toml"] = toml_for(t)
@@ -150,7 +151,7 @@ def files_of(tid):
     return f
 
 
-def catalog():
+def catalog() -> list[dict[str, Any]]:
     return [{"id": k, "name": t["name"], "stack": t["stack"], "kind": t["kind"], "desc": t["desc"], "port": t["port"], "needs_db": t["needs_db"], "schedule": t.get("schedule", ""),
              "files": sorted(files_of(k))} for k, t in TEMPLATES.items()]
 
@@ -163,13 +164,13 @@ def make_zip(tid):
     return buf.getvalue()
 
 
-def write_repo(tid, dest: Path):
+def write_repo(tid, dest: Path) -> None:
     """Cria um repositório Git local com os arquivos do template e um commit inicial."""
     gitops.create_repo(dest, files_of(tid), f"Projeto inicial ({TEMPLATES[tid]['name']})")
 
 
 class TemplatesMixin(Area):
-    def starters(self):
+    def starters(self) -> list[dict[str, Any]]:
         return catalog()
 
     def starter_files(self, tid):
@@ -182,7 +183,7 @@ class TemplatesMixin(Area):
             raise self.Error("template não encontrado", 404)
         return make_zip(tid)
 
-    def starter_create(self, actor, tid, d):
+    def starter_create(self, actor, tid, d) -> dict[str, Any]:
         """Cria a aplicação já configurada. Código vai para um repo GitHub (existente ou novo) ou, sem GitHub, para um repositório local gerenciado pelo painel."""
         self.require(actor, "dev")
         if tid not in TEMPLATES:
@@ -235,7 +236,7 @@ class TemplatesMixin(Area):
         finally:
             self.cfg.allow_local_repos = was
 
-    def _template_push_gitlab(self, actor, tid, gl_repo, create, app_name, host=None):
+    def _template_push_gitlab(self, actor, tid, gl_repo, create, app_name, host=None) -> tuple[str, str]:
         from . import gitlab
         parts = gl_repo.split("/")
         if len(parts) < 2 or not all(re.match(r"^[A-Za-z0-9._-]{1,100}$", p) and p not in (".", "..") for p in parts):
@@ -257,7 +258,7 @@ class TemplatesMixin(Area):
             raise self.Error(f"falha ao enviar os arquivos: {data.get('message', st)} (o projeto existe e está vazio?)", 502)
         return f"https://{host}/{owner}/{repo}.git", f"GitLab {owner}/{repo}"
 
-    def _template_push_github(self, actor, tid, gh_repo, create, app_name):
+    def _template_push_github(self, actor, tid, gh_repo, create, app_name) -> tuple[str, str]:
         from .github import GitHub
         m = re.match(r"^([A-Za-z0-9-]{1,39})/([A-Za-z0-9._-]{1,100})$", gh_repo)
         if not m:

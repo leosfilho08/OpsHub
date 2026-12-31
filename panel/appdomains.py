@@ -2,6 +2,7 @@
 
 A senha é conferida pelo proxy, antes de o acesso chegar à aplicação. O painel guarda só o resumo dela (bcrypt), cifrado."""
 import json
+from typing import Any
 
 from . import proxy as proxymod
 from .area import Area
@@ -28,7 +29,7 @@ class AppDomainsMixin(Area):
         """[(endereço, "" ou o principal para onde leva)], o principal primeiro."""
         return [(a["domain"], "")] * bool(a["domain"]) + [(x["domain"], a["domain"] if x["redirect"] else "") for x in extras(a)]
 
-    def _checked_domains(self, a, main, others):
+    def _checked_domains(self, a, main, others) -> tuple[Any, list[Any]]:
         main, seen, out = str(main or "").strip().lower(), set(), []
         if not isinstance(others, list) or len(others) > MAX_EXTRA:
             raise PanelError(f"no máximo {MAX_EXTRA} endereços além do principal")
@@ -50,7 +51,7 @@ class AppDomainsMixin(Area):
             raise PanelError("escreva o domínio principal antes de acrescentar outros", 400, {"field": "domain"})
         return main, out
 
-    def _no_cluster(self, a):
+    def _no_cluster(self, a) -> None:
         if (self.p.machines.placements(a, persist=False)[0] or [{}])[0].get("k8s"):
             raise PanelError("em um cluster Kubernetes, só o domínio principal é configurado pelo painel; o resto fica no Ingress do cluster", 409)
 
@@ -86,7 +87,7 @@ class AppDomainsMixin(Area):
         self.db.audit(actor["username"], "app.senha_de_acesso", a["name"], f"pede a senha de {user}" if user else "não pede mais senha")
         return self.app_access(app_id)
 
-    def _save_or_undo(self, a, save):
+    def _save_or_undo(self, a, save) -> None:
         """Se o proxy recusar a mudança, os endereços de antes continuam valendo."""
         save()
         ok, why = self.p.machines.sync_proxy()
@@ -95,6 +96,6 @@ class AppDomainsMixin(Area):
             self.p.machines.sync_proxy(force=True)
             raise PanelError(f"o proxy recusou a mudança, então nada mudou: {str(why)[-200:]}", 500)
 
-    def app_access(self, app_id):
+    def app_access(self, app_id) -> dict[str, Any]:
         a = self.p.apps.get_app(app_id)
         return {"domain": a["domain"], "others": extras(a), "user": a["access_user"]}

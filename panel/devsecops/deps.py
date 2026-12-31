@@ -4,20 +4,21 @@ import re
 import time
 import tomllib
 from pathlib import Path
+from typing import Any
 
 from .code import read_text, walk
 from .policy import finding
 
 
 # ----------------------------------------------------------------------------- SCA: lockfiles
-def _purl(eco, name, ver):
+def _purl(eco, name, ver) -> str:
     t = {"npm": "npm", "PyPI": "pypi", "Go": "golang", "RubyGems": "gem", "Packagist": "composer", "crates.io": "cargo"}[eco]
     n = name.lower().replace("_", "-") if eco == "PyPI" else name
     n = n.replace("@", "%40", 1) if n.startswith("@") else n
     return f"pkg:{t}/{n}@{ver}"
 
 
-def comp(eco, name, ver, dev=False, src=""):
+def comp(eco, name, ver, dev=False, src="") -> dict[str, Any]:
     return {"eco": eco, "name": name, "version": ver, "dev": dev, "src": src, "purl": _purl(eco, name, ver)}
 
 
@@ -28,14 +29,14 @@ def _json(p):
         return {}
 
 
-def parse_package_lock(p, rel):
+def parse_package_lock(p, rel) -> list[Any]:
     d, out = _json(p), []
     if isinstance(d.get("packages"), dict):
         for k, v in d["packages"].items():
             if k and isinstance(v, dict) and v.get("version") and "node_modules/" in k:
                 out.append(comp("npm", k.rsplit("node_modules/", 1)[1], v["version"], bool(v.get("dev")), rel))
     else:
-        def rec(deps):
+        def rec(deps) -> None:
             for n, v in (deps or {}).items():
                 if isinstance(v, dict) and v.get("version") and re.match(r"^\d", str(v["version"])):
                     out.append(comp("npm", n, v["version"], bool(v.get("dev")), rel))
@@ -44,7 +45,7 @@ def parse_package_lock(p, rel):
     return out
 
 
-def parse_yarn_lock(p, rel):
+def parse_yarn_lock(p, rel) -> list[Any]:
     out, name = [], None
     for line in read_text(p).splitlines():
         if line and not line.startswith((" ", "#")) and line.rstrip().endswith(":"):
@@ -56,7 +57,7 @@ def parse_yarn_lock(p, rel):
     return out
 
 
-def parse_pnpm_lock(p, rel):
+def parse_pnpm_lock(p, rel) -> list[Any]:
     out = []
     for line in read_text(p).splitlines():
         m = re.match(r"^\s{2}'?/?((?:@[^/@\s']+/)?[^@/\s'(]+)[@/](\d[^:'(\s]*)", line)
@@ -65,7 +66,7 @@ def parse_pnpm_lock(p, rel):
     return out
 
 
-def parse_requirements(p, rel):
+def parse_requirements(p, rel) -> tuple[list[Any], list[Any]]:
     out, hyg = [], []
     for ln, line in enumerate(read_text(p).splitlines(), 1):
         s = line.split("#", 1)[0].strip()
@@ -82,7 +83,7 @@ def parse_requirements(p, rel):
     return out, hyg
 
 
-def parse_toml_lock(p, rel, eco):
+def parse_toml_lock(p, rel, eco) -> list[Any]:
     try:
         d = tomllib.loads(read_text(p))
     except tomllib.TOMLDecodeError:
@@ -90,7 +91,7 @@ def parse_toml_lock(p, rel, eco):
     return [comp(eco, x["name"], x["version"], False, rel) for x in d.get("package", []) if isinstance(x, dict) and x.get("name") and x.get("version") and x.get("source", "registry") is not None]
 
 
-def parse_pipfile_lock(p, rel):
+def parse_pipfile_lock(p, rel) -> list[Any]:
     d, out = _json(p), []
     for sect, dev in (("default", False), ("develop", True)):
         for n, v in (d.get(sect) or {}).items():
@@ -99,7 +100,7 @@ def parse_pipfile_lock(p, rel):
     return out
 
 
-def parse_composer_lock(p, rel):
+def parse_composer_lock(p, rel) -> list[Any]:
     d, out = _json(p), []
     for sect, dev in (("packages", False), ("packages-dev", True)):
         for v in d.get(sect) or []:
@@ -108,7 +109,7 @@ def parse_composer_lock(p, rel):
     return out
 
 
-def parse_go_mod(p, rel):
+def parse_go_mod(p, rel) -> list[Any]:
     out, inblock = [], False
     for line in read_text(p).splitlines():
         s = line.split("//", 1)[0].strip()
@@ -123,7 +124,7 @@ def parse_go_mod(p, rel):
     return out
 
 
-def parse_gemfile_lock(p, rel):
+def parse_gemfile_lock(p, rel) -> list[Any]:
     out, spec = [], False
     for line in read_text(p).splitlines():
         if line.strip() == "specs:":
@@ -135,7 +136,7 @@ def parse_gemfile_lock(p, rel):
     return out
 
 
-def scan_dependencies(root: Path):
+def scan_dependencies(root: Path) -> tuple[list[Any], Any, list[Any]]:
     """→ (componentes, achados de higiene, avisos). Lê os lockfiles conhecidos; sem lockfile, só higiene."""
     comps, hyg, notes = [], [], []
     names = {}
@@ -197,7 +198,7 @@ def scan_dependencies(root: Path):
 
 
 # ----------------------------------------------------------------------------- SBOM (CycloneDX 1.5)
-def build_sbom(components, name, version, tool="opshub-panel"):
+def build_sbom(components, name, version, tool="opshub-panel") -> dict[str, Any]:
     return {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1, "metadata": {"timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "tools": [{"name": tool}],
             "component": {"type": "application", "name": name, "version": version}},
             "components": [{"type": "library", "name": c["name"], "version": c["version"], "purl": c["purl"], "scope": "optional" if c.get("dev") else "required"} for c in components]}

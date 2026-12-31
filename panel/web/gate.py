@@ -8,6 +8,7 @@ import shutil
 import sqlite3
 import time
 import uuid
+from typing import Any
 
 import h11
 from starlette.concurrency import run_in_threadpool
@@ -38,7 +39,7 @@ def room(folder):
 class Refused(Exception):
     """Pedido recusado antes de chegar à rota."""
 
-    def __init__(self, status, message):
+    def __init__(self, status, message) -> None:
         super().__init__(message)
         self.status = status
 
@@ -47,18 +48,19 @@ class Visit:
     """Um pedido: quem é, de onde vem e o que mandou. É o `ctx` que as rotas recebem."""
     __slots__ = ("method", "path", "headers", "query", "ip", "secure", "token", "csrf_error", "raw", "body", "user", "uid", "cookies", "status", "own_cert", "unread", "size", "file")
 
-    def __init__(self, method, path, headers, ip, secure):
+    def __init__(self, method, path, headers, ip, secure) -> None:
         self.method, self.path, self.headers, self.ip, self.secure = method, path, headers, ip, secure
         self.query, self.raw, self.body, self.user, self.uid, self.cookies, self.status, self.file = {}, b"", Sent(), None, "-", [], 0, ""
+        self.own_cert = False
         size = headers.getlist("content-length")
-        self.size = int(size[0]) if len(size) == 1 and size[0].isascii() and size[0].isdigit() else None if size else 0
+        self.size: Any = int(size[0]) if len(size) == 1 and size[0].isascii() and size[0].isdigit() else None if size else 0
         if "transfer-encoding" in headers:
             self.size = None
         self.unread = self.size != 0
         self.token, self.csrf_error = self._token()
 
     @property
-    def gzip(self):
+    def gzip(self) -> bool:
         return "gzip" in self.headers.get("accept-encoding", "")
 
     def _token(self):
@@ -75,7 +77,7 @@ class Visit:
                 return "", "pedido bloqueado pela proteção contra CSRF; recarregue a página"
         return token, ""
 
-    async def read(self, receive):
+    async def read(self, receive) -> None:
         """Lê o corpo inteiro. Só depois disto a conexão pode ser reaproveitada."""
         if self.size > MAX_BODY:
             raise Refused(413, "corpo grande demais")
@@ -89,7 +91,7 @@ class Visit:
         self.raw, self.unread = b"".join(parts), False
 
 
-    async def save(self, receive, folder):
+    async def save(self, receive, folder) -> None:
         """Grava o corpo em um arquivo da pasta, sem passar pela memória."""
         if not self.size:
             raise Refused(400, "escolha um arquivo")
@@ -111,7 +113,7 @@ class Visit:
         self.unread = False
 
 
-    async def discard(self, receive):
+    async def discard(self, receive) -> None:
         """Recusado antes de ler: joga fora o começo do corpo, para um navegador que ainda está enviando conseguir ler o motivo."""
         seen = 0
         while self.unread and seen < DISCARD:
@@ -122,16 +124,16 @@ class Visit:
             self.unread = message.get("more_body", False)
 
 
-def same_origin(headers):
+def same_origin(headers) -> bool:
     origin = headers.get("origin", "")
     return not origin or origin.split("://", 1)[-1].rstrip("/") == headers.get("host", "")
 
 
-def disk_full(e):
+def disk_full(e) -> bool:
     return isinstance(e, sqlite3.OperationalError) and "disk is full" in str(e) or isinstance(e, OSError) and e.errno == errno.ENOSPC
 
 
-def _inside(ip, nets):
+def _inside(ip, nets) -> bool:
     try:
         return any(ipaddress.ip_address(ip) in n for n in nets)
     except ValueError:
@@ -141,16 +143,16 @@ def _inside(ip, nets):
 class Limits:
     """Pedidos por minuto: de quem não entrou, de cada sessão e dos avisos do GitHub e do GitLab."""
 
-    def __init__(self, cfg):
+    def __init__(self, cfg) -> None:
         self.public, self.signed, self.hooks = (security.RateLimiter(n) for n in (cfg.rate_public, cfg.rate_auth, max(600, cfg.rate_public)))
 
 
 class Gate:
-    def __init__(self, app, panel, limits, access, errors):
+    def __init__(self, app, panel, limits, access, errors) -> None:
         self.app, self.panel, self.limits, self.access, self.errors = app, panel, limits, access, errors
         self.nets = security.parse_nets(panel.cfg.trusted_proxies)
 
-    def visit(self, scope):
+    def visit(self, scope) -> Visit:
         headers = Headers(scope=scope)
         peer = (scope.get("client") or ("",))[0]
         ip = security.real_ip(peer, headers.get("x-forwarded-for", ""), self.nets)
@@ -165,7 +167,7 @@ class Gate:
         begin = time.monotonic()
         visit = scope.setdefault("state", {})["visit"] = self.visit(scope)
 
-        async def out(message):
+        async def out(message) -> None:
             if message["type"] == "http.response.start":
                 self._dress(visit, message)
             elif message["type"] == "websocket.accept":
@@ -220,7 +222,7 @@ class Gate:
         return None
 
     @staticmethod
-    def _dress(visit, message):
+    def _dress(visit, message) -> None:
         """Cabeçalhos que toda resposta leva."""
         visit.status, head = message["status"], message["headers"] = message["status"], list(message.get("headers", ()))
         have = {k.lower() for k, _ in head}

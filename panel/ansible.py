@@ -2,6 +2,7 @@
 sobre falhas, servidores inalcançáveis, divergência de configuração (drift, --check) e falta de execução recente."""
 import json
 import time
+from typing import Any
 
 from .area import Area
 from .words import count
@@ -10,7 +11,7 @@ STATUS = ("ok", "changed", "failed")
 
 
 class AnsibleMixin(Area):
-    def ansible_report(self, actor, d, external=False):
+    def ansible_report(self, actor, d, external=False) -> dict[str, Any]:
         """`external`: playbook de um repositório da pessoa. Entra no histórico, mas não diz se os servidores estão no estado que o OpsHub deseja."""
         self.require(actor, "dev")
         pb = str(d.get("playbook", "")).strip()[:200]
@@ -41,13 +42,13 @@ class AnsibleMixin(Area):
         self.ansible_evaluate()
         return {"id": rid, "status": status}
 
-    def _ansible_rows(self, limit=30):
+    def _ansible_rows(self, limit=30) -> list[Any]:
         rows = self.db.q("SELECT * FROM ansible_runs ORDER BY id DESC LIMIT ?", (limit,))
         for r in rows:
             r["hosts"], r["failures"], r["check_mode"] = json.loads(r["hosts"]), json.loads(r["failures"]), bool(r["check_mode"])
         return rows
 
-    def ansible_evaluate(self):
+    def ansible_evaluate(self) -> None:
         last_real = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 AND external=0 ORDER BY id DESC LIMIT 1")
         last_check = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 AND external=0 ORDER BY id DESC LIMIT 1")
         bad = bool(last_real) and last_real["status"] == "failed"
@@ -63,7 +64,7 @@ class AnsibleMixin(Area):
         stale = bool(last_real) and (time.time() - last_real["started_at"]) > stale_days * 86400
         self.p.monitoring.set_alert("ansible.stale", stale, "warning", "Ansible sem execução recente", f"a última execução foi há mais de {stale_days} dias; reaplique para manter patches e firewall em dia")
 
-    def ansible_overview(self):
+    def ansible_overview(self) -> dict[str, Any]:
         runs = self._ansible_rows(30)
         servers = {s["host"]: s for s in self.db.q("SELECT * FROM servers")}
         latest = {}
@@ -77,7 +78,7 @@ class AnsibleMixin(Area):
         return {"runs": runs, "hosts": hosts, "unmanaged_servers": unmanaged, "last": last_real,
                 "stale_days": int(self.db.setting("ansible_stale_days") or 14), "alerts": [a for a in self.p.monitoring.alerts()["active"] if a["key"].startswith("ansible.")]}
 
-    def ansible_prometheus(self):
+    def ansible_prometheus(self) -> dict[str, Any]:
         lr = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 AND external=0 ORDER BY id DESC LIMIT 1")
         lc = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=1 AND external=0 ORDER BY id DESC LIMIT 1")
         return {"last_ts": int(lr["started_at"]) if lr else 0, "last_ok": (0 if lr["status"] == "failed" else 1) if lr else None,

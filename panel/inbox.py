@@ -5,6 +5,7 @@ Segurança: título/texto passam pelo removedor de segredos (diagnose.redact) e 
 (#/...); o painel mostra tudo como texto (nunca HTML); itens de áreas sensíveis só aparecem para dev/admin; abrir um item nunca executa ação."""
 import re
 import time
+from typing import Any
 
 from .area import Area
 from . import diagnose, security
@@ -21,19 +22,19 @@ LINK_RX = re.compile(r"^#/(?!.*\.\.)[A-Za-z0-9/_.-]{0,120}$")
 KEEP_ROWS, KEEP_DAYS, DEDUPE_SECONDS = 1500, 90, 600
 
 
-def settle(db, about):
+def settle(db, about) -> None:
     """O assunto se resolveu (alguém aprovou, o alerta passou, o backup seguinte deu certo): os avisos dele ficam na lista, mas não pedem mais nada."""
     if about:
         db.x("UPDATE inbox SET settled_at=? WHERE about=? AND settled_at IS NULL AND severity IN ('critical','warning')", (time.time(), about))
 
 
-def settle_problems(db, app_id, keep=()):
+def settle_problems(db, app_id, keep=()) -> None:
     """A publicação nova não tem mais estes problemas."""
     marks = ",".join("?" * len(keep))
     db.x(f"UPDATE inbox SET settled_at=? WHERE app_id=? AND event='deploy.attention' AND settled_at IS NULL AND problem NOT IN ({marks})", (time.time(), app_id, *keep))  # nosec B608: só interrogações
 
 
-def settle_problem(db, app_id, problem):
+def settle_problem(db, app_id, problem) -> None:
     db.x("UPDATE inbox SET settled_at=? WHERE app_id=? AND problem=? AND settled_at IS NULL", (time.time(), app_id, problem))
 
 
@@ -83,11 +84,11 @@ GROUP = "CASE WHEN i.problem='' THEN 'n:'||i.id ELSE i.problem||(i.settled_at IS
 
 class InboxMixin(Area):
     @staticmethod
-    def _inbox_roles(user):
+    def _inbox_roles(user) -> list[Any]:
         lvl = security.ROLES[user["role"]]
         return [r for r, n in security.ROLES.items() if n <= lvl]
 
-    def _inbox_scope(self, user):
+    def _inbox_scope(self, user) -> tuple[str, list[Any]]:
         """Trecho de SQL com o que a pessoa pode ver: avisos do perfil dela e, para um cliente, só os das próprias aplicações."""
         roles = self._inbox_roles(user)
         sql, args = f"min_role IN ({','.join('?' * len(roles))})", list(roles)
@@ -96,14 +97,14 @@ class InboxMixin(Area):
             sql, args = f"{sql} AND app_id IN ({','.join('?' * len(ids)) or 'NULL'})", args + ids
         return sql, args
 
-    def inbox_count(self, user):
+    def inbox_count(self, user) -> dict[str, Any]:
         scope, args = self._inbox_scope(user)
         rows = self.db.q(f"SELECT i.severity, COUNT(DISTINCT {GROUP}) n FROM inbox i LEFT JOIN inbox_read r ON r.inbox_id=i.id AND r.user=? WHERE r.inbox_id IS NULL AND i.settled_at IS NULL AND {scope} GROUP BY i.severity", (user["username"], *args))
         by = {r["severity"]: r["n"] for r in rows}
         critical, warning = by.get("critical", 0), by.get("warning", 0)
         return {"unread": sum(by.values()), "critical": critical, "warning": warning, "attention": critical + warning}
 
-    def inbox_list(self, user, filt="all", app_id=None, q="", before=None, limit=40):
+    def inbox_list(self, user, filt="all", app_id=None, q="", before=None, limit=40) -> dict[str, Any]:
         scope, args = self._inbox_scope(user)
         where = [scope]
         if filt == "unread":
@@ -133,7 +134,7 @@ class InboxMixin(Area):
         return {"items": [self._inbox_item(members[g]) for g in groups[:limit]], "more": len(groups) > limit, "counts": self.inbox_count(user)}
 
     @staticmethod
-    def _inbox_item(rows):
+    def _inbox_item(rows) -> dict[Any, Any]:
         """Um aviso, com a data do mais novo. Os de mesmo problema levam em `each` a linha de cada publicação ou aplicação."""
         top = rows[0]
         item = {k: top[k] for k in ("ts", "event", "severity", "title", "body", "link", "app_id", "app_name", "count", "settled_at", "problem")}
@@ -142,7 +143,7 @@ class InboxMixin(Area):
             item["each"] = [{k: r[k] for k in ("id", "ts", "title", "body", "link", "app_id", "app_name", "count")} for r in rows]
         return item
 
-    def inbox_catch_up(self):
+    def inbox_catch_up(self) -> None:
         """Na partida: acerta os avisos gravados antes de existir o assunto e os de uma publicação que terminou com o painel desligado."""
         for r in self.db.q("SELECT id, event, title, link, about FROM inbox WHERE settled_at IS NULL AND severity IN ('critical','warning')"):
             deploy = re.search(r"/pipelines/(\d+)$", r["link"] or "")
@@ -170,7 +171,7 @@ class InboxMixin(Area):
                     self.db.x(f"INSERT OR IGNORE INTO inbox_read(user,inbox_id) SELECT ?, id FROM inbox WHERE id=? AND {scope}", (user["username"], i, *args))
         return self.inbox_count(user)
 
-    def inbox_clear(self, actor):
+    def inbox_clear(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         self.db.x("DELETE FROM inbox")
         self.db.x("DELETE FROM inbox_read")

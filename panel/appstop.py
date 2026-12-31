@@ -1,5 +1,6 @@
 """Parar uma aplicação e ligar de novo, sem que isso pareça uma queda."""
 import time
+from typing import Any
 
 from . import compose
 from .area import Area
@@ -7,7 +8,7 @@ from .errors import PanelError
 
 
 class AppStopMixin(Area):
-    def stop_app(self, actor, app_id):
+    def stop_app(self, actor, app_id) -> None:
         """Para os containers sem apagar nada: versão, variáveis e pastas guardadas ficam como estão."""
         self.require(actor, "dev")
         a = self.get_app(app_id)
@@ -26,7 +27,7 @@ class AppStopMixin(Area):
         self.p.monitoring.drop_app_alerts(app_id, tests=False)
         self.p._health.pop(app_id, None)
 
-    def _halt_all(self, a):
+    def _halt_all(self, a) -> list[Any]:
         if a["kind"] == "cron":
             return []                       # não tem container fixo: basta não ligar nos horários
         if a["kind"] == "compose":
@@ -40,7 +41,7 @@ class AppStopMixin(Area):
                 fails.append(f"{name} continua ligado")
         return fails
 
-    def start_app(self, actor, app_id):
+    def start_app(self, actor, app_id) -> None:
         """Liga a versão que estava no ar, já com as variáveis de agora."""
         a = self.get_app(app_id)
         if not a["stopped_at"]:
@@ -52,5 +53,5 @@ class AppStopMixin(Area):
             self.p.deploys.restart_app(actor, app_id)
         self.db.audit(actor["username"], "app.ligada", a["name"])
 
-    def app_running_again(self, app_id):
+    def app_running_again(self, app_id) -> None:
         self.db.x("UPDATE apps SET stopped_at=NULL WHERE id=? AND stopped_at IS NOT NULL", (app_id,))

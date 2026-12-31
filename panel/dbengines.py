@@ -6,6 +6,7 @@ import gzip
 import json
 import re
 import struct
+from typing import Any
 from urllib.parse import quote
 
 DB_ENGINES = {
@@ -28,13 +29,13 @@ LIVE_RESTORE = ("mysql", "mariadb", "mongo")      # recebem o backup com o banco
 ENGINE_NAMES = ", ".join(DB_ENGINES)
 
 
-def needs_avx(image):
+def needs_avx(image) -> bool:
     """A imagem é um MongoDB que não liga em um processador sem AVX (da versão 5 em diante)?"""
     m = re.search(r"(?:^|/)mongo(?:db)?(?::(\d+)?[^/]*)?$", (image or "").split("@")[0])
-    return bool(m) and int(m[1] or 99) >= 5
+    return m is not None and int(m[1] or 99) >= 5
 
 
-def versions_for(no_avx):
+def versions_for(no_avx) -> dict[Any, Any]:
     """As versões que este servidor roda, a sugerida primeiro."""
     return {k: [n for n, image in v.items() if not (no_avx and needs_avx(image))] for k, v in VERSIONS.items()}
 
@@ -72,7 +73,7 @@ var EJSON = {stringify: v => JSON.stringify(v), parse: t => JSON.parse(t, (k, v)
 '''
 
 
-def mongo_js(script, seconds=0, by_name=False, before=""):
+def mongo_js(script, seconds=0, by_name=False, before="") -> list[Any]:
     """Roda JavaScript no MongoDB com o programa que a imagem tiver. `by_name`: pelo nome da máquina, que só atende depois da criação."""
     run = f"timeout {int(seconds)} " if seconds else ""
     host = '--host "$(hostname)" ' if by_name else ""
@@ -99,7 +100,7 @@ q "ALTER DATABASE \"$D\" RENAME TO \"$OLD\"; ALTER DATABASE \"$NEW\" RENAME TO \
 q "DROP DATABASE \"$OLD\""'''
 
 
-def _sh(script):
+def _sh(script) -> list[Any]:
     return ["sh", "-c", script]
 
 
@@ -117,7 +118,7 @@ def start_config(d):
     return {"REDISCLI_AUTH": pw}, ["redis-server", "--requirepass", pw, "--save", "300", "1", "--save", "60", "1000", "--appendonly", "no"]
 
 
-def url(d):
+def url(d) -> str:
     spec, pw = DB_ENGINES[d["engine"]], quote(d["db_password"] or "", safe="")
     user = quote(d["db_user"] or "", safe="")
     host = f"{d['container']}:{spec['port']}"
@@ -128,13 +129,13 @@ def url(d):
     return f"{spec['scheme']}://{user}:{pw}@{host}/{d['db_name']}"
 
 
-def dump_command(d):
+def dump_command(d) -> list[Any]:
     if d["engine"] == "postgres":
         return ["pg_dump", "-U", d["db_user"], "--clean", "--if-exists", "--no-owner", d["db_name"]]
     return _sh({"mysql": 'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysqldump -uroot --single-transaction --routines "$MYSQL_DATABASE"', "mariadb": _MARIA_DUMP, "mongo": _MONGO_DUMP}[d["engine"]])
 
 
-def restore_command(d, rename=None):
+def restore_command(d, rename=None) -> list[Any]:
     """`rename`: (nome no backup, nome no destino), quando o backup traz os dados sob o nome de outro banco."""
     if d["engine"] == "postgres":
         return [*_sh(_PG_RESTORE), "sh", d["db_user"], d["db_name"]]
@@ -183,7 +184,7 @@ def _saved_names(engine, path):
     return names - {"admin", "config", "local"}
 
 
-def rename_for(d, path):
+def rename_for(d, path) -> tuple[Any, Any] | None:
     """Que nome trocar para os dados entrarem no banco `d`, que não é o de onde o backup saiu; None se não precisa. PostgreSQL, MySQL e Redis não guardam o nome."""
     if d["engine"] not in ("mongo", "mariadb"):
         return None
@@ -200,7 +201,7 @@ def rename_for(d, path):
     return old, d["db_name"]
 
 
-def ready_command(d):
+def ready_command(d) -> list[Any]:
     if d["engine"] == "postgres":
         return ["pg_isready", "-h", "127.0.0.1", "-U", d["db_user"], "-d", d["db_name"]]      # por TCP: durante a criação o Postgres só atende no socket
     if d["engine"] == "redis":
@@ -218,7 +219,7 @@ _SQL_COUNT = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema 
 CONTENT = {"postgres": ("tabela", "tabelas"), "mysql": ("tabela", "tabelas"), "mariadb": ("tabela", "tabelas"), "mongo": ("coleção", "coleções"), "redis": ("chave", "chaves")}
 
 
-def count_command(d):
+def count_command(d) -> list[Any]:
     """Quantas tabelas, coleções ou chaves há no banco. A resposta é só o número."""
     if d["engine"] == "postgres":
         return ["psql", "-U", d["db_user"], "-d", d["db_name"], "-Atc", _SQL_COUNT]
@@ -229,7 +230,7 @@ def count_command(d):
     return _sh({"mysql": f'MYSQL_PWD="$MYSQL_ROOT_PASSWORD" mysql -uroot -N -B -e "{_SQL_COUNT}"', "mariadb": _MARIA + f'exec "$(command -v mariadb || command -v mysql)" -uroot -N -B -e "{_SQL_COUNT}"'}[d["engine"]])
 
 
-def recognize(image, env):
+def recognize(image, env) -> dict[str, Any] | None:
     """Um serviço de loja que é MariaDB ou MongoDB: devolve motor, usuário, senha e banco, ou None quando falta a senha do administrador."""
     repo = image.split("@")[0].rsplit("/", 1)[-1].split(":")[0].lower()
     get = lambda *names: next((env[n] for n in names if env.get(n)), "")  # noqa: E731
