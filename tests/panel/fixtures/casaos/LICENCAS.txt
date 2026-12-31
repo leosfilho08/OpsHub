@@ -1,0 +1,3 @@
+Arquivos de exemplo da loja do CasaOS, usados só nos testes do catálogo.
+
+Origem: github.com/IceWhaleTech/CasaOS-AppStore, licença Apache 2.0 (www.apache.org/licenses/LICENSE-2.0). As marcas são dos seus donos.

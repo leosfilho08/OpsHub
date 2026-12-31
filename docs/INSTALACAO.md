@@ -11,7 +11,7 @@ git clone -b develop <endereço do repositório> opshub && cd opshub      # o bo
 ./scripts/install.sh
 ```
 
-O repositório é privado: antes do `git clone`, rode `gh auth login` (pacote `gh`) com uma conta que tenha acesso. O passo a passo com imagens, inclusive para Windows, está no [README](../README.md#instalar-na-sua-máquina).
+Não precisa de conta no GitHub. Se usar uma cópia privada, rode antes `gh auth login` (pacote `gh`) com uma conta que tenha acesso. O passo a passo com imagens, inclusive para Windows, está no [README](../README.md#instalar-na-sua-máquina).
 
 O script instala o que faltar, gera as senhas em `~/.opshub/panel.env` (só você lê), registra o serviço `opshub-panel`, que liga com o computador, e sobe Prometheus, Alertmanager, Grafana, cAdvisor e Node exporter. No fim, mostra o diagnóstico e o endereço.
 

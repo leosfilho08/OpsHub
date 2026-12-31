@@ -1,6 +1,6 @@
 # Como trabalhar neste repositório (grupo de 4)
 
-- **Branch principal:** `main` (protegida: só entra por Pull Request com o CI verde).
+- **Branch principal:** `main`, com o que já foi conferido na `develop`. Não apague nem force o envio (`--force`) em nenhuma das duas.
 - **Onde o trabalho fica hoje:** na `develop`. A `main` só recebe quando o grupo decidir.
 - **Branches de trabalho:** `feature/<tema>`, `fix/<tema>`, `docs/<tema>` — uma pessoa por branch.
 - **Commits** curtos no imperativo: `Adiciona rollback manual no painel`.

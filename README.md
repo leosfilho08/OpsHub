@@ -70,11 +70,10 @@ O Python, o Docker e o git são instalados durante o processo, se faltarem. A ex
 2. Instale o [Docker Desktop](https://www.docker.com/products/docker-desktop/). Nele, abra *Settings, Resources, WSL Integration*, ligue o **Ubuntu** e clique em *Apply & Restart*.
 3. Abra o **Ubuntu** pelo menu Iniciar. Todos os próximos comandos são digitados nele, e não no PowerShell.
 
-**Em qualquer sistema,** instale o git e o programa do GitHub e entre na sua conta. O repositório é privado, então sua conta precisa ter acesso a ele.
+**Em qualquer sistema,** instale o git. Não precisa de conta no GitHub para baixar o projeto.
 
 ```bash
-sudo apt update && sudo apt install -y git gh     # no Fedora: sudo dnf install -y git gh
-gh auth login                                     # escolha GitHub.com, HTTPS e "Login with a web browser"
+sudo apt update && sudo apt install -y git     # no Fedora: sudo dnf install -y git
 ```
 
 Depois, baixe a branch `develop`, que recebe primeiro cada versão nova. Para achar o endereço, clique no botão verde **Code** no topo da página do repositório e copie o que aparece em **HTTPS**.
@@ -171,7 +170,7 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 
 | O que aconteceu | O que fazer |
 |---|---|
-| `Repository not found` ou pedido de senha no `git clone` | Rode `gh auth login` e confira se a sua conta tem acesso ao repositório |
+| `Repository not found` ou pedido de senha no `git clone` | Confira o endereço copiado. Se usar uma cópia privada, instale o `gh` e rode `gh auth login` com uma conta que tenha acesso |
 | `permission denied` ao falar com o Docker | Saia da sessão do Linux e entre de novo. No Windows, veja se o Docker Desktop está aberto e se o Ubuntu está ligado em *WSL Integration* |
 | `Address already in use` | A porta já tem dono. Se o painel já é um serviço, use `make up` em vez de `make panel`. Se for outro programa, feche-o |
 | O Grafana não abre logo depois de instalar | Espere cerca de 1 minuto: ele demora mais que o painel na primeira vez |
