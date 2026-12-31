@@ -30,7 +30,7 @@ function globe(places, total) {
     toggle.dataset.on = on ? '1' : '';
     toggle.replaceChildren(icon(on ? 'pause' : 'play'), on ? 'Parar' : 'Girar');
   };
-  loadScript('/app/globe.js')
+  loadScript('/app/globe.js')!
     .then(() => {
       const still = less();
       made = window.OpsGlobe.create({

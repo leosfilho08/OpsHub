@@ -237,7 +237,7 @@ EXTRA.handlers.environments = async a => {
 };
 
 /** Aviso no alto da página do ambiente de teste: de quem é a cópia e o próximo passo. */
-export const testBanner = (a, parent) =>
+export const testBanner = (_a, parent) =>
   h(
     'div',
     { class: 'mb4' },

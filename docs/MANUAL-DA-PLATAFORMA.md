@@ -192,6 +192,8 @@ Até a 3.6.0, uma classe só juntava 110 partes: qualquer uma chamava qualquer o
 
 ### Como os testes funcionam (importante para explicar a confiabilidade)
 - `make test-panel` roda os testes em partes ao mesmo tempo (`-n auto`, do pytest-xdist): menos de 3 minutos em 4 núcleos, contra quase 10 em sequência. Cada parte tem a sua faixa de portas (`tests/panel/conftest.py`). Não abra vários `pytest` soltos ao mesmo tempo sem `-n`: eles usariam as mesmas portas. Quem já tinha o `.venv` precisa rodar `make setup` de novo.
+- O `DockerEngine` de verdade também é testado sem Docker: `tests/panel/dockercli.py` põe no caminho um programa `docker` de mentira, que responde o que o teste combinou e anota cada comando recebido. `tests/panel/miniredis.py` faz o mesmo papel para a fila distribuída.
+- **Tipos:** `make types` confere o Python com o mypy (`mypy.ini`), e `make check-ui` confere as telas. Dois números só podem baixar: o de funções sem o retorno declarado (`tests/panel/test_types.py`) e o de valores sem tipo nas telas (`LOOSE`, em `scripts/check-ui.sh`).
 - `pytest tests` roda sem Docker: o painel é instanciado com o **motor simulado** e um repositório git temporário.
 - Cada capítulo abaixo diz quais testes cobrem aquela parte. Para ver tudo: `make test-panel`.
 - Um teste "passa" quando o *comportamento descrito* acontece no simulador. Isso não prova que o Docker real se comporta igual; por isso existem também os testes de `tests/docker/`, com Docker de verdade (47.13).

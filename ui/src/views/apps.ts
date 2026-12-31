@@ -36,12 +36,12 @@ function importApp() {
       field('Nome', name),
     ),
     async () => {
-      if (!file.files[0]) {
+      if (!file.files![0]) {
         return invalid(file, 'Escolha o arquivo');
       }
       let data;
       try {
-        data = JSON.parse(await file.files[0].text());
+        data = JSON.parse(await file.files![0].text());
       } catch {
         return invalid(file, 'Este arquivo não é uma configuração exportada pelo OpsHub');
       }
@@ -129,7 +129,7 @@ async function viewApps() {
     orgs = isClient() ? [] : names(apps.map(orgOf)); // quem é de uma organização só vê as dela
   // dois repositórios com o mesmo nome em contas diferentes: aí o caminho inteiro volta a aparecer
   const paths = new Set(apps.map(a => repoPath(a.repo_url))),
-    twins = new Set(names([...paths].map(repoName).filter((n, i, all) => all.indexOf(n) !== i))),
+    twins = new Set(names([...paths].map(u => repoName(u as string)).filter((n, i, all) => all.indexOf(n) !== i))),
     repoText = url => (twins.has(repoName(url)) ? repoPath(url) : repoName(url));
   const node = h(
     'div',
@@ -160,7 +160,7 @@ async function viewApps() {
           id: 'state',
           label: 'Todas as situações',
           options: GROUPS.map(g => [g[0], g[1]]),
-          test: (a, v) => GROUPS.find(g => g[0] === v)[2].includes(a.state),
+          test: (a, v) => GROUPS.find(g => g[0] === v)![2].includes(a.state),
         },
         {
           id: 'kind',

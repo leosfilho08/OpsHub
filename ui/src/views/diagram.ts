@@ -8,7 +8,13 @@ import { KIND, flowView, hasProblem, outside, serverView, stateOf } from './diag
 import { actionsOf, linksOf, quickConfig } from './diagram/node';
 
 // Escolhas da tela. Sobrevivem à atualização automática e são esquecidas ao sair dela
-const ui = { mode: 'flow', query: '', problems: false, selected: null, others: false };
+const ui: { mode: string; query: string; problems: boolean; selected: string | null; others: boolean } = {
+  mode: 'flow',
+  query: '',
+  problems: false,
+  selected: null,
+  others: false,
+};
 addEventListener('hashchange', () => {
   if (!location.hash.startsWith('#/diagram')) Object.assign(ui, { query: '', problems: false, selected: null });
 });
@@ -32,7 +38,7 @@ async function viewDiagram() {
   };
 
   const mark = () => {
-    const n = byId[ui.selected],
+    const n = byId[ui.selected!],
       near = new Set(n ? n.links.map(l => l.id) : []);
     map.classList.toggle('has-sel', !!n);
     map.querySelectorAll<HTMLElement>('.mp-n').forEach(el => {
@@ -126,7 +132,7 @@ async function viewDiagram() {
   };
 
   function paintSide() {
-    const n = byId[ui.selected];
+    const n = byId[ui.selected!];
     side.classList.toggle('open', !!n);
     side.scrollTop = 0;
     fill(side, n ? details(n) : summary());

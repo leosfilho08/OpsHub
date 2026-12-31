@@ -6,7 +6,7 @@ import { isTyping } from './dom';
 // (Esc fecha, Tab não escapa, foco volta para onde estava) e elementos clicáveis que também funcionam pelo teclado.
 (() => {
   'use strict';
-  let lastHash = null,
+  let lastHash: string | null = null,
     pending = false;
 
   function skipLink() {
@@ -53,7 +53,7 @@ import { isTyping } from './dom';
   // botões só com ícone ou símbolo: o "title" vira o nome lido pelo leitor de tela
   function names() {
     document.querySelectorAll('button[title]:not([aria-label]),a.btn[title]:not([aria-label])').forEach(b => {
-      if ((b.textContent || '').trim().length <= 2) b.setAttribute('aria-label', b.getAttribute('title'));
+      if ((b.textContent || '').trim().length <= 2) b.setAttribute('aria-label', b.getAttribute('title')!);
     });
     document
       .querySelectorAll<HTMLInputElement>(
@@ -129,9 +129,9 @@ import { isTyping } from './dom';
       }
     });
   }
-  const focusables = root =>
+  const focusables = (root: ParentNode) =>
     [
-      ...root.querySelectorAll(
+      ...root.querySelectorAll<HTMLElement>(
         'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
       ),
     ].filter(x => x.offsetParent !== null);

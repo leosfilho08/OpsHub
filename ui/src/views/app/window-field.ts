@@ -22,7 +22,7 @@ const read = text =>
   String(text || '')
     .split(';')
     .map(x => /^\s*(\S+) (\d\d:\d\d)-(\d\d:\d\d)\s*$/.exec(x))
-    .filter(Boolean)
+    .filter(x => x !== null)
     .map(([, days, from, to]) => ({
       from,
       to: to === '24:00' ? '00:00' : to,

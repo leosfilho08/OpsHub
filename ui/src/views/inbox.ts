@@ -1,4 +1,5 @@
 /* Central de notificações e o contador do menu. */
+import { asError } from '../core/errors';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
 import { ago, count, safeLink } from '../core/format';
@@ -18,7 +19,7 @@ const SEV = {
 
 const NONE = { unread: 0, critical: 0, warning: 0, attention: 0 };
 
-const IS = { filter: 'all', q: '', items: [], more: false, counts: NONE };
+const IS = { filter: 'all', q: '', items: [] as any[], more: false, counts: NONE };
 
 const dayLabel = ts => {
   const d = new Date(ts * 1000),
@@ -48,7 +49,7 @@ const setBadge = (c?) => {
   document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\)\s*/, '');
 };
 
-let pollT = null;
+let pollT: number | undefined;
 
 async function pollCount() {
   if (!S.user) {
@@ -84,7 +85,7 @@ new MutationObserver(() => {
     startBadge();
     setBadge();
   }
-}).observe(document.getElementById('app'), { childList: true });
+}).observe(document.getElementById('app')!, { childList: true });
 
 const setRead = async (it, read) => {
   const c = await act(() => api('POST', '/api/inbox/read', { ids: it.ids, unread: !read }));
@@ -107,13 +108,13 @@ async function updateBase(rows, reload) {
     { ok: 'Atualizar e publicar' },
   );
   if (!yes) return;
-  const failed = [];
+  const failed: string[] = [];
   let queued = 0;
   for (const r of rows) {
     try {
       if ((await api('POST', `/api/apps/${r.app_id}/base-update`)).queued) queued++;
     } catch (e) {
-      failed.push(`${r.app_name}: ${e.message}`);
+      failed.push(`${r.app_name}: ${asError(e).message}`);
     }
   }
   const started = rows.length - failed.length - queued;
@@ -222,7 +223,7 @@ EXTRA.views.inbox = async () => {
       IS.items.length
         ? IS.items.flatMap(it => {
             const dl = dayLabel(it.ts),
-              out = [];
+              out: Node[] = [];
             if (dl !== day) {
               day = dl;
               out.push(h('div', { class: 'ixday' }, dl));
@@ -253,7 +254,7 @@ EXTRA.views.inbox = async () => {
       IS.counts = r.counts;
       paint();
     } catch (e) {
-      toast(e.message, true);
+      toast(asError(e).message, true);
     }
   }
   async function loadMore() {
@@ -271,7 +272,7 @@ EXTRA.views.inbox = async () => {
     value: IS.q,
     'aria-label': 'Buscar',
   });
-  let t = null;
+  let t: number | undefined;
   q.oninput = () => {
     clearTimeout(t);
     t = setTimeout(() => {

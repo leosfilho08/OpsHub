@@ -5,6 +5,8 @@
 - **Branches de trabalho:** `feature/<tema>`, `fix/<tema>`, `docs/<tema>` — uma pessoa por branch.
 - **Commits** curtos no imperativo: `Adiciona rollback manual no painel`.
 - **Antes de abrir o PR:** `make test` (e `make fmt` se mexeu em `infra/tofu`).
+- **Regra de negócio nova:** vai na área certa de `panel/areas.py`. Precisa de outra área? Chame por `self.p.<área>` e declare em `needs` (manual, capítulo 3).
+- **Tipos:** toda função nova do painel diz o que devolve (`-> dict[str, Any]`), e código novo das telas escreve o tipo. `make types` e `make check-ui` conferem.
 - **Revisão:** pelo menos 1 colega aprova. O pipeline roda sozinho no PR.
 - **Tarefas:** abra uma *Issue* com o modelo "Tarefa" e ligue ao quadro Kanban (GitHub Projects).
 - **Documentação:** o que muda para quem usa entra no [manual](docs/MANUAL-DA-PLATAFORMA.md) e no [CHANGELOG](CHANGELOG.md). Se criar ou mudar uma rota, rode `python -m panel.apidoc`.

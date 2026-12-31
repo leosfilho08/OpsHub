@@ -1,4 +1,5 @@
 /* Guia: conectar a conta do GitHub ou do GitLab sem sair da etapa. São os mesmos cadastros de Integrações, GitHub e GitLab. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { invalid, named } from '../../core/form';
@@ -52,7 +53,7 @@ function tokenForm(id, done) {
       toast(`Conectado como ${r.login}`);
     } catch (e) {
       await api('PUT', '/api/github', { [p.key]: '' }).catch(() => {});
-      return fill(out, alertBox('bad', `O ${p.name} não aceitou a conexão`, [e.message, '. O token não foi guardado.']));
+      return fill(out, alertBox('bad', `O ${p.name} não aceitou a conexão`, [asError(e).message, '. O token não foi guardado.']));
     }
     await done();
   };

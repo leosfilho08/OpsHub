@@ -56,7 +56,7 @@ interface CodeOptions {
   readOnly?: boolean;
   hint?: string;
   height?: number;
-  suggest?: (before: any, above: any, asked: any) => unknown;
+  suggest?: ((before: any, above: any, asked: any) => unknown) | null;
   onChange?: () => unknown;
   onSave?: () => unknown;
 }
@@ -82,7 +82,7 @@ export function codeField({
     edits;
   const box = h('div', { class: 'codebox', style: height ? `height:${height}px` : null }, field.node);
   const wide = on => {
-    box.parentElement.classList.toggle('code-wide', on);
+    box.parentElement!.classList.toggle('code-wide', on);
     full.setAttribute('aria-pressed', String(on));
     full.replaceChildren(icon(on ? 'shrink' : 'expand'), on ? 'Sair da tela cheia' : 'Tela cheia');
   };
@@ -106,7 +106,7 @@ export function codeField({
     wide(false);
   });
   edits = follow(node, () => field.read());
-  loadScript('/vendor/editor.js')
+  loadScript('/vendor/editor.js')!
     .then(() => {
       live.forEach(e => e.node.isConnected || (e.destroy(), live.delete(e)));
       const focused = field.hasFocus(),

@@ -146,7 +146,7 @@ async function pipelineDetail(a, did) {
   };
   const choose = s => {
     chosen = s.name;
-    sessionStorage.setItem(key, chosen);
+    sessionStorage.setItem(key, chosen!);
     sync();
     // desenho comprido ou celular: sem isto o clique parecia não fazer nada
     if (panel.el.getBoundingClientRect().top > innerHeight - 160) panel.el.scrollIntoView({ block: 'nearest' });

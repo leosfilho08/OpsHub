@@ -168,7 +168,7 @@ async function starterStep() {
 
 EXTRA.views.start = async parts => {
   // o limite da organização muda a cada aplicação criada: confere na hora, sem esperar recarregar a página
-  if (isManager()) S.user.org = (await api('GET', '/api/me')).org;
+  if (isManager()) S.user!.org = (await api('GET', '/api/me')).org;
   const follow = parts[1] === 'app' && /^\d+$/.test(parts[2] || ''); // acompanhar o que já criou vale mesmo depois de chegar ao limite
   if (!canStart() && !(follow && isManager()))
     return {
@@ -185,8 +185,8 @@ EXTRA.views.start = async parts => {
           : alertBox('info', 'Seu perfil é só de leitura', 'Peça para um administrador mudar o seu perfil ou publicar a aplicação.'),
       ),
     };
-  if (S.user.guide) {
-    S.user.guide = false; // abriu uma vez: não abre mais sozinho
+  if (S.user!.guide) {
+    S.user!.guide = false; // abriu uma vez: não abre mais sozinho
     api('POST', '/api/onboarding/seen').catch(() => {});
   }
   if (follow) return publishStep(parts[2], page);
@@ -201,7 +201,7 @@ EXTRA.views.start = async parts => {
 EXTRA.ready.push(() => {
   const back = cameFrom(); // saiu do guia para conectar o GitHub: continua no guia
   if (back) return location.replace(back);
-  if (S.user.guide && canStart() && /^#?\/?$/.test(location.hash)) go('#/start');
+  if (S.user!.guide && canStart() && /^#?\/?$/.test(location.hash)) go('#/start');
 });
 
 // ── cartão da visão geral ──

@@ -99,7 +99,7 @@ interface CredentialOptions {
   onSave?: (secret: string) => unknown;
   onSaveOnly?: (secret: string) => unknown;
   onRemove?: () => unknown;
-  onTest?: () => unknown;
+  onTest?: (() => unknown) | null;
   readOnly?: boolean;
   removeText?: string;
   saveLabel?: string;
@@ -164,7 +164,7 @@ function credential({
     const swap = h('button', { type: 'button', class: 'btn sm', onclick: () => form(true) }, 'Substituir');
     const test = async () => {
       fill(out, h('div', { class: 'row' }, stateBadge('testing'), h('span', { class: 'hint' }, 'Aguardando a resposta do provedor')));
-      await onTest();
+      await onTest!();
       if (out.isConnected) fill(out, info.last_test && testResult(info.last_test)); // a tela não foi redesenhada
     };
     fill(

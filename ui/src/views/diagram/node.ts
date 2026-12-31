@@ -9,7 +9,7 @@ import { send } from '../app/publish';
 
 /** Botões e atalhos que fazem sentido para o tipo do bloco. */
 export const actionsOf = n => {
-  const A = [];
+  const A: Node[] = [];
   const L = (t, hh, cls?) => A.push(h('a', { class: 'btn sm ' + (cls || ''), href: hh }, t));
   const P = (t, path_, body, msg, cls?) =>
     A.push(
@@ -58,7 +58,7 @@ export const quickConfig = n => {
   if (n.kind !== 'app' || n.preview || !can('dev')) return null;
   const c = n.cfg || {},
     f: Record<string, any> = {};
-  const rows = [];
+  const rows: Node[] = [];
   if (c.kind === 'web') {
     rows.push(
       field('Domínio', (f.domain = h('input', { value: c.domain || '', placeholder: 'app.empresa.com.br' }))),

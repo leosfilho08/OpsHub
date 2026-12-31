@@ -20,7 +20,7 @@ const tabs = () => [
 /** O guia de cadastro não está no menu: ele é parte de Aplicações. */
 const menuOf = (hash: string) => (hash === '#/start' ? '#/apps' : hash);
 
-const rootOf = hash => '#/' + (hash.replace(/^#\/?/, '').split('/')[0] || '');
+const rootOf = (hash: string) => '#/' + (hash.replace(/^#\/?/, '').split('/')[0] || '');
 
 function recent() {
   try {
@@ -32,7 +32,7 @@ function recent() {
 }
 
 /** Marca a tela atual na barra e guarda os últimos lugares visitados (só o endereço da tela). */
-function markPlace(place) {
+function markPlace(place: string) {
   const hash = menuOf(place);
   const bar = document.querySelector('.tabbar');
   if (!bar) return;
@@ -42,7 +42,7 @@ function markPlace(place) {
     if (a.dataset.h === hash) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  bar.querySelector('button').classList.toggle('on', !inBar);
+  bar.querySelector('button')!.classList.toggle('on', !inBar);
   if (inBar) return;
   try {
     localStorage.setItem(RECENT, JSON.stringify([hash, ...recent().filter(x => x !== hash)].slice(0, 5)));
@@ -54,7 +54,7 @@ function markPlace(place) {
 /** sections: função que devolve [[nome da seção, [itens do menu]]]; screens: todas as telas. As duas já com o que a pessoa pode ver */
 function tabBar(sections, screens) {
   // data-l reserva a largura do nome em negrito: o item ativo não empurra os vizinhos
-  const label = name => h('span', { class: 'lb', 'data-l': name }, name);
+  const label = (name: string) => h('span', { class: 'lb', 'data-l': name }, name);
   return h(
     'nav',
     { class: 'tabbar', 'aria-label': 'Atalhos' },
@@ -150,7 +150,7 @@ function openMenu(sections, screens) {
       h(
         'footer',
         {},
-        h('div', {}, h('b', {}, S.user.username), h('small', {}, S.user.client || ROLE[S.user.role] || S.user.role)),
+        h('div', {}, h('b', {}, S.user!.username), h('small', {}, S.user!.client || ROLE[S.user!.role] || S.user!.role)),
         h(
           'button',
           {

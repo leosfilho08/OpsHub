@@ -32,7 +32,7 @@ const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'; // sem as que se confundem no
 
 function newPassphrase() {
   const values = [...crypto.getRandomValues(new Uint32Array(24))].map(n => LETTERS[n % LETTERS.length]);
-  return values.join('').match(/.{4}/g).join('-');
+  return values.join('').match(/.{4}/g)!.join('-');
 }
 
 async function downloadKit() {
@@ -130,7 +130,7 @@ function form(o) {
         pass,
         btn('Gerar', () => {
           pass.value = newPassphrase();
-          if (!pass.classList.contains('show')) pass.querySelector('button').click();
+          if (!pass.classList.contains('show')) pass.querySelector('button')!.click();
         }),
       ),
       '',

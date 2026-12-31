@@ -37,7 +37,7 @@ function slowBox(onCancel, onChange: (on: boolean) => void) {
       onChange(!!slow);
     } else if (slow) {
       const p = box.querySelector('p');
-      if (p.textContent !== textOf(slow)) p.textContent = textOf(slow);
+      if (p!.textContent !== textOf(slow)) p!.textContent = textOf(slow);
     }
   };
   return { el, update };

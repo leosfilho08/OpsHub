@@ -3,7 +3,7 @@
 import { api } from './api';
 import { S } from './state';
 
-const DEFAULTS = {
+const DEFAULTS: Record<string, string> = {
   theme: 'dark',
   text: '100',
   font: 'normal',
@@ -23,7 +23,7 @@ const DEFAULTS = {
   tip_delay: 'short',
 };
 
-const read = key => {
+const read = (key: string) => {
   try {
     return localStorage.getItem(key);
   } catch {
@@ -42,7 +42,7 @@ const clean = p => Object.fromEntries(Object.keys(DEFAULTS).map(k => [k, String(
 
 function stored() {
   try {
-    const saved = JSON.parse(read('tb_prefs'));
+    const saved = JSON.parse(read('tb_prefs')!);
     if (saved) return clean(saved);
   } catch {
     /* conteúdo estragado: volta ao padrão */
@@ -52,9 +52,9 @@ function stored() {
 }
 
 let current = stored(),
-  timer = null;
+  timer: number | undefined;
 
-const attr = k => 'data-' + k.replace('_', '-');
+const attr = (k: string) => 'data-' + k.replace('_', '-');
 
 function paint() {
   const on = {};
@@ -84,12 +84,12 @@ function setPrefs(changes) {
 // Chamada quando a pessoa entra: o que está na conta manda. Quem nunca escolheu não herda a tela de outra pessoa do mesmo computador.
 async function adoptPrefs() {
   const user = S.user;
-  if (user.prefs === undefined) user.prefs = (await api('GET', '/api/me').catch(() => ({}))).prefs;
+  if (user!.prefs === undefined) user!.prefs = (await api('GET', '/api/me').catch(() => ({}))).prefs;
   const owner = read('tb_prefs_user');
-  if (user.prefs) current = clean(user.prefs);
-  else if (owner && owner !== user.username) current = clean({});
+  if (user!.prefs) current = clean(user!.prefs);
+  else if (owner && owner !== user!.username) current = clean({});
   else return;
-  keep(user.username);
+  keep(user!.username);
 }
 
 paint();

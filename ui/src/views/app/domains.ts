@@ -1,4 +1,5 @@
 /* Os endereços de uma aplicação e a senha pedida para abrir o site. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { when } from '../../core/format';
@@ -27,7 +28,7 @@ function domainSection(a) {
     try {
       fill(out, domainReport(await api('GET', `/api/apps/${a.id}/domain-check?domain=` + encodeURIComponent(value))));
     } catch (e) {
-      fill(out, alertBox('bad', 'Não foi possível verificar', e.message));
+      fill(out, alertBox('bad', 'Não foi possível verificar', asError(e).message));
     }
   };
 

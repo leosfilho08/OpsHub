@@ -1,4 +1,5 @@
 /* Detalhe de um commit: autor, arquivos e diferenças. */
+import { asError } from '../../core/errors';
 import { api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { ago } from '../../core/format';
@@ -56,7 +57,7 @@ export async function openCommit(a, sha) {
   try {
     c = await api('GET', `/api/apps/${a.id}/history/${sha}`);
   } catch (e) {
-    toast(e.message, true);
+    toast(asError(e).message, true);
     return;
   }
   const url = safeUrl(c.url),
@@ -83,7 +84,7 @@ export async function openCommit(a, sha) {
               );
               dbtn.remove();
             } catch (e) {
-              toast(e.message, true);
+              toast(asError(e).message, true);
               dbtn.disabled = false;
               dbtn.textContent = 'Ver alterações (diff)';
             }

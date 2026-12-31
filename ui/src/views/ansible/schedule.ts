@@ -1,4 +1,5 @@
 /* Horário de uma tarefa ou de um teste: escolhas simples na tela, expressão cron por baixo. */
+import { asError } from '../../core/errors';
 import { api } from '../../core/api';
 import { clockLine } from '../../core/clock';
 import { fill, h } from '../../core/dom';
@@ -31,7 +32,7 @@ export function scheduleField(expr, { label = 'Quando rodar', never = 'Só quand
   const s = read(expr);
   const more = h('div', { class: 'fld' }),
     say = h('div', { class: 'hint', role: 'status' });
-  let timer = null;
+  let timer: number | undefined;
 
   const value = () => {
     if (!s.kind) return '';
@@ -51,7 +52,7 @@ export function scheduleField(expr, { label = 'Quando rodar', never = 'Só quand
         const r = await api('POST', '/api/cron/preview', { expr: v });
         fill(say, r.ok ? `Próximas execuções: ${r.next.join(', ')}` : r.error);
       } catch (e) {
-        fill(say, e.message);
+        fill(say, asError(e).message);
       }
     }, 300);
   };

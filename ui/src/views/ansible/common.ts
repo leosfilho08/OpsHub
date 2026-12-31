@@ -1,4 +1,5 @@
 /* Peças comuns às abas do Ansible: rascunho da tela, campos e barra de salvar. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { count } from '../../core/format';
@@ -60,9 +61,9 @@ export function findingsBox(list, fix?) {
   );
 }
 
-let vt = null;
+let vt: number | undefined;
 
-export function revalidate(cfg, box) {
+export function revalidate(_cfg, box) {
   clearTimeout(vt);
   if (AS.inv && AS.inv.some(s => !s.name || !s.host)) return fill(box, alertBox('info', 'Preencha o nome e o endereço de cada servidor'));
   vt = setTimeout(async () => {
@@ -71,7 +72,7 @@ export function revalidate(cfg, box) {
       AS.find = r.findings;
       fill(box, findingsBox(r.findings));
     } catch (e) {
-      fill(box, alertBox('warn', 'Não deu para conferir agora', e.message));
+      fill(box, alertBox('warn', 'Não deu para conferir agora', asError(e).message));
     }
   }, 450);
 }

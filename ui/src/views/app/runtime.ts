@@ -81,7 +81,7 @@ async function tabLogs(a) {
     'Pausar',
     () => {
       paused = !paused;
-      pause.lastChild.textContent = paused ? 'Continuar' : 'Pausar';
+      pause.lastChild!.textContent = paused ? 'Continuar' : 'Pausar';
       pause.setAttribute('aria-pressed', String(paused));
       note();
       if (!paused) load();
@@ -120,7 +120,7 @@ async function tabLogs(a) {
   // Atualiza só as linhas, sem redesenhar a aba: mantém a rolagem (e acompanha o fim quando você já está no fim).
   const tick = async () => {
     if (!document.body.contains(node) || location.hash !== hash) return;
-    if (!paused && !document.hidden && !window.getSelection().toString())
+    if (!paused && !document.hidden && !window.getSelection()!.toString())
       try {
         await load();
       } catch {

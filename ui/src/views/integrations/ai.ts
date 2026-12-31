@@ -1,4 +1,5 @@
 /* Integrações, Assistente de IA: cada provedor guarda a própria chave, modelo e testes; um deles fica em uso. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { credential, moment, stateBadge, testResult } from '../../core/credential';
 import { fill, h } from '../../core/dom';
@@ -111,7 +112,7 @@ function providerBody(p, active, paint) {
       const t = await api('POST', path(p, '/test'), values(key));
       await paint(p.id, t.restored && t);
     } catch (e) {
-      fill(out, testResult({ ok: false, kind: 'invalid_key', detail: e.message }));
+      fill(out, testResult({ ok: false, kind: 'invalid_key', detail: asError(e).message }));
     }
   };
   const save = async key => {

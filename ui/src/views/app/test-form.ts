@@ -31,7 +31,7 @@ const MEMORY = [
   ['2g', '2 GB'],
   ['4g', '4 GB'],
 ];
-let preset = null; // sugestão escolhida na tela anterior, usada uma vez só
+let preset: Record<string, any> | null = null; // sugestão escolhida na tela anterior, usada uma vez só
 
 const home = a => `#/apps/${a.id}/tests`;
 const open = (a, kind, from?) => {
@@ -310,7 +310,7 @@ function testForm(a, d, old, kind, remove?) {
     );
     const [, title, hint] = WHEN[moment.value];
     stopRow.hidden = !title;
-    if (title) fill(stopRow.lastElementChild, h('b', {}, title), h('span', { class: 'hint block' }, hint));
+    if (title) fill(stopRow.lastElementChild!, h('b', {}, title), h('span', { class: 'hint block' }, hint));
   };
   moment.onchange = drawMoment;
   if (what.opens) what.opens.addEventListener('change', drawMoment);

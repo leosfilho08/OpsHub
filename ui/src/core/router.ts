@@ -1,4 +1,6 @@
 /* Roteador por hash e atualização automática das telas. */
+import type { ApiError, Kid } from './types';
+import { asError } from './errors';
 import { h, isTyping } from './dom';
 import { edges } from './edges';
 import { sentence } from './format';
@@ -44,11 +46,11 @@ const keep = (key, make) => {
 };
 
 // Guarda onde a pessoa estava (seções abertas e botão com foco) para devolver depois de uma atualização automática.
-function rememberPlace(root) {
-  const names = sel => [...root.querySelectorAll(sel)].map(x => x.textContent);
+function rememberPlace(root: HTMLElement) {
+  const names = (sel: string) => [...root.querySelectorAll(sel)].map(x => x.textContent);
   const open = new Set(names('details[open]:not(.menu) > summary'));
   const active = (root.contains(document.activeElement) ? document.activeElement : null) as HTMLElement;
-  const twins = el => [...root.querySelectorAll(el.tagName)].filter(x => x.textContent === el.textContent);
+  const twins = (el: Element) => [...root.querySelectorAll(el.tagName)].filter(x => x.textContent === el.textContent);
   const index = active ? twins(active).indexOf(active) : -1;
   return () => {
     root.querySelectorAll('details:not(.menu) > summary').forEach(s => {
@@ -63,19 +65,20 @@ function rememberPlace(root) {
 }
 
 /** No celular as abas rolam para o lado: a atual precisa começar à vista. */
-const showCurrentTab = root => {
-  root.querySelectorAll('.hub,.seg').forEach(edges);
-  root.querySelectorAll('.hub .on,.tabs .on,.seg .on').forEach(t => {
-    const bar = t.parentElement;
+const showCurrentTab = (root: HTMLElement) => {
+  root.querySelectorAll<HTMLElement>('.hub,.seg').forEach(edges);
+  root.querySelectorAll<HTMLElement>('.hub .on,.tabs .on,.seg .on').forEach(t => {
+    const bar = t.parentElement!;
     bar.scrollLeft = t.offsetLeft - bar.offsetLeft - (bar.clientWidth - t.offsetWidth) / 2;
   });
 };
 
 /** A tela com as abas do item do menu em cima. Página de um item só (com caminho de volta) dispensa as abas. */
-const page = (hash, node) => [!node.querySelector('.crumbs') && siblings(hash), node].filter(Boolean);
+const page = (hash: string, node: HTMLElement) =>
+  [!node.querySelector('.crumbs') && siblings(hash), node].filter((x): x is HTMLElement => !!x);
 
 // Telas que mudaram de lugar: links antigos e favoritos continuam funcionando
-const MOVED = {
+const MOVED: Record<string, string> = {
   '#/github': '#/integrations/codigo',
   '#/settings/plataforma': '#/integrations',
   '#/settings/ia': '#/integrations/ia',
@@ -85,7 +88,7 @@ const MOVED = {
 };
 
 // ── quando não há o que mostrar: cada motivo tem a sua explicação e um caminho para sair dali ──
-const dead = (title, text, ...actions) => ({ node: h('div', {}, head(title), empty(text, null, ...actions)) });
+const dead = (title: string, text: string, ...actions: Kid[]) => ({ node: h('div', {}, head(title), empty(text, null, ...actions)) });
 const home = () => h('a', { class: 'btn', href: '#/' }, 'Ir para o início');
 
 const notFound = () => dead('Página não encontrada', 'Este endereço não existe no painel. Confira se ele foi copiado inteiro.', home());
@@ -94,7 +97,7 @@ const noAccess = (why = 'O seu perfil não abre esta tela.') =>
   dead('Você não tem acesso', why + ' Se precisar dela, peça a um administrador.', home());
 
 /** O item do endereço não existe: diz qual é e leva para a lista em que ele estaria. */
-function missing(e, hash, parts) {
+function missing(e: ApiError, hash: string, parts: string[]) {
   const app = hash === '#/apps' && parts.length === 2,
     title = app ? 'Aplicação não encontrada' : e.message === 'rota não encontrada' ? 'Página não encontrada' : sentence(e.message);
   const list = screenName(hash);
@@ -105,7 +108,7 @@ function missing(e, hash, parts) {
   );
 }
 
-function failed(e, hash, parts) {
+function failed(e: ApiError, hash: string, parts: string[]) {
   if (e.status === 403 && !e.data.must_2fa) return noAccess();
   if (e.status === 404) return missing(e, hash, parts);
   const text = 'Seus dados continuam no painel. Tente de novo em alguns segundos.';
@@ -115,10 +118,10 @@ function failed(e, hash, parts) {
 }
 
 /** Faixa de "sem conexão" no alto da tela que ficou com os últimos dados. */
-function offline(on) {
+function offline(on: boolean) {
   const bar = document.getElementById('offline');
   if (on === !!bar) return;
-  if (!on) return bar.remove();
+  if (!on) return bar!.remove();
   document.body.append(
     h(
       'div',
@@ -131,7 +134,7 @@ function offline(on) {
 addEventListener('online', () => S.user && render(true));
 
 /** auto: quem pediu foi a atualização automática, que não pode apagar o que a pessoa está preenchendo. */
-async function render(auto?) {
+async function render(auto?: boolean) {
   clearTimeout(S.timer);
   if (MOVED[location.hash]) return location.replace(MOVED[location.hash]);
   shown = location.hash;
@@ -144,7 +147,7 @@ async function render(auto?) {
   const parts = location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
   const hash = '#/' + (parts[0] || '');
   document.querySelectorAll<HTMLElement>('.side [data-in]').forEach(a => {
-    const on = a.dataset.in.split(' ').includes(menuOf(hash));
+    const on = a.dataset.in!.split(' ').includes(menuOf(hash));
     a.classList.toggle('on', on);
   });
   if (moved) showGroup(); // só ao trocar de tela: a atualização automática não reabre o grupo que a pessoa fechou
@@ -188,13 +191,13 @@ async function render(auto?) {
     }
   } catch (e) {
     // caiu a conexão com a tela já montada: ela continua à vista, com o aviso, e o painel tenta de novo sozinho
-    if (e.offline && main.dataset.keep === location.hash) {
+    if (asError(e).offline && main.dataset.keep === location.hash) {
       clearTimeout(slow);
       if (my !== S.seq) return;
       offline(true);
       return armPoll(10000);
     }
-    view = failed(e, hash, parts);
+    view = failed(asError(e), hash, parts);
   }
   clearTimeout(slow);
   if (my !== S.seq) return;
@@ -222,7 +225,7 @@ async function render(auto?) {
 }
 
 // Atualização automática econômica: não consulta com a aba escondida nem com um modal aberto; ao voltar para a aba, atualiza na hora.
-function armPoll(ms) {
+function armPoll(ms: number) {
   S.timer = setTimeout(function tick() {
     if (document.hidden || document.querySelector('.modal, #main details.menu[open]')) {
       S.timer = setTimeout(tick, 5000);
@@ -239,13 +242,13 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
-const go = hash => {
+const go = (hash: string) => {
   if (location.hash === hash) render();
   else location.hash = hash;
 };
 
 /** Troca o endereço da tela que já está à vista, sem montar de novo. */
-const rename = hash => {
+const rename = (hash: string) => {
   shown = hash;
   window.history.replaceState(null, '', hash);
 };

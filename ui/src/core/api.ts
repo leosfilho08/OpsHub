@@ -1,4 +1,5 @@
 /* Chamadas à API do painel: sessão por cookie HttpOnly, token anti-CSRF, erros e downloads. */
+import { asError } from './errors';
 import { logout } from './session';
 import { S } from './state';
 import { showInField } from './form';
@@ -107,13 +108,13 @@ function upload(path: string, file: File, onSent: (sent: number) => void): Promi
 }
 
 /** Roda uma ação e mostra o erro no campo certo ou em um aviso. Devolve `undefined` se ela falhou. */
-const act = async <T>(fn: () => T | Promise<T>, okMsg?: string): Promise<T | undefined> => {
+const act = async <T>(fn: () => T | Promise<T>, okMsg?: string | null): Promise<T | undefined> => {
   try {
     const r = await fn();
     if (okMsg) toast(okMsg);
     return r;
   } catch (e) {
-    if (!showInField(e)) toast(e.message, true);
+    if (!showInField(e)) toast(asError(e).message, true);
   }
 };
 
@@ -131,7 +132,7 @@ async function download(path: string, name: string) {
     if (!r.ok) throw new Error((await r.json()).error || 'falha');
     saveBlob(await r.blob(), name);
   } catch (e) {
-    toast(e.message, true);
+    toast(asError(e).message, true);
   }
 }
 

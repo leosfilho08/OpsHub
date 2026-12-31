@@ -13,14 +13,14 @@ const readers = new WeakMap(); // campos que não são do navegador: como ler o 
 const changed = new Map(); // elemento → valor de antes
 const drafts = new Set<() => boolean>(); // quem guarda sozinho o que foi digitado: só fechar a aba perde
 
-function value(el) {
+function value(el: any) {
   if (readers.has(el)) return readers.get(el)();
   if (el.matches('.seg')) return el.querySelector('.on')?.textContent;
   return /^(checkbox|radio)$/.test(el.type) ? el.checked : el.value;
 }
 
 /** O menor pedaço da tela que tem o elemento e um botão que salva. */
-function formOf(el) {
+function formOf(el: Element) {
   let box = el.parentElement;
   while (box && box.id !== 'main' && !box.querySelector('[data-save]')) box = box.parentElement;
   return box && box.id !== 'main' ? box : null;
@@ -37,7 +37,7 @@ function note(el, old) {
 }
 
 /** Marca como mudado algo que não é um campo, como uma lista que perdeu uma linha. */
-const edited = el => (changed.delete(el), note(el, EDITED));
+const edited = (el: Element) => (changed.delete(el), note(el, EDITED));
 
 /** Acompanha um campo que não é do navegador. Chame changed() a cada mudança e clean() quando o valor atual passar a ser o salvo. */
 function follow(el, read) {
@@ -58,14 +58,14 @@ async function mayLeave() {
   return yes;
 }
 
-const fieldOf = target => (target.closest('label')?.control || target).closest(FIELD);
-const arrive = e => {
+const fieldOf = (target: any) => (target.closest('label')?.control || target).closest(FIELD);
+const arrive = (e: { target: any }) => {
   const el = fieldOf(e.target);
   if (el && !before.has(el)) before.set(el, value(el));
 };
 document.addEventListener('pointerdown', arrive, true);
 document.addEventListener('focusin', arrive);
-const touched = e => {
+const touched = (e: { target: any }) => {
   const el = e.target.closest(FIELD);
   if (el) note(el, before.has(el) ? before.get(el) : EDITED);
 };
@@ -74,7 +74,7 @@ document.addEventListener('change', touched);
 document.addEventListener('click', e => (e.target as HTMLElement).closest('.seg') && touched(e));
 
 // O que foi gravado deixa de contar: o formulário do botão clicado ou, numa opção que grava na hora, só ela.
-let last = null;
+let last: any = null;
 let removed = false; // o item da tela acabou de ser apagado: a volta para a lista não pergunta
 document.addEventListener(
   'click',

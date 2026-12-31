@@ -15,8 +15,8 @@ async function shrink(file: File) {
   const scale = Math.min(1, SIDE / Math.max(pic.width, pic.height));
   const canvas = h('canvas', { width: Math.max(1, Math.round(pic.width * scale)), height: Math.max(1, Math.round(pic.height * scale)) });
   const pen = canvas.getContext('2d');
-  pen.imageSmoothingQuality = 'high';
-  pen.drawImage(pic, 0, 0, canvas.width, canvas.height);
+  pen!.imageSmoothingQuality = 'high';
+  pen!.drawImage(pic, 0, 0, canvas.width, canvas.height);
   pic.close();
   return canvas.toDataURL('image/png');
 }
@@ -38,7 +38,7 @@ export function editLogo(a) {
     shown.replaceChildren(appLogo(a.name, chosen));
     remove.hidden = false;
   };
-  input.onchange = () => take(input.files[0]);
+  input.onchange = () => take(input.files![0]);
   const remove = btn(
     'Voltar ao ícone da tecnologia',
     () => {

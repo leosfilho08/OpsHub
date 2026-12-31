@@ -9,10 +9,16 @@ const WARN = /\b(?:warn|warning|aviso|deprecated)\b|"level":\s*"?(?:warn|40)\b/i
 const CLEAN = /\b(?:0|no|sem|nenhum) (?:errors?|erros?|warnings?|avisos?)\b/i;
 const NEXT = /^(?:\s+\S|Caused by:|Traceback|\w+(?:Error|Exception)\b)/; // continuação da mesma mensagem (pilha de chamadas)
 
-const twoDigits = n => String(n).padStart(2, '0');
+export interface LogRow {
+  at: Date | null;
+  text: string;
+  level: string;
+}
+
+const twoDigits = (n: number) => String(n).padStart(2, '0');
 
 /** "2026-12-26T20:01:02.123456789Z texto" → { at: Date, text, level }. Linha sem hora continua valendo, com at nulo. */
-function parseLog(raw) {
+function parseLog(raw: string) {
   let last = '';
   return String(raw || '')
     .split('\n')
@@ -27,13 +33,13 @@ function parseLog(raw) {
 }
 
 /** Só a hora quando é de hoje; com o dia quando não é. */
-const stamp = at => {
+const stamp = (at: Date) => {
   const time = `${twoDigits(at.getHours())}:${twoDigits(at.getMinutes())}:${twoDigits(at.getSeconds())}`;
   return at.toDateString() === new Date().toDateString() ? time : `${twoDigits(at.getDate())}/${twoDigits(at.getMonth() + 1)} ${time}`;
 };
-const asText = rows => rows.map(r => (r.at ? stamp(r.at) + '  ' : '') + r.text).join('\n');
+const asText = (rows: LogRow[]) => rows.map(r => (r.at ? stamp(r.at) + '  ' : '') + r.text).join('\n');
 
-const line = r =>
+const line = (r: LogRow) =>
   h(
     'div',
     { class: r.level || null },
@@ -42,13 +48,13 @@ const line = r =>
     r.text || ' ',
   );
 
-const SHOWS = { all: () => true, warn: r => r.level !== '', bad: r => r.level === 'bad' };
+const SHOWS: Record<string, (r: LogRow) => boolean> = { all: () => true, warn: r => r.level !== '', bad: r => r.level === 'bad' };
 
 /** Quadro do log. `set(texto)` troca o conteúdo sem perder a rolagem; `show(filtro, palavra)` escolhe as linhas; `text()` devolve o que está à vista. */
 function logView(label, { empty = '(vazio)', cls = '' } = {}) {
   const node = h('div', { class: 'log log-rows ' + cls, tabindex: 0, role: 'region', 'aria-label': label });
   let raw = null,
-    rows = [],
+    rows: any[] = [],
     level = 'all',
     word = '';
   const visible = () => {

@@ -15,7 +15,7 @@ const step = (n: number, title: string, ...body) =>
 function openGuide() {
   const key = secret({ label: 'Chave da Cloudflare', placeholder: 'cole aqui' }),
     picked = h('div', { class: 'mt3', role: 'status' });
-  let zone = null;
+  let zone: HTMLSelectElement | null = null;
   const check = async () => {
     const names = await act(() => api('POST', '/api/tunnel/zones', { token: key.value }));
     if (!names) return;
@@ -60,7 +60,7 @@ function openGuide() {
           toast('Confira a chave antes de ligar', true);
           return false;
         }
-        if (!(await act(() => api('POST', '/api/tunnel', { token: key.value, zone: zone.value }), 'Túnel ligado'))) return false;
+        if (!(await act(() => api('POST', '/api/tunnel', { token: key.value, zone: zone!.value }), 'Túnel ligado'))) return false;
         render();
       },
     },

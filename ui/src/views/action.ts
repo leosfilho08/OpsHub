@@ -1,4 +1,5 @@
 /* Confirmação de ações abertas por link (Slack, Teams, WhatsApp, Telegram). */
+import { asError } from '../core/errors';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
 import { EXTRA } from '../core/state';
@@ -15,7 +16,7 @@ async function viewAction(parts) {
         'div',
         { class: 'card solo' },
         h('h2', {}, 'Link inválido ou expirado'),
-        h('p', {}, e.message),
+        h('p', {}, asError(e).message),
         h('a', { class: 'btn', href: '#/' }, 'Ir para o painel'),
       ),
     };

@@ -2,13 +2,13 @@
 import { h } from './dom';
 
 // Logo todo escuro some no tema escuro, e todo claro some no claro. Mede o brilho médio do que não é transparente para escolher o fundo.
-function tone(img) {
+function tone(img: HTMLImageElement) {
   const n = 20,
     c = h('canvas', { width: n, height: n }).getContext('2d', { willReadFrequently: true });
   let px;
   try {
-    c.drawImage(img, 0, 0, n, n);
-    px = c.getImageData(0, 0, n, n).data;
+    c!.drawImage(img, 0, 0, n, n);
+    px = c!.getImageData(0, 0, n, n).data;
   } catch {
     return '';
   }
@@ -26,8 +26,8 @@ function tone(img) {
 // as listas se redesenham sozinhas: o logo que já apareceu uma vez entra direto, sem piscar a letra
 const seen = new Map<string, string>();
 
-export function appLogo(title, src?) {
-  if (seen.has(src)) return h('div', { class: 'cat-av on' + seen.get(src), 'aria-hidden': 'true' }, h('img', { alt: '', src }));
+export function appLogo(title: string, src?: string | null) {
+  if (src && seen.has(src)) return h('div', { class: 'cat-av on' + seen.get(src), 'aria-hidden': 'true' }, h('img', { alt: '', src }));
   const box = h('div', { class: 'cat-av', 'aria-hidden': 'true' }, h('span', {}, (title || '?').trim().charAt(0).toUpperCase()));
   if (src)
     box.append(
@@ -35,12 +35,12 @@ export function appLogo(title, src?) {
         alt: '',
         loading: 'lazy', // antes do src: assim só baixa o que está perto da tela
         decoding: 'async',
-        onload: e => {
+        onload: (e: any) => {
           seen.set(src, tone(e.target));
           box.className = 'cat-av on' + seen.get(src);
-          box.firstChild.remove();
+          box.firstChild!.remove();
         },
-        onerror: e => e.target.remove(),
+        onerror: (e: any) => e.target.remove(),
         src,
       }),
     );

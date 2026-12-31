@@ -127,7 +127,7 @@ function extras(p) {
         true,
       )
     : [];
-  if (testOn) testOn.onchange = () => (blockRow.hidden = !testOn.checked);
+  if (testOn) testOn.onchange = () => (blockRow!.hidden = !testOn.checked);
   return {
     rows: [testRow, blockRow, migRow, backupRow].filter(Boolean),
     read: () => ({

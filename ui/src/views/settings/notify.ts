@@ -8,7 +8,7 @@ import { heartbeatSection } from './heartbeat';
 const CHANNELS = '#/integrations/canais';
 
 function eventsCard(nt) {
-  const boxes = [];
+  const boxes: [string, HTMLInputElement][] = [];
   const count = h('span', { class: 'hint', role: 'status' });
   const sync = () => (count.textContent = `${boxes.filter(([, i]) => i.checked).length} de ${boxes.length} escolhidos`);
   const set = fn => () => {
@@ -82,7 +82,7 @@ const APP_LIMITS = [
 ];
 
 function alertsSection({ thresholds }) {
-  const all = [];
+  const all: [string, HTMLInputElement][] = [];
   const row = (limits, min) =>
     h(
       'div',

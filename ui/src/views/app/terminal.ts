@@ -1,4 +1,5 @@
 /* Terminal web por aplicação e a configuração dele. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h, loadScript } from '../../core/dom';
 import { invalid } from '../../core/form';
@@ -119,7 +120,7 @@ EXTRA.handlers.terminal = async a => {
       try {
         return launch(await ticket(c, {}));
       } catch (e) {
-        if (!(e.data && (e.data.need_code || /senha/.test(e.message)))) return toast(e.message, true);
+        if (!(asError(e).data && (asError(e).data.need_code || /senha/.test(asError(e).message)))) return toast(asError(e).message, true);
       }
     }
     const pw = h('input', { type: 'password', autocomplete: 'current-password' });
@@ -145,9 +146,9 @@ EXTRA.handlers.terminal = async a => {
         try {
           launch(await ticket(c, { password: pw.value, code: code.value }));
         } catch (e) {
-          err.textContent = e.message;
+          err.textContent = asError(e).message;
           err.hidden = false;
-          (e.data && e.data.need_code ? code : pw).focus();
+          (asError(e).data && asError(e).data.need_code ? code : pw).focus();
           return false;
         }
       },

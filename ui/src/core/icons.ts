@@ -1,7 +1,7 @@
 /* Ícones: um conjunto só, de traço, na grade de 24. O menu usa o endereço da tela como nome; as telas usam os nomes de baixo. */
 import { svg } from './dom';
 
-const IC = {
+const IC: Record<string, string> = {
   // menu
   '#/': 'M3 3h7v9H3z M14 3h7v5h-7z M14 12h7v9h-7z M3 16h7v5H3z',
   '#/inbox': 'M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9 M13.7 21a2 2 0 0 1-3.4 0',
@@ -112,7 +112,7 @@ const IC = {
 };
 
 // ícone de cada estado de etapa, verificação ou item
-const STATE_ICON = {
+const STATE_ICON: Record<string, string> = {
   success: 'check',
   ok: 'check',
   checked: 'check',
@@ -151,7 +151,7 @@ const icon = (name: string, size?: number) => {
 const stateIcon = (status: string, size?: number) => icon(STATE_ICON[status] || 'clock', size);
 
 /* Cor de cada item do menu. A mesma cor volta no celular, para a pessoa achar pelo lugar e pela cor; os tons estão em tokens.css. */
-const TINT = {
+const TINT: Record<string, string> = {
   '#/': 'blue',
   '#/inbox': 'pink',
   '#/apps': 'indigo',

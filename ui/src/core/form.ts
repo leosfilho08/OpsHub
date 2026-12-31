@@ -1,4 +1,5 @@
 /* Erros de formulário: a mensagem fica embaixo do campo que precisa mudar, e o foco vai para ele. */
+import { asError } from './errors';
 import { h } from './dom';
 import { sentence } from './format';
 import { toast } from './ui';
@@ -7,10 +8,10 @@ const CONTROL = 'input,select,textarea';
 let seq = 0;
 
 /** O campo do navegador: o próprio elemento ou o que está dentro dele (senhas e chaves têm uma caixa em volta). */
-const control = el => (el.matches(CONTROL) ? el : el.querySelector(CONTROL));
+const control = (el: HTMLElement): HTMLElement => (el.matches(CONTROL) ? el : el.querySelector<HTMLElement>(CONTROL)!);
 
-function clear(input) {
-  const err = document.getElementById(input.dataset.err);
+function clear(input: HTMLElement) {
+  const err = document.getElementById(input.dataset.err!);
   if (err) err.remove();
   delete input.dataset.err;
   input.removeAttribute('aria-invalid');
@@ -18,9 +19,14 @@ function clear(input) {
 }
 
 /** Mostra o erro embaixo do campo e leva o foco para lá. Some quando a pessoa muda o valor. Sempre devolve false. */
-function invalid(el, message) {
+function invalid(el: HTMLElement, message: string) {
   const input = control(el);
-  for (let d = input.closest('details:not([open])'); d; d = d.parentElement.closest('details:not([open])')) d.open = true;
+  for (
+    let d = input.closest<HTMLDetailsElement>('details:not([open])');
+    d;
+    d = d.parentElement!.closest<HTMLDetailsElement>('details:not([open])')
+  )
+    d.open = true;
   // campo fora da vista (de outro modo do formulário): sem onde mostrar, a mensagem vai para o canto
   if (!input.offsetParent) return (toast(sentence(message), true), false);
   clear(input);
@@ -40,20 +46,20 @@ function invalid(el, message) {
 }
 
 /** Diz a cada campo o nome que o servidor usa para ele, para o erro voltar ao lugar certo: named({ name: campo }). */
-function named(fields) {
+function named(fields: Record<string, HTMLElement | null | undefined | false>) {
   for (const [name, el] of Object.entries(fields)) if (el) control(el).dataset.field = name;
   return fields;
 }
 
 /** Erro que o servidor ligou a um campo ({ field, value? }): mostra nele e devolve true. Sem o campo na tela, devolve false. */
-function showInField(e) {
-  const { field, value } = e.data || {};
+function showInField(e: unknown) {
+  const { field, value } = asError(e).data || {};
   if (!field) return false;
   const root = [...document.querySelectorAll('.modal')].pop() || document.getElementById('main') || document;
   const all = [...root.querySelectorAll(`[data-field="${CSS.escape(field)}"]`)],
     input = (value != null && all.find((x: any) => x.value.trim() === value)) || all[0];
   if (!input) return false;
-  invalid(input, e.message);
+  invalid(input as HTMLElement, asError(e).message);
   return true;
 }
 

@@ -14,7 +14,7 @@ const prefSeg = (key, label, options, after?) => {
           type: 'button',
           class: prefs()[key] === v ? 'on' : '',
           'aria-pressed': String(prefs()[key] === v),
-          onclick: e => {
+          onclick: (e: any) => {
             setPrefs({ [key]: v });
             seg.querySelectorAll('button').forEach(b => {
               b.classList.toggle('on', b === e.currentTarget);

@@ -37,7 +37,7 @@ function importFile(d) {
       status,
     ),
     async () => {
-      const f = file.files[0];
+      const f = file.files![0];
       if (!f) return invalid(file, 'Escolha um arquivo');
       if (d.import_max && f.size > d.import_max)
         return invalid(file, `Este arquivo tem ${bytes(f.size)}, e aqui cabem até ${bytes(d.import_max)}`);

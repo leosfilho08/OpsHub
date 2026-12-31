@@ -46,7 +46,7 @@ function create({ points, name, label, still, onSpin }: Options) {
   const most = Math.max(1, ...points.map(p => p.hits));
   const marks = points
     .filter(p => places.has(p.code))
-    .map(p => ({ code: p.code, at: onSphere(...places.get(p.code)), size: 3 + 7 * Math.sqrt(p.hits / most), x: 0, y: 0, z: -1 }));
+    .map(p => ({ code: p.code, at: onSphere(...places.get(p.code)!), size: 3 + 7 * Math.sqrt(p.hits / most), x: 0, y: 0, z: -1 }));
 
   let [lat, lon] = (marks[0] && places.get(marks[0].code)) || [10, -40];
   lat = Math.max(-35, Math.min(35, lat));
@@ -64,32 +64,32 @@ function create({ points, name, label, still, onSpin }: Options) {
       cosA = Math.cos(lat * RAD),
       sinO = Math.sin(lon * RAD),
       cosO = Math.cos(lon * RAD);
-    ctx.setTransform(dpr, 0, 0, dpr, (SIZE / 2) * dpr, (SIZE / 2) * dpr);
-    ctx.clearRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+    ctx!.setTransform(dpr, 0, 0, dpr, (SIZE / 2) * dpr, (SIZE / 2) * dpr);
+    ctx!.clearRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
     // três passadas, da beirada para o centro: trocar de cor é o que custa no canvas
     for (const [from, to, alpha, side] of [
       [0.02, 0.3, 0.4, 1.1],
       [0.3, 0.65, 0.7, 1.5],
       [0.65, 1.01, 0.95, 1.8],
     ]) {
-      ctx.globalAlpha = alpha;
+      ctx!.globalAlpha = alpha;
       for (let i = 0; i < land.length; i += 3) {
         const forward = land[i] * sinO + land[i + 2] * cosO,
           z = land[i + 1] * sinA + forward * cosA;
         if (z < from || z >= to) continue;
-        ctx.fillRect((land[i] * cosO - land[i + 2] * sinO) * R, (forward * sinA - land[i + 1] * cosA) * R, side, side);
+        ctx!.fillRect((land[i] * cosO - land[i + 2] * sinO) * R, (forward * sinA - land[i + 1] * cosA) * R, side, side);
       }
     }
     // a terra pronta recebe as cores de uma vez, do roxo ao azul da logo: um degradê por ponto custaria o dobro
-    const tones = ctx.createLinearGradient(-R, -R, R, R);
+    const tones = ctx!.createLinearGradient(-R, -R, R, R);
     tones.addColorStop(0.15, style.color);
     tones.addColorStop(0.85, style.textDecorationColor);
-    ctx.fillStyle = tones;
-    ctx.globalAlpha = 1;
-    ctx.globalCompositeOperation = 'source-in';
-    ctx.fillRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
-    ctx.globalCompositeOperation = 'source-over';
-    ctx.fillStyle = ctx.strokeStyle = style.caretColor;
+    ctx!.fillStyle = tones;
+    ctx!.globalAlpha = 1;
+    ctx!.globalCompositeOperation = 'source-in';
+    ctx!.fillRect(-SIZE / 2, -SIZE / 2, SIZE, SIZE);
+    ctx!.globalCompositeOperation = 'source-over';
+    ctx!.fillStyle = ctx!.strokeStyle = style.caretColor;
     for (const m of marks) {
       const [x, y, z] = m.at,
         forward = x * sinO + z * cosO;
@@ -98,19 +98,19 @@ function create({ points, name, label, still, onSpin }: Options) {
       m.y = (forward * sinA - y * cosA) * R;
       if (m.z < 0.03) continue;
       const alpha = Math.min(1, m.z * 4);
-      ctx.globalAlpha = alpha * 0.25;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.size + 4, 0, 7);
-      ctx.fill();
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.size, 0, 7);
-      ctx.fill();
+      ctx!.globalAlpha = alpha * 0.25;
+      ctx!.beginPath();
+      ctx!.arc(m.x, m.y, m.size + 4, 0, 7);
+      ctx!.fill();
+      ctx!.globalAlpha = alpha;
+      ctx!.beginPath();
+      ctx!.arc(m.x, m.y, m.size, 0, 7);
+      ctx!.fill();
       if (m.code !== chosen) continue;
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(m.x, m.y, m.size + 7, 0, 7);
-      ctx.stroke();
+      ctx!.lineWidth = 2;
+      ctx!.beginPath();
+      ctx!.arc(m.x, m.y, m.size + 7, 0, 7);
+      ctx!.stroke();
     }
   }
 

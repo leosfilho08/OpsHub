@@ -1,4 +1,5 @@
 /* Pipeline do GitHub Actions ou do GitLab CI do mesmo commit, desenhada como a do OpsHub, e a frase que liga as duas. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { dur } from '../../core/format';
@@ -144,7 +145,7 @@ function providerFlow(a, d, { onPick, onData }) {
   let data = LAST.get(d.id) || { ci: null, runs: {} },
     dep = d,
     selected = '',
-    timer = null,
+    timer: number | undefined,
     seen = false;
 
   const shown = () => (data.ci && data.ci.available ? data.ci.runs.slice(0, MAX_RUNS) : []);
@@ -251,7 +252,7 @@ function providerFlow(a, d, { onPick, onData }) {
         LAST.set(d.id, data);
         if (LAST.size > 20) LAST.delete(LAST.keys().next().value);
       } catch (e) {
-        if (!data.ci) data = { ci: { available: false, reason: e.message, runs: [] }, runs: {} };
+        if (!data.ci) data = { ci: { available: false, reason: asError(e).message, runs: [] }, runs: {} };
       }
       if (box.isConnected) seen = true;
       else if (seen) return;

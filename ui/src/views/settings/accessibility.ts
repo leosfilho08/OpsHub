@@ -68,7 +68,7 @@ export function accessibilityCards() {
             const { theme, hv_color } = prefs();
             setPrefs({ ...DEFAULTS, theme, hv_color, ...p });
             paint();
-            const again = [...left.querySelectorAll('.presets button')].find(x => x.firstChild.textContent === name) as
+            const again = [...left.querySelectorAll('.presets button')].find(x => x.firstChild!.textContent === name) as
               | HTMLElement
               | undefined;
             if (again) again.focus(); // a tela foi redesenhada: quem usa teclado continua no mesmo lugar

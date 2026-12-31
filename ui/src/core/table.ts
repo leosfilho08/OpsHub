@@ -58,7 +58,7 @@ interface TableOptions {
   none?: Kid;
   title?: Kid;
   actions?: Kid;
-  rowCls?: (row: any) => string;
+  rowCls?: (row: any) => string | null;
   /** No celular: [id, nome] da linha, que passa a abrir com "Detalhes". */
   brief?: (row: any) => any[];
   /** Com ela, a lista também pode ser vista em cartões; a escolha fica guardada neste navegador. */
@@ -125,7 +125,7 @@ function dataTable({
     let list = rows.filter(
       r =>
         filters.every(f => !st.f[f.id] || f.test(r, st.f[f.id])) &&
-        (!words.length || (t => words.every(w => t.includes(w)))(plain(search(r)))),
+        (!words.length || (t => words.every(w => t.includes(w)))(plain(search!(r)))),
     );
     if (st.sort && columns[st.sort[0]]?.sort) {
       // uma coluna que só aparece às vezes muda a posição das outras
@@ -207,7 +207,7 @@ function dataTable({
         ? h(
             'ul',
             { class: 'tiles' },
-            shown.map(r => h('li', {}, card(r))),
+            shown.map(r => h('li', {}, card!(r))),
           )
         : asTable();
     fill(wrap, shown.length ? body() : empty('Nada encontrado', 'Nenhum item combina com a busca e os filtros.', clear));
@@ -306,7 +306,7 @@ function dataTable({
     return s;
   });
   const tools = search && (rows.length > 5 || picked.length > 0 || st.q);
-  const bar =
+  const bar: HTMLElement | null | false | undefined =
     (title || tools || actions || card || quick) &&
     h(
       'div',

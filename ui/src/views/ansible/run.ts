@@ -23,7 +23,7 @@ export async function tabExecutar(cfg) {
   if (A.repo && !repos.some(r => r.id === A.repo)) Object.assign(A, { repo: null, playbook: 'site' });
   if (A.repo && A.mode !== 'apply') A.mode = A.mode === 'syntax' || !can('admin') ? 'syntax' : 'check';
   const sel = AS.job || (list.jobs[0] && list.jobs[0].id);
-  let job = null;
+  let job: any = null;
   if (sel) {
     job = await api('GET', `/api/ansible/jobs/${sel}`);
   }
@@ -71,7 +71,7 @@ export async function tabExecutar(cfg) {
     openJob(r.id);
   };
   const cancel = async () => {
-    if (await act(() => api('POST', `/api/ansible/jobs/${job.id}/cancel`), 'Cancelando')) render();
+    if (await act(() => api('POST', `/api/ansible/jobs/${job!.id}/cancel`), 'Cancelando')) render();
   };
   const playbook = playbookPicker(A, repos, () => {
     A.confirm = false;

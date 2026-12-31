@@ -202,13 +202,13 @@ const DATA: Record<string, any> = {
   entries: [],
   byId: new Map(),
 };
-let opened = null;
+let opened: ReturnType<typeof openPalette> | null = null;
 
 /** Vai até a tela e espera ela aparecer. */
 async function arrive(hash) {
   go(hash);
   const main = document.getElementById('main');
-  for (let i = 0; i < 100 && main.dataset.keep !== location.hash; i++) await new Promise(r => setTimeout(r, 50));
+  for (let i = 0; i < 100 && main!.dataset.keep !== location.hash; i++) await new Promise(r => setTimeout(r, 50));
   await new Promise(r => setTimeout(r, 80)); // core/a11y.js leva o foco ao título da tela nova; o próximo passo vem depois
   return main;
 }
@@ -217,7 +217,7 @@ async function arrive(hash) {
 async function show(hash, title) {
   const main = await arrive(hash);
   for (let i = 0; i < 30 && location.hash === hash; i++) {
-    const el = [...main.querySelectorAll('h2,h3,b')].find(x => x.textContent.trim() === title) as HTMLElement | undefined;
+    const el = [...main!.querySelectorAll('h2,h3,b')].find(x => x.textContent.trim() === title) as HTMLElement | undefined;
     if (el) {
       el.scrollIntoView({ block: 'center' });
       el.tabIndex = -1;
@@ -524,7 +524,7 @@ function build() {
 }
 
 // ── recentes: só o código do item, por pessoa; o nome vem da lista atual, então o que ela não pode mais ver some ──
-const store = () => 'tb_found:' + S.user.username;
+const store = () => 'tb_found:' + S.user!.username;
 function recents() {
   try {
     const list = JSON.parse(localStorage.getItem(store()) || '[]');
@@ -564,8 +564,8 @@ function start() {
 }
 
 function load() {
-  if (DATA.user !== S.user.username)
-    Object.assign(DATA, { user: S.user.username, at: 0, catalogAt: 0, main: {}, containers: [], catalog: [] });
+  if (DATA.user !== S.user!.username)
+    Object.assign(DATA, { user: S.user!.username, at: 0, catalogAt: 0, main: {}, containers: [], catalog: [] });
   const who = DATA.user,
     now = Date.now();
   const get = (path, keep) => {
@@ -610,7 +610,7 @@ document.addEventListener('keydown', e => {
   const el = document.activeElement,
     combo = (e.ctrlKey || e.metaKey) && !e.shiftKey && e.key.toLowerCase() === 'k',
     slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !isTyping(el);
-  if ((!combo && !slash) || el.closest('.xterm')) return; // no terminal, Ctrl+K é do próprio terminal
+  if ((!combo && !slash) || el!.closest('.xterm')) return; // no terminal, Ctrl+K é do próprio terminal
   if (combo) e.preventDefault(); // senão o navegador leva para a busca dele
   if (opened) return combo ? void opened.close() : undefined;
   if (document.querySelector('.modal')) return; // há um formulário aberto: não troca de tela por cima dele

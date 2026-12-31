@@ -1,4 +1,5 @@
 /* Domínios com HTTPS: o proxy que recebe os acessos e o endereço de cada aplicação ou serviço. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { invalid, named } from '../../core/form';
@@ -59,7 +60,7 @@ function edit(rows, px) {
   let r = rows[0];
   const domain = h('input', { value: r.domain, placeholder: 'app.suaempresa.com.br', inputmode: 'url', autocomplete: 'off' });
   const ports = h('div', { class: 'mt4' });
-  let port = null;
+  let port: HTMLSelectElement | null = null;
   const paint = () => {
     port =
       r.ports.length > 1
@@ -124,7 +125,7 @@ async function verify(r) {
   try {
     fill(out, domainReport(await api('GET', `${base}${r.id}/domain-check?domain=${encodeURIComponent(r.domain)}`)));
   } catch (e) {
-    fill(out, alertBox('bad', 'Não foi possível verificar', e.message));
+    fill(out, alertBox('bad', 'Não foi possível verificar', asError(e).message));
   }
 }
 

@@ -1,4 +1,5 @@
 /* Containers da máquina. */
+import { asError } from '../core/errors';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
 import { dockerStatus, pct } from '../core/format';
@@ -7,7 +8,7 @@ import { dataTable } from '../core/table';
 import { alertBox, ask, badge, btn, divider, empty, head, item, kpis, menu, modal, toast } from '../core/ui';
 import { editLimits } from './container-limits';
 
-const DCK = { data: null, busy: new Set(), timer: null };
+const DCK: { data: any; busy: Set<string>; timer?: number } = { data: null, busy: new Set() };
 const STATE = { running: 'no ar', paused: 'pausado', exited: 'parado', created: 'criado', restarting: 'reiniciando' };
 const OWNER = { app: 'Aplicação', database: 'Banco', service: 'Catálogo', proxy: 'Proxy', monitoring: 'Monitoramento' };
 // o estado muda na hora; o servidor confirma em seguida
@@ -67,7 +68,7 @@ async function viewDocker() {
       toast(msg);
     } catch (e) {
       Object.assign(c, { state: old, removing: false });
-      toast(e.message, true);
+      toast(asError(e).message, true);
     }
     DCK.busy.delete(c.name);
     await refresh(true);
@@ -171,7 +172,7 @@ async function viewDocker() {
     try {
       const n = await api('GET', '/api/docker');
       const using = document.querySelector('.modal') || list.querySelector('.menu[open]') || list.contains(document.activeElement);
-      if (force || (!using && JSON.stringify(n.containers) !== JSON.stringify(DCK.data.containers))) {
+      if (force || (!using && JSON.stringify(n.containers) !== JSON.stringify(DCK.data!.containers))) {
         DCK.data = n;
         draw();
       }

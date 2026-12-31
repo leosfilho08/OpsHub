@@ -80,7 +80,7 @@ const openBtn = r => {
       class: 'btn icon ghost',
       'aria-expanded': 'false',
       'aria-label': `Detalhes: ${actionName(r.action)}, ${when(r.ts)}`,
-      onclick: () => b.setAttribute('aria-expanded', String(b.closest('tr').classList.toggle('open'))),
+      onclick: () => b.setAttribute('aria-expanded', String(b.closest('tr')!.classList.toggle('open'))),
     },
     icon('down'),
   );
@@ -131,7 +131,7 @@ function editRetention(info, onSaved) {
 
 async function viewAudit() {
   let info = await api('GET', '/api/audit/info');
-  let rows = [];
+  let rows: any[] = [];
   const q = h('input', { type: 'search', placeholder: 'Pessoa, o que fez, aplicação ou IP' });
   const period = sel(PERIODS, '');
   const user = sel([['', 'Todos'], ...info.users.map(u => [u, u])], '');
@@ -214,7 +214,7 @@ async function viewAudit() {
     toggle.textContent = n ? `Filtros (${n})` : 'Filtros';
   }
 
-  let timer = null;
+  let timer: number | undefined;
   q.oninput = () => {
     clearTimeout(timer);
     timer = setTimeout(load, 300);

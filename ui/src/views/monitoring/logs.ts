@@ -17,7 +17,13 @@ const PERIODS = [
 const LINK = { app: '#/apps/', database: '#/databases', service: '#/catalog/installed' };
 
 // A última busca continua na tela quando a pessoa abre um resultado e volta
-let kept = { q: '', hours: 1, errors: false, scope: null, found: null };
+let kept: { q: string; hours: number; errors: boolean; scope: string | null; found: any } = {
+  q: '',
+  hours: 1,
+  errors: false,
+  scope: null,
+  found: null,
+};
 
 /** As mesmas palavras que o servidor procurou: entre aspas vale a frase inteira. */
 const wordsOf = q => [...q.matchAll(/"([^"]+)"|(\S+)/g)].map(m => m[1] || m[2]);

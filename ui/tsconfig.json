@@ -5,10 +5,12 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "strict": true,
-    // as respostas da API ainda chegam como `any` nas telas antigas; código novo escreve o tipo (veja core/types.ts)
+    // as respostas da API ainda chegam como `any` nas telas antigas; código novo escreve o tipo (veja core/types.ts).
+    // Quantos faltam: scripts/check-ui.sh conta, e o número só pode baixar
     "noImplicitAny": false,
-    "strictNullChecks": false,
-    "useUnknownInCatchVariables": false,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
     "noUnusedLocals": true,
     "isolatedModules": true,
     "noEmit": true,

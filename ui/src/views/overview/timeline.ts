@@ -96,13 +96,13 @@ function timeline(d) {
         stepsOf(d).map(s =>
           h(
             'li',
-            { class: 's-' + s.state },
-            h('span', { class: 'tl-d' }, stateIcon(s.state, 15)),
-            h('b', {}, s.name, h('span', { class: 'sr-only' }, `: ${LABEL[s.state] || s.state}`)),
-            h('span', { class: 'hint' }, s.note),
-            s.inside && h('span', { class: 'hint tl-in' }, s.inside),
-            s.off > 0 && [
-              h('span', { class: 'hint tl-in' }, `o código tem ${count(s.off, 'conjunto', 'conjuntos')}`),
+            { class: 's-' + s!.state },
+            h('span', { class: 'tl-d' }, stateIcon(s!.state, 15)),
+            h('b', {}, s!.name, h('span', { class: 'sr-only' }, `: ${LABEL[s!.state] || s!.state}`)),
+            h('span', { class: 'hint' }, s!.note),
+            s!.inside && h('span', { class: 'hint tl-in' }, s!.inside),
+            s!.off > 0 && [
+              h('span', { class: 'hint tl-in' }, `o código tem ${count(s!.off, 'conjunto', 'conjuntos')}`),
               staff('dev') &&
                 h(
                   'span',

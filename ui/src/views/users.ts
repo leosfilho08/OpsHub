@@ -18,7 +18,7 @@ const PROFILES = [
 const patch = (u, body, msg) => act(() => api('PATCH', '/api/users/' + u.username, body), msg);
 const paperOf = u => (u.org_admin ? 'manager' : u.role);
 const roleName = u => (u.org_admin ? 'Responsável' : ROLE[u.role]);
-const isMe = u => u.username === S.user.username;
+const isMe = u => u.username === S.user!.username;
 const initials = n => n.slice(0, 2).toUpperCase();
 
 const orgOptions = orgs => [['', 'Equipe da plataforma'], ...orgs.map(c => [c.id, c.name])];

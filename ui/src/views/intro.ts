@@ -10,7 +10,7 @@ import { btn, iconBtn } from '../core/ui';
 const ALL = '*';
 const dev = () => staff('dev');
 const admin = () => staff('admin');
-const creates = () => dev() || !!S.user.org?.can_create;
+const creates = () => dev() || !!S.user!.org?.can_create;
 
 // [para que serve, [o que dá para fazer, quem vê]...]. A chave é o começo do endereço; `app` é a página de uma aplicação
 const TEXT: Record<string, [string, ...[string, (() => boolean)?][]]> = {
@@ -186,7 +186,7 @@ function keyOf(parts, node?) {
 
 const here = () => location.hash.replace(/^#\/?/, '').split('?')[0].split('/');
 const idOf = key => key || 'inicio'; // a Visão geral tem o endereço vazio
-const seen = key => S.user.screens.includes(ALL) || S.user.screens.includes(idOf(key));
+const seen = key => S.user!.screens.includes(ALL) || S.user!.screens.includes(idOf(key));
 
 let open: { key: string; box: HTMLElement; asked: boolean } | null = null;
 
@@ -195,7 +195,7 @@ const place = () => document.getElementById('intro');
 /** Guarda na conta. Sem rede, vale até recarregar a página. */
 function remember(key) {
   if (seen(key)) return;
-  S.user.screens.push(idOf(key));
+  S.user!.screens.push(idOf(key));
   api('POST', '/api/me/screens', key === ALL ? { all: true } : { seen: idOf(key) }).catch(() => {});
 }
 
@@ -229,14 +229,14 @@ function show(key, asked = false) {
       'div',
       { class: 'intro-f' },
       !asked &&
-        !S.user.screens.includes(ALL) &&
+        !S.user!.screens.includes(ALL) &&
         btn('Pular todas', () => close(true), 'ghost', { title: 'Não mostrar a explicação das outras telas' }),
       btn('Entendi', () => close()),
     ),
   );
   open = { key, box, asked };
-  fill(place(), box);
-  if (asked) box.querySelector<HTMLElement>('.intro-f .btn:last-child').focus();
+  fill(place()!, box);
+  if (asked) box.querySelector<HTMLElement>('.intro-f .btn:last-child')!.focus();
 }
 
 /** O roteador chama a cada tela montada. ok: a tela abriu de verdade, e não uma página de erro ou sem acesso. */
@@ -244,7 +244,7 @@ EXTRA.arrived = (parts, node, ok) => {
   const key = ok ? keyOf(parts, node) : null;
   if (open && open.key === key) return;
   close(); // foi para outra tela: esta explicação já foi vista
-  if (key === null || !place() || !Array.isArray(S.user.screens) || seen(key) || document.querySelector('.modal')) return;
+  if (key === null || !place() || !Array.isArray(S.user!.screens) || seen(key) || document.querySelector('.modal')) return;
   show(key);
 };
 
@@ -260,7 +260,7 @@ EXTRA.explain = () => {
 /** Configurações, Acessibilidade: volta a mostrar em todas as telas. */
 EXTRA.explainAgain = async () => {
   await api('POST', '/api/me/screens', { reset: true });
-  S.user.screens = [];
+  S.user!.screens = [];
 };
 
 document.addEventListener('keydown', e => {

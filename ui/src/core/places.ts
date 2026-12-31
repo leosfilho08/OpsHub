@@ -5,7 +5,7 @@ import { h } from './dom';
 import { can, isClient } from './state';
 
 // nome no texto: [endereço, quem pode abrir]
-const PLACES = {
+const PLACES: Record<string, any> = {
   'Configurações, Minha conta': ['#/settings/conta', 'viewer'],
   'Configurações, Acessibilidade': ['#/settings/acessibilidade', 'viewer'],
   'Configurações, Avisos': ['#/settings/avisos', 'viewer'],
@@ -31,7 +31,7 @@ const PLACES = {
 };
 const RX = new RegExp('(' + Object.keys(PLACES).join('|') + '|`[^`]+`)');
 
-function piece(part) {
+function piece(part: string) {
   if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) return h('code', {}, part.slice(1, -1));
   const place = PLACES[part];
   return place && !isClient() && can(place[1]) ? h('a', { class: 'ul', href: place[0] }, part) : part;

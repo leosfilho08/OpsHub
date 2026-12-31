@@ -107,7 +107,7 @@ function membersTable({ key, base, members, manage }) {
     const r = await act(() => api('POST', `${base}/${m.username}/link`));
     if (r) showLink(m.username, r);
   };
-  const isMe = m => m.username === S.user.username;
+  const isMe = m => m.username === S.user!.username;
   return dataTable({
     key,
     title: 'Pessoas',

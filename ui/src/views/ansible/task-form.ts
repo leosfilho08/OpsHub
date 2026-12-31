@@ -29,7 +29,7 @@ function varsField(list, saved) {
         on.onchange = () => {
           Object.assign(v, { secret: on.checked, saved: false, value: v.saved ? '' : v.value });
           draw();
-          if (v.secret && v.value) box.children[i].querySelector<HTMLInputElement>('.secret').value = v.value;
+          if (v.secret && v.value) box.children[i].querySelector<HTMLInputElement>('.secret')!.value = v.value;
         };
         return h(
           'div',
@@ -87,7 +87,7 @@ export function taskForm(start, { cfg, repos, tasks }) {
     description = h('input', { value: t.description, placeholder: 'opcional', maxlength: 300 });
   const target = h('div', { class: 'fld' }),
     when = scheduleField(t.schedule);
-  let vars = null;
+  let vars: ReturnType<typeof varsField> | null = null;
   const draw = () => {
     vars = t.repo ? varsField(t.vars, !!t.id) : null;
     const update = !t.repo && t.playbook === 'update';

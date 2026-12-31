@@ -1,4 +1,5 @@
 /* Diagnóstico, Atualização do painel: versão instalada, o que vem na próxima e a volta para a anterior. */
+import { asError } from '../core/errors';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
 import { count } from '../core/format';
@@ -216,7 +217,7 @@ export function updateSection() {
     try {
       u ||= await api('GET', '/api/update');
     } catch (e) {
-      return fill(box, h('p', { class: 'muted' }, e.message));
+      return fill(box, h('p', { class: 'muted' }, asError(e).message));
     }
     if (!u.supported)
       return fill(box, h('p', { class: 'muted m0' }, linked(u.reason || 'Atualização pela interface indisponível nesta instalação.')));

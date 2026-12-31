@@ -1,4 +1,5 @@
 /* Busca de segredos nos cofres externos (só nomes, nunca valores) e a tabela de variáveis que sabe usá-los. */
+import { asError } from '../core/errors';
 import { icon } from '../core/icons';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
@@ -50,7 +51,7 @@ function pickSecret(vaults, onPick) {
       if (my !== seq) return;
       fill(list, items.length ? items.map(i => option(i.name, i.group, () => fields(i))) : empty('Nenhum item com esse nome.'));
     } catch (e) {
-      if (my === seq) fill(list, h('p', { class: 'muted' }, e.message));
+      if (my === seq) fill(list, h('p', { class: 'muted' }, asError(e).message));
     }
   };
   const fields = async item => {
@@ -97,7 +98,7 @@ function pickSecret(vaults, onPick) {
    Devolve {node, add, changes(), rows()}; `changes` é o corpo que a API espera. */
 function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
   const body = h('tbody'),
-    removed = [],
+    removed: string[] = [],
     base = new Map<string, any>(); // o que veio do servidor: só vai de volta o que a pessoa mudou
   const add = (key = '', value = '', secret = true, named = key) => {
     const name = h('input', { value: named, placeholder: 'NOME', readOnly: !!key, class: 'mono', 'aria-label': 'Nome da variável' }),
@@ -115,7 +116,7 @@ function varsTable(rows, { vaults = [], editable = can('dev') } = {}) {
     show();
     // colar várias linhas no nome é colar um arquivo .env
     name.addEventListener('paste', e => {
-      const text = e.clipboardData.getData('text'),
+      const text = e.clipboardData!.getData('text'),
         { vars } = parseEnv(text);
       if (!/\n|=/.test(text) || !vars.length) return;
       e.preventDefault();

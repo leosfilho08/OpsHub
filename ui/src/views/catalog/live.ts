@@ -9,8 +9,8 @@ import { openLink } from './access';
 
 const live = i => i.status === 'queued' || i.status === 'running';
 
-let list = [];
-let timer = null;
+let list: any[] = [];
+let timer: number | undefined;
 let hidden = false; // a pessoa recolheu a caixinha; a próxima instalação traz de volta
 const watchers = new Set();
 
@@ -108,7 +108,7 @@ window.addEventListener('hashchange', () => drawDock());
 document.addEventListener('visibilitychange', () => !document.hidden && S.user && list.some(live) && refresh());
 
 /* ---------- caixinha no canto ---------- */
-let dock = null;
+let dock: HTMLElement | null = null;
 function drawDock() {
   const here = location.hash === '#/catalog/installed'; // esta tela já mostra o andamento
   const show = hidden || here ? [] : list.filter(i => live(i) || i.status === 'failed').slice(0, 3);
@@ -123,7 +123,7 @@ function drawDock() {
     document.body.append(dock);
     document.documentElement.classList.add('has-dock');
   }
-  const focused = dock.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : null;
+  const focused = dock!.contains(document.activeElement) ? (document.activeElement as HTMLElement).dataset.k : null;
   fill(
     dock,
     h(
@@ -154,7 +154,7 @@ function drawDock() {
       ),
     ),
   );
-  if (focused) dock.querySelector(`[data-k="${focused}"]`)?.focus();
+  if (focused) dock!.querySelector<HTMLElement>(`[data-k="${focused}"]`)?.focus();
 }
 
 /* ---------- janela com os detalhes ---------- */

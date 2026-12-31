@@ -1,4 +1,5 @@
 /* Os arquivos de uma pasta guardada: andar por ela, ver, baixar e enviar. */
+import { asError } from '../core/errors';
 import { act, api, upload } from '../core/api';
 import { fill, h } from '../core/dom';
 import { ago, bytes } from '../core/format';
@@ -57,14 +58,14 @@ export async function browseFiles(kind, id) {
       await open(root, path);
     } catch (e) {
       status.textContent = '';
-      if (!(e.data && e.data.exists)) return toast(e.message, true);
+      if (!(asError(e).data && asError(e).data.exists)) return toast(asError(e).message, true);
       if (await ask(`Trocar ${file.name}? Já existe um arquivo com esse nome, e o conteúdo dele será perdido.`, { ok: 'Trocar' }))
         await send(file, true);
     }
     status.textContent = '';
   };
   pick.onchange = () => {
-    const f = pick.files[0];
+    const f = pick.files![0];
     pick.value = '';
     if (f) send(f);
   };

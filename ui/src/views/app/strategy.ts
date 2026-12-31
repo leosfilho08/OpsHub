@@ -278,8 +278,8 @@ EXTRA.handlers.previews = async a => {
   return { node, poll: d.previews.some(p => p.running) };
 };
 
-EXTRA.pipelineExtras = (d, a) => {
-  const out = [];
+EXTRA.pipelineExtras = d => {
+  const out: Node[] = [];
   if (d.rollout && d.rollout.length)
     out.push(
       h(

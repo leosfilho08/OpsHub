@@ -76,7 +76,7 @@ export function dockerHubSections() {
     try {
       if (sessionStorage.getItem('tb_focus') === 'dockerhub') {
         sessionStorage.removeItem('tb_focus');
-        login.closest('.sect').scrollIntoView({ block: 'start' });
+        login.closest('.sect')!.scrollIntoView({ block: 'start' });
       }
     } catch {
       /* navegação privada */

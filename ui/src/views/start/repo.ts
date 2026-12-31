@@ -1,4 +1,5 @@
 /* Guia, etapa Conferir: a pessoa escolhe o repositório (ou cola o endereço), o servidor lê o projeto e a tela já vem preenchida. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { invalid, named } from '../../core/form';
@@ -80,8 +81,8 @@ function repoStep(page) {
       readBtn.classList.toggle('pri', !r.found && !r.parts.length); // o botão principal passa a ser Publicar
     } catch (e) {
       tokenBox.hidden = false;
-      if (e.data && e.data.kind === 'auth') tokenBox.open = true;
-      fill(out, alertBox('bad', 'Não foi possível ler o repositório', e.message));
+      if (asError(e).data && asError(e).data.kind === 'auth') tokenBox.open = true;
+      fill(out, alertBox('bad', 'Não foi possível ler o repositório', asError(e).message));
     }
   };
 

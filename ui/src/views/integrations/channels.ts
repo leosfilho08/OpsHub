@@ -1,4 +1,5 @@
 /* Integrações, Canais de aviso: um bloco por canal (Slack/Teams/Discord, WhatsApp, Telegram, e-mail), cada um com a sua situação, o seu salvar e o seu teste. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { credential } from '../../core/credential';
 import { fill, h } from '../../core/dom';
@@ -36,7 +37,7 @@ async function test(channel, out) {
   try {
     r = await api('POST', '/api/notifications/test', { channel });
   } catch (e) {
-    return fill(out, alertBox('warn', 'O teste não foi enviado', e.message));
+    return fill(out, alertBox('warn', 'O teste não foi enviado', asError(e).message));
   }
   fill(
     out,

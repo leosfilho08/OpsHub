@@ -48,8 +48,8 @@ function showRecovery(codes, then?) {
   const m = document.body.lastElementChild as HTMLElement,
     b = m.querySelector<HTMLElement>('.row:last-child .btn');
   m.onclick = null;
-  b.textContent = 'Já guardei';
-  b.onclick = () => {
+  b!.textContent = 'Já guardei';
+  b!.onclick = () => {
     close();
     then && then();
   };
@@ -128,8 +128,8 @@ function setup2fa(done) {
 
 EXTRA.force2fa = () => {
   const app = document.getElementById('app');
-  app.replaceChildren();
-  app.append(
+  app!.replaceChildren();
+  app!.append(
     h(
       'div',
       { class: 'login' },

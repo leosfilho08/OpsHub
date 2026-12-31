@@ -32,7 +32,7 @@ def test_prefs_follow_the_person_and_are_validated(panel, admin):
 
 def test_screen_and_server_know_the_same_options():
     src = (JS / "core/prefs.ts").read_text()
-    defaults = dict(re.findall(r"^  (\w+): '([^']+)',$", src.split("const DEFAULTS = {")[1].split("};")[0], re.M))
+    defaults = dict(re.findall(r"^  (\w+): '([^']+)',$", re.split(r"const DEFAULTS[^=]*= {", src)[1].split("};")[0], re.M))
     assert set(defaults) == set(prefs.OPTIONS) and all(v in prefs.OPTIONS[k] for k, v in defaults.items())
 
 

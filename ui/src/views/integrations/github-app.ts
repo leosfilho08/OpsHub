@@ -24,7 +24,7 @@ function leaving(from) {
 export function cameFrom() {
   if (location.hash.split('?')[0] !== HOME) return null;
   try {
-    const [from, at] = JSON.parse(sessionStorage.getItem(BACK)) || [];
+    const [from, at] = JSON.parse(sessionStorage.getItem(BACK)!) || [];
     leaving(null);
     if (!/^#\/start\/repo$/.test(from) || Date.now() - at > BACK_FOR) return null;
     const why = location.hash.split('?')[1];

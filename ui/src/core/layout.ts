@@ -50,7 +50,7 @@ const CLIENT_NAV = ['#/', '#/inbox', '#/apps', '#/org', '#/start', '#/settings']
 
 const allowed = href => {
   const n = NAV.find(x => x[0] === href);
-  return isClient() ? CLIENT_NAV.includes(href) : !n[3] || can(n[3] as Role);
+  return isClient() ? CLIENT_NAV.includes(href) : !n![3] || can(n![3] as Role);
 };
 
 // Telas parecidas dividem um item do menu e viram abas no alto da página. Cada uma mantém o próprio endereço
@@ -215,14 +215,14 @@ function showGroup() {
   document.querySelectorAll<HTMLElement>('#nav .ng').forEach((box, i) => {
     const on = startsOpen(open, box.dataset.g) || !!box.querySelector('a.on') || (lost && !i);
     box.classList.toggle('open', on);
-    box.firstElementChild.setAttribute('aria-expanded', String(on));
+    box.firstElementChild!.setAttribute('aria-expanded', String(on));
   });
 }
 
 function shell() {
   adoptPrefs();
   const app = document.getElementById('app');
-  app.replaceChildren();
+  app!.replaceChildren();
   const nav = h('nav', { class: 'nav', id: 'nav' }, groupedNav());
   const foot = h('nav', { class: 'nav foot', 'aria-label': 'Menu, ' + FOOT.name }, navLink(entry(FOOT) as [any, any, any, any]));
   const box = h('div', { class: 'shell' + (railOn() ? ' rail' : '') });
@@ -244,7 +244,7 @@ function shell() {
     toggle.setAttribute('aria-label', label);
     toggle.setAttribute('aria-expanded', String(!on));
     [...nav.querySelectorAll<HTMLElement>('.ng a'), foot.firstChild as HTMLElement].forEach(a =>
-      a.setAttribute('title', on ? `${a.querySelector('.lb').textContent}: ${a.dataset.tip}` : a.dataset.tip),
+      a.setAttribute('title', on ? `${a.querySelector('.lb')!.textContent}: ${a.dataset.tip}` : a.dataset.tip!),
     );
   };
   box.append(
@@ -275,7 +275,7 @@ function shell() {
     tabBar(menuSections, screens),
   );
   paintRail();
-  app.append(box);
+  app!.append(box);
   watchNav(nav);
 }
 
@@ -309,14 +309,14 @@ const userMenu = () =>
     { class: 'menu user' },
     h(
       'summary',
-      { 'aria-label': 'Sua conta: ' + S.user.username },
-      h('span', { class: 'av', 'aria-hidden': 'true' }, initials(S.user.username)),
-      h('span', { class: 'wm' }, h('b', {}, S.user.username), h('span', {}, S.user.client || ROLE[S.user.role] || S.user.role)),
+      { 'aria-label': 'Sua conta: ' + S.user!.username },
+      h('span', { class: 'av', 'aria-hidden': 'true' }, initials(S.user!.username)),
+      h('span', { class: 'wm' }, h('b', {}, S.user!.username), h('span', {}, S.user!.client || ROLE[S.user!.role] || S.user!.role)),
       icon('updown'),
     ),
     h(
       'div',
-      { class: 'menu-list', onclick: e => e.target.closest('.btn') && (e.currentTarget.parentElement.open = false) },
+      { class: 'menu-list', onclick: (e: any) => e.target.closest('.btn') && (e.currentTarget.parentElement.open = false) },
       item('user', 'Minha conta', null, { href: '#/settings/conta' }),
       item('a11y', 'Acessibilidade', null, { href: A11Y }),
       item('info', 'Como funciona esta tela', () => explain()),
@@ -341,16 +341,16 @@ S.brand = {
 
 /** A versão ao lado do nome. O servidor só a informa ao administrador. */
 const versionEl = () =>
-  S.user.version &&
+  S.user!.version &&
   h(
     'a',
     {
       class: 'side-ver',
       href: '#/settings/sobre',
       title: 'Versão do painel: abrir Sobre',
-      'aria-label': `Versão v${S.user.version}: abrir Sobre`,
+      'aria-label': `Versão v${S.user!.version}: abrir Sobre`,
     },
-    'v' + S.user.version,
+    'v' + S.user!.version,
   );
 
 /** Logo e nome. No menu, levam à Visão geral; no login (hero), são só a marca. */

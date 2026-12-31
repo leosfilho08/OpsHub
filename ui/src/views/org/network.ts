@@ -1,4 +1,5 @@
 /* Rede de uma organização: o que vai junto na separação, o que deixaria de funcionar e a troca. */
+import { asError } from '../../core/errors';
 import { api } from '../../core/api';
 import { h } from '../../core/dom';
 import { render } from '../../core/router';
@@ -11,9 +12,9 @@ async function confirmBreaks(send, done, okLabel = 'Continuar mesmo assim') {
   try {
     await send(false);
   } catch (e) {
-    const problems = e.data && e.data.problems;
+    const problems = asError(e).data && asError(e).data.problems;
     if (!problems) {
-      toast(e.message, true);
+      toast(asError(e).message, true);
       return false;
     }
     modal(
@@ -32,7 +33,7 @@ async function confirmBreaks(send, done, okLabel = 'Continuar mesmo assim') {
         try {
           await send(true);
         } catch (err) {
-          toast(err.message, true);
+          toast(asError(err).message, true);
           return false;
         }
         done();

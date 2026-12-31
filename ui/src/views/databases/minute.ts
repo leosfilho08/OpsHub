@@ -13,7 +13,7 @@ const days = n => count(n, 'dia', 'dias');
 const clock = iso => iso.replace(/^(\d+)-(\d+)-(\d+)T/, '$3/$2/$1, ');
 
 /** Ainda desligado: o que é, quanto custa e por quanto tempo guardar */
-function offForm(d, v, save) {
+function offForm(_d, v, save) {
   const keep = sel(
     v.choices.map(n => [n, days(n)]),
     7,

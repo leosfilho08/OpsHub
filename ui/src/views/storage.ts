@@ -1,4 +1,5 @@
 /* Armazenamento: discos e pastas onde bancos e programas guardam dados. */
+import { asError } from '../core/errors';
 import { act, api } from '../core/api';
 import { fill, h } from '../core/dom';
 import { invalid, named, showInField } from '../core/form';
@@ -70,7 +71,7 @@ async function request(path, body, done) {
     done();
     return true;
   } catch (e) {
-    const d = e.data || {};
+    const d = asError(e).data || {};
     if (d.need_system_disk && !d.plan.needs_permission) {
       const text = d.plan.looks_unmounted ? UNMOUNTED : 'Se ele encher, o computador inteiro pode parar.';
       if (await ask(`Usar o disco do sistema? ${text}`, { ok: 'Usar este disco' }))
@@ -82,7 +83,7 @@ async function request(path, body, done) {
       authorize(d.plan, extra => request(path, { ...body, allow_system_disk: true, ...extra }, done));
       return false;
     }
-    if (!showInField(e)) toast(sentence(e.message), true);
+    if (!showInField(e)) toast(sentence(asError(e).message), true);
     return false;
   }
 }
@@ -118,7 +119,7 @@ export async function addPlace(after?) {
     try {
       out = preview(await api('POST', '/api/storage/check', { path: value }));
     } catch (e) {
-      out = mark('bad', sentence(e.message));
+      out = mark('bad', sentence(asError(e).message));
     }
     if (mine === turn) fill(says, out);
   };

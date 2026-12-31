@@ -11,7 +11,7 @@ type Option = readonly any[]; // [valor, texto]
 
 function toast(msg: Kid, err?: boolean) {
   const t = h('div', { class: 'toast' + (err ? ' err' : '') }, icon(err ? 'bad' : 'ok'), h('span', {}, linked(msg)));
-  document.getElementById('toasts').append(t);
+  document.getElementById('toasts')!.append(t);
   setTimeout(() => t.remove(), err ? 7000 : 3500);
 }
 
@@ -94,8 +94,8 @@ const skeleton = (lines = 3) =>
   );
 
 const ALERT_ICON = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'info' };
-const STEP_ICON = { done: 'check', failed: 'x' };
-const STEP_SAY = { done: ': feito', running: ': em andamento', failed: ': parou aqui', pending: ': falta' };
+const STEP_ICON: Record<string, string> = { done: 'check', failed: 'x' };
+const STEP_SAY: Record<string, string> = { done: ': feito', running: ': em andamento', failed: ': parou aqui', pending: ': falta' };
 /** Etapas de uma tarefa, uma por linha. state: done, running, failed ou pending; note é opcional. */
 const stepList = (list: { label: Kid; state: string; note?: Kid }[]) =>
   h(
@@ -180,7 +180,7 @@ function segments(label: string, options: readonly Option[], value: any, onPick:
           type: 'button',
           class: v === value ? 'on' : '',
           'aria-pressed': String(v === value),
-          onclick: e => {
+          onclick: (e: any) => {
             box.querySelectorAll('button').forEach(b => {
               b.classList.toggle('on', b === e.currentTarget);
               b.setAttribute('aria-pressed', String(b === e.currentTarget));
@@ -202,7 +202,7 @@ interface ItemOptions {
   danger?: boolean;
   disabled?: boolean;
   href?: string;
-  title?: string;
+  title?: string | null;
   cls?: string;
 }
 
@@ -220,9 +220,9 @@ const item = (name: string, label: Kid, fn?: Run | null, { danger, disabled, hre
 const divider = () => h('hr');
 
 // A lista sai do fluxo (position: fixed) para não ser cortada pela rolagem da tabela, e abre para cima se faltar espaço embaixo
-function placeMenu(box) {
-  const list = box.lastElementChild,
-    r = box.firstElementChild.getBoundingClientRect(),
+function placeMenu(box: HTMLElement) {
+  const list = box.lastElementChild as HTMLElement,
+    r = box.firstElementChild!.getBoundingClientRect(),
     z = Number(getComputedStyle(document.body).zoom) || 1;
   Object.assign(list.style, { position: 'fixed', right: 'auto', bottom: 'auto', left: '0', top: '0' });
   const m = list.getBoundingClientRect(),
@@ -298,7 +298,7 @@ function modal(title: Kid, body: Kid, onOk?: Run | null, okLabel?: Kid, cls?: st
     'div',
     {
       class: 'modal',
-      onclick: e => {
+      onclick: (e: any) => {
         if (e.target === m && !onOk) close(); // com formulário aberto, um clique fora não joga fora o que foi digitado
       },
     },
@@ -314,7 +314,7 @@ function modal(title: Kid, body: Kid, onOk?: Run | null, okLabel?: Kid, cls?: st
         onOk &&
           h(
             'button',
-            { class: 'btn pri', onclick: e => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
+            { class: 'btn pri', onclick: (e: any) => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
             okLabel || 'Salvar',
           ),
       ),
@@ -333,7 +333,7 @@ function drawer(title: Kid, sub: Kid, body: Kid, { onOk, okLabel, foot }: { onOk
     'div',
     {
       class: 'modal drawer',
-      onclick: e => {
+      onclick: (e: any) => {
         if (e.target === m && !onOk) close(); // com chaves: devolver false cancelaria os cliques em caixas e opções lá dentro
       },
     },
@@ -355,7 +355,7 @@ function drawer(title: Kid, sub: Kid, body: Kid, { onOk, okLabel, foot }: { onOk
         onOk &&
           h(
             'button',
-            { class: 'btn pri', onclick: e => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
+            { class: 'btn pri', onclick: (e: any) => hold(e.currentTarget, onOk).then(r => r !== false && close()) },
             okLabel || 'Salvar',
           ),
       ),
@@ -374,14 +374,14 @@ function ask(message: string, { ok, cancel: no = 'Cancelar', type }: { ok?: stri
   ) || [])[0];
   const danger = /Remover|Excluir|Apagar|Revogar|Rejeitar|Desativar|Encerrar|DESTRÓI/.test(message);
   return new Promise(resolve => {
-    const input = type && h('input', { 'aria-label': 'Digite para confirmar', autocomplete: 'off', placeholder: type });
+    const input = type ? h('input', { 'aria-label': 'Digite para confirmar', autocomplete: 'off', placeholder: type }) : null;
     const done = value => {
       m.remove();
       resolve(value);
     };
     const confirmBtn = h(
       'button',
-      { class: 'btn ' + (danger ? 'dan solid' : 'pri'), disabled: !!type, onclick: () => done(type ? input.value.trim() : true) },
+      { class: 'btn ' + (danger ? 'dan solid' : 'pri'), disabled: !!type, onclick: () => done(input ? input.value.trim() : true) },
       ok || verb || 'Continuar',
     );
     if (input) {
@@ -466,7 +466,7 @@ const btn = (label: string, fn: Run, cls?: string, { icon: name, ...attrs }: Rec
       class: 'btn ' + (cls || ''),
       'data-save': /^Salvar\b/.test(label),
       ...attrs,
-      onclick: e => hold(e.currentTarget, fn),
+      onclick: (e: any) => hold(e.currentTarget, fn),
     },
     name && icon(name),
     label,

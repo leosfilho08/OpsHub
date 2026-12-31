@@ -29,7 +29,7 @@ EXTRA.brandCard = () => {
     }
   };
   const prev = h('div', { class: 'brandprev' });
-  let pending = null;
+  let pending: { url: string | ArrayBuffer | null; name: string } | null = null;
   const paint = () => {
     const logo = pending ? pending.url : b.logo_url;
     fill(
@@ -43,7 +43,7 @@ EXTRA.brandCard = () => {
   paint();
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/svg+xml' });
   file.onchange = () => {
-    const f = file.files[0];
+    const f = file.files![0];
     if (!f) return;
     if (f.size > 400000) {
       toast('Logo muito grande (máximo 400 KB)', true);

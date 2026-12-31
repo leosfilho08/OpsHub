@@ -1,4 +1,5 @@
 /* Canal Telegram: o token do bot, quem recebe e a procura das conversas que já falaram com o bot. */
+import { asError } from '../../core/errors';
 import { api } from '../../core/api';
 import { credential } from '../../core/credential';
 import { fill, h } from '../../core/dom';
@@ -39,7 +40,7 @@ export function telegramBlock(tg, { put, onTest }) {
     try {
       r = await api('POST', '/api/notifications/telegram/chats');
     } catch (e) {
-      return fill(found, alertBox('bad', 'Não consegui procurar', e.message));
+      return fill(found, alertBox('bad', 'Não consegui procurar', asError(e).message));
     }
     if (!r.chats.length)
       return fill(

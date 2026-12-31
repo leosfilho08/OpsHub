@@ -84,8 +84,8 @@ const choice = (name, value, on, title, text) =>
 
 function envFields(d) {
   const inputs = {},
-    main = [],
-    more = [];
+    main: Node[] = [],
+    more: Node[] = [];
   for (const e of d.env.filter(x => !x.preset)) {
     const known = COMMON[e.name];
     const input = e.secret
@@ -108,7 +108,7 @@ export async function installDialog(it) {
   if (d.unsupported) return toast('Não instalável: ' + d.unsupported, true);
   const needDisk = d.volumes.length > 0;
   const sp = needDisk ? await storagePicker() : null;
-  if (needDisk && !sp.locs.some(l => l.ok)) {
+  if (needDisk && !sp!.locs.some(l => l.ok)) {
     return modal(
       'Escolha onde guardar os dados',
       h(
@@ -185,7 +185,7 @@ export async function installDialog(it) {
       name,
       d.stack ? 'Vira uma aplicação do painel, com registro, versões e variáveis próprias.' : 'Só letras minúsculas, números e hífen.',
     ),
-    needDisk && h('div', { class: 'frow' }, field('Onde guardar os dados', sp.sel), sp.info),
+    needDisk && h('div', { class: 'frow' }, field('Onde guardar os dados', sp!.sel), sp!.info),
     access &&
       h(
         'fieldset',

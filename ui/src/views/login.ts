@@ -1,4 +1,5 @@
 /* Telas públicas: entrar, recuperar e redefinir senha, confirmar e-mail. */
+import { asError } from '../core/errors';
 import { api, startSession } from '../core/api';
 import { fill, h, loadScript } from '../core/dom';
 import { invalid } from '../core/form';
@@ -82,7 +83,7 @@ function captchaBox(cap) {
           id = c.id;
           img.src = c.image;
         } catch (e) {
-          toast(e.message, true);
+          toast(asError(e).message, true);
         }
         return;
       }
@@ -112,7 +113,7 @@ function captchaBox(cap) {
           widget = window.grecaptcha.render(ext, o);
         }
       } catch (e) {
-        toast(e.message, true);
+        toast(asError(e).message, true);
       }
     },
   };
@@ -162,7 +163,7 @@ const pwRow = inp => {
 
 EXTRA.login = async note => {
   const app = $app();
-  app.replaceChildren();
+  app!.replaceChildren();
   let cfg = {
     captcha: { mode: 'off', provider: 'builtin', required: false },
     google: { enabled: false },
@@ -174,7 +175,7 @@ EXTRA.login = async note => {
     /* segue sem recursos extras */
   }
   const card = h('div', { class: 'card' });
-  app.append(h('div', { class: 'login' }, card));
+  app!.append(h('div', { class: 'login' }, card));
   const BR = () => {
     const b = S.brand || {};
     return b;
@@ -198,7 +199,7 @@ EXTRA.login = async note => {
         const r = await api('POST', '/api/login', { username: u.value, password: p.value, captcha: cap.value() });
         finish(r);
       } catch (e) {
-        const d = e.data || {};
+        const d = asError(e).data || {};
         if (d.need_2fa && d.mfa_ticket) return view2fa(d.mfa_ticket);
         if (d.need_email_otp && d.otp_ticket) return viewOtp(d);
         if (d.captcha_required) {
@@ -218,7 +219,7 @@ EXTRA.login = async note => {
             /* ignore */
           }
         } // depois de algumas falhas o captcha passa a ser exigido: mostra já
-        toast(e.message, true);
+        toast(asError(e).message, true);
       } finally {
         btn.disabled = false;
       }
@@ -259,7 +260,7 @@ EXTRA.login = async note => {
       sessionStorage.setItem('tb_gstate', r.state);
       location.href = r.url;
     } catch (e) {
-      toast(e.message, true);
+      toast(asError(e).message, true);
     }
   };
 
@@ -275,11 +276,11 @@ EXTRA.login = async note => {
       try {
         finish(await api('POST', '/api/login/mfa', { ticket, code: code.value }));
       } catch (e) {
-        if (e.data && e.data.restart) {
-          toast(e.message, true);
+        if (asError(e).data && asError(e).data.restart) {
+          toast(asError(e).message, true);
           return viewLogin();
         }
-        toast(e.message, true);
+        toast(asError(e).message, true);
         code.select();
       }
     };
@@ -301,7 +302,7 @@ EXTRA.login = async note => {
   const viewOtp = d => {
     let ticket = d.otp_ticket,
       left = d.resend_in || 45,
-      timer = null;
+      timer: number | undefined;
     const code = h('input', {
       placeholder: '000000',
       autocomplete: 'one-time-code',
@@ -340,11 +341,11 @@ EXTRA.login = async note => {
         code.value = '';
         code.focus();
       } catch (e) {
-        if (e.data && e.data.restart) {
-          toast(e.message, true);
+        if (asError(e).data && asError(e).data.restart) {
+          toast(asError(e).message, true);
           return again();
         }
-        toast(e.message, true);
+        toast(asError(e).message, true);
         left = 10;
       }
       paint();
@@ -355,11 +356,11 @@ EXTRA.login = async note => {
         stop();
         finish(await api('POST', '/api/login/otp', { ticket, code: code.value }));
       } catch (e) {
-        if (e.data && e.data.restart) {
-          toast(e.message, true);
+        if (asError(e).data && asError(e).data.restart) {
+          toast(asError(e).message, true);
           return again();
         }
-        toast(e.message, true);
+        toast(asError(e).message, true);
         code.select();
         stop();
         timer = setInterval(() => {
@@ -406,7 +407,7 @@ EXTRA.login = async note => {
               foot(),
             );
           } catch (e) {
-            toast(e.message, true);
+            toast(asError(e).message, true);
             if (cap.shown) await cap.reset();
             send.disabled = false;
           }
@@ -443,9 +444,9 @@ EXTRA.publicRoute = () => {
   if (!['reset', 'verify-email', 'auth/done'].includes(path)) return false;
   const q = hashQuery(),
     app = $app();
-  app.replaceChildren();
+  app!.replaceChildren();
   const card = h('div', { class: 'card' });
-  app.append(h('div', { class: 'login' }, card));
+  app!.append(h('div', { class: 'login' }, card));
   const top = t => [brandEl(true), h('h1', {}, t)];
   const toLogin = (msg?) => {
     cleanUrl();
@@ -546,8 +547,9 @@ EXTRA.publicRoute = () => {
           await api('POST', '/api/auth/reset', { token, password: p1.value, code: code.value });
           toLogin('Senha alterada. Entre com a nova senha.');
         } catch (err) {
-          toast(err.message, true);
-          if (err.data && err.data.invalid_link) fill(card, top('Link inválido ou expirado'), h('p', {}, err.message), back);
+          toast(asError(err).message, true);
+          if (asError(err).data && asError(err).data.invalid_link)
+            fill(card, top('Link inválido ou expirado'), h('p', {}, asError(err).message), back);
         }
       };
       p2.onkeydown = code.onkeydown = e => {

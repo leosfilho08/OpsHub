@@ -28,7 +28,7 @@ function barsAt(days, W) {
   const H = TALL,
     max = Math.max(1, ...days.map(d => d.ok + d.failed)),
     bw = (W - 30) / days.length,
-    el = [];
+    el: SVGElement[] = [];
   days.forEach((d, i) => {
     const x = 26 + i * bw,
       hh = ((H - 22) * d.ok) / max,
@@ -49,7 +49,7 @@ function chartAt(points, key, o, W) {
     pb = o.low ? 8 : 16,
     pt = 8;
   if (!points.length) return [svg('text', { x: 8, y: H / 2 }, 'sem dados ainda (a cada ~15 s)')];
-  const el = [];
+  const el: SVGElement[] = [];
   const vals = points.map(p => p[key] || 0),
     max = o.max || Math.max(1, ...vals) * 1.15;
   const t0 = points[0].ts,
@@ -78,7 +78,7 @@ function chartAt(points, key, o, W) {
 function spark(points, key, color?) {
   const line = chartAt(points, key, { color }, 600).pop(); // só a linha, sem eixos nem área; pode esticar à vontade
   const c = svg('svg', { class: 'spark', viewBox: `0 0 600 ${TALL}`, preserveAspectRatio: 'none' });
-  c.append(line);
+  c.append(line!);
   return c;
 }
 
@@ -93,7 +93,7 @@ function stackedAt(points, colors, say, W) {
     step = (W - left - 6) / points.length,
     gap = step > 8 ? 2 : step > 3 ? 1 : 0,
     tall = H - foot - 10,
-    el = [];
+    el: SVGElement[] = [];
   for (const f of [0, 0.5, 1]) {
     const y = 10 + tall * (1 - f);
     if (f !== 0.5 || top > 1)

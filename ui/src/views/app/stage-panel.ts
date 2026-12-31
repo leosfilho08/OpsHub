@@ -1,4 +1,5 @@
 /* Detalhe da etapa clicada: passos, log e de quem ela depende. Serve para o OpsHub, o GitHub e o GitLab. */
+import { asError } from '../../core/errors';
 import { stateIcon } from '../../core/icons';
 import { api } from '../../core/api';
 import { fill, h } from '../../core/dom';
@@ -32,9 +33,9 @@ function stagePanel(a, d) {
     doing = h('p', { class: 'mark mb2', hidden: true }),
     logEl = h('pre', { class: 'log', tabindex: 0, 'aria-label': 'Log da etapa' }),
     logs = new Map(); // log do provedor por job: { text, final, note, tries }
-  let cur = null,
+  let cur: any = null,
     drawn = '',
-    timer = null;
+    timer: number | undefined;
   const tools = EXTRA.logTools(d, () => cur, logEl);
 
   /** O que mostrar no lugar do log quando ele ainda não existe */
@@ -60,7 +61,7 @@ function stagePanel(a, d) {
     try {
       r = await api('GET', `/api/apps/${a.id}/ci-log/${id}`);
     } catch (e) {
-      r = { available: false, reason: e.message };
+      r = { available: false, reason: asError(e).message };
     }
     known.busy = false;
     known.tries++;
@@ -71,11 +72,11 @@ function stagePanel(a, d) {
     // o log demora alguns segundos para ficar pronto depois que o job termina
     clearTimeout(timer);
     if (!known.final && !isBusy(cur.status) && known.tries < TRIES)
-      timer = setTimeout(() => cur.job && cur.job.id === id && fetchLog(cur), RETRY);
+      timer = setTimeout(() => cur!.job && cur!.job.id === id && fetchLog(cur), RETRY);
   }
 
   function paintLog() {
-    if (cur.job) cur.log = noLog(cur) || (logs.get(cur.job.id) || {}).text || 'Buscando o log…';
+    if (cur!.job) cur!.log = noLog(cur) || (logs.get(cur!.job.id) || {}).text || 'Buscando o log…';
     const stuck = logEl.scrollHeight - logEl.scrollTop - logEl.clientHeight < 24,
       top = logEl.scrollTop;
     tools.paint();

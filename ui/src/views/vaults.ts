@@ -68,7 +68,7 @@ async function vaultForm(old?) {
   const [copyBox, keep] = chk('Guardar no painel uma cópia cifrada do último valor usado', old ? old.keep_copy : true);
   const scope = apps.map(a => [a.id, ...chk(a.name, old?.app_ids.includes(a.id))]);
   const area = h('div');
-  let inputs = [];
+  let inputs: any[] = [];
   const paint = () => {
     const k = KINDS[kind.value];
     if (!k) return fill(area, h('p', { class: 'muted' }, 'Este cofre é administrado pelo próprio painel.'));
@@ -89,7 +89,7 @@ async function vaultForm(old?) {
     const region = inputs.find(i => i.key === 'region'),
       url = inputs.find(i => i.key === 'url');
     if (region) {
-      const toggle = () => (url.box.hidden = region.input.value !== 'self');
+      const toggle = () => (url!.box.hidden = region.input.value !== 'self');
       region.input.onchange = toggle;
       toggle();
     }

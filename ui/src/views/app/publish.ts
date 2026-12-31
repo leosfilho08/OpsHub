@@ -1,4 +1,5 @@
 /* Publicar e promover. Com ambiente de teste, "publicar" vai primeiro para ele e a produção recebe a mesma versão pela promoção. */
+import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { ago, count, sha7 } from '../../core/format';
@@ -37,7 +38,7 @@ const chooseMoment = w =>
     const close = modal(
       'Fora do horário de publicar',
       body,
-      () => done(body.querySelector<HTMLInputElement>('input:checked').value),
+      () => done(body.querySelector<HTMLInputElement>('input:checked')!.value),
       'Continuar',
     );
     const done = value => (seen.disconnect(), resolve(value), true);
@@ -52,8 +53,8 @@ async function send(id, path, body = {}, okMsg = 'Publicação iniciada') {
   try {
     r = await api('POST', `/api/apps/${id}/${path}`, body);
   } catch (e) {
-    const closed = e.data && e.data.window;
-    if (!closed) return void toast(e.message, true);
+    const closed = asError(e).data && asError(e).data.window;
+    if (!closed) return void toast(asError(e).message, true);
     const choice = await chooseMoment(closed);
     r = choice && (await act(() => api('POST', `/api/apps/${id}/${path}`, { ...body, [choice]: true })));
     okMsg = choice === 'queue' ? `Na fila: sai ${closed.opens}` : okMsg;

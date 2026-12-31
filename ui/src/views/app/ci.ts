@@ -1,4 +1,5 @@
 /* Execuções recentes do CI do repositório, na aba Pipelines. */
+import { asError } from '../../core/errors';
 import { stateIcon } from '../../core/icons';
 import { api } from '../../core/api';
 import { fill, h } from '../../core/dom';
@@ -83,7 +84,7 @@ EXTRA.ciCard = appId => {
         d.log_url && h('div', { class: 'mt2' }, link(d.log_url, 'Abrir o log do job que falhou')),
       );
     } catch (e) {
-      fill(holder, h('p', { class: 'muted' }, e.message || 'Não foi possível carregar os jobs.'));
+      fill(holder, h('p', { class: 'muted' }, asError(e).message || 'Não foi possível carregar os jobs.'));
     }
   };
 

@@ -1,4 +1,5 @@
 /* Ansible: aba Configuração. Um bloco para cada assunto: servidores, segredos, opções e o histórico. */
+import { asError } from '../../core/errors';
 import { block, landOn } from '../../core/blocks';
 import { fill, h } from '../../core/dom';
 import { render } from '../../core/router';
@@ -71,7 +72,7 @@ export async function tabConfig(cfg, key?) {
     try {
       fill(history, await versionsBlock(cfg));
     } catch (e) {
-      fill(history, alertBox('warn', 'Não deu para abrir o histórico', e.message));
+      fill(history, alertBox('warn', 'Não deu para abrir o histórico', asError(e).message));
     }
   };
   refreshBar();

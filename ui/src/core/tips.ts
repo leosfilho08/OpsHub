@@ -2,19 +2,19 @@
 // Qualquer elemento com `title` ganha a dica. Segue a WCAG 1.4.13: Esc fecha, dá para passar o mouse por cima e ela não some sozinha.
 import { prefs } from './prefs';
 
-const WAIT = { now: 0, short: 350, long: 900 };
+const WAIT: Record<string, number> = { now: 0, short: 350, long: 900 };
 const bubble = document.createElement('div');
 bubble.className = 'tip';
 bubble.id = 'tip';
 bubble.setAttribute('role', 'tooltip');
 bubble.hidden = true;
 
-let owner = null,
+let owner: Element | null = null,
   text = '',
-  timer = null;
+  timer: number | undefined;
 
 function place() {
-  const r = owner.getBoundingClientRect(),
+  const r = owner!.getBoundingClientRect(),
     b = bubble.getBoundingClientRect(),
     gap = 8;
   const above = r.top - b.height - gap;
@@ -39,11 +39,11 @@ function close() {
   owner = null;
 }
 
-function open(el) {
+function open(el: Element) {
   if (el === owner) return (clearTimeout(timer), void (bubble.hidden && (timer = setTimeout(show, WAIT[prefs().tip_delay]))));
   close();
   owner = el;
-  text = el.getAttribute('title');
+  text = el.getAttribute('title')!;
   el.removeAttribute('title'); // sem isto o navegador mostraria a dica dele por cima
   if (prefs().tips === 'on') timer = setTimeout(show, WAIT[prefs().tip_delay]);
 }
@@ -65,7 +65,7 @@ document.documentElement.addEventListener('pointerleave', close);
 document.addEventListener('focusin', e => {
   const el = e.target;
   if ((el as HTMLElement).getAttribute && (el as HTMLElement).getAttribute('title') && (el as HTMLElement).matches(':focus-visible'))
-    open(el);
+    open(el as HTMLElement);
 });
 document.addEventListener('focusout', close);
 document.addEventListener('pointerdown', close);

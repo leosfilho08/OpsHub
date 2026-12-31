@@ -1,4 +1,5 @@
 /* Editor do código da pipeline: conferência enquanto digita, o erro na linha certa e exemplos prontos. Na aplicação e na Pipeline padrão. */
+import { asError } from '../../core/errors';
 import { api } from '../../core/api';
 import { fill, h } from '../../core/dom';
 import { codeField } from '../../core/editor';
@@ -52,7 +53,7 @@ function codeEditor(text, { url, label, readOnly, emptyText, words, describe, on
     try {
       r = await api('POST', url, { code });
     } catch (e) {
-      if (mine === turn) fill(result, h('span', { class: 't-bad' }, e.message));
+      if (mine === turn) fill(result, h('span', { class: 't-bad' }, asError(e).message));
       return null;
     }
     if (mine !== turn) return r;

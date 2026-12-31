@@ -78,7 +78,7 @@ function search(entries, text) {
 /** Título com o trecho digitado em destaque. */
 function marked(title, words) {
   const low = flat(title),
-    on = new Set();
+    on = new Set<number>();
   for (const w of words) {
     const at = [...low.matchAll(/[a-z0-9]+/g)].find(m => m[0].startsWith(w)),
       i = at ? at.index : low.indexOf(w);
@@ -94,7 +94,7 @@ function marked(title, words) {
  */
 function openPalette({ groups, entries, busy, onPick, onClose, inHistory }) {
   const phone = PHONE.matches;
-  let rows = [],
+  let rows: { it: any; el: HTMLElement }[] = [],
     at = 0,
     moved = false, // só guarda o lugar de quem já escolheu com as setas ou o mouse
     waiting = false;
@@ -163,7 +163,7 @@ function openPalette({ groups, entries, busy, onPick, onClose, inHistory }) {
     });
     if (rows[at]) {
       input.setAttribute('aria-activedescendant', rows[at].el.id);
-      if (scroll) (at ? rows[at].el : list.firstElementChild).scrollIntoView({ block: 'nearest' });
+      if (scroll) (at ? rows[at].el : list.firstElementChild)!.scrollIntoView({ block: 'nearest' });
     } else input.removeAttribute('aria-activedescendant');
     const tail = input.scrollWidth > input.clientWidth ? '' : rest();
     fill(ghost, tail && [h('span', {}, input.value), tail]);
@@ -255,7 +255,7 @@ function openPalette({ groups, entries, busy, onPick, onClose, inHistory }) {
   const key = (k, text) => h('span', {}, h('kbd', {}, k), text);
   const box = h(
     'div',
-    { class: 'modal pal', onclick: e => e.target === box && void close() },
+    { class: 'modal pal', onclick: (e: any) => e.target === box && void close() },
     h(
       'div',
       { class: 'card' },

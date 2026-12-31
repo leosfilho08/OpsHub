@@ -23,7 +23,7 @@ function repoPicker(onPick) {
   const box = h('div', { class: 'mb5' }),
     list = h('div', { class: 'items' }),
     more = h('p', { class: 'hint mt3', role: 'status' });
-  let hosts = [];
+  let hosts: string[] = [];
   const row = r =>
     h(
       'button',

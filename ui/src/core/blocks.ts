@@ -20,7 +20,7 @@ function block(id: string, title: string, desc: string, state: Kid, body: Kid, o
       class: 'card asec',
       'data-block': id,
       open: !!OPEN[id],
-      ontoggle: e => {
+      ontoggle: (e: any) => {
         OPEN[id] = e.currentTarget.open;
         if (e.currentTarget.open) load();
       },
@@ -36,7 +36,7 @@ function landOn(node: HTMLElement, key?: string) {
     target = key && !landed && node.querySelector<HTMLElement>(`[data-block="${id}"], [data-k="${id}"]`);
   landed = true;
   if (!target) return;
-  target.closest('details').open = true;
+  target.closest('details')!.open = true;
   target.dataset.land = ''; // quem rola e põe o foco é core/a11y.ts, depois que a tela estiver no lugar
 }
 

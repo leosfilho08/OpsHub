@@ -58,7 +58,7 @@ const planPreview = ({ test, custom, ci, approval, backup, release, strategy, re
 
 /** Devolve { node, read(), write(lista) }. onChange roda a cada mudança feita pela pessoa. */
 function stageEditor(initial, { disabled, onChange }) {
-  let list = [];
+  let list: any[] = [];
   const box = h('div', {});
   const text = (c, key, cls?) =>
     h('input', {

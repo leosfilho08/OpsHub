@@ -40,7 +40,7 @@ export function card(n, onPick, { count, showServer = true }: { count?: number; 
   const where =
     showServer && n.servers?.length && n.servers.map(s => (n.servers.length > 1 ? `${s.label} (${s.count})` : s.label)).join(', ');
   const total = (n.servers || []).reduce((t, s) => t + s.count, 0);
-  const facts = count < total ? `${count} de ${total} cópias aqui` : n.sub === '1 cópia' ? '' : n.sub; // uma cópia é o normal: não precisa dizer
+  const facts = count! < total ? `${count} de ${total} cópias aqui` : n.sub === '1 cópia' ? '' : n.sub; // uma cópia é o normal: não precisa dizer
   const uses = n.kind === 'app' ? named(n, 'data') : n.kind === 'db' ? named(n, 'data') : n.kind === 'proxy' ? named(n, 'http') : [];
   return h(
     'button',

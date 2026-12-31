@@ -6,6 +6,12 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
+## Próxima versão
+
+- **Mais testes onde havia menos:** a parte que conversa com o Docker para publicar tem agora 95% das linhas conferidas (eram 40%), e a que constrói as imagens em outra máquina, 91% (não tinha nenhum teste). Os comandos do terminal foram de 26% para 91%.
+- **Código do painel dividido em áreas:** a classe principal, que juntava 110 partes, virou 18 áreas (aplicações, publicação, bancos, backups…). Cada uma declara de quais outras depende, e um teste confere. Nada muda nas telas nem na API.
+- **Tipos conferidos sozinhos:** 2.967 funções do painel dizem o que devolvem (eram 67), e `make types` confere. Nas telas, usar um valor que pode estar vazio sem tratar agora impede a compilação.
+
 ## 3.6.0 (30/12/2026)
 
 - **Testes que o código tem e ninguém ligou:** a etapa *Testes* aparecia como "não rodou", sem dizer que nenhum teste estava ligado no OpsHub. Agora a Visão geral, a publicação e a aba *Testes* dizem isso, e o botão *Ligar os testes* cadastra todos de uma vez e já roda. Eles passam a rodar em toda publicação e só avisam se falharem; para barrar, edite o teste.

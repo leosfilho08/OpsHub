@@ -1,4 +1,5 @@
 /* Entrada e saída: inicialização do painel, login e logout. */
+import { asError } from './errors';
 import { api, startSession } from './api';
 import { h } from './dom';
 import { brandEl, loadBrand, shell } from './layout';
@@ -6,7 +7,7 @@ import { render } from './router';
 import { EXTRA, S } from './state';
 import { field, toast } from './ui';
 
-function logout(silent?) {
+function logout(silent?: boolean) {
   if (!silent && (S.token || S.web)) api('POST', '/api/logout').catch(() => {});
   S.token = null;
   S.web = false;
@@ -23,7 +24,7 @@ function logout(silent?) {
 function renderLogin() {
   if (EXTRA.login) return EXTRA.login();
   const app = document.getElementById('app');
-  app.replaceChildren();
+  app!.replaceChildren();
   const u = h('input', { placeholder: 'usuário', autocomplete: 'username' }),
     p = h('input', { type: 'password', placeholder: 'senha', autocomplete: 'current-password' });
   const code = h('input', {
@@ -39,17 +40,17 @@ function renderLogin() {
       startSession(r);
       boot();
     } catch (e) {
-      if (e.data && e.data.need_2fa) {
+      if (asError(e).data && asError(e).data.need_2fa) {
         codeBox.style.display = '';
         code.focus();
-        if (code.value) toast(e.message, true);
-      } else toast(e.message, true);
+        if (code.value) toast(asError(e).message, true);
+      } else toast(asError(e).message, true);
     }
   };
   p.onkeydown = code.onkeydown = e => {
     if (e.key === 'Enter') go();
   };
-  app.append(
+  app!.append(
     h(
       'div',
       { class: 'login' },
@@ -84,15 +85,15 @@ async function boot() {
   } // resto de versões antigas, que guardavam o token no JavaScript
   try {
     S.user = await me;
-    if (S.user.csrf) {
-      S.csrf = S.user.csrf;
+    if (S.user!.csrf) {
+      S.csrf = S.user!.csrf;
       S.web = true;
     } else if (!S.token) return renderLogin();
-    if (!S.user.must_2fa && !S.user.client) S.settings = await settings;
+    if (!S.user!.must_2fa && !S.user!.client) S.settings = await settings;
   } catch {
     return renderLogin();
   }
-  if (S.user.must_2fa) return EXTRA.force2fa();
+  if (S.user!.must_2fa) return EXTRA.force2fa();
   shell();
   render();
   EXTRA.ready.forEach(fn => fn());
