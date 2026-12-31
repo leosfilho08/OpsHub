@@ -92,4 +92,4 @@ def test_screens_restart_while_publishing(served, repo, tag):
     assert ask.last(aid)["status"] == "success" and served.routines() == worker
     ask("POST", f"/api/apps/{aid}/restart", {})
     served.stop()
-    assert not served.routines()                       # parar o painel para os dois
+    assert wait_for(lambda: not served.routines(), 5)      # parar o painel para os dois: a trava é solta um instante antes de o processo sumir
