@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import diagnose, toolbox
+from .area import Area
 from .ansiblerepos import groups_needed, NOT_GROUPS
 from .ansiblespec import GROUPS, TAGS
 from .errors import whole
@@ -51,7 +52,7 @@ def typed(v):
     return v
 
 
-class AnsibleJobsMixin:
+class AnsibleJobsMixin(Area):
     _ans_lock = threading.Lock()
     _ans_current = None
     ansible_runner = staticmethod(default_runner)
@@ -77,7 +78,7 @@ class AnsibleJobsMixin:
 
     def ansible_recover(self):
         """Ao ligar: o que estava rodando quando o painel parou não vai terminar, e os arquivos dessa execução têm segredos."""
-        if AnsibleJobsMixin._ans_current or not self.owns_work:
+        if AnsibleJobsMixin._ans_current or not self.p.owns_work:
             return
         self.db.x("UPDATE ansible_jobs SET status='failed', finished_at=?, log=COALESCE(log,'')||? WHERE status='running'", (time.time(), "\nInterrompida: o painel reiniciou durante a execução."))
         runs = Path(self.cfg.data_dir) / "ansible" / "runs"
@@ -93,7 +94,7 @@ class AnsibleJobsMixin:
         # num playbook de fora a simulação também pode executar tarefas (check_mode: false): sem um modelo aprovado, só administrador
         self.require(actor, "admin" if mode == "apply" or (d.get("repo") and mode == "check" and not task) else "dev")
         run = self._ans_plan(mode, d, task or {})
-        if not shutil.which("ansible-playbook") and not (run["repo"] and self.tools.on):
+        if not shutil.which("ansible-playbook") and not (run["repo"] and self.p.tools.on):
             raise self.Error("O Ansible não está instalado no servidor do painel. Um administrador instala com um botão em Diagnóstico", 501)
         if not self._ans_lock.acquire(blocking=False):
             raise self.Error("já existe uma execução em andamento; aguarde terminar ou cancele", 409)
@@ -248,7 +249,7 @@ class AnsibleJobsMixin:
                         p.terminate()
             holder["kill"] = kill
             on_line(f"$ {argv[0]} {playbook if repo else argv[1]} … ({mode})")
-            if repo and self.tools.on:
+            if repo and self.p.tools.on:
                 on_line("Playbook de fora do OpsHub: roda em um container próprio, sem acesso ao painel nem ao Docker desta máquina. Na primeira vez, a imagem dele leva alguns minutos.")
                 argv, env, box = self._ans_boxed(argv, env, cwd, run_dir, repo["id"])
             rc = self.ansible_runner(argv, env, str(cwd), on_line, timeout, holder)
@@ -275,7 +276,7 @@ class AnsibleJobsMixin:
         finally:
             flush(True)
             if box:
-                self.tools.drop(box)
+                self.p.tools.drop(box)
             for f in RUN_FILES:
                 (run_dir / f).unlink(missing_ok=True)
             shutil.rmtree(run_dir / "tmp", ignore_errors=True)
@@ -288,9 +289,9 @@ class AnsibleJobsMixin:
                 shutil.rmtree(old, ignore_errors=True)
             what = run["task"].get("name") or (f"{repo['name']}: {playbook}" if repo else playbook)
             if status in ("failed", "timeout", "nohosts") and (mode == "apply" or run["task"].get("trigger", "manual") != "manual"):
-                self.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{what} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible/executar", about=f"ansible:{what}")
+                self.p.notifier.send("ansible.failed", "Execução do Ansible falhou", f"{what} ({mode}) iniciada por {user}; veja o log na tela Ansible.", link="#/ansible/executar", about=f"ansible:{what}")
             elif status in ("success", "drift"):
-                self.notifier.settled(f"ansible:{what}")
+                self.p.notifier.settled(f"ansible:{what}")
             self.ansible_after(run["task"], status, user)
 
     def _ans_boxed(self, argv, env, cwd, run_dir, rid):
@@ -304,7 +305,7 @@ class AnsibleJobsMixin:
         inventory.write_text(json.dumps(doc))
         read = [PROJECT_ANSIBLE, ssh / "known_hosts", ssh / "config", Path(toolbox.home()) / ".ansible" / "collections", doc["all"]["vars"]["ansible_ssh_private_key_file"]]
         # a rede é a da máquina: o servidor a configurar pode ser ela mesma, ou estar atrás da VPN dela
-        return self.tools.command(self.tools.ready(toolbox.ANSIBLE_IMAGE), argv, {**env, **toolbox.proxies()}, write=[base, run_dir.resolve()], read=read, cwd=cwd, network="host")
+        return self.p.tools.command(self.p.tools.ready(toolbox.ANSIBLE_IMAGE), argv, {**env, **toolbox.proxies()}, write=[base, run_dir.resolve()], read=read, cwd=cwd, network="host")
 
     @staticmethod
     def _ans_read_report(path):

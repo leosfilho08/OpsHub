@@ -10,6 +10,7 @@ import time
 from datetime import datetime, timezone
 
 from . import dbengines, legacy
+from .area import Area
 from .backups import KEEP_AUTO, MOMENT
 from .enginepitr import DEAD, HISTORY, READY, RECOVERING, SHORT
 from .words import count
@@ -30,7 +31,7 @@ def gap(days):
     return max(1, days // 3) * DAY
 
 
-class PitrMixin:
+class PitrMixin(Area):
     """`_pitr_jobs` guarda, por banco, o trabalho em andamento ou o resultado do último."""
     pitr_poll = 1.0
     pitr_timeout = 6 * 3600
@@ -51,9 +52,9 @@ class PitrMixin:
         self.require(actor, "dev")
         d = self._pitr_db(db_id)
         bases, size = self._pitr_history(d) if d["pitr_days"] else ([], 0)
-        local = lambda ts: datetime.fromtimestamp(ts, self._tz()).strftime("%Y-%m-%dT%H:%M:%S")  # noqa: E731
+        local = lambda ts: datetime.fromtimestamp(ts, self.p.testing._tz()).strftime("%Y-%m-%dT%H:%M:%S")  # noqa: E731
         return {"days": d["pitr_days"], "choices": CHOICES[1:], "running": d["status"] == "running", "bytes": size, "since": bases[0] if bases else None, "since_local": local(bases[0]) if bases else "",
-                "now_local": local(time.time()), "job": self._pitr_jobs.get(d["id"])}
+                "now_local": local(time.time()), "job": self.p._pitr_jobs.get(d["id"])}
 
     # ------------------------------------------------------------------ ligar e desligar
     def pitr_set(self, actor, db_id, body):
@@ -77,7 +78,7 @@ class PitrMixin:
         """Guardar as mudanças é uma opção de partida do PostgreSQL: o container é recriado com ela, com os mesmos dados."""
         if self.engine.status(d["container"]) != "running":
             raise self.Error("inicie o banco antes", 409)
-        self._wait_db(d)                    # um banco recém-criado ainda está montando as pastas: parar no meio estragaria os dados
+        self.p.copies._wait_db(d)                    # um banco recém-criado ainda está montando as pastas: parar no meio estragaria os dados
         if days:
             self._pitr_prepare(d, fresh=True)
         ok, out = self._pitr_restart({**d, "pitr_days": days})
@@ -95,10 +96,10 @@ class PitrMixin:
         self.engine.container_action(d["container"], "stop")
         ok, out = self._recreate_database(d)
         if ok:
-            self.settle_database(d)
+            self.p.network.settle_database(d)
             self.engine.container_update(d["container"], f"{kept['memory_mb']}m" if kept["memory_mb"] else None, kept["cpus"] or None, kept["restart"] or None)
             try:
-                self._wait_db(d)
+                self.p.copies._wait_db(d)
             except self.Error as e:
                 ok, out = False, f"{e}. {self.engine.logs(d['container'], 5)[-300:]}"
         return ok, out
@@ -139,18 +140,18 @@ class PitrMixin:
 
     def pitr_drop_state(self, d):
         for key in ("wal", "base"):
-            self.set_alert(f"pitr.{key}:{d['id']}", False)
-        self._pitr_jobs.pop(d["id"], None)
+            self.p.monitoring.set_alert(f"pitr.{key}:{d['id']}", False)
+        self.p._pitr_jobs.pop(d["id"], None)
 
     # ------------------------------------------------------------------ um trabalho por banco
     def _pitr_busy(self, db_id):
-        return (self._pitr_jobs.get(db_id) or {}).get("running", False)
+        return (self.p._pitr_jobs.get(db_id) or {}).get("running", False)
 
     def _pitr_run(self, d, kind, work, *args):
-        with self._mu:
+        with self.p._mu:
             if self._pitr_busy(d["id"]):
                 raise self.Error("já há um trabalho em andamento neste banco; espere terminar", 409)
-            job = self._pitr_jobs[d["id"]] = {"kind": kind, "running": True, "step": "", "error": "", "done": "", "at": time.time()}
+            job = self.p._pitr_jobs[d["id"]] = {"kind": kind, "running": True, "step": "", "error": "", "done": "", "at": time.time()}
 
         def run():
             try:
@@ -161,7 +162,7 @@ class PitrMixin:
                 job.update(running=False, step="", at=time.time())
         t = threading.Thread(target=run, daemon=True, name=f"pitr-{d['id']}")
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
 
     # ------------------------------------------------------------------ cópias completas e limpeza
     def _pitr_base(self, d, job):
@@ -169,14 +170,14 @@ class PitrMixin:
         ok, out = self.engine.history_base(d["container"], d["db_user"])
         if ok:
             ok, out = self.engine.history_prune(d["container"], time.time() - d["pitr_days"] * DAY)
-        self.set_alert(f"pitr.base:{d['id']}", not ok, "critical", f"A cópia completa de {d['name']} para a volta ao minuto falhou", out[:400])
+        self.p.monitoring.set_alert(f"pitr.base:{d['id']}", not ok, "critical", f"A cópia completa de {d['name']} para a volta ao minuto falhou", out[:400])
         if not ok:
             raise self.Error(f"a cópia completa falhou: {out}")
 
     def pitr_tick(self):
         now = time.time()
         for d in self.db.q("SELECT * FROM databases WHERE pitr_days>0 AND status='running'"):
-            job = self._pitr_jobs.get(d["id"]) or {}
+            job = self.p._pitr_jobs.get(d["id"]) or {}
             if job.get("running") or self.engine.status(d["container"]) != "running" or not self._pitr_health(d, now):
                 continue
             bases, _ = self._pitr_history(d)
@@ -191,7 +192,7 @@ class PitrMixin:
             return False
         saved, failed = seen
         if failed <= saved or now - max(saved, d["created_at"]) > STUCK:
-            self.set_alert(f"pitr.wal:{d['id']}", failed > saved, "critical", f"O histórico de {d['name']} parou de ser guardado",
+            self.p.monitoring.set_alert(f"pitr.wal:{d['id']}", failed > saved, "critical", f"O histórico de {d['name']} parou de ser guardado",
                            "O banco não consegue gravar na pasta do histórico. Confira o espaço em disco: até isso voltar, as mudanças se acumulam junto com os dados.")
         return failed <= saved
 
@@ -202,10 +203,10 @@ class PitrMixin:
             at = datetime.fromisoformat(str(text or ""))
         except ValueError:
             raise self.Error("escolha a data e a hora") from None
-        return (at if at.tzinfo else at.replace(tzinfo=self._tz())).timestamp()
+        return (at if at.tzinfo else at.replace(tzinfo=self.p.testing._tz())).timestamp()
 
     def _moment_text(self, ts):
-        return datetime.fromtimestamp(ts, self._tz()).strftime("%d/%m/%Y às %H:%M:%S")
+        return datetime.fromtimestamp(ts, self.p.testing._tz()).strftime("%d/%m/%Y às %H:%M:%S")
 
     def pitr_back(self, actor, db_id, body):
         self.require(actor, "admin")
@@ -236,18 +237,18 @@ class PitrMixin:
             job["step"] = "Refazendo as mudanças até o momento escolhido"
             last = self._pitr_replay(d, trial, base, at)
             job["step"] = "Criando o backup desse momento"
-            row = self._backup_db({**d, "container": trial}, MOMENT, actor["username"])
+            row = self.p.copies._backup_db({**d, "container": trial}, MOMENT, actor["username"])
         finally:
             self.engine.drop_trial(trial)
         if row["status"] != "ok":
             raise self.Error(f"o backup desse momento falhou: {row['note']}")
         note = f"como estava em {self._moment_text(at)}" + (f"; última mudança às {self._moment_text(last)[-8:]}" if last else "")
         self.db.x("UPDATE backups SET note=? WHERE id=?", (note, row["id"]))
-        self.prune_backups("database", d["id"], KEEP_AUTO, triggers=(MOMENT,))
+        self.p.copies.prune_backups("database", d["id"], KEEP_AUTO, triggers=(MOMENT,))
         if not replace:
             return f"O backup de {self._moment_text(at)} está pronto, na tela Backups."
         job["step"] = "Trocando os dados do banco"
-        safety = self.restore_backup(actor, row["id"], d["name"])["safety_backup"]
+        safety = self.p.copies.restore_backup(actor, row["id"], d["name"])["safety_backup"]
         return f"O banco voltou para {self._moment_text(at)}. O estado de antes está no backup #{safety}."
 
     def _pitr_replay(self, d, trial, base, at):

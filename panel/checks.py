@@ -8,6 +8,7 @@ import socket
 import threading
 import time
 
+from .area import Area
 from . import inbox, problems
 
 SCAN_TRIES = 5           # quantas vezes uma publicação sem varredura é conferida de novo; depois, só na varredura diária
@@ -54,7 +55,7 @@ def _is_public(ip):
     return ip in ("0.0.0.0", "::", "other") or not (ip.startswith("127.") or ip == "::1")
 
 
-class ChecksMixin:
+class ChecksMixin(Area):
     port_probe = staticmethod(probe_tcp)
     listen_reader = staticmethod(read_listening)
     _port_state = {}
@@ -65,7 +66,7 @@ class ChecksMixin:
         known = {self.cfg.port, 22}
         if self.metrics_address():
             known.add(self.metrics_address()[1])
-        px = self.proxy_status()
+        px = self.p.machines.proxy_status()
         if px["enabled"]:
             known |= {px["http_port"], px["https_port"]}
         allowed = {int(x) for x in re.findall(r"\d+", self.db.setting("allowed_ports"))}
@@ -83,7 +84,7 @@ class ChecksMixin:
         # réplicas esperadas respondendo
         state = {}
         for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND stopped_at IS NULL AND kind NOT IN ('worker','cron')"):       # esses dois não abrem porta
-            act, _ = self.placements(a, persist=False)
+            act, _ = self.p.machines.placements(a, persist=False)
             for pl in act:
                 if pl.get("k8s") or pl["server"] and pl["server"]["status"] == "offline":        # no cluster a porta é do Service, não de uma máquina
                     continue
@@ -96,7 +97,7 @@ class ChecksMixin:
         for d in dbs:
             known.add(d["port"])
         # exposição de portas publicadas pelo Docker
-        managed_local = {pl["name"] for a in self.db.q("SELECT * FROM apps") for pl in self.placements(a, persist=False)[0] if not pl["server"]}
+        managed_local = {pl["name"] for a in self.db.q("SELECT * FROM apps") for pl in self.p.machines.placements(a, persist=False)[0] if not pl["server"]}
         try:
             published = self.engine.published_ports()
         except Exception:  # noqa: BLE001
@@ -132,7 +133,7 @@ class ChecksMixin:
                 F(f"app.trivy:{a['id']}", "apps", "low", f"{n}: varredura de vulnerabilidades desligada", "o pipeline não procura CVEs na imagem", "ative o Trivy nas configurações da aplicação")
             if a["domain"] and a["replicas"] < 2:
                 F(f"app.single:{a['id']}", "apps", "low", f"{n}: publicada em {a['domain']} com uma única réplica", "uma publicação ou falha deixa o site fora do ar", "use 2 ou mais réplicas (rolling update sem interrupção)")
-            if a["domain"] and not self.proxy_status()["enabled"]:
+            if a["domain"] and not self.p.machines.proxy_status()["enabled"]:
                 F(f"app.https:{a['id']}", "apps", "medium", f"{n}: domínio configurado, mas o proxy HTTPS está desligado", f"{a['domain']} não será servido com HTTPS", "ative o proxy em Rede, Domínios")
             cur = self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
             if cur and cur["finished_at"] and now - cur["finished_at"] > 90 * 86400:
@@ -159,11 +160,11 @@ class ChecksMixin:
                 F(f"app.vuln.live:{a['id']}", "security", "high", f"{n}: nova vulnerabilidade crítica na imagem em produção", (sc["summary"] or "")[:200], "novas CVEs surgem com o tempo: reconstrua a imagem com a base atualizada (nova publicação)")
             if a["auto_deploy"]:
                 try:
-                    wh = self.github_check_webhook(a)
+                    wh = self.p.git.github_check_webhook(a)
                 except Exception:  # noqa: BLE001
                     wh = None
                 if wh is False:
-                    F(f"app.webhook:{a['id']}", "apps", "low", f"{n}: webhook do {self.git_label(a)} não cadastrado", "o painel só descobre commits pela consulta a cada 60 s", "cadastre o webhook (URL e segredo em Configuração da aplicação) para deploy imediato")
+                    F(f"app.webhook:{a['id']}", "apps", "low", f"{n}: webhook do {self.p.git.git_label(a)} não cadastrado", "o painel só descobre commits pela consulta a cada 60 s", "cadastre o webhook (URL e segredo em Configuração da aplicação) para deploy imediato")
 
     # ------------------------------------------------------------------ postura do painel
     def _check_posture(self, F):
@@ -193,7 +194,7 @@ class ChecksMixin:
 
         def F(key, category, severity, title, detail="", hint="", ref=""):
             found[key] = {"key": key, "category": category, "severity": severity, "title": title, "detail": detail, "hint": hint, "ref": ref}
-        for fn in (self._check_ports, self._check_apps, self._check_posture, self._check_devsecops):
+        for fn in (self._check_ports, self._check_apps, self._check_posture, self.p.security._check_devsecops):
             try:
                 fn(F)
             except Exception as e:  # noqa: BLE001
@@ -244,7 +245,7 @@ class ChecksMixin:
     def scan_later(self, app_id, dep_id, image, why):
         """A publicação passou sem varredura: fica anotado, e a imagem é conferida assim que a lista chegar."""
         self._scan_note(app_id, dep_id, image, True, why, False)
-        self._prepare_at = 0.0
+        self.p.system._prepare_at = 0.0
 
     def _scan_owed(self):
         """Publicações cuja última varredura não rodou: as que estão no ar e as que ainda estão andando."""
@@ -259,7 +260,7 @@ class ChecksMixin:
             return
         name = self.db.one("SELECT name FROM apps WHERE id=?", (s["app_id"],))["name"]
         code = problems.BASE if getattr(out, "origins", None) == {"base"} else problems.PACKAGE
-        self.notifier.send("deploy.attention", f"Publicação #{s['deployment_id']} de {name}: a imagem no ar tem falha crítica", str(out), link=f"#/apps/{s['app_id']}/pipelines/{s['deployment_id']}",
+        self.p.notifier.send("deploy.attention", f"Publicação #{s['deployment_id']} de {name}: a imagem no ar tem falha crítica", str(out), link=f"#/apps/{s['app_id']}/pipelines/{s['deployment_id']}",
                            app_id=s["app_id"], problems={code: (problems.title(code, ""), str(out)[:900])})
 
     def scan_owed(self):
@@ -293,7 +294,7 @@ class ChecksMixin:
         self.require(actor, "dev")
         t = threading.Thread(target=lambda: (self.rescan_images(), self.run_checks()), daemon=True)
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
         self.db.audit(actor["username"], "verificacoes.rescan", "", "")
         return {"started": True}
 

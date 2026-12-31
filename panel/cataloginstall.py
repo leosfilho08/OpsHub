@@ -8,6 +8,7 @@ import threading
 import time
 
 from . import inbox
+from .area import Area
 from .catalogart import logo_url
 from .imagepull import friendly
 
@@ -26,12 +27,12 @@ class Cancelled(Exception):
     pass
 
 
-class CatalogInstallMixin:
+class CatalogInstallMixin(Area):
     install_watch = 8            # segundos olhando o container novo antes de dizer que deu certo
 
     def _installs_init(self):
         self._inst_live, self._inst_stop, self._inst_mu, self._inst_slots = {}, set(), threading.Lock(), threading.Semaphore(PARALLEL)
-        if not self.owns_work:
+        if not self.p.owns_work:
             return
         self.db.x("UPDATE catalog_installs SET status='failed', finished_at=?, error=CASE kind WHEN 'update' THEN ? ELSE ? END WHERE status IN ('queued','running')",
                   (time.time(), "o painel foi reiniciado no meio da atualização; se o serviço estiver desligado, ligue e tente de novo (os dados de antes estão em Backups)",
@@ -143,7 +144,7 @@ class CatalogInstallMixin:
     # ------------------------------------------------------------------ trabalho em segundo plano
     def _install_spawn(self, iid, actor):
         t = threading.Thread(target=self._install_run, args=(iid, {"username": actor["username"], "role": actor["role"]}), daemon=True, name=f"catalogo-{iid}")
-        self.threads.append(t)
+        self.p.threads.append(t)
         t.start()
 
     def _install_log(self, iid, text):
@@ -159,7 +160,7 @@ class CatalogInstallMixin:
 
     def _install_run(self, iid, actor):
         r, status, error, result = self._install_row(iid), "failed", "", {}
-        stopped = lambda: iid in self._inst_stop or self.stop_flag.is_set()      # noqa: E731
+        stopped = lambda: iid in self._inst_stop or self.p.stop_flag.is_set()      # noqa: E731
         got = False
         try:
             while not (got := self._inst_slots.acquire(timeout=0.5)):
@@ -211,13 +212,13 @@ class CatalogInstallMixin:
             raise Cancelled
         if r["kind"] == "app":
             self._install_step(iid, "deploy", "Criando a aplicação")
-            result = {"kind": "app", "id": target[1], "deployment": self.start_deploy(actor["username"], target[1], "manual"), "generated": {}, "ports": []} if target else self.install_item(actor, item, p["d"])
+            result = {"kind": "app", "id": target[1], "deployment": self.p.deploys.start_deploy(actor["username"], target[1], "manual"), "generated": {}, "ports": []} if target else self.install_item(actor, item, p["d"])
             self._install_follow_deploy(iid, result["deployment"])
             return result
         self._install_step(iid, "container", "Criando as pastas de dados e o container" if item["volumes"] else "Criando o container")
         if target:      # a tentativa anterior chegou a gravar o serviço: recria o container com as mesmas senhas e pastas
             kind, ref_id = target
-            (self.database_action if kind == "database" else self.service_action)(actor, ref_id, "start")
+            (self.p.data.database_action if kind == "database" else self.service_action)(actor, ref_id, "start")
             result = {"kind": kind, "id": ref_id, "generated": {}, "ports": self._install_ports(ref_id) if kind == "service" else [], "resumed": True}
         else:
             result = self.install_item(actor, item, p["d"])
@@ -268,7 +269,7 @@ class CatalogInstallMixin:
         """Um container que inicia e cai em seguida não está instalado: olha por alguns segundos antes de dizer que deu certo."""
         table = "databases" if result["kind"] == "database" else "services"
         row = self.db.one(f"SELECT * FROM {table} WHERE id=?", (result["id"],))      # nosec B608 (duas tabelas fixas)
-        name, state = row["container"], lambda: self.database_now(row)["status"] if table == "databases" else self.engine.status(row["container"])
+        name, state = row["container"], lambda: self.p.data.database_now(row)["status"] if table == "databases" else self.engine.status(row["container"])
         begin, bad = time.time(), 0
         while True:
             bad = bad + 1 if state() != "running" else 0
@@ -280,13 +281,13 @@ class CatalogInstallMixin:
         if bad:
             tail = "\n".join(re.sub(r"^\S+Z ", "", x) for x in self.engine.logs(name, 15).strip().splitlines())
             self._install_log(iid, "Últimas linhas do container:\n" + tail)
-            why = self.database_now(row)["trouble"] if table == "databases" else None
+            why = self.p.data.database_now(row)["trouble"] if table == "databases" else None
             if why:
                 raise self.Error(f"o banco foi criado, mas não inicia. {why['cause']} {why['fix'][0]}")
             raise self.Error("o container foi criado, mas não fica ligado. Veja o registro abaixo: quase sempre é uma variável que faltou")
 
     def _install_follow_deploy(self, iid, did):
-        while not self.stop_flag.is_set():
+        while not self.p.stop_flag.is_set():
             d = self.db.one("SELECT status, note FROM deployments WHERE id=?", (did,))
             rows = self.db.q("SELECT name, status FROM stages WHERE deployment_id=? ORDER BY ord", (did,))
             if d["status"] == "success":

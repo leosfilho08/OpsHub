@@ -3,11 +3,12 @@
 As medidas de outra máquina vêm de uma conexão SSH só, a mesma que o painel já usa para publicar. Nada é instalado nela."""
 import time
 
+from .area import Area
 from .errors import PanelError
 from .monitor import read_host
 
 
-class ServerPageMixin:
+class ServerPageMixin(Area):
     def _server(self, server_id):
         srv = self.db.one("SELECT * FROM servers WHERE id=?", (server_id,))
         if not srv:

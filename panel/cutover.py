@@ -3,6 +3,7 @@ Confere de verdade o que está no simulador (backups, bancos, serviços e DNS) e
 import json
 import time
 
+from .area import Area
 from .aws import AwsError
 from .words import count
 
@@ -11,7 +12,7 @@ DNS_TTL = 300               # o mesmo TTL dos registros criados na migração
 DONE = ("concluido", "concluido_com_ressalvas")
 
 
-class CutoverMixin:
+class CutoverMixin(Area):
     def migration_cutover(self, actor, rid, fail=False):
         """fail=True ensaia o dia ruim: o teste final falha e a virada volta atrás."""
         self.require(actor, "admin")

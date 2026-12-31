@@ -9,6 +9,7 @@ O token só vai por HTTPS e só para o servidor a que pertence."""
 import urllib.parse
 
 from . import gitlab, gitops
+from .area import Area
 from .github import GitHub
 
 PAGES = 5              # de 100 em 100, do mais recente para o mais antigo
@@ -17,7 +18,7 @@ BY_ORG = -1
 DENIED = {401: "o token foi recusado: confira se venceu", 403: "o token não tem permissão para listar os repositórios", 0: "sem conexão com o servidor"}
 
 
-class GitAccountMixin:
+class GitAccountMixin(Area):
     # ------------------------------------------------------------------ quem pode e qual token
     def may_use_account(self, actor):
         """A pessoa pode usar a conta Git da plataforma?"""

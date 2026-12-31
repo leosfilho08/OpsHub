@@ -16,6 +16,7 @@ from cryptography.exceptions import UnsupportedAlgorithm
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
+from .area import Area
 from .authbase import _b64url
 from .github import API, urllib_transport
 
@@ -30,7 +31,7 @@ KEEP, RECHECK, AFTER_FAILURE = 300, 15, 60      # segundos que a lista vale; o m
 PAGES = 10
 
 
-class GitHubAppMixin:
+class GitHubAppMixin(Area):
     def _gh_app_init(self):
         self._gh_mu, self._gh_seen = threading.RLock(), {}
 
@@ -43,10 +44,10 @@ class GitHubAppMixin:
             raise self.Error("nome da organização inválido: use o que aparece em github.com/nome", 400, {"field": "owner"})
         if self.db.setting("github_app_id"):
             raise self.Error("o GitHub já está conectado; desconecte antes de conectar outra conta", 409)
-        base = (base or self._base_url()).rstrip("/")
+        base = (base or self.p.access._base_url()).rstrip("/")
         if not re.match(r"^https?://[^\s/]+$", base):
             raise self.Error("abra o painel pelo navegador para conectar", 400)
-        state = self._ticket_new("ghapp", actor["id"], {}, 3600)
+        state = self.p.access._ticket_new("ghapp", actor["id"], {}, 3600)
         sheet = {"name": f"OpsHub {secrets.token_hex(3)}", "url": base, "redirect_url": f"{base}/api/github/app/created", "setup_url": f"{base}/api/github/app/installed",
                  "setup_on_update": True, "public": False, "default_permissions": PERMISSIONS, "default_events": []}
         where = f"{SITE}/organizations/{owner}/settings/apps/new" if owner else f"{SITE}/settings/apps/new"
@@ -56,9 +57,9 @@ class GitHubAppMixin:
         """A volta do GitHub. Quem chega aqui não traz a sessão (vem de outro site): vale o `state`, de uso único. Devolve para onde ir."""
         def back(why):
             return f"{BACK}?e={urllib.parse.quote(why)}"
-        t = self._ticket_get(state, "ghapp")
+        t = self.p.access._ticket_get(state, "ghapp")
         who = self.db.one("SELECT username,role,disabled FROM users WHERE id=?", (t["user_id"],)) if t else None
-        if not t or not self._ticket_use(t) or not who or who["disabled"] or who["role"] != "admin":
+        if not t or not self.p.access._ticket_use(t) or not who or who["disabled"] or who["role"] != "admin":
             return back("o pedido de conexão venceu; clique em Conectar de novo")
         if not CODE.match(str(code or "")):
             return back("o GitHub não concluiu a criação do aplicativo")

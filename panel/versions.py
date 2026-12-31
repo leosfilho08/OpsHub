@@ -3,11 +3,12 @@ import json
 import time
 
 from . import gitops, pipecode, pipeline, repoconfig
+from .area import Area
 from .words import count
 from .editrev import changed_meanwhile, rev_of
 
 
-class VersionsMixin:
+class VersionsMixin(Area):
     def _stage_status(self, dep_id):
         """Resultado de cada estágio. Quem reaproveita uma imagem (promoção, volta de versão, escala) mostra o que aconteceu no pipeline que a construiu."""
         out = {}
@@ -28,7 +29,7 @@ class VersionsMixin:
 
     def rollback_plan(self, app_id, dep_id, present=None):
         """Checagens antes de voltar para a versão `dep_id`. level: ok | warn | fail. safe = nenhuma falha. `present`: imagens que já se sabe que existem aqui."""
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         t = self.db.one("SELECT * FROM deployments WHERE id=? AND app_id=?", (dep_id, app_id))
         checks = []
         add = lambda level, title, detail="": checks.append({"level": level, "title": title, "detail": detail})  # noqa: E731
@@ -37,7 +38,7 @@ class VersionsMixin:
             return {"safe": False, "checks": checks, "deployment": dep_id}
         if t["id"] == a["current_deployment_id"]:
             add("fail", "Já é a versão em produção")
-        if app_id in self._running:
+        if app_id in self.p._running:
             add("fail", "Há uma publicação em andamento", "Espere terminar ou cancele antes de voltar.")
         if t["image"] in present if present is not None else self.engine.image_exists(t["image"]):
             add("ok", "Imagem Docker disponível", t["image"])
@@ -46,7 +47,7 @@ class VersionsMixin:
         else:
             add("fail", "A imagem desta versão foi removida", "Use \"Publicação deste commit\" para reconstruir com testes e validações.")
         if a["kind"] == "compose":
-            miss = self.compose_missing(a, t["image"], published=t["published"])
+            miss = self.p.apps.compose_missing(a, t["image"], published=t["published"])
             add("fail" if miss else "ok", miss or "Arquivos e imagens de todos os serviços disponíveis", "Use \"Publicação deste commit\" para reconstruir." if miss else "")
         st = self._stage_status(t["id"])
         tst = st.get("test")
@@ -60,7 +61,7 @@ class VersionsMixin:
                 add("fail", f"A porta do container mudou ({snap.get('container_port')} → {a['container_port']})", "A versão antiga espera outra porta. Ajuste a porta antes ou reconstrua o commit.")
             if snap.get("health_path") != a["health_path"]:
                 add("warn", f"A verificação de saúde mudou ({snap.get('health_path')} → {a['health_path']})", "A versão antiga pode não responder no caminho atual; a conferência vai dizer.")
-            gone = sorted(set(snap.get("env_keys", [])) - set(self.effective_env(app_id)) - {"PORT", "APP_VERSION"})
+            gone = sorted(set(snap.get("env_keys", [])) - set(self.p.apps.effective_env(app_id)) - {"PORT", "APP_VERSION"})
             if gone:
                 add("warn", "Variáveis que a versão usava foram removidas: " + ", ".join(gone[:6]), "Recrie-as em Variáveis se a versão antiga depender delas.")
             else:
@@ -80,7 +81,7 @@ class VersionsMixin:
         return {"safe": not any(c["level"] == "fail" for c in checks), "warnings": sum(c["level"] == "warn" for c in checks), "checks": checks, "deployment": dep_id}
 
     def rollback_overview(self, app_id):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT * FROM deployments WHERE app_id=? AND status='success' AND image!='' AND trigger NOT IN ('check') ORDER BY id DESC LIMIT 40", (app_id,))
         seen, versions, present = set(), [], self.engine.images_present([d["image"] for d in rows])
         for d in rows:
@@ -113,7 +114,7 @@ class VersionsMixin:
 
     # ------------------------------------------------------------------ código da pipeline
     def pipeline_code_get(self, app_id):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         code = a["pipeline_toml"] or ""
         return {"code": code, "rev": rev_of(code), "values": self.pipeline_code_check(code).get("values", {}), "repo_overrides": bool(repoconfig.file_in(self.cfg.repos_dir / a["slug"]))}
 
@@ -128,14 +129,14 @@ class VersionsMixin:
 
     def pipeline_code_set(self, actor, app_id, text, seen=None):
         self.require(actor, "dev")
-        self.test_env_guard(self.get_app(app_id), ("pipeline_toml",))
+        self.p.apps.test_env_guard(self.p.apps.get_app(app_id), ("pipeline_toml",))
         text = str(text)
         if text.strip():
             r = self.pipeline_code_check(text)
             if not r["ok"]:
                 raise self.Error("; ".join(r["errors"]))
-        with self._edit_mu:
-            if seen is not None and seen != rev_of(self.get_app(app_id)["pipeline_toml"] or ""):
+        with self.p._edit_mu:
+            if seen is not None and seen != rev_of(self.p.apps.get_app(app_id)["pipeline_toml"] or ""):
                 raise changed_meanwhile("o código da pipeline mudou")
             self.db.x("UPDATE apps SET pipeline_toml=? WHERE id=?", (text, app_id))
         self.db.audit(actor["username"], "pipeline.codigo", str(app_id), f"{len(text)} caracteres")

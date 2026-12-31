@@ -25,15 +25,15 @@ class PromoteStages:
     def _bring_history(self, test, log):
         """O clone da produção acompanha o commit, para o histórico e a comparação entre versões. Sem o provedor de Git no ar, a promoção segue."""
         try:
-            gitops.sync(self.p.repo_of(self.app), self.p.clone_token(self.app), test["branch"], self.repo, ref=self.dep["commit_sha"])
+            gitops.sync(self.p.git.repo_of(self.app), self.p.git.clone_token(self.app), test["branch"], self.repo, ref=self.dep["commit_sha"])
         except gitops.GitError as e:
             log(f"⚠ histórico de commits não atualizado agora: {str(e)[:160]}")
             return
-        self.p.history_capture(self.app, self.id, self.dep["commit_sha"], log)
+        self.p.deploys.history_capture(self.app, self.id, self.dep["commit_sha"], log)
 
     def _bring_image(self, tested, test, image, log):
         try:
-            self.p.gate_artifact(test, tested["image"], self.engine, self.policy, log, "imagem testada")
+            self.p.security.gate_artifact(test, tested["image"], self.engine, self.policy, log, "imagem testada")
         except self.p.Error as e:
             raise StageFailed(str(e)) from None
         if not self.engine.tag(tested["image"], image):
@@ -43,6 +43,6 @@ class PromoteStages:
             raise StageFailed("a imagem copiada não é igual à testada; promova de novo")
         self.db.x("UPDATE deployments SET image=? WHERE id=?", (image, self.id))
         log(f"✔ imagem {(self.image_id or 'sem identificação')[7:19]}, igual à do teste")
-        info = self.p.artifact_promote(tested, self.dep, self.app, image, self.image_id)
+        info = self.p.security.artifact_promote(tested, self.dep, self.app, image, self.image_id)
         if info:
             log(f"✔ SBOM do teste com {info['components']} componente(s), atestado para a produção")

@@ -4,6 +4,7 @@
 explícitas (listadas na resposta). Não consulta a AWS. Para orçamento, confira na Calculadora de Preços da AWS."""
 import re
 
+from .area import Area
 from .migration import _fargate
 from .words import count
 
@@ -38,7 +39,7 @@ def _mem_mb(v):
     return int(n * 1024) if m.group(2) == "g" else int(n)
 
 
-class MigrationEstimateMixin:
+class MigrationEstimateMixin(Area):
     def migration_estimate(self, actor=None):
         if actor:
             self.require(actor, "admin")

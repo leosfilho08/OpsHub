@@ -156,7 +156,7 @@ class Away:
         if not self.here:
             try:
                 self._source()
-                with self.run.p.registry_scope(hosts={self.run.host_of(image)}) as (cfg, _):
+                with self.run.p.security.registry_scope(hosts={self.run.host_of(image)}) as (cfg, _):
                     self.channel.send({"op": "testes", "image": image, "command": command, "workdir": workdir, "login": self._login(cfg)})
                 r = self.channel.recv()
                 if "missing" in r:

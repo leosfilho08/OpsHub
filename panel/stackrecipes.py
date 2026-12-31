@@ -8,6 +8,7 @@ import json
 import re
 import secrets
 
+from .area import Area
 from .stackbase import Project, Stack
 
 SETTING = "stack_recipes"
@@ -105,7 +106,7 @@ def detect(project: Project, recipes):
     return None
 
 
-class StackRecipesMixin:
+class StackRecipesMixin(Area):
     def recipes(self):
         return json.loads(self.db.setting(SETTING) or "[]")
 

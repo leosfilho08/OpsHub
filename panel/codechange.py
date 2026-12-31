@@ -12,6 +12,7 @@ import urllib.parse
 from pathlib import Path
 
 from . import gitops
+from .area import Area
 from .errors import PanelError
 
 KINDS = {"deps": "dependências", "ai": "correção da IA"}
@@ -101,7 +102,7 @@ def tree_of(dest, sha):
         yield (Path(tmp) / "r").resolve()
 
 
-class CodeChangeMixin:
+class CodeChangeMixin(Area):
     def _change_client(self, a, admin=False):
         """(cliente, dono, repositório). A conta de Integrações só escreve onde a aplicação já podia usá-la, ou a pedido de um administrador."""
         info = self.git_info(a)
@@ -114,7 +115,7 @@ class CodeChangeMixin:
 
     def changes(self, app_id, limit=10):
         """Os pull requests que o painel propôs para esta aplicação, do mais novo para o mais antigo."""
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT * FROM code_changes WHERE app_id=? ORDER BY id DESC LIMIT ?", (app_id, limit))
         info = self.git_info(a)
         return {"supported": bool(info), "provider": info["kind"] if info else "", "auto": bool(a["deps_auto"]),
@@ -122,7 +123,7 @@ class CodeChangeMixin:
 
     def _change_start(self, a, kind, actor_name, work, deployment_id=None):
         """Registra e roda `work(id)` em segundo plano. Um trabalho do mesmo tipo por aplicação de cada vez."""
-        with self._mu:
+        with self.p._mu:
             self.db.x("UPDATE code_changes SET status='failed', finished_at=?, detail=? WHERE status='working' AND created_at<?", (time.time(), json.dumps({"note": "interrompido: o painel reiniciou"}), time.time() - STALE))
             if self.db.one("SELECT 1 FROM code_changes WHERE app_id=? AND kind=? AND status='working'", (a["id"], kind)):
                 raise PanelError("este pedido já está em andamento", 409)
@@ -141,7 +142,7 @@ class CodeChangeMixin:
                 self.db.audit(actor_name, "codigo.pull_request", a["name"], f"{KINDS[kind]}: {done['url']}")
         t = threading.Thread(target=go, daemon=True, name=f"mudanca-{cid}")
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
         return cid
 
     def _propose(self, a, client, owner, repo, branch, files, title, body, modes=None, new=()):

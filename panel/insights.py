@@ -3,6 +3,7 @@ import json
 import time
 
 from . import diagnose, gitops
+from .area import Area
 from .accounts import env_steps, scan_link
 from .appfacts import WARNINGS
 from .pipelinebase import STAGE_LABELS
@@ -15,9 +16,9 @@ METRIC_SERIES = """ROUND(MAX(cpu),2) cpu,ROUND(MAX(mem_mb),1) mem_mb,MIN(healthy
 METRIC_POINTS = 240
 
 
-class InsightsMixin:
+class InsightsMixin(Area):
     def commits(self, app_id):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         rows = gitops.commits(self.cfg.repos_dir / a["slug"])
         deployed = {r["commit_sha"]: r for r in self.db.q("SELECT commit_sha, status, id FROM deployments WHERE app_id=? AND status IN ('success','failed') ORDER BY id", (app_id,))}
         per_day, authors = {}, {}
@@ -29,11 +30,11 @@ class InsightsMixin:
         return {"commits": rows[:50], "per_day": per_day, "authors": authors, "total": len(rows)}
 
     def metrics(self, app_id, hours=6):
-        self.get_app(app_id)
-        return self._series("samples", METRIC_SERIES, "app_id=? AND ts>?", (app_id, time.time() - hours * 3600), hours, METRIC_POINTS)
+        self.p.apps.get_app(app_id)
+        return self.p.monitoring._series("samples", METRIC_SERIES, "app_id=? AND ts>?", (app_id, time.time() - hours * 3600), hours, METRIC_POINTS)
 
     def overview(self, actor):
-        apps, staff = self.app_views(self.visible_apps(actor), actor), actor.get("client_id") is None
+        apps, staff = self.p.apps.app_views(self.p.orgs.visible_apps(actor), actor), actor.get("client_id") is None
         for a in apps:
             a.update(self.app_trouble(a))
         since = time.time() - 30 * 86400
@@ -54,7 +55,7 @@ class InsightsMixin:
                 "last_backup": self.db.one("SELECT MAX(created_at) ts FROM backups WHERE kind='database' AND status='ok'")["ts"] if staff else None,
                 # servidor, bancos e catálogo são da plataforma, não das organizações
                 "host": self._host_now() if staff else None, "databases_state": self._databases_state() if staff else None,
-                "services": self.services_on_air() if staff else None,
+                "services": self.p.catalog.services_on_air() if staff else None,
                 "databases": len(self.db.q(dbs)), "running_pipelines": len([a for a in apps if a["state"] == "running"])}
 
     def _host_now(self):
@@ -62,7 +63,7 @@ class InsightsMixin:
         s = self.db.one("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 1")
         if not s:
             return None
-        th = self.thresholds()
+        th = self.p.monitoring.thresholds()
         return {"ts": s["ts"], "cpu": {"pct": s["cpu"], "limit": th["alert_cpu"], "busy": json.loads(s["busy"] or "[]")},
                 "mem": {"pct": round(100 * s["mem_used_mb"] / max(s["mem_total_mb"], 1), 1), "limit": th["alert_mem"]},
                 "disk": {"pct": round(100 * s["disk_used_gb"] / max(s["disk_total_gb"], 0.01), 1), "limit": th["alert_disk"]}}
@@ -71,7 +72,7 @@ class InsightsMixin:
         """Quantos bancos estão no ar, quantos pararam e quantos estão com o backup atrasado."""
         rows = self.db.q("""SELECT d.backup_every_h,d.last_backup_at,d.created_at,
                             (SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=d.id ORDER BY ts DESC LIMIT 1) up FROM databases d""")
-        return {"up": len([d for d in rows if d["up"]]), "down": len([d for d in rows if d["up"] == 0]), "late": len([d for d in rows if self.backup_late(d)])}
+        return {"up": len([d for d in rows if d["up"]]), "down": len([d for d in rows if d["up"] == 0]), "late": len([d for d in rows if self.p.monitoring.backup_late(d)])}
 
     def _focus(self, apps, staff=True):
         """A publicação que a Visão geral mostra etapa por etapa: a que está andando; sem ela, a que falhou, a que espera aprovação ou a mais nova."""
@@ -82,7 +83,7 @@ class InsightsMixin:
         app, dep = min(last, key=lambda x: (rank.get(x[1]["status"], 3), -x[1]["id"]))
         d = self.db.one(f"SELECT d.id,d.status,d.trigger,d.commit_sha,d.commit_msg,d.commit_author,d.branch,d.started_at,d.finished_at,{WARNINGS} FROM deployments d WHERE d.id=?", (dep["id"],))  # nosec B608: WARNINGS é constante
         stages = self.db.q("SELECT name,status,known,started_at,finished_at,doing FROM stages WHERE deployment_id=? ORDER BY ord", (dep["id"],))
-        return {**d, "idle_tests": self.idle_view(self.get_app(app["id"]), stages, d["trigger"]) if staff else None, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.slow_stage(dep["id"]),
+        return {**d, "idle_tests": self.p.testing.idle_view(self.p.apps.get_app(app["id"]), stages, d["trigger"]) if staff else None, "app_id": app["id"], "app": app["name"], "problem": app["problem"], "live_sha": (app["current"] or {}).get("commit_sha"), "slow": self.p.deploys.slow_stage(dep["id"]),
                 "stages": [{**s, "label": STAGE_LABELS.get(s["name"], s["name"])} for s in stages]}
 
     def app_trouble(self, view):
@@ -93,14 +94,14 @@ class InsightsMixin:
 
     def app_summary(self, actor, app_id, hours=6):
         """Aba Resumo: situação, consumo e as últimas publicações, em uma chamada só."""
-        a, now = self.get_app(app_id), time.time()
-        view = self.app_view(a, actor, full=False)
+        a, now = self.p.apps.get_app(app_id), time.time()
+        view = self.p.apps.app_view(a, actor, full=False)
         last = view["sample"] if view["sample"] and view["sample"]["ts"] > now - hours * 3600 else None
-        state, why = self.app_situation(a, last)
+        state, why = self.p.monitoring.app_situation(a, last)
         unwell = not view["current"] or view["state"] == "down" or (view["last_deployment"] or {}).get("status") == "failed"       # no ar e bem: o código tem outro jeito de achar o banco
-        return {"need": self.db_need(a) if unwell and actor.get("client_id") is None else None, **self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.deployments(app_id, 5),
+        return {"need": self.p.apps.db_need(a) if unwell and actor.get("client_id") is None else None, **self.app_trouble(view), "health": {"state": state, "why": why}, "deployments": self.p.deploys.deployments(app_id, 5),
                 "uptime_24h": self.db.one("SELECT ROUND(100.0*AVG(healthy),2) v FROM samples WHERE app_id=? AND ts>?", (app_id, now - 86400))["v"],
-                "series": self._series("samples", APP_SERIES, "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
+                "series": self.p.monitoring._series("samples", APP_SERIES, "app_id=? AND ts>?", (app_id, now - hours * 3600), hours) if last else [],
                 "databases": self._summary_databases(app_id) if actor.get("client_id") is None else [], "volumes": len(view["volumes"])}
 
     def _summary_databases(self, app_id):
@@ -109,7 +110,7 @@ class InsightsMixin:
 
     def _why_failed(self, dep_id):
         """O motivo da falha em uma frase: a explicação do diagnóstico ou, sem ela, a linha do erro."""
-        d = self.diagnosis_for(dep_id)
+        d = self.p.assistant.diagnosis_for(dep_id)
         if not d:
             return None
         stage = diagnose.STAGE_LABEL.get(d.get("stage"), "")
@@ -133,7 +134,7 @@ class InsightsMixin:
                                WHERE d.app_id=? AND s.name='security' AND s.status!='skipped' ORDER BY d.id DESC LIMIT 1""", (a["id"],))
             rows.append({"app": a["name"], "app_id": a["id"], "trivy": bool(a["trivy"]), "scan": s})
         checks = [
-            {"name": "Painel aberto na rede local só com HTTPS" if self.lan_on() else "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto", "steps": env_steps("PANEL_BIND=127.0.0.1")},
+            {"name": "Painel aberto na rede local só com HTTPS" if self.p.network.lan_on() else "Painel acessível só no próprio computador", "ok": self.cfg.bind in ("127.0.0.1", "localhost"), "hint": "defina PANEL_BIND=127.0.0.1 e publique atrás de HTTPS (proxy) para acesso remoto", "steps": env_steps("PANEL_BIND=127.0.0.1")},
             {"name": "Políticas de senha ativas (10+ caracteres, maiúscula, minúscula, número)", "ok": True, "hint": ""},
             {"name": "Bloqueio após 5 falhas de login", "ok": True, "hint": ""},
             {"name": "Containers das apps com no-new-privileges e capacidades mínimas", "ok": True, "hint": ""},

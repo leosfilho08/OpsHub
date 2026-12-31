@@ -12,6 +12,7 @@ consultava o Docker Hub de novo pela mesma imagem base, então várias publicaç
 import re
 import time
 
+from .area import Area
 from . import devsecops as ds
 
 DEFAULT_MIRRORS = "mirror.gcr.io,public.ecr.aws/docker"
@@ -56,7 +57,7 @@ def parse_mirrors(text):
     return out
 
 
-class BaseImagesMixin:
+class BaseImagesMixin(Area):
     def base_image_settings(self):
         g = self.db.setting
         pol = g("base_pull_policy") or "local_first"
@@ -74,7 +75,7 @@ class BaseImagesMixin:
         r = self._dockerhub_login()
         return {**s, "default_mirrors": parse_mirrors(DEFAULT_MIRRORS),
                 "login": ({"username": r["username"], "id": r["id"], "last_ok": r["last_ok"], "last_error": r["last_error"],
-                           "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.credential_checks(f"registry:{r['id']}")}} if r else None)}
+                           "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.p.access.credential_checks(f"registry:{r['id']}")}} if r else None)}
 
     def dockerhub_set(self, actor, d):
         self.require(actor, "admin")
@@ -121,7 +122,7 @@ class BaseImagesMixin:
         r = self._dockerhub_login()
         if r:
             self.db.x("DELETE FROM registries WHERE id=?", (r["id"],))
-            self.credential_forget(f"registry:{r['id']}")
+            self.p.access.credential_forget(f"registry:{r['id']}")
             self.db.audit(actor["username"], "dockerhub.login_removido", "docker.io", r["username"])
         return self.dockerhub_info(actor)
 

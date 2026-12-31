@@ -5,6 +5,7 @@ import re
 import time
 
 from . import proxy as proxymod
+from .area import Area
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 
 BOT = {"username": "preview-bot", "role": "admin"}
@@ -21,11 +22,11 @@ def opts_of(a):
     return {**DEFAULTS, **o}
 
 
-class PreviewsMixin:
+class PreviewsMixin(Area):
     def preview_settings(self, app_id):
         a = self.get_app(app_id)
         o = opts_of(a)
-        return {"enabled": bool(a["previews_enabled"]), **o, "base_domain": self.db.setting("preview_domain"), "github_ok": bool(self.github_for(a)),
+        return {"enabled": bool(a["previews_enabled"]), **o, "base_domain": self.db.setting("preview_domain"), "github_ok": bool(self.p.git.github_for(a)),
                 "is_preview": bool(a["preview_of"])}
 
     def previews_configure(self, actor, app_id, d):
@@ -75,13 +76,13 @@ class PreviewsMixin:
             cur = self.db.one("SELECT status,commit_sha,finished_at FROM deployments WHERE id=?", (p["current_deployment_id"],)) if p["current_deployment_id"] else None
             last = self.db.one("SELECT id,status FROM deployments WHERE app_id=? ORDER BY id DESC LIMIT 1", (p["id"],))
             out.append({"id": p["id"], "name": p["name"], "pr": p["pr_number"], "title": p["pr_title"], "branch": p["branch"], "url": self.preview_url(p), "published": bool(cur),
-                        "last": last, "running": p["id"] in self._running, "commit": (cur or {}).get("commit_sha", "")[:7] if cur else ""})
+                        "last": last, "running": p["id"] in self.p._running, "commit": (cur or {}).get("commit_sha", "")[:7] if cur else ""})
         return out
 
     def preview_url(self, p):
         if p["domain"]:
             return f"https://{p['domain']}"
-        return self.app_address(p)
+        return self.p.network.app_address(p)
 
     def _preview_name(self, parent, n):
         return f"{parent['slug'][:30].rstrip('-')}-pr{n}"
@@ -100,7 +101,7 @@ class PreviewsMixin:
         parent = self.get_app(app_id)
         if not parent["previews_enabled"] or parent["preview_of"]:
             return {"created": [], "updated": [], "removed": [], "skipped": []}
-        gh = self.github_for(parent)
+        gh = self.p.git.github_for(parent)
         if not gh:
             raise self.Error("previews precisam de repositório do GitHub ou GitLab e token (Integrações, GitHub e GitLab)", 409)
         client, owner, repo = gh
@@ -137,7 +138,7 @@ class PreviewsMixin:
                 self._preview_deploy(pid)
             else:
                 self.db.x("UPDATE apps SET pr_title=? WHERE id=?", (pr.get("title", "")[:120], p["id"]))
-                if sha and sha != p["last_seen_sha"] and p["id"] not in self._running and p["id"] not in self._restarting:      # ocupada: a próxima passada pega
+                if sha and sha != p["last_seen_sha"] and p["id"] not in self.p._running and p["id"] not in self.p._restarting:      # ocupada: a próxima passada pega
                     self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (sha, p["id"]))
                     self._preview_deploy(p["id"])
                     res["updated"].append(n)
@@ -158,16 +159,16 @@ class PreviewsMixin:
         skipped = self._clone_envs(parent, pid)
         if o["db"]:
             dbname = f"{name}-db"[:40].strip("-")
-            self.create_database(BOT, dbname, o["db"])
+            self.p.data.create_database(BOT, dbname, o["db"])
             did = self.db.one("SELECT id FROM databases WHERE name=?", (dbname,))["id"]
-            self.link_database(BOT, pid, did)
+            self.p.data.link_database(BOT, pid, did)
             self.db.x("UPDATE apps SET preview_db=? WHERE id=?", (did, pid))
         self.db.audit("preview-bot", "preview.criado", name, f"PR #{n}" + (f"; variáveis de banco não copiadas: {', '.join(skipped)}" if skipped else ""))
         return pid
 
     def _preview_deploy(self, pid):
         try:
-            did = self.start_deploy("preview-bot", pid, "preview")
+            did = self.p.deploys.start_deploy("preview-bot", pid, "preview")
         except Exception:  # noqa: BLE001
             return None
         # quando terminar, comenta no PR com a URL
@@ -175,7 +176,7 @@ class PreviewsMixin:
 
         def after():
             end = time.time() + 1800
-            while time.time() < end and pid in self._running:
+            while time.time() < end and pid in self.p._running:
                 time.sleep(0.2)
             try:
                 self._preview_comment(pid, did)
@@ -191,7 +192,7 @@ class PreviewsMixin:
         parent = self.db.one("SELECT * FROM apps WHERE id=?", (p["preview_of"],))
         if not parent or not opts_of(parent)["comment"]:
             return
-        gh = self.github_for(parent)
+        gh = self.p.git.github_for(parent)
         d = self.db.one("SELECT status,commit_sha FROM deployments WHERE id=?", (did,))
         if not gh or not d:
             return
@@ -210,7 +211,7 @@ class PreviewsMixin:
         if not p["preview_of"] or not p["pr_number"]:
             return
         for _ in range(100):
-            if p["id"] not in self._running:
+            if p["id"] not in self.p._running:
                 break
             time.sleep(0.1)
         self._drop_copy(p)

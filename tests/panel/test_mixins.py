@@ -1,4 +1,4 @@
-"""O painel é montado com muitas partes (mixins): duas com o mesmo nome fazem uma apagar a outra em silêncio."""
+"""Os motores e a publicação são montados com partes (mixins): duas com o mesmo nome fazem uma apagar a outra em silêncio. As do painel: test_areas.py."""
 import socket
 
 import pytest
@@ -6,13 +6,12 @@ import pytest
 from panel.engine import DockerEngine
 from panel.kube import KubeEngine
 from panel.pipeline import Run
-from panel.service import Panel
 from panel.simulated import SimulatedEngine
 
 from helpers import new_app
 
 
-@pytest.mark.parametrize("cls", [Panel, Run, DockerEngine, KubeEngine, SimulatedEngine])
+@pytest.mark.parametrize("cls", [Run, DockerEngine, KubeEngine, SimulatedEngine])
 def test_no_name_is_defined_twice(cls):
     seen = {}
     for part in cls.__mro__[:-1]:

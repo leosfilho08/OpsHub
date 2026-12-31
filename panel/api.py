@@ -10,5 +10,5 @@ def serve(panel, bind=None, port=None):
 
 def serve_metrics(panel):
     """None quando a porta de métricas está desligada."""
-    address = panel.metrics_address()
+    address = panel.monitoring.metrics_address()
     return PanelServer(create_metrics_app(panel), *address) if address else None

@@ -3,11 +3,12 @@ import json
 import re
 import time
 
+from .area import Area
 from .appfacts import AppFacts
 from .dbengines import engine_label
 
 
-class DiagramMixin:
+class DiagramMixin(Area):
     def diagram(self):
         """Blocos e ligações. A posição é decidida pela tela (colunas por tipo), então aqui só entra o que existe e quem fala com quem."""
         live = {c["name"]: c for c in self.engine.list_containers()} if self.engine.available()[0] else {}
@@ -53,7 +54,7 @@ class DiagramMixin:
                 where.append({"id": to, "label": server_names.get(to, "servidor removido"), "count": n})
                 if to in server_names:
                     edges.append({"id": f"{aid}>{to}", "from": aid, "to": to, "kind": "runs", "label": "1 cópia" if n == 1 else f"{n} cópias", "removable": False})
-            nodes.append({"id": aid, "kind": "app", "ref": a["id"], "label": a["name"], "sub": sub, "status": self.app_view(a, viewer, full=False, facts=facts)["state"], "app_type": a["kind"],
+            nodes.append({"id": aid, "kind": "app", "ref": a["id"], "label": a["name"], "sub": sub, "status": self.p.apps.app_view(a, viewer, full=False, facts=facts)["state"], "app_type": a["kind"],
                           "parent": f"app:{a['preview_of']}" if a["preview_of"] else None, "environment": a["environment"], "test": test["id"] if test and a["test_gate"] else None, "domain": a["domain"], "servers": where, "repo": self._repo_name(a["repo_url"]), "branch": a["branch"],
                           "detail": self._app_detail(a, last), "last": last and {"id": last["id"], "status": last["status"], "sha": (last["commit_sha"] or "")[:7]},
                           "cfg": {k: a[k] for k in ("domain", "container_port", "health_path", "strategy", "kind", "schedule")} | {"auto_deploy": bool(a["auto_deploy"])}})

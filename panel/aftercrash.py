@@ -5,30 +5,31 @@ ainda esperava a vez de construir não tinha mexido em nada: recomeça do iníci
 processo que serve o painel faz isto: um comando no terminal também abre o banco, e não pode encerrar o que o painel está fazendo."""
 import time
 
+from .area import Area
 from .logs import get_logger
 
 DOCKER_RETRY = 10            # depois de ligar a máquina, o Docker pode demorar mais que o painel
 WHY = "o painel parou no meio desta operação"
 
 
-class AfterCrashMixin:
+class AfterCrashMixin(Area):
     def finish_interrupted(self):
         """Registros que ficaram "em andamento" sem ninguém trabalhando neles. Devolve as publicações interrompidas, já reservadas."""
-        before, now = (self.started_at,), time.time()
+        before, now = (self.p.started_at,), time.time()
         self.db.x("UPDATE cron_runs SET status='failed', finished_at=?, log=log||? WHERE status='running' AND started_at<?", (now, f"\n{WHY}", *before))
         self.db.x("UPDATE infra_runs SET status='failed', finished_at=? WHERE status='running' AND started_at<?", (now, *before))
         self.db.x("UPDATE backups SET status='failed', note='interrompido: o painel parou no meio' WHERE status='running' AND created_at<?", before)
         rows = self.db.q("SELECT id, app_id, status, image, trigger FROM deployments WHERE status IN ('queued','running','waiting') AND started_at<? ORDER BY id", before)
-        with self._mu:
-            self._running.update(r["app_id"] for r in rows)          # ninguém publica por cima antes de a versão anterior voltar
+        with self.p._mu:
+            self.p._running.update(r["app_id"] for r in rows)          # ninguém publica por cima antes de a versão anterior voltar
         return rows
 
     def recover_deploys(self, rows):
         log = get_logger(self.cfg.logs_dir, "panel")
         while rows and not self.engine.available()[0]:
-            if self.stop_flag.wait(DOCKER_RETRY):
+            if self.p.stop_flag.wait(DOCKER_RETRY):
                 return
-        self.tools.clean()
+        self.p.tools.clean()
         for app_id in dict.fromkeys(r["app_id"] for r in rows):
             try:
                 mine = [r for r in rows if r["app_id"] == app_id]
@@ -41,7 +42,7 @@ class AfterCrashMixin:
             except Exception:  # noqa: BLE001
                 log.exception("recuperar as publicações interrompidas da aplicação %s falhou", app_id)
                 self.db.x("UPDATE deployments SET status='failed', finished_at=?, note=? WHERE app_id=? AND status IN ('queued','running','waiting') AND started_at<?",
-                          (time.time(), f"{WHY}; confira se a aplicação está no ar", app_id, self.started_at))
+                          (time.time(), f"{WHY}; confira se a aplicação está no ar", app_id, self.p.started_at))
             self.release(app_id)
 
     @staticmethod
@@ -66,7 +67,7 @@ class AfterCrashMixin:
         if run.app["kind"] != "cron":
             run.touched = [pl for pl in run._placements() if self._was_touched(run, pl)]
         run._on_failure(WHY)
-        self.sync_proxy()
+        self.p.machines.sync_proxy()
 
     def _was_touched(self, run, pl):
         """A réplica que continua no ar com a versão anterior fica como está: recriar todas derrubaria a aplicação à toa."""

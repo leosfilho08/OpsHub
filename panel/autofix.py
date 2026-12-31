@@ -7,6 +7,7 @@ import json
 import re
 
 from . import firststeps, gitops, repoconfig, stackdetect
+from .area import Area
 from .errors import PanelError
 
 LABELS = {"container_port": "Porta do container", "health_path": "Caminho do health check", "memory": "Memória", "test_command": "Comando de teste", "branch": "Branch", "git_account": "Acesso ao repositório"}
@@ -34,11 +35,11 @@ def node_test_command(command):
     return new if new != command else ""
 
 
-class AutoFixMixin:
+class AutoFixMixin(Area):
     def suggest_fix(self, d, r, stage):
         """{field, label, before, after, why} para guardar no diagnóstico, ou None. Nunca derruba o diagnóstico."""
         try:
-            a = self.get_app(d["app_id"])
+            a = self.p.apps.get_app(d["app_id"])
             if a["store_item"] or a["preview_of"] and not a["environment"]:
                 return None
             field, after, why = self._fix_value(a, r, stage) or ("", "", "")
@@ -86,31 +87,31 @@ class AutoFixMixin:
         elif kind == "test_cmd_path":
             return "test_command", node_test_command(a["test_command"]), "Assim o Node acha os testes sozinho."
         elif kind == "git_branch":
-            default, names = gitops.remote_branches(self.repo_of(a), self.clone_token(a))
+            default, names = gitops.remote_branches(self.p.git.repo_of(a), self.p.git.clone_token(a))
             if default and a["branch"] not in names:
                 return "branch", default, "É a branch principal do repositório."
-        elif kind == "git_auth" and not a["git_token"] and not a["git_account"] and self.account_token(a["repo_url"]):
+        elif kind == "git_auth" and not a["git_token"] and not a["git_account"] and self.p.git.account_token(a["repo_url"]):
             return "git_account", 1, "Usar a conta conectada em Integrações, sem pedir outro token."
         return None
 
     def _fix_owner(self, a, field):
         """No ambiente de teste, só branch e memória são dele; o resto mora na aplicação original."""
-        return self.get_app(a["preview_of"]) if a["environment"] and field not in ("branch", "memory") else a
+        return self.p.apps.get_app(a["preview_of"]) if a["environment"] and field not in ("branch", "memory") else a
 
     def fix_for(self, actor, d):
         """A sugestão de uma publicação que falhou, se ainda vale e se esta pessoa pode aplicá-la."""
         fix = (d.get("diagnosis") or {}).get("action")
         if not fix or not actor or actor["role"] not in ("dev", "admin"):
             return None
-        a = self.get_app(d["app_id"])
+        a = self.p.apps.get_app(d["app_id"])
         field = fix["field"]
-        if self.db.one("SELECT MAX(id) id FROM deployments WHERE app_id=?", (a["id"],))["id"] != d["id"] or a["id"] in self._running:
+        if self.db.one("SELECT MAX(id) id FROM deployments WHERE app_id=?", (a["id"],))["id"] != d["id"] or a["id"] in self.p._running:
             return None
         if actor.get("client_id") is not None and not (actor.get("org_admin") and field in FOR_ORGS and not a["preview_of"]):
             return None
-        if field == "git_account" and not self.may_use_account(actor):
+        if field == "git_account" and not self.p.git.may_use_account(actor):
             return None
-        if LOCKS.get(field) in self.locks_for(a):
+        if LOCKS.get(field) in self.p.deploys.locks_for(a):
             return None
         now = self._fix_owner(a, field)[field]
         return fix if field == "git_account" and not now or str(now) == str(fix["before"]) else None
@@ -118,15 +119,15 @@ class AutoFixMixin:
     def fix_apply(self, actor, dep_id):
         """Aplica a correção sugerida e publica de novo, pelo mesmo caminho (e com as mesmas regras) de quem faz isso à mão."""
         self.require(actor, "dev")
-        d = self.deployment_view(dep_id)
+        d = self.p.deploys.deployment_view(dep_id)
         fix = self.fix_for(actor, d)
         if not fix:
             raise PanelError("esta correção não vale mais: o ajuste mudou, há uma publicação mais nova ou o seu perfil não pode aplicá-la", 409)
-        a = self.get_app(d["app_id"])
+        a = self.p.apps.get_app(d["app_id"])
         owner, body = self._fix_owner(a, fix["field"]), {fix["field"]: fix["after"]}
         if actor.get("client_id") is not None:
-            self.org_app_update(actor, owner["id"], body)
+            self.p.orgs.org_app_update(actor, owner["id"], body)
         else:
-            self.update_app(actor, owner["id"], body)
+            self.p.apps.update_app(actor, owner["id"], body)
         self.db.audit(actor["username"], "deploy.correcao_aplicada", a["name"], json.dumps({"deploy": dep_id, "ajuste": fix["label"], "de": fix["before"], "para": fix["after"]}, ensure_ascii=False))
-        return {"fixed": fix, **self.request_deploy(actor, a["id"], queue=True)}
+        return {"fixed": fix, **self.p.deploys.request_deploy(actor, a["id"], queue=True)}

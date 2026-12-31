@@ -6,6 +6,7 @@ import json
 import re
 import time
 
+from .area import Area
 from . import geoip
 from . import proxy as proxymod
 
@@ -59,7 +60,7 @@ def tally(lines):
     return hours, pages, nets
 
 
-class VisitsMixin:
+class VisitsMixin(Area):
     _visits_at = None           # (arquivo, posição) até onde já foi lido
 
     def visits_tick(self):
@@ -80,7 +81,7 @@ class VisitsMixin:
         """Depois de uma atualização do painel, o proxy ainda usa o arquivo da versão anterior, que pode registrar menos."""
         file = self.cfg.data_dir / "proxy" / "Caddyfile"
         if file.is_file() and proxymod.LOGS % LOG not in file.read_text(encoding="utf-8"):
-            self.sync_proxy()
+            self.p.machines.sync_proxy()
 
     def _visits_saved(self):
         try:
@@ -128,14 +129,14 @@ class VisitsMixin:
     def visits_map(self, days=7, app_id=None):
         """De onde vêm os acessos de todas as aplicações, ou de uma: [{code, hits}] do maior para o menor. "local" é a rede daqui, e "" o que a tabela não conhece."""
         since = local_day(time.time()) - max(1, min(int(days or 7), KEEP_COUNTRIES))
-        one = [self.get_app(int(app_id))["id"]] if app_id else []
+        one = [self.p.apps.get_app(int(app_id))["id"]] if app_id else []
         rows = self.db.q(f"SELECT country code, SUM(hits) hits FROM app_countries WHERE day>? {'AND app_id=?' if one else ''} GROUP BY country ORDER BY hits DESC, country", (since, *one))
         return {"proxy": self.db.setting("proxy_enabled") == "1", "places": rows, "table_from": geoip.DATA_FROM,
                 "apps": self.db.q("SELECT id, name FROM apps WHERE domain!='' ORDER BY name")}
 
     def app_visits(self, app_id, hours=24):
         """O que a aba Métricas mostra. Os horários sem acesso aparecem com zero."""
-        a, hours = self.get_app(app_id), max(1, min(int(hours or 24), KEEP_HOURS))
+        a, hours = self.p.apps.get_app(app_id), max(1, min(int(hours or 24), KEEP_HOURS))
         why = "" if a["domain"] and self.db.setting("proxy_enabled") == "1" else "domain" if not a["domain"] else "proxy"
         last = int(time.time() // 3600)
         seen = {r["hour"]: r for r in self.db.q("SELECT * FROM app_visits WHERE app_id=? AND hour>?", (app_id, last - hours))}

@@ -11,6 +11,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .area import Area
 from .credentials import failure_kind
 from . import halt, legacy, security
 from .words import count
@@ -141,7 +142,7 @@ def a_enabled(app):
     return bool(app.get("previews_enabled"))
 
 
-class GitHubMixin:
+class GitHubMixin(Area):
     github_transport = None
     ci_timeout = 15 * 60
     ci_poll = 10
@@ -210,8 +211,8 @@ class GitHubMixin:
     def github_settings(self):
         t = self.db.setting("github_token")
         g = self.db.setting("gitlab_token")
-        return {"token_set": bool(t), "app_set": bool(self.db.setting("github_app_id")), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
-                "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
+        return {"token_set": bool(t), "app_set": bool(self.db.setting("github_app_id")), "devs": self.db.setting("git_account_devs") == "1", "token_hint": ("…" + t[-4:]) if t else "", "credential": self.p.access.credential_info("github", "github_token"), "public_url": self.db.setting("public_url"),
+                "gitlab": {"token_set": bool(g), "token_hint": ("…" + g[-4:]) if g else "", "credential": self.p.access.credential_info("gitlab", "gitlab_token"), "hosts": self.gitlab_hosts()}}
 
     def github_configure(self, actor, d):
         self.require(actor, "admin")
@@ -242,7 +243,7 @@ class GitHubMixin:
         self.require(actor, "admin")
         d = d or {}
         name = "gitlab" if d.get("provider") == "gitlab" else "github"
-        with self.credential_checked(actor, name) as check:
+        with self.p.access.credential_checked(actor, name) as check:
             r = self._git_whoami(d)
             check["detail"] = "conectado como " + str(r["login"]) + (f" em {r['host']}" if r.get("host") else "")
         return r
@@ -314,7 +315,7 @@ class GitHubMixin:
                 return "skipped", detail
             if state == "error":
                 return "failure", detail
-            if time.time() >= end or self.stop_flag.is_set():
+            if time.time() >= end or self.p.stop_flag.is_set():
                 return "failure", f"tempo esgotado esperando o CI ({self.ci_timeout // 60} min): {detail}"
             halt.sleep(self.ci_poll)
 
@@ -347,7 +348,7 @@ class GitHubMixin:
         self.db.x("INSERT INTO gh_state(app_id,data,updated_at) VALUES(?,?,?) ON CONFLICT(app_id) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
                   (app["id"], json.dumps(data), time.time()))
         failing = bool(data.get("last")) and data["last"]["conclusion"] not in ("success", "skipped", "neutral")
-        self.set_alert(f"github.ci:{app['id']}", failing, "warning", f"CI do {self.git_label(app)} falhando em {app['name']}",
+        self.p.monitoring.set_alert(f"github.ci:{app['id']}", failing, "warning", f"CI do {self.git_label(app)} falhando em {app['name']}",
                        f"último workflow “{(data.get('last') or {}).get('name')}” em {app['branch']} terminou com {(data.get('last') or {}).get('conclusion')}")
         return data
 
@@ -391,7 +392,7 @@ class GitHubMixin:
         """workflow_run/check_suite (GitHub) e Pipeline Hook (GitLab) concluídos atualizam o estado do CI na hora."""
         if event == "pull_request" and a_enabled(app):
             try:
-                self.previews_sync(app["id"])
+                self.p.apps.previews_sync(app["id"])
             except Exception:  # noqa: BLE001
                 pass
             return {"ok": True, "msg": "previews sincronizados"}

@@ -10,26 +10,27 @@ import time
 from pathlib import Path
 
 from . import dbengines, dbimport, dbquery
+from .area import Area
 from .web.gate import room
 from .words import count
 
 ROOT_PASSWORDS = ("MARIADB_ROOT_PASSWORD", "MYSQL_ROOT_PASSWORD", "MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_PASSWORD")
 
 
-class DbPageMixin:
+class DbPageMixin(Area):
     """`_db_busy` guarda os bancos com troca de senha ou importação em andamento."""
 
     @contextlib.contextmanager
     def _only_one(self, d):
-        with self._db_mu:
-            if d["id"] in self._db_busy or self._pitr_busy(d["id"]):
+        with self.p._db_mu:
+            if d["id"] in self.p._db_busy or self._pitr_busy(d["id"]):
                 raise self.Error("espere terminar o que está em andamento neste banco", 409)
-            self._db_busy.add(d["id"])
+            self.p._db_busy.add(d["id"])
         try:
             yield
         finally:
-            with self._db_mu:
-                self._db_busy.discard(d["id"])
+            with self.p._db_mu:
+                self.p._db_busy.discard(d["id"])
 
     def _live_db(self, db_id):
         d = self._db(db_id)
@@ -113,7 +114,7 @@ class DbPageMixin:
         if not d["db_password"]:
             raise self.Error("este banco foi instalado sem senha", 409)
         with self._only_one(d):
-            self._wait_db(d)
+            self.p.copies._wait_db(d)
             new, old = secrets.token_urlsafe(18), d["db_password"]
             origin = json.loads(d["origin"]) if d["origin"] else None
             root = not origin or any(origin["env"].get(k) == old for k in ROOT_PASSWORDS)
@@ -131,7 +132,7 @@ class DbPageMixin:
             if not a["current_deployment_id"] or a["stopped_at"]:
                 continue
             try:
-                self.restart_app(actor, a["id"])
+                self.p.deploys.restart_app(actor, a["id"])
                 done.append(a["name"])
             except self.Error as e:
                 failed.append(f"{a['name']} ({e})")
@@ -154,11 +155,11 @@ class DbPageMixin:
             except ValueError as e:                         # BadFile e o que rename_for recusa
                 raise self.Error(str(e), 400) from None
             Path(path).unlink(missing_ok=True)              # o disco não precisa guardar o enviado e o preparado ao mesmo tempo
-            self._wait_db(d)
-            safety, lost = self._swap_content(d, actor["username"], lambda: self._load_import(d, form, ready, rename))
-        n = self._db_content(d)
+            self.p.copies._wait_db(d)
+            safety, lost = self.p.copies._swap_content(d, actor["username"], lambda: self._load_import(d, form, ready, rename))
+        n = self.p.copies._db_content(d)
         self.db.audit(actor["username"], "banco.importado", d["name"], f"{n} itens")
-        self._restored(safety, lost)
+        self.p.copies._restored(safety, lost)
         return {"ok": True, "safety_backup": safety["id"], "content": count(n, *dbengines.CONTENT[d["engine"]]) if n is not None else "", "seconds": round(time.monotonic() - begin)}
 
     def _load_import(self, d, form, ready, rename):
@@ -175,10 +176,10 @@ class DbPageMixin:
             ok, out = self.engine.exec(d["container"], ["sh", "-c", 'redis-check-rdb "$1"; r=$?; rm -f "$1"; exit $r', "sh", inside])
             if not ok:
                 return False, "o arquivo está incompleto ou é de uma versão mais nova que a deste banco"
-        ok, out = self.load_database_backup(d, ready) if ok else (ok, out)
+        ok, out = self.p.copies.load_database_backup(d, ready) if ok else (ok, out)
         if ok:
             try:
-                self._wait_db(d, 60)
+                self.p.copies._wait_db(d, 60)
             except self.Error as e:
                 return False, str(e)
         return ok, out

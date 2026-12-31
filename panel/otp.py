@@ -14,6 +14,7 @@ import re
 import secrets
 import time
 
+from .area import Area
 from .authbase import EMAIL_RE
 from .words import count
 
@@ -36,7 +37,7 @@ def hint(email):
     return (name[:1] + "***@" + dom) if name and dom else ""
 
 
-class OtpMixin:
+class OtpMixin(Area):
     # ------------------------------------------------------------------ política
     def otp_mode(self):
         m = self.db.setting("email_otp_mode") or "off"
@@ -56,7 +57,7 @@ class OtpMixin:
 
     def _otp_mail(self, u, code):
         brand = self.db.setting("brand_name") or "OpsHub"
-        ok, err = self.notifier.mail(u["email"], "Seu código de acesso",
+        ok, err = self.p.notifier.mail(u["email"], "Seu código de acesso",
                                      f"Seu código de acesso ao {brand}: {code}\n\nEle vale por 5 minutos e só pode ser usado uma vez.\n"
                                      "Se não foi você quem tentou entrar, ignore este e-mail e troque a sua senha.")
         if not ok:
@@ -95,7 +96,7 @@ class OtpMixin:
             raise self.Error(f"código incorreto ({count(left, 'tentativa restante', 'tentativas restantes')})", 401, {"need_email_otp": True, "left": left})
         if not self._ticket_use(t):
             raise self.Error("o código expirou; entre de novo", 401, {"restart": True})
-        self.limiter.ok((u["username"].lower(), ip))
+        self.p.limiter.ok((u["username"].lower(), ip))
         self._cap_user.ok(u["username"].lower())
         return self._open_session(u, ip, ua, "google+email" if t["data"].get("google") else "senha+email")
 
@@ -126,11 +127,11 @@ class OtpMixin:
         if mode not in MODES:
             raise self.Error("modo inválido: use off, google ou all")
         if mode != "off":
-            if not self.notifier.mail_ready():
+            if not self.p.notifier.mail_ready():
                 raise self.Error("configure o e-mail (Integrações, Canais de aviso) antes de exigir o código por e-mail")
             me = self.db.one("SELECT email, email_verified FROM users WHERE id=?", (actor["id"],))
             if me and me["email"] and me["email_verified"]:
-                ok, err = self.notifier.mail(me["email"], "Teste do código por e-mail", "Se você recebeu esta mensagem, o envio de códigos de acesso está funcionando.")
+                ok, err = self.p.notifier.mail(me["email"], "Teste do código por e-mail", "Se você recebeu esta mensagem, o envio de códigos de acesso está funcionando.")
                 if not ok:
                     raise self.Error(f"o SMTP não conseguiu enviar o e-mail de teste ({str(err)[:120]}); corrija antes de ativar")
             elif mode == "all":
@@ -142,7 +143,7 @@ class OtpMixin:
     def invites_list(self, actor):
         self.require(actor, "admin")
         return {"invites": self.db.q("SELECT email, role, note, created_by, created_at, used_at, client_id FROM access_invites ORDER BY created_at DESC"),
-                "smtp_ready": self.notifier.mail_ready(), "google_active": self.google_enabled()}
+                "smtp_ready": self.p.notifier.mail_ready(), "google_active": self.google_enabled()}
 
     def invite_add(self, actor, d):
         self.require(actor, "admin")
@@ -153,7 +154,7 @@ class OtpMixin:
             raise self.Error("e-mail inválido")
         if role not in ("viewer", "dev"):
             raise self.Error("convites só podem dar o perfil viewer ou dev (administrador é sempre promovido manualmente)")
-        client_id = self.user_client(d.get("client_id"), role)
+        client_id = self.p.orgs.user_client(d.get("client_id"), role)
         if self.db.one("SELECT 1 FROM users WHERE email=? AND email_verified=1", (email,)):
             raise self.Error("já existe um usuário com este e-mail confirmado: ele já pode entrar com o Google sem convite")
         cur = self.db.one("SELECT 1 FROM access_invites WHERE email=?", (email,))
@@ -166,7 +167,7 @@ class OtpMixin:
             self.db.x("INSERT INTO access_invites(email,role,note,created_by,created_at,client_id) VALUES(?,?,?,?,?,?)", (email, role, note, actor["username"], now, client_id))
         self.db.audit(actor["username"], "convite.criado", email, role)
         sent = False
-        if d.get("send") and self.notifier.mail_ready() and self._base_url():
+        if d.get("send") and self.p.notifier.mail_ready() and self._base_url():
             brand = self.db.setting("brand_name") or "OpsHub"
             self.send_mail(email, f"Você foi convidado para o {brand}", f"{actor['username']} autorizou o seu e-mail a acessar o {brand}.\n\nEntre em {self._base_url()} e use “Entrar com o Google” com esta conta.\n\nSe você não esperava este convite, ignore a mensagem.")
             sent = True

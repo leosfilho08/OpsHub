@@ -12,6 +12,7 @@ import time
 from pathlib import Path
 
 from . import dbengines
+from .area import Area
 from .backups import MOMENT, file_sha
 from .offsite import item_of, stamp
 from .words import count
@@ -63,7 +64,7 @@ def restore_panel_file(cfg, src):
     return saved
 
 
-class RebuildMixin:
+class RebuildMixin(Area):
     rebuild_db_timeout = 180
     rebuild_deploy_timeout = 3600
     _rebuild = None
@@ -90,7 +91,7 @@ class RebuildMixin:
         for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL ORDER BY name"):
             if not self._app_is_local(a):
                 continue
-            for v in self.volumes(a["id"]):
+            for v in self.p.apps.volumes(a["id"]):
                 if v["volume"] not in volumes:
                     items.append(self._rebuild_item("volume", a["id"], f"{a['slug']}-{v['name']}", False, self._last_backup("volume", a["id"], f"{a['slug']}-{v['name']}")))
             if not a["stopped_at"] and self._app_absent(a, here):
@@ -129,7 +130,7 @@ class RebuildMixin:
 
     def guard_missing_volumes(self, a):
         """Em máquina nova, publicar antes de restaurar criaria volumes vazios e os dados do backup ficariam esquecidos."""
-        vols = self.volumes(a["id"]) if a["current_deployment_id"] else []
+        vols = self.p.apps.volumes(a["id"]) if a["current_deployment_id"] else []
         if not vols or not self._app_is_local(a):
             return
         existing = set(self.engine.volumes_with(f"tb-vol-{a['slug']}-"))
@@ -138,7 +139,7 @@ class RebuildMixin:
             raise self.Error(f"os dados de {', '.join(lost)} não estão neste computador, mas há backup deles; em Backups, use Reconstruir nesta máquina antes de publicar", 409)
 
     def _local_placements(self, a):
-        return [pl for pl in self.placements(a, persist=False)[0] if not pl["server"]]
+        return [pl for pl in self.p.machines.placements(a, persist=False)[0] if not pl["server"]]
 
     def _app_is_local(self, a):
         return bool(self._local_placements(a))
@@ -157,7 +158,7 @@ class RebuildMixin:
             here = managed / Path(a["repo_url"]).name
             if not Path(a["repo_url"]).exists() and here.is_dir():
                 self.db.x("UPDATE apps SET repo_url=? WHERE id=?", (str(here), a["id"]))
-        for r in self.db.q("SELECT * FROM backups WHERE status='running' AND created_at<?", (self.started_at,)):      # começaram antes deste painel ligar: ninguém mais vai terminá-los
+        for r in self.db.q("SELECT * FROM backups WHERE status='running' AND created_at<?", (self.p.started_at,)):      # começaram antes deste painel ligar: ninguém mais vai terminá-los
             path = self.cfg.backups_dir / r["file"]
             if path.is_file():
                 self._close(r["id"], path, True)
@@ -171,7 +172,7 @@ class RebuildMixin:
         for kind, table in (("database", "databases"), ("service", "services")):
             out.update({f"{kind}-{r['name']}": (kind, r["id"], r["name"]) for r in self.db.q(f"SELECT id, name FROM {table}")})  # nosec B608 - nomes fixos
         for a in self.db.q("SELECT id, slug FROM apps"):
-            for v in self.volumes(a["id"]):
+            for v in self.p.apps.volumes(a["id"]):
                 ref = f"{a['slug']}-{v['name']}"
                 out[f"volume-{ref}"] = ("volume", a["id"], ref)
         return out
@@ -214,13 +215,13 @@ class RebuildMixin:
 
     def rebuild_start(self, actor):
         self.require(actor, "admin")
-        with self._mu:
+        with self.p._mu:
             if self._rebuild and self._rebuild["running"]:
                 raise self.Error("a reconstrução já está em andamento", 409)
             self._rebuild = {"running": True, "steps": []}
         t = threading.Thread(target=self.rebuild_run, args=(actor["username"],), daemon=True, name="rebuild")
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
         return {"ok": True}
 
     def rebuild_run(self, user, log=lambda step: None):
@@ -259,7 +260,7 @@ class RebuildMixin:
         except self.Error:
             return
         n = len(missing)
-        self.set_alert("backup.rebuild", bool(n), "warning", "Faltam itens nesta máquina",
+        self.p.monitoring.set_alert("backup.rebuild", bool(n), "warning", "Faltam itens nesta máquina",
                        f"{count(n, 'item cadastrado no painel não existe', 'itens cadastrados no painel não existem')} neste computador. Em Backups, use Reconstruir nesta máquina." if n else "")
 
     def _checked_file(self, b):
@@ -281,14 +282,14 @@ class RebuildMixin:
             loc = self.db.one("SELECT path FROM storage_locations WHERE id=?", (d["storage_id"],))
             if not loc or not Path(loc["path"]).is_dir():
                 raise _Skip(f"o disco em {loc['path'] if loc else d['data_base']} não existe aqui; monte o disco e tente de novo")
-            ok, out = self.engine.ensure_dirs(loc["path"], self.database_dirs(d, loc["path"]), d["image"])
+            ok, out = self.engine.ensure_dirs(loc["path"], self.p.data.database_dirs(d, loc["path"]), d["image"])
             if not ok:
                 raise self.Error(f"não consegui criar a pasta de dados: {out}")
         was_stopped = d["status"] == "stopped"
         try:
             if fresh:
-                self.pitr_new_cluster(d)
-            self.database_action({"username": user, "role": "admin"}, did, "start")
+                self.p.data.pitr_new_cluster(d)
+            self.p.data.database_action({"username": user, "role": "admin"}, did, "start")
             self._wait_db(d)
             if path:
                 ok, out = self.load_database_backup(d, path)
@@ -303,7 +304,7 @@ class RebuildMixin:
                     self.engine.remove_volume(d["volume"])
             raise
         if was_stopped:
-            self.database_action({"username": user, "role": "admin"}, did, "stop")
+            self.p.data.database_action({"username": user, "role": "admin"}, did, "stop")
         return f"restaurado de {backup['file']}" if path else "criado vazio: não havia backup" if fresh else "recriado com os dados do disco"
 
     def _wait_db(self, d, timeout=0):
@@ -321,7 +322,7 @@ class RebuildMixin:
         if s["data_base"] and not Path(s["data_base"]).is_dir() and backup:
             self._checked_file(backup)
             if self.rebuild_service_folders(s, backup):
-                self.service_action({"username": user, "role": "admin"}, sid, "start")
+                self.p.catalog.service_action({"username": user, "role": "admin"}, sid, "start")
                 return f"restaurado de {backup['file']}"
         self._rebuild_disk(s["data_base"])
         named = [m[0] for m in self._service_mounts(s) if not m[0].startswith("/")]
@@ -332,11 +333,11 @@ class RebuildMixin:
             if not ok:
                 self.engine.remove_volume(named[0])
                 raise self.Error(f"a restauração dos dados falhou: {out}")
-        self.service_action({"username": user, "role": "admin"}, sid, "start")
+        self.p.catalog.service_action({"username": user, "role": "admin"}, sid, "start")
         return f"restaurado de {backup['file']}" if fresh and backup else "criado vazio: não havia backup" if fresh else "recriado"
 
     def _rebuild_volume(self, app_id, name, user):
-        slug = self.get_app(app_id)["slug"]
+        slug = self.p.apps.get_app(app_id)["slug"]
         backup = self._last_backup("volume", app_id, name)
         if not backup:
             raise _Skip("não há backup deste volume; a aplicação vai criar um vazio")
@@ -349,12 +350,12 @@ class RebuildMixin:
         return f"restaurado de {backup['file']}"
 
     def _rebuild_app(self, app_id, name, user):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         broken = [s["name"] for s in self._rebuild["steps"] if self._app_needs(a, s)]
         if broken:
             raise _Skip(f"não publiquei porque os dados não voltaram: {', '.join(broken)}")
         dep = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],))
-        did = self.start_deploy(user, app_id, "manual", sha=dep["commit_sha"] or None, direct=True)
+        did = self.p.deploys.start_deploy(user, app_id, "manual", sha=dep["commit_sha"] or None, direct=True)
         end = time.time() + self.rebuild_deploy_timeout
         while time.time() < end:
             d = self.db.one("SELECT status, note, approval, finished_at FROM deployments WHERE id=?", (did,))

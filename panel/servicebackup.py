@@ -9,6 +9,7 @@ import tarfile
 import time
 from pathlib import Path
 
+from .area import Area
 from .backups import AUTO_TRIGGERS, KEEP_AUTO
 from .enginecopies import LIST
 from .hostedvault import ITEM_KEY
@@ -29,7 +30,7 @@ def folders_in(path):
         return json.loads(tar.extractfile(first).read())
 
 
-class ServiceBackupMixin:
+class ServiceBackupMixin(Area):
     @staticmethod
     def _service_folders(s):
         """[(origem, pasta no container, vai na cópia?)]"""
@@ -41,7 +42,7 @@ class ServiceBackupMixin:
         return [s for s in self.db.q("SELECT * FROM services WHERE item_key<>? ORDER BY name", (ITEM_KEY,)) if json.loads(s["mounts"] or "[]")]
 
     def _service_to_copy(self, sid):
-        s = self._svc(sid)
+        s = self.p.catalog._svc(sid)
         if s["item_key"] == ITEM_KEY:
             raise self.Error("o backup do cofre fica na tela Cofres de segredos", 409)
         if not json.loads(s["mounts"] or "[]"):
@@ -77,7 +78,7 @@ class ServiceBackupMixin:
     # ------------------------------------------------------------------ copiar
     def backup_service(self, s, trigger, user):
         if s["item_key"] == ITEM_KEY:
-            return self.backup_vault(s, trigger, user)
+            return self.p.vaults.backup_vault(s, trigger, user)
         bid, path = self._slot("service", s["id"], s["name"], trigger, user, "tar.gz")
         mounts = [(src, dst) for src, dst, copy in self._service_folders(s) if copy]
         problem = self._service_copy_problem(s, mounts, trigger)
@@ -105,7 +106,7 @@ class ServiceBackupMixin:
     def backup_service_now(self, actor, sid):
         self.require(actor, "admin")
         s = self._service_to_copy(sid)
-        self._service_free(s)
+        self.p.catalog._service_free(s)
         row = self.backup_service(s, "manual", actor["username"])
         if row["status"] != "ok":
             raise self.Error(f"backup falhou: {row['note']}", 500)
@@ -124,8 +125,8 @@ class ServiceBackupMixin:
         if not s or s["name"] != r["ref_name"]:
             raise self.Error("o serviço deste backup não existe mais", 404)
         if s["item_key"] == ITEM_KEY:
-            return self.restore_vault(r, s, user)
-        self._service_free(s)
+            return self.p.vaults.restore_vault(r, s, user)
+        self.p.catalog._service_free(s)
         mounts = self._mounts_in(s, self.cfg.backups_dir / r["file"])
         safety = self.backup_service(s, "pre-restore", user)
         if safety["status"] != "ok":

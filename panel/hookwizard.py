@@ -10,6 +10,7 @@ import urllib.request
 
 from . import diagnose, security
 from . import proxy as proxymod
+from .area import Area
 from .certwatch import read_certificate
 from .words import count
 
@@ -52,7 +53,7 @@ def default_port_open(port):
         return False
 
 
-class HookWizardMixin:
+class HookWizardMixin(Area):
     dns_fn = staticmethod(default_dns)
     public_ip_fn = staticmethod(default_public_ip)
     port_open_fn = staticmethod(default_port_open)
@@ -167,8 +168,8 @@ class HookWizardMixin:
             ok_all = ok_all and (ok is not False)
             steps.append({"key": key, "ok": ok, "title": title, "detail": detail, "fix": fix})
 
-        if d in self.tunnel_hosts():
-            return self._tunnel_steps(d, step, steps, lambda: ok_all)
+        if d in self.p.network.tunnel_hosts():
+            return self.p.network._tunnel_steps(d, step, steps, lambda: ok_all)
         server_ip = (self.db.setting("public_ip") or "").strip() or self.public_ip_fn()
         step("ip", bool(server_ip), "IP público deste servidor", server_ip or "não foi possível descobrir (sem internet?)",
              "" if server_ip else "Não deu para descobrir o IP público. Confira a internet do servidor.")

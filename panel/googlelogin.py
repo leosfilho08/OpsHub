@@ -8,10 +8,11 @@ import urllib.parse
 import urllib.request
 
 from . import security
+from .area import Area
 from .authbase import _b64url, GOOGLE_AUTH, GOOGLE_ISSUERS, GOOGLE_TOKEN, jwt_claims
 
 
-class GoogleLoginMixin:
+class GoogleLoginMixin(Area):
     # ------------------------------------------------------------------ Google (OpenID Connect, fluxo com código + PKCE)
     def google_start(self, ip=""):
         if not self.google_enabled():

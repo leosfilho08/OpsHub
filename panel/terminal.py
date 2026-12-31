@@ -18,6 +18,7 @@ import time
 from pathlib import Path
 
 from . import security
+from .area import Area
 from .errors import whole
 
 TICKET_TTL = 30
@@ -43,7 +44,7 @@ class Session:
         self.abort = None
 
 
-class TerminalMixin:
+class TerminalMixin(Area):
     def _terminal_init(self):
         self._tickets, self._tsessions, self._tfail, self._tconfirmed = {}, {}, {}, {}
         self._tlock = threading.Lock()
@@ -110,7 +111,7 @@ class TerminalMixin:
 
     def terminal_app_set(self, actor, app_id, enabled):
         self.require(actor, "admin")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         self.db.x("UPDATE apps SET terminal_enabled=? WHERE id=?", (1 if enabled else 0, app_id))
         self.db.audit(actor["username"], "terminal.app_ligado" if enabled else "terminal.app_desligado", a["name"])
         return self.terminal_info(actor, app_id)
@@ -126,7 +127,7 @@ class TerminalMixin:
         return res
 
     def terminal_info(self, actor, app_id):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         pol = self.terminal_policy()
         has_2fa = bool(actor.get("totp_enabled"))
         blocked = ""
@@ -162,7 +163,7 @@ class TerminalMixin:
     def terminal_ticket(self, actor, app_id, d, ip=""):
         self.require(actor, "admin")
         pol = self.terminal_policy()
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if not pol["enabled"]:
             raise self.Error("o terminal web está desligado (Configurações, Terminal web)", 403)
         if not a["terminal_enabled"]:
@@ -203,7 +204,7 @@ class TerminalMixin:
             code = re.sub(r"\s", "", str(d.get("code", "") or ""))
             if not code:
                 raise self.Error("informe o código de 6 dígitos do aplicativo autenticador (ou um código de recuperação)", 403, {"need_code": True})
-            if not self._check_2fa(u, code):
+            if not self.p.access._check_2fa(u, code):
                 reused = code.isdigit() and security.totp_verify(u["totp_secret"], code, last=0) is not None
                 fail("este código já foi usado (talvez no login): espere o próximo aparecer no aplicativo, em até 30 segundos" if reused
                      else "código incorreto: confira se é o da conta certa e se o relógio do celular está no horário automático", {"need_code": True})
@@ -224,7 +225,7 @@ class TerminalMixin:
         if not u or u["disabled"] or u["role"] != "admin":
             raise self.Error("usuário sem permissão", 403)
         pol = self.terminal_policy()
-        a = self.get_app(tk["app_id"])
+        a = self.p.apps.get_app(tk["app_id"])
         if not pol["enabled"] or not a["terminal_enabled"]:
             raise self.Error("terminal desligado", 403)
         t = next((x for x in self._terminal_targets(a) if x["idx"] == tk["idx"]), None)

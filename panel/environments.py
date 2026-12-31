@@ -7,6 +7,7 @@ Enquanto ele existe, os pushes publicam no teste. Com `apps.test_gate` ligado, a
 import json
 
 from . import gitops
+from .area import Area
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .pipedefaults import STEPS
 from .previews import BOT, DB_URL
@@ -23,7 +24,7 @@ STATE_CHECK = {"live": ("ok", "O ambiente de teste está no ar e saudável", "")
                "down": ("fail", "O ambiente de teste não está respondendo", "Veja os logs dele antes de levar esta versão para a produção.")}
 
 
-class EnvironmentsMixin:
+class EnvironmentsMixin(Area):
     def test_env(self, app_id):
         """A linha do ambiente de teste desta aplicação, ou None."""
         return self.db.one("SELECT * FROM apps WHERE preview_of=? AND environment=?", (app_id, TEST))
@@ -60,7 +61,7 @@ class EnvironmentsMixin:
         v = self.app_view(a, full=False)
         cur = self.db.one("SELECT id,commit_sha,commit_msg,commit_author,finished_at,promoted_from FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if cur:
-            st = self._stage_status(cur["id"])
+            st = self.p.deploys._stage_status(cur["id"])
             cur.update(tests=st.get("test", "skipped"), security=st.get("security", "skipped"))
         return {**{k: v[k] for k in ("id", "name", "state", "url", "branch", "replicas", "running_pipeline", "last_deployment")}, "domain_url": v.get("domain_url", ""), "access_user": v["access_user"], "kind": a["kind"], "current": cur}
 
@@ -109,7 +110,7 @@ class EnvironmentsMixin:
             raise
         self.db.x("UPDATE apps SET test_gate=? WHERE id=?", (0 if d.get("gate") is False else 1, app_id))
         self.db.audit(actor["username"], "ambiente.teste.criado", a["name"], name + (f"; variáveis não copiadas: {', '.join(skipped)}" if skipped else ""))
-        return {"id": tid, "skipped": skipped, "deployment": self.start_deploy(actor["username"], tid) if d.get("deploy", True) else None}
+        return {"id": tid, "skipped": skipped, "deployment": self.p.deploys.start_deploy(actor["username"], tid) if d.get("deploy", True) else None}
 
     def _free_name(self, slug, end="-teste"):
         for n in ("", *range(2, 100)):
@@ -132,10 +133,10 @@ class EnvironmentsMixin:
 
     def _test_database(self, actor, tid, name, engine):
         dbname = f"{name}-db"[:40].strip("-")
-        self.create_database(actor, dbname, engine)
+        self.p.data.create_database(actor, dbname, engine)
         did = self.db.one("SELECT id FROM databases WHERE name=?", (dbname,))["id"]
         self.db.x("UPDATE apps SET preview_db=? WHERE id=?", (did, tid))
-        self.link_database(actor, tid, did)
+        self.p.data.link_database(actor, tid, did)
 
     def test_env_update(self, actor, app_id, d):
         self.require(actor, "dev")
@@ -154,7 +155,7 @@ class EnvironmentsMixin:
         """Remove a cópia, o banco que foi criado para ela e devolve os pushes à produção, sem publicar nada agora."""
         self.require(actor, "admin")
         a, t = self._env_pair(app_id)
-        if t["id"] in self._running:
+        if t["id"] in self.p._running:
             raise self.Error("há uma publicação em andamento no ambiente de teste", 409)
         self._drop_copy(t)
         self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", ((t["last_seen_sha"] if t["branch"] == a["branch"] else "") or a["last_seen_sha"], app_id))
@@ -164,7 +165,7 @@ class EnvironmentsMixin:
         """Apaga uma cópia (teste ou prévia) e o banco que o painel criou só para ela."""
         self.delete_app(BOT, copy["id"])
         if copy["preview_db"] and not self.db.one("SELECT 1 FROM app_databases WHERE database_id=?", (copy["preview_db"],)):
-            self.delete_database(BOT, copy["preview_db"])
+            self.p.data.delete_database(BOT, copy["preview_db"])
 
     def _env_pair(self, app_id):
         a, t = self.get_app(app_id), self.test_env(app_id)
@@ -176,11 +177,11 @@ class EnvironmentsMixin:
     def test_env_follow(self, t):
         """O teste passa a usar o mesmo pipeline da produção."""
         a = self.get_app(t["preview_of"])
-        a.update(self._follow_columns(a))
+        a.update(self.p.deploys._follow_columns(a))
         cols = {k: a[k] for k in FOLLOWED}
         cols["git_token"] = self.db.seal(cols["git_token"]) if cols["git_token"] else cols["git_token"]
-        cols["pipeline_follow"] = json.dumps([k for k in self.follows(a) if k in STEPS])     # testes e release de reserva da pipeline padrão
-        self._write_app(t["id"], cols)
+        cols["pipeline_follow"] = json.dumps([k for k in self.p.deploys.follows(a) if k in STEPS])     # testes e release de reserva da pipeline padrão
+        self.p.deploys._write_app(t["id"], cols)
 
     def test_env_guard(self, a, fields):
         """No ambiente de teste só muda o que é dele: o resto seria trocado de volta na próxima publicação."""
@@ -211,9 +212,9 @@ class EnvironmentsMixin:
         done = self._in_production(a, dep["id"])
         if done:
             add("fail", "A produção já está nesta versão")
-        if app_id in self._running:
+        if app_id in self.p._running:
             add("fail", "Há uma publicação em andamento na produção", "Espere terminar antes de promover.")
-        if t["id"] in self._running:
+        if t["id"] in self.p._running:
             add("warn", "Há uma publicação em andamento no teste", "A versão promovida é a que está no ar no teste agora, não a que está sendo publicada.")
         add(*STATE_CHECK.get(self._running_state(t), STATE_CHECK["checking"]))
         self._plan_image(add, dep)
@@ -238,7 +239,7 @@ class EnvironmentsMixin:
             add("ok", "É a mesma imagem que está no teste", "Nada é construído de novo.")
         else:
             add("fail", "A imagem testada não está mais neste computador", "Publique de novo no ambiente de teste.")
-        st = self._stage_status(dep["id"])
+        st = self.p.deploys._stage_status(dep["id"])
         self._plan_tests(add, dep, st.get("test") in ("success", "warning"))
         sec = st.get("security") == "success"
         add("ok" if sec else "warn", "Verificações de segurança passaram" if sec else "Verificação de segurança com avisos", "" if sec else "Veja o log do estágio Segurança no teste.")
@@ -262,7 +263,7 @@ class EnvironmentsMixin:
             add("warn", "O teste usa variáveis que a produção não tem: " + ", ".join(missing[:6]), "Crie na produção as que esta versão precisar.")
         else:
             add("ok", "A produção tem todas as variáveis que o teste usa")
-        steps = {**a, **self.default_steps(a)}
+        steps = {**a, **self.p.deploys.default_steps(a)}
         if steps["release_command"]:
             linked = self.db.one("SELECT 1 FROM app_databases WHERE app_id=?", (a["id"],))
             safe = a["backup_before_deploy"] or not linked
@@ -274,7 +275,7 @@ class EnvironmentsMixin:
     def _promote_changes(self, a, t, sha):
         """Commits que estão no teste e ainda não estão na produção, do mais novo ao mais antigo."""
         cur = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
-        dest = self._repo_dir(t)
+        dest = self.p.deploys._repo_dir(t)
         if not cur or cur["commit_sha"] == sha or not gitops.is_ancestor(dest, cur["commit_sha"], sha):
             return []
         try:
@@ -290,19 +291,19 @@ class EnvironmentsMixin:
         if not plan["safe"]:
             raise self.Error("não dá para promover: " + "; ".join(c["title"] for c in plan["checks"] if c["level"] == "fail"), 409)
         dep = self.db.one("SELECT * FROM deployments WHERE id=?", (plan["deployment"],))
-        self.guard_missing_volumes(a)
+        self.p.copies.guard_missing_volumes(a)
         if backup_first:
-            self.backup_app_data(a, "pre-deploy", actor["username"], why="antes de promover a versão do teste")
-        waiting = self.queued_at(app_id)
-        self._claim(app_id)
+            self.p.copies.backup_app_data(a, "pre-deploy", actor["username"], why="antes de promover a versão do teste")
+        waiting = self.p.deploys.queued_at(app_id)
+        self.p.deploys._claim(app_id)
         try:
-            did = self._new_deployment(a, "promote", actor["username"], self._stages_for(a, "promote"), sha=dep["commit_sha"], msg=dep["commit_msg"], author=dep["commit_author"])
+            did = self.p.deploys._new_deployment(a, "promote", actor["username"], self.p.deploys._stages_for(a, "promote"), sha=dep["commit_sha"], msg=dep["commit_msg"], author=dep["commit_author"])
             self.db.x("UPDATE deployments SET promoted_from=? WHERE id=?", (dep["id"], did))
         except Exception:
-            self.release(app_id)
+            self.p.deploys.release(app_id)
             raise
         self.db.audit(actor["username"], "deploy.promovido", a["name"], f"#{did}: versão {(dep['commit_sha'] or '')[:7]} do teste (#{dep['id']})")
         if waiting:
-            self._dequeue(app_id, waiting)
-        self._spawn(did)
+            self.p.deploys._dequeue(app_id, waiting)
+        self.p.deploys._spawn(did)
         return did

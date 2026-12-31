@@ -20,6 +20,7 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 
+from .area import Area
 from .notifyconfig import local_address
 
 CHECK_SECONDS = 15                  # o IP muda quando o roteador entrega outro
@@ -291,9 +292,10 @@ class Front:
             writer.close()          # um lado terminou: o outro também
 
 
-class LanMixin:
+class LanMixin(Area):
     lan_front = None                # só no processo das telas
     _lan_error, _lan_seen = "", (0.0, "")
+    _lan_lock = None                # criado em lan_start
 
     def lan_on(self):
         return (self.db.setting("lan") or os.environ.get("PANEL_LAN", "0")) == "1"
@@ -372,13 +374,13 @@ class LanMixin:
         self.require(actor, "admin")
         if choice not in ("", "1", "0"):
             raise self.Error("escolha inválida")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if choice == "1" and a["access_user"]:
             raise self.Error("não deu para abrir na rede local: " + self.app_lan(a)[1], 409)
         self.db.x("UPDATE apps SET lan=? WHERE id=?", (choice, app_id))
         self.db.audit(actor["username"], "app.rede_local", a["name"], {"": "segue a escolha geral", "1": "na rede", "0": "só nesta máquina"}[choice])
         self.lan_sync()
-        return self.app_lan_view(self.get_app(app_id))
+        return self.app_lan_view(self.p.apps.get_app(app_id))
 
     def app_lan_view(self, a):
         ip, (opened, why) = self.lan_now(), self.app_lan(a)
@@ -410,7 +412,7 @@ class LanMixin:
                     self.lan_sync()
                 except Exception as e:  # noqa: BLE001 - a rede local nunca derruba o painel
                     self._lan_error = str(e)[:200]
-                if self.stop_flag.wait(CHECK_SECONDS):
+                if self.p.stop_flag.wait(CHECK_SECONDS):
                     return self.lan_front.stop()
         threading.Thread(target=watch, daemon=True, name="rede-local").start()
 

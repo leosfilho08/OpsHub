@@ -211,7 +211,7 @@ class Gate:
             return replies.error(visit, 403, visit.csrf_error)
         hook = path.startswith("/api/webhooks/")
         if visit.token and api and not hook:
-            self.panel.touch()                           # alguém está usando o painel: sai do modo econômico
+            self.panel.system.touch()                           # alguém está usando o painel: sai do modo econômico
         if path.startswith(LIMITED):
             to = self.limits
             ok = to.hooks.hit(visit.ip) if hook else to.signed.hit(security.token_hash(visit.token)) if visit.token else to.public.hit(visit.ip)

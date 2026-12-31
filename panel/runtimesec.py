@@ -8,10 +8,11 @@ import shutil
 import time
 from pathlib import Path
 
+from .area import Area
 from . import devsecops as ds
 
 
-class RuntimeSecMixin:
+class RuntimeSecMixin(Area):
     # ------------------------------------------------------------------ perfis seccomp
     def _seccomp_dir(self):
         d = self.cfg.data_dir / "seccomp"
@@ -78,19 +79,19 @@ class RuntimeSecMixin:
                 out["seccomp_path"] = str(p)
             else:
                 say(f"⚠ perfil seccomp '{rt['seccomp']}' indisponível {'neste servidor' if not local else '(não cadastrado)'}; usando o padrão do Docker")
-        net = self.app_network(app) if eng is not None and not hasattr(eng, "ns") else ""
+        net = self.p.network.app_network(app) if eng is not None and not hasattr(eng, "ns") else ""
         if net:
             ok, msg = eng.ensure_net(net)
             if ok:
                 out["network"] = net
                 if eng is self.engine:
-                    self.settle_app_databases(app["id"])
-            elif self.org_network(app):         # subir na rede comum quebraria a separação sem ninguém perceber
+                    self.p.network.settle_app_databases(app["id"])
+            elif self.p.network.org_network(app):         # subir na rede comum quebraria a separação sem ninguém perceber
                 raise self.Error(f"não foi possível criar a rede separada da organização ({net}): {msg}", 502)
             else:
                 say(f"⚠ não foi possível criar a rede {net}: {msg}")
         if eng is self.engine:
-            out["extra_networks"] = self.extra_networks("app", app["id"])
+            out["extra_networks"] = self.p.network.extra_networks("app", app["id"])
         return {k: v for k, v in out.items() if v not in ("", None, [], False) or k in ("pids_limit",)}
 
     def runtime_audit(self, apply_response=True):
@@ -100,7 +101,7 @@ class RuntimeSecMixin:
             if not a["current_deployment_id"]:
                 continue
             with contextlib.suppress(Exception):
-                act = [pl for pl in self.placements(a, persist=False)[0] if not pl.get("k8s")]
+                act = [pl for pl in self.p.machines.placements(a, persist=False)[0] if not pl.get("k8s")]
                 todo.append((a, act))
                 for pl in act:
                     wanted.setdefault(pl["server"]["id"] if pl["server"] else None, (pl["server"], []))[1].append(pl["name"])
@@ -128,7 +129,7 @@ class RuntimeSecMixin:
                     f.append(("docker-sock", "critical", "docker.sock montado no container", "controla o Docker do host (equivale a root)"))
                 if info["network_mode"] == "host" or info["pid_mode"] == "host":
                     f.append(("host-net", "critical", "container usa a rede/PID do host", "isola menos do que o esperado"))
-                org_net = self.org_network(a)
+                org_net = self.p.network.org_network(a)
                 if org_net and self.cfg.network in info["networks"]:
                     f.append(("org-net", "high", "ligado à rede comum, mas a organização tem rede separada", "reinicie a aplicação para ela voltar à rede da organização"))
                 if info["devices"]:
@@ -148,7 +149,7 @@ class RuntimeSecMixin:
                 if x["kind"] in self.CRIT_KINDS and x["_pol"]["runtime_response"] == "quarantine":
                     ok, msg = x["_eng"].container_action(x["ref"], "stop")
                     self.db.audit("sistema", "runtime.quarentena", x["ref"], f"{x['kind']} · parado={ok}")
-                    self.notifier.send("alert.firing", f"Quarentena: {x['ref']} foi parado", f"{x['title']}\nA política exige resposta automática (runtime_response=quarantine). Reinicie pela aplicação após corrigir.")
+                    self.p.notifier.send("alert.firing", f"Quarentena: {x['ref']} foi parado", f"{x['title']}\nA política exige resposta automática (runtime_response=quarantine). Reinicie pela aplicação após corrigir.")
                     x["detail"] += " · PARADO automaticamente (quarentena)"
         for x in out:
             for k in ("_eng", "_pol", "_app"):

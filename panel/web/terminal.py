@@ -77,7 +77,7 @@ def register(app, panel, limits, errors):
             return await refuse(403, "origem não permitida")
         ticket = dict(parse_qsl(ws.scope["query_string"].decode("latin-1"))).get("ticket", "")
         try:
-            sess = await asyncio.to_thread(panel.terminal_session, ticket, visit.ip)
+            sess = await asyncio.to_thread(panel.machines.terminal_session, ticket, visit.ip)
         except PanelError as e:
             return await refuse(e.status, str(e))
         visit.uid = sess.user
@@ -87,7 +87,7 @@ def register(app, panel, limits, errors):
 
         def run():
             try:
-                panel.terminal_run(sess, line, line.abort)
+                panel.machines.terminal_run(sess, line, line.abort)
             except Exception:  # noqa: BLE001
                 errors.error("terminal sessão=%s", sess.id, exc_info=True)
             finally:

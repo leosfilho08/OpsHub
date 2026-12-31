@@ -9,6 +9,7 @@ import shutil
 import time
 from pathlib import Path
 
+from .area import Area
 from . import compose, halt
 
 KEEP = 5            # versões guardadas por aplicação
@@ -21,7 +22,7 @@ def release_id(image):
     return int(m.group(1)) if m else 0
 
 
-class ComposeAppMixin:
+class ComposeAppMixin(Area):
     def check_compose_app(self, a):
         """Combinações que não fazem sentido para Compose, avisadas ao salvar e não no meio da publicação."""
         if a.get("server_ids"):
@@ -106,7 +107,7 @@ class ComposeAppMixin:
         return json.loads(a.get("doors") or "[]")
 
     def compose_port(self, a):
-        return self.placements(a, persist=False)[0][0]["port"]
+        return self.p.machines.placements(a, persist=False)[0][0]["port"]
 
     def compose_apply(self, a, image, env, log=lambda m: None):
         """Sobe a versão da imagem `image`. Só recria os serviços que mudaram. Devolve o plano aplicado."""
@@ -117,21 +118,21 @@ class ComposeAppMixin:
             plan = self.compose_resolve(a, release_id(image), image, env, file=meta["file"], main=meta["main"], port=meta["port"])
         except compose.ComposeError as e:
             raise self.Error(str(e)) from None
-        net, main = self.app_network(a) or self.cfg.network, compose.container(a["slug"], plan["main"], plan["main"])
+        net, main = self.p.network.app_network(a) or self.cfg.network, compose.container(a["slug"], plan["main"], plan["main"])
         if net == self.cfg.network:
             self.engine.ensure_network()
         else:
             ok, out = self.engine.ensure_net(net)
             if not ok:
                 raise self.Error(f"não foi possível criar a rede separada da organização ({net}): {out}", 502)
-            self.settle_app_databases(a["id"])
+            self.p.network.settle_app_databases(a["id"])
         ok, out = self.engine.compose_up(compose.project(a["slug"]), self.compose_dir(a, release_id(image)) / "src", plan["doc"], network=net,
                                          main=main, env=plan["secret_env"], timeout=UP_TIMEOUT)
         log(out)
         if not ok:
             raise self.Error("o Docker Compose não conseguiu subir os serviços: " + (out.splitlines() or ["sem detalhes"])[-1][-300:], 502)
-        self._apply_networks([(self.engine, main, {net})])        # um container que não mudou continuaria também na rede antiga
-        self.join_extra_networks("app", a["id"], main)
+        self.p.network._apply_networks([(self.engine, main, {net})])        # um container que não mudou continuaria também na rede antiga
+        self.p.network.join_extra_networks("app", a["id"], main)
         self.db.x("UPDATE apps SET compose_services=? WHERE id=?", (json.dumps(plan["services"]), a["id"]))
         return {**plan, "output": out}
 

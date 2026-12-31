@@ -15,13 +15,13 @@ class ChecksStages:
         a = self.app
 
         def source(log):
-            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(self.p.repo_of(a), self.p.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
+            info = self._retry_net(log, "buscar o código", lambda: gitops.sync(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"], self.repo, ref=self.dep["target_sha"] or None))
             self.db.x("UPDATE deployments SET commit_sha=?, commit_msg=?, commit_author=? WHERE id=?", (info["sha"], info["message"], info["author"], self.id))
-            self.p.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
+            self.p.git.github_report(a, self.id, "pending", "pipeline em execução", sha=info["sha"])
             self.sha7 = info["sha"][:7]
             self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (info["sha"], a["id"]))
             log(f"commit {self.sha7} por {info['author']}: {info['message']}")
-            self.p.history_capture(a, self.id, info["sha"], log)
+            self.p.deploys.history_capture(a, self.id, info["sha"], log)
             try:
                 cfg = repoconfig.load(self.repo)
                 if not cfg and a["pipeline_toml"]:
@@ -126,9 +126,9 @@ class ChecksStages:
             df = (ctx / a["dockerfile"]).resolve()
             if not compose.inside(self.repo, ctx) or not compose.inside(self.repo, df):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            cache = self.p.build_cache_ref_for(a)
+            cache = self.p.monitoring.build_cache_ref_for(a)
             hosts = self._registry_hosts() | ({cache.split("/")[0]} if cache else set())
-            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
+            with self.p.security.registry_scope(hosts=hosts) as (cfg, errs):
                 for e in errs:
                     if not cache or cache.split("/")[0] not in e:      # falha de login só no cache não derruba o build
                         raise StageFailed(e)
@@ -186,7 +186,7 @@ class ChecksStages:
                 if problems.reason(out) != out:
                     log(f"detalhe técnico: {out}")
                 self._noscan = out
-                self.p.scan_later(a["id"], self.id, ref, out)
+                self.p.monitoring.scan_later(a["id"], self.id, ref, out)
                 return True         # a causa é do Trivy ou da rede: tentar nas outras imagens daria no mesmo
             log(f"{'✔' if ok else '⚠'} {name}{f' (imagem pronta {ref})' if name in ready else ''}: {out}")
             if not ok and a["trivy_block"] and name not in ready:
@@ -203,7 +203,7 @@ class ChecksStages:
     def _publish(self):
         def publish(log):
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
-            if not self.p.image_publish(self.p._images_of(self.app, dep), self.engine, log):
+            if not self.p.deploys.image_publish(self.p.deploys._images_of(self.app, dep), self.engine, log):
                 log("a publicação segue com a imagem que está no computador; confira o login em Integrações, Docker Hub e registries")
                 return "warning"
             self.db.x("UPDATE deployments SET published=1 WHERE id=?", (self.id,))
@@ -219,9 +219,9 @@ class ChecksStages:
 
     def _test_image(self, ref, log):
         try:
-            self.p.own_images_gate(ref, self.app)
+            self.p.security.own_images_gate(ref, self.app)
             if self.maker is self.engine:           # em outra máquina, quem baixa é ela
-                self.p.ensure_test_image(ref, log)
+                self.p.testing.ensure_test_image(ref, log)
         except self.p.Error as e:
             raise StageFailed(f"imagem de teste {ref} indisponível: {e}") from None
 
@@ -231,7 +231,7 @@ class ChecksStages:
 
         def preflight(log):
             warn = False
-            act, _ = self.p.placements(a, persist=False)
+            act, _ = self.p.machines.placements(a, persist=False)
             for pl in act:
                 eng = self.engine.for_server(pl["server"])
                 ok, ver = eng.available()
@@ -243,7 +243,7 @@ class ChecksStages:
             df = (ctx / a["dockerfile"]).resolve()
             if not compose.inside(self.repo, ctx) or not compose.inside(self.repo, df):
                 raise StageFailed("contexto/Dockerfile fora do repositório")
-            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web", recipes=self.p.recipes(), public=sorted(self._public_env())) if ctx.is_dir() else None
+            stack = stackdetect.ensure_dockerfile(ctx, a["dockerfile"], a["container_port"], a["health_path"], web=a["kind"] == "web", recipes=self.p.system.recipes(), public=sorted(self._public_env())) if ctx.is_dir() else None
             if stack:
                 log(f"✔ o repositório não tem Dockerfile; detectei {stack.name} (por {stack.reason}) e gerei um para este build:")
                 log("\n".join("    " + line for line in stack.dockerfile.splitlines()))
@@ -256,13 +256,13 @@ class ChecksStages:
             else:
                 log(f"✔ Dockerfile {a['dockerfile']} encontrado")
             try:
-                self.p.own_images_gate(df.read_text(errors="replace"), a)
+                self.p.security.own_images_gate(df.read_text(errors="replace"), a)
             except self.p.Error as e:
                 raise StageFailed(str(e)) from None
             refs, unresolved = ds.dockerfile_refs(df)
             hosts = {r["parsed"]["registry"] for r in refs}
             fresh = self._fresh_base()
-            with self.p.registry_scope(hosts=hosts) as (cfg, errs):
+            with self.p.security.registry_scope(hosts=hosts) as (cfg, errs):
                 for e in errs:
                     raise StageFailed(e)
                 if cfg:
@@ -270,7 +270,7 @@ class ChecksStages:
                 pk = self.cfg.data_dir / "cosign.pub"
                 for r in refs:
                     try:
-                        why = self.p.ensure_base_image(r["ref"], cfg, log, engine=self.engine, fresh=fresh)
+                        why = self.p.security.ensure_base_image(r["ref"], cfg, log, engine=self.engine, fresh=fresh)
                     except self.p.Error as e:
                         raise StageFailed(f"imagem base {r['ref']} indisponível (linha {r['line']} do Dockerfile): {e}") from None
                     log(f"✔ imagem base {r['ref']}: {why}")
@@ -294,14 +294,14 @@ class ChecksStages:
             ex = ctx / ".env.example"
             if ex.is_file() and compose.inside(self.repo, ex):
                 want = {m.group(1) for m in re.finditer(r"(?m)^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=", ex.read_text(errors="ignore"))}
-                have = set(self.p.effective_env(a["id"])) | {"PORT", "APP_VERSION", "NODE_ENV", "PYTHONUNBUFFERED", "TZ", "LOG_LEVEL"}
+                have = set(self.p.apps.effective_env(a["id"])) | {"PORT", "APP_VERSION", "NODE_ENV", "PYTHONUNBUFFERED", "TZ", "LOG_LEVEL"}
                 miss = sorted(want - have)
                 if miss:
                     log(f"⚠ .env.example lista variáveis sem valor no painel: {', '.join(miss[:15])}" + (" …" if len(miss) > 15 else "") + " (cadastre em Variáveis se a aplicação precisar)")
                     warn = True
                 else:
                     log("✔ todas as variáveis do .env.example têm valor")
-            if self.p.note_needs(a, ctx, log):
+            if self.p.apps.note_needs(a, ctx, log):
                 warn = True
             exposed = {int(x) for m in re.finditer(r"(?im)^\s*EXPOSE\s+(.+)$", df.read_text(errors="ignore")) for x in re.findall(r"\b(\d{2,5})\b", m.group(1))}
             if a["kind"] == "web" and exposed and a["container_port"] not in exposed:
@@ -340,7 +340,7 @@ class ChecksStages:
             pol = self.policy
             df = self._dockerfile()
             log(f"política: {pol['preset']} · segredos={pol['secrets']} histórico={pol['history']} SAST={pol['sast']} SCA={pol['sca']} tags={pol['tags']}")
-            res = self.p.run_scan(a, self.repo, pol, log, df)
+            res = self.p.security.run_scan(a, self.repo, pol, log, df)
             self.scan_result = res
             for n in res["notes"]:
                 log(f"ℹ {n}")
@@ -352,7 +352,7 @@ class ChecksStages:
             fl = res["findings"]
             if self.app.get("preview_of"):          # previews: tags mutáveis só avisam
                 pol = dict(pol, tags="warn" if pol["tags"] == "block" else pol["tags"])
-            blocking, warns, waived = ds.evaluate(fl, pol, self.p.active_waivers(), a["preview_of"] or a["id"])     # uma cópia herda as exceções da aplicação
+            blocking, warns, waived = ds.evaluate(fl, pol, self.p.security.active_waivers(), a["preview_of"] or a["id"])     # uma cópia herda as exceções da aplicação
             for w in waived:
                 log(f"⊘ isento até {time.strftime('%d/%m/%Y', time.localtime(w['waiver']['expires_at']))} ({w['waiver']['created_by']}: {w['waiver']['reason'][:80]}): {w['fp']}")
             for x in warns[:25]:
@@ -382,7 +382,7 @@ class ChecksStages:
         source = "embutido"
         if not res["components"]:      # projeto sem lockfile: a lista vem da própria imagem
             res["components"], source = self._image_components(image)
-        info = self.p.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res, source or "embutido")
+        info = self.p.security.record_artifact(dict(self.dep, commit_sha=self.dep.get("commit_sha") or ""), self.app, image, self.image_id, res, source or "embutido")
         log(f"✔ SBOM CycloneDX com {info['components']} componente(s) (sha256 {info['sbom_sha256'][:12]}…) e atestado " + ("assinado" if info["signed"] else "SEM assinatura (cofre desligado)"))
 
     def _image_components(self, image):
@@ -396,7 +396,7 @@ class ChecksStages:
     def _ci(self):
         """Porta de qualidade: só segue se o CI do GitHub/GitLab (checks, pipelines e status) do mesmo commit estiver verde."""
         def ci(log):
-            state, detail = self.p.github_wait_ci(self.app, self.dep["commit_sha"] or "", log)
+            state, detail = self.p.git.github_wait_ci(self.app, self.dep["commit_sha"] or "", log)
             if state == "skipped":
                 return "skipped"
             if state != "success":

@@ -209,7 +209,7 @@ class CatalogMixin(CatalogArtMixin):
                 e["example"], e["default"] = e["default"], ""      # endereço da casa de quem escreveu a loja: aqui não funciona
         spec["description"] = plain(spec.get("description"))
         if spec.get("engine") and spec.get("image"):
-            spec["image"] = self.image_that_runs(spec["image"])      # antes de baixar: a tela já mostra a versão que vai ser instalada
+            spec["image"] = self.p.data.image_that_runs(spec["image"])      # antes de baixar: a tela já mostra a versão que vai ser instalada
         return dict(id=r["id"], key=r["key"], source=r["source"], summary=r["summary"], logo=logo_url(r["id"], r["logo"]), **{k: spec.get(k) for k in ("title", "description", "category", "image", "env", "ports", "volumes", "command", "warnings", "unsupported", "engine", "is_db", "stack")})
 
     # ------------------------------------------------------------------ instalação
@@ -261,9 +261,9 @@ class CatalogMixin(CatalogArtMixin):
             return name
         if self.db.one("SELECT 1 FROM services WHERE name=?", (name,)) or self.db.one("SELECT 1 FROM databases WHERE name=?", (name,)):
             raise self.Error("já existe um banco/serviço com esse nome", 409)
-        self.image_policy_gate(item["image"])
+        self.p.security.image_policy_gate(item["image"])
         if d.get("storage_id"):
-            self.storage_check_for_install(whole(d["storage_id"], "local de armazenamento", "storage_id"))
+            self.p.machines.storage_check_for_install(whole(d["storage_id"], "local de armazenamento", "storage_id"))
         elif item["volumes"]:
             raise self.Error("escolha o local de armazenamento (disco) onde os dados ficarão")
         return name
@@ -284,12 +284,12 @@ class CatalogMixin(CatalogArtMixin):
         # bancos que o painel já domina (Postgres/MySQL/Redis oficiais): instala pelo caminho integrado (backup, URL, vínculo)
         if item["engine"]:
             vol = item["volumes"][0]["container"] if item["volumes"] and item["engine"] not in ("mariadb", "mongo") else None      # esses dois podem listar outras pastas antes da de dados
-            sid = self.create_database(actor, name, item["engine"], storage_id, image=item["image"], mount=vol, store_item=f"{item['source']}/{item['key']}")
+            sid = self.p.data.create_database(actor, name, item["engine"], storage_id, image=item["image"], mount=vol, store_item=f"{item['source']}/{item['key']}")
             self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} (integrado)")
             return {"kind": "database", "id": sid, "generated": {}, "ports": [], "note": "Banco integrado: use 'Revelar senha' em Bancos de dados."}
         env, generated = self._resolve_env(item, name, overrides)
         missing = [e["name"] for e in item["env"] if not e.get("preset") and e["name"] not in env]
-        loc = self.storage_check_for_install(int(storage_id)) if storage_id else None
+        loc = self.p.machines.storage_check_for_install(int(storage_id)) if storage_id else None
         container = f"tb-svc-{name}"
         base_rel = legacy.data_folder(loc["path"], f"svc-{name}") if loc else f"{legacy.NAME}/svc-{name}"
         mounts, rels = [], []
@@ -305,7 +305,7 @@ class CatalogMixin(CatalogArtMixin):
         ports = []
         with self.db.lock:          # duas instalações ao mesmo tempo nunca recebem a mesma porta
             for p in item["ports"]:
-                hp = self.free_port("services")
+                hp = self.p.apps.free_port("services")
                 ports.append((hp, p["container"], p["proto"]))
                 self.db.x("INSERT OR IGNORE INTO service_ports(service_id,host_port,container_port,proto) VALUES(?,?,?,?)", (-1, hp, p["container"], p["proto"]))
             self.db.x("DELETE FROM service_ports WHERE service_id=-1")
@@ -319,7 +319,7 @@ class CatalogMixin(CatalogArtMixin):
         self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} {item['image']}" + (f" em {loc['name']}" if loc else "") + (" EXPOSTO na rede" if expose else ""))
         if not ok:
             raise self.Error(f"serviço criado, mas falhou ao iniciar: {out}", 500)
-        adopted = self.adopt_service_database(sid) if item["is_db"] else None
+        adopted = self.p.data.adopt_service_database(sid) if item["is_db"] else None
         if adopted:
             return {"kind": "database", "id": adopted, "generated": generated, "ports": [], "note": "Banco integrado: veja em Bancos de dados."}
         return {"kind": "service", "id": sid, "generated": generated, "missing_optional": missing, "ports": [{"host": hp, "container": cp, "proto": pr} for hp, cp, pr in ports],

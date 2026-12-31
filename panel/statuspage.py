@@ -5,6 +5,8 @@ import re
 import time
 from datetime import datetime
 
+from .area import Area
+
 DAY = 86400
 KEEP_ENDED = 90 * DAY
 MAX_OPEN = 20
@@ -28,7 +30,7 @@ def when(notice, now):
     return f"Desde {day(notice['starts_at'])}, com término previsto em {day(notice['ends_at'])}"
 
 
-class StatusPageMixin:
+class StatusPageMixin(Area):
     # ------------------------------------------------------------------ avisos escritos pela equipe
     def _open_notices(self, cid):
         now = time.time()
@@ -123,7 +125,7 @@ class StatusPageMixin:
                        f'<small>Disponibilidade nos últimos 30 dias: {"—" if a["uptime_30d"] is None else str(a["uptime_30d"]) + "%"}</small></section>' for a in d["apps"]) or "<section>Nenhum serviço publicado.</section>"
         inc = "".join(f'<li>{e(i["app"])}: fora do ar por {i["minutes"]:g} min em {datetime.fromtimestamp(i["start"]).strftime("%d/%m/%Y %H:%M")}{"" if i["end"] else " (em andamento)"}</li>' for i in d["incidents"]) or "<li>Nenhum incidente nos últimos 30 dias.</li>"
         notices = "".join(f'<article class="note"><b>{e(n["title"])}</b><small>{e(n["when"])}</small>{"<p>" + e(n["text"]) + "</p>" if n["text"] else ""}</article>' for n in d["notices"])
-        b = self.brand()
+        b = self.p.access.brand()
         brandbar = ('<div class="bk">' + (f'<img src="{e(b["logo_url"])}" alt="" style="height:26px;max-width:160px;object-fit:contain">') + (f'<b>{e(b["name"])}</b>' if b["logo_mode"] != "wordmark" or not b["logo"] else "") + '</div>')
         return f"""<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><meta http-equiv="refresh" content="60"><title>Status · {e(d["client"])}</title>
 <style>:root{{color-scheme:light dark;--bg:light-dark(#fbfbfc,#0d0e12);--card:light-dark(#fff,#14161b);--line:light-dark(#e3e5ea,#292d36);--text:light-dark(#1b1d22,#e6e8ed);--muted:light-dark(#5c6270,#9ba1ae);--up:light-dark(#1a7f4b,#4cb782);--degraded:light-dark(#9a5b00,#e2a13c);--down:light-dark(#c62a2f,#f2777a);--none:light-dark(#c3c7d0,#3a3f4b)}}

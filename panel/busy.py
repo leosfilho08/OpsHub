@@ -6,6 +6,7 @@ import os
 import re
 import time
 
+from .area import Area
 from .imagescan import SCAN_NAME
 
 SHOWN, SMALL = 3, 5                 # quantos aparecem, e a partir de quantos % do servidor
@@ -61,7 +62,7 @@ def read_busy(wait=1.0):
         return []
 
 
-class BusyMixin:
+class BusyMixin(Area):
     busy_reader = staticmethod(read_busy)
 
     def busy_now(self):
@@ -71,7 +72,7 @@ class BusyMixin:
             ids = {c["id"]: c["name"] for c in self.engine.list_containers()}
         else:
             ids = {}
-        known = self._owner_map()
+        known = self.p.machines._owner_map()
 
         def add(who, pct):
             total[who] = total.get(who, 0) + pct

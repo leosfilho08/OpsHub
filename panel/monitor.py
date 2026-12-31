@@ -5,6 +5,7 @@ import shutil
 import time
 
 from . import inbox, legacy
+from .area import Area
 from .busy import busy_text
 from .db import ident
 from .usagealerts import LIMITS
@@ -67,8 +68,9 @@ def alert_link(key):
     return "#/monitoring"
 
 
-class MonitorMixin:
+class MonitorMixin(Area):
     host_reader = staticmethod(read_host)
+    _history = None             # o último histórico montado, para as telas abertas ao mesmo tempo
 
     # ------------------------------------------------------------------ coleta
     def sample_host(self, now):
@@ -82,7 +84,7 @@ class MonitorMixin:
     def sample_databases(self, now, stats):
         rows = []
         for d in self.db.q("SELECT * FROM databases"):
-            up = 1 if self.database_now(d)["status"] == "running" else 0
+            up = 1 if self.p.data.database_now(d)["status"] == "running" else 0
             cpu, mem = stats.get(d["container"], (0.0, 0.0))
             rows.append((now, "db", d["id"], d["container"], "local", cpu, mem, up))
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", rows)
@@ -116,7 +118,7 @@ class MonitorMixin:
             return "warn", f"{last['up']} de {last['total']} partes respondem. Veja os logs das que pararam."
         if a["kind"] == "worker":
             return "bad", "O container não está em execução. Veja os logs da aplicação."
-        codes = [c for c in self._health.get(a["id"], {}).get("codes", []) if c]
+        codes = [c for c in self.p._health.get(a["id"], {}).get("codes", []) if c]
         if codes:
             return "bad", f"O container responde, mas {a['health_path']} devolve o código {codes[0]}." + (" Troque o caminho do health check na configuração da aplicação." if codes[0] == 404 else " Veja os logs da aplicação.")
         return "bad", "Nada responde na porta da aplicação. O container pode ter parado: veja os logs."
@@ -158,19 +160,19 @@ class MonitorMixin:
         row = self.db.one("SELECT * FROM alerts WHERE key=? AND resolved_at IS NULL", (key,))
         if firing and not row:
             self.db.x("INSERT INTO alerts(key,severity,title,detail,since) VALUES(?,?,?,?,?)", (key, severity, title, detail, time.time()))
-            self.notifier.send(ev_fire, title, detail, link=alert_link(key), severity="critical" if severity == "critical" else "warning", about=f"alert:{key}")
+            self.p.notifier.send(ev_fire, title, detail, link=alert_link(key), severity="critical" if severity == "critical" else "warning", about=f"alert:{key}")
         elif firing and row and (row["detail"] != detail):
             self.db.x("UPDATE alerts SET detail=? WHERE id=?", (detail, row["id"]))
         elif not firing and row:
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), row["id"]))
-            self.notifier.settled(f"alert:{key}")
-            self.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
+            self.p.notifier.settled(f"alert:{key}")
+            self.p.notifier.send(ev_res, f"Resolvido: {row['title']}", "", link=alert_link(key))
 
     def drop_app_alerts(self, app_id, tests=True):
         """A aplicação foi apagada ou parada de propósito: os alertas dela saem da tela sem mandar um "resolvido", que daria a entender que ela voltou."""
         for r in self.db.q("SELECT id, key FROM alerts WHERE resolved_at IS NULL AND (key GLOB ? OR key GLOB ?)", (f"app.*:{app_id}", f"test.failed:{app_id}:*" if tests else "")):
             self.db.x("UPDATE alerts SET resolved_at=? WHERE id=?", (time.time(), r["id"]))
-            self.notifier.settled(f"alert:{r['key']}")
+            self.p.notifier.settled(f"alert:{r['key']}")
         if tests:                   # apagada: o que estava com aviso foi junto
             inbox.settle_problems(self.db, app_id)
 
@@ -196,7 +198,7 @@ class MonitorMixin:
         for d in self.db.q("SELECT * FROM databases"):
             s = self.db.one("SELECT up FROM ctr_samples WHERE kind='db' AND ref_id=? ORDER BY ts DESC LIMIT 1", (d["id"],))
             down = bool(s) and not s["up"]
-            why = self.database_now(d)["trouble"] if down else None
+            why = self.p.data.database_now(d)["trouble"] if down else None
             self.set_alert(f"db.down:{d['id']}", down, "critical", f"Banco {d['name']} não inicia" if why else f"Banco {d['name']} parado",
                            f"{why['cause']} {why['fix'][0]}" if why else f"o container {d['container']} não está em execução")
             self.set_alert(f"backup.old:{d['id']}", self.backup_late(d), "warning", f"Backup do banco {d['name']} atrasado", f"o último backup tem mais de {2 * d['backup_every_h']} h (esperado a cada {d['backup_every_h']} h)")
@@ -228,7 +230,7 @@ class MonitorMixin:
         """{app: (última amostra, % no ar em 24 h, pontos do gráfico)}. O SQLite resume; antes, milhares de linhas vinham para o Python a cada
         atualização da tela. As amostras só mudam a cada coleta, então o resultado vale até a próxima."""
         newest = (self.db.one("SELECT ts FROM host_samples ORDER BY ts DESC LIMIT 1") or {"ts": 0})["ts"]
-        key, cached = (hours, newest, int(now // HISTORY_SECONDS)), getattr(self, "_history", None)
+        key, cached = (hours, newest, int(now // HISTORY_SECONDS)), self._history
         if cached and cached[0] == key:
             return cached[1]
         out, since = {}, now - hours * 3600
@@ -265,15 +267,15 @@ class MonitorMixin:
         for sv in servers:
             reps = self.db.q("SELECT a.name FROM replicas r JOIN apps a ON a.id=r.app_id WHERE r.server_id IS ?", (sv["id"],))
             sv["replicas"] = len(reps) if sv["id"] else len(self.db.q("SELECT 1 FROM replicas WHERE server_id IS NULL"))
-        services = self.services_on_air()
+        services = self.p.catalog.services_on_air()
         dbs = []
         for d in self.db.q("SELECT * FROM databases ORDER BY name"):
             last = self.db.one("SELECT cpu,mem_mb,up FROM ctr_samples WHERE kind='db' AND ref_id=? AND ts>? ORDER BY ts DESC LIMIT 1", (d["id"], since))
             lb = self.db.one("SELECT created_at,size FROM backups WHERE kind='database' AND ref_id=? AND status='ok' ORDER BY id DESC LIMIT 1", (d["id"],))
             dbs.append({"id": d["id"], "name": d["name"], "engine": d["engine"], "up": last["up"] if last else None, "cpu": last["cpu"] if last else None, "mem_mb": last["mem_mb"] if last else None,
                         "last_backup": lb})
-        out.update(servers=servers, apps=apps, services=services, databases=dbs, alerts=self.alerts(10), deploys=self.deploy_stats(14), proxy=self.proxy_status(),
-                   backups={"total_bytes": self.backups_size(), "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
+        out.update(servers=servers, apps=apps, services=services, databases=dbs, alerts=self.alerts(10), deploys=self.deploy_stats(14), proxy=self.p.machines.proxy_status(),
+                   backups={"total_bytes": self.p.copies.backups_size(), "failed_24h": len(self.db.q("SELECT id FROM backups WHERE status='failed' AND created_at>?", (now - 86400,)))})
         return out
 
     def deploy_stats(self, days=14):
@@ -338,7 +340,7 @@ class MonitorMixin:
         deps = self.db.q("SELECT status, COUNT(*) n FROM deployments GROUP BY status")
         metric("opshub_deployments_total", "counter", "Publicações por status", [({"status": r["status"]}, r["n"]) for r in deps])
         metric("opshub_apps", "gauge", "Aplicações cadastradas", [({}, len(self.db.q("SELECT id FROM apps")))])
-        metric("opshub_pipelines_running", "gauge", "Pipelines em execução", [({}, len(self._running))])
+        metric("opshub_pipelines_running", "gauge", "Pipelines em execução", [({}, len(self.p._running))])
         metric("opshub_servers", "gauge", "Servidores cadastrados", [({}, len(self.db.q("SELECT id FROM servers")))])
         metric("opshub_replicas", "gauge", "Réplicas desejadas (soma)", [({}, sum(a["replicas"] for a in self.db.q("SELECT replicas FROM apps")))])
         h = self.db.one("SELECT * FROM host_samples ORDER BY ts DESC LIMIT 1")
@@ -389,11 +391,11 @@ class MonitorMixin:
         metric("opshub_findings", "gauge", "Achados abertos das verificações por severidade e categoria", [({"severity": s, "category": c}, n) for (s, c), n in sorted(fc.items())])
         metric("opshub_port_up", "gauge", "Porta publicada da réplica aceita conexões", [({"app": a, "replica": str(i), "port": str(p)}, 1 if up else 0) for (a, i, p), up in sorted(ports.items())])
         metric("opshub_checks_last_run_timestamp_seconds", "gauge", "Momento da última rodada de verificações", [({}, int(last))])
-        gh = self.github_prometheus()
+        gh = self.p.git.github_prometheus()
         metric("opshub_github_ci_success_ratio", "gauge", "Proporção de workflows com sucesso (últimos 20)", gh["ratio"])
         metric("opshub_github_last_ci_success", "gauge", "1 se o último workflow da branch passou", gh["ok"])
         metric("opshub_github_open_pulls", "gauge", "Pull requests abertos", gh["pulls"])
-        an = self.ansible_prometheus()
+        an = self.p.ansible.ansible_prometheus()
         metric("opshub_ansible_last_run_timestamp_seconds", "gauge", "Início da última execução real do Ansible (0 = nunca)", [({}, an["last_ts"])])
         if an["last_ok"] is not None:
             metric("opshub_ansible_last_run_success", "gauge", "1 se a última execução do Ansible não teve falhas", [({}, an["last_ok"])])

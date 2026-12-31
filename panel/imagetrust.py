@@ -9,18 +9,19 @@ import tempfile
 import time
 
 from . import devsecops as ds
+from .area import Area
 from .clientaccess import OWNER
 
 HOST_RX = re.compile(r"^[a-z0-9]([a-z0-9.-]{0,60}[a-z0-9])?(:\d{1,5})?$")
 BUILT = re.compile(r"\btb/([a-z0-9-]+)(?:\.[a-z0-9_-]+)?(?::\d+-[0-9a-f]{7}|@sha256:)")      # imagem que o painel constrói: tb/<aplicação>:<publicação>-<commit>
 
 
-class ImageTrustMixin:
+class ImageTrustMixin(Area):
     # ------------------------------------------------------------------ registries privados
     def registries_list(self, actor):
         self.require(actor, "admin")
         rows = self.db.q("SELECT id,name,host,username,created_at,last_ok,last_error,updated_at FROM registries ORDER BY name")
-        return [{**r, "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.credential_checks(f"registry:{r['id']}")}} for r in rows]
+        return [{**r, "credential": {"saved": True, "hint": "", "updated_at": r["updated_at"] or r["created_at"], **self.p.access.credential_checks(f"registry:{r['id']}")}} for r in rows]
 
     def registry_add(self, actor, d):
         self.require(actor, "admin")
@@ -59,7 +60,7 @@ class ImageTrustMixin:
         if not r:
             raise self.Error("registry não encontrado", 404)
         self.db.x("DELETE FROM registries WHERE id=?", (rid,))
-        self.credential_forget(f"registry:{rid}")
+        self.p.access.credential_forget(f"registry:{rid}")
         self.db.audit(actor["username"], "registry.removido", r["host"])
 
     def registry_test(self, actor, rid):
@@ -71,7 +72,7 @@ class ImageTrustMixin:
             ok = cfg is not None and not errs
             msg = "; ".join(errs) if errs else "login ok"
         self.db.x("UPDATE registries SET last_ok=?, last_error=? WHERE id=?", (time.time() if ok else r["last_ok"], "" if ok else msg[:300], rid))
-        self.credential_record(actor["username"], f"registry:{rid}", ok, "ok" if ok else "auth", msg)
+        self.p.access.credential_record(actor["username"], f"registry:{rid}", ok, "ok" if ok else "auth", msg)
         self.db.audit(actor["username"], "registry.testado", r["host"], "ok" if ok else msg[:200])
         return {"ok": ok, "detail": msg}
 
@@ -200,7 +201,7 @@ class ImageTrustMixin:
 
     def artifacts_list(self, actor, app_id):
         self.require(actor, "viewer")
-        self.get_app(app_id)
+        self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT id,deployment_id,image,image_id,commit_sha,sbom_sha256,sbom_source,components,summary,signature,created_at,last_verified_at,last_verify FROM artifacts WHERE app_id=? ORDER BY id DESC LIMIT 50", (app_id,))
         for r in rows:
             r["signed"] = bool(r.pop("signature"))
@@ -219,7 +220,7 @@ class ImageTrustMixin:
 
     def artifact_verify_now(self, actor, app_id):
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if not a["current_deployment_id"]:
             raise self.Error("a aplicação ainda não foi publicada", 409)
         cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],))

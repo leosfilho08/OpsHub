@@ -3,6 +3,7 @@
 import json
 import time
 
+from .area import Area
 from . import halt
 
 DEFAULT = {"steps": [10, 50], "step_seconds": 30, "probes": 20, "max_error_pct": 5.0, "max_latency_ms": 2000, "hold_seconds": 30}
@@ -50,24 +51,18 @@ def pctl(values, p):
     return v[min(len(v) - 1, int(round(p / 100 * (len(v) - 1))))]
 
 
-class TrafficMixin:
-    def _traffic_init(self):
-        if not hasattr(self, "traffic"):
-            self.traffic = {}
-
+class TrafficMixin(Area):
     def set_traffic(self, app_id, extras, extra_pct=None, only_extras=False):
         """extras: ['host:porta', ...] recebem extra_pct% do tráfego (ou 100% se only_extras)."""
-        self._traffic_init()
         if extras is None:
-            self.traffic.pop(app_id, None)
+            self.p.traffic.pop(app_id, None)
         else:
-            self.traffic[app_id] = {"extras": list(extras), "pct": extra_pct, "only": only_extras}
-        self.sync_proxy()
+            self.p.traffic[app_id] = {"extras": list(extras), "pct": extra_pct, "only": only_extras}
+        self.p.machines.sync_proxy()
 
     def traffic_entry(self, app_id, stable):
         """(upstreams, weights|None) considerando canário/blue-green em andamento."""
-        self._traffic_init()
-        t = self.traffic.get(app_id)
+        t = self.p.traffic.get(app_id)
         if not t:
             return stable, None
         if t["only"]:
@@ -111,7 +106,7 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
         news = []
         for i in range(n_new):
             name = f"tb-{run.slug}-canary" if strat == "canary" else f"tb-{run.slug}-green{i}"
-            with p.temp_port(500 + i * 7) as port:
+            with p.apps.temp_port(500 + i * 7) as port:
                 run._start(name, image, port, log)
             run.rollout_names.append(name)
             news.append((name, port))
@@ -128,7 +123,7 @@ def run_stage(run, image, http_get, wait_healthy, StageFailed):
         steps = cfg["steps"] if strat == "canary" else [100]
         for i, w in enumerate(steps):
             if proxied:
-                p.set_traffic(a["id"], extras, w, only_extras=(w == 100))
+                p.network.set_traffic(a["id"], extras, w, only_extras=(w == 100))
             log(f"passo {i + 1}/{len(steps)}: {w}% do tráfego para a versão nova" + ("" if proxied else " (simulado, sem proxy)"))
             per = max(1, cfg["probes"] // len(news))
             errs, lat = 0, []

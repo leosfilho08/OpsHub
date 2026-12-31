@@ -4,6 +4,7 @@ import socket
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from .area import Area
 from .hostedvault import ITEM_KEY
 from . import legacy
 from .compose import DB_PORTS
@@ -33,14 +34,14 @@ def http_scheme(port, timeout=1.0):
     return "https" if b" 400 " in data[:16] and b"https" in data.lower() else "http"
 
 
-class ServicesMixin:
+class ServicesMixin(Area):
     def _service_web(self, r, ports, status, stale=0):
         """A porta que abre a tela do serviço. Pergunta a cada porta se ela responde como página; se nenhuma responde ainda, dá o melhor palpite.
         `stale`: por quantos segundos uma resposta vencida ainda serve, para telas que se atualizam sozinhas não esperarem as portas."""
         tcp = [p for p in ports if p["proto"] == "tcp"]
         if status != "running" or not tcp:
             return None
-        hit = self._svc_web.get(r["id"])
+        hit = self.p._svc_web.get(r["id"])
         if hit and hit[0] + stale > time.time() and hit[1] == [p["host_port"] for p in tcp]:
             return hit[2]
         with ThreadPoolExecutor(min(8, len(tcp))) as ex:
@@ -49,7 +50,7 @@ class ServicesMixin:
         if not found and not r["is_db"]:
             guess = next((p for p in tcp if p["container_port"] not in NOT_WEB), None)
             found = {"port": guess["host_port"], "scheme": "https" if guess["container_port"] in (443, 8443) else "http", "ready": False} if guess else None
-        self._svc_web[r["id"]] = (time.time() + (60 if found and found["ready"] else 3), [p["host_port"] for p in tcp], found)
+        self.p._svc_web[r["id"]] = (time.time() + (60 if found and found["ready"] else 3), [p["host_port"] for p in tcp], found)
         return found
 
     def _svc(self, sid):
@@ -65,14 +66,14 @@ class ServicesMixin:
             ports = self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))
             st = self.engine.status(r["container"]) if r["status"] != "error" else "error"
             out.append({"id": r["id"], "name": r["name"], "title": r["title"], "image": r["image"], "container": r["container"], "status": st, "wanted": r["status"] == "running", "is_db": bool(r["is_db"]),
-                        "source": r["source"], "logo": logos.get((r["source"], r["item_key"]), ""), "expose": bool(r["expose"]), "ports": ports, "storage": self._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
+                        "source": r["source"], "logo": logos.get((r["source"], r["item_key"]), ""), "expose": bool(r["expose"]), "ports": ports, "storage": self.p.data._storage_label(r["storage_id"]), "data_base": r["data_base"], "temporary": is_temporary(r["data_base"]),
                         "web": self._service_web(r, ports, st), "domain": r["domain"] or "", "has_files": (r["mounts"] or "[]") != "[]" and r["item_key"] != ITEM_KEY, "update": r["update_image"] or "", "update_checked": r["update_checked"] or 0, "created_at": r["created_at"],
                         "env_keys": sorted(json.loads(r["env"] or "{}").keys())})
         return out
 
     def services_on_air(self):
         """Os serviços que deveriam estar no ar, com a mesma leitura do Monitoramento e do Grafana (`services_now`), e quantos estão desligados."""
-        now = self.services_now()
+        now = self.p.monitoring.services_now()
         rows = {r["id"]: r for r in self.db.q("SELECT * FROM services WHERE status='running'")}
         ports = {sid: self.db.q("SELECT host_port,container_port,proto FROM service_ports WHERE service_id=? ORDER BY host_port", (sid,)) for sid in rows}
 
@@ -93,7 +94,7 @@ class ServicesMixin:
             raise self.Error("ação inválida")
         if self.db.one("SELECT 1 FROM catalog_installs WHERE name=? AND kind IN ('move','update') AND status IN ('queued','running')", (r["name"],)):
             raise self.Error("há uma mudança em andamento neste serviço; espere terminar", 409)
-        self._svc_web.pop(sid, None)
+        self.p._svc_web.pop(sid, None)
         if action in ("start", "restart") and self.engine.status(r["container"]) == "absent":
             ok, out = self._service_start(r)
         else:
@@ -107,11 +108,11 @@ class ServicesMixin:
     def _service_start(self, r, mounts=None):
         """Recria o container com a configuração guardada."""
         ports = [(p["host_port"], p["container_port"], p["proto"]) for p in self.db.q("SELECT * FROM service_ports WHERE service_id=? ORDER BY host_port", (r["id"],))]
-        self._svc_web.pop(r["id"], None)
+        self.p._svc_web.pop(r["id"], None)
         ok, out = self.engine.start_service(r["container"], r["image"], json.loads(r["env"] or "{}"), ports, [tuple(m) for m in (mounts if mounts is not None else json.loads(r["mounts"] or "[]"))],
                                          json.loads(r["command"]) if r["command"] else None, "1g", "0.0.0.0" if r["expose"] else "127.0.0.1")  # nosec B104 - escolha de quem instalou
         if ok:
-            self.settle_service(r)
+            self.p.network.settle_service(r)
         return ok, out
 
     def _service_free(self, r):
@@ -138,7 +139,7 @@ class ServicesMixin:
         old = self.db.one("SELECT * FROM storage_locations WHERE id=?", (r["storage_id"],)) if r["storage_id"] else None
         if not old or not legacy.own_folder(old["path"], r["data_base"], f"svc-{r['name']}"):
             raise self.Error("este serviço não guarda dados num local cadastrado", 409)
-        new = self.storage_check_for_install(int(storage_id or 0))
+        new = self.p.machines.storage_check_for_install(int(storage_id or 0))
         if new["id"] == old["id"]:
             raise self.Error("escolha um local diferente do atual")
         if is_temporary(new["path"]):
@@ -189,5 +190,5 @@ class ServicesMixin:
         self.db.x("DELETE FROM service_ports WHERE service_id=?", (sid,))
         self.db.x("DELETE FROM services WHERE id=?", (sid,))
         self.db.x("DELETE FROM network_links WHERE kind='service' AND ref_id=?", (sid,))
-        self.sync_proxy()
+        self.p.machines.sync_proxy()
         self.db.audit(actor["username"], "servico.removido", r["name"], note + (f" ({r['data_base']})" if r["data_base"] else ""))

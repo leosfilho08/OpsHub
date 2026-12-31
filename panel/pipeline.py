@@ -39,10 +39,10 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         self.scan_result = {}
         self.image_id = None
         self._env, self._env_marks = None, {}
-        self.stop = panel.deploy_stop(dep_id)
+        self.stop = panel.deploys.deploy_stop(dep_id)
         self._noscan = ""               # por que a varredura da imagem não rodou
         self._cves = set()              # de onde vêm as falhas da imagem: "base", "pacote" ou "pronta"
-        self.policy = panel.effective_policy(self.app)
+        self.policy = panel.security.effective_policy(self.app)
 
     # ------------------------------------------------------------ infraestrutura de estágio
     def _stage(self, name, fn):
@@ -120,7 +120,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
             self._no_longer_slow()
             if self.dep["trigger"] not in ("scale", "check"):
-                self.p.github_report(self.app, self.id, "error", "publicação cancelada")
+                self.p.git.github_report(self.app, self.id, "error", "publicação cancelada")
             return
         if self.dep["trigger"] == "check":      # validação sem publicar: status próprio, sem status no GitHub nem notificação
             self._no_longer_slow()
@@ -129,7 +129,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             return
         self.db.x("UPDATE deployments SET status=?, finished_at=?, note=? WHERE id=?", (status, time.time(), note, self.id))
         if self.dep["trigger"] not in ("scale",):
-            self.p.github_report(self.app, self.id, "success" if status == "success" else "failure", note or (f"publicado {self._where()}" if status == "success" else "falhou"))
+            self.p.git.github_report(self.app, self.id, "success" if status == "success" else "failure", note or (f"publicado {self._where()}" if status == "success" else "falhou"))
         trig = self.dep["trigger"]
         noted = self.db.q("SELECT name, known FROM stages WHERE deployment_id=? AND status='warning' ORDER BY ord", (self.id,))
         warn, old = ([STAGE_LABELS.get(r["name"], r["name"]) for r in noted if bool(r["known"]) == k] for k in (False, True))
@@ -156,8 +156,8 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         if ev in ("deploy.attention", "deploy.success") and "build" in {r["name"] for r in self.db.q("SELECT name FROM stages WHERE deployment_id=? AND status='success'", (self.id,))}:
             inbox.settle_problems(self.db, self.app["id"], keep=found)
         self.p.notifier.send(ev, f"{what} #{self.id} de {self.app['name']}: {verb}", body + (f"\n{note}" if note else "") + extra,
-                             actions=self.p.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found if ev == "deploy.attention" else None,
-                             problem=problems.FINE + datetime.now(self.p._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" and not old else "")
+                             actions=self.p.deploys.notify_actions(self.app["id"], self.id, ev), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about, problems=found if ev == "deploy.attention" else None,
+                             problem=problems.FINE + datetime.now(self.p.testing._tz()).strftime("%Y-%m-%d") if ev == "deploy.success" and not old else "")
 
     def _no_longer_slow(self):
         """Terminou sem passar pelo aviso de resultado: o de demora não pede mais nada."""
@@ -198,7 +198,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         name = repoconfig.file_in(self.repo) or repoconfig.FILENAME
         if name != repoconfig.FILENAME:
             log(f"o arquivo {name} continua valendo; quando puder, renomeie para {repoconfig.FILENAME}")
-        cfg, refused = self.p.split_locked(self.app, cfg)
+        cfg, refused = self.p.deploys.split_locked(self.app, cfg)
         if refused:
             log(f"⚠ {name}: ignorado o que é regra obrigatória da Pipeline padrão: " + ", ".join(refused))
         simple = {k: v for k, v in cfg.items() if k != "stages" and not k.startswith("_") and not (self.app["environment"] and k in PRODUCTION_ONLY)}
@@ -211,27 +211,27 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             except ds.PolicyError as e:
                 raise StageFailed(f"{name} [runtime]: {e}")
         self.db.x("UPDATE apps SET sec_repo=? WHERE id=?", (json.dumps(sec_repo) if sec_repo else "", self.app["id"]))
-        self.p.follow_refresh(self.app, log)
+        self.p.deploys.follow_refresh(self.app, log)
         if simple:
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in simple)} WHERE id=?", (*simple.values(), self.app["id"]))
             log(f"{name}: " + ", ".join(f"{k}={v}" for k, v in simple.items()))
         self.app = self.db.one("SELECT * FROM apps WHERE id=?", (self.app["id"],))
-        steps = self.p.default_steps(self.app)
+        steps = self.p.deploys.default_steps(self.app)
         if steps:                        # só neste deploy: não vira configuração da aplicação
             self.app.update(steps)
             log("da pipeline padrão, porque a aplicação não tem os próprios: " + ", ".join(f"{k}={v}" for k, v in steps.items()))
-        self.policy = self.p.effective_policy(self.app)
+        self.policy = self.p.security.effective_policy(self.app)
         for n in self.policy.get("_notes", []):
             log("⚠ " + n)
         if sec_repo:
             log(f"{name}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
         self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # opshub.toml vence a tela
-        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref")), self.p.tests_after(self.app, self.dep["trigger"])))
+        self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref")), self.p.testing.tests_after(self.app, self.dep["trigger"])))
         if self.extra:
             log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
         a = self.app
         snap = {"container_port": a["container_port"], "health_path": a["health_path"], "dockerfile": a["dockerfile"], "release_command": a["release_command"] or "", "memory": a["memory"], "cpus": a["cpus"],
-                "test_command": a["test_command"] or "", "env_keys": sorted(self.p.effective_env(a["id"]).keys()), "stages": [e["name"] for e in self.extra], "repo": cfg}
+                "test_command": a["test_command"] or "", "env_keys": sorted(self.p.apps.effective_env(a["id"]).keys()), "stages": [e["name"] for e in self.extra], "repo": cfg}
         self.db.x("UPDATE deployments SET snapshot=? WHERE id=?", (json.dumps(snap), self.id))
 
     def env(self):
@@ -244,8 +244,8 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
         """Variáveis com os segredos do cofre externo já lidos. Ficam na memória deste deploy: assim a volta para a versão anterior não depende do cofre."""
         if not self._env or time.time() - self._env[0] > ENV_SECONDS:
             try:
-                self._env_marks = self.p.env_marks(self.app["id"])
-                self._env = (time.time(), self.p.runtime_env(self.app["id"], log))
+                self._env_marks = self.p.apps.env_marks(self.app["id"])
+                self._env = (time.time(), self.p.vaults.runtime_env(self.app["id"], log))
             except self.p.Error as e:
                 if not self._env:
                     raise StageFailed(str(e)) from None
@@ -258,11 +258,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
 
     def _containers_changed(self):
         """Os containers acabaram de ser recriados com as variáveis desta publicação, então a aplicação está ligada."""
-        self.p.env_applied(self.app["id"], self._env_marks)
-        self.p.app_running_again(self.app["id"])
+        self.p.apps.env_applied(self.app["id"], self._env_marks)
+        self.p.apps.app_running_again(self.app["id"])
 
     def _k8s_pl(self):
-        act, _ = self.p.placements(self.app, persist=False)
+        act, _ = self.p.machines.placements(self.app, persist=False)
         return act[0] if act and act[0].get("k8s") else None
 
     def _strategy(self):
@@ -275,7 +275,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             env.pop("PORT", None)
         e = eng or self.engine
         try:
-            rt = self.p.runtime_for(self.app, e, log, local=e is self.engine)
+            rt = self.p.security.runtime_for(self.app, e, log, local=e is self.engine)
         except self.p.Error as err:
             raise StageFailed(str(err)) from None
         with self.stop.firm():          # cortado no meio, o container nasceria sem ninguém para remover
@@ -325,11 +325,11 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             self._on_failure(f"erro inesperado: {e}")
         finally:
             self._traffic_cleanup()
-            self.p.release(a["id"])
+            self.p.deploys.release(a["id"])
 
     # ------------------------------------------------------------ integridade do artefato (build → deploy)
     def _gate(self, image, eng, log, label):
         try:
-            self.p.gate_artifact(self.app, image, eng, self.policy, log, label)
+            self.p.security.gate_artifact(self.app, image, eng, self.policy, log, label)
         except self.p.Error as e:
             raise StageFailed(str(e))

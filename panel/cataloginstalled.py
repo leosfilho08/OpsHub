@@ -2,10 +2,11 @@
 
 Um item da loja vira um serviço (um container só), um banco integrado ou uma aplicação Docker Compose (vários serviços). Cada um guarda de
 que loja e item veio: `services.source` e `item_key`; `apps.store_item` e `databases.store_item`, no formato `loja/item`."""
+from .area import Area
 from .catalogart import logo_url
 
 
-class CatalogInstalledMixin:
+class CatalogInstalledMixin(Area):
     def installed_from_store(self):
         """{"loja/item": [{kind, id, name, ok}]}, para o Catálogo saber o que já está instalado. `ok` é falso quando a instalação falhou e nada chegou a ficar no ar."""
         out = {}
@@ -24,8 +25,8 @@ class CatalogInstalledMixin:
         def view(kind, r, **more):
             i = items.get(r["store_item"])          # a loja pode ter sido removida: o que foi instalado continua na lista
             return {"kind": kind, "id": r["id"], "name": r["name"], "title": i["title"] if i else r["name"], "logo": logo_url(i["id"], i["logo"]) if i else "", **more}
-        apps = [a for a in self.visible_apps(actor) if a["store_item"] and not a["preview_of"]]
-        out = [view("app", v, state=v["state"], services=len(v["compose_services"]), url=(v.get("domain_url") or v["url"]) if v["current"] else "") for v in self.app_views(apps, actor)]
+        apps = [a for a in self.p.orgs.visible_apps(actor) if a["store_item"] and not a["preview_of"]]
+        out = [view("app", v, state=v["state"], services=len(v["compose_services"]), url=(v.get("domain_url") or v["url"]) if v["current"] else "") for v in self.p.apps.app_views(apps, actor)]
         for d in self.db.q("SELECT * FROM databases WHERE COALESCE(store_item,'')<>'' ORDER BY name"):
             out.append(view("database", d, engine=d["engine"], state=self.engine.status(d["container"]) if d["status"] != "error" else "error"))
         return sorted(out, key=lambda x: x["title"].lower())

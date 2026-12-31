@@ -4,6 +4,7 @@ import os
 import re
 
 from . import compose, proxy as proxymod
+from .area import Area
 from .checks import _is_public
 from .notifyconfig import local_address
 
@@ -44,7 +45,7 @@ def overlap(a, b):
     return a == b or "0.0.0.0" in (a, b) or "::" in (a, b)  # nosec B104
 
 
-class PortsMixin:
+class PortsMixin(Area):
     process_reader = staticmethod(process_names)
 
     # ------------------------------------------------------------------ faixas
@@ -96,9 +97,9 @@ class PortsMixin:
         """Portas que o painel guardou para algo que ainda não tem container (nunca publicado ou removido por fora)."""
         out = []
         for a in self.db.q("SELECT * FROM apps WHERE kind IN ('web','compose')"):
-            out += [(pl["name"], {"kind": "app", "id": a["id"], "name": a["name"]}, pl["port"], a["container_port"], "tcp") for pl in self.placements(a, persist=False)[0] if not pl["server"] and pl["port"]] \
+            out += [(pl["name"], {"kind": "app", "id": a["id"], "name": a["name"]}, pl["port"], a["container_port"], "tcp") for pl in self.p.machines.placements(a, persist=False)[0] if not pl["server"] and pl["port"]] \
                 if not a["server_ids"] else []
-            out += [(compose.container(a["slug"], d["service"], a["compose_service"]), {"kind": "app", "id": a["id"], "name": a["name"]}, d["host_port"], d["port"], "tcp") for d in self.app_doors(a)]
+            out += [(compose.container(a["slug"], d["service"], a["compose_service"]), {"kind": "app", "id": a["id"], "name": a["name"]}, d["host_port"], d["port"], "tcp") for d in self.p.apps.app_doors(a)]
         out += [(d["container"], {"kind": "database", "id": d["id"], "name": d["name"]}, d["port"], None, "tcp") for d in self.db.q("SELECT * FROM databases WHERE port>0")]
         for r in self.db.q("SELECT s.id,s.name,s.title,s.container,p.* FROM services s JOIN service_ports p ON p.service_id=s.id"):
             out.append((r["container"], {"kind": "service", "id": r["id"], "name": r["title"] or r["name"]}, r["host_port"], r["container_port"], r["proto"]))
@@ -125,7 +126,7 @@ class PortsMixin:
         docker = {(r["port"], r["proto"]) for r in rows if r["active"]}
         names, listening = self.process_reader(), {}
         try:
-            for ip, port in self.listen_reader():
+            for ip, port in self.p.monitoring.listen_reader():
                 listening.setdefault(port, set()).add(ip)
         except Exception:  # noqa: BLE001
             listening = {}
@@ -133,7 +134,7 @@ class PortsMixin:
             if (port, "tcp") in docker:              # é o próprio Docker escutando pelo container
                 continue
             ip = next((i for i in sorted(ips) if i in ("0.0.0.0", "::")), None) or next((i for i in sorted(ips) if _is_public(i)), None) or sorted(ips)[0]  # nosec B104
-            if port in (self.cfg.port, (self.metrics_address() or (0, 0))[1]):
+            if port in (self.cfg.port, (self.p.monitoring.metrics_address() or (0, 0))[1]):
                 add(port, "tcp", ip, True, {"kind": "panel", "id": 0, "name": "OpsHub" if port == self.cfg.port else "Métricas do OpsHub"}, "", None)
             else:
                 add(port, "tcp", ip, True, {"kind": "process", "id": 0, "name": names.get(port) or "Programa deste computador"}, "", None)
@@ -177,14 +178,14 @@ class PortsMixin:
         except (TypeError, ValueError):
             raise self.Error("porta inválida") from None
         now = {int(x) for x in re.findall(r"\d+", self.db.setting("allowed_ports") or "")}
-        self.set_allowed_ports(actor, ",".join(map(str, sorted(now | {port} if on else now - {port}))))
+        self.p.monitoring.set_allowed_ports(actor, ",".join(map(str, sorted(now | {port} if on else now - {port}))))
 
     # ------------------------------------------------------------------ serviços do catálogo: porta e domínio
     def service_port(self, actor, sid, old, new, proto="tcp"):
         """Troca a porta deste computador. O container é recriado com os mesmos dados; se não ligar, volta para a antiga."""
         self.require(actor, "admin")
-        s = self._svc(sid)
-        self._service_free(s)
+        s = self.p.catalog._svc(sid)
+        self.p.catalog._service_free(s)
         try:
             old, new = int(old), int(new)
         except (TypeError, ValueError):
@@ -203,10 +204,10 @@ class PortsMixin:
         def put(a, b):
             self.db.x("UPDATE service_ports SET host_port=? WHERE service_id=? AND host_port=? AND proto=?", (b, sid, a, proto))
         put(old, new)
-        ok, out = self._service_start(s)
+        ok, out = self.p.catalog._service_start(s)
         if not ok:
             put(new, old)
-            self._service_start(s)
+            self.p.catalog._service_start(s)
         if was in ("exited", "created"):
             self.engine.container_action(s["container"], "stop")        # estava desligado: continua desligado
         if not ok:
@@ -216,9 +217,9 @@ class PortsMixin:
     def service_domain(self, actor, sid, domain, port):
         """Endereço próprio, com HTTPS, para um serviço instalado. Nada reinicia: quem muda é o proxy."""
         self.require(actor, "admin")
-        s = self._svc(sid)
-        self._service_free(s)
-        domain = self._check_service_domain(domain, sid)
+        s = self.p.catalog._svc(sid)
+        self.p.catalog._service_free(s)
+        domain = self.p.vaults._check_service_domain(domain, sid)
         ports = [p["container_port"] for p in self.db.q("SELECT container_port FROM service_ports WHERE service_id=? AND proto='tcp' ORDER BY host_port", (sid,))]
         if domain and not ports:
             raise self.Error("este serviço não tem uma porta que abra página", 409)
@@ -229,17 +230,17 @@ class PortsMixin:
         if domain and port not in ports:
             raise self.Error("escolha uma das portas do serviço")
         self.db.x("UPDATE services SET domain=?, domain_port=? WHERE id=?", (domain, port, sid))
-        ok, out = self.sync_proxy()
+        ok, out = self.p.machines.sync_proxy()
         if not ok:
             self.db.x("UPDATE services SET domain=?, domain_port=? WHERE id=?", (s["domain"] or "", s["domain_port"] or 0, sid))
-            self.sync_proxy()
+            self.p.machines.sync_proxy()
             raise self.Error(f"o proxy recusou a mudança; o endereço ficou como estava: {out[:200]}", 502)
         self.db.audit(actor["username"], "servico.dominio", s["name"], domain or "sem domínio")
         return {"ok": True, "proxy": self.db.setting("proxy_enabled") == "1"}
 
     def service_domain_check(self, sid, domain):
-        s = self._svc(sid)
-        return self.domain_steps(domain or s["domain"], s["domain"])
+        s = self.p.catalog._svc(sid)
+        return self.p.git.domain_steps(domain or s["domain"], s["domain"])
 
     # ------------------------------------------------------------------ domínios
     def domains_overview(self):
@@ -247,7 +248,7 @@ class PortsMixin:
         for a in self.db.q("SELECT * FROM apps WHERE kind IN ('web','compose') ORDER BY name"):
             row = {"kind": "app", "id": a["id"], "name": a["name"], "domain": a["domain"], "live": bool(a["current_deployment_id"]), "ports": [], "port": a["container_port"]}
             if a["domain"]:
-                cluster = bool(self.placements(a, persist=False)[0][0].get("k8s"))
+                cluster = bool(self.p.machines.placements(a, persist=False)[0][0].get("k8s"))
                 for domain, leads_to in self.app_domains(a):
                     out.append({**row, "domain": domain, "main": domain == a["domain"], "leads_to": leads_to, "locked": bool(a["access_user"]), "internal": proxymod.is_internal(domain), "cluster": cluster, "cert": self.cert_of(domain)})
             else:
@@ -260,7 +261,7 @@ class PortsMixin:
                 out.append({**row, "internal": proxymod.is_internal(s["domain"]), "cluster": False, "cert": self.cert_of(s["domain"])})
             elif ports and row["kind"] == "service" and not s["is_db"]:
                 free.append(row)
-        px = self.proxy_status()
+        px = self.p.machines.proxy_status()
         px.pop("domains")
         tunnel = self.tunnel_view(fresh=True)
         for r in out:

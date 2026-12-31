@@ -131,7 +131,7 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `libs.py`, `requirements.txt` | Bibliotecas do servidor web, com versão e soma fixas, instaladas em `PANEL_DATA/bibliotecas` na primeira partida de cada versão. |
 | `farm.py`, `builder.py`, `redislink.py` | Fila distribuída (cap. 50.7): o lado do painel, a máquina de build e a conversa cifrada pelo Redis. |
 | `routines.py` | O segundo processo do painel: publicações e rotinas de fundo (cap. 50.4). |
-| `service.py` | Monta o **`Panel`**, unindo os módulos de regra de negócio como "mixins". |
+| `service.py`, `areas.py`, `area.py` | Monta o **`Panel`** com as suas 18 **áreas** (`panel.apps`, `panel.deploys`, `panel.data`…). Cada área junta as partes de um assunto e diz em `needs` de quais outras depende. |
 | `apps.py`, `deploys.py`, `servers.py`, `databases.py`, `users.py`, `notifyconfig.py`, `insights.py`, `background.py` | **O cérebro**: aplicações e variáveis; deploy, rollback e escala; servidores, clusters e domínios; bancos; usuários; canais de aviso; números da visão geral; rotinas em segundo plano. |
 | `errors.py` | `PanelError`, o erro de negócio que vira mensagem na tela. |
 | `pipeline.py`, `pipelinechecks.py`, `pipelinerelease.py`, `pipelinebase.py` | A publicação em **estágios** (cap. 4): a sequência; os estágios que só validam; os que mudam a produção e voltam atrás; as peças comuns. |
@@ -170,6 +170,25 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `demo.py` | Dados de exemplo para conhecer a interface sem Docker. |
 
 Fora de `panel/`: `scripts/tb` (CLI), `ansible/` (instala o painel e o monitoramento em servidores), `infra/tofu/` (OpenTofu), `infra/floci/` (emulador AWS), `lab/` (laboratórios), `monitoring/` (Prometheus, Grafana, Alertmanager), `apps/hello-api` (aplicação de exemplo), `tests/panel/` (testes).
+
+### As áreas do painel
+Até a 3.6.0, uma classe só juntava 110 partes: qualquer uma chamava qualquer outra, e não dava para ver quem dependia de quem. Agora são 18 áreas:
+
+| Área | Assunto | Área | Assunto |
+|---|---|---|---|
+| `access` | login, sessões e pessoas | `monitoring` | métricas, alertas e logs |
+| `orgs` | organizações e página de status | `git` | GitHub, GitLab e webhooks |
+| `apps` | aplicações, variáveis e domínios | `assistant` | assistente de IA |
+| `deploys` | publicação, fila e voltar versão | `security` | DevSecOps e varreduras |
+| `testing` | testes, workers e tarefas agendadas | `vaults` | cofres de senhas externos e hospedados |
+| `network` | redes, portas e rede local | `catalog` | Catálogo e serviços |
+| `machines` | servidores, Docker, arquivos e terminal | `ansible` | Ansible |
+| `data` | bancos de dados | `cloud` | OpenTofu, AWS e migração |
+| `copies` | backups e restauração | `system` | versão, diagnóstico e rotinas |
+
+- Dentro da própria área: `self.metodo()`. De outra área: `self.p.deploys.start_deploy(...)`, e a outra área precisa estar em `needs`.
+- Nas rotas e nos comandos: `panel.deploys.start_deploy(...)`. O nome curto (`panel.start_deploy`) continua valendo só para os testes e para a conversa entre os dois processos (cap. 50.4).
+- `tests/panel/test_areas.py` falha quando uma área usa outra sem declarar, quando dois lugares têm o mesmo nome e quando se chama um nome que não existe.
 
 ### Como os testes funcionam (importante para explicar a confiabilidade)
 - `make test-panel` roda os testes em partes ao mesmo tempo (`-n auto`, do pytest-xdist): menos de 3 minutos em 4 núcleos, contra quase 10 em sequência. Cada parte tem a sua faixa de portas (`tests/panel/conftest.py`). Não abra vários `pytest` soltos ao mesmo tempo sem `-n`: eles usariam as mesmas portas. Quem já tinha o `.venv` precisa rodar `make setup` de novo.

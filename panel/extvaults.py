@@ -11,6 +11,7 @@ import re
 import threading
 import time
 
+from .area import Area
 from .secretvault import PROVIDERS, SecretVaultError, is_ref, make_ref, parse_ref
 
 NAME = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -27,7 +28,7 @@ class _Session:
         self.lock, self.read_at = threading.RLock(), 0
 
 
-class ExtVaultsMixin:
+class ExtVaultsMixin(Area):
     def _extvaults_init(self):
         self._vault_sessions, self._vault_mu = {}, threading.Lock()
 
@@ -64,7 +65,7 @@ class ExtVaultsMixin:
 
     def _vault_input(self, d, old=None):
         kind = old["kind"] if old else str(d.get("kind", ""))
-        if kind not in PROVIDERS or (kind == "simulado" and not self.simulated_vaults):
+        if kind not in PROVIDERS or (kind == "simulado" and not self.p.simulated_vaults):
             raise self.Error("tipo de cofre desconhecido")
         p = PROVIDERS[kind]
         cfg = {k: str((d.get("config") or {}).get(k) or "").strip()[:300] for k in p.config_fields}
@@ -148,7 +149,7 @@ class ExtVaultsMixin:
         self.db.x("DELETE FROM vault_copies WHERE vault_id=?", (vid,))
         self.db.x("DELETE FROM secret_vaults WHERE id=?", (vid,))
         self._vault_sessions.pop(vid, None)
-        self.set_alert(f"vault:{vid}", False, title=f"Cofre {v['name']} fora do ar")
+        self.p.monitoring.set_alert(f"vault:{vid}", False, title=f"Cofre {v['name']} fora do ar")
         self.db.audit(actor["username"], "cofre.removido", v["name"], "a conexão e as cópias locais foram apagadas")
 
     def vault_check(self, actor, vid):
@@ -164,7 +165,7 @@ class ExtVaultsMixin:
 
     def _vault_health(self, v, ok, message):
         self.db.x("UPDATE secret_vaults SET last_check=?,last_ok=?,last_message=? WHERE id=?", (time.time(), int(ok), message[:300], v["id"]))
-        self.set_alert(f"vault:{v['id']}", not ok, "warning", f"Cofre {v['name']} fora do ar", message[:300])
+        self.p.monitoring.set_alert(f"vault:{v['id']}", not ok, "warning", f"Cofre {v['name']} fora do ar", message[:300])
 
     def _vault_refs(self):
         """Toda variável do painel que aponta para um cofre: (onde, link, chave, texto da referência)."""
@@ -247,7 +248,7 @@ class ExtVaultsMixin:
 
     def vault_move(self, actor, app_id, vid, keys):
         """Leva variáveis da aplicação para o cofre e deixa a referência no lugar. Confere a leitura antes de trocar."""
-        v, a = self._vault_for(actor, vid), self.get_app(app_id)
+        v, a = self._vault_for(actor, vid), self.p.apps.get_app(app_id)
         if not self._vault_allows_app(v, a):
             raise self.Error(f"o cofre {v['name']} não está liberado para esta aplicação", 403)
         rows = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
@@ -270,17 +271,17 @@ class ExtVaultsMixin:
     # ------------------------------------------------------------------ usar os valores
     def runtime_env(self, app_id, log=lambda m: None, fresh=True):
         """`effective_env` com as referências trocadas pelos valores. Se um segredo faltar, falha dizendo qual, antes de tocar na aplicação."""
-        env = self.effective_env(app_id)
+        env = self.p.apps.effective_env(app_id)
         refs = {k: value for k, value in env.items() if is_ref(value)}
         if refs:
-            env.update(self._resolve_refs(self.get_app(app_id), refs, log, fresh))
+            env.update(self._resolve_refs(self.p.apps.get_app(app_id), refs, log, fresh))
         return env
 
     def check_vault_refs(self, actor, app_id):
         """Testa cada referência da aplicação, sem mostrar valores."""
         self.require(actor, "dev")
-        a, out = self.get_app(app_id), []
-        for k, value in sorted(self.effective_env(app_id).items()):
+        a, out = self.p.apps.get_app(app_id), []
+        for k, value in sorted(self.p.apps.effective_env(app_id).items()):
             if is_ref(value):
                 try:
                     self._resolve_refs(a, {k: value}, lambda m: None, fresh=not out, copies=False)
@@ -290,7 +291,7 @@ class ExtVaultsMixin:
         return out
 
     def _resolve_refs(self, app, refs, log, fresh, copies=True):
-        by_vault, source = {}, self.env_sources(app["id"])
+        by_vault, source = {}, self.p.apps.env_sources(app["id"])
         for key, value in refs.items():
             try:
                 ref = parse_ref(value)

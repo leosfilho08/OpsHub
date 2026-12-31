@@ -2,16 +2,17 @@
 
 Segurança: a lista segue o perfil e a organização de quem pede, igual às telas. De variáveis e de grupos vão só os NOMES, nunca os valores;
 o endereço do repositório vai sem credencial (redact_url, em app_view)."""
+from .area import Area
 from . import security
 
 DEPLOYS = 200           # os pipelines mais novos; os antigos continuam na página da aplicação
 
 
-class SearchMixin:
+class SearchMixin(Area):
     def search_index(self, user):
         """O que está no banco: rápido, porque a janela espera por isto."""
         level = security.ROLES[user["role"]]
-        views = self.app_views(self.visible_apps(user), user)
+        views = self.p.apps.app_views(self.p.orgs.visible_apps(user), user)
         ids = [v["id"] for v in views]
         marks = ",".join("?" * len(ids)) or "NULL"
         keys = {}
@@ -45,7 +46,7 @@ class SearchMixin:
         """À parte porque depende do Docker, que pode demorar ou estar desligado."""
         if not self.engine.available()[0]:
             return []
-        owners = self._owner_map()
+        owners = self.p.machines._owner_map()
         return [{"name": c["name"], "image": c["image"], "state": c["state"], "owner": (owners.get(c["name"]) or {}).get("name", "")} for c in self.engine.list_containers()]
 
     def search_catalog(self):

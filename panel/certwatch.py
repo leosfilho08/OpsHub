@@ -8,6 +8,7 @@ from datetime import datetime
 from urllib.parse import urlparse
 
 from . import proxy as proxymod
+from .area import Area
 from .words import count
 
 DAY = 86400
@@ -35,17 +36,17 @@ def read_certificate(host, ip, port=443):
         return {"ok": False, "state": "unreachable", "error": UNREACHABLE + str(e)[:100]}
 
 
-class CertWatchMixin:
+class CertWatchMixin(Area):
     cert_fn = staticmethod(read_certificate)
 
     def _cert_targets(self):
         """{domínio: (onde perguntar, porta)}. O que passa pelo proxy é lido nele, sem depender de DNS nem de quem está na frente (Cloudflare, por exemplo)."""
         out, public = {}, lambda d: proxymod.valid_domain(d) and not proxymod.is_internal(d)
-        px = self.proxy_status()
+        px = self.p.machines.proxy_status()
         if px["running"]:
-            out = {e["domain"]: ("127.0.0.1", px["https_port"]) for e in self.proxy_entries() if public(e["domain"]) and not e.get("tunnel")}      # no túnel, o certificado é da Cloudflare
+            out = {e["domain"]: ("127.0.0.1", px["https_port"]) for e in self.p.machines.proxy_entries() if public(e["domain"]) and not e.get("tunnel")}      # no túnel, o certificado é da Cloudflare
         for a in self.db.q("SELECT * FROM apps WHERE domain!='' AND current_deployment_id IS NOT NULL AND server_ids!=''"):
-            if public(a["domain"]) and self.placements(a, persist=False)[0][0].get("k8s"):
+            if public(a["domain"]) and self.p.machines.placements(a, persist=False)[0][0].get("k8s"):
                 out[a["domain"]] = (a["domain"], 443)
         url = urlparse(self.db.setting("public_url") or "")
         if url.scheme == "https" and url.hostname and public(url.hostname):
@@ -59,7 +60,7 @@ class CertWatchMixin:
         for domain in known.keys() - targets.keys():
             self.db.x("DELETE FROM certs WHERE domain=?", (domain,))
             for kind in ("soon", "bad"):
-                self.set_alert(f"cert.{kind}:{domain}", False)
+                self.p.monitoring.set_alert(f"cert.{kind}:{domain}", False)
         for domain, (host, port) in targets.items():
             old = known.get(domain)
             if only != domain and old and now - old["checked_at"] < (RECHECK if old["state"] == "ok" else RETRY):
@@ -81,8 +82,8 @@ class CertWatchMixin:
             detail = f"o certificado vence em {count(max(int(left // DAY), 0), 'dia', 'dias')}, em {when}"
         hint = ". A renovação é automática e já deveria ter acontecido: confira em Rede, Domínios se o endereço ainda aponta para este servidor e se as portas 80 e 443 estão abertas"
         if row["state"] == "ok":
-            self.set_alert(f"cert.soon:{row['domain']}", soon, "warning", f"O HTTPS de {row['domain']} está perto de vencer", detail + hint)
-        self.set_alert(f"cert.bad:{row['domain']}", last, "critical", f"O HTTPS de {row['domain']} {'não funciona' if row['state'] == 'invalid' else 'para em poucos dias'}", detail + hint)
+            self.p.monitoring.set_alert(f"cert.soon:{row['domain']}", soon, "warning", f"O HTTPS de {row['domain']} está perto de vencer", detail + hint)
+        self.p.monitoring.set_alert(f"cert.bad:{row['domain']}", last, "critical", f"O HTTPS de {row['domain']} {'não funciona' if row['state'] == 'invalid' else 'para em poucos dias'}", detail + hint)
 
     def cert_of(self, domain):
         return self.db.one("SELECT state, detail, issuer, expires_at, checked_at FROM certs WHERE domain=?", (domain,))

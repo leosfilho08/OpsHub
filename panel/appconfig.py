@@ -3,6 +3,7 @@ import json
 import re
 
 from . import gitops, legacy
+from .area import Area
 from .secretvault import is_ref
 
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
@@ -38,7 +39,7 @@ for _t in TEMPLATES:
     _t["opshub_toml"] = _toml(_t)
 
 
-class AppConfigMixin:
+class AppConfigMixin(Area):
     # ------------------------------------------------------------------ modelos
     def templates(self):
         return TEMPLATES
@@ -74,7 +75,7 @@ class AppConfigMixin:
             raise self.Error("grupo não encontrado", 404)
         old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM env_group_vars WHERE group_id=?", (gid,))}
         for it in items:
-            self.check_env_ref(actor, str(it.get("value", "")), previous=old.get(str(it.get("key", ""))))
+            self.p.vaults.check_env_ref(actor, str(it.get("value", "")), previous=old.get(str(it.get("key", ""))))
         for it in items:
             k, v = str(it.get("key", "")), str(it.get("value", ""))
             if not ENVKEY.match(k):
@@ -129,7 +130,7 @@ class AppConfigMixin:
             pass
         env.update({r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))})
         for l in self.db.q("SELECT d.*, ad.env_name FROM app_databases ad JOIN databases d ON d.id=ad.database_id WHERE ad.app_id=?", (app_id,)):
-            env[l["env_name"]] = self.db_url(l)
+            env[l["env_name"]] = self.p.data.db_url(l)
         return env
 
     def env_sources(self, app_id):
@@ -210,7 +211,7 @@ class AppConfigMixin:
         url = repo_url or d.get("repo_url", "")
         body = {"name": name or d.get("name", ""), "repo_url": url, **{k: d[k] for k in (*self.EXPORT_KEYS, "tags") if k in d and d[k] is not None}}
         notes = []
-        if body.get("domain") and self.domain_owner(body["domain"].lower()):
+        if body.get("domain") and self.p.network.domain_owner(body["domain"].lower()):
             notes.append(f"o domínio {body['domain']} já pertence a outra aplicação e não foi copiado")
             body["domain"] = ""
         aid = self.create_app(actor, body)
@@ -234,7 +235,7 @@ class AppConfigMixin:
         for dbl in d.get("databases", []):
             row = self.db.one("SELECT id FROM databases WHERE name=?", (dbl["name"],))
             if row:
-                self.link_database(actor, aid, row["id"], dbl.get("env_name"))
+                self.p.data.link_database(actor, aid, row["id"], dbl.get("env_name"))
             else:
                 notes.append(f"banco '{dbl['name']}' não existe neste painel")
         self.db.audit(actor["username"], "app.importada", body["name"])

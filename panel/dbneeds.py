@@ -6,6 +6,7 @@ import json
 import re
 
 from . import firststeps
+from .area import Area
 from .dbengines import DB_ENGINES
 from .errors import PanelError
 
@@ -72,7 +73,7 @@ def best_env(need):
     return usual if usual in need["envs"] or not need["envs"] else need["envs"][0]
 
 
-class DbNeedsMixin:
+class DbNeedsMixin(Area):
     def app_needs(self, a):
         try:
             return json.loads(a["db_needs"] or "[]")
@@ -109,7 +110,7 @@ class DbNeedsMixin:
             mine = next((d for d in linked if d["engine"] in SAME.get(n["engine"], (n["engine"],))), None)
             has = any(env.get(k) for k in n["envs"])
             if mine and (mine["env_name"] in n["envs"] or not n["envs"]):
-                if self.database_now(mine)["status"] != "running":
+                if self.p.data.database_now(mine)["status"] != "running":
                     return self._need(a, n, "down", mine)
             elif mine and not has:
                 return self._need(a, n, "wrong_name", mine)
@@ -128,14 +129,14 @@ class DbNeedsMixin:
             cause = f"O banco {mine['name']} está vinculado na variável {mine['env_name']}, mas o código procura o endereço em {env}."
             fix = f"Troque o nome da variável do vínculo para {env}."
         else:
-            why = self.database_now(mine)["trouble"]
+            why = self.p.data.database_now(mine)["trouble"]
             cause = f"O banco {mine['name']}, que esta aplicação usa, não está no ar." + (f" {why['cause']}" if why else "")
             fix = why["fix"][0] if why else "Abra a página do banco, clique em Iniciar e publique de novo."
         return {"engine": n["engine"], "label": label, "env": env, "state": state, "database": {"id": mine["id"], "name": mine["name"]} if mine else None, "choices": choices, "cause": cause, "fix": fix}
 
     def _can_link(self, a, d):
         try:
-            self._same_org_database(a, d)
+            self.p.data._same_org_database(a, d)
         except PanelError:
             return False
         return True
@@ -169,7 +170,7 @@ class DbNeedsMixin:
         if g.get("matched") != "no_database" or actor.get("client_id") is not None:
             return None
         a = self.get_app(d["app_id"])
-        if self.db.one("SELECT MAX(id) id FROM deployments WHERE app_id=?", (a["id"],))["id"] != d["id"] or a["id"] in self._running:
+        if self.db.one("SELECT MAX(id) id FROM deployments WHERE app_id=?", (a["id"],))["id"] != d["id"] or a["id"] in self.p._running:
             return None
         failed = next((s["log"] for s in d["stages"] if s["status"] == "failed"), "") or ""
         return self.db_need(a, failed, g.get("engine", ""))
@@ -190,12 +191,12 @@ class DbNeedsMixin:
             if did not in [c["id"] for c in need["choices"]]:
                 raise PanelError("este banco não serve para esta aplicação", 409)
         else:
-            did = self.create_database(actor, self._new_database_name(a["slug"], engine, {}), engine)
-        self.link_database(actor, app_id, did, need["env"])
-        d = self._db(did)
+            did = self.p.data.create_database(actor, self._new_database_name(a["slug"], engine, {}), engine)
+        self.p.data.link_database(actor, app_id, did, need["env"])
+        d = self.p.data._db(did)
         try:
-            self._wait_db(d, 60)
+            self.p.copies._wait_db(d, 60)
         except PanelError:
-            why = self.database_now(d)["trouble"]
+            why = self.p.data.database_now(d)["trouble"]
             raise PanelError(f"o banco {d['name']} foi vinculado, mas ainda não respondeu. " + (f"{why['cause']} {why['fix'][0]}" if why else "Espere um instante e publique de novo."), 409) from None
-        return {"database": d["name"], "env": need["env"], **(self.request_deploy(actor, app_id, queue=True) if last and app_id not in self._running else {})}
+        return {"database": d["name"], "env": need["env"], **(self.p.deploys.request_deploy(actor, app_id, queue=True) if last and app_id not in self.p._running else {})}

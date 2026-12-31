@@ -8,6 +8,7 @@ import urllib.request
 from urllib.parse import urlsplit
 
 from . import security
+from .area import Area
 from .notifyconfig import local_address
 
 EVERY = (1, 5, 15)                # minutos
@@ -27,7 +28,7 @@ def visit(url):
         r.read(1024)
 
 
-class HeartbeatMixin:
+class HeartbeatMixin(Area):
     heartbeat_fn = staticmethod(visit)
     _heartbeat = None             # {at, ok_at, fails, error}: vale enquanto o painel está ligado
 
@@ -83,7 +84,7 @@ class HeartbeatMixin:
     def heartbeat_tick(self):
         url, now = self.db.setting("heartbeat_url"), time.time()
         st = self._heartbeat or {"at": 0, "ok_at": None, "fails": 0, "error": ""}
-        if not url or now - st["at"] < self._heartbeat_every() * 60 or not all(self.ready_state().values()):
+        if not url or now - st["at"] < self._heartbeat_every() * 60 or not all(self.p.access.ready_state().values()):
             return
         error = self._visit(url)
         self._heartbeat = {"at": now, "ok_at": st["ok_at"] if error else now, "fails": st["fails"] + 1 if error else 0, "error": error}

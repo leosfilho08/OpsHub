@@ -174,7 +174,7 @@ class MigrationMixin(CutoverMixin):
         return bool(s["secret"]) if s else bool(SECRET_KEY_RX.search(key))
 
     def _app_env_split(self, app_id):
-        env, src = self.effective_env(app_id), self.env_sources(app_id)
+        env, src = self.p.apps.effective_env(app_id), self.p.apps.env_sources(app_id)
         sec = {k: v for k, v in env.items() if is_ref(v) or self._is_secret(k, src)}
         return sec, {k: v for k, v in env.items() if k not in sec}
 
@@ -408,7 +408,7 @@ class MigrationMixin(CutoverMixin):
             return f"{key} · {f.stat().st_size} bytes · sha256 {sha[:12]}…", {"bucket": p["bucket"], "key": key}, "ok"
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
-            values = self.runtime_env(p["app_id"])         # o que está num cofre externo vai com o valor de verdade
+            values = self.p.vaults.runtime_env(p["app_id"])         # o que está num cofre externo vai com o valor de verdade
             sec = {k: values[k] for k in sec}
             a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "opshub"})
             return f"{len(sec)} variáveis ({', '.join(sorted(sec)[:6])}{'…' if len(sec) > 6 else ''})", {"secret": p["name"]}, "ok"
@@ -508,7 +508,7 @@ class MigrationMixin(CutoverMixin):
             return ("ok", f"sha256 {sha[:12]}… confere") if local in (None, sha) else ("divergente", "o arquivo mudou no painel desde o envio")
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
-            values = self.runtime_env(p["app_id"])
+            values = self.p.vaults.runtime_env(p["app_id"])
             sec = {k: values[k] for k in sec}
             return ("ok", "valores idênticos aos do painel") if json.loads(a.secret_get(undo["secret"])) == sec else ("divergente", "os segredos diferem do painel (mudaram depois da migração?)")
         if k == "secret_db":

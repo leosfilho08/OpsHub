@@ -11,6 +11,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
+from .area import Area
 from . import legacy, security
 
 MON_DIR = Path(__file__).resolve().parent.parent / "monitoring"
@@ -88,7 +89,7 @@ def _timestamp(text):
         return 0
 
 
-class ObservabilityMixin:
+class ObservabilityMixin(Area):
     mon_dir = MON_DIR
     mon_fetch = staticmethod(fetch)
 
@@ -98,7 +99,7 @@ class ObservabilityMixin:
 
     def _metrics_urls(self, a):
         """{réplica: endereço do /metrics}, só do que o painel alcança por HTTP direto (em cluster não há porta aberta)."""
-        return {pl["idx"]: f"http://{pl['host']}:{pl['port']}/metrics" for pl in self.placements(a, persist=False)[0]
+        return {pl["idx"]: f"http://{pl['host']}:{pl['port']}/metrics" for pl in self.p.machines.placements(a, persist=False)[0]
                 if not pl.get("k8s") and not (pl["server"] and pl["server"]["status"] == "offline")}
 
     def app_metrics(self):

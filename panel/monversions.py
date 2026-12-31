@@ -5,6 +5,8 @@ compara as duas, avisa na tela e recria quando o administrador pede. Só mexe no
 import re
 import threading
 
+from .area import Area
+
 COMPOSE = "docker-compose.yml"
 SERVICE = re.compile(r"^  ([a-z][\w-]*):\n(?:    .*\n|\n)*?    image: (\S+)", re.M)
 NAMES = {"prometheus": "Prometheus", "alertmanager": "Alertmanager", "grafana": "Grafana", "cadvisor": "cAdvisor", "node-exporter": "Node exporter"}
@@ -18,7 +20,7 @@ def tag(image):
     return image.rpartition(":")[2].lstrip("v")
 
 
-class MonVersionsMixin:
+class MonVersionsMixin(Area):
     _mon_update = None
 
     def _mon_running(self):
@@ -37,7 +39,7 @@ class MonVersionsMixin:
 
     def monitoring_update(self, actor):
         self.require(actor, "admin")
-        with self._mu:
+        with self.p._mu:
             if (self._mon_update or {}).get("running"):
                 raise self.Error("a atualização do monitoramento já está em andamento", 409)
             self._mon_update = {"running": True, "error": ""}

@@ -3,6 +3,8 @@ o navegador guarda uma cópia para aplicar antes de a tela aparecer (ui/src/core
 import json
 import re
 
+from .area import Area
+
 HOVER = ("none", "soft", "strong", "outline")
 OPTIONS = {
     "theme": ("auto", "light", "dark"), "text": ("100", "110", "125", "150"), "font": ("normal", "readable"), "contrast": ("normal", "high"),
@@ -17,7 +19,7 @@ ALL_SCREENS = "*"           # a pessoa pulou as explicações de todas as telas
 MAX_SCREENS = 80
 
 
-class PrefsMixin:
+class PrefsMixin(Area):
     def my_prefs(self, actor):
         """None quando a pessoa nunca escolheu nada nesta conta (o navegador segue com o que tiver)."""
         row = self.db.one("SELECT prefs FROM users WHERE id=?", (actor["id"],))

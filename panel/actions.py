@@ -7,6 +7,8 @@ import json
 import secrets
 import time
 
+from .area import Area
+
 TTL = 24 * 3600
 LABEL = {"approve": "Aprovar deploy", "reject": "Rejeitar", "rollback": "Voltar versão anterior"}
 NEEDS = {"approve": "admin", "reject": "admin", "rollback": "dev"}
@@ -20,7 +22,7 @@ def _unb64(s):
     return base64.urlsafe_b64decode(s + "=" * (-len(s) % 4))
 
 
-class ActionsMixin:
+class ActionsMixin(Area):
     def _action_secret(self):
         k = self.db.setting("action_secret")
         if not k:

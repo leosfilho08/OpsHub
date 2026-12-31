@@ -8,6 +8,7 @@ import shutil
 import time
 
 from . import progress
+from .area import Area
 from .imagescan import last_words
 from .problems import reason
 from .toolbox import GIT_IMAGE, ToolError
@@ -20,7 +21,7 @@ NEED_GB = 6                         # as imagens e a lista ocupam uns 2,5 GB; ab
 WRITE_SECONDS = 2
 
 
-class PrepareMixin:
+class PrepareMixin(Area):
     _prepare_at = 0.0
 
     def prepare_tick(self):
@@ -29,7 +30,7 @@ class PrepareMixin:
         self._prepare_at = time.time() + AGAIN          # antes do trabalho: uma publicação sem varredura, no meio dele, pede outra volta
         if not self.prepare():
             self._prepare_at = time.time() + RETRY
-        elif self.scan_owed():
+        elif self.p.monitoring.scan_owed():
             self._prepare_at = time.time() + SOON
 
     def _prepare_forget(self, name):
@@ -51,7 +52,7 @@ class PrepareMixin:
     def prepare(self):
         """→ se tudo o que é preciso está aqui."""
         state, all_ok = self.prepare_state(), True
-        for name, wanted, work in (("git", self.tools.on, self._prepare_git), ("scan", self._wants_scan(), self.engine.scan_ready)):
+        for name, wanted, work in (("git", self.p.tools.on, self._prepare_git), ("scan", self._wants_scan(), self.engine.scan_ready)):
             if not wanted:
                 continue
             last = [0.0]
@@ -71,7 +72,7 @@ class PrepareMixin:
 
     def _prepare_git(self):
         try:
-            self.tools.ready(GIT_IMAGE)
+            self.p.tools.ready(GIT_IMAGE)
         except ToolError as e:
             return False, str(e)
         return True, ""

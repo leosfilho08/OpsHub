@@ -10,6 +10,7 @@ import time
 from pathlib import Path
 
 from . import dbengines
+from .area import Area
 from .appfacts import AppFacts
 from .words import count
 
@@ -27,7 +28,7 @@ MOMENT = "pitr"  # o estado de um minuto escolhido no passado (pitr.py): não co
 KEEP_AUTO = 20  # quantos desses ficam por banco ou volume; sem limite, cada publicação ocuparia mais disco para sempre
 
 
-class BackupsMixin:
+class BackupsMixin(Area):
     # ------------------------------------------------------------------ núcleo
     def _slot(self, kind, ref_id, ref_name, trigger, user, ext):
         ts = time.strftime("%Y%m%d-%H%M%S")
@@ -49,9 +50,9 @@ class BackupsMixin:
         row = self.db.one("SELECT * FROM backups WHERE id=?", (bid,))
         about = f"backup:{row['kind']}:{row['ref_id']}:{row['ref_name']}"
         if ok:
-            self.notifier.settled(about)
+            self.p.notifier.settled(about)
         else:
-            self.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups", about=about)
+            self.p.notifier.send("backup.failed", f"Backup de {row['ref_name']} falhou", note[:400], link="#/backups", about=about)
         return row
 
     def prune_backups(self, kind, ref_id, keep, ref_name=None, triggers=("manual", "schedule")):
@@ -122,7 +123,7 @@ class BackupsMixin:
     def backup_volumes_of(self, a, trigger, user):
         """Volumes que ainda não existem ficam de fora: copiar um volume ausente faria o Docker criar um vazio."""
         rows, existing = [], set(self.engine.volumes_with(f"tb-vol-{a['slug']}-"))
-        for v in self.volumes(a["id"]):
+        for v in self.p.apps.volumes(a["id"]):
             if v["volume"] not in existing:
                 continue
             bid, path = self._slot("volume", a["id"], f"{a['slug']}-{v['name']}", trigger, user, "tar.gz")
@@ -132,7 +133,7 @@ class BackupsMixin:
 
     def backup_volumes(self, actor, app_id):
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         rows = self.backup_volumes_of(a, "manual", actor["username"])
         if not rows:
             raise self.Error("a aplicação ainda não tem volumes com dados neste computador", 409)
@@ -204,9 +205,9 @@ class BackupsMixin:
             keep = int(self.db.setting("panel_backup_keep") or 7)
             for old in sorted(d.glob("*.sqlite.gz"), key=lambda p: p.stat().st_mtime, reverse=True)[keep:]:
                 old.unlink(missing_ok=True)
-            self.set_alert("backup.copy_failed", False, "warning", "Cópia externa do backup do painel", "")
+            self.p.monitoring.set_alert("backup.copy_failed", False, "warning", "Cópia externa do backup do painel", "")
         except OSError as e:
-            self.set_alert("backup.copy_failed", True, "warning", "Cópia externa do backup do painel falhou", f"{dest}: {e}")
+            self.p.monitoring.set_alert("backup.copy_failed", True, "warning", "Cópia externa do backup do painel falhou", f"{dest}: {e}")
 
     def backup_panel_now(self, actor):
         self.require(actor, "admin")
@@ -229,7 +230,7 @@ class BackupsMixin:
         rows = self.db.q(q + " ORDER BY id DESC LIMIT ?", (*args, limit))
         for r in rows:
             r["exists"] = (self.cfg.backups_dir / r["file"]).exists()
-        self._mark_gone(rows)
+        self.p.deploys._mark_gone(rows)
         return rows
 
     def backups_size(self):
@@ -250,7 +251,7 @@ class BackupsMixin:
             services.append({"id": s["id"], "name": s["name"], "title": s["title"], "every_h": s["backup_every_h"], "keep": s["backup_keep"], "last": last["created_at"] if last else None,
                              "copied": [dst for _, dst, copy in folders if copy], "left_out": [dst for _, dst, copy in folders if not copy]})
         panel = {"last": float(self.db.setting("panel_last_backup") or 0) or None, "every_h": int(self.db.setting("panel_backup_every_h") or 24), "keep": int(self.db.setting("panel_backup_keep") or 7)}
-        return {"databases": dbs, "apps": apps, "services": services, "vault": self.vault_backup_row(), "volumes": self.volume_backup_policy(), "panel": panel, "total_bytes": self.backups_size(), "restore": self.restore_test_view()}
+        return {"databases": dbs, "apps": apps, "services": services, "vault": self.p.vaults.vault_backup_row(), "volumes": self.volume_backup_policy(), "panel": panel, "total_bytes": self.backups_size(), "restore": self.restore_test_view()}
 
     def backup_file(self, actor, bid):
         self.require(actor, "admin")
@@ -297,7 +298,7 @@ class BackupsMixin:
             raise self.Error("arquivo do backup não existe mais no disco", 404)
         if file_sha(path) != r["sha256"]:
             raise self.Error("o arquivo do backup foi alterado ou está corrompido (checksum diferente); restauração abortada", 409)
-        d, rename = self._restore_target(r, path, target) if r["kind"] == "database" else (None, None)
+        d, rename = self.p.deploys._restore_target(r, path, target) if r["kind"] == "database" else (None, None)
         name = d["name"] if d else r["ref_name"]
         if confirm != name:
             raise self.Error(f"para confirmar, informe o nome do destino: {name}", 400)
@@ -313,7 +314,7 @@ class BackupsMixin:
         recebe o arquivo; nos outros, quem grava precisa parar. Devolve (cópia de segurança, quem não voltou ao ar)."""
         apps = self.db.q("SELECT a.* FROM app_databases ad JOIN apps a ON a.id=ad.app_id WHERE ad.database_id=?", (d["id"],)) if d["engine"] in dbengines.LIVE_RESTORE else []
         undone = False
-        with self.paused(apps) as lost:
+        with self.p.deploys.paused(apps) as lost:
             safety = self._backup_db(d, "pre-restore", user)
             if safety["status"] != "ok":
                 raise self.Error(f"não foi possível criar o backup de segurança, então nada mudou: {safety['note']}", 500)
@@ -332,7 +333,7 @@ class BackupsMixin:
             self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} falhou")
             raise self.Error(f"restauração falhou: {e}", e.status) from None
         self.db.audit(user, "backup.restaurado", d["name"], f"{r['file']} ok=True")
-        self.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
+        self.p.notifier.send("backup.restored", f"Banco {d['name']} restaurado", f"origem: {r['file']} · backup de segurança #{safety['id']}")
         return self._restored(safety, lost)
 
     def _restore_app_volume(self, r, user):
@@ -340,11 +341,11 @@ class BackupsMixin:
         if not a or not r["ref_name"].startswith(a["slug"] + "-"):
             raise self.Error("a aplicação deste backup não existe mais", 404)
         vname = r["ref_name"][len(a["slug"]) + 1:]
-        vol = next((v for v in self.volumes(a["id"]) if v["name"] == vname), None)
+        vol = next((v for v in self.p.apps.volumes(a["id"]) if v["name"] == vname), None)
         if not vol:
             raise self.Error("o volume deste backup não existe mais na aplicação", 404)
         folder = str(self.cfg.backups_dir)
-        with self.paused([a], vol["volume"]) as lost:
+        with self.p.deploys.paused([a], vol["volume"]) as lost:
             bid, path = self._slot("volume", a["id"], r["ref_name"], "pre-restore", user, "tar.gz")
             ok, out = self.engine.backup_volume(vol["volume"], folder, path.name)
             safety = self._close(bid, path, ok, out)
@@ -384,7 +385,7 @@ class BackupsMixin:
             return
         self.db.set_setting("volumes_last_backup", str(now))
         for a in self.db.q("SELECT * FROM apps WHERE id IN (SELECT app_id FROM app_volumes) AND current_deployment_id IS NOT NULL"):
-            if a["id"] in self._running:      # o pipeline está mexendo nestes containers; fica para a próxima
+            if a["id"] in self.p._running:      # o pipeline está mexendo nestes containers; fica para a próxima
                 continue
             for name in {r["ref_name"] for r in self.backup_volumes_of(a, "schedule", "sistema")}:
                 self.prune_backups("volume", a["id"], pol["keep"], name)

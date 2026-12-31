@@ -4,6 +4,7 @@ Usa as amostras que o painel já coleta. Um pico não avisa: precisa durar os ú
 fecha quando a média desses minutos volta para baixo do limite, para não ficar abrindo e fechando."""
 import json
 
+from .area import Area
 from .usage import mem_mb
 
 WINDOW = 300
@@ -22,7 +23,7 @@ def _over(row, now, limit, active):
     return row["n"] >= ENOUGH and now - row["since"] >= WINDOW * 0.8 and row["lo"] >= limit
 
 
-class UsageAlertsMixin:
+class UsageAlertsMixin(Area):
     def _alert_limits(self, a):
         """Os limites desta aplicação: os dela e, no que ela não trocou, os gerais."""
         own, general = json.loads(a["alert_limits"] or "{}"), self.thresholds()
@@ -35,7 +36,7 @@ class UsageAlertsMixin:
     def set_app_alert_limits(self, actor, app_id, d):
         """Campo vazio volta a seguir o limite geral."""
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         own = {name: self._limit_value(d[name], name, lo, hi) for name, _, lo, hi in LIMITS.values() if d.get(name) not in (None, "")}
         self.db.x("UPDATE apps SET alert_limits=? WHERE id=?", (json.dumps(own) if own else "", app_id))
         self.db.audit(actor["username"], "alertas.limites", a["name"], ",".join(f"{k}={v:g}" for k, v in own.items()) or "segue o geral")

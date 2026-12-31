@@ -8,6 +8,7 @@ import re
 import time
 
 from . import pipeline
+from .area import Area
 from .clientaccess import OWNER
 from .words import count
 
@@ -19,7 +20,7 @@ def mentions(text, name):
     return re.search(rf"(?<![\w.-]){re.escape(name)}(?![\w-])", text) is not None
 
 
-class OrgNetMixin:
+class OrgNetMixin(Area):
     net_check_seconds = 12
 
     # ------------------------------------------------------------------ em que rede cada coisa fica
@@ -30,7 +31,7 @@ class OrgNetMixin:
 
     def app_network(self, app):
         """Rede própria da aplicação (opção "rede por aplicação") ou da organização; "" = rede comum."""
-        if app["kind"] != "compose" and self.effective_policy(app)["runtime"]["network_isolation"]:
+        if app["kind"] != "compose" and self.p.security.effective_policy(app)["runtime"]["network_isolation"]:
             return f"tb-app-{app['slug']}"
         return self.org_network(app)
 
@@ -51,7 +52,7 @@ class OrgNetMixin:
         """(motor, container) de tudo que a aplicação mantém ligado e que fala com bancos, serviços ou proxy. Cluster fica de fora."""
         if not a["current_deployment_id"] or a["kind"] == "cron":
             return []
-        act, _ = self.placements(a, persist=False)
+        act, _ = self.p.machines.placements(a, persist=False)
         return [(self.engine.for_server(pl["server"]), pl["name"]) for pl in act if not pl.get("k8s")]
 
     # ------------------------------------------------------------------ conectar e desconectar
@@ -128,7 +129,7 @@ class OrgNetMixin:
 
     def _env_texts(self):
         """O que cada aplicação e serviço tem nas variáveis: é onde aparecem os endereços que ele usa."""
-        out = {("app", a["id"]): "\n".join(map(str, self.effective_env(a["id"]).values())) for a in self.db.q("SELECT id FROM apps")}
+        out = {("app", a["id"]): "\n".join(map(str, self.p.apps.effective_env(a["id"]).values())) for a in self.db.q("SELECT id FROM apps")}
         return out | {("service", s["id"]): f"{s['env'] or ''}\n{s['command'] or ''}" for s in self.db.q("SELECT * FROM services")}
 
     def _service_users(self, text):
@@ -138,7 +139,7 @@ class OrgNetMixin:
 
     def org_network_plan(self, cid):
         """O que vai junto e o que deixaria de se falar quando a organização tem rede própria. Só enxerga endereços guardados em variáveis."""
-        org = self._client(cid)
+        org = self.p.orgs._client(cid)
         apps = self.db.q(f"SELECT a.*, {OWNER} AS owner FROM apps a ORDER BY a.name")  # nosec B608: OWNER é constante
         services = self.db.q("SELECT * FROM services ORDER BY name")
         links = self.db.q("SELECT x.app_id, d.id, d.name, d.container FROM app_databases x JOIN databases d ON d.id=x.database_id")
@@ -163,7 +164,7 @@ class OrgNetMixin:
                     problems.append({"from": title[key], "to": d["name"], "text": f"{title[key]} usa o banco {d['name']} sem estar vinculado a ele: vincule na aba Variáveis e bancos"})
         shared = sorted({x["name"] for x in links if ("app", x["app_id"]) in inside and any(y["id"] == x["id"] and ("app", y["app_id"]) not in inside for y in links)})
         mine = [a for a in apps if a["owner"] == cid]
-        cluster = [a["name"] for a in mine if self.placements(a, persist=False)[0][0].get("k8s")]
+        cluster = [a["name"] for a in mine if self.p.machines.placements(a, persist=False)[0][0].get("k8s")]
         remote = [a["name"] for a in mine if a["name"] not in cluster and a["server_ids"]]
         return {"separated": bool(org["net_isolated"]), "problems": problems, "shared_databases": shared, "cluster": cluster, "remote": remote,
                 "databases": sorted({x["name"] for x in links if ("app", x["app_id"]) in inside}),
@@ -199,24 +200,24 @@ class OrgNetMixin:
         try:
             for i in ids:
                 try:
-                    self._claim(i)
+                    self.p.deploys._claim(i)
                 except self.Error:
-                    raise self.Error(f"{self.get_app(i)['name']} está com uma publicação em andamento ou esperando aprovação; tente de novo quando terminar", 409) from None
+                    raise self.Error(f"{self.p.apps.get_app(i)['name']} está com uma publicação em andamento ou esperando aprovação; tente de novo quando terminar", 409) from None
                 held.append(i)
             yield
         finally:
             for i in held:
-                self.release(i)
+                self.p.deploys.release(i)
 
     def _healthy(self, ids):
         """Aplicações web publicadas que respondem agora."""
         out = set()
         for i in ids:
-            a = self.get_app(i)
+            a = self.p.apps.get_app(i)
             if not a["current_deployment_id"] or a["kind"] not in ("web", "compose"):
                 continue
-            pls = [pl for pl in self.placements(a, persist=False)[0] if not pl.get("k8s")]
-            if pls and all(self.code_ok(a, pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])[0]) for pl in pls):
+            pls = [pl for pl in self.p.machines.placements(a, persist=False)[0] if not pl.get("k8s")]
+            if pls and all(self.p.apps.code_ok(a, pipeline.http_get(pl["port"], a["health_path"], timeout=2, host=pl["host"])[0]) for pl in pls):
                 out.add(i)
         return out
 
@@ -229,23 +230,23 @@ class OrgNetMixin:
             old = self._org_plan(*cids, app_ids=app_ids, services=services)
             change()
             try:
-                self.sync_proxy()
+                self.p.machines.sync_proxy()
                 new = {(id(e), n): (e, n, w) for e, n, w in self._org_plan(*cids, app_ids=[*ids, *app_ids], services=services)}
                 for eng, name, _ in old:
                     if (id(eng), name) not in new:
                         new[(id(eng), name)] = (eng, name, self._container_networks_wanted(name))
                 before = self._apply_networks(list(new.values()))
-                self.sync_proxy(reload=True)        # as conexões guardadas apontam para o endereço da rede antiga, que não responde mais
+                self.p.machines.sync_proxy(reload=True)        # as conexões guardadas apontam para o endereço da rede antiga, que não responde mais
                 end = time.time() + self.net_check_seconds
                 while (bad := up - self._healthy(up)) and time.time() < end:
                     time.sleep(0.5)
                 if bad:
                     self._undo_networks(before)
-                    names = ", ".join(sorted(self.get_app(i)["name"] for i in bad))
+                    names = ", ".join(sorted(self.p.apps.get_app(i)["name"] for i in bad))
                     raise self.Error(f"a rede voltou a ser como era: {names} parou de responder depois da mudança. Confira nos logs qual endereço ela não alcançou", 409)
             except Exception:
                 revert()
-                self.sync_proxy(reload=True)
+                self.p.machines.sync_proxy(reload=True)
                 raise
 
     def _container_networks_wanted(self, name):
@@ -260,7 +261,7 @@ class OrgNetMixin:
 
     def org_separate(self, actor, cid, on=True, force=False):
         self.require(actor, "admin")
-        org, plan = self._client(cid), self.org_network_plan(cid)
+        org, plan = self.p.orgs._client(cid), self.org_network_plan(cid)
         if on:
             self._refuse_problems(plan["problems"], force)
         old = [s["id"] for s in self.db.q("SELECT id FROM services WHERE client_id=?", (cid,))]
@@ -295,7 +296,7 @@ class OrgNetMixin:
 
     def assign_apps(self, moves, force=False):
         """moves: {aplicação: organização | None}. Muda a dona e leva os containers, já que cada organização pode ter a própria rede."""
-        now = {i: self.get_app(i)["client_id"] for i in moves}
+        now = {i: self.p.apps.get_app(i)["client_id"] for i in moves}
         moves = {i: c for i, c in moves.items() if now[i] != c}
         if not moves:
             return
@@ -306,7 +307,7 @@ class OrgNetMixin:
                 for i, c in rows.items():
                     self.db.x(f"UPDATE {t} SET client_id=? WHERE id=?", (c, i))  # nosec B608: nomes fixos
         cids = {c for c in [*moves.values(), *(now[i] for i in moves)] if c}
-        apart = {c for c in cids if self._client(c)["net_isolated"]}
+        apart = {c for c in cids if self.p.orgs._client(c)["net_isolated"]}
         if not apart:
             return put(moves, {})
         back = {i: now[i] for i in moves}

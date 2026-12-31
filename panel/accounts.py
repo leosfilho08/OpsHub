@@ -5,6 +5,7 @@ import shutil
 import time
 from urllib.parse import quote
 
+from .area import Area
 from . import security
 
 
@@ -19,7 +20,7 @@ def scan_link(apps):
     off = next((a for a in apps if not a["trivy"]), None)
     return f"#/apps/{off['id']}/flow" if off else "#/apps"
 
-class AccountMixin:
+class AccountMixin(Area):
     # ------------------------------------------------------------------ política
     def security_policy(self):
         g = self.db.setting
@@ -185,7 +186,7 @@ class AccountMixin:
         add("Rede", "Acesso ao painel por HTTPS", https, "defina o endereço do painel com https:// em Rede, Domínios, ou use PANEL_TLS_CERT/PANEL_TLS_KEY", "crit", "#/network/dominios")
         add("Rede", "Painel não exposto sem HTTPS", loop or bool(self.cfg.tls_cert), "o painel escuta em " + self.cfg.bind + " sem TLS: use PANEL_BIND=127.0.0.1 atrás de um proxy HTTPS", "crit",
             steps=("Antes, deixe o endereço com HTTPS funcionando em Rede, Domínios: depois desta mudança, só ele chega ao painel de outro computador", *env_steps("PANEL_BIND=127.0.0.1")))
-        behind = (g("public_url") or "").startswith("https://") and loop and not self.lan_on()
+        behind = (g("public_url") or "").startswith("https://") and loop and not self.p.network.lan_on()
         add("Rede", "IP real dos clientes configurado atrás do proxy", (not behind) or bool(self.cfg.trusted_proxies), "defina PANEL_TRUSTED_PROXIES=127.0.0.1; senão o bloqueio de login e a auditoria enxergam todos como 127.0.0.1", steps=env_steps("PANEL_TRUSTED_PROXIES=127.0.0.1"))
         # continuidade
         interval = int(g("panel_backup_every_h") or 24)
@@ -201,7 +202,7 @@ class AccountMixin:
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit", steps=("No servidor, rode `sudo systemctl status docker` e leia o motivo", "Ligue de novo com `sudo systemctl restart docker`", "Volte aqui e confira"))
         add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp, Telegram ou e-mail)", bool(g("notify_webhook") or g("tg_token") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso", go="#/integrations/canais")
-        add("Operação", "Alguém de fora avisa se o OpsHub cair", (g("heartbeat_url") and not (self._heartbeat or {}).get("error")) or now - float(g("readyz_seen") or 0) < 900, "ligue o aviso de queda em Configurações, Avisos", go="#/settings/avisos")
+        add("Operação", "Alguém de fora avisa se o OpsHub cair", (g("heartbeat_url") and not (self.p.monitoring._heartbeat or {}).get("error")) or now - float(g("readyz_seen") or 0) < 900, "ligue o aviso de queda em Configurações, Avisos", go="#/settings/avisos")
         apps = self.db.q("SELECT id,trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação", go=scan_link(apps))
         crit = [c for c in out if not c["ok"] and c["level"] == "crit"]
@@ -213,7 +214,7 @@ class AccountMixin:
         if now - float(self.db.setting("readyz_seen") or 0) > 60:
             self.db.set_setting("readyz_seen", str(now))
         r = self.ready_state()
-        return {"ready": all(r.values()), "checks": r, "uptime_s": int(now - self.started_at)}
+        return {"ready": all(r.values()), "checks": r, "uptime_s": int(now - self.p.started_at)}
 
     def ready_state(self):
         r = {}
@@ -227,5 +228,5 @@ class AccountMixin:
             r["vault"] = False
         du = shutil.disk_usage(self.cfg.data_dir)
         r["disk"] = du.free > 200 * 1024 * 1024
-        r["running"] = not self.stop_flag.is_set()
+        r["running"] = not self.p.stop_flag.is_set()
         return r

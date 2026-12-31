@@ -4,6 +4,7 @@ import re
 from urllib.parse import urlsplit
 
 from . import telegram
+from .area import Area
 from .errors import PanelError
 from .notify import CHANNELS, EVENTS, GROUPS, KINDS, explain
 
@@ -21,22 +22,22 @@ def whatsapp_token_ok(token):
     return bool(re.fullmatch(r"EAA\S+|\S{40,}", token))
 
 
-class NotifyConfigMixin:
+class NotifyConfigMixin(Area):
     def notify_settings(self, actor):
         self.require(actor, "admin")
-        c = self.notifier.config()
+        c = self.p.notifier.config()
         hook = c["webhook"]
-        wa, tg = self.notifier.whatsapp(), self.notifier.telegram()
+        wa, tg = self.p.notifier.whatsapp(), self.p.notifier.telegram()
         urls = hook.split()
         base = self.db.setting("public_url")
-        return {"webhook": ("\n".join((u[:28] + "••••") for u in urls)), "has_webhook": bool(hook), "channels": [self.notifier.kind_of(u) for u in urls],
-                "webhooks": [{"kind": self.notifier.kind_of(u), "label": KINDS[self.notifier.kind_of(u)], "host": urlsplit(u).hostname or "", "tail": u[-4:]} for u in urls],
-                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "credential": self.credential_info("notify:whatsapp", "wa_token"), "to": ",".join(wa["to"]), "ready": wa["ready"],
+        return {"webhook": ("\n".join((u[:28] + "••••") for u in urls)), "has_webhook": bool(hook), "channels": [self.p.notifier.kind_of(u) for u in urls],
+                "webhooks": [{"kind": self.p.notifier.kind_of(u), "label": KINDS[self.p.notifier.kind_of(u)], "host": urlsplit(u).hostname or "", "tail": u[-4:]} for u in urls],
+                "whatsapp": {"phone_id": wa["phone_id"], "has_token": bool(wa["token"]), "credential": self.p.access.credential_info("notify:whatsapp", "wa_token"), "to": ",".join(wa["to"]), "ready": wa["ready"],
                              "token_problem": WHATSAPP_HINT if wa["token"] and not whatsapp_token_ok(wa["token"]) else ""},
-                "telegram": {"bot": tg["bot"], "has_token": bool(tg["token"]), "credential": self.credential_info("notify:telegram", "tg_token"), "to": tg["to"], "ready": tg["ready"]},
+                "telegram": {"bot": tg["bot"], "has_token": bool(tg["token"]), "credential": self.p.access.credential_info("notify:telegram", "tg_token"), "to": tg["to"], "ready": tg["ready"]},
                 "public_url": base, "public_url_local": local_address(base), "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"],
-                "smtp_user": c["smtp_user"], "has_smtp_password": bool(c["smtp_password"]), "smtp_credential": self.credential_info("notify:email", "smtp_password", tail=False), "smtp_from": c["smtp_from"], "smtp_to": ",".join(c["smtp_to"]),
-                "events": c["events"], "all_events": list(EVENTS), "last": {ch: self.notifier.last(ch) for ch in CHANNELS},
+                "smtp_user": c["smtp_user"], "has_smtp_password": bool(c["smtp_password"]), "smtp_credential": self.p.access.credential_info("notify:email", "smtp_password", tail=False), "smtp_from": c["smtp_from"], "smtp_to": ",".join(c["smtp_to"]),
+                "events": c["events"], "all_events": list(EVENTS), "last": {ch: self.p.notifier.last(ch) for ch in CHANNELS},
                 "event_groups": [{"id": i, "label": label, "events": [{"id": e, "label": name} for e, name in items]} for i, label, items in GROUPS]}
 
     @staticmethod
@@ -93,7 +94,7 @@ class NotifyConfigMixin:
     def _notify_telegram(self, t):
         if t.get("clear"):
             return self._save_channel("telegram", {"tg_token": "", "tg_bot": "", "tg_to": ""})
-        out, now = {}, self.notifier.telegram()
+        out, now = {}, self.p.notifier.telegram()
         token = str(t.get("token") or "").strip()
         if token:
             if not telegram.TOKEN.fullmatch(token):
@@ -116,7 +117,7 @@ class NotifyConfigMixin:
     def _telegram_bot(self, token):
         """Nome do bot. Token recusado não é salvo; sem internet, salva e o teste mostra o motivo depois."""
         try:
-            return telegram.bot_name(self.notifier.opener, token)
+            return telegram.bot_name(self.p.notifier.opener, token)
         except telegram.TelegramError as e:
             raise PanelError(str(e))
         except (OSError, ValueError):
@@ -125,12 +126,12 @@ class NotifyConfigMixin:
     def telegram_chats(self, actor):
         """Conversas que o bot já conhece, para escolher sem procurar o número."""
         self.require(actor, "admin")
-        tg = self.notifier.telegram()
+        tg = self.p.notifier.telegram()
         if not tg["token"]:
             raise PanelError("salve o token do bot primeiro", 409)
         try:
-            bot = tg["bot"] or telegram.bot_name(self.notifier.opener, tg["token"])
-            found = telegram.conversations(self.notifier.opener, tg["token"])
+            bot = tg["bot"] or telegram.bot_name(self.p.notifier.opener, tg["token"])
+            found = telegram.conversations(self.p.notifier.opener, tg["token"])
         except telegram.TelegramError as e:
             raise PanelError(str(e), 502)
         except (OSError, ValueError) as e:
@@ -180,11 +181,11 @@ class NotifyConfigMixin:
         self.require(actor, "admin")
         if channel and channel not in CHANNELS:
             raise PanelError("canal desconhecido")
-        results = self.notifier.test("Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.", channel)
+        results = self.p.notifier.test("Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.", channel)
         if not results:
             raise PanelError("nenhum canal pronto para testar: preencha e salve um canal primeiro", 409)
         for ch in {r["channel"] for r in results}:
             mine = [r for r in results if r["channel"] == ch]
             bad = "; ".join((f"{r['target']}: " if len(mine) > 1 else "") + r["detail"] for r in mine if not r["ok"])
-            self.credential_record(actor["username"], f"notify:{ch}", not bad, "other" if bad else "ok", bad or "mensagem de teste entregue")
+            self.p.access.credential_record(actor["username"], f"notify:{ch}", not bad, "other" if bad else "ok", bad or "mensagem de teste entregue")
         return {"ok": all(r["ok"] for r in results), "results": results}

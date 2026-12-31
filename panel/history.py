@@ -8,6 +8,7 @@ import json
 import re
 import time
 
+from .area import Area
 from . import diagnose, gitops, security
 
 INITIAL_LIMIT = 1000        # primeira importação: até N commits da branch
@@ -31,7 +32,7 @@ def mask_email(e: str) -> str:
     return (u[:1] + "•••@" + d) if u else "•••@" + d
 
 
-class HistoryMixin:
+class HistoryMixin(Area):
     # ------------------------------------------------------------------ captura
     def _repo_dir(self, app):
         return self.cfg.repos_dir / app["slug"]
@@ -76,12 +77,12 @@ class HistoryMixin:
     def history_sync(self, actor, app_id, limit=INITIAL_LIMIT):
         """Atualiza o histórico sem publicar: busca o remoto (fetch) e importa até `limit` commits da branch."""
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         dest = self._repo_dir(a)
         limit = max(1, min(int(limit or INITIAL_LIMIT), SYNC_MAX))
         if not (dest / ".git").exists():
             raise self.Error("ainda não há clone local desta aplicação: publique primeiro", 409)
-        gitops.refresh(self.repo_of(a), self.clone_token(a), dest)
+        gitops.refresh(self.p.git.repo_of(a), self.p.git.clone_token(a), dest)
         rev = f"origin/{a['branch']}"
         try:
             rows = gitops.history(dest, rev, limit=limit)
@@ -103,14 +104,14 @@ class HistoryMixin:
         v = {"sha": c["sha"], "short": c["sha"][:7], "subject": c["subject"], "author": c["author_name"],
              "author_email": c["author_email"] if full else mask_email(c["author_email"]), "authored_at": c["authored_at"],
              "committer": c["committer_name"], "committed_at": c["committed_at"], "files_count": c["files_count"],
-             "additions": c["additions"], "deletions": c["deletions"], "is_merge": bool(c["is_merge"]), "url": self.git_commit_url(app, c["sha"])}
+             "additions": c["additions"], "deletions": c["deletions"], "is_merge": bool(c["is_merge"]), "url": self.p.git.git_commit_url(app, c["sha"])}
         if detail:
             v.update({"body": c["body"], "parents": c["parents"].split(), "files": json.loads(c["files"] or "[]"),
                       "committer_email": c["committer_email"] if full else mask_email(c["committer_email"])})
         return v
 
     def history_list(self, app_id, user=None, q="", author="", deployment=None, limit=50, offset=0, since=None, until=None):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         try:
             limit, offset = max(1, min(int(limit or 50), 200)), max(0, int(offset or 0))
             since = float(since) if since else None
@@ -156,10 +157,10 @@ class HistoryMixin:
                                FROM commits WHERE app_id=? GROUP BY author_name ORDER BY commits DESC LIMIT 50""", (app_id,))
         head = self.db.one("SELECT commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         return {"total": total, "items": items, "authors": authors, "limit": limit, "offset": offset, "deployed_sha": head["commit_sha"] if head else None,
-                "git_provider": (self.git_info(a) or {}).get("kind")}
+                "git_provider": (self.p.git.git_info(a) or {}).get("kind")}
 
     def history_commit(self, app_id, sha, user=None, diff=False):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if not gitops.SHA_RE.match(sha or ""):
             raise self.Error("sha inválido")
         c = self.db.one("SELECT * FROM commits WHERE app_id=? AND sha LIKE ? ORDER BY authored_at DESC LIMIT 1", (app_id, sha.lower() + "%"))
@@ -183,7 +184,7 @@ class HistoryMixin:
         d = self.db.one("SELECT * FROM deployments WHERE id=?", (dep_id,))
         if not d:
             raise self.Error("publicação não encontrada", 404)
-        a = self.get_app(d["app_id"])
+        a = self.p.apps.get_app(d["app_id"])
         rows = self.db.q("SELECT c.* FROM deployment_commits dc JOIN commits c ON c.sha=dc.sha AND c.app_id=? WHERE dc.deployment_id=? ORDER BY dc.ord", (a["id"], dep_id))
         items = [self._commit_view(r, a, user) for r in rows]
         by = {}
@@ -192,7 +193,7 @@ class HistoryMixin:
             e["commits"] += 1
             e["additions"] += i["additions"]
             e["deletions"] += i["deletions"]
-        return {"deployment": dep_id, "head": d["commit_sha"], "head_url": self.git_commit_url(a, d["commit_sha"]), "total": len(items), "items": items,
+        return {"deployment": dep_id, "head": d["commit_sha"], "head_url": self.p.git.git_commit_url(a, d["commit_sha"]), "total": len(items), "items": items,
                 "authors": sorted(by.values(), key=lambda x: -x["commits"]), "additions": sum(i["additions"] for i in items), "deletions": sum(i["deletions"] for i in items)}
 
     def history_counts(self, dep_ids):

@@ -6,12 +6,13 @@ import contextlib
 import json
 import time
 
+from .area import Area
 from . import dbengines
 
 ON = ("running", "restarting")       # um banco que não consegue ligar fica reiniciando, e também precisa parar
 
 
-class RestoringMixin:
+class RestoringMixin(Area):
     settle_seconds = 3               # um banco com os arquivos ruins liga e cai em um ou dois segundos
     settle_timeout = 60
 
@@ -20,7 +21,7 @@ class RestoringMixin:
         if a["kind"] == "compose":
             found = [(self.engine, s["container"]) for s in json.loads(a["compose_services"] or "[]")]
         else:
-            found = [(self.engine.for_server(p["server"]), p["name"]) for p in self.placements(a, persist=False)[0]]
+            found = [(self.engine.for_server(p["server"]), p["name"]) for p in self.p.machines.placements(a, persist=False)[0]]
         return [(eng, name) for eng, name in found if eng.status(name) in ON]
 
     @contextlib.contextmanager

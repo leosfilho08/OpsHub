@@ -5,13 +5,14 @@ import hashlib
 import re
 import time
 
+from .area import Area
 from .brand import sniff_image
 
 APP_LOGO_MAX = 300_000          # a tela reduz a imagem antes de enviar; isto barra quem manda direto pela API
 KINDS = ("png", "jpg", "webp")  # sem SVG: ele pode levar código, e quem envia aqui não é só o administrador
 
 
-class AppLogoMixin:
+class AppLogoMixin(Area):
     def app_logos(self):
         """{aplicação: endereço da imagem}. O endereço muda a cada troca, e o navegador pode guardar a imagem."""
         return {r["app_id"]: f"/api/apps/{r['app_id']}/logo?v={r['v']}" for r in self.db.q("SELECT app_id, v FROM app_logos")}

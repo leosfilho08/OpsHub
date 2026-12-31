@@ -10,6 +10,7 @@ import re
 import time
 
 from . import compose, gitops
+from .area import Area
 from .catalogspec import CatalogError, IMAGE_REF, SECRET_NAME, service_risks, slug, split_volume, volume_check, WEAK
 
 COMMON = {"admin", "root", "postgres", "mysql", "mariadb", "redis", "test", "user"}      # palavras que também são nomes de usuário, banco ou programa
@@ -333,11 +334,11 @@ def convert(doc, spec, **hints):
 
 
 # ------------------------------------------------------------------ instalação
-class CatalogStackMixin:
+class CatalogStackMixin(Area):
     def stack_check(self, item, name, env, discard):
         """O que impede a instalação e dá para saber antes de baixar as imagens. Devolve os volumes de uma instalação anterior."""
         for svc in item["stack"]["services"]:
-            self.image_policy_gate(svc["image"])
+            self.p.security.image_policy_gate(svc["image"])
         lacking = [e["name"] for e in item["env"] if e.get("required") and not env.get(e["name"])]
         if lacking:
             raise self.Error("preencha: " + ", ".join(lacking))
@@ -350,15 +351,15 @@ class CatalogStackMixin:
 
     def stack_addresses(self, aid, stack, env):
         """O endereço que a loja sugere vira o de verdade. A tela que chama outro serviço do aplicativo ganha uma porta para ele."""
-        host, extra, real = self.get_app(aid)["host_port"], [], {}
+        host, extra, real = self.p.apps.get_app(aid)["host_port"], [], {}
         for pub, (service, port) in (stack.get("doors") or {}).items():
             if (service, port) == (stack["main"], stack["port"]):
                 real[pub] = host
                 continue
             old = next((d for d in extra if (d["service"], d["port"]) == (service, port)), None)
             if not old:
-                with self._mu:
-                    old = {"service": service, "port": port, "host_port": self.free_port("apps")}
+                with self.p._mu:
+                    old = {"service": service, "port": port, "host_port": self.p.apps.free_port("apps")}
                     extra.append(old)
                     self.db.x("UPDATE apps SET doors=? WHERE id=?", (json.dumps(extra), aid))
             real[pub] = old["host_port"]
@@ -380,12 +381,12 @@ class CatalogStackMixin:
         if repo.exists():       # sobrou de uma aplicação já removida: fica guardado, com outro nome
             repo.rename(repo.with_name(f"{name}.{int(time.time())}"))
         gitops.create_repo(repo, {"compose.yaml": stack["compose"], **stack["files"]}, f"{item['title']} ({item['source']})")
-        aid = self._create_app_managed(actor, {"name": name, "repo_url": str(repo), "kind": "compose", "compose_file": "compose.yaml", "compose_service": stack["main"],
+        aid = self.p.apps._create_app_managed(actor, {"name": name, "repo_url": str(repo), "kind": "compose", "compose_file": "compose.yaml", "compose_service": stack["main"],
                                                "container_port": stack["port"], "health_path": "/", "memory": "1g", "pipeline_follow": False})
         self.db.x("UPDATE apps SET store_item=? WHERE id=?", (f"{item['source']}/{item['key']}", aid))
         env = self.stack_addresses(aid, stack, env)
         secret = {e["name"] for e in item["env"] if e.get("secret")}
-        self.set_env(actor, aid, [{"key": k, "value": v, "secret": k in secret} for k, v in env.items() if v != ""])
+        self.p.apps.set_env(actor, aid, [{"key": k, "value": v, "secret": k in secret} for k, v in env.items() if v != ""])
         self.db.audit(actor["username"], "catalogo.instalado", name, f"{item['source']}/{item['key']} ({len(stack['services'])} serviços)")
-        did = self.start_deploy(actor["username"], aid, "manual")
+        did = self.p.deploys.start_deploy(actor["username"], aid, "manual")
         return {"kind": "app", "id": aid, "deployment": did, "generated": generated, "ports": [], "note": "Acompanhe a instalação na página da aplicação."}

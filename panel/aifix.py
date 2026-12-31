@@ -9,6 +9,7 @@ import re
 from pathlib import Path
 
 from . import gitops, security
+from .area import Area
 from .codechange import ChangeError, tree_of
 from .diagnose import redact
 from .errors import PanelError
@@ -113,29 +114,29 @@ def apply_answer(answer, sent, existing, folder):
     return {p: t for p, t in out.items() if t != sent.get(p)}, new
 
 
-class AiFixMixin:
+class AiFixMixin(Area):
     def ai_fix_ready(self, actor, d):
         """Dá para pedir a correção desta publicação? Serve para a tela mostrar o botão."""
         if not actor or actor["role"] not in ("dev", "admin") or actor.get("client_id") is not None or self.db.setting("ai_fix") != "1":
             return False
         if d["status"] not in ("failed", "check_failed") or d["trigger"] == "rollback" or not d["commit_sha"] or self.db.setting("ai_provider") in ("", "none", None):
             return False
-        a = self.get_app(d["app_id"])
-        return bool(not a["store_item"] and self.git_info(a))
+        a = self.p.apps.get_app(d["app_id"])
+        return bool(not a["store_item"] and self.p.git.git_info(a))
 
     def ai_fix_start(self, actor, dep_id):
         self.require(actor, "dev")
-        d = self.deployment_view(dep_id)
+        d = self.p.deploys.deployment_view(dep_id)
         if not self.ai_fix_ready(actor, d):
             raise PanelError("a correção pela IA está desligada (Integrações, Assistente de IA) ou não vale para esta publicação", 409)
-        a, admin = self.get_app(d["app_id"]), actor["role"] == "admin"
-        self._change_client(a, admin)
-        return {"id": self._change_start(a, "ai", actor["username"], lambda cid: self._ai_fix_work(a, d, admin), dep_id)}
+        a, admin = self.p.apps.get_app(d["app_id"]), actor["role"] == "admin"
+        self.p.git._change_client(a, admin)
+        return {"id": self.p.git._change_start(a, "ai", actor["username"], lambda cid: self._ai_fix_work(a, d, admin), dep_id)}
 
     def _ai_fix_work(self, a, d, admin):
-        client, owner, repo = self._change_client(a, admin)
+        client, owner, repo = self.p.git._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
-        sha = gitops.ensure_commit(self.repo_of(a), self.clone_token(a) or client.token, a["branch"], dest, d["commit_sha"])
+        sha = gitops.ensure_commit(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"], dest, d["commit_sha"])
         stage = next((s for s in d["stages"] if s["status"] == "failed"), None)
         log = redact((stage["log"] if stage else d["note"]) or "")[-8000:]
         with tree_of(dest, sha) as root:
@@ -153,4 +154,4 @@ class AiFixMixin:
         title = " ".join(str(answer.get("title") or "").split())[:70] or "Corrigir a falha da publicação"
         body = "\n".join([f"Proposta da IA para a falha da publicação #{d['id']} de {a['name']} (commit {sha[:7]}).", "", explain.replace("@", "@\u200b"), "",
                           "Arquivos mudados: " + ", ".join(f"`{p}`" for p in sorted(files)) + ".", "", f"Escrita por {self.ai_active()['model']}. Leia a mudança e confira os testes antes de juntar: o OpsHub não publica nada sozinho a partir daqui."])
-        return {**self._propose(a, client, owner, repo, f"opshub/correcao-{a['slug']}-{d['id']}", files, title, body, modes, new), "detail": {"note": explain, "changed": sorted(files), "sent": sorted(sent)}}
+        return {**self.p.git._propose(a, client, owner, repo, f"opshub/correcao-{a['slug']}-{d['id']}", files, title, body, modes, new), "detail": {"note": explain, "changed": sorted(files), "sent": sorted(sent)}}

@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from . import devsecops as ds, gitops
+from .area import Area
 from .codechange import ChangeError, tree_of
 from .errors import PanelError
 from .secops import OsvCache
@@ -83,24 +84,24 @@ def tool_command(tool, items):
     return run + "; " + "; ".join(f'[ ! -f {f} ] || cp {f} "$REPORT_DIR/{f}.xml"' for f in OUTPUTS[tool])
 
 
-class DepFixMixin:
+class DepFixMixin(Area):
     def deps_auto(self, actor, app_id, on):
         """Liga a conferência semanal desta aplicação. Cada vez que houver o que corrigir, sai um pull request; ninguém junta sozinho."""
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if on:
-            self._change_client(a, actor["role"] == "admin")
+            self.p.git._change_client(a, actor["role"] == "admin")
         self.db.x("UPDATE apps SET deps_auto=? WHERE id=?", (int(bool(on)), app_id))
         self.db.audit(actor["username"], "dependencias.automatico", a["name"], "ligado" if on else "desligado")
         return {"auto": bool(on)}
 
     def deps_start(self, actor, app_id):
         self.require(actor, "dev")
-        a, admin = self.get_app(app_id), actor["role"] == "admin"
+        a, admin = self.p.apps.get_app(app_id), actor["role"] == "admin"
         if a["preview_of"]:
             raise PanelError("peça na aplicação original: esta é uma cópia dela", 409)
-        self._change_client(a, admin)
-        return {"id": self._change_start(a, "deps", actor["username"], lambda cid: self._deps_work(a, cid, admin))}
+        self.p.git._change_client(a, admin)
+        return {"id": self.p.git._change_start(a, "deps", actor["username"], lambda cid: self._deps_work(a, cid, admin))}
 
     def deps_tick(self):
         """Uma aplicação por vez, no máximo uma vez por semana cada: o trabalho usa rede e processador."""
@@ -109,20 +110,20 @@ class DepFixMixin:
             if time.time() - last < EVERY:
                 continue
             try:
-                self._change_start(a, "deps", "sistema", lambda cid, a=a: self._deps_work(a, cid, False))
+                self.p.git._change_start(a, "deps", "sistema", lambda cid, a=a: self._deps_work(a, cid, False))
             except PanelError:
                 pass
             return
 
     def _deps_work(self, a, cid, admin):
-        client, owner, repo = self._change_client(a, admin)
+        client, owner, repo = self.p.git._change_client(a, admin)
         dest = self.cfg.repos_dir / a["slug"]
-        sha = gitops.ensure_commit(self.repo_of(a), self.clone_token(a) or client.token, a["branch"], dest, gitops.remote_head(self.repo_of(a), self.clone_token(a) or client.token, a["branch"]))
+        sha = gitops.ensure_commit(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"], dest, gitops.remote_head(self.p.git.repo_of(a), self.p.git.clone_token(a) or client.token, a["branch"]))
         with tree_of(dest, sha) as root:
             folder = (root / a["context_dir"]).resolve()
             if not folder.is_relative_to(root) or not folder.is_dir():
                 raise ChangeError(f"a pasta {a['context_dir']} não existe mais no repositório")
-            found, warn = ds.osv_lookup(ds.scan_dependencies(folder)[0], self._osv_transport, OsvCache(self.db))
+            found, warn = ds.osv_lookup(ds.scan_dependencies(folder)[0], self.p.security._osv_transport, OsvCache(self.db))
             if warn:
                 raise ChangeError("a base pública de vulnerabilidades (OSV) não respondeu; tente de novo mais tarde")
             items = plan(found)
@@ -135,8 +136,8 @@ class DepFixMixin:
         if not files:
             return {"status": "nothing", "detail": {**detail, "note": "Há falhas conhecidas, mas nenhuma se resolve só com uma atualização pequena. Veja a lista."}}
         title = f"Atualizar {count(len(changed), 'dependência', 'dependências')} com falha de segurança"
-        done = self._propose(a, client, owner, repo, f"opshub/dependencias-{a['slug']}", files, title, self._deps_body(changed, left))
-        self.notifier.send("check.attention", f"{a['name']}: pull request com dependências atualizadas", f"{title}. Confira e junte: {done['url']}", app_id=a["id"], link=f"#/apps/{a['id']}/tests")
+        done = self.p.git._propose(a, client, owner, repo, f"opshub/dependencias-{a['slug']}", files, title, self._deps_body(changed, left))
+        self.p.notifier.send("check.attention", f"{a['name']}: pull request com dependências atualizadas", f"{title}. Confira e junte: {done['url']}", app_id=a["id"], link=f"#/apps/{a['id']}/tests")
         return {**done, "detail": detail}
 
     @staticmethod

@@ -4,6 +4,7 @@ Um token nunca pode mais do que a conta que o criou. Além disso, ele pode nasce
 limite é conferido na portaria das rotas (web/app.py), pelo que está liberado: uma rota nova nasce fechada para o token que só publica."""
 import time
 
+from .area import Area
 from . import security
 
 DAYS = (7, 30, 90, 365)
@@ -13,7 +14,7 @@ DEPLOY_ROUTES = {("GET", "/api/me"), ("GET", "/api/apps"), ("GET", "/api/apps/{i
                  ("POST", "/api/apps/{id}/deploy")}
 
 
-class ApiTokensMixin:
+class ApiTokensMixin(Area):
     def create_api_token(self, actor, label, days=90, scope=FULL, app_id=None):
         self.require(actor, "dev")
         label = (label or "").strip()[:60] or "api"
@@ -23,7 +24,7 @@ class ApiTokensMixin:
             raise self.Error("limite inválido", 400, {"field": "scope"})
         app = None
         if scope == DEPLOY:
-            app = next((a for a in self.visible_apps(actor) if a["id"] == app_id), None)
+            app = next((a for a in self.p.orgs.visible_apps(actor) if a["id"] == app_id), None)
             if not app:
                 raise self.Error("escolha a aplicação que este token publica", 400, {"field": "app_id"})
         token, digest = security.new_token()
@@ -56,5 +57,5 @@ class ApiTokensMixin:
             return
         if (method, pattern) not in DEPLOY_ROUTES:
             raise self.Error("este token só publica uma aplicação", 403)
-        if mark in ("app", "deployment") and self.app_of(mark, params.get("id", "")) != user["token_app"]:
+        if mark in ("app", "deployment") and self.p.orgs.app_of(mark, params.get("id", "")) != user["token_app"]:
             raise self.Error("não encontrado", 404)

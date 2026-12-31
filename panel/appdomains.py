@@ -4,6 +4,7 @@ A senha é conferida pelo proxy, antes de o acesso chegar à aplicação. O pain
 import json
 
 from . import proxy as proxymod
+from .area import Area
 from .errors import PanelError
 
 MAX_EXTRA = 20
@@ -14,7 +15,7 @@ def extras(a):
     return json.loads(a["extra_domains"] or "[]") if a["domain"] else []
 
 
-class AppDomainsMixin:
+class AppDomainsMixin(Area):
     def domain_owner(self, domain, app_id=0, service_id=0):
         """Quem já usa este endereço, sem contar a aplicação ou o serviço dado."""
         for a in self.db.q("SELECT id,name,domain,extra_domains FROM apps WHERE id<>? AND (domain<>'' OR extra_domains<>'')", (app_id,)):
@@ -50,16 +51,16 @@ class AppDomainsMixin:
         return main, out
 
     def _no_cluster(self, a):
-        if (self.placements(a, persist=False)[0] or [{}])[0].get("k8s"):
+        if (self.p.machines.placements(a, persist=False)[0] or [{}])[0].get("k8s"):
             raise PanelError("em um cluster Kubernetes, só o domínio principal é configurado pelo painel; o resto fica no Ingress do cluster", 409)
 
     def set_app_domains(self, actor, app_id, d):
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         main, others = self._checked_domains(a, d.get("domain"), d.get("others") or [])
         if others:
             self._no_cluster(a)
-        self._save_or_undo(a, lambda: (self.update_app(actor, app_id, {"domain": main}) if main != a["domain"] else None,
+        self._save_or_undo(a, lambda: (self.p.apps.update_app(actor, app_id, {"domain": main}) if main != a["domain"] else None,
                                        self.db.x("UPDATE apps SET extra_domains=? WHERE id=?", (json.dumps(others) if others else "", app_id))))
         self.db.audit(actor["username"], "app.dominios", a["name"], ", ".join([main, *(x["domain"] + (" (leva ao principal)" if x["redirect"] else "") for x in others)]) if main else "sem domínio")
         return self.app_access(app_id)
@@ -67,7 +68,7 @@ class AppDomainsMixin:
     def set_app_password(self, actor, app_id, user, password):
         """Usuário e senha para abrir o site. Usuário vazio tira a senha."""
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         user, password = str(user or "").strip(), str(password or "")
         if user:
             if not proxymod.ACCESS_USER.match(user):
@@ -88,12 +89,12 @@ class AppDomainsMixin:
     def _save_or_undo(self, a, save):
         """Se o proxy recusar a mudança, os endereços de antes continuam valendo."""
         save()
-        ok, why = self.sync_proxy()
+        ok, why = self.p.machines.sync_proxy()
         if not ok:
             self.db.x("UPDATE apps SET domain=?, extra_domains=?, access_user=?, access_hash=? WHERE id=?", (a["domain"], a["extra_domains"], a["access_user"], self.db.seal(a["access_hash"]) if a["access_hash"] else "", a["id"]))
-            self.sync_proxy(force=True)
+            self.p.machines.sync_proxy(force=True)
             raise PanelError(f"o proxy recusou a mudança, então nada mudou: {str(why)[-200:]}", 500)
 
     def app_access(self, app_id):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         return {"domain": a["domain"], "others": extras(a), "user": a["access_user"]}

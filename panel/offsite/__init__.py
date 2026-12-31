@@ -13,6 +13,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..area import Area
 from ..words import count
 from . import kit
 from .crypt import CryptError, Sealed, unseal
@@ -68,7 +69,7 @@ def probe(store, passphrase, salt):
         raise StoreError("o arquivo de teste voltou diferente")
 
 
-class OffsiteMixin:
+class OffsiteMixin(Area):
     _offsite = None              # o que está em andamento agora: {"task", "name", "error"}
     _offsite_retry = (0, 0)      # (quantas falhas seguidas, quando tentar de novo)
 
@@ -209,7 +210,7 @@ class OffsiteMixin:
 
     def _offsite_start(self, task, fn, *args):
         """Uma tarefa por vez, em segundo plano. Devolve False se já havia uma."""
-        with self._mu:
+        with self.p._mu:
             if self._offsite:
                 return False
             self._offsite = {"task": task, "name": ""}
@@ -221,7 +222,7 @@ class OffsiteMixin:
                 self._offsite = None
         t = threading.Thread(target=run, daemon=True, name=f"offsite-{task}")
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
         return True
 
     def offsite_send_now(self, actor):
@@ -291,7 +292,7 @@ class OffsiteMixin:
         fails = self._offsite_retry[0] + 1 if text else 0
         self._offsite_retry = (fails, time.time() + RETRY[min(fails, len(RETRY)) - 1] if fails else 0)
         self.db.set_setting("offsite_error", text)
-        self.set_alert("backup.offsite_failed", bool(text), "warning", "A cópia dos backups para fora do servidor falhou", text)
+        self.p.monitoring.set_alert("backup.offsite_failed", bool(text), "warning", "A cópia dos backups para fora do servidor falhou", text)
 
     # ------------------------------------------------------------------ ver e trazer de volta
     def offsite_files(self, actor):
@@ -329,9 +330,9 @@ class OffsiteMixin:
             download(self.offsite_store(), file, self.cfg.backups_dir / file, self.db.setting("offsite_passphrase"))
             self.adopt_backup(self.cfg.backups_dir / file, "offsite", "trazido da cópia fora do servidor")
             self.db.x("UPDATE backups SET offsite_at=? WHERE file=?", (time.time(), file))
-            self.notifier.send("backup.restored", "Backup trazido de volta", f"{file} já está na lista de Backups.", link="#/backups")
+            self.p.notifier.send("backup.restored", "Backup trazido de volta", f"{file} já está na lista de Backups.", link="#/backups")
         except (StoreError, CryptError, OSError) as e:
-            self.notifier.send("backup.failed", "Não consegui trazer o backup de volta", f"{file}: {e}", link="#/backups", about=f"offsite:{file}")
+            self.p.notifier.send("backup.failed", "Não consegui trazer o backup de volta", f"{file}: {e}", link="#/backups", about=f"offsite:{file}")
 
 
 def stamp(text):

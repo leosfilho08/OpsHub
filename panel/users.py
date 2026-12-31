@@ -4,10 +4,11 @@ import secrets
 import time
 
 from . import security
+from .area import Area
 from .errors import PanelError
 
 
-class UsersMixin:
+class UsersMixin(Area):
     def bootstrap_admin(self):
         if self.db.one("SELECT id FROM users LIMIT 1"):
             return
@@ -20,7 +21,7 @@ class UsersMixin:
     def login(self, username, password, ip="", code="", ua="", captcha=None):
         username = self._login_name(username)
         key = (username.lower(), ip)
-        if self.limiter.blocked(key):
+        if self.p.limiter.blocked(key):
             raise PanelError("muitas tentativas; aguarde 15 minutos", 429)
         self._login_gate(username, ip, captcha, key)
         u = self.db.one("SELECT * FROM users WHERE username=? AND disabled=0", (username,))
@@ -38,7 +39,7 @@ class UsersMixin:
                 self._login_failed(username, ip, key)
                 self.db.audit(username, "login.2fa_falhou", "", "", ip)
                 raise PanelError("código de verificação inválido", 401, {"need_2fa": True, "mfa_ticket": self._ticket_new("mfa", u["id"], {}, 300, ip)})
-        self.limiter.ok(key)
+        self.p.limiter.ok(key)
         self._cap_user.ok(username.lower())
         if self._otp_needed(u, False):
             raise PanelError(f"enviamos um código de 6 dígitos para {self.otp_hint(u)}", 401, self.otp_challenge(u, ip, False))
@@ -65,11 +66,6 @@ class UsersMixin:
     def logout(self, token):
         self.db.x("DELETE FROM tokens WHERE token_hash=?", (security.token_hash(token),))
 
-    @staticmethod
-    def require(user, role):
-        if security.ROLES[user["role"]] < security.ROLES[role]:
-            raise PanelError("sem permissão para esta ação", 403)
-
     def _insert_user(self, username, password, role, email="", client_id=None, org_admin=0, verified=True):
         """Confere e grava uma conta nova. Quem chama já conferiu a permissão."""
         if not re.match(r"^[a-zA-Z0-9_.-]{3,32}$", username):
@@ -88,7 +84,7 @@ class UsersMixin:
         self.require(actor, "admin")
         if role not in security.ROLES:
             raise PanelError("perfil inválido")
-        client_id = self.user_client(client_id, role)
+        client_id = self.p.orgs.user_client(client_id, role)
         org_admin = self._org_admin_flag(org_admin, client_id, role)
         email = self._valid_email(email) if email else ""
         if not password and email:
@@ -113,7 +109,7 @@ class UsersMixin:
         if role and role not in security.ROLES:
             raise PanelError("perfil inválido")
         if role or client_id is not False or org_admin is not None:        # confere antes de gravar: ninguém de uma organização pode virar administrador sem querer
-            cid = self.user_client(u["client_id"] if client_id is False else client_id, role or u["role"])
+            cid = self.p.orgs.user_client(u["client_id"] if client_id is False else client_id, role or u["role"])
             stays = cid is not None and cid == u["client_id"] and (role or u["role"]) == "dev"        # mudou de organização ou de perfil: deixa de ser Responsável
             manager = self._org_admin_flag(org_admin if org_admin is not None else u["org_admin"] and stays, cid, role or u["role"])
             self.db.x("UPDATE users SET client_id=?, org_admin=? WHERE id=?", (cid, manager, u["id"]))

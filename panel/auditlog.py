@@ -9,6 +9,7 @@ import re
 import time
 from datetime import datetime, timedelta, timezone
 
+from .area import Area
 from .clients import csv_safe
 from .words import count
 
@@ -26,7 +27,7 @@ def _like(text):
     return "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
 
 
-class AuditLogMixin:
+class AuditLogMixin(Area):
     def _audit_where(self, f):
         """Filtros da tela → (condição SQL, parâmetros). Os valores do usuário só entram como parâmetro."""
         cond, args = ["1=1"], []

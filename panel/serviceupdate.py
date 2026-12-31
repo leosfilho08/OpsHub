@@ -7,6 +7,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+from .area import Area
 from .cataloginstall import ACTIVE
 from .hostedvault import ITEM_KEY
 
@@ -34,7 +35,7 @@ def newer(old, new):
     return bool(one and two) and two > one
 
 
-class ServiceUpdateMixin:
+class ServiceUpdateMixin(Area):
     update_web_seconds = 180          # quanto a página da versão nova pode demorar: algumas atualizam o próprio banco na primeira partida
 
     def _store_image(self, s):
@@ -113,7 +114,7 @@ class ServiceUpdateMixin:
             self.db.x("UPDATE services SET update_image='', update_checked=? WHERE id=?", (time.time(), s["id"]))
             return {**result, "same": True}
         self._install_step(iid, "save", "Guardando uma cópia dos dados")
-        saved = self.backup_service(s, TRIGGER, user) if any(copy for *_, copy in self._service_folders(s)) else None
+        saved = self.p.copies.backup_service(s, TRIGGER, user) if any(copy for *_, copy in self.p.copies._service_folders(s)) else None
         if saved and saved["status"] != "ok":
             self._undo_tag(s, image, old)
             raise self.Error(f"não consegui copiar os dados, então nada mudou: {saved['note']}")
@@ -140,7 +141,7 @@ class ServiceUpdateMixin:
                 raise self.Error("o container desligou")
             self._inst_live[iid] = {"fraction": min(0.95, (time.time() - begin) / self.update_web_seconds), "message": "Esperando a página responder"}
             time.sleep(1)
-            self._svc_web.pop(s["id"], None)
+            self.p._svc_web.pop(s["id"], None)
 
     def _undo_tag(self, s, image, old):
         """O download trocou o conteúdo desta versão: o nome volta para a imagem que funcionava."""
@@ -155,7 +156,7 @@ class ServiceUpdateMixin:
         data = True
         if saved:
             path = self.cfg.backups_dir / saved["file"]
-            data, out = self.engine.restore_folders(self._mounts_in(s, path), str(path))
+            data, out = self.engine.restore_folders(self.p.copies._mounts_in(s, path), str(path))
             if not data:
                 self._install_log(iid, out)
         self._undo_tag(s, image, old)

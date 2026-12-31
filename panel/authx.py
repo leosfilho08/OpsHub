@@ -73,10 +73,10 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
     def send_mail(self, to, subject, body):
         """Envia em segundo plano (a resposta HTTP não demora nem revela se o e-mail existe)."""
         def job():
-            ok, err = self.notifier.mail(to, subject, body)
+            ok, err = self.p.notifier.mail(to, subject, body)
             if not ok:
                 self.db.audit("sistema", "email.falhou", subject, err[:200])
-        if self.mail_sync or getattr(self.notifier, "sync", False):
+        if self.mail_sync or getattr(self.p.notifier, "sync", False):
             job()
         else:
             threading.Thread(target=job, daemon=True).start()
@@ -138,7 +138,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
         return ident
 
     def _login_failed(self, username, ip, key):
-        self.limiter.fail(key)
+        self.p.limiter.fail(key)
         self._cap_ip.fail(ip)
         self._cap_user.fail(username.lower())
 
@@ -181,7 +181,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             raise self.Error("código de verificação inválido", 401, {"need_2fa": True})
         if not self._ticket_use(t):
             raise self.Error("a etapa de login expirou; entre de novo", 401, {"restart": True})
-        self.limiter.ok((u["username"].lower(), ip))
+        self.p.limiter.ok((u["username"].lower(), ip))
         self._cap_user.ok(u["username"].lower())
         return self._open_session(u, ip, ua, "2fa" if not t["data"].get("google") else "google+2fa")
 
@@ -193,7 +193,7 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
                 "reset": {"enabled": self.reset_enabled(), "captcha": c["mode"] != "off"}}
 
     def reset_enabled(self):
-        return self.db.setting("reset_enabled") != "0" and self.notifier.mail_ready() and bool(self._base_url())
+        return self.db.setting("reset_enabled") != "0" and self.p.notifier.mail_ready() and bool(self._base_url())
 
     def google_enabled(self):
         g = self.db.setting
@@ -209,8 +209,8 @@ class AuthxMixin(GoogleLoginMixin, RecoveryMixin):
             "google": {"enabled": g("google_enabled") == "1", "client_id": g("google_client_id"), "has_secret": bool(g("google_client_secret")), "credential": self.credential_info("google", "google_client_secret"),
                        "domains": g("google_domains"), "auto_create": g("google_auto_create") == "1", "role": g("google_role") or "viewer",
                        "redirect_uri": (self._base_url() + "/api/auth/google/callback") if self._base_url() else "", "active": self.google_enabled()},
-            "email_otp": {"mode": self.otp_mode(), "smtp_ready": self.notifier.mail_ready()},
-            "reset": {"enabled": g("reset_enabled") != "0", "smtp_ready": self.notifier.mail_ready(), "public_url": self._base_url(), "active": self.reset_enabled()},
+            "email_otp": {"mode": self.otp_mode(), "smtp_ready": self.p.notifier.mail_ready()},
+            "reset": {"enabled": g("reset_enabled") != "0", "smtp_ready": self.p.notifier.mail_ready(), "public_url": self._base_url(), "active": self.reset_enabled()},
         }
 
     def auth_settings_set(self, actor, d):

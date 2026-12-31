@@ -6,6 +6,7 @@ Segurança: título/texto passam pelo removedor de segredos (diagnose.redact) e 
 import re
 import time
 
+from .area import Area
 from . import diagnose, security
 
 # evento -> (severidade, papel mínimo para ver)
@@ -80,7 +81,7 @@ def record(db, event, title, body="", link="", severity="", app_id=None, min_rol
 GROUP = "CASE WHEN i.problem='' THEN 'n:'||i.id ELSE i.problem||(i.settled_at IS NULL) END"
 
 
-class InboxMixin:
+class InboxMixin(Area):
     @staticmethod
     def _inbox_roles(user):
         lvl = security.ROLES[user["role"]]
@@ -91,7 +92,7 @@ class InboxMixin:
         roles = self._inbox_roles(user)
         sql, args = f"min_role IN ({','.join('?' * len(roles))})", list(roles)
         if user.get("client_id") is not None:
-            ids = [a["id"] for a in self.visible_apps(user)]
+            ids = [a["id"] for a in self.p.orgs.visible_apps(user)]
             sql, args = f"{sql} AND app_id IN ({','.join('?' * len(ids)) or 'NULL'})", args + ids
         return sql, args
 

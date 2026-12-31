@@ -1,10 +1,11 @@
 """Política de senhas configurável pelo administrador (tamanho mínimo, símbolo obrigatório, bloqueio de senhas comuns)."""
 import json
 
+from .area import Area
 from . import security
 
 
-class PwPolicyMixin:
+class PwPolicyMixin(Area):
     def pw_policy(self):
         try:
             return security.normalize_policy(json.loads(self.db.setting("pw_policy") or "{}"))

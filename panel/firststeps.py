@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from . import compose, dbneeds, envguide, gitops, langversions, migratedetect, miniyaml, repoconfig, stackdetect, testdetect
+from .area import Area
 from .apps import ENVKEY, SLUG
 
 SKIP_DIRS = {"node_modules", "vendor", "dist", "build", "target", "test", "tests", "__tests__", "spec", "docs", "coverage", "venv", "__pycache__"}
@@ -227,10 +228,10 @@ def read_folders(root, recipes=()):
     return out
 
 
-class FirstStepsMixin:
+class FirstStepsMixin(Area):
     # ------------------------------------------------------------------ andamento
     def onboarding(self, user=None):
-        apps = [a for a in self.visible_apps(user) if not a["preview_of"]]
+        apps = [a for a in self.p.orgs.visible_apps(user) if not a["preview_of"]]
         live = [a for a in apps if a["current_deployment_id"]]
         steps = [
             ("app", "Criar a primeira aplicação", bool(apps), "#/start", "Escolha um projeto pronto ou cole o endereço do seu repositório. O guia preenche o resto."),
@@ -271,7 +272,7 @@ class FirstStepsMixin:
         if actor["role"] not in ("dev", "admin"):
             return False
         row = self.db.one("SELECT guide_at FROM users WHERE id=?", (actor["id"],))
-        return bool(row and not row["guide_at"] and not self.visible_apps(actor))
+        return bool(row and not row["guide_at"] and not self.p.orgs.visible_apps(actor))
 
     # ------------------------------------------------------------------ leitura do repositório
     def repo_inspect(self, actor, d):
@@ -281,12 +282,12 @@ class FirstStepsMixin:
         if err:
             raise self.Error("Cole o endereço completo do repositório, por exemplo https://github.com/sua-conta/seu-projeto")
         if actor.get("client_id") is not None:
-            if not self.org_brief(actor)["max_apps"]:
+            if not self.p.orgs.org_brief(actor)["max_apps"]:
                 raise self.Error("a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
-            self.org_repo_guard(actor, url)
+            self.p.orgs.org_repo_guard(actor, url)
             url = gitops.Public(url)
         token = str(d.get("git_token") or "").strip()[:500]
-        token = token or (self.account_token(url) if self.may_use_account(actor) else "")
+        token = token or (self.p.git.account_token(url) if self.p.git.may_use_account(actor) else "")
         try:
             default, branches = gitops.remote_branches(url, token)
             branch = str(d.get("branch") or url_branch or default)

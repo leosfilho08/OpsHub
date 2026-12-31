@@ -231,7 +231,7 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         v = self._ans_visible(values)
         ev = {k: val for k, val in v.items() if k not in PANEL_ONLY}
         ev["monitoring_enabled"] = bool(values.get("monitoring_enabled"))
-        ev["panel_repo_url"] = ev.get("panel_repo_url") or self.own_repository()
+        ev["panel_repo_url"] = ev.get("panel_repo_url") or self.p.system.own_repository()
         if not ev["panel_repo_url"]:        # o painel não veio de um clone: quem decide é o papel do Ansible
             del ev["panel_repo_url"]
         return ev

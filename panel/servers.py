@@ -3,13 +3,14 @@ import re
 import time
 
 from . import legacy, proxy as proxymod
+from .area import Area
 from .errors import PanelError
 from .visits import LOG as VISITS_LOG
 
 SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 
 
-class ServersMixin:
+class ServersMixin(Area):
     # ------------------------------------------------------------------ réplicas e servidores
     def placements(self, a, persist=True):
         """Onde cada réplica roda: distribui em rodízio entre os servidores escolhidos (vazio = este computador).
@@ -40,7 +41,7 @@ class ServersMixin:
         for idx in range(a["replicas"]):
             srv = servers[idx % len(servers)]
             r = rows.get(idx)
-            port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.free_port("apps"))
+            port = r["host_port"] if r else (a["host_port"] if idx == 0 else self.p.apps.free_port("apps"))
             if r and r["server_id"] and r["server_id"] != (srv["id"] if srv else None):
                 old = self.db.one("SELECT * FROM servers WHERE id=?", (r["server_id"],))
                 if old and old.get("kind") == "kubernetes":      # a aplicação saiu do cluster: remove o Deployment antigo
@@ -58,12 +59,12 @@ class ServersMixin:
 
     def app_logs(self, app_id, tail=300):
         """Logs de onde a aplicação roda de verdade: todas as réplicas, nos servidores delas; cron mostra a última execução."""
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if a["kind"] == "cron":
             last = self.db.one("SELECT id FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT 1", (app_id,))
-            return self.job_run_log(last["id"])["log"] if last else "(a tarefa ainda não rodou; use Executar agora na aba da tarefa)"
+            return self.p.testing.job_run_log(last["id"])["log"] if last else "(a tarefa ainda não rodou; use Executar agora na aba da tarefa)"
         if a["kind"] == "compose":
-            return self.compose_logs(a, tail)
+            return self.p.apps.compose_logs(a, tail)
         act, _ = self.placements(a, persist=False)
         parts = [(pl, self.engine.for_server(pl["server"]).logs(pl["name"], tail // len(act))) for pl in act]
         if len(parts) == 1:
@@ -191,12 +192,12 @@ class ServersMixin:
         g = self.db.setting
         return {"enabled": g("proxy_enabled") == "1", "http_port": int(g("proxy_http_port") or 80), "https_port": int(g("proxy_https_port") or 443), "email": g("proxy_email"),
                 "running": self.engine.status("tb-proxy") == "running" if g("proxy_enabled") == "1" else False,
-                "domains": [{"app": a["name"], "domain": d, "internal": proxymod.is_internal(d)} for a in self.db.q("SELECT name,domain,extra_domains FROM apps WHERE domain!='' ORDER BY name") for d, _ in self.app_domains(a)]}
+                "domains": [{"app": a["name"], "domain": d, "internal": proxymod.is_internal(d)} for a in self.db.q("SELECT name,domain,extra_domains FROM apps WHERE domain!='' ORDER BY name") for d, _ in self.p.network.app_domains(a)]}
 
     def _proxy_ports_free(self, ports):
         """O Docker só diz 'port is already allocated'; aqui a pessoa fica sabendo quem está com a porta."""
         try:
-            rows = self.port_rows()
+            rows = self.p.network.port_rows()
         except Exception:  # noqa: BLE001
             return
         for r in rows:
@@ -244,24 +245,24 @@ class ServersMixin:
                 continue                      # em cluster, o domínio é servido pelo Ingress
             for pl in act:
                 ups.append(f"{pl['host']}:{pl['port']}" if pl["server"] else f"{pl['name']}:{a['container_port']}")
-            ups, weights = self.traffic_entry(a["id"], ups)
+            ups, weights = self.p.network.traffic_entry(a["id"], ups)
             auth = {"auth": (a["access_user"], a["access_hash"])} if a["access_user"] else {}
             if a["maintenance_at"]:
-                auth["maintenance"] = self.maintenance_page(a)
-            for domain, leads_to in self.app_domains(a):
+                auth["maintenance"] = self.p.network.maintenance_page(a)
+            for domain, leads_to in self.p.network.app_domains(a):
                 out.append({"domain": domain, "leads_to": leads_to} if leads_to else
                            {"domain": domain, "upstreams": ups, "health_path": "" if a["store_item"] else a["health_path"], **({"weights": weights} if weights else {}), **auth})
         for s in self.db.q("SELECT s.domain,s.container,s.domain_port,p.container_port FROM services s JOIN service_ports p ON p.service_id=s.id "
                            "WHERE s.domain!='' AND s.domain_port IN (0,p.container_port) AND p.proto='tcp' ORDER BY s.name"):
             out.append({"domain": s["domain"], "upstreams": [f"{s['container']}:{s['container_port']}"], "health_path": "" if s["domain_port"] else "/alive"})
-        inside = self.tunnel_hosts()
+        inside = self.p.network.tunnel_hosts()
         return [{**e, "tunnel": True} if e["domain"] in inside else e for e in out]
 
     _proxy_loaded = None        # o Caddyfile que o proxy está usando; None = não se sabe
 
     def sync_proxy(self, force=False, reload=False, settle=0):
         done = self._sync_proxy(force, reload, settle)
-        self.tunnel_follow()
+        self.p.network.tunnel_follow()
         return done
 
     def _sync_proxy(self, force, reload, settle):
@@ -273,11 +274,11 @@ class ServersMixin:
         pdir = self.cfg.data_dir / "proxy"
         pdir.mkdir(parents=True, exist_ok=True)
         f = pdir / "Caddyfile"
-        text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"), self.down_page(), VISITS_LOG)
+        text = proxymod.render(self.proxy_entries(), self.db.setting("proxy_email"), self.p.network.down_page(), VISITS_LOG)
         f.write_text(text)
 
         def join():
-            self._connect(self.engine, "tb-proxy", self.proxy_networks())
+            self.p.network._connect(self.engine, "tb-proxy", self.p.network.proxy_networks())
         try:
             if force or self.engine.status("tb-proxy") != "running":
                 self.engine.ensure_network()

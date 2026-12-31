@@ -14,6 +14,8 @@ from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from .area import Area
+
 MAX_HOURS = 7 * 24
 LIMIT = 500             # linhas devolvidas; o total encontrado é sempre contado
 LINE_MAX = 2000
@@ -53,7 +55,7 @@ def split_line(line):
     return (at, ANSI.sub("", rest)) if at is not None else (None, ANSI.sub("", line))
 
 
-class LogSearchMixin:
+class LogSearchMixin(Area):
     # ------------------------------------------------------------------ de onde vêm as linhas
     def _log_sources(self, actor, scope):
         """Containers em que procurar. `scope`: vazio (aplicações), "infra" (bancos e serviços), "all" ou o id de uma aplicação.

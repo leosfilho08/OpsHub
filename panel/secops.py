@@ -87,8 +87,8 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
 
     def set_sec_policy_app(self, actor, app_id, data):
         self.require(actor, "admin")
-        a = self.get_app(app_id)
-        self.test_env_guard(a, ("sec_policy",))
+        a = self.p.apps.get_app(app_id)
+        self.p.apps.test_env_guard(a, ("sec_policy",))
         if data is None or data == {} or (data or {}).get("preset") == "inherit" and not (data or {}).get("overrides") and not any(((data or {}).get("runtime") or {}).values()) and not (data or {}).get("registry_allow"):
             self.db.x("UPDATE apps SET sec_policy='' WHERE id=?", (app_id,))
             self.db.audit(actor["username"], "seguranca.politica", a["name"], "volta a herdar a política global")
@@ -123,10 +123,10 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
     def sec_policy_view(self, app_id=None):
         out = {"presets": ds.PRESETS, "global": self.sec_policy_global()}
         if app_id:
-            a = self.get_app(app_id)
+            a = self.p.apps.get_app(app_id)
             out["app"] = self.sec_policy_app(a)
             out["repo"] = self._repo_policy(a)
-        out["effective"] = {k: v for k, v in self.effective_policy(self.get_app(app_id) if app_id else None).items() if not k.startswith("_")}
+        out["effective"] = {k: v for k, v in self.effective_policy(self.p.apps.get_app(app_id) if app_id else None).items() if not k.startswith("_")}
         return out
 
     # ------------------------------------------------------------------ exceções (waivers)
@@ -157,7 +157,7 @@ class SecOpsMixin(ImageTrustMixin, RuntimeSecMixin):
         except (TypeError, ValueError):
             raise self.Error("a validade (days) é obrigatória: toda exceção expira") from None
         app_id = d.get("app_id") or None
-        a = self.get_app(app_id) if app_id else None
+        a = self.p.apps.get_app(app_id) if app_id else None
         mx = self.effective_policy(a)["waiver_max_days"]
         if not 0 < days <= mx:
             raise self.Error(f"validade entre 1 e {count(mx, 'dia', 'dias')} (limite da política)")

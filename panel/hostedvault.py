@@ -9,6 +9,7 @@ import secrets as _secrets
 import time
 
 from . import proxy as proxymod
+from .area import Area
 from .db import next_id
 from .secretvault import SecretVaultError
 from .secretvault.bitwarden import BitwardenProvider, register_account
@@ -23,7 +24,7 @@ BACKUP_EVERY, BACKUP_KEEP = 24 * 3600, 7
 START_TIMEOUT = 60
 
 
-class HostedVaultMixin:
+class HostedVaultMixin(Area):
     # Trocados nos testes e na demonstração, onde não existe um servidor de verdade
     vault_register = staticmethod(register_account)
     vault_client = BitwardenProvider
@@ -53,7 +54,7 @@ class HostedVaultMixin:
         if domain:
             if not proxymod.valid_domain(domain):
                 raise self.Error("domínio inválido (ex.: cofre.exemplo.com.br)")
-            if self.domain_owner(domain, service_id=sid):
+            if self.p.network.domain_owner(domain, service_id=sid):
                 raise self.Error("este domínio já está em uso", 409)
         return domain
 
@@ -68,8 +69,8 @@ class HostedVaultMixin:
             require_library()
         except SecretVaultError as e:
             raise self.Error(str(e), 409) from None
-        self.image_policy_gate(IMAGE)
-        container, port = f"tb-svc-{name}", self.free_port("services")
+        self.p.security.image_policy_gate(IMAGE)
+        container, port = f"tb-svc-{name}", self.p.apps.free_port("services")
         # o cadastro abre só enquanto o painel cria a própria conta; nesse momento o cofre escuta apenas neste computador
         env = {"SIGNUPS_ALLOWED": "true", "SHOW_PASSWORD_HINT": "false", "IP_HEADER": "X-Forwarded-For", **({"DOMAIN": f"https://{domain}"} if domain else {})}
         sid = self.db.x(f"INSERT INTO services(id,name,title,image,container,env,storage_id,data_base,mounts,status,source,item_key,expose,is_db,domain,created_at) VALUES({next_id('services', 'service')},?,?,?,?,?,NULL,'',?,?,?,?,0,0,'',?)",
@@ -91,7 +92,7 @@ class HostedVaultMixin:
         note = ""
         if domain:
             self.db.x("UPDATE services SET domain=? WHERE id=?", (domain, sid))
-            ok, out = self.sync_proxy()
+            ok, out = self.p.machines.sync_proxy()
             note = "" if ok and self.db.setting("proxy_enabled") == "1" else ("o proxy com HTTPS está desligado; ligue-o em Servidores para o endereço funcionar" if ok else f"o proxy não aceitou o domínio: {out[:200]}")
         self.db.audit(actor["username"], "cofre.instalado", name, f"{IMAGE}" + (f" em {domain}" if domain else ""))
         return {"id": vid, "email": ACCOUNT, "password": password, "note": note}
@@ -107,7 +108,7 @@ class HostedVaultMixin:
         port = self._hosted_port(s)
         ok, out = self.engine.start_service(s["container"], s["image"], json.loads(s["env"]), [(port, PORT, "tcp")], [tuple(m) for m in json.loads(s["mounts"])], None, MEMORY)
         if ok:
-            self.join_extra_networks("service", sid, s["container"])
+            self.p.network.join_extra_networks("service", sid, s["container"])
             ok, out = self._hosted_wait(port), "o cofre não respondeu a tempo"
         self.db.x("UPDATE services SET status=? WHERE id=?", ("running" if ok else "error", sid))
         if not ok:
@@ -136,7 +137,7 @@ class HostedVaultMixin:
             self._hosted_env(s["id"], DOMAIN=f"https://{domain}" if domain else "")
             self.db.x("UPDATE services SET domain=? WHERE id=?", (domain, s["id"]))
             self._hosted_start(s["id"])
-            ok, out = self.sync_proxy()
+            ok, out = self.p.machines.sync_proxy()
             self.db.audit(actor["username"], "cofre.dominio", v["name"], domain or "sem domínio")
             if not ok:
                 raise self.Error(f"o domínio foi salvo, mas o proxy respondeu: {out[:200]}", 502)
@@ -155,7 +156,7 @@ class HostedVaultMixin:
 
     def _hosted_update(self, actor, v, s):
         """Troca a imagem pela versão que este painel conhece. Antes, faz backup; se a nova não responder, volta para a anterior com os dados de antes."""
-        self.image_policy_gate(IMAGE)
+        self.p.security.image_policy_gate(IMAGE)
         safety = self.backup_vault(s, "manual", actor["username"])
         if safety["status"] != "ok":
             raise self.Error(f"não atualizei: o backup de segurança falhou ({safety['note']})", 500)
@@ -175,7 +176,7 @@ class HostedVaultMixin:
         if s:
             self._hosted_erase(s, delete_data)
             if s["domain"]:
-                self.sync_proxy()
+                self.p.machines.sync_proxy()
             self.db.audit(actor["username"], "cofre.desinstalado", s["name"], "dados APAGADOS" if delete_data else f"dados preservados no volume {s['container']}-dados")
 
     def _hosted_erase(self, s, delete_data):
@@ -189,16 +190,16 @@ class HostedVaultMixin:
     def vault_backup_row(self):
         """O cofre na lista da tela Backups; None quando não há um hospedado aqui."""
         s = self.db.one("SELECT * FROM services WHERE item_key=?", (ITEM_KEY,))
-        last = self._last_backup("service", s["id"]) if s else None
+        last = self.p.copies._last_backup("service", s["id"]) if s else None
         return {"id": s["id"], "name": s["name"], "every_h": BACKUP_EVERY // 3600, "keep": BACKUP_KEEP, "last": last["created_at"] if last else None} if s else None
 
     def backup_vault(self, s, trigger, user):
         """Pede ao Vaultwarden uma cópia consistente do banco dele e guarda o volume inteiro. O conteúdo continua cifrado com a senha mestra."""
-        bid, path = self._slot("service", s["id"], s["name"], trigger, user, "tar.gz")
+        bid, path = self.p.copies._slot("service", s["id"], s["name"], trigger, user, "tar.gz")
         self.engine.exec(s["container"], ["sh", "-c", "rm -f /data/db_*.sqlite3; /vaultwarden backup"], timeout=120)
         ok, out = self.engine.backup_volume(json.loads(s["mounts"])[0][0], str(self.cfg.backups_dir), path.name)
-        row = self._close(bid, path, ok, "" if ok else out)
-        self.prune_backups("service", s["id"], BACKUP_KEEP)
+        row = self.p.copies._close(bid, path, ok, "" if ok else out)
+        self.p.copies.prune_backups("service", s["id"], BACKUP_KEEP)
         return row
 
     def restore_vault(self, r, s, user):

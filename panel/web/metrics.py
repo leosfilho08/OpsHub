@@ -19,7 +19,7 @@ def create_metrics_app(panel):
 
     def signed(request: Request):
         token = request.headers.get("authorization", "")[7:]
-        if not token or not hmac.compare_digest(token.encode(), panel.metrics_token().encode()):
+        if not token or not hmac.compare_digest(token.encode(), panel.monitoring.metrics_token().encode()):
             raise HTTPException(401, "token de métricas inválido")
 
     async def body(request: Request):
@@ -33,20 +33,20 @@ def create_metrics_app(panel):
     def healthz(): return PlainTextResponse("ok")
 
     @app.get("/metrics", dependencies=token)
-    def metrics(names: str = ""): return Response(panel.prometheus_text(names == "current"), media_type=PROMETHEUS)
+    def metrics(names: str = ""): return Response(panel.monitoring.prometheus_text(names == "current"), media_type=PROMETHEUS)
 
     @app.get("/sd/apps", dependencies=token)
-    def apps(request: Request): return Response(json.dumps(panel.metrics_targets(request.headers.get("host", ""))), media_type="application/json")
+    def apps(request: Request): return Response(json.dumps(panel.monitoring.metrics_targets(request.headers.get("host", ""))), media_type="application/json")
 
     @app.get("/app-metrics/{app_id:int}/{replica:int}", dependencies=token)
     def one_app(app_id: int, replica: int):
-        status, text = panel.metrics_relay(app_id, replica)
+        status, text = panel.monitoring.metrics_relay(app_id, replica)
         return Response(text, status, media_type=PROMETHEUS)
 
     @app.post("/alertmanager/webhook", dependencies=token)
     def alerts(raw: Annotated[bytes, Depends(body)]):
         try:
-            return Response(json.dumps(panel.alertmanager_webhook(json.loads(raw or b"{}"))), media_type="application/json")
+            return Response(json.dumps(panel.monitoring.alertmanager_webhook(json.loads(raw or b"{}"))), media_type="application/json")
         except PanelError as e:
             return PlainTextResponse(str(e), e.status)
         except ValueError:

@@ -9,6 +9,7 @@ Regra obrigatória (`locked`): o ajuste é o do padrão em toda aplicação que 
 import json
 
 from . import pipecode, repoconfig, rollout
+from .area import Area
 from .db import ident
 from .editrev import changed_meanwhile
 
@@ -38,7 +39,7 @@ def _rollout(raw):
     return out
 
 
-class PipelineDefaultsMixin:
+class PipelineDefaultsMixin(Area):
     def pipeline_defaults(self):
         saved = _load(self.db.setting(SETTING), {})
         return {**BUILTIN, **{k: v for k, v in saved.items() if k in BUILTIN}}
@@ -57,7 +58,7 @@ class PipelineDefaultsMixin:
     def locks_for(self, app):
         """Regras obrigatórias que valem nesta publicação. O ambiente de teste segue as da produção, porque é nele que a versão é construída e testada."""
         if app.get("environment") == "test":
-            app = self.get_app(app["preview_of"])
+            app = self.p.apps.get_app(app["preview_of"])
         return self.pipeline_defaults()["locked"] if self.can_follow(app) else []
 
     def split_locked(self, app, cfg):
@@ -75,7 +76,7 @@ class PipelineDefaultsMixin:
             probe = _load(app.get("rollout"), {}).get("probe_path")
             return {"strategy": values["strategy"] if app.get("kind", "web") == "web" else "rolling", "rollout": json.dumps({**_rollout(values["rollout"]), **({"probe_path": probe} if probe else {})})}
         if key == "require_ci":
-            return {key: int(bool(values[key] and self.git_info(app)))}
+            return {key: int(bool(values[key] and self.p.git.git_info(app)))}
         if key in BOOLS:
             return {key: int(bool(values[key]))}
         return {key: json.dumps(values[key]) if key == "custom_stages" else values[key]}
@@ -227,7 +228,7 @@ class PipelineDefaultsMixin:
             raise self.Error("estes ajustes são de cada aplicação e não têm padrão: " + ", ".join(extra))
         d = dict(d)
         locked = d.pop("locked", None)
-        v = self._validate_app(d, partial=True)
+        v = self.p.apps._validate_app(d, partial=True)
         out = self.pipeline_defaults()
         for k in v:
             out[k] = bool(v[k]) if k in BOOLS else json.loads(v[k]) if k == "custom_stages" else _rollout(v[k]) if k == "rollout" else v[k]
@@ -245,12 +246,12 @@ class PipelineDefaultsMixin:
         return [c for c in steps if c["from"] != c["to"]] + [{"key": k, "from": self._value(app, k), "to": self._default_value(app, k, new)} for k in keys if self._value(app, k) != self._default_value(app, k, new)]
 
     def _impact(self, app, changes, values):
-        lacks = any(c["key"] == "require_ci" and c["to"] for c in changes) and not self.github_for(app)
+        lacks = any(c["key"] == "require_ci" and c["to"] for c in changes) and not self.p.git.github_for(app)
         return {"id": app["id"], "name": app["name"], "changes": changes, "needs_token": bool(lacks), "needs_tests": self._lacks_tests(app, values)}
 
     def _lacks_tests(self, app, values):
         """Testes obrigatórios, e nem a aplicação nem o padrão têm um que barre: a próxima publicação dela para."""
-        return "tests" in values["locked"] and not (app["test_command"] or values["test_command"] or self.has_gate_test(app["id"]))
+        return "tests" in values["locked"] and not (app["test_command"] or values["test_command"] or self.p.testing.has_gate_test(app["id"]))
 
     def _defaults_plan(self, d):
         (new, text), old, plan = self._from_request(d), self.pipeline_defaults(), []
@@ -272,7 +273,7 @@ class PipelineDefaultsMixin:
         self.require(actor, "admin")
         d = dict(d) if isinstance(d, dict) else d
         seen = d.pop("seen", False) if isinstance(d, dict) else False       # False: não veio (None é "nunca foi salvo")
-        with self._defaults_lock:
+        with self.p._defaults_lock:
             if seen is not False and seen != self.db.setting_at(SETTING):
                 raise changed_meanwhile("a Pipeline padrão mudou")
             old, new, plan, text = self._defaults_plan(d)
@@ -293,10 +294,10 @@ class PipelineDefaultsMixin:
         self.require(actor, "admin")
         if not isinstance(app_ids, list) or not app_ids:
             raise self.Error("escolha ao menos uma aplicação")
-        with self._defaults_lock:
+        with self.p._defaults_lock:
             values, plan = self.pipeline_defaults(), []
             for i in app_ids:
-                a = self.get_app(i)
+                a = self.p.apps.get_app(i)
                 if not self.can_follow(a):
                     raise self.Error(f"{a['name']} não acompanha a pipeline padrão", 409)
                 plan.append((a, self._changes(a, [k for k in GROUPS if k not in self.follows(a)], values)))

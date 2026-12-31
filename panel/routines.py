@@ -20,9 +20,10 @@ from multiprocessing.connection import Client, Listener
 from pathlib import Path
 
 from . import bootguard, extras, snapbin
+from .area import Area
 from .errors import PanelError
 from .logs import get_logger
-from .service import Panel, Visitor
+from .service import OWNER, Panel, Visitor
 from .vault import Vault
 
 THERE = (
@@ -106,7 +107,7 @@ class Server:
             if name == "_stop":
                 return True, self.stop.set()
             if name == "touch":
-                return True, self.panel.touch()
+                return True, self.panel.system.touch()
             if name not in THERE:
                 raise PanelError("uma tarefa em andamento ainda usa a versão anterior do painel; tente de novo quando ela terminar", 503)
             value = getattr(self.panel, name)(*args, **kwargs)
@@ -133,7 +134,7 @@ class Server:
                 self.alone_since = time.monotonic()
                 left = [] if self.watchers else [self.held.pop() for _ in range(len(self.held))]
             for app_id in left:                # quem reservou não existe mais para soltar
-                self.panel.release(app_id)
+                self.panel.deploys.release(app_id)
 
     def _hold(self, conn):
         """Troca da chave mestra: ninguém aqui lê nem grava segredo até o outro processo terminar e mandar a chave nova."""
@@ -150,7 +151,7 @@ class Server:
             return True
         with self.mu:
             alone = not self.watchers and time.monotonic() - self.alone_since > ALONE_SECONDS
-            return (self.retire or alone) and not self.asked and self.panel.idle()
+            return (self.retire or alone) and not self.asked and self.panel.system.idle()
 
 
 def _copy(value):
@@ -188,13 +189,13 @@ def main(cfg):
     signal.signal(signal.SIGTERM, lambda *_: server.stop.set())
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     threading.Thread(target=server.serve, daemon=True).start()
-    p.start_background()
-    threading.Thread(target=p.rebuild_alert, daemon=True).start()
+    p.system.start_background()
+    threading.Thread(target=p.copies.rebuild_alert, daemon=True).start()
     while not server.done():
         server.stop.wait(1)
     server.close()
     p.stop_flag.set()
-    p.wait_idle(STOP_SECONDS)
+    p.system.wait_idle(STOP_SECONDS)
     with contextlib.suppress(sqlite3.Error):
         p.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     return 0
@@ -331,41 +332,54 @@ class ScreensPanel(Visitor):
         self._touched = 0.0
         super().__init__(cfg, engine)
 
-    def start_background(self):
-        self.routines.start()
-
-    def touch(self):
-        now = time.monotonic()
-        if now - self._touched > TOUCH_SECONDS:
-            self._touched = now
-            with contextlib.suppress(PanelError):
-                self.routines.call("touch", wait=0)
-
-    def rekey(self, new):
-        with self.routines.held() as changed:
-            n = super().rekey(new)
-            changed(new.text())
-        return n
-
-    def restart_keeps_work(self):
-        return keeps_children()
+    def _area(self, key, cls):
+        """A mesma área, com o que roda no outro processo trocado pelo pedido a ele. Vale também para quem chama de dentro de outra área."""
+        there = {name: _there(name) for name in THERE if OWNER[name] == key}
+        return type(cls.__name__, (*HERE.get(key, ()), cls), {**{name: _seen(name) for name in SEEN}, **there})(self)
 
 
 def _there(name):
     def ask(self, *args, **kwargs):
-        return self.routines.call(name, *args, **kwargs)
+        return self.p.routines.call(name, *args, **kwargs)
     ask.__name__ = name
     return ask
 
 
 def _seen(name):
-    return property(lambda self: self.routines.seen(name), lambda self, value: None)       # o valor inicial que Panel.__init__ dá não vale aqui
+    """No próprio painel ou em uma das áreas dele. O valor inicial que cada um dá ao ligar não vale aqui."""
+    return property(lambda self: (self.routines if isinstance(self, Panel) else self.p.routines).seen(name), lambda self, value: None)
 
 
-for _name in THERE:
-    setattr(ScreensPanel, _name, _there(_name))
 for _name in SEEN:
     setattr(ScreensPanel, _name, _seen(_name))
+
+
+class ScreensSystem(Area):
+    """O que muda na área `system` do processo das telas."""
+
+    def start_background(self):
+        self.p.routines.start()
+
+    def touch(self):
+        now = time.monotonic()
+        if now - self.p._touched > TOUCH_SECONDS:
+            self.p._touched = now
+            with contextlib.suppress(PanelError):
+                self.p.routines.call("touch", wait=0)
+
+    def restart_keeps_work(self):
+        return keeps_children()
+
+
+class ScreensSecurity(Area):
+    def rekey(self, new):
+        with self.p.routines.held() as changed:
+            n = super().rekey(new)
+            changed(new.text())
+        return n
+
+
+HERE = {"system": (ScreensSystem,), "security": (ScreensSecurity,)}
 
 
 def keeps_children(cgroup=Path("/proc/self/cgroup")):

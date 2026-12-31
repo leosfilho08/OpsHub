@@ -6,6 +6,7 @@ import threading
 import time
 
 from . import testdetect
+from .area import Area
 from .apps import SLUG
 from .errors import PanelError
 from .firststeps import FRONT_KEY
@@ -17,7 +18,7 @@ MAX_PARTS, AT_ONCE, MAX_TESTS = 12, 2, 10
 FIELDS = ("context_dir", "kind", "container_port", "health_path", "release_command", "compose_file", "test_image", "test_command")
 
 
-class ProjectSetupMixin:
+class ProjectSetupMixin(Area):
     def project_create(self, actor, d):
         """{repo_url, branch, git_token, tag, parts: [...], deploy}. Cada parte: os campos da aplicação, `tests`, `block_tests`, `backup`, `keep` (guardar a pasta do banco em arquivo) e `env`,
         em que cada linha tem um `value`, um `database` (tipo do banco a criar) ou um `uses` (nome de outra parte)."""
@@ -44,7 +45,7 @@ class ProjectSetupMixin:
                 self._part_env(actor, made, name, part, databases, tags, notes)
                 tests = [{**t, "name": str(t.get("name") or "").strip()} for t in list(part.get("tests") or [])[:MAX_TESTS]]
                 for t in testdetect.distinct(tests):         # uma tela aberta antes da atualização ainda manda nomes repetidos
-                    self.test_save(actor, made[name], {**{k: t.get(k) for k in ("name", "image", "command", "dir")}, "source": "app", "moment": "before", "blocking": bool(part.get("block_tests"))})
+                    self.p.testing.test_save(actor, made[name], {**{k: t.get(k) for k in ("name", "image", "command", "dir")}, "source": "app", "moment": "before", "blocking": bool(part.get("block_tests"))})
         except Exception:
             self._undo_project(made, databases)
             raise
@@ -73,8 +74,8 @@ class ProjectSetupMixin:
             if engine:
                 if engine not in databases:
                     databases[engine] = {"name": self._new_database_name(tags[0] if tags else name, engine, databases)}
-                    databases[engine]["id"] = self.create_database(actor, databases[engine]["name"], engine)
-                self.link_database(actor, made[name], databases[engine]["id"], key)
+                    databases[engine]["id"] = self.p.data.create_database(actor, databases[engine]["name"], engine)
+                self.p.data.link_database(actor, made[name], databases[engine]["id"], key)
             elif uses:
                 if uses not in made or uses == name:
                     raise PanelError(f"{key}: escolha uma das outras partes do projeto")
@@ -88,7 +89,7 @@ class ProjectSetupMixin:
         """Quem abre o endereço decide a forma dele: o navegador da pessoa usa o de fora; outro container, o nome dentro da rede do Docker."""
         if PUBLIC_ENV.match(key) or FRONT_KEY.search(key):
             notes.append(f"{key} ficou com o endereço deste servidor (porta {target['host_port']}). Quando cadastrar o domínio de {target['name']}, troque o valor e publique de novo.")
-            return self.app_address(target)
+            return self.p.network.app_address(target)
         return f"http://tb-{target['slug']}:{target['container_port']}"
 
     def _new_database_name(self, base, engine, databases):
@@ -105,25 +106,25 @@ class ProjectSetupMixin:
         for db in databases.values():
             row = self.db.one("SELECT id,volume FROM databases WHERE name=?", (db["name"],))
             if row:
-                self.delete_database(BOT, row["id"])
+                self.p.data.delete_database(BOT, row["id"])
                 self.engine.remove_volume(row["volume"])        # nasceu agora, vazio; com a senha antiga, atrapalharia a próxima tentativa
 
     def _publish_in_turn(self, actor, ids):
         """A primeira publicação sai já; as outras, até duas ao mesmo tempo, conforme as anteriores terminam."""
-        first = self.request_deploy(actor, ids[0], queue=True)        # fora do horário de publicar, espera a abertura
+        first = self.p.deploys.request_deploy(actor, ids[0], queue=True)        # fora do horário de publicar, espera a abertura
 
         def rest():
             for aid in ids[1:]:
-                while len(self._running & set(ids)) >= AT_ONCE and not self.stop_flag.is_set():
+                while len(self.p._running & set(ids)) >= AT_ONCE and not self.p.stop_flag.is_set():
                     time.sleep(0.5)
-                if self.stop_flag.is_set():
+                if self.p.stop_flag.is_set():
                     return
                 try:
-                    self.request_deploy(actor, aid, queue=True)
+                    self.p.deploys.request_deploy(actor, aid, queue=True)
                 except PanelError as e:         # apagada ou já publicada enquanto esperava
                     self.db.audit("sistema", "projeto.publicacao_adiada", str(aid), str(e)[:200])
         if len(ids) > 1:
             t = threading.Thread(target=rest, daemon=True, name=f"projeto-{ids[0]}")
             t.start()
-            self.threads.append(t)
+            self.p.threads.append(t)
         return first

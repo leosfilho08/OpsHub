@@ -4,6 +4,8 @@ import re
 import threading
 import time
 
+from .area import Area
+
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 ACTIONS = {"start": "iniciado", "stop": "parado", "restart": "reiniciado", "pause": "pausado", "unpause": "retomado", "remove": "removido"}
 MEM = re.compile(r"^\d{2,6}m$")
@@ -13,7 +15,7 @@ RESTART = ("no", "on-failure", "unless-stopped", "always")
 STATS_TTL = 10
 
 
-class DockerHostMixin:
+class DockerHostMixin(Area):
     _dstats = {"data": {}, "at": 0.0, "busy": False}
 
     def _stats_cached(self):

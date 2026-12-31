@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 
+from .area import Area
 from . import __version__, bootguard, diagnose, releases, security, trial
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,7 +38,7 @@ def default_compile():
     return r.returncode == 0, (r.stdout + r.stderr)[-400:]
 
 
-class UpdaterMixin:
+class UpdaterMixin(Area):
     git_fn = staticmethod(default_git)
     compile_fn = staticmethod(default_compile)
     rehearse_fn = staticmethod(trial.rehearse)
@@ -86,7 +87,7 @@ class UpdaterMixin:
                 "subject": diagnose.redact(msg.strip())[:120], "dirty": bool(dirty.strip()) if rc2 == 0 else None, "remote": self._remote(),
                 "channel": channel, "history": releases.installed(self.update_root)[:12], **self._news(branch, channel),
                 "previous": prev, "previous_name": releases.name(self._g, prev) if prev else "", "checked_at": float(g("update_checked_at") or 0),
-                "last_update_at": float(g("update_last_at") or 0), "running": 0 if self.restart_keeps_work() else len(self._running), "undone": json.loads(g("update_undone") or "null")}
+                "last_update_at": float(g("update_last_at") or 0), "running": 0 if self.restart_keeps_work() else len(self.p._running), "undone": json.loads(g("update_undone") or "null")}
 
     def _remote(self):
         rc, url = self._g("config", "--get", "remote.origin.url")
@@ -122,13 +123,13 @@ class UpdaterMixin:
         self.require(actor, "admin")
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
         key = "upd:" + actor["username"]
-        if self._count(self._mfa_lim, key) >= 5:
+        if self.p.access._count(self.p.access._mfa_lim, key) >= 5:
             raise self.Error("muitas tentativas; aguarde 15 minutos", 429)
-        if not u or not security.verify_password(str(d.get("password", "")), u["pass_hash"]) or (u["totp_enabled"] and not self._check_2fa(u, d.get("code", ""))):
-            self._mfa_lim.fail(key)
+        if not u or not security.verify_password(str(d.get("password", "")), u["pass_hash"]) or (u["totp_enabled"] and not self.p.access._check_2fa(u, d.get("code", ""))):
+            self.p.access._mfa_lim.fail(key)
             self.db.audit(actor["username"], "painel.atualizacao_confirmacao_falhou", "", "")
             raise self.Error("senha (ou código de 2 etapas) incorreta", 403)
-        if self._running and not self.restart_keeps_work():
+        if self.p._running and not self.restart_keeps_work():
             raise self.Error("há pipelines rodando; espere terminarem para atualizar o painel", 409)
         rc, dirty = self._g("status", "--porcelain")
         if rc != 0 or dirty.strip():
@@ -150,7 +151,7 @@ class UpdaterMixin:
         chk = self.update_check(actor)
         if not chk.get("behind"):
             return {"ok": True, "updated": False, "message": "Não há versão nova para instalar."}
-        saved = self.backup_panel(actor["username"], "update")        # copia o banco antes de mexer no código
+        saved = self.p.copies.backup_panel(actor["username"], "update")        # copia o banco antes de mexer no código
         if saved["status"] != "ok":
             raise self.Error("a cópia do banco falhou, e por isso nada foi alterado: " + saved["note"][:200], 500)
         rc, out = self._g("merge", "--ff-only", chk["ref"])
@@ -163,7 +164,7 @@ class UpdaterMixin:
         self._rehearse(actor, before)
         bootguard.announce(self.cfg.data_dir, before, after)
         self.db.set_setting("update_undone", "")
-        self.notifier.settled("update")
+        self.p.notifier.settled("update")
         self.db.set_setting("update_prev_sha", before)
         self.db.set_setting("update_last_at", str(time.time()))
         old, new = releases.name(self._g, before), releases.name(self._g, after)
@@ -193,7 +194,7 @@ class UpdaterMixin:
         self.db.set_setting("update_undone", json.dumps({"from": old, "to": new, "why": why, "at": note["at"]}))
         self.db.set_setting("update_prev_sha", "")
         self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
-        self.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
+        self.p.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
 
     def update_rollback(self, actor, d):
         self._update_guard(actor, d)

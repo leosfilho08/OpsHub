@@ -2,10 +2,11 @@
 import time
 
 from . import compose
+from .area import Area
 from .errors import PanelError
 
 
-class AppStopMixin:
+class AppStopMixin(Area):
     def stop_app(self, actor, app_id):
         """Para os containers sem apagar nada: versão, variáveis e pastas guardadas ficam como estão."""
         self.require(actor, "dev")
@@ -14,7 +15,7 @@ class AppStopMixin:
             raise PanelError("a aplicação ainda não foi publicada", 409)
         if a["stopped_at"]:
             raise PanelError("a aplicação já está parada", 409)
-        with self._restart_slot(app_id):
+        with self.p.deploys._restart_slot(app_id):
             self.db.x("UPDATE apps SET stopped_at=? WHERE id=?", (time.time(), app_id))      # antes de parar: uma medição no meio do caminho não vira alarme
             fails = self._halt_all(a)
             if fails:
@@ -22,8 +23,8 @@ class AppStopMixin:
         self.db.audit(actor["username"], "app.parada", a["name"], "; ".join(fails) or "ok")
         if fails:
             raise PanelError("não consegui parar: " + "; ".join(fails), 502)
-        self.drop_app_alerts(app_id, tests=False)
-        self._health.pop(app_id, None)
+        self.p.monitoring.drop_app_alerts(app_id, tests=False)
+        self.p._health.pop(app_id, None)
 
     def _halt_all(self, a):
         if a["kind"] == "cron":
@@ -31,7 +32,7 @@ class AppStopMixin:
         if a["kind"] == "compose":
             targets = [(self.engine, c["name"]) for c in self.engine.compose_ps(compose.project(a["slug"])) if c.get("state") == "running"]
         else:
-            targets = [(self.engine.for_server(pl["server"]), pl["name"]) for pl in self.placements(a, persist=False)[0]]
+            targets = [(self.engine.for_server(pl["server"]), pl["name"]) for pl in self.p.machines.placements(a, persist=False)[0]]
         fails = []
         for eng, name in targets:
             eng.halt(name)
@@ -48,7 +49,7 @@ class AppStopMixin:
             self.require(actor, "dev")
             self.app_running_again(app_id)
         else:
-            self.restart_app(actor, app_id)
+            self.p.deploys.restart_app(actor, app_id)
         self.db.audit(actor["username"], "app.ligada", a["name"])
 
     def app_running_again(self, app_id):

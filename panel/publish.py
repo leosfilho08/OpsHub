@@ -1,11 +1,12 @@
 """Publicação das imagens num registry (GHCR ou próprio): cada versão aprovada na segurança é enviada antes de publicar.
 Se a cópia local for apagada, o rollback busca a imagem de volta. O registry fora do ar vira aviso, e não derruba a publicação."""
+from .area import Area
 from .usage import CACHE_RX
 
 LOCAL = "tb/"           # prefixo das imagens construídas pelo painel
 
 
-class PublishMixin:
+class PublishMixin(Area):
     def image_publish_get(self):
         ref = self.db.setting("image_publish_ref") or ""
         host = ref.split("/")[0]
@@ -28,7 +29,7 @@ class PublishMixin:
     def image_publish(self, images, engine, log):
         """Envia as imagens. Devolve True se todas chegaram ao registry."""
         host, good = self.published_ref(LOCAL).split("/")[0], True
-        with self.registry_scope(hosts={host}, engine=engine) as (cfg, errs):
+        with self.p.security.registry_scope(hosts={host}, engine=engine) as (cfg, errs):
             for e in errs:
                 log("⚠ " + e)
             for image in images:
@@ -39,14 +40,14 @@ class PublishMixin:
         return good
 
     def _images_of(self, a, dep):
-        meta = self.compose_meta(a, dep["image"]) if a["kind"] == "compose" else None
+        meta = self.p.apps.compose_meta(a, dep["image"]) if a["kind"] == "compose" else None
         return [i for i in (meta["images"] if meta else [dep["image"]]) if i.startswith(LOCAL)]
 
     def image_restore(self, a, dep):
         """Traz do registry o que falta desta versão no computador. True se, no fim, está tudo aqui."""
         missing = [i for i in self._images_of(a, dep) if not self.engine.image_exists(i)]
         if missing and dep["published"]:
-            with self.registry_scope(hosts={self.published_ref(LOCAL).split("/")[0]}) as (cfg, errs):
+            with self.p.security.registry_scope(hosts={self.published_ref(LOCAL).split("/")[0]}) as (cfg, errs):
                 for image in missing if not errs else []:
                     ref = self.published_ref(image)
                     if ref and self.engine.pull(ref, config=cfg)[0]:

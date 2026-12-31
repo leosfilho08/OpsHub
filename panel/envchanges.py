@@ -5,12 +5,14 @@ variáveis ainda não valem, venham elas da aplicação, de um grupo, do opshub.
 import hashlib
 import json
 
+from .area import Area
+
 CHANGES = ("env.alterada", "cofre.variaveis_movidas", "grupo_env.vinculado", "grupo_env.desvinculado", "grupo_env.alterado", "banco.vinculado", "banco.desvinculado", "app.reiniciada")
 HISTORY = 60
 TEAM = "equipe da plataforma"
 
 
-class EnvChangesMixin:
+class EnvChangesMixin(Area):
     def env_marks(self, app_id):
         """{variável: resumo do valor}. Uma referência a um cofre externo conta como está escrita, sem abrir o cofre."""
         return {k: hashlib.sha256(f"{k}\0{v}".encode()).hexdigest()[:16] for k, v in self.effective_env(app_id).items()}

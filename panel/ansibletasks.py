@@ -10,6 +10,7 @@ import threading
 import time
 from datetime import datetime
 
+from .area import Area
 from .ansiblejobs import AnsibleJobsMixin
 from .errors import whole
 from .jobs import CronError, describe, matches, next_runs, parse
@@ -20,7 +21,7 @@ GOOD = ("success", "drift")            # uma simulação que achou mudanças tam
 MODES = ("syntax", "check", "apply")
 
 
-class AnsibleTasksMixin:
+class AnsibleTasksMixin(Area):
     _ans_queue_mu = threading.Lock()
 
     # ------------------------------------------------------------------ leitura
@@ -48,7 +49,7 @@ class AnsibleTasksMixin:
 
     def ansible_tasks(self, actor):
         self.require(actor, "viewer")
-        now, tz, out = datetime.now(self._tz()), self._tz(), []
+        now, tz, out = datetime.now(self.p.testing._tz()), self.p.testing._tz(), []
         repos = {r["id"]: r["name"] for r in self.db.q("SELECT id, name FROM ansible_repos")}
         queued = {q["task_id"] for q in self.db.q("SELECT task_id FROM ansible_queue")}
         for row in self.db.q("SELECT id FROM ansible_tasks ORDER BY name"):
@@ -110,8 +111,8 @@ class AnsibleTasksMixin:
         options = {"version": str(opts.get("version") or ""), "restore_db": bool(opts.get("restore_db"))} if update else {}
         req = {"repo": repo, "playbook": d.get("playbook", "site"), "tags": [] if update else d.get("tags"), "limit": [] if update else d.get("limit"), "groups": d.get("groups"), **options}
         run = self._ans_plan(mode, req, {"vars": variables})       # se não rodaria agora, não deixa salvar
-        sched = self.validate_schedule(d["schedule"]) if str(d.get("schedule") or "").strip() else ""
-        if sched and not next_runs(sched, datetime.now(self._tz()), 1, self._tz()):
+        sched = self.p.testing.validate_schedule(d["schedule"]) if str(d.get("schedule") or "").strip() else ""
+        if sched and not next_runs(sched, datetime.now(self.p.testing._tz()), 1, self.p.testing._tz()):
             raise self.Error("esse agendamento nunca acontece")
         nxt = whole(d["next_id"], "próximo modelo") if d.get("next_id") else None
         if nxt and (nxt == tid or tid in [t["id"] for t in self._ans_sequence(nxt)]):
@@ -191,11 +192,11 @@ class AnsibleTasksMixin:
         now = time.time()
         self.db.x("INSERT INTO ansible_jobs(status,mode,playbook,actor,started_at,finished_at,log,task_id,task_name,trigger) VALUES('failed',?,?,?,?,?,?,?,?,?)",
                   (t["mode"], t["playbook"], q["actor"], now, now, "Não começou: " + why, t["id"], t["name"], q["trigger"]))
-        self.notifier.send("ansible.failed", "Tarefa do Ansible não começou", f"{t['name']}: {why}", link="#/ansible/modelos", about=f"ansible:{t['name']}")
+        self.p.notifier.send("ansible.failed", "Tarefa do Ansible não começou", f"{t['name']}: {why}", link="#/ansible/modelos", about=f"ansible:{t['name']}")
 
     def ansible_schedule_tick(self, now=None):
         """A cada 20 s: põe na fila o que chegou na hora (uma vez por minuto, mesmo se o painel reiniciar) e tenta iniciar."""
-        at = (now or datetime.now(self._tz())).replace(second=0, microsecond=0)
+        at = (now or datetime.now(self.p.testing._tz())).replace(second=0, microsecond=0)
         stamp = at.strftime("%Y-%m-%d %H:%M")
         for t in self.db.q("SELECT id, schedule FROM ansible_tasks WHERE schedule_on=1 AND schedule<>'' AND last_fire<>?", (stamp,)):
             try:

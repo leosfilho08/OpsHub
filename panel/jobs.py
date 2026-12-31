@@ -5,6 +5,7 @@ import time
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from .area import Area
 from .usage import mem_mb
 
 KINDS = ("web", "worker", "cron", "compose")
@@ -109,8 +110,9 @@ def describe(expr):
         return expr
 
 
-class JobsMixin:
+class JobsMixin(Area):
     job_timeout = 3600
+    _cron_last = None
 
     def _tz(self):
         name = self.db.setting("timezone")
@@ -153,7 +155,7 @@ class JobsMixin:
         return {"ok": True, "text": describe(expr), "next": [r.strftime("%d/%m/%Y %H:%M") for r in runs]}
 
     def job_runs(self, app_id, limit=30):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         rows = self.db.q("SELECT id,trigger,status,started_at,finished_at FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT ?", (app_id, limit))
         nxt = None
         if a["kind"] == "cron" and a["schedule"]:
@@ -174,7 +176,7 @@ class JobsMixin:
         return max(self.cfg.release_memory, a["memory"] or "", key=lambda text: mem_mb(text) or 0)
 
     def run_job(self, app_id, trigger="schedule", actor=None, wait=False):
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if a["kind"] != "cron":
             raise self.Error("esta aplicação não é um cron job", 409)
         cur = self.db.one("SELECT image FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
@@ -182,23 +184,23 @@ class JobsMixin:
             raise self.Error("publique o cron job antes de executar (publique)", 409)
         if not self.engine.image_exists(cur["image"]):
             raise self.Error("a imagem foi removida; publique de novo", 410)
-        with self._mu:
-            if ("job", app_id) in self._running:
+        with self.p._mu:
+            if ("job", app_id) in self.p._running:
                 raise self.Error("este job já está em execução", 409)
-            self._running.add(("job", app_id))
+            self.p._running.add(("job", app_id))
         rid = self.db.x("INSERT INTO cron_runs(app_id,trigger,status,started_at) VALUES(?,?,?,?)", (app_id, trigger, "running", time.time()))
 
         def go():
             try:
-                env = {**self.runtime_env(app_id, fresh=False), **self.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
-                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.runtime_for(a, self.engine), memory=self.once_memory(a))
+                env = {**self.p.vaults.runtime_env(app_id, fresh=False), **self.p.apps.version_env(self.db.one("SELECT * FROM deployments WHERE id=?", (a["current_deployment_id"],)))}
+                ok, out = self.engine.run_release(cur["image"], a["run_command"], env, self.p.apps.volume_mounts(app_id), timeout=self.job_timeout, runtime=self.p.security.runtime_for(a, self.engine), memory=self.once_memory(a))
             except Exception as e:  # noqa: BLE001
                 ok, out = False, f"erro: {e}"
             self.db.x("UPDATE cron_runs SET status=?, finished_at=?, log=? WHERE id=?", ("success" if ok else "failed", time.time(), str(out)[-6000:], rid))
             self.db.x("DELETE FROM cron_runs WHERE app_id=? AND id NOT IN (SELECT id FROM cron_runs WHERE app_id=? ORDER BY id DESC LIMIT 100)", (app_id, app_id))
-            self.set_alert(f"job.failed:{app_id}", not ok, "warning", f"Cron job {a['name']} falhou", (str(out)[-200:] or "sem saída"), "job.failed", "alert.resolved")
-            with self._mu:
-                self._running.discard(("job", app_id))
+            self.p.monitoring.set_alert(f"job.failed:{app_id}", not ok, "warning", f"Cron job {a['name']} falhou", (str(out)[-200:] or "sem saída"), "job.failed", "alert.resolved")
+            with self.p._mu:
+                self.p._running.discard(("job", app_id))
         who = actor.get("username") if isinstance(actor, dict) else actor
         if who:
             try:
@@ -214,7 +216,7 @@ class JobsMixin:
     def cron_tick(self, now=None):
         """Chamado a cada ~30 s: dispara os jobs cujo minuto chegou (uma vez por minuto, sem sobreposição)."""
         t = (now or datetime.now(self._tz())).replace(second=0, microsecond=0)
-        last = getattr(self, "_cron_last", None)
+        last = self._cron_last
         if last is None:
             last = self._cron_last = {}
         fired = []

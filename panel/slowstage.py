@@ -5,6 +5,7 @@ Ficam de fora as etapas que esperam de propósito: a aprovação, o CI de fora e
 import statistics
 import time
 
+from .area import Area
 from .pipelinebase import STAGE_LABELS
 
 WAITS = ("approval", "ci", "canary", "bluegreen")
@@ -35,7 +36,7 @@ def label(name):
     return STAGE_LABELS.get(name, name)
 
 
-class SlowStageMixin:
+class SlowStageMixin(Area):
     def stage_normal(self, app_id, name):
         """(quanto costuma levar ou None, a partir de quando é demais), em segundos."""
         rows = self.db.q("""SELECT s.finished_at-s.started_at took FROM stages s JOIN deployments d ON d.id=s.deployment_id
@@ -75,7 +76,7 @@ class SlowStageMixin:
             if not slow or not self.db.count_x("UPDATE stages SET slow_at=? WHERE deployment_id=? AND name=? AND slow_at IS NULL", (time.time(), d["id"], slow["name"])):
                 continue
             usual = f" (o normal é {spell(slow['normal'])})" if slow["normal"] is not None else ""
-            self.notifier.send("deploy.slow", f"{d['name']}: a etapa {slow['label']} está demorando", f"Já são {spell(slow['seconds'])}{usual}. {slow['why']}",
+            self.p.notifier.send("deploy.slow", f"{d['name']}: a etapa {slow['label']} está demorando", f"Já são {spell(slow['seconds'])}{usual}. {slow['why']}",
                                link=f"#/apps/{d['app_id']}/pipelines/{d['id']}", app_id=d["app_id"], about=f"deploy:{d['app_id']}")
 
 

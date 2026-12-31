@@ -5,6 +5,8 @@ Uma ligação feita aqui em algo do painel fica guardada em `network_links`: o c
 import ipaddress
 import re
 
+from .area import Area
+
 NET_NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{1,38}[a-z0-9]$")
 BUILTIN = ("bridge", "host", "none")
 OWNERS = {"app": "a aplicação", "database": "o banco", "service": "o serviço"}
@@ -33,7 +35,7 @@ def host_routes():
     return out
 
 
-class NetworksMixin:
+class NetworksMixin(Area):
     routes_reader = staticmethod(host_routes)
 
     # ------------------------------------------------------------------ ligações guardadas
@@ -59,7 +61,7 @@ class NetworksMixin:
         ok, why = self.engine.available()
         if not ok:
             raise self.Error("o Docker não está respondendo; confira em Diagnóstico", 503, {"detail": str(why)[:300]})
-        owners = self._owner_map()
+        owners = self.p.machines._owner_map()
         members = self.engine.network_members()
         for c in members:
             c["owner"] = owners.get(c["name"]) or ({"kind": "monitoring", "id": 0, "name": "Monitoramento"} if c["project"] == "monitoring" else None)

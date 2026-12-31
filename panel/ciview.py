@@ -11,6 +11,7 @@ import urllib.parse
 from datetime import datetime
 
 from . import ciflow, diagnose, gitlab, inbox
+from .area import Area
 from .credentials import failure_kind
 
 RUN_ID = re.compile(r"^\d{1,20}$")
@@ -93,7 +94,7 @@ def worked(jobs):
 _CACHE_LOCK = threading.Lock()
 
 
-class CiViewMixin:
+class CiViewMixin(Area):
     _ci_cache = None
 
     def _ci_client(self, app):
@@ -138,7 +139,7 @@ class CiViewMixin:
 
     # ------------------------------------------------------------------ lista de execuções
     def ci_runs(self, app_id, sha=""):
-        app = self.get_app(app_id)
+        app = self.p.apps.get_app(app_id)
         if sha and not SHA_RX.match(sha):
             raise self.Error("commit inválido")
         gh, why = self._ci_client(app)
@@ -206,7 +207,7 @@ class CiViewMixin:
     def ci_run(self, app_id, run_id):
         if not RUN_ID.match(str(run_id)):
             raise self.Error("execução inválida")
-        app = self.get_app(app_id)
+        app = self.p.apps.get_app(app_id)
         gh, why = self._ci_client(app)
         if not gh:
             raise self.Error(why, 409)
@@ -287,7 +288,7 @@ class CiViewMixin:
     def ci_job_log(self, app_id, job_id):
         if not RUN_ID.match(str(job_id)):
             raise self.Error("job inválido")
-        app = self.get_app(app_id)
+        app = self.p.apps.get_app(app_id)
         gh, why = self._ci_client(app)
         if not gh:
             raise self.Error(why, 409)

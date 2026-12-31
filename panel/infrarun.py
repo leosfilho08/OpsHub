@@ -6,6 +6,7 @@ import re
 import threading
 import time
 
+from .area import Area
 from .errors import whole
 from .hcl import _plan_summary, _summary
 
@@ -25,10 +26,10 @@ def _run_view(r):
     return v
 
 
-class InfraRunMixin:
+class InfraRunMixin(Area):
     # ---- execução
     def _infra_busy(self, wid):
-        return ("infra", wid) in self._running
+        return ("infra", wid) in self.p._running
 
     def _build_inputs(self, w):
         """Devolve (variáveis comuns em JSON, segredos em env, hash das entradas)."""
@@ -79,10 +80,10 @@ class InfraRunMixin:
             raise self.Error("OpenTofu/Terraform não está instalado nesta máquina. " + INSTALL_HINT, 412)
         wdir = self._ws_dir(w)
         sdir = self._ws_state_dir(w)
-        with self._mu:
-            if ("infra", wid) in self._running:
+        with self.p._mu:
+            if ("infra", wid) in self.p._running:
                 raise self.Error("já existe uma execução em andamento neste workspace", 409)
-            self._running.add(("infra", wid))
+            self.p._running.add(("infra", wid))
         try:
             plan_ref = None
             if action == "apply":
@@ -96,13 +97,13 @@ class InfraRunMixin:
             rid = self.db.x("INSERT INTO infra_runs(workspace_id,action,status,started_at,created_by,summary,log) VALUES(?,?,?,?,?,?,?)",
                             (wid, action, "running", time.time(), actor["username"], "{}", ""))
         except Exception:
-            self._running.discard(("infra", wid))
+            self.p._running.discard(("infra", wid))
             raise
         threading.Thread(target=self._infra_run, args=(w, wdir, sdir, b, action, rid, actor["username"], plan_ref), daemon=True).start()
         self.db.audit(actor["username"], f"infra.{action}", w["name"], f"execução #{rid}")
         if d.get("wait"):
             for _ in range(6000):
-                if ("infra", wid) not in self._running:
+                if ("infra", wid) not in self.p._running:
                     break
                 time.sleep(0.05)
         return {"run_id": rid}
@@ -194,11 +195,11 @@ class InfraRunMixin:
             lines.append(f"erro: {type(e).__name__}: {e}")
         finally:
             self.db.x("UPDATE infra_runs SET status=?, finished_at=?, summary=?, log=? WHERE id=?", (status, time.time(), json.dumps(summary), "\n".join(lines)[-60000:], rid))
-            self._running.discard(("infra", wid))
+            self.p._running.discard(("infra", wid))
         if action in ("apply",) or status == "failed":
             try:
-                self.notifier.settled(f"infra:{wid}")
-                self.notifier.send("infra.apply" if status == "success" else "infra.failed", f"Infraestrutura {w['name']}: {action} {'concluído' if status == 'success' else 'falhou'}", (lines[-1] if lines else "")[:300], link="#/infra", about=f"infra:{wid}")
+                self.p.notifier.settled(f"infra:{wid}")
+                self.p.notifier.send("infra.apply" if status == "success" else "infra.failed", f"Infraestrutura {w['name']}: {action} {'concluído' if status == 'success' else 'falhou'}", (lines[-1] if lines else "")[:300], link="#/infra", about=f"infra:{wid}")
             except Exception:  # noqa: BLE001
                 pass
         if action == "apply" and status == "success":
@@ -273,7 +274,7 @@ class InfraRunMixin:
                 skipped.append(ip)
                 continue
             name = f"{w['name']}-worker-{i}"[:40]
-            self.add_server(actor, name, ip, user, whole(d.get("ssh_port") or 22, "porta SSH", "ssh_port"))
+            self.p.machines.add_server(actor, name, ip, user, whole(d.get("ssh_port") or 22, "porta SSH", "ssh_port"))
             added.append({"name": name, "host": ip})
         self.db.audit(actor["username"], "infra.servidores_registrados", w["name"], f"{len(added)} novo(s)")
         return {"added": added, "skipped": skipped}

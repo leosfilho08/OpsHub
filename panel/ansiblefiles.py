@@ -10,6 +10,7 @@ import shutil
 import time
 
 from . import gitops, miniyaml
+from .area import Area
 from .ansiblerepos import LOCAL_RX, SKIP_DIRS, find_playbooks
 from .editrev import changed_meanwhile, rev_of
 
@@ -45,7 +46,7 @@ def problems(path, text):
     return out
 
 
-class AnsibleFilesMixin:
+class AnsibleFilesMixin(Area):
     def _ans_local(self, rid):
         r = self._ans_repo(rid)
         if r["url"]:

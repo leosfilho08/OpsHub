@@ -3,12 +3,13 @@ sobre falhas, servidores inalcançáveis, divergência de configuração (drift,
 import json
 import time
 
+from .area import Area
 from .words import count
 
 STATUS = ("ok", "changed", "failed")
 
 
-class AnsibleMixin:
+class AnsibleMixin(Area):
     def ansible_report(self, actor, d, external=False):
         """`external`: playbook de um repositório da pessoa. Entra no histórico, mas não diz se os servidores estão no estado que o OpsHub deseja."""
         self.require(actor, "dev")
@@ -54,13 +55,13 @@ class AnsibleMixin:
         if bad:
             fl = json.loads(last_real["failures"])
             detail = f"{last_real['playbook']}: {count(last_real['failed'], 'falha', 'falhas')}, {count(last_real['unreachable'], 'servidor sem resposta', 'servidores sem resposta')}" + (f". Primeira: {fl[0]['host']} · {fl[0]['task']} — {fl[0]['msg']}" if fl else "")
-        self.set_alert("ansible.failed", bad, "critical", "Última execução do Ansible falhou", detail)
+        self.p.monitoring.set_alert("ansible.failed", bad, "critical", "Última execução do Ansible falhou", detail)
         drift = bool(last_check) and last_check["changed"] > 0 and (not last_real or last_check["id"] > last_real["id"])
-        self.set_alert("ansible.drift", drift, "warning", "Servidores fora do estado desejado (drift)",
+        self.p.monitoring.set_alert("ansible.drift", drift, "warning", "Servidores fora do estado desejado (drift)",
                        f"o modo --check de {last_check['playbook'] if last_check else ''} indicou {count(last_check['changed'] if last_check else 0, 'mudança pendente', 'mudanças pendentes')}; rode o playbook para corrigir")
         stale_days = int(self.db.setting("ansible_stale_days") or 14)
         stale = bool(last_real) and (time.time() - last_real["started_at"]) > stale_days * 86400
-        self.set_alert("ansible.stale", stale, "warning", "Ansible sem execução recente", f"a última execução foi há mais de {stale_days} dias; reaplique para manter patches e firewall em dia")
+        self.p.monitoring.set_alert("ansible.stale", stale, "warning", "Ansible sem execução recente", f"a última execução foi há mais de {stale_days} dias; reaplique para manter patches e firewall em dia")
 
     def ansible_overview(self):
         runs = self._ansible_rows(30)
@@ -74,7 +75,7 @@ class AnsibleMixin:
         unmanaged = [s["name"] for s in servers.values() if s["name"] not in known and s["host"] not in known]
         last_real = next((r for r in runs if not r["check_mode"]), None)
         return {"runs": runs, "hosts": hosts, "unmanaged_servers": unmanaged, "last": last_real,
-                "stale_days": int(self.db.setting("ansible_stale_days") or 14), "alerts": [a for a in self.alerts()["active"] if a["key"].startswith("ansible.")]}
+                "stale_days": int(self.db.setting("ansible_stale_days") or 14), "alerts": [a for a in self.p.monitoring.alerts()["active"] if a["key"].startswith("ansible.")]}
 
     def ansible_prometheus(self):
         lr = self.db.one("SELECT * FROM ansible_runs WHERE check_mode=0 AND external=0 ORDER BY id DESC LIMIT 1")

@@ -6,6 +6,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 from . import gitops, pipeline, security
+from .area import Area
 from .db import ident
 from .deployqueue import QUEUE_SECONDS
 from .errors import PanelError
@@ -23,7 +24,7 @@ AUTO_DEPLOYED = """SELECT a.* FROM apps a LEFT JOIN apps p ON p.id=a.preview_of 
       AND NOT EXISTS (SELECT 1 FROM apps t WHERE t.preview_of=a.id AND t.environment='test' AND (a.test_gate=1 OR t.branch=a.branch))"""
 
 
-class BackgroundMixin:
+class BackgroundMixin(Area):
     # ------------------------------------------------------------------ webhook GitHub
     def webhook(self, app_id, headers, body, provider="github"):
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
@@ -50,14 +51,14 @@ class BackgroundMixin:
             st = (payload.get("object_attributes") or {}).get("status")
             ev, payload = "workflow_run", {"action": "completed" if st in ("success", "failed", "canceled", "skipped") else "in_progress"}
         if ev != "push":
-            return self.github_webhook_event(a, ev, payload) or {"ok": True, "msg": f"evento {ev} ignorado"}
-        target = self.push_target(a, str(payload.get("ref", "")).removeprefix("refs/heads/"))
+            return self.p.git.github_webhook_event(a, ev, payload) or {"ok": True, "msg": f"evento {ev} ignorado"}
+        target = self.p.apps.push_target(a, str(payload.get("ref", "")).removeprefix("refs/heads/"))
         if not target:
             return {"ok": True, "msg": "branch diferente; ignorado"}
         if not a["auto_deploy"]:
             return {"ok": True, "msg": "publicação automática desligada"}
         commit = payload.get("head_commit") or (payload.get("commits") or [{}])[-1]
-        did = self.auto_deploy(provider, target["id"], "webhook", str(payload.get("after") or "")[:40], str((commit or {}).get("message") or "").split("\n")[0])
+        did = self.p.deploys.auto_deploy(provider, target["id"], "webhook", str(payload.get("after") or "")[:40], str((commit or {}).get("message") or "").split("\n")[0])
         if did is False:
             return {"ok": True, "msg": "este commit já tinha chegado; nada a fazer"}
         return {"ok": True, "deployment": did} if did else {"ok": True, "msg": "na fila: publica quando chegar a vez"}
@@ -100,7 +101,7 @@ class BackgroundMixin:
     def sample_once(self):
         now = time.time()
         samples, containers, local_placements, on_air = [], [], [], []
-        apps = [(a, self.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron' AND stopped_at IS NULL")]
+        apps = [(a, self.p.machines.placements(a, persist=False)[0]) for a in self.db.q("SELECT * FROM apps WHERE current_deployment_id IS NOT NULL AND kind!='cron' AND stopped_at IS NULL")]
         stats_by, answers = self._ask_all(apps)
         for a, act in apps:
             up, cpu, mem, lat = 0, 0.0, 0.0, 0.0
@@ -110,7 +111,7 @@ class BackgroundMixin:
                 key = pl["where"]
                 st, ms = answers[a["id"], pl["name"]]
                 codes.append(st)
-                if self.code_ok(a, st):
+                if self.p.apps.code_ok(a, st):
                     up += 1
                     lat = max(lat, ms)
                 c, m = stats_by[key].get(pl["name"], (0.0, 0.0))
@@ -124,29 +125,29 @@ class BackgroundMixin:
                 containers.append((now, "app", a["id"], c, act[0]["where"], cc, cm, 1 if seen else 0))
             for pl, code in zip(act, codes):
                 c, m = stats_by[pl["where"]].get(pl["name"], (0.0, 0.0))
-                containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if self.code_ok(a, code) else 0))
+                containers.append((now, "app", a["id"], pl["name"], pl["where"], c, m, 1 if self.p.apps.code_ok(a, code) else 0))
             samples.append((now, a["id"], cpu, mem, 1 if up else 0, lat, up, total))
-            self._health.setdefault(a["id"], {"fails": 0})["codes"] = codes
+            self.p._health.setdefault(a["id"], {"fails": 0})["codes"] = codes
             self._health_alert(a, up, total)
-            self._usage_add(a, now, cpu, mem, up, total, lat)
+            self.p.orgs._usage_add(a, now, cpu, mem, up, total, lat)
             on_air.append((a, act))
         self.db.many("INSERT INTO samples(ts,app_id,cpu,mem_mb,healthy,latency_ms,up,total) VALUES(?,?,?,?,?,?,?,?)", samples)
         self.db.many("INSERT INTO ctr_samples(ts,kind,ref_id,name,server,cpu,mem_mb,up) VALUES(?,?,?,?,?,?,?,?)", containers)
         for a, act in on_air:
-            self.usage_alerts(a, act, now)
-        self.sample_host(now)
+            self.p.monitoring.usage_alerts(a, act, now)
+        self.p.monitoring.sample_host(now)
         try:
             if self.db.one("SELECT 1 FROM databases UNION ALL SELECT 1 FROM services LIMIT 1"):
                 local = next((stats_by[pl["where"]] for pl in local_placements if pl["where"] in stats_by), None)
                 local = self.engine.stats() if local is None else local     # `docker stats` ocupa o Docker por 1 a 2 s: uma leitura por ciclo
-                self.sample_databases(now, local)
-                self.sample_services(now, local)
+                self.p.monitoring.sample_databases(now, local)
+                self.p.monitoring.sample_services(now, local)
         except Exception:  # noqa: BLE001
             pass
         if now - self._housekept >= HOUSEKEEPING_SECONDS:
             self._housekept = now
             self._housekeeping(now)
-        self.evaluate_alerts()
+        self.p.monitoring.evaluate_alerts()
 
     _housekept = 0.0
 
@@ -157,7 +158,7 @@ class BackgroundMixin:
                 time.sleep(0.01)
         self.db.x("DELETE FROM usage_hourly WHERE hour<?", (int((now - 400 * 86400) // 3600),))
         self.db.x("DELETE FROM tokens WHERE expires_at<?", (now,))
-        for clean in (self.db.shrink if not self._running else bool, self.terminal_cleanup, self.audit_cleanup, self.kept_logs_cleanup, self.visits_cleanup, self._leftovers, lambda: self.engine.old_packages(now)):
+        for clean in (self.db.shrink if not self.p._running else bool, self.p.machines.terminal_cleanup, self.p.access.audit_cleanup, self.p.machines.kept_logs_cleanup, self.p.network.visits_cleanup, self._leftovers, lambda: self.engine.old_packages(now)):
             try:
                 clean()
             except Exception:  # noqa: BLE001
@@ -172,16 +173,16 @@ class BackgroundMixin:
 
     def _health_alert(self, a, up, total):
         """Aplicação fora do ar (2 amostras seguidas sem resposta, evita alarme falso) ou degradada (parte das réplicas)."""
-        st = self._health.setdefault(a["id"], {"fails": 0})
+        st = self.p._health.setdefault(a["id"], {"fails": 0})
         st["fails"] = st["fails"] + 1 if up == 0 else 0
-        self.set_alert(f"app.down:{a['id']}", st["fails"] >= 2 and not a["maintenance_at"], "critical", f"{a['name']} está fora do ar",
-                       self.app_situation(a, {"up": up, "total": total})[1], "health.down", "health.up")
-        self.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
+        self.p.monitoring.set_alert(f"app.down:{a['id']}", st["fails"] >= 2 and not a["maintenance_at"], "critical", f"{a['name']} está fora do ar",
+                       self.p.monitoring.app_situation(a, {"up": up, "total": total})[1], "health.down", "health.up")
+        self.p.monitoring.set_alert(f"app.degraded:{a['id']}", 0 < up < total, "warning", f"{a['name']} com réplicas fora do ar", f"{up}/{total} réplicas saudáveis")
 
     def poll_once(self):
         for a in self.db.q(AUTO_DEPLOYED):
             try:
-                head = gitops.remote_head(self.repo_of(a), self.clone_token(a), a["branch"])
+                head = gitops.remote_head(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"])
             except gitops.GitError:
                 continue
             if not head:
@@ -190,20 +191,20 @@ class BackgroundMixin:
                 self.db.x("UPDATE apps SET last_seen_sha=? WHERE id=?", (head, a["id"]))
             elif head != a["last_seen_sha"]:
                 try:
-                    self.auto_deploy("github-poll", a["id"], "poll", head)
+                    self.p.deploys.auto_deploy("github-poll", a["id"], "poll", head)
                 except PanelError:
                     pass
 
     def start_background(self):
         log = get_logger(self.cfg.logs_dir, "panel")
         self._ticking = set()
-        threading.Thread(target=self.recover_deploys, args=(self.finish_interrupted(),), daemon=True).start()
+        threading.Thread(target=self.p.deploys.recover_deploys, args=(self.p.deploys.finish_interrupted(),), daemon=True).start()
 
         def loop(fn, every, stretch=1):
             # modo econômico: sem ninguém usando o painel, as rotinas que não precisam de pressa rodam menos vezes
             # (a espera é reavaliada a cada volta: assim que alguém abre o painel, a coleta retoma o ritmo normal)
             skipped = 0
-            while not self.stop_flag.wait(every):
+            while not self.p.stop_flag.wait(every):
                 skipped += 1
                 if stretch and skipped < self.eco_factor():
                     continue
@@ -215,8 +216,8 @@ class BackgroundMixin:
                     log.exception("rotina %s falhou", fn.__name__)
                 finally:
                     self._ticking.discard(fn.__name__)
-        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.backup_tick, 60), (self.visits_tick, 60), (self.catalog_tick, 600), (self.tunnel_tick, 60), (self.offsite_tick, 60), (self.restore_test_tick, 300), (self.pitr_tick, 300), (self.check_servers_tick, 300), (self.certs_tick, 900), (self.heartbeat_tick, 15), (self.prepare_tick, 10), (self.tools_tick, 10), (self.slow_tick, 20), (self.github_tick, 300), (self.checks_tick, 300), (self.monitoring_tick, 60), (self.cron_tick, 20), (self.previews_tick, 120), (self.vaults_tick, 3600), (self.ansible_drift_tick, 3600), (self.ansible_schedule_tick, 20), (self.tests_tick, 20), (self.deps_tick, 3600), (self.service_updates_tick, 900), (self.queue_tick, QUEUE_SECONDS)):
-            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.prepare_tick, self.tools_tick, self.slow_tick, self.backup_tick, self.offsite_tick, self.pitr_tick, self.heartbeat_tick, self.cron_tick, self.ansible_schedule_tick, self.tests_tick, self.queue_tick, self.deps_tick) else 1), daemon=True).start()
+        for fn, every in ((self.sample_once, self.cfg.sample_seconds), (self.poll_once, self.cfg.poll_seconds), (self.p.copies.backup_tick, 60), (self.p.network.visits_tick, 60), (self.p.catalog.catalog_tick, 600), (self.p.network.tunnel_tick, 60), (self.p.copies.offsite_tick, 60), (self.p.copies.restore_test_tick, 300), (self.p.data.pitr_tick, 300), (self.p.monitoring.check_servers_tick, 300), (self.p.network.certs_tick, 900), (self.p.monitoring.heartbeat_tick, 15), (self.prepare_tick, 10), (self.tools_tick, 10), (self.p.deploys.slow_tick, 20), (self.p.git.github_tick, 300), (self.p.monitoring.checks_tick, 300), (self.p.monitoring.monitoring_tick, 60), (self.p.testing.cron_tick, 20), (self.p.apps.previews_tick, 120), (self.p.vaults.vaults_tick, 3600), (self.p.ansible.ansible_drift_tick, 3600), (self.p.ansible.ansible_schedule_tick, 20), (self.p.testing.tests_tick, 20), (self.p.assistant.deps_tick, 3600), (self.p.catalog.service_updates_tick, 900), (self.p.deploys.queue_tick, QUEUE_SECONDS)):
+            threading.Thread(target=loop, args=(fn, every, 0 if fn in (self.prepare_tick, self.tools_tick, self.p.deploys.slow_tick, self.p.copies.backup_tick, self.p.copies.offsite_tick, self.p.data.pitr_tick, self.p.monitoring.heartbeat_tick, self.p.testing.cron_tick, self.p.ansible.ansible_schedule_tick, self.p.testing.tests_tick, self.p.deploys.queue_tick, self.p.assistant.deps_tick) else 1), daemon=True).start()
 
     # ------------------------------------------------------------------ modo econômico
     _last_activity = 0.0
@@ -237,22 +238,17 @@ class BackgroundMixin:
             pass
         return n
 
-    def busy_apps(self):
-        """Pipelines que estão mesmo trabalhando: os pausados à espera de aprovação podem ficar assim por horas e não contam."""
-        paused = {r["app_id"] for r in self.db.q("SELECT app_id FROM deployments WHERE approval='pending'")}
-        return self._running - paused
-
     _ticking = frozenset()        # rotinas trabalhando agora
 
     def idle(self):
         """Nada em andamento que uma parada interromperia, nem mesmo uma publicação à espera de aprovação."""
-        return not (self._running or self._restarting or any(t.is_alive() for t in self.threads) or self._test_stops or self._ticking or self._ans_lock.locked() or (self._mon_update or {}).get("running"))
+        return not (self.p._running or self.p._restarting or any(t.is_alive() for t in self.p.threads) or self.p.testing._test_stops or self._ticking or self.p.ansible._ans_lock.locked() or (self.p.monitoring._mon_update or {}).get("running"))
 
     def wait_idle(self, timeout=60, paused_ok=False):
         """Espera os pipelines terminarem; com `paused_ok`, os pausados à espera de aprovação não seguram a espera."""
         end = time.time() + timeout
         while time.time() < end:
-            if not (self.busy_apps() if paused_ok else self._running):
+            if not (self.p.deploys.busy_apps() if paused_ok else self.p._running):
                 return True
             time.sleep(0.05)
         return False

@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import devsecops as ds, gitops, jobs, testdetect, testkinds, testreport
+from .area import Area
 from .enginetests import APP_HOST, TIMED_OUT
 from .logs import get_logger
 from .errors import whole
@@ -61,7 +62,7 @@ class Result:
     log: str = ""
 
 
-class AppTestsMixin:
+class AppTestsMixin(Area):
     # ------------------------------------------------------------------ consultas
     def _tests_owner(self, a):
         return a["preview_of"] or a["id"]
@@ -100,19 +101,19 @@ class AppTestsMixin:
     def tests_overview(self, app_id, user=None):
         """Tudo o que a aba Testes mostra, inclusive o teste que já mora na configuração da pipeline.
         Quem é de uma organização acompanha os resultados dos testes ligados; o comando, o repositório e as variáveis ficam com a equipe."""
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if a["preview_of"]:
             raise self.Error("uma cópia usa os testes da aplicação original", 409)
         runs = {}
         for r in self.db.q("""SELECT * FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY test_id ORDER BY id DESC) AS pos FROM test_runs WHERE app_id=?) WHERE pos<=? ORDER BY id DESC""", (app_id, HISTORY)):
             runs.setdefault(r["test_id"], []).append(r)
-        steps = {**a, **self.default_steps(a)}
+        steps = {**a, **self.p.deploys.default_steps(a)}
         tests = [self._test_public(t, runs.get(t["id"], [])) for t in self.db.q("SELECT * FROM app_tests WHERE app_id=? ORDER BY id", (app_id,))]
         if (user or {}).get("client_id") is not None:
             return {"tests": [{k: t[k] for k in FOR_ORGS} for t in tests if t["enabled"]], "pipeline_tests": bool(steps["test_command"])}
         return {"tests": tests, "idle": [t["name"] for t in self.idle_tests(a) or []],
-                "pipeline": {"image": steps["test_image"] or "", "command": steps["test_command"] or ""}, "required": "tests" in self.locks_for(a), "has_page": a["kind"] in ("web", "compose"),
-                "candidate": a["kind"] == "web", "test_env": bool(self.test_env(app_id)), "published": bool(a["current_deployment_id"]), "variables": sorted(self.effective_env(app_id)), "domain": a["domain"] or ""}
+                "pipeline": {"image": steps["test_image"] or "", "command": steps["test_command"] or ""}, "required": "tests" in self.p.deploys.locks_for(a), "has_page": a["kind"] in ("web", "compose"),
+                "candidate": a["kind"] == "web", "test_env": bool(self.p.apps.test_env(app_id)), "published": bool(a["current_deployment_id"]), "variables": sorted(self.p.apps.effective_env(app_id)), "domain": a["domain"] or ""}
 
     def test_run_view(self, app_id, run_id, user=None):
         """Um resultado com os casos e o log. Numa organização, o log do teste segue a regra do log da aplicação: só o perfil dev lê."""
@@ -199,7 +200,7 @@ class AppTestsMixin:
 
     def test_save(self, actor, app_id, d, test_id=None):
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         if a["preview_of"] or a["store_item"]:
             raise self.Error("os testes ficam na aplicação original" if a["preview_of"] else "aplicativos do catálogo não têm testes próprios", 409)
         old = self._get_test(app_id, test_id) if test_id else None
@@ -220,7 +221,7 @@ class AppTestsMixin:
 
     def test_remove(self, actor, app_id, test_id):
         self.require(actor, "dev")
-        a, t = self.get_app(app_id), self._get_test(app_id, test_id)
+        a, t = self.p.apps.get_app(app_id), self._get_test(app_id, test_id)
         self._test_guard(actor, t, {})
         if self.db.one("SELECT 1 FROM test_runs WHERE test_id=? AND status IN ('queued','running')", (test_id,)):
             raise self.Error("este teste está rodando; cancele ou espere terminar", 409)
@@ -231,21 +232,21 @@ class AppTestsMixin:
         for t in tests:
             self.db.x("DELETE FROM test_runs WHERE test_id=?", (t["id"],))
             self.db.x("DELETE FROM app_tests WHERE id=?", (t["id"],))
-            self.set_alert(self._test_alert(t), False)
+            self.p.monitoring.set_alert(self._test_alert(t), False)
             shutil.rmtree(self._test_repo(t), ignore_errors=True)
 
     # ------------------------------------------------------------------ procurar testes num repositório
     def tests_found(self, actor, app_id, d):
         """Sugestões prontas para salvar: do repositório da aplicação ou de outro endereço, sem rodar nada."""
         self.require(actor, "dev")
-        a, url = self.get_app(app_id), str(d.get("repo_url") or "").strip()
+        a, url = self.p.apps.get_app(app_id), str(d.get("repo_url") or "").strip()
         try:
             if not url:
                 with tempfile.TemporaryDirectory(prefix="tb-tests-") as tmp:
-                    dest = self._repo_dir(a)
+                    dest = self.p.deploys._repo_dir(a)
                     if not (dest / ".git").exists():      # ainda não publicou nenhuma vez
                         dest = Path(tmp) / "repo"
-                        gitops.clone_shallow(self.repo_of(a), self.clone_token(a), a["branch"], dest)
+                        gitops.clone_shallow(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"], dest)
                     return {"found": testdetect.detect(dest)}
             why = gitops.validate_repo_url(url, self.cfg.allow_local_repos)
             branch = str(d.get("branch") or "").strip()
@@ -273,13 +274,13 @@ class AppTestsMixin:
         os prontos só leem páginas e conferem a produção. Quem só precisa do código usa, na falta de uma versão, o último commit da branch."""
         opens = t["opens_app"]
         if opens and t["source"] != "ready":
-            env = self.test_env(a["id"])
+            env = self.p.apps.test_env(a["id"])
             a = env if env and env["current_deployment_id"] else a
         dep = self.db.one("SELECT id, commit_sha FROM deployments WHERE id=?", (a["current_deployment_id"],)) if a["current_deployment_id"] else None
         if opens and not dep:
             raise self.Error("publique a aplicação antes: este teste precisa dela no ar", 409)
         if opens:
-            return self._place_at(a, self.placements(a, persist=False)[0][0], dep["commit_sha"], dep["id"])
+            return self._place_at(a, self.p.machines.placements(a, persist=False)[0][0], dep["commit_sha"], dep["id"])
         return Place(a, dep["commit_sha"] if dep else "", dep["id"] if dep else None)
 
     # ------------------------------------------------------------------ execução
@@ -297,7 +298,7 @@ class AppTestsMixin:
     def tests_init(self):
         """Ao ligar o painel: o que ficou pela metade é encerrado, e os containers que sobraram saem."""
         self._test_slots, self._test_stops, self._test_git, self._idle_seen = threading.BoundedSemaphore(AT_ONCE), {}, threading.Lock(), {}
-        if self.owns_work and self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
+        if self.p.owns_work and self.db.one("SELECT 1 FROM test_runs WHERE status IN ('queued','running')"):
             self.db.x("UPDATE test_runs SET status='error', note='o painel reiniciou no meio do teste', finished_at=? WHERE status IN ('queued','running')", (time.time(),))
             threading.Thread(target=self.engine.clean_tests, daemon=True, name="limpa-testes").start()
 
@@ -309,8 +310,8 @@ class AppTestsMixin:
 
     def start_test(self, actor, app_id, test_id, trigger="manual"):
         """Roda um teste agora, contra a versão que está no ar. Devolve o número da execução."""
-        a, t = self.get_app(app_id), self._get_test(app_id, test_id)
-        with self._mu:
+        a, t = self.p.apps.get_app(app_id), self._get_test(app_id, test_id)
+        with self.p._mu:
             if self.db.one("SELECT 1 FROM test_runs WHERE test_id=? AND trigger!='pipeline' AND status IN ('queued','running')", (test_id,)):
                 raise self.Error("este teste já está rodando", 409)
             rid = self._new_run(t, self._live_place(a, t), trigger, actor)
@@ -330,13 +331,13 @@ class AppTestsMixin:
 
     def _test_job(self, t, app_id, rid, trigger):
         stop = self._test_stops[rid]
-        while app_id in self.busy_apps() and not stop.is_set() and not self.stop_flag.wait(1):
+        while app_id in self.p.deploys.busy_apps() and not stop.is_set() and not self.p.stop_flag.wait(1):
             pass                                  # no meio de uma publicação os containers estão sendo trocados
-        run = self._run_test(t, lambda: self._live_place(self.get_app(app_id), t), rid)
+        run = self._run_test(t, lambda: self._live_place(self.p.apps.get_app(app_id), t), rid)
         bad = run["status"] in ("failed", "error")
         if trigger == "schedule" or not bad:
-            app = self.get_app(app_id)
-            self.set_alert(self._test_alert(t), bad, "warning", f"Teste {t['name']} de {app['name']} falhou", run["note"] or "veja o resultado na aba Testes", "test.failed", "alert.resolved")
+            app = self.p.apps.get_app(app_id)
+            self.p.monitoring.set_alert(self._test_alert(t), bad, "warning", f"Teste {t['name']} de {app['name']} falhou", run["note"] or "veja o resultado na aba Testes", "test.failed", "alert.resolved")
 
     def _run_test(self, t, place, rid):
         """Espera a vez, roda e grava. `place` pode ser uma função, para olhar a versão no ar só quando a vez chegar. Devolve a linha gravada."""
@@ -415,7 +416,7 @@ class AppTestsMixin:
             else:
                 code += self._test_code(t, place, env)
                 keys = set(json.loads(t["env_keys"]))
-                secret = {k: v for k, v in self.runtime_env(place.app["id"], said.append, fresh=False).items() if k in keys} if keys else {}
+                secret = {k: v for k, v in self.p.vaults.runtime_env(place.app["id"], said.append, fresh=False).items() if k in keys} if keys else {}
             self.ensure_test_image(image, said.append)
             workdir = "/src" if t["dir"] in ("", ".") else f"/src/{t['dir']}"
             rc, out, files = self.engine.run_isolated(self._test_box(rid), image, command, {**secret, **env}, code, workdir, t["memory"], t["minutes"] * 60, join=place.container if t["opens_app"] else "", cache=place.app["slug"])
@@ -446,11 +447,11 @@ class AppTestsMixin:
 
     def _app_code(self, place, prefix, needed):
         """O código da versão testada. Falta no clone quando a aplicação nunca publicou ou recebeu a versão promovida do ambiente de teste."""
-        a, dest = place.app, self._repo_dir(place.app)
+        a, dest = place.app, self.p.deploys._repo_dir(place.app)
         if not a["repo_url"]:
             return []
         try:
-            return [gitops.pack(dest, gitops.ensure_commit(self.repo_of(a), self.clone_token(a), a["branch"], dest, place.sha), prefix)]
+            return [gitops.pack(dest, gitops.ensure_commit(self.p.git.repo_of(a), self.p.git.clone_token(a), a["branch"], dest, place.sha), prefix)]
         except gitops.GitError:
             if needed:
                 raise
@@ -458,8 +459,8 @@ class AppTestsMixin:
 
     def ensure_test_image(self, ref, log):
         """Baixa a imagem do teste se faltar, com o login do registry e a proteção contra o limite do Docker Hub."""
-        with self.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
-            log(f"imagem de teste {ref}: {self.ensure_base_image(ref, cfg, log, engine=self.engine)}")
+        with self.p.security.registry_scope(hosts={ds.parse_ref(ref)["registry"]}) as (cfg, _errs):
+            log(f"imagem de teste {ref}: {self.p.security.ensure_base_image(ref, cfg, log, engine=self.engine)}")
 
     # ------------------------------------------------------------------ vários de uma vez (pipeline)
     def run_tests_in(self, tests, place, log):

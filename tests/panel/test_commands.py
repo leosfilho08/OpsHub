@@ -12,6 +12,7 @@ import pytest
 
 from fake_engine import FakeEngine
 from panel import __version__, bootguard, cli, routines
+from panel.areas import Copies, Network
 from panel.config import Config
 from panel.service import Panel, Visitor
 from panel.vault import Vault
@@ -169,20 +170,20 @@ def test_rebuild_with_nothing_missing_and_with_failures(call, made, monkeypatch)
     code, out, _ = call("rebuild")
     assert code == 0 and "Nada a fazer" in out
     steps = [{"status": "ok", "name": "banco", "detail": "voltou"}, {"status": "manual", "name": "app", "detail": "falta o token"}]
-    monkeypatch.setattr(Visitor, "rebuild_run", lambda self, who, log: [log(s) or s for s in steps])
+    monkeypatch.setattr(Copies, "rebuild_run", lambda self, who, log: [log(s) or s for s in steps])
     code, out, _ = call("rebuild")
     assert code == 1 and "[PENDENTE] app: falta o token" in out and "1 de 2 itens reconstruídos. Resolva" in out
 
     def busy(self, who, log):
         raise self.Error("já há uma reconstrução")
-    monkeypatch.setattr(Visitor, "rebuild_run", busy)
+    monkeypatch.setattr(Copies, "rebuild_run", busy)
     assert call("rebuild")[:2] == (1, "erro: já há uma reconstrução\n")
 
 
 def test_open_the_panel_to_the_local_network(call, made, monkeypatch):
     view, asked = {"url": "", "grafana": "", "why": ""}, []
-    monkeypatch.setattr(Visitor, "lan_view", lambda self: view)
-    monkeypatch.setattr(Visitor, "lan_save", lambda self, user, d: asked.append((user["role"], d)) or view.update(url="https://10.0.0.2:8443", grafana="https://10.0.0.2:3443"))
+    monkeypatch.setattr(Network, "lan_view", lambda self: view)
+    monkeypatch.setattr(Network, "lan_save", lambda self, user, d: asked.append((user["role"], d)) or view.update(url="https://10.0.0.2:8443", grafana="https://10.0.0.2:3443"))
     assert "só abre nesta máquina" in call("lan")[1] and not asked
     code, out, _ = call("lan", "on")
     assert code == 0 and asked == [("admin", {"on": True})] and "https://10.0.0.2:8443" in out and "Grafana na rede local" in out
@@ -190,7 +191,7 @@ def test_open_the_panel_to_the_local_network(call, made, monkeypatch):
 
     def refuse(self, user, d):
         raise self.Error("sem endereço")
-    monkeypatch.setattr(Visitor, "lan_save", refuse)
+    monkeypatch.setattr(Network, "lan_save", refuse)
     assert call("lan", "off")[:2] == (1, "sem endereço\n")
 
 

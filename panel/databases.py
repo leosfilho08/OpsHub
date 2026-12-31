@@ -6,6 +6,7 @@ import secrets
 import time
 
 from . import dbengines, dbtrouble, legacy
+from .area import Area
 from .dbengines import DB_ENGINES, ENGINE_NAMES
 from .db import next_id
 from .diagnose import redact
@@ -16,7 +17,7 @@ SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 ENVKEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,63}$")
 
 
-class DatabasesMixin:
+class DatabasesMixin(Area):
     def db_url(self, d):
         return dbengines.url(d)
 
@@ -42,8 +43,8 @@ class DatabasesMixin:
         mount = mount or spec["mount"]
         if not self.IMAGE_REF.match(image) or not re.match(r"^/[A-Za-z0-9._/-]{1,120}$", mount):
             raise PanelError("imagem ou pasta de dados inválida")
-        self.image_policy_gate(image)
-        loc = self.storage_check_for_install(int(storage_id)) if storage_id else None
+        self.p.security.image_policy_gate(image)
+        loc = self.p.machines.storage_check_for_install(int(storage_id)) if storage_id else None
         pw = secrets.token_urlsafe(18)
         user, dbn = "app", name.replace("-", "_")
         container, volume, data_base = f"tb-db-{name}", f"tb-db-{name}", ""
@@ -53,7 +54,7 @@ class DatabasesMixin:
             if not ok:
                 raise PanelError(f"não consegui criar a pasta de dados em {loc['path']}: {out}", 500)
             data_base, volume = f"{loc['path']}/{folder}", f"{loc['path']}/{folder}/data"
-        port = self.free_port("databases")
+        port = self.p.apps.free_port("databases")
         env, cmd = dbengines.start_config({"engine": engine_name, "db_user": user, "db_password": pw, "db_name": dbn, "image": image})
         did = self.db.x(f"INSERT INTO databases(id,name,engine,container,volume,db_name,db_user,db_password,port,status,created_at,storage_id,data_base,image,mount,store_item) VALUES({next_id('databases', 'database')},?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         (name, engine_name, container, volume, dbn, user, self.db.seal(pw), port, "starting", time.time(), loc["id"] if loc else None, data_base, image, mount, store_item))
@@ -69,7 +70,7 @@ class DatabasesMixin:
         return {"id": sid, "name": r["name"], "path": r["path"]} if r else None
 
     def databases(self, actor):
-        rows, store = self.db.q("SELECT * FROM databases ORDER BY name"), self.store_logos()
+        rows, store = self.db.q("SELECT * FROM databases ORDER BY name"), self.p.apps.store_logos()
         out = []
         for d in rows:
             now = self.database_now(d)
@@ -95,7 +96,7 @@ class DatabasesMixin:
             # o container não existe (falhou ao criar ou foi removido): recria com o mesmo volume e a mesma senha
             ok, out = self._recreate_database(d)
             if ok:
-                self.settle_database(d)
+                self.p.network.settle_database(d)
         else:
             ok, out = self.engine.container_action(d["container"], action)
         self.db.audit(actor["username"], f"banco.{action}", d["name"], "" if ok else out)
@@ -147,7 +148,7 @@ class DatabasesMixin:
             self.db.audit(actor["username"], "banco.versao_trocada", d["name"], image if ok else out)
             if not ok:
                 raise PanelError(f"falhou: {out}", 500)
-            self.settle_database(d)
+            self.p.network.settle_database(d)
         return {"ok": True}
 
     def _recreate_database(self, d):
@@ -200,7 +201,7 @@ class DatabasesMixin:
         """Edita o banco: limite de memória/CPU e política de reinício do container (os dados não são tocados)."""
         self.require(actor, "admin")
         row = self._db(db_id)
-        out = self.docker_update(actor, row["container"], d)
+        out = self.p.machines.docker_update(actor, row["container"], d)
         self.db.audit(actor["username"], "banco.editado", row["name"], str({k: d.get(k) for k in ("memory_mb", "cpus", "restart")}))
         return out
 
@@ -218,22 +219,22 @@ class DatabasesMixin:
 
     def link_database(self, actor, app_id, db_id, env_name=None):
         self.require(actor, "dev")
-        a = self.get_app(app_id)
+        a = self.p.apps.get_app(app_id)
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if not d:
             raise PanelError("banco não encontrado", 404)
         self._same_org_database(a, d)
-        env_name = env_name or self.wanted_env(a, d["engine"])
+        env_name = env_name or self.p.apps.wanted_env(a, d["engine"])
         if not ENVKEY.match(env_name):
             raise PanelError("nome de variável inválido", 400, {"field": "env_name"})
         self.db.x("INSERT OR REPLACE INTO app_databases(app_id,database_id,env_name) VALUES(?,?,?)", (app_id, db_id, env_name))
-        self.settle_database(d)
+        self.p.network.settle_database(d)
         self.db.audit(actor["username"], "banco.vinculado", f"{a['name']}↔{d['name']}", env_name)
 
     def _same_org_database(self, a, d):
         """Um banco usado por uma organização com rede separada não pode ser aberto para quem está fora dela."""
         for o in self.db.q("SELECT a.* FROM app_databases x JOIN apps a ON a.id=x.app_id WHERE x.database_id=? AND x.app_id<>?", (d["id"], a["id"])):
-            if self.org_network(o) != self.org_network(a):
+            if self.p.network.org_network(o) != self.p.network.org_network(a):
                 raise PanelError(f"o banco {d['name']} já é usado por {o['name']}, que é de outra organização; crie um banco para esta aplicação", 409)
 
     def unlink_database(self, actor, app_id, db_id):
@@ -241,7 +242,7 @@ class DatabasesMixin:
         self.db.x("DELETE FROM app_databases WHERE app_id=? AND database_id=?", (app_id, db_id))
         d = self.db.one("SELECT * FROM databases WHERE id=?", (db_id,))
         if d:
-            self.settle_database(d)
+            self.p.network.settle_database(d)
         self.db.audit(actor["username"], "banco.desvinculado", f"{app_id}↔{db_id}")
 
     def delete_database(self, actor, db_id, delete_data=False):

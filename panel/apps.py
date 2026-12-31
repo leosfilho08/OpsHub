@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 
 from . import gitops, jobs as jobsmod, proxy as proxymod, publishwindow, repoconfig, rollout as rolloutmod, security
+from .area import Area
 from .appfacts import AppFacts
 from .appstate import app_state
 from .db import ident, next_id
@@ -24,14 +25,14 @@ PIPELINE_FIELDS = ("branch", "context_dir", "dockerfile", "health_path", "test_i
                    "auto_deploy", "require_approval", "backup_before_deploy", "require_ci", "deploy_window", "custom_stages", "pipeline_follow", "pipeline_toml")
 
 
-class AppsMixin:
+class AppsMixin(Area):
     # ------------------------------------------------------------------ portas
     def free_port(self, kind, offset=0):
         """Porta livre na faixa de `kind` (Rede, Ajustes). `offset` afasta os containers de teste uns dos outros."""
-        first, last = self.port_range(kind)
+        first, last = self.p.network.port_range(kind)
         used = ({r["host_port"] for r in self.db.q("SELECT host_port FROM apps")} | {r["port"] for r in self.db.q("SELECT port FROM databases")}
                 | {r["host_port"] for r in self.db.q("SELECT host_port FROM replicas")} | {r["host_port"] for r in self.db.q("SELECT host_port FROM service_ports")}
-                | {d["host_port"] for a in self.db.q("SELECT doors FROM apps WHERE doors!=''") for d in self.app_doors(a)} | self._temp_ports | set(self.reserved_ports()))
+                | {d["host_port"] for a in self.db.q("SELECT doors FROM apps WHERE doors!=''") for d in self.app_doors(a)} | self.p._temp_ports | set(self.p.network.reserved_ports()))
         for p in range(first + offset if first + offset <= last else first, last + 1):
             if p not in used and port_free(p):
                 return p
@@ -40,14 +41,14 @@ class AppsMixin:
     @contextlib.contextmanager
     def temp_port(self, offset=0):
         """Porta para um container temporário, reservada até ele iniciar: dois deploys ao mesmo tempo nunca recebem a mesma."""
-        with self._mu:
+        with self.p._mu:
             port = self.free_port("test", offset)
-            self._temp_ports.add(port)
+            self.p._temp_ports.add(port)
         try:
             yield port
         finally:
-            with self._mu:
-                self._temp_ports.discard(port)
+            with self.p._mu:
+                self.p._temp_ports.discard(port)
 
     # ------------------------------------------------------------------ apps
     def _validate_app(self, d, partial=False):
@@ -128,7 +129,7 @@ class AppsMixin:
                 raise PanelError("comando: até 500 caracteres, em uma linha", 400, {"field": "run_command"})
             out["run_command"] = rc
         if need("schedule"):
-            out["schedule"] = self.validate_schedule(d["schedule"]) if str(d["schedule"]).strip() else ""
+            out["schedule"] = self.p.testing.validate_schedule(d["schedule"]) if str(d["schedule"]).strip() else ""
         if need("strategy"):
             if d["strategy"] not in ("rolling", "canary", "bluegreen"):
                 raise PanelError("estratégia inválida (rolling, canary ou bluegreen)")
@@ -179,7 +180,7 @@ class AppsMixin:
             if dom:
                 if not proxymod.valid_domain(dom):
                     raise PanelError("domínio inválido (ex.: app.exemplo.com.br ou meu-app.localhost)", 400, {"field": "domain"})
-                other = self.domain_owner(dom, d.get("_app_id", 0))
+                other = self.p.network.domain_owner(dom, d.get("_app_id", 0))
                 if other:
                     raise PanelError(f"o domínio já está em uso por {other}", 409, {"field": "domain"})
             out["domain"] = dom
@@ -208,9 +209,9 @@ class AppsMixin:
         v.setdefault("container_port", 3000); v.setdefault("health_path", "/health")
         port = self.free_port("apps")
         if d.get("pipeline_follow") is not False:       # prévias e aplicativos do catálogo ficam fora do padrão
-            self.follow_on_create(v)
+            self.p.deploys.follow_on_create(v)
         cols = {"name": name, "slug": name, "host_port": port, "webhook_secret": secrets.token_hex(20), "created_at": time.time(), **v}
-        cols["git_account"] = self.account_for(actor, v["repo_url"])
+        cols["git_account"] = self.p.git.account_for(actor, v["repo_url"])
         cols.setdefault("auto_deploy", 1)
         cols.setdefault("trivy", 1)              # procurar CVEs vem ligado; barrar a publicação por causa delas é escolha de cada aplicação
         cols.setdefault("trivy_block", 0)
@@ -244,7 +245,7 @@ class AppsMixin:
         self.require(actor, "dev")
         if d.get("seen") is None:
             return self._update_app(actor, app_id, d)
-        with self._edit_mu:
+        with self.p._edit_mu:
             if d["seen"] != self.pipeline_rev(self.get_app(app_id)):
                 raise changed_meanwhile("os ajustes da pipeline desta aplicação mudaram")
             return self._update_app(actor, app_id, d)
@@ -258,14 +259,14 @@ class AppsMixin:
         v = self._validate_app({**d, "_app_id": app_id}, partial=True)
         self.test_env_guard(cur, v)
         self._check_kind(v, cur)
-        self.follow_on_update(cur, v, d.get("pipeline_follow"))
+        self.p.deploys.follow_on_update(cur, v, d.get("pipeline_follow"))
         if v.get("repo_url", cur["repo_url"]) != cur["repo_url"]:
-            v["git_account"] = self.account_for(actor, v["repo_url"])
+            v["git_account"] = self.p.git.account_for(actor, v["repo_url"])
         elif d.get("git_account"):                  # “usar a conta conectada” em uma aplicação que já existia
-            v["git_account"] = self.account_for(actor, cur["repo_url"])
+            v["git_account"] = self.p.git.account_for(actor, cur["repo_url"])
         moved = "client_id" in v and not cur["preview_of"]
         if moved:
-            self.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
+            self.p.network.assign_apps({app_id: v.pop("client_id")}, bool(d.get("force")))
         if "domain" in v:           # o principal novo pode ser um dos outros endereços; sem principal, os outros saem junto
             left = [x for x in extras(cur) if x["domain"] != v["domain"]] if v["domain"] else []
             v["extra_domains"] = json.dumps(left) if left else ""
@@ -274,17 +275,17 @@ class AppsMixin:
             self.db.x(f"UPDATE apps SET {','.join(ident(k) + '=?' for k in sv)} WHERE id=?", (*sv.values(), app_id))
         self.db.audit(actor["username"], "app.alterada", str(app_id), ",".join([k for k in v if k != "git_token"] + ["client_id"] * moved))
         if "domain" in v:
-            self.sync_proxy()
+            self.p.machines.sync_proxy()
 
     def delete_app(self, actor, app_id):
         self.require(actor, "admin")
         a = self.get_app(app_id)
         copies = self.db.q("SELECT * FROM apps WHERE preview_of=?", (app_id,))      # ambiente de teste e prévias saem junto
-        if {app_id, *(c["id"] for c in copies)} & self._running:
+        if {app_id, *(c["id"] for c in copies)} & self.p._running:
             raise PanelError("há uma publicação em andamento", 409)
         for c in copies:
             self._drop_copy(c)
-        act, stale = self.placements(a, persist=False)
+        act, stale = self.p.machines.placements(a, persist=False)
         for pl in act + stale:
             self.engine.for_server(pl["server"]).stop(pl["name"])
         if a["kind"] == "compose":
@@ -297,15 +298,15 @@ class AppsMixin:
             self.db.x("DELETE FROM deployment_commits WHERE deployment_id=?", (d["id"],))
         self.db.x("DELETE FROM deployments WHERE app_id=?", (app_id,))
         self.db.x("DELETE FROM tokens WHERE app_id=?", (app_id,))          # o número da aplicação pode ser de outra amanhã
-        self._dequeue(app_id)
-        self._forget_tests(self.db.q("SELECT id,app_id FROM app_tests WHERE app_id=?", (app_id,)))
+        self.p.deploys._dequeue(app_id)
+        self.p.testing._forget_tests(self.db.q("SELECT id,app_id FROM app_tests WHERE app_id=?", (app_id,)))
         self.db.x("DELETE FROM apps WHERE id=?", (app_id,))
         self.db.x("UPDATE inbox SET settled_at=? WHERE app_id=? AND settled_at IS NULL", (time.time(), app_id))
         self.db.x("DELETE FROM network_links WHERE kind='app' AND ref_id=?", (app_id,))
-        self.drop_app_alerts(app_id)
-        self.drop_kept_logs(a)
+        self.p.monitoring.drop_app_alerts(app_id)
+        self.p.machines.drop_kept_logs(a)
         self.db.audit(actor["username"], "app.removida", a["name"])
-        self.sync_proxy()
+        self.p.machines.sync_proxy()
 
     def get_app(self, app_id):
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
@@ -320,12 +321,12 @@ class AppsMixin:
 
     def start_seconds(self, a):
         """Quanto esperar a aplicação responder. Aplicativos de loja criam banco e tabelas na primeira vez."""
-        return max(self.health_timeout, 300) if a.get("store_item") else self.health_timeout
+        return max(self.p.health_timeout, 300) if a.get("store_item") else self.p.health_timeout
 
     def _app_url(self, a, replicas):
         """Endereço direto da primeira réplica. Num servidor remoto é o endereço dele; num cluster só se chega pelo domínio."""
         first = next((r for r in replicas if r["idx"] == 0), None) or {}
-        return "" if first.get("kind") == "kubernetes" else self.app_address(a, first.get("host") or "127.0.0.1")
+        return "" if first.get("kind") == "kubernetes" else self.p.network.app_address(a, first.get("host") or "127.0.0.1")
 
     def app_views(self, apps, user=None):
         """A lista inteira com os fatos lidos de uma vez."""
@@ -352,10 +353,10 @@ class AppsMixin:
             v["domain_url"] = f"https://{a['domain']}"
         v["other_domains"], v["access_user"] = extras(a), a["access_user"]
         if full:
-            v["lan"] = self.app_lan_view(a)
+            v["lan"] = self.p.network.app_lan_view(a)
         v["replica_list"] = [{"idx": r["idx"], "server": r["name"] or "local", "port": r["host_port"]} for r in replicas]
         v["awaiting_approval"] = facts.waiting(a)
-        v["running_pipeline"] = a["id"] in self._running
+        v["running_pipeline"] = a["id"] in self.p._running
         v["current"], v["last_deployment"], v["sample"] = cur, last, s = facts.current(a), facts.last(a), facts.sample(a)
         v["state"] = app_state(kind=a["kind"], current=bool(cur), running=v["running_pipeline"], awaiting_approval=bool(v["awaiting_approval"]),
                                last_status=(last or {}).get("status"), healthy=bool(s["healthy"]) if s else None, stopped=bool(a["stopped_at"]))
@@ -365,16 +366,16 @@ class AppsMixin:
         v["environment"] = a["environment"]
         v["test_env"] = None if a["preview_of"] else self.test_env_link(a, facts.test_env(a))
         v["tags"] = json.loads(facts.tags(a) or "[]")
-        v["publish_window"] = self.window_view(a, user, facts.queued(a)) if user else None
+        v["publish_window"] = self.p.deploys.window_view(a, user, facts.queued(a)) if user else None
         v["db_env"] = self.db_envs(a)
         if full:
             v["env_waiting"] = self.env_waiting(a)
         if full and user and user.get("client_id") is None:
-            v["pipeline"] = self.pipeline_link(a)
-            v.update(uses_registry=bool(self.db.setting("image_publish_ref")), tests_before=bool(self.tests_for(a, "before")), tests_after=self.tests_after(a))
+            v["pipeline"] = self.p.deploys.pipeline_link(a)
+            v.update(uses_registry=bool(self.db.setting("image_publish_ref")), tests_before=bool(self.p.testing.tests_for(a, "before")), tests_after=self.p.testing.tests_after(a))
         if full and user and security.ROLES[user["role"]] >= security.ROLES["dev"]:
             v["webhook_secret"] = a["webhook_secret"]
-        info = self.git_info(a, facts.gitlab_hosts())
+        info = self.p.git.git_info(a, facts.gitlab_hosts())
         v["git_provider"] = info["kind"] if info else None
         return v
 
@@ -390,7 +391,7 @@ class AppsMixin:
     def set_env(self, actor, app_id, items, delete=(), seen=None):
         """`seen`: {nome: `at` que a tela leu, ou None para variável nova}. Se outra pessoa mudou uma delas, nada é gravado."""
         self.require(actor, "dev")
-        with self._edit_mu:
+        with self.p._edit_mu:
             self._env_unchanged(app_id, seen or {}, set(delete))
             self._set_env(actor, app_id, items, delete)
 
@@ -407,7 +408,7 @@ class AppsMixin:
         a = self.get_app(app_id)
         old = {r["key"]: r["value"] for r in self.db.q("SELECT key,value FROM envs WHERE app_id=?", (app_id,))}
         for it in items:
-            self.check_env_ref(actor, str(it.get("value", "")), a, old.get(str(it.get("key", ""))))
+            self.p.vaults.check_env_ref(actor, str(it.get("value", "")), a, old.get(str(it.get("key", ""))))
         new = {}
         for it in items:
             k = str(it.get("key", ""))

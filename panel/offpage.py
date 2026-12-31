@@ -5,6 +5,7 @@ import base64
 import html
 import time
 
+from .area import Area
 from .errors import PanelError
 
 LOGO_BYTES = 48 * 1024           # um logo maior deixaria o arquivo do proxy pesado: aí fica só o nome
@@ -28,21 +29,21 @@ def page(brand, title, text, logo=""):
             f'<body><main><div class="b">{mark}</div><h1>{_safe(title)}</h1><p>{_safe(text)}</p><i style="background:{brand["color"]}"></i></main></body></html>')
 
 
-class OffPageMixin:
+class OffPageMixin(Area):
     def _logo_inline(self):
-        found = self.brand_logo_file() if self.db.setting("brand_logo_v") else None
+        found = self.p.access.brand_logo_file() if self.db.setting("brand_logo_v") else None
         return f"data:{found[1]};base64,{base64.b64encode(found[0]).decode()}" if found and len(found[0]) <= LOGO_BYTES else ""
 
     def down_page(self):
-        return page(self.brand(), "Voltamos já", "Este site está fora do ar por alguns instantes. A página tenta de novo sozinha.", self._logo_inline())
+        return page(self.p.access.brand(), "Voltamos já", "Este site está fora do ar por alguns instantes. A página tenta de novo sozinha.", self._logo_inline())
 
     def maintenance_page(self, a):
-        return page(self.brand(), "Em manutenção", a["maintenance_text"] or "Estamos fazendo uma melhoria e voltamos em breve.", self._logo_inline())
+        return page(self.p.access.brand(), "Em manutenção", a["maintenance_text"] or "Estamos fazendo uma melhoria e voltamos em breve.", self._logo_inline())
 
     def set_maintenance(self, actor, app_id, on, text=""):
         """Com a manutenção ligada, o proxy mostra o aviso no lugar do site. A aplicação continua rodando, e o painel a alcança normalmente."""
         self.require(actor, "dev")
-        a, text = self.get_app(app_id), str(text or "").strip()
+        a, text = self.p.apps.get_app(app_id), str(text or "").strip()
         if len(text) > TEXT_MAX:
             raise PanelError(f"o recado pode ter até {TEXT_MAX} caracteres", 400, {"field": "text"})
         if on:
@@ -52,10 +53,10 @@ class OffPageMixin:
                 raise PanelError("quem mostra o aviso é o proxy: ligue-o em Rede, Domínios", 409)
             self._no_cluster(a)
         self.db.x("UPDATE apps SET maintenance_at=?, maintenance_text=? WHERE id=?", ((a["maintenance_at"] or time.time()) if on else None, text if on else a["maintenance_text"], app_id))
-        ok, why = self.sync_proxy()
+        ok, why = self.p.machines.sync_proxy()
         if not ok:
             self.db.x("UPDATE apps SET maintenance_at=?, maintenance_text=? WHERE id=?", (a["maintenance_at"], a["maintenance_text"], app_id))
-            self.sync_proxy(force=True)
+            self.p.machines.sync_proxy(force=True)
             raise PanelError(f"o proxy recusou a mudança, então nada mudou: {str(why)[-200:]}", 500)
         self.db.audit(actor["username"], "app.manutencao_ligada" if on else "app.manutencao_desligada", a["name"], text)
         return {"ok": True}

@@ -4,6 +4,8 @@ Tudo roda em um container descartável, sem rede, que só enxerga a pasta pedida
 do servidor. O caminho vai como argumento, nunca dentro do texto do comando."""
 import re
 
+from .area import Area
+
 MAX_ITEMS = 1000
 
 LIST = r"""cd -- "$1" 2>/dev/null || exit 3
@@ -26,7 +28,7 @@ def _at(path):
     return "/data/" + path if path else "/data"
 
 
-class FilesMixin:
+class FilesMixin(Area):
     def folder_list(self, src, path):
         """[{name, dir, link, size, at}] ou None se a pasta não existe; até MAX_ITEMS + 1."""
         rc, out = self._run(["run", "--rm", "--network", "none", *self._mount_args(src, "/data", True), "--entrypoint", "sh", "alpine:3.20", "-c", LIST, "sh", _at(path)], timeout=120)

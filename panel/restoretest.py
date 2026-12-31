@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from . import dbengines
+from .area import Area
 from .backups import file_sha
 from .enginecopies import LIST
 from .offsite import SENT, download
@@ -31,7 +32,7 @@ TRIAL = "tb-ensaio"
 ALERT = "backup.restore_test:"
 
 
-class RestoreTestMixin:
+class RestoreTestMixin(Area):
     _restoring = None             # o que está sendo testado agora
     _restore_cleaned = False      # as sobras de antes de o painel reiniciar já foram apagadas?
     trial_timeout = 180
@@ -78,18 +79,18 @@ class RestoreTestMixin:
     def restore_test_tick(self):
         """Um item por vez, e nunca durante um deploy: o teste não pode atrapalhar quem está trabalhando."""
         every, now = self.restore_test_every(), time.time()
-        if self._restoring or any(j["running"] for j in list(self._pitr_jobs.values())):      # a limpeza apagaria o banco de ensaio da volta ao minuto
+        if self._restoring or any(j["running"] for j in list(self.p._pitr_jobs.values())):      # a limpeza apagaria o banco de ensaio da volta ao minuto
             return
         if not self._restore_cleaned:
             self._restore_cleaned = True
             self.restore_test_cleanup()
-        if not every or self._running:
+        if not every or self.p._running:
             return
         items = self._restore_items()
         names = {ALERT + self._restore_key(b) for b, _ in items}
         for a in self.db.q("SELECT key FROM alerts WHERE resolved_at IS NULL AND key LIKE ?", (ALERT + "%",)):
             if a["key"] not in names:                 # o item foi removido
-                self.set_alert(a["key"], False)
+                self.p.monitoring.set_alert(a["key"], False)
         for b, last in items:
             first = self.db.one("SELECT MIN(created_at) at FROM backups WHERE kind=? AND ref_id IS ? AND ref_name=?", (b["kind"], b["ref_id"], b["ref_name"]))["at"]
             if now - last["at"] >= every * DAY if last else now - first >= FIRST_AFTER:
@@ -107,7 +108,7 @@ class RestoreTestMixin:
         return {"ok": True}
 
     def _restore_test_start(self, items, user):
-        with self._mu:
+        with self.p._mu:
             if self._restoring:
                 return False
             self._restoring = {"name": items[0]["ref_name"]}
@@ -121,7 +122,7 @@ class RestoreTestMixin:
                 self._restoring = None
         t = threading.Thread(target=run, daemon=True, name="restore-test")
         t.start()
-        self.threads.append(t)
+        self.p.threads.append(t)
         return True
 
     # ------------------------------------------------------------------ testar
@@ -141,7 +142,7 @@ class RestoreTestMixin:
         self.db.x("DELETE FROM restore_tests WHERE kind=? AND ref_id IS ? AND ref_name=? AND id NOT IN (SELECT id FROM restore_tests WHERE kind=? AND ref_id IS ? AND ref_name=? ORDER BY id DESC LIMIT ?)",
                   (b["kind"], b["ref_id"], b["ref_name"]) * 2 + (KEEP,))
         self.db.audit(user, "backup.testado", b["ref_name"], f"{b['file']} {'restaura' if ok else 'NÃO restaura'}: {detail}"[:300])
-        self.set_alert(ALERT + self._restore_key(b), not ok, "critical", f"O backup de {b['ref_name']} não restaurou no teste", detail)
+        self.p.monitoring.set_alert(ALERT + self._restore_key(b), not ok, "critical", f"O backup de {b['ref_name']} não restaurou no teste", detail)
         return ok, detail
 
     def _trial_file(self, b, outside, tmp):

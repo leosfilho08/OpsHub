@@ -11,6 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from .area import Area
 from . import legacy
 
 
@@ -320,7 +321,7 @@ def _with_timeout(fn, seconds):
     return out.get("r")
 
 
-class DiagnoseMixin:
+class DiagnoseMixin(Area):
     # ------------------------------------------------------------------ teste de conexão do repositório (mostra ONDE a rede falha)
     @staticmethod
     def _net_resolve(host):
@@ -416,7 +417,7 @@ class DiagnoseMixin:
 
     def _rollback_diagnosis(self, d, stage, r):
         """Versão antiga que não sobe depois de uma migração: a causa provável é o banco, que já mudou, e não a porta."""
-        later = self.migrations_after(d["app_id"], d["rollback_of"])
+        later = self.p.deploys.migrations_after(d["app_id"], d["rollback_of"])
         if not later:
             return r
         cause = "A versão antiga não funcionou com o banco atual: ele foi alterado por uma migração depois dela. A versão nova continua no ar."
@@ -437,7 +438,7 @@ class DiagnoseMixin:
         sc = self.db.one("SELECT log FROM stages WHERE deployment_id=? AND name='scan'", (d["id"],))
         r = refine(r, (pf or {}).get("log") or "", (sc or {}).get("log") or "")
         if d["trigger"] != "rollback":
-            r = self.need_diagnosis(d, r, name, log or "")
+            r = self.p.apps.need_diagnosis(d, r, name, log or "")
         if d["trigger"] == "rollback" and name in ("candidate", "deploy", "smoke"):
             r = self._rollback_diagnosis(d, name, r)
         elif d["trigger"] != "rollback":

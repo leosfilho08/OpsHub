@@ -11,7 +11,7 @@ from .stackbase import KEEP, KEEP_NAME
 class ReleaseStages:
     def _backup(self):
         def backup(log):
-            made = self.p.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes de publicar #{self.dep['id']}")
+            made = self.p.copies.backup_app_data(self.app, "pre-deploy", self.dep["created_by"] or "pipeline", log, why=f"antes de publicar #{self.dep['id']}")
             if not made:
                 log("a aplicação não tem bancos vinculados nem volumes: nada para salvar")
                 return "skipped"
@@ -21,7 +21,7 @@ class ReleaseStages:
     def _send(self, image, eng):
         """Leva a imagem até o destino. Num cluster com registry privado, usa o login cadastrado e o repassa ao cluster."""
         host = (getattr(eng, "registry", "") or "").split("/")[0]
-        with self.p.registry_scope(hosts={host}) as (cfg, errs):
+        with self.p.security.registry_scope(hosts={host}) as (cfg, errs):
             if errs:
                 return False, "; ".join(errs)
             ok, out = self.engine.push_image_to(image, eng, config=cfg)
@@ -37,9 +37,9 @@ class ReleaseStages:
             if kp:
                 keng = self.engine.for_server(kp["server"])
                 ok, out = self._send(image, keng)
-                ok, out = keng.run_release(image, cmd, self.env(), memory=self.p.once_memory(self.app)) if ok else (ok, out)
+                ok, out = keng.run_release(image, cmd, self.env(), memory=self.p.testing.once_memory(self.app)) if ok else (ok, out)
             else:
-                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.volume_mounts(self.app["id"]), runtime=self.p.runtime_for(self.app, self.engine, log), memory=self.p.once_memory(self.app))
+                ok, out = self.engine.run_release(image, cmd, self.env(), self.p.apps.volume_mounts(self.app["id"]), runtime=self.p.security.runtime_for(self.app, self.engine, log), memory=self.p.testing.once_memory(self.app))
             log(out)
             if not ok:
                 raise StageFailed("comando de release falhou (a produção não foi alterada; restaure o backup do banco se a migração foi parcial)")
@@ -62,7 +62,7 @@ class ReleaseStages:
 
         def wait(log):
             self.db.x("UPDATE deployments SET status='waiting', approval='pending' WHERE id=?", (self.id,))
-            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Publicações).", actions=self.p.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
+            self.p.notifier.send("approval", f"Aprovação necessária: {self.app['name']} #{self.id}", f"commit {self.sha7}{': ' + self.dep['commit_msg'] if self.dep['commit_msg'] else ''}\nAprove ou rejeite no painel (aba Publicações).", actions=self.p.deploys.notify_actions(self.app["id"], self.id, "approval"), link=f"#/apps/{self.app['id']}/pipelines/{self.id}", app_id=self.app["id"], about=about)
             log("⏸ testes e segurança passaram; aguardando um administrador aprovar a publicação em produção")
             end = time.time() + self.p.approval_timeout
             while True:
@@ -100,8 +100,8 @@ class ReleaseStages:
             self._gate(image, self.engine, log, "candidato")
             name = f"tb-{self.slug}-cand"
             # O banco em arquivo que o guia guardou: sem ele a candidata subiria sem as tabelas que o Release acabou de criar. O SQLite aceita dois processos
-            file_db = [m for m in self.p.volume_mounts(a["id"]) if m == (f"tb-vol-{self.slug}-{KEEP_NAME}", KEEP)]
-            with self.p.temp_port() as port:
+            file_db = [m for m in self.p.apps.volume_mounts(a["id"]) if m == (f"tb-vol-{self.slug}-{KEEP_NAME}", KEEP)]
+            with self.p.apps.temp_port() as port:
                 self._start(name, image, port, log, volumes=file_db)
             log(f"candidato iniciado em 127.0.0.1:{port}; aguardando health check {a['health_path']}")
             try:
@@ -120,7 +120,7 @@ class ReleaseStages:
             return
         names, self.rollout_names = self.rollout_names, []
         try:
-            self.p.set_traffic(self.app["id"], None)
+            self.p.network.set_traffic(self.app["id"], None)
         except Exception:  # noqa: BLE001
             pass
         for n in names:
@@ -146,7 +146,7 @@ class ReleaseStages:
         self._stage("candidate", cand)
 
     def _placements(self):
-        act, self.stale = self.p.placements(self.app)
+        act, self.stale = self.p.machines.placements(self.app)
         return act
 
     def _deploy_and_smoke(self, image):
@@ -180,8 +180,8 @@ class ReleaseStages:
                 elif not touched_gate:
                     self._gate(image, self.engine, log, "deploy")
                     touched_gate.append(1)
-                self.p.keep_logs(a, pl["name"], eng)
-                self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]))
+                self.p.machines.keep_logs(a, pl["name"], eng)
+                self._start(pl["name"], image, pl["port"], log, eng=eng, bind=pl["bind"], volumes=self.p.apps.volume_mounts(a["id"]))
                 if worker:
                     halt.sleep(self.p.worker_grace)
                     if eng.status(pl["name"]) != "running":
@@ -191,7 +191,7 @@ class ReleaseStages:
                     log(eng.logs(pl["name"], 30))
                     raise StageFailed(f"réplica {pl['name']} não ficou saudável")
                 log(f"✔ {pl['name']} em {pl['where']}")
-            self.p.remove_replicas(a["id"], self.stale)
+            self.p.machines.remove_replicas(a["id"], self.stale)
         self._stage("deploy", deploy)
 
         def smoke(log):
@@ -220,8 +220,8 @@ class ReleaseStages:
         self._after_tests(plc[0])
         self._now_live()
         self._finish("success")
-        self.p.prune_images(a["id"])
-        self.p.sync_proxy(settle=SETTLE_SECONDS if a["domain"] and not worker else 0)      # recarregar cancela quem ainda espera a réplica voltar
+        self.p.deploys.prune_images(a["id"])
+        self.p.machines.sync_proxy(settle=SETTLE_SECONDS if a["domain"] and not worker else 0)      # recarregar cancela quem ainda espera a réplica voltar
 
     def _deploy_k8s(self, pl, eng, image, log, worker):
         a = self.app
@@ -233,7 +233,7 @@ class ReleaseStages:
         if self.db.one("SELECT 1 FROM app_databases WHERE app_id=?", (a["id"],)):
             log("aviso: os bancos vinculados são containers deste servidor e não são alcançáveis de dentro do cluster; aponte as variáveis de conexão para um banco acessível pelo cluster")
         k8s = {"replicas": pl["replicas"], "health_path": a["health_path"], "domain": a["domain"], "deadline": max(120, int(self.p.health_timeout) * 10)}
-        self._start(pl["name"], image, pl["port"], log, eng=eng, volumes=self.p.volume_mounts(a["id"]), k8s=k8s)
+        self._start(pl["name"], image, pl["port"], log, eng=eng, volumes=self.p.apps.volume_mounts(a["id"]), k8s=k8s)
         ok, out = eng.wait_ready(pl["name"], timeout=max(60, int(self.p.health_timeout) * 10))
         log(out)
         if not ok:
@@ -272,7 +272,7 @@ class ReleaseStages:
         self._stage("smoke", lambda log: (log("verificação: a imagem existe e o comando está definido"), None)[1] if self.engine.image_exists(image) and a["run_command"] else (_ for _ in ()).throw(StageFailed("imagem ausente ou comando vazio")))
         self._now_live()
         self._finish("success")
-        self.p.prune_images(a["id"])
+        self.p.deploys.prune_images(a["id"])
 
     def _restore(self):
         """Volta cada réplica já alterada para a versão anterior. → (restauradas, total, observações)"""
@@ -284,15 +284,15 @@ class ReleaseStages:
                 if pl["server"]:
                     self._send(self.prev["image"], eng)
                 try:
-                    self.p.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
+                    self.p.security.gate_artifact(a, self.prev["image"], eng, self.policy, lambda m: None, "restauração")
                 except self.p.Error as e:
                     note += f" · {e}; réplica {pl['name']} parada em vez de restaurada"
                     eng.stop(pl["name"])
                     continue
-                self.p.keep_logs(a, pl["name"], eng)
-                ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
-                                  memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
-                                  runtime=self.p.runtime_for(a, eng, local=not pl["server"]))
+                self.p.machines.keep_logs(a, pl["name"], eng)
+                ok, _ = eng.start(pl["name"], self.prev["image"], {**self.env(), **self.p.apps.version_env(self.prev)}, pl["port"], 0 if a["kind"] == "worker" else a["container_port"],
+                                  memory=a["memory"], cpus=a["cpus"], bind=pl["bind"], volumes=self.p.apps.volume_mounts(a["id"]), command=(a["run_command"] or None) if a["kind"] == "worker" else None,
+                                  runtime=self.p.security.runtime_for(a, eng, local=not pl["server"]))
                 restored += 1 if ok else 0
             else:
                 eng.stop(pl["name"])
@@ -327,11 +327,11 @@ class ReleaseStages:
         try:
             dep = self.db.one("SELECT * FROM deployments WHERE id=?", (self.id,))
             dep["note"] = note
-            diag = self.p._compute_diagnosis(dep)
+            diag = self.p.assistant._compute_diagnosis(dep)
             self.db.x("UPDATE deployments SET diagnosis=? WHERE id=?", (json.dumps(diag), self.id))
         except Exception:  # noqa: BLE001
             diag = None
         self._diag = diag
         self._finish("failed", note)
         self.db.audit("sistema", "deploy.falhou", f"{a['name']}#{self.id}", note)
-        self.p.ai_auto_explain(self.id)
+        self.p.assistant.ai_auto_explain(self.id)

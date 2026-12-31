@@ -9,6 +9,7 @@ import re
 import secrets
 import threading
 
+from .area import Area
 from . import gitops
 
 ORG_ROLES = ("manager", "dev", "viewer")
@@ -21,7 +22,7 @@ def org_role(u):
     return "manager" if u.get("org_admin") else u["role"]
 
 
-class OrgsMixin:
+class OrgsMixin(Area):
     _org_apps_lock = threading.Lock()
 
     # ------------------------------------------------------------------ a organização de quem está usando
@@ -77,7 +78,7 @@ class OrgsMixin:
         return ("dev", 1) if value == "manager" else (value, 0)
 
     def _password_link(self, actor, u):
-        link = self._new_reset_link(actor, u)
+        link = self.p.access._new_reset_link(actor, u)
         return {k: link[k] for k in ("link", "expires_minutes", "needs_base")}
 
     def member_add(self, actor, cid, d):
@@ -87,7 +88,7 @@ class OrgsMixin:
         if self.db.one("SELECT COUNT(*) n FROM users WHERE client_id=?", (cid,))["n"] >= MAX_MEMBERS:
             raise self.Error(f"limite de {MAX_MEMBERS} membros por organização", 409)
         username, email = str(d.get("username", "")).strip(), str(d.get("email", "") or "").strip()
-        self._insert_user(username, secrets.token_urlsafe(48) + "Aa1", role, self._valid_email(email) if email else "", cid, org_admin=manager, verified=False)
+        self.p.access._insert_user(username, secrets.token_urlsafe(48) + "Aa1", role, self.p.access._valid_email(email) if email else "", cid, org_admin=manager, verified=False)
         self.db.audit(actor["username"], "organizacao.membro_adicionado", username, f"{org['name']}: {ROLE_NAMES['manager' if manager else role]}")
         return {"username": username, **self._password_link(actor, self._member(org, username))}
 
@@ -138,12 +139,12 @@ class OrgsMixin:
             if self._org_app_count(org["id"]) >= org["max_apps"]:
                 raise self.Error("a sua organização chegou ao limite de aplicações; fale com a equipe da plataforma" if org["max_apps"] else
                                  "a equipe da plataforma cadastra as aplicações da sua organização; peça a ela", 403)
-            return self.create_app(actor, {**body, "name": d.get("name"), "client_id": org["id"]})
+            return self.p.apps.create_app(actor, {**body, "name": d.get("name"), "client_id": org["id"]})
 
     def org_app_update(self, actor, app_id, d):
         """O Responsável corrige a origem e a porta. Domínio, recursos, servidores e estratégia continuam com a equipe."""
         self._own_org(actor, manager=True)
-        app = self.get_app(app_id)
+        app = self.p.apps.get_app(app_id)
         d = {k: v for k, v in d.items() if k != "name" or v != app["name"]}      # o guia repete o nome ao corrigir
         extra = sorted(set(d) - set(APP_FIELDS))
         if extra:
@@ -152,4 +153,4 @@ class OrgsMixin:
             raise self.Error("um preview segue a configuração da aplicação de origem", 409)
         if "repo_url" in d and d["repo_url"] not in (app["repo_url"], gitops.redact_url(app["repo_url"])):       # o guia repete o endereço que já valia
             self.org_repo_guard(actor, d["repo_url"])
-        self.update_app(actor, app_id, d)
+        self.p.apps.update_app(actor, app_id, d)

@@ -14,6 +14,7 @@ import os
 import re
 import time
 
+from .area import Area
 from . import security
 
 PROC_MOUNTS = "/proc/mounts"      # trocado nos testes
@@ -160,7 +161,7 @@ def discover():
     return sorted(out, key=lambda x: x["mountpoint"])
 
 
-class StorageMixin:
+class StorageMixin(Area):
     def _loc(self, loc_id):
         r = self.db.one("SELECT * FROM storage_locations WHERE id=?", (loc_id,))
         if not r:

@@ -4,6 +4,8 @@ Nada aqui apaga ou troca uma credencial: um teste que falha só registra o que a
 import contextlib
 import time
 
+from .area import Area
+
 KEEP = 20       # testes guardados por credencial
 
 LABELS = {"ok": "conectado", "auth": "erro de autenticação", "invalid_key": "credencial inválida", "rate_limited": "limite de requisições", "provider_down": "falha temporária do provedor",
@@ -27,7 +29,7 @@ def view(row):
             "detail": row["detail"], "model": row["model"], "latency_ms": row["latency_ms"], "by": row["user"]}
 
 
-class CredentialsMixin:
+class CredentialsMixin(Area):
     def credential_record(self, user, name, ok, kind, detail, model="", latency_ms=None):
         self.db.x("INSERT INTO credential_checks(name,at,ok,kind,detail,model,latency_ms,user) VALUES(?,?,?,?,?,?,?,?)",
                   (name, time.time(), 1 if ok else 0, kind, str(detail)[:400], model, latency_ms, user))

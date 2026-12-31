@@ -8,6 +8,7 @@ import time
 from urllib.parse import urlsplit
 
 from . import gitops
+from .area import Area
 from .db import ident
 from .errors import PanelError
 from .previews import BOT, DB_URL
@@ -24,7 +25,7 @@ def _host(url):
     return (urlsplit(url).hostname or url.partition("@")[2].partition(":")[0] or "").lower()
 
 
-class DuplicateMixin:
+class DuplicateMixin(Area):
     # ------------------------------------------------------------------ etiquetas
     def known_tags(self):
         """As etiquetas em uso, em ordem, sem repetir."""
@@ -97,7 +98,7 @@ class DuplicateMixin:
         if a["domain"]:
             notes.append(f"O domínio {a['domain']} continua só na original.")
         self.db.audit(actor["username"], "app.duplicada", a["name"], copy["name"])
-        return {"id": cid, "name": copy["name"], "skipped": skipped, "notes": notes, "deployment": self.start_deploy(actor["username"], cid) if d.get("deploy") else None}
+        return {"id": cid, "name": copy["name"], "skipped": skipped, "notes": notes, "deployment": self.p.deploys.start_deploy(actor["username"], cid) if d.get("deploy") else None}
 
     def _duplicate_envs(self, src, dst):
         """Variáveis próprias e grupos vinculados. As que apontam para um banco da original ficam de fora: a cópia não grava nos dados dela."""
@@ -121,7 +122,7 @@ class DuplicateMixin:
         notes, name = [], self.get_app(dst)["slug"]
         for i, r in enumerate(self._linked_databases(src)):
             new = f"{name[:34].rstrip('-')}-db{i + 1 if i else ''}"
-            self.create_database(actor, new, r["engine"])
-            self.link_database(actor, dst, self.db.one("SELECT id FROM databases WHERE name=?", (new,))["id"], r["env_name"])
+            self.p.data.create_database(actor, new, r["engine"])
+            self.p.data.link_database(actor, dst, self.db.one("SELECT id FROM databases WHERE name=?", (new,))["id"], r["env_name"])
             notes.append(f"Banco {new} criado vazio, no lugar de {r['name']}.")
         return notes

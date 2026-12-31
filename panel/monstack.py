@@ -8,6 +8,7 @@ import secrets
 import threading
 import time
 
+from .area import Area
 from .monversions import COMPOSE, wanted_images
 
 URLS = {"grafana_url": "http://127.0.0.1:3001", "prometheus_url": "http://127.0.0.1:9090", "alertmanager_url": "http://127.0.0.1:9093"}
@@ -29,7 +30,7 @@ def explain(out):
     return out.strip()[-400:] or "o Docker não explicou o motivo"
 
 
-class MonStackMixin:
+class MonStackMixin(Area):
     metrics_listener = None      # a porta de métricas aberta por este processo, quando não veio da configuração
 
     # ------------------------------------------------------------------ a porta que o Prometheus lê
@@ -51,7 +52,7 @@ class MonStackMixin:
             self.db.set_setting("metrics_bind", bind)
         from .api import serve_metrics
         try:
-            server = serve_metrics(self)
+            server = serve_metrics(self.p)
         except OSError as e:
             self.db.set_setting("metrics_bind", "")
             raise self.Error(f"a porta {METRICS_PORT} já está em uso por outro programa desta máquina", 409) from e
@@ -104,7 +105,7 @@ class MonStackMixin:
 
     def _mon_job(self, kind, actor, work):
         self.require(actor, "admin")
-        with self._mu:
+        with self.p._mu:
             if (self._mon_update or {}).get("running"):
                 raise self.Error("já há uma mudança no monitoramento em andamento", 409)
             self._mon_update = {"running": True, "error": "", "kind": kind}
@@ -146,10 +147,10 @@ class MonStackMixin:
             if not self.db.setting(key):
                 self.db.set_setting(key, url)
         waiting, end = {"grafana_url": "/api/health", "prometheus_url": "/-/ready"}, time.time() + READY_SECONDS
-        while waiting and time.time() < end and not self.stop_flag.is_set():
+        while waiting and time.time() < end and not self.p.stop_flag.is_set():
             waiting = {k: p for k, p in waiting.items() if self.mon_fetch(self.db.setting(k).rstrip("/") + p)[0] != 200}
             if waiting:
-                self.stop_flag.wait(2)
+                self.p.stop_flag.wait(2)
         return "" if not waiting else "os programas subiram, mas ainda não responderam; veja a aba Prometheus daqui a pouco"
 
     def _mon_stop(self):

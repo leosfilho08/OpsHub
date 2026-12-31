@@ -6,6 +6,7 @@ import secrets
 import time
 from datetime import datetime, timezone
 
+from .area import Area
 from .db import ident
 
 SLUGRX = re.compile(r"^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -17,7 +18,7 @@ def _sample_hours(cfg):
     return max(1, int(getattr(cfg, "sample_seconds", 15) or 15)) / 3600.0
 
 
-class ClientsMixin:
+class ClientsMixin(Area):
     # ------------------------------------------------------------------ acumulador por hora (histórico longo, barato)
     def _usage_add(self, a, now, cpu, mem, up, total, lat):
         hour = int(now // 3600)
@@ -109,7 +110,7 @@ class ClientsMixin:
         if "apps" in d:
             keep = {int(i) for i in d["apps"]}
             gone = {a["id"] for a in self.db.q("SELECT id FROM apps WHERE client_id=? AND preview_of IS NULL", (cid,))} - keep
-            self.assign_apps({**{i: None for i in gone}, **{i: cid for i in keep}}, bool(d.get("force")))
+            self.p.network.assign_apps({**{i: None for i in gone}, **{i: cid for i in keep}}, bool(d.get("force")))
         self.db.audit(actor["username"], "organizacao.alterada", c["name"], ", ".join(sorted(f)))
         return self._client_view(self._client(cid))
 
@@ -126,7 +127,7 @@ class ClientsMixin:
         if self.client_people(cid):       # sem o cliente, essas contas ficariam sem dono
             raise self.Error("há usuários ou convites ligados a esta organização: remova a ligação antes, em Usuários e em Acesso e login", 409)
         if c["net_isolated"]:
-            self.org_separate(actor, cid, on=False)       # as aplicações continuam no ar, de volta à rede comum
+            self.p.network.org_separate(actor, cid, on=False)       # as aplicações continuam no ar, de volta à rede comum
         self.db.x("UPDATE apps SET client_id=NULL WHERE client_id=?", (cid,))
         self.db.x("DELETE FROM status_notices WHERE client_id=?", (cid,))
         self.db.x("DELETE FROM clients WHERE id=?", (cid,))

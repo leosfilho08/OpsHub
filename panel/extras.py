@@ -24,6 +24,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from .area import Area
 from .problems import reason
 
 GITHUB = "https://github.com"
@@ -266,12 +267,12 @@ def install(data_dir, names, tell, stop=lambda: False):
     return failed
 
 
-class ExtrasMixin:
+class ExtrasMixin(Area):
     install_fn = staticmethod(install)
     _tools_seen = False
 
     def _extras_init(self):
-        if not self.owns_work:
+        if not self.p.owns_work:
             return
         job = self.tools_job()
         if job.get("running"):
@@ -302,7 +303,7 @@ class ExtrasMixin:
         wanted = [n for n in ORDER if n in ready and (names is None or n in names)]
         if not wanted:
             raise self.Error("não há nada para instalar: as ferramentas pedidas já estão funcionando", 409)
-        with self._mu:
+        with self.p._mu:
             job = self.tools_job()
             if job.get("running"):
                 raise self.Error("já há uma instalação em andamento", 409)
@@ -310,7 +311,7 @@ class ExtrasMixin:
             self._tools_save(job)
         self.db.audit(actor["username"], "painel.ferramentas", ", ".join(wanted), "")
         t = threading.Thread(target=self._tools_run, args=(job, wanted), daemon=True, name="ferramentas")
-        self.threads.append(t)
+        self.p.threads.append(t)
         t.start()
         return job
 
@@ -329,7 +330,7 @@ class ExtrasMixin:
             if name == "trivy" and state in ("ok", "failed"):          # a lista de vulnerabilidades esperava por isto: cada Trivy tem a própria
                 self._prepare_forget("scan")
         try:
-            failed = self.install_fn(self.cfg.data_dir, wanted, tell, self.stop_flag.is_set)
+            failed = self.install_fn(self.cfg.data_dir, wanted, tell, self.p.stop_flag.is_set)
         except Exception as e:  # noqa: BLE001
             failed = {n: reason(f"{type(e).__name__}: {e}") for n, r in rows.items() if r["state"] in ("pending", "running")}
             for n, why in failed.items():
@@ -337,9 +338,9 @@ class ExtrasMixin:
         job["running"] = False
         self.tool_checks(fresh=False)          # quem acabou de ser instalada já aparece com a versão quando a página se atualizar
         self._tools_save(job)
-        self.notifier.settled("tools")
-        if failed and not self.stop_flag.is_set():
-            self.notifier.send("alert.firing", "Ferramentas que não foram instaladas: " + ", ".join(failed), "\n".join(f"{n}: {why}" for n, why in failed.items()), link="#/doctor", about="tools")
+        self.p.notifier.settled("tools")
+        if failed and not self.p.stop_flag.is_set():
+            self.p.notifier.send("alert.firing", "Ferramentas que não foram instaladas: " + ", ".join(failed), "\n".join(f"{n}: {why}" for n, why in failed.items()), link="#/doctor", about="tools")
 
     def tools_pending(self, name):
         job = self.tools_job()

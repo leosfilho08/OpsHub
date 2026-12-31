@@ -11,6 +11,8 @@ Assim, uma rota nova esquecida nasce fechada. O valor da marca diz como conferir
     "org"         dados da própria organização; a função usa só o client_id da sessão, nunca um id que veio no pedido
     "manager"     como "org", mas só para o Responsável pela organização
 """
+from .area import Area
+
 
 # O preview de um PR pertence ao cliente da aplicação de origem, mesmo que ela tenha mudado de cliente depois.
 OWNER = "CASE WHEN a.preview_of IS NULL THEN a.client_id ELSE (SELECT o.client_id FROM apps o WHERE o.id=a.preview_of) END"
@@ -21,7 +23,7 @@ APP_OF = {
 }
 
 
-class ClientAccessMixin:
+class ClientAccessMixin(Area):
     def visible_apps(self, user):
         """As aplicações que a pessoa pode ver, em ordem de nome."""
         cid, only = (user or {}).get("client_id"), (user or {}).get("token_app")

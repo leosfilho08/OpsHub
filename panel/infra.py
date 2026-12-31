@@ -41,7 +41,7 @@ class InfraMixin(InfraRunMixin):
     def infra_status(self):
         b, ver = self._infra_bin(), ""
         if b:
-            ver = self._infra_version(b) or (f"OpenTofu v{toolbox.TOFU_VERSION}, em container" if self.tools.on else "")
+            ver = self._infra_version(b) or (f"OpenTofu v{toolbox.TOFU_VERSION}, em container" if self.p.tools.on else "")
         return {"binary": b, "version": ver, "ready": bool(b), "hint": "" if b else INSTALL_HINT, "roots": [str(r) for r in self._infra_roots()],
                 "workspaces": self.db.one("SELECT COUNT(*) n FROM infra_workspaces")["n"]}
 
@@ -54,7 +54,7 @@ class InfraMixin(InfraRunMixin):
             p = shutil.which(c)
             if p:
                 return p
-        return "tofu" if self.tools.on else None        # sem nada instalado, vem na imagem
+        return "tofu" if self.p.tools.on else None        # sem nada instalado, vem na imagem
 
     def _infra_version(self, b):
         """A primeira linha de `tofu version` na máquina, ou "" se ele não estiver instalado nela."""
@@ -67,20 +67,20 @@ class InfraMixin(InfraRunMixin):
 
     def _infra_call(self, w, cmd, env, timeout, on_line):
         """Roda o OpenTofu, no container dele quando dá. Módulos e providers são programas de outras pessoas (toolbox.py)."""
-        if not self.tools.on:
+        if not self.p.tools.on:
             return self.infra_runner(cmd, None, env, timeout, on_line)
         path = self._ws_dir(w)
         root = next(r for r in self._infra_roots() if r == path or r in path.parents)
         try:
-            image = self.tools.ready(self.tools.tofu_image(self._infra_version(cmd[0])))
+            image = self.p.tools.ready(self.p.tools.tofu_image(self._infra_version(cmd[0])))
         except toolbox.ToolError as e:
             raise self.Error(f"{e}. Para rodar com o programa instalado nesta máquina, use PANEL_TOOLS_ISOLATED=0", 502) from None
         # a rede é a da máquina: o emulador de AWS e um proxy costumam atender só nela
-        argv, box, name = self.tools.command(image, cmd[1:], {**env, **toolbox.proxies()}, write=[root, self._ws_state_dir(w).resolve()], read=[Path(toolbox.home()) / ".aws"], cwd=path, network="host")
+        argv, box, name = self.p.tools.command(image, cmd[1:], {**env, **toolbox.proxies()}, write=[root, self._ws_state_dir(w).resolve()], read=[Path(toolbox.home()) / ".aws"], cwd=path, network="host")
         try:
             return self.infra_runner(argv, None, box, timeout, on_line)
         finally:
-            self.tools.drop(name)
+            self.p.tools.drop(name)
 
     def _infra_roots(self):
         extra = os.environ.get("PANEL_INFRA_DIR", "")

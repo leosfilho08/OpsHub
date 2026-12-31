@@ -4,6 +4,7 @@ Só leitura das amostras que o painel já coleta; nada novo é medido. As recome
 import re
 import time
 
+from .area import Area
 from .words import count
 
 
@@ -19,7 +20,7 @@ def mem_mb(text):
     return n * {"": 1 / (1024 * 1024), "k": 1 / 1024, "m": 1, "g": 1024}[u]
 
 
-class UsageMixin:
+class UsageMixin(Area):
     def app_usage(self, app_id, days=7):
         a = self.db.one("SELECT * FROM apps WHERE id=?", (app_id,))
         if not a:

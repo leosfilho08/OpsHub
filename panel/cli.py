@@ -45,7 +45,7 @@ def rebuild(p):
     def show(step):
         print(f"[{marks[step['status']]}] {step['name']}: {step['detail']}", flush=True)
     try:
-        steps = p.rebuild_run("terminal", log=show)
+        steps = p.copies.rebuild_run("terminal", log=show)
     except p.Error as e:
         print(f"erro: {e}")
         return 1
@@ -64,11 +64,11 @@ def lan(p, words):
     """`panel lan on|off` abre ou fecha o painel no IP da máquina; `panel lan url` mostra só o endereço, para o instalador."""
     if words[:1] in (["on"], ["off"]):
         try:
-            p.lan_save({"username": "terminal", "role": "admin"}, {"on": words[0] == "on"})
+            p.network.lan_save({"username": "terminal", "role": "admin"}, {"on": words[0] == "on"})
         except p.Error as e:
             print(e)
             return 1
-    v = p.lan_view()
+    v = p.network.lan_view()
     if words[:1] == ["url"]:
         print(v["url"])
     elif v["url"]:
@@ -105,7 +105,7 @@ def rotate_env_key(cfg):
         return 1
     if panel_is_open(cfg):
         return 1
-    n = Visitor(cfg).rekey(Vault.from_text(new))
+    n = Visitor(cfg).security.rekey(Vault.from_text(new))
     print(f"{count(n, 'segredo cifrado', 'segredos cifrados')} com a chave nova. Troque PANEL_MASTER_KEY pela nova antes de ligar o painel. Guarde a antiga: os backups feitos até agora só abrem com ela.")
     return 0
 
@@ -157,7 +157,7 @@ def run(guard):
         if not available():             # sem ela nem o diagnóstico completo abre
             print("[FALTA] Biblioteca de criptografia (AES-256-GCM)\n        corrigir: sudo apt install -y python3-cryptography")
             return 1
-        r = Visitor(cfg).doctor()
+        r = Visitor(cfg).system.doctor()
         for i in r["items"]:
             print(f"[{'ok' if i['ok'] else ('FALTA' if i['required'] else 'opcional')}] {i['name']}" + (f" — {i['detail']}" if i["detail"] else "") + (f"\n        corrigir: {i['fix']}" if i["fix"] else ""))
         print("\nPronto para uso." if r["ok"] else f"\nAinda falta: {count(r['required_missing'], 'item obrigatório', 'itens obrigatórios')}.")
@@ -172,7 +172,7 @@ def run(guard):
     if len(sys.argv) > 2 and sys.argv[1] == "reset-password":
         p = Visitor(cfg)
         try:
-            pw = p.reset_password_local(sys.argv[2])
+            pw = p.access.reset_password_local(sys.argv[2])
         except p.Error as e:
             print(f"erro: {e}")
             return 1
@@ -197,7 +197,7 @@ def run(guard):
         return rebuild(Visitor(cfg))
     if len(sys.argv) > 1 and sys.argv[1] == "metrics-token":
         p = Visitor(cfg)
-        tok = p.metrics_token()
+        tok = p.monitoring.metrics_token()
         if len(sys.argv) > 2:
             fd = os.open(sys.argv[2], os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w") as f:
@@ -217,20 +217,20 @@ def run(guard):
         p.engine.ensure_network()
     srv = serve(p)
     try:
-        msrv = p.metrics_listener = serve_metrics(p)
+        msrv = p.monitoring.metrics_listener = serve_metrics(p)
     except OSError as e:
         msrv = None
         print(f"Métricas (Prometheus) desligadas: a porta não abriu ({e})")
     if msrv:
         threading.Thread(target=msrv.serve_forever, daemon=True).start()
         print(f"Métricas (Prometheus) em http://{msrv.server_address[0]}:{msrv.server_port}/metrics — somente com o token de métricas")
-    p.lan_start(srv)
-    p.update_undone()
-    p.inbox_catch_up()
+    p.network.lan_start(srv)
+    p.system.update_undone()
+    p.monitoring.inbox_catch_up()
     if cfg.background:
-        p.start_background()
+        p.system.start_background()
         if not apart:
-            threading.Thread(target=p.rebuild_alert, daemon=True).start()
+            threading.Thread(target=p.copies.rebuild_alert, daemon=True).start()
     print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas as publicações vão falhar)'}")
@@ -238,7 +238,7 @@ def run(guard):
     def stop(*_):
         print("\nencerrando...")
         p.stop_flag.set()
-        p.terminal_shutdown()
+        p.machines.terminal_shutdown()
         threading.Thread(target=srv.shutdown, daemon=True).start()
     signal.signal(signal.SIGTERM, stop)
     # uma versão em que as rotinas não abrem também é desfeita pelo vigia
@@ -251,7 +251,7 @@ def run(guard):
         return 0
     if apart:
         p.routines.stop()
-    p.wait_idle(20)   # deixa pipelines em andamento terminarem (até 20 s) antes de fechar
+    p.system.wait_idle(20)   # deixa pipelines em andamento terminarem (até 20 s) antes de fechar
     try:
         p.db.conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
     except sqlite3.Error:

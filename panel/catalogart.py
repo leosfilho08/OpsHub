@@ -11,6 +11,7 @@ import unicodedata
 import urllib.parse
 from pathlib import Path
 
+from .area import Area
 from .catalogspec import CatalogError, fetch, plain, slug
 
 TEXTS_FILE = Path(__file__).parent / "catalog_pt.txt"
@@ -73,7 +74,7 @@ def logo_url(item_id, logo):
     return f"/api/catalog/logo/{item_id}?v={hashlib.sha256((logo or '').encode()).hexdigest()[:8]}"
 
 
-class CatalogArtMixin:
+class CatalogArtMixin(Area):
     def _catalog_texts_init(self):
         """O arquivo de textos mudou com a atualização do painel: refaz o que está no banco, sem baixar as lojas de novo."""
         version = hashlib.sha256(TEXTS_FILE.read_bytes()).hexdigest()[:16]

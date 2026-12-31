@@ -7,6 +7,7 @@ import zipfile
 from pathlib import Path
 
 from . import gitops
+from .area import Area
 from .templates_compose import TEMPLATE as TEMPLATE_COMPOSE
 
 IGNORE = "node_modules\n.git\n.env\n*.log\ndist\n.next\ntarget\n"
@@ -167,7 +168,7 @@ def write_repo(tid, dest: Path):
     gitops.create_repo(dest, files_of(tid), f"Projeto inicial ({TEMPLATES[tid]['name']})")
 
 
-class TemplatesMixin:
+class TemplatesMixin(Area):
     def starters(self):
         return catalog()
 
@@ -213,13 +214,13 @@ class TemplatesMixin:
         db_id = None
         if t["needs_db"] and d.get("create_db", True):
             dbname = f"{name}-db"[:40].strip("-")
-            self.create_database(actor, dbname, t["needs_db"])
+            self.p.data.create_database(actor, dbname, t["needs_db"])
             db_id = self.db.one("SELECT id FROM databases WHERE name=?", (dbname,))["id"]
-            self.link_database(actor, aid, db_id)
+            self.p.data.link_database(actor, aid, db_id)
         self.db.audit(actor["username"], "app.criada_do_template", name, tid)
         did = None
         if d.get("deploy", True):
-            did = self.start_deploy(actor["username"], aid, "manual")
+            did = self.p.deploys.start_deploy(actor["username"], aid, "manual")
         return {"app_id": aid, "deployment": did, "database_id": db_id, "repo": where, "repo_url": gitops.redact_url(repo_url)}
 
     def _create_app_managed(self, actor, body):
@@ -243,9 +244,9 @@ class TemplatesMixin:
         if not tok:
             raise self.Error("configure o token do GitLab (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
         host = str(host or gitlab.DEFAULT_HOST).strip().lower()
-        if host not in {gitlab.DEFAULT_HOST, *self.gitlab_hosts()}:
+        if host not in {gitlab.DEFAULT_HOST, *self.p.git.gitlab_hosts()}:
             raise self.Error("host do GitLab não cadastrado (Integrações, GitHub e GitLab)")
-        gl = gitlab.GitLab(tok, host, self.github_transport)
+        gl = gitlab.GitLab(tok, host, self.p.git.github_transport)
         owner, repo = "/".join(parts[:-1]), parts[-1]
         if create:
             st, data = gl.create_project(owner, repo, f"Criado pelo OpsHub ({TEMPLATES[tid]['name']})")
@@ -262,11 +263,11 @@ class TemplatesMixin:
         if not m:
             raise self.Error("repositório GitHub no formato dono/nome")
         owner, repo = m.group(1), m.group(2)
-        tok = ("" if create else self.github_app_token(owner, repo)) or self.db.setting("github_token")
+        tok = ("" if create else self.p.git.github_app_token(owner, repo)) or self.db.setting("github_token")
         if not tok:
             raise self.Error("para criar o repositório, o painel precisa de um token (Integrações, GitHub e GitLab); com o GitHub conectado pelo botão, crie o repositório vazio lá e autorize-o" if create
                              else "conecte o GitHub ou cadastre um token (Integrações, GitHub e GitLab) para o painel enviar o código", 409)
-        gh = GitHub(tok, self.github_transport)
+        gh = GitHub(tok, self.p.git.github_transport)
         if create:
             st0, who, _ = gh.whoami()
             who = who if st0 == 200 and isinstance(who, dict) else {}

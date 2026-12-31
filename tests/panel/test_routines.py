@@ -12,6 +12,7 @@ import pytest
 from panel import routines
 from panel.config import Config
 from panel.errors import PanelError
+from panel.areas import AREAS
 from panel.routines import SEEN, THERE, Routines, ScreensPanel, Server
 from panel.service import Visitor
 from panel.vault import Vault
@@ -46,12 +47,12 @@ def test_screens_never_touch_the_memory_of_the_other_process():
     uses = defaultdict(dict)
     for name, m in methods.items():
         for n in ast.walk(m):
-            if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and (n.value.id in ("self", "p") or n.value.id.endswith("Mixin")):
+            if isinstance(n, ast.Attribute) and re.fullmatch(rf"(self|p|self\.p)(\.({'|'.join(AREAS)}))?|\w+Mixin", ast.unparse(n.value)):
                 uses[name][n.attr] = uses[name].get(n.attr, False) or isinstance(n.ctx, ast.Store)
     guilty = {name for name, found in uses.items() if any(a in OWNED and (a not in SEEN or stored) for a, stored in found.items())} - {"free_port", "__init__", "start_background"}
     called = set()
     for f in [*(ROOT / "panel" / "routes").glob("*.py"), *(ROOT / "panel" / "web").glob("*.py")]:
-        called |= set(re.findall(r"\bp(?:anel)?\.(\w+)", f.read_text())) & set(methods)
+        called |= set(re.findall(rf"\bp(?:anel)?\.(?:(?:{'|'.join(AREAS)})\.)?(\w+)", f.read_text())) & set(methods)
     assert len(called) > 300 and {"_claim", "infra_action", "run_job"} <= guilty
     bad = []
     for start in sorted(called):

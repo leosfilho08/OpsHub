@@ -3,6 +3,7 @@ import json
 import os
 import tempfile
 
+from .area import Area
 from .enginefiles import MAX_ITEMS
 from .hostedvault import ITEM_KEY
 from .web.gate import SPARE, room
@@ -17,18 +18,18 @@ def clean_path(path):
     return None if ".." in parts or any(ord(c) < 32 or ord(c) == 127 for x in parts for c in x) else "/".join(parts)
 
 
-class FilesMixin:
+class FilesMixin(Area):
     # ------------------------------------------------------------------ onde estão as pastas
     def _file_roots(self, kind, ref):
         """(nome de quem é dono, {id da pasta: {engine, src, label, where}})"""
         if kind == "service":
-            s = self._svc(ref)
+            s = self.p.catalog._svc(ref)
             if s["item_key"] == ITEM_KEY:
                 raise self.Error("os arquivos do cofre não se abrem por aqui", 409)
             return s["title"] or s["name"], {str(i): {"engine": self.engine, "src": src, "label": dst, "where": ""} for i, (src, dst) in enumerate(json.loads(s["mounts"] or "[]"))}
         if kind != "app":
             raise self.Error("tipo desconhecido", 404)
-        a = self.get_app(ref)
+        a = self.p.apps.get_app(ref)
         servers = {(p["server"] or {}).get("id", 0): p["server"] for p in self.placements(a, persist=False)[0]}
         found = {}
         for sid, srv in servers.items():
@@ -36,7 +37,7 @@ class FilesMixin:
                 raise self.Error("em um cluster Kubernetes, os arquivos ficam nos volumes do próprio cluster", 409)
             eng = self.engine.for_server(srv)
             there = set(eng.volumes_with(f"tb-vol-{a['slug']}-"))
-            for v in self.volumes(a["id"]):
+            for v in self.p.apps.volumes(a["id"]):
                 if v["volume"] in there:
                     found[f"{sid}-{v['name']}"] = {"engine": eng, "src": v["volume"], "label": v["path"], "where": srv["name"] if srv and len(servers) > 1 else ""}
         return a["name"], found

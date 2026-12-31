@@ -5,6 +5,7 @@ nada é executado nem buscado na internet. O que não é reconhecido fica sem lo
 import json
 import re
 
+from .area import Area
 from .catalogart import logo_url
 from .compose import inside
 from .stackbase import Project
@@ -61,7 +62,7 @@ def recognize(folder, dockerfile="Dockerfile"):
     return "docker" if p.first(dockerfile, "compose.yaml", "compose.yml", "docker-compose.yml", "docker-compose.yaml") else ""
 
 
-class AppTechMixin:
+class AppTechMixin(Area):
     def _tech_init(self):
         self._tech = {}         # {aplicação: (publicação e pastas de quando foi lida, tecnologia)}
 
@@ -89,7 +90,7 @@ class AppTechMixin:
 
     def apps_with_faces(self, actor):
         """A lista de Aplicações, cada uma com `face`: {name, logo} do aplicativo do Catálogo ou da tecnologia do código."""
-        apps, store, own = self.visible_apps(actor), self.store_logos(), self.app_logos()
+        apps, store, own = self.p.orgs.visible_apps(actor), self.store_logos(), self.app_logos()
         views = self.app_views(apps, actor)
         for a, v in zip(apps, views):
             v["face"] = self._face(a, (v["last_deployment"] or {}).get("id"), store, own)

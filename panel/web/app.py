@@ -87,15 +87,15 @@ class Routes:
         return deco
 
     def _allow(self, visit, role, client, params, asked):
-        visit.user = user = self.panel.auth(visit.token)
+        visit.user = user = self.panel.access.auth(visit.token)
         if not user:
             raise PanelError("não autenticado", 401, {"session_expired": True})
         visit.uid = user["username"]
         if user.get("must_2fa") and not visit.path.startswith(WITHOUT_2FA):
             raise PanelError("a política exige verificação em duas etapas: ative em Configurações, Minha conta", 403, {"must_2fa": True})
-        self.panel.require(user, role)
-        self.panel.client_guard(user, client, params)
-        self.panel.token_guard(user, *asked, client, params)
+        self.panel.access.require(user, role)
+        self.panel.orgs.client_guard(user, client, params)
+        self.panel.access.token_guard(user, *asked, client, params)
 
     @staticmethod
     def _answer(visit, found):
@@ -112,12 +112,12 @@ def _session_routes(route, panel):
     @route("POST", "/api/login")
     def login(ctx):
         d = ctx.body
-        token, user = panel.login(str(d.get("username", "")), str(d.get("password", "")), ctx.ip, str(d.get("code", "")), ctx.headers.get("User-Agent", ""), d.get("captcha"))
+        token, user = panel.access.login(str(d.get("username", "")), str(d.get("password", "")), ctx.ip, str(d.get("code", "")), ctx.headers.get("User-Agent", ""), d.get("captcha"))
         return {"token": token, "user": user}
 
     @route("POST", "/api/logout")
     def logout(ctx):
-        panel.logout(ctx.token)
+        panel.access.logout(ctx.token)
         ctx.cookies.append(replies.session_cookie(ctx, clear=True))
         return {"ok": True}
 
@@ -131,21 +131,21 @@ def _pages(app, panel):
 
     @app.get("/brand/logo", include_in_schema=False)
     def logo(visit: Asked):
-        found = panel.brand_logo_file()
+        found = panel.access.brand_logo_file()
         return replies.picture(found, "public, max-age=86400") if found else replies.error(visit, 404, "sem logo")
 
     @app.get("/certificado.crt", include_in_schema=False)
     def authority(visit: Asked):
         """O certificado da autoridade deste painel, sem a chave: é público, e quem ainda não confia nele precisa baixar antes de entrar."""
-        path = panel.lan_dir / "autoridade.crt"
-        if not panel.lan_on() or not path.is_file():
+        path = panel.network.lan_dir / "autoridade.crt"
+        if not panel.network.lan_on() or not path.is_file():
             return replies.error(visit, 404, "o painel não está aberto na rede local")
         return replies.send(visit, 200, path.read_bytes(), "application/x-x509-ca-cert", {"Content-Disposition": 'attachment; filename="opshub.crt"'})
 
     @app.get("/status/{slug:path}", include_in_schema=False)
     def status_page(visit: Asked, slug: str):
         try:
-            return replies.send(visit, 200, panel.public_status_html(slug.strip("/")), "text/html")
+            return replies.send(visit, 200, panel.orgs.public_status_html(slug.strip("/")), "text/html")
         except PanelError:
             return replies.send(visit, 404, NO_STATUS_PAGE, "text/html")
 
@@ -154,7 +154,7 @@ def _pages(app, panel):
         visit = request.state.visit
         if visit.path.startswith("/api/"):
             return replies.error(visit, 404, NOT_FOUND)
-        return replies.static(visit, assets, visit.path, panel.brand_head, panel.csp)
+        return replies.static(visit, assets, visit.path, panel.access.brand_head, panel.access.csp)
 
 
 def create_app(panel):

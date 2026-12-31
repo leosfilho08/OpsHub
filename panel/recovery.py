@@ -3,10 +3,11 @@ import secrets
 import time
 
 from . import security
+from .area import Area
 from .authbase import EMAIL_RE, GENERIC_FORGOT, RESET_TTL
 
 
-class RecoveryMixin:
+class RecoveryMixin(Area):
     # ------------------------------------------------------------------ esqueci minha senha
     def forgot_password(self, identifier, ip="", captcha=None):
         if self.db.setting("reset_enabled") == "0":
@@ -22,7 +23,7 @@ class RecoveryMixin:
         u = self.db.one("SELECT * FROM users WHERE disabled=0 AND email<>'' AND email_verified=1 AND (lower(username)=? OR email=?)", (ident, ident))
         if not u:
             self.db.audit("sistema", "senha.recuperacao_sem_conta", "", "sem conta com e-mail verificado", ip)
-        elif not (self.notifier.mail_ready() and self._base_url()):
+        elif not (self.p.notifier.mail_ready() and self._base_url()):
             self.db.audit(u["username"], "senha.recuperacao_sem_envio", "", "SMTP ou URL pública não configurados", ip)
         elif self.db.one("SELECT COUNT(*) AS n FROM auth_tickets WHERE kind='reset' AND user_id=? AND created_at>?", (u["id"], time.time() - 3600))["n"] >= 3:
             self.db.audit(u["username"], "senha.recuperacao_limitada", "", "3 pedidos na última hora", ip)
@@ -66,10 +67,10 @@ class RecoveryMixin:
         self.db.x("UPDATE users SET pass_hash=?, pw_changed_at=? WHERE id=?", (security.hash_password(password), time.time(), u["id"]))
         self.db.x("DELETE FROM tokens WHERE user_id=?", (u["id"],))                        # encerra todas as sessões e tokens de API
         self.db.x("UPDATE auth_tickets SET used=1 WHERE user_id=? AND kind IN ('reset','mfa')", (u["id"],))
-        self.limiter.ok((u["username"].lower(), ip))
+        self.p.limiter.ok((u["username"].lower(), ip))
         self._cap_user.ok(u["username"].lower())
         self.db.audit(u["username"], "senha.redefinida", "", "por link de recuperação; sessões encerradas", ip)
-        if u["email"] and u["email_verified"] and self.notifier.mail_ready():
+        if u["email"] and u["email_verified"] and self.p.notifier.mail_ready():
             self.send_mail(u["email"], "Sua senha foi alterada", f"Olá, {u['username']}.\n\nA senha da sua conta foi alterada agora (IP {ip or 'desconhecido'}). "
                            f"Se não foi você, avise um administrador imediatamente.\n")
         return {"ok": True}
@@ -103,7 +104,7 @@ class RecoveryMixin:
     def my_profile(self, actor):
         u = self.db.one("SELECT username, email, email_verified, google_sub FROM users WHERE id=?", (actor["id"],))
         return {"username": u["username"], "email": u["email"] or "", "email_verified": bool(u["email_verified"]), "google_linked": bool(u["google_sub"]),
-                "google_enabled": self.google_enabled(), "mail_ready": self.notifier.mail_ready() and bool(self._base_url())}
+                "google_enabled": self.google_enabled(), "mail_ready": self.p.notifier.mail_ready() and bool(self._base_url())}
 
     def set_my_email(self, actor, password, email):
         u = self.db.one("SELECT * FROM users WHERE id=?", (actor["id"],))
@@ -114,7 +115,7 @@ class RecoveryMixin:
             return {"email": email, "verified": True, "sent": False}
         self.db.x("UPDATE users SET email=?, email_verified=0 WHERE id=?", (email, u["id"]))
         sent = False
-        if self.notifier.mail_ready() and self._base_url():
+        if self.p.notifier.mail_ready() and self._base_url():
             tok = self._ticket_new("verify", u["id"], {"email": email}, 86400, "")
             self.send_mail(email, "Confirme seu e-mail", f"Olá, {u['username']}.\n\nConfirme que este e-mail é seu abrindo o link (vale por 24 horas):\n\n{self._base_url()}/#/verify-email?token={tok}\n\n"
                            f"Depois disso você poderá recuperar a senha por e-mail e entrar com o Google.\n")

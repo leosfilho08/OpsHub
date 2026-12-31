@@ -9,6 +9,7 @@ import time
 from importlib import metadata
 from pathlib import Path
 
+from .area import Area
 from . import __version__, releases
 
 HERE = Path(__file__).resolve().parent
@@ -64,7 +65,7 @@ def sees_versions(user):
     return user["role"] == "admin" and user["client_id"] is None
 
 
-class AboutMixin:
+class AboutMixin(Area):
     _about_versions = (0.0, None)
 
     def about(self, actor):

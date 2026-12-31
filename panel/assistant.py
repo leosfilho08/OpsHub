@@ -3,6 +3,7 @@ import json
 import re
 import time
 
+from .area import Area
 from .credentials import LABELS, TEMPORARY, failure_kind
 
 LONG_ANSWER = 180          # segundos: escrever uma correção demora bem mais que explicar uma falha
@@ -26,9 +27,10 @@ def key_problem(provider, url, key):
             "Pode ser uma senha que o navegador preencheu sozinho; copie a chave no Google AI Studio e cole de novo")
 
 
-class AssistantMixin:
+class AssistantMixin(Area):
     """Cada provedor guarda a própria chave, modelo e endereço; um deles está em uso. Trocar de provedor não mexe na chave dos outros,
     e nenhum teste apaga credencial: só `ai_remove_key` faz isso."""
+    _ai_limited_until: dict[str, float] = {}      # sempre trocado por um novo, nunca alterado no lugar
     ai_transport = None         # os testes trocam por um transporte falso
     AI_PROVIDERS = [{"id": "none", "label": "Desligada (somente regras)"},
                     {"id": "gemini", "label": "Google Gemini (AI Studio, tem plano gratuito)", "short": LABEL["gemini"], "default_model": GEMINI_DEFAULT_MODEL,
@@ -63,18 +65,18 @@ class AssistantMixin:
         return self._ai_config(self.db.setting("ai_provider") or "none")
 
     def ai_limited_for(self, prov=None):
-        until = getattr(self, "_ai_limited_until", {}).get(prov or self.db.setting("ai_provider"), 0)
+        until = self._ai_limited_until.get(prov or self.db.setting("ai_provider"), 0)
         return max(0, int(until - time.time()))
 
     def _ai_limit(self, prov, seconds):
-        self._ai_limited_until = {**getattr(self, "_ai_limited_until", {}), prov: time.time() + seconds}
+        self._ai_limited_until = {**self._ai_limited_until, prov: time.time() + seconds}
 
     def _ai_view(self, spec):
         """Um provedor como a tela mostra: nunca inclui a chave."""
         c = self._ai_config(spec["id"])
         bad = key_problem(c["provider"], c["url"], c["key"])
         changed = max(self.db.setting_at("ai_cfg_" + c["provider"]) or 0, self.db.setting_at("ai_key_" + c["provider"]) or 0)
-        cred = {**self.credential_info("ai:" + c["provider"], "ai_key_" + c["provider"]), **self.credential_checks("ai:" + c["provider"], changed)}
+        cred = {**self.p.access.credential_info("ai:" + c["provider"], "ai_key_" + c["provider"]), **self.p.access.credential_checks("ai:" + c["provider"], changed)}
         last, wait = cred["last_test"], self.ai_limited_for(c["provider"])
         if bad:
             state, cred["hint"] = "invalid_key", ""
@@ -281,7 +283,7 @@ class AssistantMixin:
             res.update(detail=str(e), status=e.status, kind=kind, soft=kind in TEMPORARY, **({"retry_in": e.extra["retry_in"]} if e.extra.get("retry_in") else {}))
         res["latency_ms"] = int((time.time() - t0) * 1000)
         res["label"] = LABELS[res["kind"]]
-        self.credential_record(actor["username"], "ai:" + prov, res["ok"], res["kind"], res["detail"], c["model"], res["latency_ms"])
+        self.p.access.credential_record(actor["username"], "ai:" + prov, res["ok"], res["kind"], res["detail"], c["model"], res["latency_ms"])
         self.db.audit(actor["username"], "ia.testada", prov, "ok" if res["ok"] else res["detail"][:150])
         if res["kind"] in ("auth", "invalid_key") and worked and c["key"] != before["key"]:
             self.ai_save(actor, prov, {k: before[k] for k in ("key", "model", "url")})

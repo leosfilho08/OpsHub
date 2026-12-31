@@ -11,6 +11,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from . import extras, snapbin, vault
+from .area import Area
 from .redislink import Lost
 
 # (binário, para quê, obrigatório, comando de versão, como instalar no Ubuntu)
@@ -67,7 +68,7 @@ def default_dns(host):
         return False
 
 
-class DoctorMixin:
+class DoctorMixin(Area):
     which_fn = staticmethod(shutil.which)
     run_fn = staticmethod(default_run)
     resolves_fn = staticmethod(default_dns)
@@ -126,9 +127,9 @@ class DoctorMixin:
         for name, ready, detail in self.prepare_checks():
             add("Primeira publicação", name, ready, detail, "" if ready is None else "o painel tenta de novo sozinho em 15 minutos; se continuar, confira a internet do servidor e o espaço em disco", working=ready is None)
         add("Rede", "Resolve nomes na internet (github.com)", self.resolves_fn("github.com"), "", "confira o DNS/proxy da máquina onde o painel roda (veja o cap. 23 do manual: proxy no serviço)")
-        if self.farm.on:
+        if self.p.farm.on:
             try:
-                found = self.farm.machines()
+                found = self.p.farm.machines()
                 add("Rede", "Máquinas de build ligadas à fila (Redis)", found, ", ".join(m["name"] for m in found) or "nenhuma ligada: as publicações são construídas neste servidor",
                     "em cada máquina, com PANEL_REDIS_URL e PANEL_QUEUE_KEY iguais às do painel: python3 -m panel builder")
             except Lost as e:
