@@ -97,7 +97,7 @@ def seed_phase2(p: Panel, admin, repo: Path) -> None:
     except Exception:  # noqa: BLE001
         pass
     commit("Site novo com página de matrículas", "Carla Dias")
-    aid = p.apps.create_app(admin, {"name": "site-institucional", "repo_url": str(repo), "container_port": 80, "replicas": 3, "server_ids": [s1, s2], "domain": "site.cab.localhost"})
+    aid = p.apps.create_app(admin, {"name": "site-institucional", "repo_url": str(repo), "container_port": 80, "replicas": 3, "server_ids": [s1, s2], "domain": "site.exemplo.localhost"})
     p.machines.proxy_configure(admin, True, 8080, 8443, "ti@exemplo.com.br")
     did = p.deploys.start_deploy("demo", aid)
     wait_pending(did)
