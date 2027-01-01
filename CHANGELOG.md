@@ -6,7 +6,7 @@ Cada versão tem um número: o primeiro muda quando algo deixa de ser compatíve
 Para lançar: escreva a versão aqui, no formato `## 1.2.3 (dia/mês/ano)`, troque o número em `panel/__init__.py` e envie para a `develop`.
 Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão sozinho. O que ainda não tem número fica em `## Próxima versão`.
 
-## Próxima versão
+## 4.0.0 (01/01/2027)
 
 - **O projeto agora se chama Opsteira:** o nome e a logo novos estão nas telas, nos avisos, nos comandos e na documentação. Quem já usa atualiza como sempre, e nenhum dado, senha, endereço ou aplicação muda. O comando do terminal passa a ser `./scripts/opsteira.sh`, e o anterior continua funcionando. No GitHub e no GitLab, o status do commit passa a se chamar `opsteira/deploy`: se uma regra da branch exige o antigo, troque nela. Os gráficos prontos do Grafana recomeçam no dia da atualização. O resto está no capítulo 46 do manual.
 - **Página que ficava carregando para sempre na rede local:** de vez em quando, uma conexão aberta pelo IP da máquina era descartada no meio, enquanto a aplicação ainda preparava a resposta. Agora ela é mantida até o fim.
