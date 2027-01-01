@@ -82,8 +82,12 @@ resource "aws_security_group" "alb" {
 
 resource "aws_security_group" "control" {
   name        = "${local.prefix}-control"
-  description = "Servidor do OpsHub"
+  description = "Servidor da Opsteira"
   vpc_id      = aws_vpc.main.id
+
+  lifecycle {
+    ignore_changes = [description] # a AWS não edita a descrição: mudar o texto recriaria o grupo de um servidor no ar
+  }
 
   ingress {
     description = "SSH (somente admin)"
@@ -94,7 +98,7 @@ resource "aws_security_group" "control" {
   }
 
   ingress {
-    description = "OpsHub (somente admin)"
+    description = "Opsteira (somente admin)"
     from_port   = 8090
     to_port     = 8090
     protocol    = "tcp"
@@ -168,6 +172,10 @@ resource "aws_instance" "control" {
   key_name               = aws_key_pair.team.key_name
   user_data              = templatefile("${path.module}/templates/control.sh.tftpl", {})
 
+  lifecycle {
+    ignore_changes = [user_data] # só roda no primeiro boot, e mudar o texto pararia a máquina
+  }
+
   root_block_device {
     volume_size = 40
     volume_type = "gp3"
@@ -189,6 +197,10 @@ resource "aws_instance" "worker" {
   vpc_security_group_ids = [aws_security_group.worker.id]
   key_name               = aws_key_pair.team.key_name
   user_data              = templatefile("${path.module}/templates/worker.sh.tftpl", {})
+
+  lifecycle {
+    ignore_changes = [user_data] # só roda no primeiro boot, e mudar o texto pararia a máquina
+  }
 
   root_block_device {
     volume_size = 30

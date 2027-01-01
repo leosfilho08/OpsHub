@@ -1,6 +1,6 @@
 """Mudanças de código que o painel propõe: uma branch própria e um pull request (merge request no GitLab), sempre para uma pessoa conferir.
 
-O painel nunca escreve na branch da aplicação e nunca junta o pull request. A branch dele começa com `opshub/`; se alguém acrescentou um commit
+O painel nunca escreve na branch da aplicação e nunca junta o pull request. A branch dele começa com `opsteira/`; se alguém acrescentou um commit
 nela, ela passa a ser dessa pessoa e o painel não a refaz. O trabalho roda em segundo plano e fica registrado em `code_changes`."""
 import contextlib
 import json

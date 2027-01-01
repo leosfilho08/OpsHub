@@ -46,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      OPSHUB_REAL_DOCKER: "1"       # sem Docker, falha em vez de pular
+      OPSTEIRA_REAL_DOCKER: "1"       # sem Docker, falha em vez de pular
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-python@v6
@@ -127,4 +127,4 @@ jobs:
           tag="v$(python3 -c 'import panel; print(panel.__version__)')"
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then echo "$tag já existe"; exit 0; fi
           python3 -m panel.releases > notas.md
-          gh release create "$tag" --target "$GITHUB_SHA" --title "OpsHub ${tag#v}" --notes-file notas.md
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Opsteira ${tag#v}" --notes-file notas.md

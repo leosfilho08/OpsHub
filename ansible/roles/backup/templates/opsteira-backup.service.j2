@@ -1,10 +1,10 @@
 [Unit]
-Description=OpsHub - backup externo (restic)
+Description=Opsteira - backup externo (restic)
 After=network-online.target
 Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/opshub-backup
+ExecStart=/usr/local/sbin/opsteira-backup
 Nice=10
 IOSchedulingClass=idle

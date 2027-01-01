@@ -55,7 +55,7 @@ def test_action_validation_and_permissions(panel, admin, engine):
         panel.docker_action(viewer, "web", "stop")
     with pytest.raises(PanelError):
         panel.docker_action(dev, "web", "remove")                        # remover só admin
-    with pytest.raises(PanelError, match="não foi criado pelo OpsHub"):
+    with pytest.raises(PanelError, match="não foi criado pela Opsteira"):
         panel.docker_action(dev, "web", "stop")                          # é de fora do painel
     for bad in ("--all", "-f", "../x", "a b", "", "x;rm"):
         with pytest.raises(PanelError):

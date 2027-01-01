@@ -202,7 +202,7 @@ import { isTyping } from './dom';
     if (!main) return;
     const h1 = main.querySelector('h1');
     if (!h1) return;
-    const brand = (document.querySelector('.side .brand .bn') || {}).textContent || 'OpsHub';
+    const brand = (document.querySelector('.side .brand .bn') || {}).textContent || 'Opsteira';
     document.title = h1.textContent.trim() + ' · ' + brand;
     const land = main.querySelector<HTMLElement>('[data-land]');
     if (land) {

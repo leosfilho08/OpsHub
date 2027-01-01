@@ -48,7 +48,7 @@ def _django(p):
     mod, conf = module.split(".settings")[0], _settings(p, module)
     steps, wsgi, install = "", f"{mod}.wsgi:application", "gunicorn"
     if "django.contrib.staticfiles" in conf and "whitenoise" not in conf.lower():
-        steps, wsgi, install = _write("opshub_wsgi.py", STATIC_WSGI.format(mod=mod)), "opshub_wsgi:application", "gunicorn whitenoise"
+        steps, wsgi, install = _write("opsteira_wsgi.py", STATIC_WSGI.format(mod=mod)), "opsteira_wsgi:application", "gunicorn whitenoise"
     elif "whitenoise" in conf.lower() and "STATIC_ROOT" in conf:
         steps = "RUN python manage.py collectstatic --noinput || echo 'aviso: o collectstatic falhou; confira as variáveis que ele pede'\n"
     name = SQLITE_NAME.search(conf)
@@ -69,7 +69,7 @@ def _screens(p, needs, files):
             return "Gradio", "" if "gradio" in needs else "gradio", ["python", f], f"ENV GRADIO_SERVER_NAME=0.0.0.0 GRADIO_SERVER_PORT={p.port} GRADIO_ANALYTICS_ENABLED=False\n"
         dash = re.search(_APP % "Dash", src)
         if dash:
-            return "Dash", "gunicorn", ["gunicorn", "opshub_wsgi:application", "--bind", f"0.0.0.0:{p.port}"], _write("opshub_wsgi.py", f"from {mod} import {dash[1]} as tela\napplication = tela.server")
+            return "Dash", "gunicorn", ["gunicorn", "opsteira_wsgi:application", "--bind", f"0.0.0.0:{p.port}"], _write("opsteira_wsgi.py", f"from {mod} import {dash[1]} as tela\napplication = tela.server")
     return None
 
 

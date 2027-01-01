@@ -93,7 +93,7 @@ function inheritance(a, canEdit, fixed = new Set()) {
     if (following.has(key))
       return fill(
         line,
-        link.from_code.includes(key) ? `O código da pipeline (opshub.toml) vale mais aqui. Padrão: ${std}.` : 'Segue o padrão.',
+        link.from_code.includes(key) ? `O código da pipeline (opsteira.toml) vale mais aqui. Padrão: ${std}.` : 'Segue o padrão.',
       );
     fill(
       line,

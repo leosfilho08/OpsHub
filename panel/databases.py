@@ -25,7 +25,7 @@ class DatabasesMixin(Area):
     IMAGE_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]{0,120}(:[A-Za-z0-9._-]{1,80})?(@sha256:[a-f0-9]{64})?$")
 
     def create_database(self, actor, name, engine_name, storage_id=None, image=None, mount=None, version="", store_item="") -> int:
-        """Cria o banco. Com `storage_id`, os dados ficam em <local>/opshub/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
+        """Cria o banco. Com `storage_id`, os dados ficam em <local>/opsteira/db-<nome>/data (bind mount); sem ele, num volume nomeado do Docker."""
         self.require(actor, "dev")
         if engine_name not in DB_ENGINES:
             raise PanelError(f"motor inválido (use um destes: {ENGINE_NAMES})")

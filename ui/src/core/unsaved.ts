@@ -86,7 +86,7 @@ document.addEventListener(
   true,
 );
 document.addEventListener('change', e => (last = e.target), true);
-document.addEventListener('opshub:saved', (e: CustomEventInit) => {
+document.addEventListener('opsteira:saved', (e: CustomEventInit) => {
   const { method, path } = e.detail;
   removed = method === 'DELETE';
   if (!last || CHECKS.test(path)) return;

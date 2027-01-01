@@ -20,13 +20,13 @@ MAX_METRICS = 4 * 1024 * 1024
 METRIC_LINE = re.compile(r"^[a-zA-Z_:][a-zA-Z0-9_:]*(\{.*\})?[ \t]+[-+]?(\d|\.\d|NaN|Inf)", re.M)
 KNOWN_SECONDS, RETRY_SECONDS, STACK_SECONDS = 600, 30, 10
 RETIRED_RULES = {"AplicacaoForaDoAr"}      # regras que saíram do alerts.yml: um alerta aberto por elas não teria mais quem o fechasse
-UP_COMMAND = "`./scripts/opshub.sh up`"
+UP_COMMAND = "`./scripts/opsteira.sh up`"
 
-PANEL_JOBS = ("opshub-panel", legacy.METRICS_JOB)       # o segundo é o de um Prometheus que ainda não releu a configuração
+PANEL_JOBS = ("opsteira-panel", *legacy.METRICS_JOBS)       # depois do primeiro, os de um Prometheus que ainda não releu a configuração
 # job do prometheus.yml: (nome na tela, para que serve)
 JOBS = {
     "prometheus": ("Prometheus", "O próprio coletor"),
-    **dict.fromkeys(PANEL_JOBS, ("Painel OpsHub", "Aplicações, bancos, backups, servidores e deploys")),
+    **dict.fromkeys(PANEL_JOBS, ("Painel Opsteira", "Aplicações, bancos, backups, servidores e deploys")),
     "cadvisor": ("Containers", "CPU e memória de cada container"),
     "node": ("Servidor", "CPU, memória e disco da máquina"),
     "apps": ("Métricas próprias", "O que a aplicação publica em /metrics"),
@@ -79,7 +79,7 @@ def explain_scrape(job, error) -> tuple[str, str]:
         if job == "apps":
             return f"A aplicação respondeu {status[1]} em /metrics.", "Veja os logs da aplicação."
         return f"Respondeu com erro {status[1]}.", "Veja os logs desse container."
-    return "A leitura falhou: " + (error or "sem detalhe")[:200], "Veja os logs do Prometheus com `./scripts/opshub.sh logs prometheus`."
+    return "A leitura falhou: " + (error or "sem detalhe")[:200], "Veja os logs do Prometheus com `./scripts/opsteira.sh logs prometheus`."
 
 
 def _timestamp(text):

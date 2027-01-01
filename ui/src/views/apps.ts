@@ -43,7 +43,7 @@ function importApp() {
       try {
         data = JSON.parse(await file.files![0].text());
       } catch {
-        return invalid(file, 'Este arquivo não é uma configuração exportada pelo OpsHub');
+        return invalid(file, 'Este arquivo não é uma configuração exportada pela Opsteira');
       }
       const r = await act(
         () => api('POST', '/api/apps/import', { data, repo_url: url.value || undefined, name: name.value || undefined }),
@@ -67,7 +67,7 @@ function importApp() {
 
 async function exportAll() {
   const x = await act(() => api('GET', '/api/export'));
-  if (x) saveJson(x, 'opshub-painel.json');
+  if (x) saveJson(x, 'opsteira-painel.json');
 }
 
 const KIND = { web: 'Web', worker: 'Sem porta', cron: 'Agendada', compose: 'Compose' };
@@ -267,7 +267,7 @@ async function viewNewApp() {
     f.test_command.value = t.test_command;
     dock.hidden = tomlBox.hidden = false;
     dock.textContent = '# Dockerfile sugerido\n' + t.dockerfile;
-    tomlBox.textContent = '# opshub.toml sugerido (na raiz do repositório)\n' + t.opshub_toml;
+    tomlBox.textContent = '# opsteira.toml sugerido (na raiz do repositório)\n' + t.opsteira_toml;
     toast('Porta, verificação de saúde e testes preenchidos para ' + t.name);
   };
   const preset = () => {

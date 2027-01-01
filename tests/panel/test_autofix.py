@@ -60,7 +60,7 @@ def test_not_offered_when_it_would_not_work(panel, admin, repo):
     assert panel.fix_for({**dev, "client_id": 1, "org_admin": 1}, panel.deployment_view(did)) is None       # memória é da equipe da plataforma
     panel.update_app(admin, aid, {"memory": "2g"})
     assert panel.fix_for(dev, panel.deployment_view(did)) is None               # o ajuste já mudou
-    repo.commit("toml", **{"opshub.toml": '[resources]\nmemory = "512m"\n'})
+    repo.commit("toml", **{"opsteira.toml": '[resources]\nmemory = "512m"\n'})
     assert fake_failure(panel, aid, "oom", stage="build") and panel.fix_for(dev, panel.deployment_view(fake_failure(panel, aid, "desconhecido"))) is None
 
 

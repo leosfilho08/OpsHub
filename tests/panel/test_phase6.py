@@ -80,7 +80,7 @@ def test_preview_lifecycle(panel, admin, repo, gh):
         if gh.comments:
             break
         time.sleep(0.1)
-    assert any("Preview do OpsHub" in c for c in gh.comments.values())
+    assert any("Preview da Opsteira" in c for c in gh.comments.values())
     # novo commit no PR → redeploy e comentário atualizado
     from helpers import git
     git(repo.path, "checkout", "-q", "feat-a")
@@ -167,7 +167,7 @@ def test_catalog_and_files():
     assert {"nestjs", "spring-boot", "nextjs-postgres", "node-worker", "python-cron", "static-nginx"} <= set(cat)
     for tid in cat:
         f = templates.files_of(tid)
-        assert ("Dockerfile" in f or "compose.yaml" in f) and "opshub.toml" in f and "README.md" in f
+        assert ("Dockerfile" in f or "compose.yaml" in f) and "opsteira.toml" in f and "README.md" in f
         docker = next(text for name, text in f.items() if name.endswith("Dockerfile"))
         assert "USER" in docker and "HEALTHCHECK" in docker
     assert cat["nextjs-postgres"]["needs_db"] == "postgres"
@@ -178,7 +178,7 @@ def test_catalog_and_files():
 def test_templates_toml_parses():
     from panel import repoconfig
     for tid in templates.TEMPLATES:
-        cfg = repoconfig.parse_text(templates.files_of(tid)["opshub.toml"])
+        cfg = repoconfig.parse_text(templates.files_of(tid)["opsteira.toml"])
         assert not cfg.get("errors"), (tid, cfg)
 
 
@@ -223,7 +223,7 @@ def test_template_cron_and_worker_types(panel, admin):
 def test_template_push_to_github(panel, admin, gh):
     r = panel.starter_create(admin, "nestjs", {"name": "api-nest", "github_repo": "leo/api-nest", "create_repo": True, "deploy": False})
     assert "api-nest" in gh.repos
-    assert {"Dockerfile", "opshub.toml", "package.json"} <= set(gh.files)
+    assert {"Dockerfile", "opsteira.toml", "package.json"} <= set(gh.files)
     assert r["repo_url"].startswith("https://github.com/leo/api-nest")
     with pytest.raises(Exception):
         panel.starter_create(admin, "nestjs", {"name": "api-nest2", "github_repo": "../x", "deploy": False})

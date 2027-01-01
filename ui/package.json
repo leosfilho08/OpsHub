@@ -1,7 +1,7 @@
 {
-  "name": "opshub-ui",
+  "name": "opsteira-ui",
   "private": true,
-  "description": "Telas do OpsHub em TypeScript. O resultado compilado fica em panel/static/app, e quem instala o painel não precisa de Node.",
+  "description": "Telas da Opsteira em TypeScript. O resultado compilado fica em panel/static/app, e quem instala o painel não precisa de Node.",
   "type": "module",
   "scripts": {
     "check": "tsc -p .",

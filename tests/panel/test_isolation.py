@@ -177,7 +177,7 @@ def test_links_that_leave_the_repository_are_not_followed(panel, admin, repo, tm
     outside.mkdir()
     (outside / "Dockerfile").write_text("FROM alpine\n")
     (outside / ".env.example").write_text("SENHA_DE_FORA=\n")
-    (outside / "opshub.toml").write_text("[app]\nport = 1\n")
+    (outside / "opsteira.toml").write_text("[app]\nport = 1\n")
     aid = new_app(panel, admin, repo, name="loja")
     base = panel.cfg.data_dir / "repos"
     deploy(panel, aid)
@@ -191,7 +191,7 @@ def test_links_that_leave_the_repository_are_not_followed(panel, admin, repo, tm
     panel.update_app(admin, aid, {"context_dir": "pasta"})
     assert deploy(panel, aid)["status"] == "failed"
     from panel import repoconfig
-    (repo.path / "opshub.toml").symlink_to(outside / "opshub.toml")
+    (repo.path / "opsteira.toml").symlink_to(outside / "opsteira.toml")
     with pytest.raises(repoconfig.ConfigError, match="fora do repositório"):
         repoconfig.load(repo.path)
     (repo.path / "manage.py").symlink_to(outside / "Dockerfile")
@@ -212,7 +212,7 @@ def test_only_an_admin_touches_containers_from_outside_the_panel(panel, admin, r
     deploy(panel, aid)
     dev = admin | {"role": "dev"}
     for action in ("stop", "restart"):
-        with pytest.raises(PanelError, match="não foi criado pelo OpsHub"):
+        with pytest.raises(PanelError, match="não foi criado pela Opsteira"):
             panel.docker_action(dev, "banco-da-empresa", action)
     assert panel.docker_action(dev, "tb-loja", "restart")["ok"] and panel.docker_action(admin, "banco-da-empresa", "stop")["ok"]
 

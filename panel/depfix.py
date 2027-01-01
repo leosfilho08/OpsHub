@@ -137,7 +137,7 @@ class DepFixMixin(Area):
         if not files:
             return {"status": "nothing", "detail": {**detail, "note": "Há falhas conhecidas, mas nenhuma se resolve só com uma atualização pequena. Veja a lista."}}
         title = f"Atualizar {count(len(changed), 'dependência', 'dependências')} com falha de segurança"
-        done = self.p.git._propose(a, client, owner, repo, f"opshub/dependencias-{a['slug']}", files, title, self._deps_body(changed, left))
+        done = self.p.git._propose(a, client, owner, repo, f"opsteira/dependencias-{a['slug']}", files, title, self._deps_body(changed, left))
         self.p.notifier.send("check.attention", f"{a['name']}: pull request com dependências atualizadas", f"{title}. Confira e junte: {done['url']}", app_id=a["id"], link=f"#/apps/{a['id']}/tests")
         return {**done, "detail": detail}
 
@@ -202,7 +202,7 @@ class DepFixMixin(Area):
     @staticmethod
     def _deps_body(changed, left) -> str:
         rows = [f"| `{i['name']}` | {i['before']} | {i['done']} | {', '.join(i['ids'][:4])} |" for i in changed]
-        out = ["O OpsHub encontrou dependências com falha de segurança conhecida (base OSV) e atualizou o que dá para subir sem trocar a versão principal.", "",
+        out = ["A Opsteira encontrou dependências com falha de segurança conhecida (base OSV) e atualizou o que dá para subir sem trocar a versão principal.", "",
                "| Pacote | Antes | Depois | Falhas |", "| --- | --- | --- | --- |", *rows]
         if left:
             out += ["", "**Ficaram de fora** (pedem uma versão principal nova, ou ainda não têm correção):", "",

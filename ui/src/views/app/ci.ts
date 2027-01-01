@@ -161,7 +161,7 @@ EXTRA.ciCard = appId => {
       h(
         'p',
         { class: 'hint mt2 mb0' },
-        'Somente leitura: é o CI da própria aplicação. A publicação continua sendo feita pela pipeline do OpsHub.',
+        'Somente leitura: é o CI da própria aplicação. A publicação continua sendo feita pela pipeline da Opsteira.',
       ),
     );
     if (r.running > 0)

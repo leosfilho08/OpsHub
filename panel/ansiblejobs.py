@@ -1,6 +1,6 @@
 """Execução do Ansible pelo painel: inicia, acompanha, cancela, lê o relatório e confere desvios agendados.
 
-Serve tanto os playbooks do OpsHub (site e update) quanto os de repositórios da pessoa (ansiblerepos.py)."""
+Serve tanto os playbooks da Opsteira (site e update) quanto os de repositórios da pessoa (ansiblerepos.py)."""
 import contextlib
 import json
 import os
@@ -237,7 +237,7 @@ class AnsibleJobsMixin(Area):
                 if tags and (repo or playbook == "site"):
                     argv += ["--tags", ",".join(tags)]
             env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": os.environ.get("HOME", str(run_dir)), "LANG": "C.UTF-8", "ANSIBLE_CONFIG": str(PROJECT_ANSIBLE / "ansible.cfg"),
-                   "ANSIBLE_NOCOLOR": "1", "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_DEPRECATION_WARNINGS": "False", "ANSIBLE_CALLBACKS_ENABLED": "opshub_report",
+                   "ANSIBLE_NOCOLOR": "1", "ANSIBLE_FORCE_COLOR": "0", "ANSIBLE_DEPRECATION_WARNINGS": "False", "ANSIBLE_CALLBACKS_ENABLED": "opsteira_report",
                    "TB_REPORT_FILE": str(run_dir / "report.json"), "ANSIBLE_LOCAL_TEMP": str(run_dir / "tmp"), "ANSIBLE_HOME": str(run_dir / "home"),
                    **(self._ans_repo_env(repo["id"]) if repo else {})}
             timeout = int(values.get("run_timeout_minutes", 45)) * 60
@@ -253,7 +253,7 @@ class AnsibleJobsMixin(Area):
             holder["kill"] = kill
             on_line(f"$ {argv[0]} {playbook if repo else argv[1]} … ({mode})")
             if repo and self.p.tools.on:
-                on_line("Playbook de fora do OpsHub: roda em um container próprio, sem acesso ao painel nem ao Docker desta máquina. Na primeira vez, a imagem dele leva alguns minutos.")
+                on_line("Playbook de fora da Opsteira: roda em um container próprio, sem acesso ao painel nem ao Docker desta máquina. Na primeira vez, a imagem dele leva alguns minutos.")
                 argv, env, box = self._ans_boxed(argv, env, cwd, run_dir, repo["id"])
             rc = self.ansible_runner(argv, env, str(cwd), on_line, timeout, holder)
             if state["cancel"]:

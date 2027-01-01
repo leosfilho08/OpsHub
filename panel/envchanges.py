@@ -1,7 +1,7 @@
 """Variáveis: o que já foi salvo e a aplicação ainda não usa, e quem mudou o quê.
 
 A cada publicação ou reinício o painel guarda o resumo de cada valor que o container recebeu. Comparar com o que está salvo agora diz quais
-variáveis ainda não valem, venham elas da aplicação, de um grupo, do opshub.toml ou de um banco vinculado."""
+variáveis ainda não valem, venham elas da aplicação, de um grupo, do opsteira.toml ou de um banco vinculado."""
 import hashlib
 import json
 from typing import Any

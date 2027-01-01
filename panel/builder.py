@@ -149,7 +149,7 @@ class Builder:
                 return                          # o painel já fez, ou caiu
             channel = Channel(self.cfg.redis_url, self.sealer, sid, "maquina", "painel")
             try:
-                with tempfile.TemporaryDirectory(prefix="opshub-build-", ignore_cleanup_errors=True) as folder:
+                with tempfile.TemporaryDirectory(prefix="opsteira-build-", ignore_cleanup_errors=True) as folder:
                     session = Session(self.engine, channel, folder)
                     try:
                         session.run(self.name)

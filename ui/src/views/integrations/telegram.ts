@@ -138,7 +138,7 @@ export function telegramBlock(tg, { put, onTest }) {
         btn(
           'Remover canal',
           async () => {
-            if (await ask('Remover o Telegram? O token e a lista de quem recebe são apagados do OpsHub.'))
+            if (await ask('Remover o Telegram? O token e a lista de quem recebe são apagados da Opsteira.'))
               save({ clear: true }, 'Telegram removido');
           },
           'ghost dan',

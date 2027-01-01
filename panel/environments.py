@@ -18,7 +18,7 @@ TEST = "test"
 FOLLOWED = ("repo_url", "git_token", "git_account", "context_dir", "dockerfile", "container_port", "health_path", "kind", "run_command", "test_image", "test_command", "custom_stages",
             "pipeline_toml", "trivy", "trivy_block", "sec_policy", "require_ci", "release_command", "auto_deploy")
 OWN = ("branch", "domain", "memory", "cpus")            # o que cada ambiente tem de seu
-PRODUCTION_ONLY = ("require_approval", "backup_before_deploy", "memory", "cpus")   # ajustes do opshub.toml que não valem no teste
+PRODUCTION_ONLY = ("require_approval", "backup_before_deploy", "memory", "cpus")   # ajustes do opsteira.toml que não valem no teste
 KINDS = ("web", "worker")
 STATE_CHECK = {"live": ("ok", "O ambiente de teste está no ar e saudável", ""),
                "checking": ("warn", "O ambiente de teste ainda não foi medido", "A primeira leitura sai em até 15 segundos."),

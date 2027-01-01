@@ -1,5 +1,5 @@
 {
-  "name": "opshub-editor",
+  "name": "opsteira-editor",
   "private": true,
   "description": "Fonte do editor de código do painel. O resultado fica em panel/static/vendor/editor.js; o painel não precisa do Node para rodar.",
   "license": "MIT",

@@ -30,7 +30,7 @@ async function api<T = any>(method: Method, path: string, body?: unknown): Promi
   writing.add(sent);
   try {
     const data = await sent;
-    document.dispatchEvent(new CustomEvent('opshub:saved', { detail: { method, path } }));
+    document.dispatchEvent(new CustomEvent('opsteira:saved', { detail: { method, path } }));
     return data;
   } finally {
     writing.delete(sent);

@@ -140,7 +140,7 @@ def _pages(app, panel) -> None:
         path = panel.network.lan_dir / "autoridade.crt"
         if not panel.network.lan_on() or not path.is_file():
             return replies.error(visit, 404, "o painel não está aberto na rede local")
-        return replies.send(visit, 200, path.read_bytes(), "application/x-x509-ca-cert", {"Content-Disposition": 'attachment; filename="opshub.crt"'})
+        return replies.send(visit, 200, path.read_bytes(), "application/x-x509-ca-cert", {"Content-Disposition": 'attachment; filename="opsteira.crt"'})
 
     @app.get("/status/{slug:path}", include_in_schema=False)
     def status_page(visit: Asked, slug: str):
@@ -158,7 +158,7 @@ def _pages(app, panel) -> None:
 
 
 def create_app(panel):
-    app = FastAPI(title="OpsHub", version=__version__, openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
+    app = FastAPI(title="Opsteira", version=__version__, openapi_url=None, docs_url=None, redoc_url=None, redirect_slashes=False)
     access, errors = get_logger(panel.cfg.logs_dir, "access"), get_logger(panel.cfg.logs_dir, "panel")
     limits = Limits(panel.cfg)
     app.add_middleware(Gate, panel=panel, limits=limits, access=access, errors=errors)

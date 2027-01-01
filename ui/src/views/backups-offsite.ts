@@ -61,7 +61,7 @@ function form(o) {
   const endpoint = input(old.endpoint, 'https://s3.sa-east-1.amazonaws.com', { ...mono, inputmode: 'url' }),
     region = input(old.region, 'sa-east-1', mono),
     bucket = input(old.bucket, 'meu-bucket', mono),
-    prefix = input(old.prefix ?? 'opshub', 'opshub', mono),
+    prefix = input(old.prefix ?? 'opsteira', 'opsteira', mono),
     access = input(old.access_key, 'AKIA…', mono),
     key = secret({ saved: o.has_secret, placeholder: 'chave secreta', label: 'Chave secreta' }),
     server =
@@ -70,8 +70,8 @@ function form(o) {
         o.servers.map(s => [s.id, `${s.name} (${s.host})`]),
         old.server_id,
       ),
-    remote = input(old.kind === 'server' ? old.path : 'opshub-backup', 'opshub-backup', mono),
-    folder = input(old.kind === 'folder' ? old.path : '', '/mnt/backup-externo/opshub', mono),
+    remote = input(old.kind === 'server' ? old.path : 'opsteira-backup', 'opsteira-backup', mono),
+    folder = input(old.kind === 'folder' ? old.path : '', '/mnt/backup-externo/opsteira', mono),
     keep = input(o.keep || 14, '14', { type: 'number', min: 1, max: 365 }),
     pass = secret({ saved: o.on, placeholder: 'pelo menos 12 letras ou números', label: 'Senha da cópia' });
   const parts = {
@@ -88,7 +88,7 @@ function form(o) {
       ),
       field('Endereço do serviço', endpoint, '', 'Também serve MinIO e outros que falam S3.'),
       h('div', { class: 'grid g2' }, field('Região', region), field('Bucket', bucket)),
-      field('Pasta no bucket', prefix, '', 'Use uma pasta para cada OpsHub.'),
+      field('Pasta no bucket', prefix, '', 'Use uma pasta para cada instalação da Opsteira.'),
       field('Chave de acesso', access),
       field('Chave secreta', key),
       h(

@@ -49,7 +49,7 @@ class ExtVaultsMixin(Area):
         """Conexão sem lista vale para todas; o preview de um PR herda a permissão da aplicação de origem."""
         ids = self._vault_apps(v)
         if not ids and app.get("client_id"):
-            return False      # o cliente controla o código e o opshub.toml: só usa o cofre que alguém liberou para esta aplicação
+            return False      # o cliente controla o código e o opsteira.toml: só usa o cofre que alguém liberou para esta aplicação
         return not ids or app["id"] in ids or app.get("preview_of") in ids
 
     def vault_list(self, actor) -> list[Any]:
@@ -180,7 +180,7 @@ class ExtVaultsMixin(Area):
         for a in self.db.q("SELECT id,name,repo_env FROM apps WHERE repo_env LIKE '%cofre://%'"):
             for k, value in json.loads(a["repo_env"] or "{}").items():
                 if is_ref(value):
-                    yield f"{a['name']} (opshub.toml)", f"#/apps/{a['id']}/env", k, value
+                    yield f"{a['name']} (opsteira.toml)", f"#/apps/{a['id']}/env", k, value
 
     def vault_usage(self, name) -> list[Any]:
         out = []
@@ -257,7 +257,7 @@ class ExtVaultsMixin(Area):
         values = {k: rows[k] for k in dict.fromkeys(map(str, keys)) if rows.get(k) and not is_ref(rows[k])}
         if not values:
             raise self.Error("escolha ao menos uma variável com valor guardado no painel")
-        item = f"opshub/{a['slug']}" if v["kind"] == "openbao" else f"OpsHub: {a['slug']}"
+        item = f"opsteira/{a['slug']}" if v["kind"] == "openbao" else f"Opsteira: {a['slug']}"
         try:
             with self._vault_open(v) as s:
                 s.provider.write(item, values)
@@ -308,8 +308,8 @@ class ExtVaultsMixin(Area):
                 raise self.Error(f"o cofre «{name}», usado em {keys}, não está conectado ao painel", 409)
             if not self._vault_allows_app(v, app):
                 raise self.Error(f"o cofre {name}, usado em {keys}, não está liberado para esta aplicação", 403)
-            if not v["dev_use"] and any(source.get(k, {}).get("from") == "opshub.toml" for k, _ in wanted):
-                raise self.Error(f"o cofre {name} é só de administradores e não pode ser citado no opshub.toml ({keys})", 403)
+            if not v["dev_use"] and any(source.get(k, {}).get("from") == "opsteira.toml" for k, _ in wanted):
+                raise self.Error(f"o cofre {name} é só de administradores e não pode ser citado no opsteira.toml ({keys})", 403)
             out.update(self._read_vault(v, wanted, log, fresh, copies))
         return out
 

@@ -43,7 +43,7 @@ check "alvos no balanceador" 1 "$(targets)"
 check "servidor de controle (painel)" 1 "$(aws_ ec2 describe-instances --filters Name=tag:Role,Values=control Name=instance-state-name,Values=pending,running --query 'length(Reservations[].Instances[])' --output text)"
 check "bucket de backups" "$("$TOFU" -chdir="$TF_DIR" output -raw backup_bucket)" "$(aws_ s3api list-buckets --query "Buckets[?Name=='$("$TOFU" -chdir="$TF_DIR" output -raw backup_bucket)'].Name | [0]" --output text)"
 # shellcheck disable=SC2016  # as crases são literal do JMESPath, não do shell
-check "repositório ECR" "opshub/apps" "$(aws_ ecr describe-repositories --query 'repositories[?repositoryName==`opshub/apps`].repositoryName | [0]' --output text)"
+check "repositório ECR" "opsteira/apps" "$(aws_ ecr describe-repositories --query 'repositories[?repositoryName==`opsteira/apps`].repositoryName | [0]' --output text)"
 
 echo "== Passo 2: escala horizontal para 3 workers"
 apply 3

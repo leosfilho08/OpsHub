@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = (Path(__file__).resolve().parents[2] / "scripts/opshub.sh").read_text()
+SCRIPT = (Path(__file__).resolve().parents[2] / "scripts/opsteira.sh").read_text()
 
 
 def run(name, before, tmp_path):
@@ -26,7 +26,7 @@ def test_installing_opens_the_machine_ip_unless_someone_closed_it(tmp_path, old,
 
 
 @pytest.mark.parametrize("url, view, said", [
-    ("", "O painel só abre nesta máquina. Para abrir na rede local: python3 -m panel lan on", "opshub.sh lan on"),
+    ("", "O painel só abre nesta máquina. Para abrir na rede local: python3 -m panel lan on", "opsteira.sh lan on"),
     ("", "O painel só abre nesta máquina: o endereço desta máquina (203.0.113.9) é da internet.", "é da internet"),
     ("https://192.168.0.10:8090", "", "não respondeu"),
     ("ModuleNotFoundError: x", "", "ModuleNotFoundError"),

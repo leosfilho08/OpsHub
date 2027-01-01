@@ -56,7 +56,7 @@ tb shell minha-app           # terminal no container (administrador; pede a senh
 tb logout
 ```
 
-- `tb login` troca usuário/senha por um **token de API** (vale 90 dias, aparece em "Minhas sessões" com o nome `tb@<computador>`) e **encerra a sessão usada para entrar**. O token fica em `~/.config/opshub/config.json` com permissão 0600. A senha não é gravada.
+- `tb login` troca usuário/senha por um **token de API** (vale 90 dias, aparece em "Minhas sessões" com o nome `tb@<computador>`) e **encerra a sessão usada para entrar**. O token fica em `~/.config/opsteira/config.json` com permissão 0600. A senha não é gravada.
 - Em automações (CI, scripts): `TB_URL`, `TB_TOKEN` e, para o terminal, `TB_PASSWORD`. `tb deploy` devolve código de saída diferente de zero se o pipeline falhar, então serve como passo de outro pipeline.
 - Com o túnel SSH da seção 1 ativo, use `tb login http://127.0.0.1:8090`.
 - Revogar: Configurações → Minha conta → Sessões (encerra o token na hora).

@@ -16,7 +16,7 @@ from panel.api import serve
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
 CURRENT = ["API.md", "GUIA-RAPIDO.md", "INSTALACAO.md", "MANUAL-DA-PLATAFORMA.md", "README.md"]
-PAGES = [ROOT / n for n in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "OPSHUB_DESIGN_SYSTEM.md")] + sorted(DOCS.rglob("*.md"))
+PAGES = [ROOT / n for n in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "OPSTEIRA_DESIGN_SYSTEM.md")] + sorted(DOCS.rglob("*.md"))
 
 
 def test_docs_stay_in_one_place():
@@ -45,7 +45,7 @@ def test_nothing_mentions_the_old_numbered_documents():
 
 
 def test_environment_variables_of_the_install_page_exist():
-    code = "".join(p.read_text(encoding="utf-8") for p in [*(ROOT / "panel").rglob("*.py"), ROOT / "scripts" / "opshub.sh"])
+    code = "".join(p.read_text(encoding="utf-8") for p in [*(ROOT / "panel").rglob("*.py"), ROOT / "scripts" / "opsteira.sh"])
     named = set(re.findall(r"`(PANEL_[A-Z_]+)", (DOCS / "INSTALACAO.md").read_text(encoding="utf-8")))
     assert len(named) > 20 and [v for v in sorted(named) if v not in code] == []
 

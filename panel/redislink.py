@@ -14,7 +14,7 @@ import time
 from urllib.parse import unquote, urlsplit
 from typing import Any
 
-from . import halt
+from . import halt, legacy
 from .vault import AESGCM, VaultError, _unb64, require_aes
 
 PIECE = 1 << 20              # de um arquivo
@@ -107,7 +107,7 @@ class Sealer:
             raw = b""
         if len(raw) != 32:
             raise VaultError("PANEL_QUEUE_KEY inválida: gere com python3 -m panel builder --key e use a mesma no painel e nas máquinas")
-        self.aes, self.space = AESGCM(raw), "opshub:" + hashlib.sha256(b"fila" + raw).hexdigest()[:10]      # vários painéis cabem no mesmo Redis
+        self.aes, self.space = AESGCM(raw), legacy.QUEUE + ":" + hashlib.sha256(b"fila" + raw).hexdigest()[:10]      # vários painéis cabem no mesmo Redis
 
     def seal(self, data, where):
         nonce = os.urandom(12)

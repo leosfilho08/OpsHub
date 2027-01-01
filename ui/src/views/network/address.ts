@@ -72,7 +72,7 @@ export function lanSection({ on, ip, ips, chosen, url, grafana, why, fingerprint
               h('li', {}, 'Linux e Firefox: importe em Certificados, Autoridades, nas configurações do navegador.'),
             ),
             h('p', { class: 'hint' }, 'Confira se a impressão digital (SHA-256) é esta: ', h('code', { class: 'wrap' }, fingerprint)),
-            h('a', { class: 'btn', href: '/certificado.crt', download: 'opshub.crt' }, 'Baixar o certificado'),
+            h('a', { class: 'btn', href: '/certificado.crt', download: 'opsteira.crt' }, 'Baixar o certificado'),
           ),
         ]
       : why

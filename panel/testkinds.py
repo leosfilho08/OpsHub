@@ -1,4 +1,4 @@
-"""Testes prontos do OpsHub: a pessoa escolhe o que conferir e preenche dois ou três campos, sem escrever código.
+"""Testes prontos da Opsteira: a pessoa escolhe o que conferir e preenche dois ou três campos, sem escrever código.
 
 Cada tipo recebe um `Check` e devolve casos (ver testreport.case). Quase todos rodam no próprio painel, que faz os pedidos à aplicação;
 o do navegador precisa de um container. Tipo novo: escreva a função, os campos e acrescente em KINDS."""
@@ -24,7 +24,7 @@ from .words import count
 BROWSER_VERSION = "1.66.0"
 BROWSER_IMAGE = f"mcr.microsoft.com/playwright/python:v{BROWSER_VERSION}-noble"
 BODY_MAX, REDIRECTS, WAIT = 2 << 20, 5, 15
-AGENT = {"User-Agent": "OpsHub-Teste", "Accept": "text/html,*/*"}
+AGENT = {"User-Agent": "Opsteira-Teste", "Accept": "text/html,*/*"}
 
 
 class KindError(ValueError):

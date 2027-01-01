@@ -35,7 +35,7 @@ function usage(sv) {
 const HOME = { app: o => '#/apps/' + o.id, database: o => '#/databases/' + o.id, service: () => '#/catalog/installed' };
 
 const owner = o =>
-  !o ? h('span', { class: 'muted' }, 'não é do OpsHub') : HOME[o.kind] ? h('a', { href: HOME[o.kind](o) }, o.name) : o.name;
+  !o ? h('span', { class: 'muted' }, 'não é da Opsteira') : HOME[o.kind] ? h('a', { href: HOME[o.kind](o) }, o.name) : o.name;
 
 const containers = sv =>
   dataTable({

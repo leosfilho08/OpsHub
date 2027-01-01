@@ -30,7 +30,7 @@ class FakeGitHub:
         auth = headers.get("Authorization", "")
         if path.endswith("/conversions"):
             assert not auth
-            return 201, json.dumps({"id": 77, "slug": "opshub-abc", "name": "OpsHub abc", "pem": PEM, "webhook_secret": "w", "client_secret": "c", "owner": {"login": "Ana", "type": "User"}}), {}
+            return 201, json.dumps({"id": 77, "slug": "opsteira-abc", "name": "Opsteira abc", "pem": PEM, "webhook_secret": "w", "client_secret": "c", "owner": {"login": "Ana", "type": "User"}}), {}
         if path.startswith("/app/"):
             head, claims, sig = auth.removeprefix("Bearer ").split(".")
             KEY.public_key().verify(base64.urlsafe_b64decode(sig + "=="), f"{head}.{claims}".encode(), padding.PKCS1v15(), hashes.SHA256())
@@ -64,7 +64,7 @@ def test_the_way_there_and_back(panel, admin, gh):
     assert r["url"].startswith("https://github.com/organizations/minha-empresa/settings/apps/new?state=")
     assert sheet["redirect_url"] == BASE + "/api/github/app/created" and sheet["public"] is False and sheet["default_permissions"]["contents"] == "write" and len(sheet["name"]) <= 34
     state, to = connect(panel, admin)
-    assert to == "https://github.com/apps/opshub-abc/installations/new"
+    assert to == "https://github.com/apps/opsteira-abc/installations/new"
     assert "venceu" in urllib.parse.unquote(panel.github_app_created("codigo-12345", state))          # o state só vale uma vez
     raw = panel.db.conn.execute("SELECT value FROM settings WHERE key='github_app_key'").fetchone()[0]
     assert raw.startswith("enc:") and "PRIVATE" not in json.dumps(panel.github_overview(False)) + json.dumps(panel.github_app_state(admin))
@@ -133,7 +133,7 @@ def test_over_http_the_browser_comes_back_without_a_session(http, panel, admin, 
     c = HTTPConnection(http.removeprefix("http://"))
     c.request("GET", f"/api/github/app/created?code=codigo-12345&state={state}")
     r = c.getresponse()
-    assert (r.status, r.getheader("Location")) == (302, "https://github.com/apps/opshub-abc/installations/new")
+    assert (r.status, r.getheader("Location")) == (302, "https://github.com/apps/opsteira-abc/installations/new")
     r.read()
     c.request("GET", "/api/github/app/installed?installation_id=9")
     assert c.getresponse().getheader("Location") == "/#/integrations/codigo"

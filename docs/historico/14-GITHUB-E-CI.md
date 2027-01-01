@@ -2,7 +2,7 @@
 
 ## Subir o projeto
 ```bash
-git init -b main && git add . && git commit -m "OpsHub"
+git init -b main && git add . && git commit -m "Opsteira"
 git remote add origin <endereço do repositório>
 git push -u origin main
 ```

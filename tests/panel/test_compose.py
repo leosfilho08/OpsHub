@@ -118,7 +118,7 @@ def test_documento_final_isola_a_aplicacao(tmp_path):
     assert web["ports"] == [{"host_ip": "127.0.0.1", "target": 80, "published": "23000", "protocol": "tcp"}] and "ports" not in db
     assert web["environment"] == {"A": "b$$c", "B": "$$x"} and "environment" not in db       # variáveis do painel só no principal, com $ protegido
     assert plan["doc"]["volumes"] == {"dados": {"name": "tb-vol-x-dados"}} and plan["volumes"] == [{"name": "dados", "path": "/d"}]
-    assert web["labels"] == {"x": "y", "opshub.app": "x", "opshub.service": "web"} and web["security_opt"] == ["no-new-privileges:true"] == db["security_opt"]
+    assert web["labels"] == {"x": "y", "opsteira.app": "x", "opsteira.service": "web"} and web["security_opt"] == ["no-new-privileges:true"] == db["security_opt"]
     assert db["restart"] == "unless-stopped" and db["pids_limit"] == 512
 
 
@@ -145,7 +145,7 @@ def test_escolha_do_servico_principal():
     P = lambda *t: {"ports": [{"target": x} for x in t]}  # noqa: E731
     assert compose.pick_main({"a": {}, "b": P(80), "db": P(5432)}) == "b"
     assert compose.pick_main({"a": P(80), "b": P(3000)}, port=3000) == "b"
-    assert compose.pick_main({"a": {"labels": {"opshub.main": "true"}}, "b": P(80)}) == "a"
+    assert compose.pick_main({"a": {"labels": {"opsteira.main": "true"}}, "b": P(80)}) == "a"
     assert compose.pick_main({"a": P(80), "b": P(81)}, configured="a") == "a"
     for args in (({"a": P(80), "b": P(81)},), ({"a": {}, "b": {}},), ({"a": {}}, "x")):
         with pytest.raises(compose.ComposeError):

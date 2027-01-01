@@ -16,7 +16,7 @@
 
 - name: Diretório de configuração do backup
   ansible.builtin.file:
-    path: /etc/opshub
+    path: /etc/opsteira
     state: directory
     owner: root
     group: root
@@ -25,7 +25,7 @@
 - name: Credenciais do backup (somente root lê)
   ansible.builtin.template:
     src: backup.env.j2
-    dest: /etc/opshub/backup.env
+    dest: /etc/opsteira/backup.env
     owner: root
     group: root
     mode: "0600"
@@ -33,24 +33,24 @@
 
 - name: Script de backup
   ansible.builtin.template:
-    src: opshub-backup.sh.j2
-    dest: /usr/local/sbin/opshub-backup
+    src: opsteira-backup.sh.j2
+    dest: /usr/local/sbin/opsteira-backup
     owner: root
     group: root
     mode: "0750"
 
 - name: Script de verificação
   ansible.builtin.template:
-    src: opshub-backup-verify.sh.j2
-    dest: /usr/local/sbin/opshub-backup-verify
+    src: opsteira-backup-verify.sh.j2
+    dest: /usr/local/sbin/opsteira-backup-verify
     owner: root
     group: root
     mode: "0750"
 
 - name: Script de restauração (máquina nova)
   ansible.builtin.template:
-    src: opshub-restore.sh.j2
-    dest: /usr/local/sbin/opshub-restore
+    src: opsteira-restore.sh.j2
+    dest: /usr/local/sbin/opsteira-restore
     owner: root
     group: root
     mode: "0750"
@@ -63,10 +63,38 @@
     group: root
     mode: "0644"
   loop:
-    - opshub-backup.service
-    - opshub-backup.timer
-    - opshub-backup-verify.service
-    - opshub-backup-verify.timer
+    - opsteira-backup.service
+    - opsteira-backup.timer
+    - opsteira-backup-verify.service
+    - opsteira-backup-verify.timer
+  notify: Recarregar o systemd
+
+- name: Agenda do backup com o nome anterior?
+  ansible.builtin.stat:
+    path: /etc/systemd/system/opshub-backup.timer
+  register: backup_before
+
+- name: Desligar a agenda anterior, para não copiar duas vezes
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    enabled: false
+    state: stopped
+  loop: [opshub-backup.timer, opshub-backup-verify.timer]
+  when: backup_before.stat.exists
+
+- name: Tirar os arquivos do backup com o nome anterior
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/opshub-backup.service
+    - /etc/systemd/system/opshub-backup.timer
+    - /etc/systemd/system/opshub-backup-verify.service
+    - /etc/systemd/system/opshub-backup-verify.timer
+    - /usr/local/sbin/opshub-backup
+    - /usr/local/sbin/opshub-backup-verify
+    - /usr/local/sbin/opshub-restore
+    - /etc/opshub/backup.env
   notify: Recarregar o systemd
 
 - name: Recarregar o systemd agora
@@ -97,12 +125,12 @@
 
 - name: Timer do backup ligado
   ansible.builtin.systemd:
-    name: opshub-backup.timer
+    name: opsteira-backup.timer
     enabled: true
     state: started
 
 - name: Timer da verificação mensal
   ansible.builtin.systemd:
-    name: opshub-backup-verify.timer
+    name: opsteira-backup-verify.timer
     enabled: "{{ backup_verify | bool }}"
     state: "{{ 'started' if backup_verify | bool else 'stopped' }}"

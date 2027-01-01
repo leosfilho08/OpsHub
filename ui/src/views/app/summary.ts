@@ -146,7 +146,7 @@ async function tabSummary(a) {
     return {
       node: empty(
         'Ainda não foi publicada',
-        'O OpsHub baixa o código, testa, constrói a imagem e só coloca no ar se ela responder.',
+        'A Opsteira baixa o código, testa, constrói a imagem e só coloca no ar se ela responder.',
         can('dev') && btn(publishLabel(a), () => publish(a), 'pri'),
         !isClient() && h('a', { class: 'btn', href: `#/apps/${a.id}/env` }, 'Preencher as variáveis antes'),
       ),

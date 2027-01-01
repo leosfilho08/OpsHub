@@ -1,4 +1,4 @@
-"""Versões numeradas do OpsHub: a etiqueta `vX.Y.Z` no git e a lista do que mudou, no CHANGELOG.md.
+"""Versões numeradas da Opsteira: a etiqueta `vX.Y.Z` no git e a lista do que mudou, no CHANGELOG.md.
 
 Quem cria a etiqueta é o GitHub Actions, e só depois que todos os testes passam (job "versao" de panel-tests.yml).
 `git` é sempre uma função que recebe os argumentos e devolve (código, saída)."""
@@ -85,7 +85,7 @@ def name(git, sha):
 
 
 def installed_channel(cfg):
-    """A escolha feita no painel, para o `opshub.sh update` seguir a mesma."""
+    """A escolha feita no painel, para o `opsteira.sh update` seguir a mesma."""
     try:
         db = sqlite3.connect(f"file:{cfg.db_path}?mode=ro", uri=True)
         try:

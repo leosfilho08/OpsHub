@@ -43,7 +43,7 @@ async function tabSettings() {
       ),
       section(
         'Porta do painel',
-        'Definida ao ligar o OpsHub, pelas variáveis PANEL_BIND e PANEL_PORT.',
+        'Definida ao ligar a Opsteira, pelas variáveis PANEL_BIND e PANEL_PORT.',
         kv({ Porta: String(s.panel_port), 'Quem alcança': s.panel_open ? 'outros aparelhos da rede' : 'só este computador' }),
       ),
     ),

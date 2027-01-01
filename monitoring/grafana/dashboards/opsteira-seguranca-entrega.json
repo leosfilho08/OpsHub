@@ -1,5 +1,5 @@
 {
- "uid": "opshub-seguranca-entrega",
+ "uid": "opsteira-seguranca-entrega",
  "title": "Segurança, portas, GitHub e Ansible",
  "schemaVersion": 39,
  "version": 2,
@@ -10,7 +10,7 @@
  },
  "timezone": "browser",
  "tags": [
-  "opshub"
+  "opsteira"
  ],
  "panels": [
   {
@@ -57,7 +57,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_findings{severity=\"critical\"})",
+     "expr": "sum(opsteira_findings{severity=\"critical\"})",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -121,7 +121,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_findings{severity=\"high\"})",
+     "expr": "sum(opsteira_findings{severity=\"high\"})",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -181,7 +181,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_findings{severity=\"medium\"})",
+     "expr": "sum(opsteira_findings{severity=\"medium\"})",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -245,7 +245,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "count(opshub_port_up == 0) or sum(up{job=\"opshub-panel\"} == 1) * 0",
+     "expr": "count(opsteira_port_up == 0) or sum(up{job=\"opsteira-panel\"} == 1) * 0",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -327,7 +327,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_ansible_last_run_success",
+     "expr": "opsteira_ansible_last_run_success",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -391,7 +391,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_ansible_drift_tasks",
+     "expr": "opsteira_ansible_drift_tasks",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -435,7 +435,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (severity) (opshub_findings)",
+     "expr": "sum by (severity) (opsteira_findings)",
      "legendFormat": "{{severity}}"
     }
    ],
@@ -475,7 +475,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum by (category) (opshub_findings)",
+     "expr": "sum by (category) (opsteira_findings)",
      "legendFormat": "{{category}}"
     }
    ],
@@ -543,12 +543,12 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_port_up",
+     "expr": "opsteira_port_up",
      "legendFormat": "{{app}} r{{replica}} :{{port}}"
     },
     {
      "refId": "B",
-     "expr": "vector(-1) unless on() last_over_time(opshub_port_up[$__range] @ end())",
+     "expr": "vector(-1) unless on() last_over_time(opsteira_port_up[$__range] @ end())",
      "legendFormat": "Nenhuma porta conferida ainda"
     }
    ],
@@ -591,7 +591,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_github_ci_success_ratio",
+     "expr": "opsteira_github_ci_success_ratio",
      "legendFormat": "{{app}}"
     }
    ],
@@ -631,7 +631,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_github_open_pulls",
+     "expr": "opsteira_github_open_pulls",
      "legendFormat": "{{app}}"
     }
    ],
@@ -671,7 +671,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_ansible_changed_tasks",
+     "expr": "opsteira_ansible_changed_tasks",
      "legendFormat": "tarefas"
     }
    ],
@@ -711,7 +711,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "(time() - opshub_ansible_last_run_timestamp_seconds) / 3600 and opshub_ansible_last_run_timestamp_seconds > 0",
+     "expr": "(time() - opsteira_ansible_last_run_timestamp_seconds) / 3600 and opsteira_ansible_last_run_timestamp_seconds > 0",
      "legendFormat": "horas"
     }
    ],

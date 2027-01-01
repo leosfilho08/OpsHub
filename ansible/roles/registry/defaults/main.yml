@@ -2,9 +2,9 @@
 # Registry de imagens próprio (Docker Distribution) com senha. Desligado por padrão.
 # Serve de cache de build entre pipelines e de lugar para publicar as imagens das aplicações sem depender do Docker Hub/GHCR.
 registry_enabled: false
-opshub_name: opshub
-registry_dir: "/opt/{{ opshub_name }}/registry"
+opsteira_name: opsteira
+registry_dir: "/opt/{{ opsteira_name }}/registry"
 registry_bind: "127.0.0.1"          # 127.0.0.1 = só neste servidor; para outros servidores use o proxy HTTPS ou túnel SSH
 registry_port: 5000
-registry_user: "{{ opshub_name }}"
+registry_user: "{{ opsteira_name }}"
 registry_image: "registry:2.8.3"

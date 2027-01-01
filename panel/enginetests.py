@@ -15,7 +15,7 @@ from .engine_env import env_file
 from .part import Part
 
 TESTS_NET = "tb-testes"
-TEST_LABEL = "opshub.test"
+TEST_LABEL = "opsteira.test"
 REPORT_DIR = "/tb-report"
 TIMED_OUT = 124
 APP_HOST = "aplicacao"          # «app» não serve: é um domínio .app, e os navegadores só o abrem por https
@@ -93,8 +93,7 @@ class TestRunsMixin(Part):
 
     def old_packages(self, now) -> None:
         """Apaga os volumes de pacotes com mais de um mês. O Docker recusa os que estão em uso, e eles ficam para a próxima."""
-        rc, out = self._run(["volume", "ls", "-q", "--filter", f"label={pkgcache.LABEL}=1"], timeout=30)
-        for name in out.split() if rc == 0 else ():
+        for name in self._marked("volume", "pacotes"):
             made = self._run(["volume", "inspect", "-f", "{{.CreatedAt}}", name], timeout=15)[1].strip()
             try:
                 age = now - datetime.fromisoformat(made.replace("Z", "+00:00")).timestamp()
@@ -183,10 +182,8 @@ class TestRunsMixin(Part):
 
     def clean_tests(self) -> None:
         """Tira o que ficou de testes interrompidos (o painel caiu ou reiniciou no meio)."""
-        rc, out = self._run(["ps", "-aq", "--filter", f"label={TEST_LABEL}=1"], timeout=30)
-        for c in out.split() if rc == 0 else ():
+        for c in self._marked("ps", "test"):
             self._run(["rm", "-f", "-v", c], timeout=60)
-        rc, out = self._run(["network", "ls", "--filter", f"label={TEST_LABEL}=1", "--format", "{{.Name}}"], timeout=30)
-        for n in out.split() if rc == 0 else ():
+        for n in self._marked("network", "test"):
             if n != TESTS_NET:
                 self._drop_net(n)

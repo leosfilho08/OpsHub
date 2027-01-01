@@ -19,7 +19,7 @@ def detect(tmp_path, files):
 @pytest.mark.parametrize("files,name,command", [
     ({"app.py": "import streamlit as st\nst.title('oi')\n"}, "Streamlit", '"streamlit", "run", "app.py", "--server.port=3000"'),
     ({"app.py": "import gradio as gr\ngr.Interface(str,'text','text').launch()\n"}, "Gradio", '"python", "app.py"'),
-    ({"app.py": "from dash import Dash\napp = Dash(__name__)\n"}, "Dash", '"gunicorn", "opshub_wsgi:application"'),
+    ({"app.py": "from dash import Dash\napp = Dash(__name__)\n"}, "Dash", '"gunicorn", "opsteira_wsgi:application"'),
     ({"app.py": "from flask import Flask\napp = Flask(__name__)\n"}, "Flask", '"gunicorn", "app:app"'),
     ({"main.py": "from fastapi import FastAPI\napi = FastAPI()\n"}, "FastAPI", '"uvicorn", "main:api"'),
 ])
@@ -40,7 +40,7 @@ def test_program_with_its_own_server_is_a_site(tmp_path):
 def test_django_keeps_the_file_database_and_serves_the_admin_css(tmp_path):
     s = detect(tmp_path, {"requirements.txt": "django\n", "manage.py": MANAGE, "loja/settings.py": SETTINGS})
     assert s.keeps == "db.sqlite3" and "ln -s /data/db.sqlite3 db.sqlite3" in s.dockerfile and "chown -R 10001 /data" in s.dockerfile
-    assert "whitenoise" in s.dockerfile and "opshub_wsgi:application" in s.dockerfile
+    assert "whitenoise" in s.dockerfile and "opsteira_wsgi:application" in s.dockerfile
 
 
 def test_django_with_a_real_database_and_its_own_whitenoise_is_left_alone(tmp_path):

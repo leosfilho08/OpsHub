@@ -57,7 +57,7 @@
   ansible.posix.sysctl:
     name: vm.swappiness
     value: "{{ common_swappiness }}"
-    sysctl_file: /etc/sysctl.d/61-opshub-swap.conf
+    sysctl_file: /etc/sysctl.d/61-opsteira-swap.conf
     reload: true
     sysctl_set: true
   when: (common_swap_mb | int) >= 0 and (ansible_facts['swaptotal_mb'] | int > 0 or (common_swap_target_mb | default(0) | int) > 0)

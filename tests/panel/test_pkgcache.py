@@ -22,7 +22,7 @@ def docker_with(answers, seen):
 def test_only_the_generated_dockerfile_gets_the_app_cache():
     text = f"{GENERATED} Python\nFROM python:3.13-slim\nCOPY . .\nRUN pip install --no-cache-dir -r requirements.txt\nRUN useradd app\n"
     out = pkgcache.with_mounts(text, "loja")
-    assert "RUN --mount=type=cache,id=opshub-loja-pip,target=/root/.cache/pip pip install -r requirements.txt" in out and "\nRUN useradd app\n" in out
+    assert "RUN --mount=type=cache,id=opsteira-loja-pip,target=/root/.cache/pip pip install -r requirements.txt" in out and "\nRUN useradd app\n" in out
     assert pkgcache.with_mounts(text.split("\n", 1)[1], "loja") == text.split("\n", 1)[1]
     assert pkgcache.with_mounts(text, "") == text
     assert pkgcache.slug_of("tb/loja:12-abcdef1") == "loja" and pkgcache.slug_of("tb-maquina:ab") == "" == pkgcache.slug_of("postgres:17")

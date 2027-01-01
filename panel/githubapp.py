@@ -49,7 +49,7 @@ class GitHubAppMixin(Area):
         if not re.match(r"^https?://[^\s/]+$", base):
             raise self.Error("abra o painel pelo navegador para conectar", 400)
         state = self.p.access._ticket_new("ghapp", actor["id"], {}, 3600)
-        sheet = {"name": f"OpsHub {secrets.token_hex(3)}", "url": base, "redirect_url": f"{base}/api/github/app/created", "setup_url": f"{base}/api/github/app/installed",
+        sheet = {"name": f"Opsteira {secrets.token_hex(3)}", "url": base, "redirect_url": f"{base}/api/github/app/created", "setup_url": f"{base}/api/github/app/installed",
                  "setup_on_update": True, "public": False, "default_permissions": PERMISSIONS, "default_events": []}
         where = f"{SITE}/organizations/{owner}/settings/apps/new" if owner else f"{SITE}/settings/apps/new"
         return {"url": where + "?" + urllib.parse.urlencode({"state": state}), "manifest": json.dumps(sheet)}
@@ -139,7 +139,7 @@ class GitHubAppMixin(Area):
             return None
 
     def _gh_call(self, method, path, token):
-        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "opshub-panel", **({"Authorization": f"Bearer {token}"} if token else {})}
+        headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "opsteira-panel", **({"Authorization": f"Bearer {token}"} if token else {})}
         st, text, _ = (self.github_transport or urllib_transport)(method, API + path, headers, None)
         try:
             return st, json.loads(text) if text else {}

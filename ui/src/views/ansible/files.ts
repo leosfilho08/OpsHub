@@ -16,7 +16,7 @@ const HOME = '#/ansible/repositorios';
 const NEW = 'novo';
 const GROUPS = [
   ['workers', 'servidores de aplicação'],
-  ['control', 'servidor do OpsHub'],
+  ['control', 'servidor da Opsteira'],
 ];
 const drafts = new Map(); // o que foi digitado e ainda não foi salvo, por arquivo: sair da tela não perde
 keepsDraft(() => drafts.size > 0);
@@ -161,7 +161,7 @@ export async function pageFiles(rid, wanted) {
     crumbs([HOME, 'Ansible'], [null, repo.name]),
     head(
       repo.name,
-      repo.local ? 'Playbooks escritos no OpsHub. Ficam no backup do painel.' : `${repo.url}, commit ${sha7(repo.sha)}`,
+      repo.local ? 'Playbooks escritos na Opsteira. Ficam no backup do painel.' : `${repo.url}, commit ${sha7(repo.sha)}`,
       edit && !isNew && btn('Novo arquivo', () => go(`${HOME}/${repo.id}/${NEW}`), '', { icon: 'plus' }),
     ),
     !file

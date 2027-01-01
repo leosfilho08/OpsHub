@@ -57,7 +57,7 @@ class OtpMixin(Area):
         return hint(u.get("email"))
 
     def _otp_mail(self, u, code):
-        brand = self.db.setting("brand_name") or "OpsHub"
+        brand = self.db.setting("brand_name") or "Opsteira"
         ok, err = self.p.notifier.mail(u["email"], "Seu código de acesso",
                                      f"Seu código de acesso ao {brand}: {code}\n\nEle vale por 5 minutos e só pode ser usado uma vez.\n"
                                      "Se não foi você quem tentou entrar, ignore este e-mail e troque a sua senha.")
@@ -169,7 +169,7 @@ class OtpMixin(Area):
         self.db.audit(actor["username"], "convite.criado", email, role)
         sent = False
         if d.get("send") and self.p.notifier.mail_ready() and self._base_url():
-            brand = self.db.setting("brand_name") or "OpsHub"
+            brand = self.db.setting("brand_name") or "Opsteira"
             self.send_mail(email, f"Você foi convidado para o {brand}", f"{actor['username']} autorizou o seu e-mail a acessar o {brand}.\n\nEntre em {self._base_url()} e use “Entrar com o Google” com esta conta.\n\nSe você não esperava este convite, ignore a mensagem.")
             sent = True
         return {"ok": True, "email": email, "role": role, "mail_sent": sent}

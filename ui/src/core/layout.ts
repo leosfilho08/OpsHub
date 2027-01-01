@@ -329,11 +329,11 @@ const userMenu = () =>
   );
 
 S.brand = {
-  name: 'OpsHub',
+  name: 'Opsteira',
   tagline: '',
   logo: '',
-  logo_url: '/img/opshub.svg',
-  hero_url: '/img/opshub.svg',
+  logo_url: '/img/opsteira.svg',
+  hero_url: '/img/opsteira.svg',
   logo_mode: 'mark',
   color: '#3F6AE0',
   footer: '',
@@ -370,7 +370,7 @@ function brandEl(hero?) {
         height: hero ? 64 : 28,
       }),
       // sem marca própria, o nome aparece com o desenho da logo; o texto continua lá para o leitor de tela
-      h('span', { class: !b.logo && b.name === 'OpsHub' ? 'bn word' : 'bn' }, b.name),
+      h('span', { class: !b.logo && b.name === 'Opsteira' ? 'bn word' : 'bn' }, b.name),
     );
   }
   return el;

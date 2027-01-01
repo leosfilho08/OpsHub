@@ -43,8 +43,8 @@ Base: "Contexto do Projeto Integrador — Plataforma de Deploy e Automação de 
 7. K3s/Kubernetes: manter como fase futura; a arquitetura (motor de containers separado do painel) permite um segundo motor.
 
 ## 4. Diferenciais que já existem (além do pedido)
-- **Pipeline como código e pela tela** (`opshub.toml` ou aba Configurar pipeline), com etapas personalizadas.
-- **Portão de CI do GitHub** + status `opshub/deploy` no commit.
+- **Pipeline como código e pela tela** (`opsteira.toml` ou aba Configurar pipeline), com etapas personalizadas.
+- **Portão de CI do GitHub** + status `opsteira/deploy` no commit.
 - **Aprovação de administrador e backup automático** antes do deploy; rollback automático.
 - **Verificações contínuas** (portas, exposição, segredos no código, CVEs, força bruta) com alertas.
 - **Monitoramento do Ansible** (execuções, drift) e Alertmanager integrado.

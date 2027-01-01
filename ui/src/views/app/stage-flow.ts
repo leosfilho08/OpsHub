@@ -1,10 +1,10 @@
-/* Desenho de uma pipeline: etapas em colunas ligadas. O OpsHub, o GitHub e o GitLab usam o mesmo. */
+/* Desenho de uma pipeline: etapas em colunas ligadas. A Opsteira, o GitHub e o GitLab usam o mesmo. */
 import { edges } from '../../core/edges';
 import { icon, stateIcon } from '../../core/icons';
 import { h } from '../../core/dom';
 import { LABEL, dur } from '../../core/format';
 
-/** De quem é a pipeline: `github`, `gitlab` ou `opshub`. O tom de fundo (.src-ci e .src-own) nunca vem sem este ícone e o nome. */
+/** De quem é a pipeline: `github`, `gitlab` ou `opsteira`. O tom de fundo (.src-ci e .src-own) nunca vem sem este ícone e o nome. */
 const sourceIcon = who => h('span', { class: 'src-ic' }, icon(who, 16));
 
 const timeOf = s =>

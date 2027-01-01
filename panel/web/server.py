@@ -68,7 +68,7 @@ class PanelServer:
         self.loop = self.stop = None
         self.done, self.started = threading.Event(), False
         config = uvicorn.Config(app, http=PatientProtocol, ws="wsproto", loop="asyncio", lifespan="off", log_config=None, log_level="error", access_log=False, proxy_headers=False,
-                                server_header=False, headers=[("Server", "OpsHub")], timeout_keep_alive=IDLE_SECONDS, timeout_graceful_shutdown=5, ws_max_size=MAX_MESSAGE,
+                                server_header=False, headers=[("Server", "Opsteira")], timeout_keep_alive=IDLE_SECONDS, timeout_graceful_shutdown=5, ws_max_size=MAX_MESSAGE,
                                 ws_per_message_deflate=False, ssl_certfile=cert or None if self.is_tls else None, ssl_keyfile=key or None if self.is_tls else None)
         config.load()
         if self.is_tls:

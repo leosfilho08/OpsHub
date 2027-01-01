@@ -60,7 +60,7 @@ def is_local(url) -> bool:
 
 def call(method, url, headers=None, data=None, form=None, timeout=TIMEOUT):
     """Faz a chamada e devolve o JSON. Erro HTTP vira `HttpError`, com o corpo já interpretado."""
-    head = {"Accept": "application/json", "User-Agent": "OpsHub/1.0", **(headers or {})}
+    head = {"Accept": "application/json", "User-Agent": "Opsteira/1.0", **(headers or {})}
     body = None
     if form is not None:
         body, head["Content-Type"] = urllib.parse.urlencode(form).encode(), "application/x-www-form-urlencoded"

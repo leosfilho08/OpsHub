@@ -21,12 +21,12 @@
 - **Validar**: roda código, testes, etapas extras, build e segurança de um commit **sem publicar**.
 
 ## Código da pipeline e dos testes
-Em *Configurar pipeline*, o cartão **Código da pipeline e dos testes (opshub.toml)**:
+Em *Configurar pipeline*, o cartão **Código da pipeline e dos testes (opsteira.toml)**:
 - editor com validação enquanto digita (erros por seção/chave, lista de etapas resultante);
 - cada erro diz a linha, e clicar leva até ela; **Inserir exemplo** traz etapas prontas;
 - **Gerar a partir do formulário** cria o TOML com as escolhas da tela (o que segue a Pipeline padrão sai como comentário);
 - depois de salvo, o que o código define aparece travado nos campos do formulário;
-- **Salvar código** guarda no painel; vale quando o repositório **não** tem `opshub.toml` (o arquivo do repositório sempre tem prioridade);
+- **Salvar código** guarda no painel; vale quando o repositório **não** tem `opsteira.toml` (o arquivo do repositório sempre tem prioridade);
 - **Testar agora (sem deploy)**: pipeline de validação (status "validado" / "validação falhou"), não altera a produção nem notifica o GitHub.
 
 Exemplo:

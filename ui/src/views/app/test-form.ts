@@ -91,7 +91,7 @@ function chooseTest(a, d) {
     ),
     d.has_page &&
       section(
-        'Prontos do OpsHub',
+        'Prontos da Opsteira',
         'Não precisam de código: escolha e preencha.',
         h(
           'div',

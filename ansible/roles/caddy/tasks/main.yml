@@ -2,7 +2,7 @@
 - name: Exigir domínio
   ansible.builtin.assert:
     that: caddy_domain | length > 3
-    fail_msg: "Informe caddy_domain (ex.: opshub.suaempresa.com.br) ou desligue caddy_enabled."
+    fail_msg: "Informe caddy_domain (ex.: opsteira.suaempresa.com.br) ou desligue caddy_enabled."
 
 - name: Pré-requisito do formato deb822
   ansible.builtin.apt:

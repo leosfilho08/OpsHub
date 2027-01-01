@@ -230,5 +230,5 @@ def test_the_panel_opens_answers_and_closes(home, monkeypatch, capsys):
     handlers[signal.SIGTERM]()
     t.join(30)
     out = capsys.readouterr().out
-    assert codes == [0] and not guard.errors and f"OpsHub {__version__}" in out and "Docker: ok" in out and "encerrando" in out
+    assert codes == [0] and not guard.errors and f"Opsteira {__version__}" in out and "Docker: ok" in out and "encerrando" in out
     assert health() is None

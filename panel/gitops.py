@@ -142,7 +142,7 @@ def _moved_to(url, ips):
     conn = kind(u.hostname, u.port or port, timeout=10)
     conn._create_connection = lambda addr, *a, **k: socket.create_connection((ips[0], addr[1]), 10)      # type: ignore[attr-defined]
     try:
-        conn.request("GET", f"{u.path.rstrip('/')}/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2 OpsHub"})
+        conn.request("GET", f"{u.path.rstrip('/')}/info/refs?service=git-upload-pack", headers={"User-Agent": "git/2 Opsteira"})
         r = conn.getresponse()
         to = urljoin(url, r.getheader("Location", "")) if r.status in (301, 302, 303, 307, 308) else ""
     except (OSError, http.client.HTTPException, ValueError):
@@ -184,7 +184,7 @@ def create_repo(dest: Path, files: dict, message: str) -> None:
         f = dest / name
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(body)
-    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=OpsHub", "-c", "user.email=opshub@localhost", "commit", "-q", "-m", message]):
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["-c", "user.name=Opsteira", "-c", "user.email=opsteira@localhost", "commit", "-q", "-m", message]):
         _run(args, cwd=dest)
 
 

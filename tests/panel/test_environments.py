@@ -171,7 +171,7 @@ def test_test_environment_always_follows_production_pipeline(panel, admin, repo)
 
 def test_promotion_keeps_production_gates_and_repository_config(panel, admin, repo):
     aid = new_app(panel, admin, repo)
-    repo.commit("config", **{"opshub.toml": '[app]\nhealth_path = "/health"\n[release]\ncommand = "npm run migrate"\n[deploy]\napproval = true\nbackup = true\n[resources]\nmemory = "1g"\n'})
+    repo.commit("config", **{"opsteira.toml": '[app]\nhealth_path = "/health"\n[release]\ncommand = "npm run migrate"\n[deploy]\napproval = true\nbackup = true\n[resources]\nmemory = "1g"\n'})
     r = with_test(panel, admin, aid, memory="256m")
     t = panel.get_app(r["id"])
     assert panel.db.one("SELECT status FROM deployments WHERE id=?", (r["deployment"],))["status"] == "success" and t["memory"] == "256m"

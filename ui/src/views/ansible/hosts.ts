@@ -72,7 +72,7 @@ export function hostsBlock(cfg, onChange) {
         : h(
             'tr',
             {},
-            h('td', { colspan: 6 }, empty('Nenhum servidor', 'Adicione o servidor de controle (OpsHub) e os servidores de aplicação.')),
+            h('td', { colspan: 6 }, empty('Nenhum servidor', 'Adicione o servidor de controle (Opsteira) e os servidores de aplicação.')),
           ),
     );
   draw();

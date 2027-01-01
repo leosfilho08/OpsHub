@@ -49,7 +49,7 @@ def test_turning_on_recreates_the_container_with_the_same_data_and_limits(panel,
     settle(panel)
     after = engine.dbs[BOX]
     assert after["volume"] == before["volume"] and after["env"] == before["env"] and after["port"] == before["port"] and engine.db_data[BOX] == "meus dados"
-    assert "archive_mode=on" in after["cmd"] and after["extra"] == [("tb-minuto-loja", "/opshub-historico")]
+    assert "archive_mode=on" in after["cmd"] and after["extra"] == [("tb-minuto-loja", "/opsteira-historico")]
     assert engine.container_limits(BOX) == {"memory_mb": 2048, "cpus": 1.5, "restart": "always"}
     assert ("stop", BOX) in engine.history, "o banco precisa fechar com calma antes de o container sair"
     assert view["days"] == 7 and panel.pitr_view(admin, did)["since"]
@@ -99,7 +99,7 @@ def test_history_follows_the_disk_chosen_for_the_data(panel, admin, disk, engine
     did = database(panel, admin, storage_id=disk["id"])
     panel.pitr_set(admin, did, {"days": 3})
     settle(panel)
-    folder = Path(disk["path"]) / "opshub" / "minuto-loja"
+    folder = Path(disk["path"]) / "opsteira" / "minuto-loja"
     assert folder.is_dir() and engine.dbs[BOX]["extra"][0][0] == str(folder)
     panel.delete_database(admin, did, delete_data=True)
     assert not folder.exists()

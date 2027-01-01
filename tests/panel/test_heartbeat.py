@@ -1,4 +1,4 @@
-"""Aviso de queda do OpsHub: visitas ao serviço de fora, com um servidor HTTP de verdade no lugar dele."""
+"""Aviso de queda da Opsteira: visitas ao serviço de fora, com um servidor HTTP de verdade no lugar dele."""
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer

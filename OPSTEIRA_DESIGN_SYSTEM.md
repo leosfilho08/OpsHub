@@ -1,10 +1,10 @@
-# OpsHub Design System
+# Opsteira Design System
 
-Como a interface do OpsHub é construída. Leia antes de criar ou mudar uma tela. O plano da reestruturação está no [histórico](docs/historico/UX_REDESIGN_PLAN.md).
+Como a interface da Opsteira é construída. Leia antes de criar ou mudar uma tela. O plano da reestruturação está no [histórico](docs/historico/UX_REDESIGN_PLAN.md).
 
 ## 1. Direção
 
-- **Referência:** a linguagem do Linear no tema escuro (hierarquia, densidade, linhas finas). Não é uma réplica: marca, logo, textos, módulos e funções são do OpsHub.
+- **Referência:** a linguagem do Linear no tema escuro (hierarquia, densidade, linhas finas). Não é uma réplica: marca, logo, textos, módulos e funções são da Opsteira.
 - **Ferramenta de operação, não vitrine.** A informação vem primeiro e a decoração quase não aparece.
 - **Linhas e espaço em vez de caixas.** Um cartão só existe quando agrupa algo que precisa ser lido junto. Listas usam tabela; ajustes usam seção.
 - **Uma ação principal por tela e no máximo uma ação visível por linha.** O resto vai para o menu de reticências.
@@ -47,7 +47,7 @@ O escuro é o padrão. Claro e automático são escolha da pessoa e usam os mesm
 | `--acc-c` | `#3f6ae0` (ou a cor da marca) | Fundo do botão principal |
 | `--acc-i` | `#5e8bff` (calculado da marca) | Links, foco, seleção, ícone ativo |
 | `--acc-soft` | mistura a 17% | Fundo do item ativo |
-| `--src-ci` | `#5cc2d6` | Tom da pipeline do GitHub ou do GitLab (`.src-ci`). A do OpsHub usa a marca (`.src-own`). Sempre com ícone e nome |
+| `--src-ci` | `#5cc2d6` | Tom da pipeline do GitHub ou do GitLab (`.src-ci`). A da Opsteira usa a marca (`.src-own`). Sempre com ícone e nome |
 | `--green`, `--amber`, `--red`, `--blue` | tons suaves | Só estado |
 
 Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
@@ -83,12 +83,12 @@ Dois ajustes sobre a paleta de partida, por contraste (WCAG AA, 4,5:1):
 | Mais ações no cabeçalho | `menuBtn(texto, item(…), …)`: botão com nome e seta, nunca só os três pontos |
 | Botão | `btn(texto, ação, classe)`: desliga e gira enquanto roda |
 | Etapas de uma tarefa | `stepList([{ state, label, note }])` |
-| Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.ts`: o mesmo para OpsHub, GitHub e GitLab |
+| Pipeline em colunas ligadas | `stageFlow(aoClicar)`, em `views/app/stage-flow.ts`: o mesmo para Opsteira, GitHub e GitLab |
 | Código que a pessoa edita (TOML da pipeline) | `codeEditor(texto, opções)`, em `views/app/code-editor.ts`: usa o `codeField` e acrescenta a conferência, com a lista de erros acima do editor |
 | Código (TOML, YAML, JSON, shell) | `codeField({ value, label, lang, suggest, onChange })`, em `core/editor.ts`. Nunca um `textarea` solto: o editor só é baixado quando aparece, e vira caixa de texto se faltar |
 | Ajuste que pode seguir a Pipeline padrão | `inheritance(app, podeEditar)`, em `views/app/inherit.ts`: a linha embaixo do campo diz se segue e oferece voltar. Regra obrigatória: campo desligado (`std.locked(chave)`), ícone `lock` e o link para mudar em todas |
 | Uso ou andamento | `meter(percentual, rótulo)` |
-| Logo do OpsHub | Símbolo em `img/opshub.svg`; nome em `img/opshub-nome.svg`, pintado com a cor do texto (`.bn.word`); ícone da aba em `img/opshub-64.png`. O degradê é só da logo: botões e links usam `--acc` |
+| Logo da Opsteira | Símbolo em `img/opsteira.svg`; nome em `img/opsteira-nome.svg`, pintado com a cor do texto (`.bn.word`); ícone da aba em `img/opsteira-64.png`. O degradê é só da logo: botões e links usam `--acc` |
 | Logo de um aplicativo do catálogo | `appLogo(nome, endereço)`, em `core/app-logo.ts`: letra enquanto não há imagem e fundo que contrasta com o logo |
 | Lista em cartões ou em linhas | `dataTable({ ..., card: linha => tile({...}) })`: o botão de troca aparece sozinho e guarda a escolha. `tile`, em `core/tile.ts`, traz logo, nome, situação, fatos e uma ação |
 | Logo de uma tecnologia | `img/tech/`, escolhido pelo servidor em `panel/apptech.py`; tecnologia nova entra em `NAMES` com um SVG de mesmo nome |
@@ -131,7 +131,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 - Números com `num()`, `pct()` e `bytes()`: vírgula nos decimais. Quantidades com `count(n, 'erro', 'erros')`, nunca "erro(s)".
 - Texto do servidor que aparece sozinho numa linha passa por `sentence()` (primeira letra maiúscula). O que o Docker escreve em inglês passa por `dockerStatus()`.
 - Para citar outra tela, escreva o nome como está no menu ou na aba: "Configurações, Avisos". `linked()` transforma em link, e `tests/panel/test_places.py` confere se o lugar existe.
-- Cada ajuste fica em um lugar só, perto do que ele muda. Conta ou serviço de fora do OpsHub entra em Integrações, com a situação na lista da aba Todas. Tela que muda de endereço ganha uma linha em `MOVED`, em `core/router.ts`, para os links antigos continuarem abrindo.
+- Cada ajuste fica em um lugar só, perto do que ele muda. Conta ou serviço de fora da Opsteira entra em Integrações, com a situação na lista da aba Todas. Tela que muda de endereço ganha uma linha em `MOVED`, em `core/router.ts`, para os links antigos continuarem abrindo.
 - No menu, cada item tem um ícone branco em um quadradinho colorido (`tile()` em `core/icons.ts`, tons `--t-*` em `tokens.css`), e cada seção é um bloco de cantos arredondados, com espaço entre eles, também no menu recolhido. Os tons são só do menu e calmos de propósito (4:1 com o ícone branco): a cor forte é do botão principal, e vermelho, de erro. Não querem dizer estado. Nenhum item repete o nome da seção. Todo item tem uma frase que diz para que serve (em `NAV`, `core/layout.ts`): ela vira a dica e também é encontrada pela busca rápida.
 - O menu tem no máximo 19 itens, para caber sem rolar. Tela nova parecida com outra entra como aba de um item (`hub()` em `core/layout.ts`): as abas aparecem sozinhas no alto da página, e cada tela mantém o próprio endereço e continua na busca rápida. `tests/panel/test_menu.py` confere que nenhuma tela ficou de fora. Configurações fica embaixo, fora da lista que rola.
 - Na Visão geral, cada número vem com a frase que o explica, cada problema aparece uma vez só, com o motivo e um botão para o próximo passo. "Publicação" é cada vez que uma versão vai ao ar; "pipeline" é só o conjunto de etapas configurado e o CI do GitHub ou do GitLab.
@@ -165,7 +165,7 @@ Português direto. Botão começa com verbo ("Salvar alterações"). Erro diz o 
 
 ## 7. Checklist das páginas
 
-Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opshub`, `dio` e `ui`): elas saíram do repositório. Este quadro acompanha a reconstrução de cada tela com os componentes acima, conferida em 1440 e 390 px.
+Nenhuma página carrega mais as folhas antigas (`style`, `theme`, `opsteira`, `dio` e `ui`): elas saíram do repositório. Este quadro acompanha a reconstrução de cada tela com os componentes acima, conferida em 1440 e 390 px.
 
 | Página | Endereço | Situação |
 |---|---|---|

@@ -20,7 +20,7 @@ def b64(b):
 
 def test_defaults_and_set(panel, admin):
     b = panel.brand()
-    assert b["name"] == "OpsHub" and b["logo"] == "" and not b["custom"]
+    assert b["name"] == "Opsteira" and b["logo"] == "" and not b["custom"]
     r = panel.brand_set(admin, {"name": "Acme Deploy", "color": "#1D4ED8", "tagline": "Plataforma interna", "footer": "TI: ti@acme.com"})
     assert r["name"] == "Acme Deploy" and r["color"] == "#1D4ED8" and r["fg"] == "#ffffff" and r["custom"]
     assert "Acme Deploy" in panel.brand_head() and "--acc:#1D4ED8" in panel.brand_head()
@@ -75,7 +75,7 @@ def test_only_admin_and_reset(panel, admin):
     panel.brand_set(admin, {"name": "Acme", "color": "#B91C1C"})
     panel.brand_logo_set(admin, b64(PNG))
     r = panel.brand_reset(admin)
-    assert r["name"] == "OpsHub" and r["logo"] == "" and not r["custom"]
+    assert r["name"] == "Opsteira" and r["logo"] == "" and not r["custom"]
     assert panel.brand_logo_file() is None
     assert any(a["action"].startswith("marca.") for a in panel.db.q("SELECT action FROM audit"))
 

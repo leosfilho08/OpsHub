@@ -1,7 +1,7 @@
 """Playbooks escritos no próprio painel, e a leitura do código de qualquer playbook.
 
 O que é escrito aqui fica no banco, dentro do backup do painel, em um conjunto que funciona como um repositório sem endereço: aparece na mesma
-lista, roda do mesmo jeito e segue as mesmas regras (só administrador escreve; os segredos do OpsHub não são entregues).
+lista, roda do mesmo jeito e segue as mesmas regras (só administrador escreve; os segredos da Opsteira não são entregues).
 """
 import hashlib
 import json

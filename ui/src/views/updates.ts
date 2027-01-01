@@ -28,7 +28,7 @@ const versionNotes = v =>
   );
 
 function whatChanged(u) {
-  drawer('O que mudou', `Instalada: OpsHub ${u.version}`, h('div', {}, u.history.map(versionNotes)));
+  drawer('O que mudou', `Instalada: Opsteira ${u.version}`, h('div', {}, u.history.map(versionNotes)));
 }
 
 function channel(u, paint) {
@@ -170,7 +170,7 @@ function card(u, box, paint) {
     h(
       'div',
       { class: 'row between' },
-      h('div', {}, h('b', {}, `OpsHub ${u.version}`), h('div', { class: 'hint' }, about)),
+      h('div', {}, h('b', {}, `Opsteira ${u.version}`), h('div', { class: 'hint' }, about)),
       h(
         'div',
         { class: 'row' },

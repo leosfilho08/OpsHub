@@ -35,7 +35,7 @@ class Cloudflare:
 
     def call(self, method, path, payload=None):
         body = json.dumps(payload).encode() if payload is not None else None
-        headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json", "User-Agent": "opshub-panel"}
+        headers = {"Authorization": f"Bearer {self.token}", "Content-Type": "application/json", "User-Agent": "opsteira-panel"}
         status, text, _ = self.transport(method, API + path, headers, body)
         if not status:
             raise CloudflareError("não consegui falar com a Cloudflare; confira a internet deste computador")
@@ -60,7 +60,7 @@ class Cloudflare:
 
     def point(self, zone, name, tunnel, replace=False):
         """Aponta o domínio para o túnel. Devolve (id do registro, "") ou ("", para onde ele aponta hoje)."""
-        want = {"type": "CNAME", "name": name, "content": f"{tunnel}.cfargotunnel.com", "proxied": True, "ttl": 1, "comment": "Criado pelo OpsHub"}
+        want = {"type": "CNAME", "name": name, "content": f"{tunnel}.cfargotunnel.com", "proxied": True, "ttl": 1, "comment": "Criado pela Opsteira"}
         old = self.record(zone, name)
         if not old:
             return self.call("POST", f"/zones/{zone}/dns_records", want)["id"], ""
@@ -122,7 +122,7 @@ class TunnelMixin(Area):
         chosen = next((z for z in zones if z["name"] == zone), None)
         if not chosen:
             raise PanelError("escolha um domínio da sua conta na Cloudflare", 400)
-        account, name = chosen["account"], "opshub-" + secrets.token_hex(3)
+        account, name = chosen["account"], "opsteira-" + secrets.token_hex(3)
         if self.db.setting("proxy_enabled") != "1":
             self.p.machines.proxy_configure(actor, True, *self._tunnel_proxy_ports(), self.db.setting("proxy_email"))      # type: ignore[call-arg]  # são sempre duas portas
         made = cf.call("POST", f"/accounts/{account}/cfd_tunnel", {"name": name, "config_src": "cloudflare"})

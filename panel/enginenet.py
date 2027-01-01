@@ -33,6 +33,12 @@ class NetworksCliMixin(Part):
         ids = out.split() if rc == 0 else []
         return first_json(self._run([*inspect, *ids], timeout=60)[1]) if ids else []
 
+    def _marked(self, kind, key) -> list[Any]:
+        """Containers (ps), volumes ou redes que o painel marcou com `key`, com o nome de hoje ou um antigo."""
+        ls = {"ps": ["ps", "-aq"], "volume": ["volume", "ls", "-q"], "network": ["network", "ls", "--format", "{{.Name}}"]}[kind]
+        found = [self._run([*ls, "--filter", f"label={mark}=1"], timeout=30) for mark in legacy.marks(key)]
+        return list(dict.fromkeys(x for rc, out in found if rc == 0 for x in out.split()))
+
     def list_networks(self) -> list[Any]:
         """[{name, driver, internal, subnets, project, custom}]"""
         res = []
@@ -66,5 +72,5 @@ class NetworksCliMixin(Part):
         return rc == 0 or "already exists" in out, out.strip()[-200:]
 
     def create_network(self, name, internal=False, subnet="") -> tuple[bool, Any]:
-        rc, out = self._run(["network", "create", "--label", "opshub.custom=1", *(["--internal"] if internal else []), *(["--subnet", subnet] if subnet else []), name], timeout=30)
+        rc, out = self._run(["network", "create", "--label", "opsteira.custom=1", *(["--internal"] if internal else []), *(["--subnet", subnet] if subnet else []), name], timeout=30)
         return rc == 0, out.strip()[-300:]

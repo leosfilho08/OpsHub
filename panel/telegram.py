@@ -22,7 +22,7 @@ SAID = [("bot was blocked", "a pessoa bloqueou o bot. Peça para ela abrir a con
         ("not a member", "o bot não está neste grupo ou canal. Coloque o bot nele"),
         ("need administrator rights", "o bot precisa ser administrador do canal para publicar nele"),
         ("not enough rights", "o bot não tem permissão para escrever nesta conversa"),
-        ("webhook is active", "este bot já é usado por outro programa. Crie um só para o OpsHub no @BotFather")]
+        ("webhook is active", "este bot já é usado por outro programa. Crie um só para a Opsteira no @BotFather")]
 
 
 class TelegramError(Exception):
@@ -33,7 +33,7 @@ class TelegramError(Exception):
 
 
 def call(opener, token, method, **body):
-    req = urllib.request.Request(f"{API}/bot{token}/{method}", data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "OpsHub-Notificacoes/1.0"})
+    req = urllib.request.Request(f"{API}/bot{token}/{method}", data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "Opsteira-Notificacoes/1.0"})
     try:
         return json.loads(opener(req)).get("result")
     except urllib.error.HTTPError as e:

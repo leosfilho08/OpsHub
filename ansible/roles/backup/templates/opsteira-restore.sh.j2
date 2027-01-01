@@ -1,17 +1,17 @@
 #!/bin/bash
-# Gerenciado pelo OpsHub/Ansible. Traz os dados do painel do backup externo para esta máquina e reconstrói tudo.
-#   opshub-restore --list        mostra as cópias disponíveis
-#   opshub-restore [ID]          restaura a cópia indicada (ou a mais recente)
+# Gerenciado pela Opsteira/Ansible. Traz os dados do painel do backup externo para esta máquina e reconstrói tudo.
+#   opsteira-restore --list        mostra as cópias disponíveis
+#   opsteira-restore [ID]          restaura a cópia indicada (ou a mais recente)
 # Os dados atuais não são apagados: ficam em {{ panel_data_dir }}.antes-<data>.
 set -euo pipefail
-set -a; . /etc/opshub/backup.env; set +a
-[ "${1:-}" = "--list" ] && exec restic snapshots --tag opshub
+set -a; . /etc/opsteira/backup.env; set +a
+[ "${1:-}" = "--list" ] && exec restic snapshots --tag opsteira --tag opshub
 data="{{ panel_data_dir }}"; snap="${1:-latest}"
 [ -d "$data" ] || { echo "$data não existe: rode o playbook nesta máquina antes" >&2; exit 1; }
-work="$(mktemp -d "$(dirname "$data")/.opshub-restore.XXXXXX")"; trap 'rm -rf "$work"' EXIT
+work="$(mktemp -d "$(dirname "$data")/.opsteira-restore.XXXXXX")"; trap 'rm -rf "$work"' EXIT
 
 echo "1/4 baixando a cópia ($snap)"
-restic restore "$snap" --tag opshub --target "$work" --quiet
+restic restore "$snap" --tag opsteira --tag opshub --target "$work" --quiet
 db="$(find "$work" -name panel.db -not -path "$work$data/*" | head -1)"
 [ -n "$db" ] && [ -d "$work$data" ] || { echo "a cópia não contém os dados do painel" >&2; exit 1; }
 test "$(sqlite3 "$db" 'PRAGMA integrity_check;')" = "ok" || { echo "o banco do painel na cópia está corrompido" >&2; exit 1; }

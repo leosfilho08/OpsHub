@@ -1,4 +1,4 @@
-/* Aba Pipelines: histórico, as duas pipelines do commit (OpsHub e GitHub ou GitLab) e acompanhamento ao vivo. */
+/* Aba Pipelines: histórico, as duas pipelines do commit (Opsteira e GitHub ou GitLab) e acompanhamento ao vivo. */
 import { icon } from '../../core/icons';
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
@@ -135,7 +135,7 @@ async function pipelineDetail(a, did) {
   const panel = stagePanel(a, d);
   const own = stageFlow(s => choose(s));
   const ci = d.commit_sha ? providerFlow(a, d, { onPick: s => choose(s), onData: () => sync() }) : null;
-  // a etapa aberta pode ser do OpsHub ou do GitHub/GitLab; sem escolha da pessoa, vale a mais importante do OpsHub
+  // a etapa aberta pode ser da Opsteira ou do GitHub/GitLab; sem escolha da pessoa, vale a mais importante da Opsteira
   const current = () =>
     d.stages.find(s => s.name === chosen) || (ci && chosen && ci.find(chosen)) || d.stages.find(s => s.name === pick.name) || pick;
   const sync = () => {
@@ -257,12 +257,12 @@ async function pipelineDetail(a, did) {
       ci && ci.box,
       h(
         'section',
-        { class: 'card pl src-own', 'aria-label': 'Pipeline do OpsHub' },
+        { class: 'card pl src-own', 'aria-label': 'Pipeline da Opsteira' },
         h(
           'div',
           { class: 'row pl-h' },
-          sourceIcon('opshub'),
-          h('h2', {}, 'OpsHub'),
+          sourceIcon('opsteira'),
+          h('h2', {}, 'Opsteira'),
           resultBadge(d),
           h('span', { class: 'muted' }, 'Etapas da publicação #' + d.id),
         ),

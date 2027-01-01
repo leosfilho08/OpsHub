@@ -172,7 +172,7 @@ class DbPageMixin(Area):
                 return False, out
         if d["engine"] != "redis":
             return self.engine.restore_from_file(d["container"], dbimport.load_command(d, form, rename), ready)
-        inside = "/tmp/opshub-importar.rdb"                 # conferir antes: com um arquivo ruim, o Redis não liga mais
+        inside = "/tmp/opsteira-importar.rdb"                 # conferir antes: com um arquivo ruim, o Redis não liga mais
         ok, out = self.engine.cp_to(d["container"], ready, inside)
         if ok:
             ok, out = self.engine.exec(d["container"], ["sh", "-c", 'redis-check-rdb "$1"; r=$?; rm -f "$1"; exit $r', "sh", inside])

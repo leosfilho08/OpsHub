@@ -18,7 +18,7 @@
     jump: ACCEPT
     action: insert
     rule_num: "1"
-    comment: opshub-ssh
+    comment: opsteira-ssh
   when: admin_cidr != '0.0.0.0/0'
   notify: Salvar regras do iptables
 
@@ -30,6 +30,6 @@
     jump: ACCEPT
     action: insert
     rule_num: "1"
-    comment: "opshub-{{ item }}"
+    comment: "opsteira-{{ item }}"
   loop: "{{ common_public_ports }}"
   notify: Salvar regras do iptables

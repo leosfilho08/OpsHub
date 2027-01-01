@@ -112,7 +112,7 @@ def outdated(name, data_dir) -> bool:
 
 
 def _open(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "opshub"}), timeout=QUIET_SECONDS)  # nosec B310: endereços fixos, https
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "opsteira"}), timeout=QUIET_SECONDS)  # nosec B310: endereços fixos, https
 
 
 def _why(e) -> str:

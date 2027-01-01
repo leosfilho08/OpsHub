@@ -4,7 +4,7 @@
 driver:
   name: docker
 platforms:
-  - name: opshub-ubuntu
+  - name: opsteira-ubuntu
     image: geerlingguy/docker-ubuntu2404-ansible:latest
     privileged: true
     cgroupns_mode: host

@@ -56,8 +56,8 @@ def test_apps_and_catalog_services_count_without_metrics_endpoint(panel, admin, 
     sid = service(panel)
     panel.sample_once()
     txt = panel.prometheus_text()
-    assert 'opshub_workload_up{app="demo-app",type="aplicacao"} 1' in txt and 'opshub_workload_up{app="midia",type="catalogo"} 1' in txt
-    assert 'opshub_workload_up{app="rascunho"' not in txt          # nunca publicada: não está "fora do ar"
+    assert 'opsteira_workload_up{app="demo-app",type="aplicacao"} 1' in txt and 'opsteira_workload_up{app="midia",type="catalogo"} 1' in txt
+    assert 'opsteira_workload_up{app="rascunho"' not in txt          # nunca publicada: não está "fora do ar"
     panel.db.x("UPDATE services SET status='stopped' WHERE id=?", (sid,))
     assert 'app="midia"' not in panel.prometheus_text()               # parado de propósito não é falha
 
@@ -76,11 +76,11 @@ def test_applications_and_catalog_services_are_counted_apart_with_the_same_numbe
         assert [a["name"] for a in ov["apps"]] == ["demo-app"] == [a["name"] for a in mon["apps"]]
         for sv in (ov["services"], mon["services"]):
             assert [(s["id"], s["title"], s["up"]) for s in sv["list"]] == [(sid, "Jellyfin", int(running))] and sv["off"] == 1
-        assert f'opshub_workload_up{{app="midia",type="catalogo"}} {int(running)}' in txt
+        assert f'opsteira_workload_up{{app="midia",type="catalogo"}} {int(running)}' in txt
 
 
 def test_grafana_counts_each_kind_under_the_name_used_by_the_panel():
-    d = json.loads((MON / "grafana/dashboards/opshub-overview.json").read_text())
+    d = json.loads((MON / "grafana/dashboards/opsteira-overview.json").read_text())
     expr = {p["title"]: p["targets"][0]["expr"] for p in d["panels"] if p.get("targets")}
     js = "".join((MON.parent / "ui/src/views" / f).read_text() for f in ("monitoring.ts", "catalog/on-air.ts"))
     for title, kind in (("Aplicações no ar", "aplicacao"), ("Serviços do catálogo no ar", "catalogo")):
@@ -164,11 +164,11 @@ def test_fetch_refuses_other_schemes():
 
 # ------------------------------------------------------------------ explicação
 @pytest.mark.parametrize("job,error,why,fix", [
-    ("opshub-panel", "server returned HTTP status 401 Unauthorized", "token", "opshub.sh up"),
-    ("opshub-panel", "context deadline exceeded", "firewall", "ufw"),
-    ("opshub-panel", "dial tcp 172.17.0.1:9101: connect: connection refused", "não está escutando", "PANEL_METRICS_BIND"),
-    ("node", "dial tcp: lookup node-exporter on 127.0.0.11:53: no such host", "não está rodando", "opshub.sh up"),
-    ("cadvisor", "connect: connection refused", "parado", "opshub.sh up"),
+    ("opsteira-panel", "server returned HTTP status 401 Unauthorized", "token", "opsteira.sh up"),
+    ("opsteira-panel", "context deadline exceeded", "firewall", "ufw"),
+    ("opsteira-panel", "dial tcp 172.17.0.1:9101: connect: connection refused", "não está escutando", "PANEL_METRICS_BIND"),
+    ("node", "dial tcp: lookup node-exporter on 127.0.0.11:53: no such host", "não está rodando", "opsteira.sh up"),
+    ("cadvisor", "connect: connection refused", "parado", "opsteira.sh up"),
     ("apps", "server returned HTTP status 502 Bad Gateway", "502", "logs"),
     ("outro", "algo novo", "algo novo", "logs"),
 ])
@@ -180,13 +180,13 @@ def test_scrape_errors_are_explained(job, error, why, fix):
 def test_stack_report(stack, admin, repo, engine):
     targets = {"data": {"activeTargets": [
         {"labels": {"job": "node"}, "health": "up", "lastError": "", "lastScrape": "2026-12-25T12:00:00.123456789-03:00"},
-        {"labels": {"job": "opshub-panel"}, "health": "down", "lastError": "HTTP status 401", "lastScrape": "2026-12-25T15:00:00Z"},
+        {"labels": {"job": "opsteira-panel"}, "health": "down", "lastError": "HTTP status 401", "lastScrape": "2026-12-25T15:00:00Z"},
         {"labels": {"job": "apps", "app": "loja", "replica": "1"}, "health": "unknown", "lastScrape": "0001-01-01T00:00:00Z"}]}}
     rules = rules_doc({"name": "A"}, {"name": "B", "state": "firing", "annotations": {"nome": "Banco parado", "acao": "Ligue"}, "alerts": [{"annotations": {"titulo": "Banco loja parado", "summary": "parou"}}]})
     stack.mon_fetch = web({"/targets": targets, "/rules": rules, "/api/v2/status": {}, "/api/health": (0, "", "refused")})
     r = stack._read_stack()
     assert {p["name"]: p["state"] for p in r["programs"]} == {"Prometheus": "ok", "Alertmanager": "ok", "Grafana": "down"}
-    assert [(s["name"], s["state"]) for s in r["scrapes"]] == [("Painel OpsHub", "down"), ("loja (réplica 1)", "wait"), ("Servidor", "ok")]
+    assert [(s["name"], s["state"]) for s in r["scrapes"]] == [("Painel Opsteira", "down"), ("loja (réplica 1)", "wait"), ("Servidor", "ok")]
     assert r["scrapes"][1]["at"] is None and r["scrapes"][2]["at"] == 1798210800
     assert r["rules"][0]["title"] == "Banco parado" and r["rules"][0]["hits"] == ["Banco loja parado: parou"] and r["rules"][0]["fix"] == "Ligue"
 
@@ -351,7 +351,7 @@ def test_turning_on_prepares_everything_and_off_keeps_the_data(panel, admin, fol
     port = panel.metrics_listener.server_port
     ask = urllib.request.Request(f"http://127.0.0.1:{port}/metrics", headers={"Authorization": "Bearer " + panel.metrics_token()})
     with urllib.request.urlopen(ask, timeout=10) as r:
-        assert b"opshub_" in r.read()                              # o Prometheus já alcança o painel, sem reiniciar
+        assert b"opsteira_" in r.read()                              # o Prometheus já alcança o painel, sem reiniciar
     first = panel.grafana_password(admin)["password"]
     assert len(first) >= 20 and first not in panel.db.conn.execute("SELECT value FROM settings WHERE key='grafana_password'").fetchone()[0]
     panel.monitoring_off(admin)

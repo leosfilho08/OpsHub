@@ -28,7 +28,7 @@ function changeZone(clock, done) {
     ),
   );
   modal(
-    'Fuso horário do OpsHub',
+    'Fuso horário da Opsteira',
     h(
       'div',
       {},
@@ -49,7 +49,7 @@ export function clockLine(changed = () => {}) {
   const paint = c =>
     fill(
       line,
-      `No relógio do OpsHub são ${c.now} (${c.name}).`,
+      `No relógio da Opsteira são ${c.now} (${c.name}).`,
       can('admin') &&
         !isClient() && [
           ' ',

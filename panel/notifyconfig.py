@@ -182,7 +182,7 @@ class NotifyConfigMixin(Area):
         self.require(actor, "admin")
         if channel and channel not in CHANNELS:
             raise PanelError("canal desconhecido")
-        results = self.p.notifier.test("Teste do OpsHub", f"Mensagem de teste enviada por {actor['username']}.", channel)
+        results = self.p.notifier.test("Teste da Opsteira", f"Mensagem de teste enviada por {actor['username']}.", channel)
         if not results:
             raise PanelError("nenhum canal pronto para testar: preencha e salve um canal primeiro", 409)
         for ch in {r["channel"] for r in results}:

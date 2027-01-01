@@ -3,7 +3,7 @@
 services:
   aws-emulator:
     image: ${EMULATOR_IMAGE:-floci/floci:latest}
-    container_name: opshub-aws-emulator
+    container_name: opsteira-aws-emulator
     ports:
       - "127.0.0.1:4566:4566"
     restart: unless-stopped

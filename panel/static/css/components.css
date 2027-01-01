@@ -1,4 +1,4 @@
-/* OpsHub Design System 4/5: componentes. O comportamento fica em js/core/ui.js, table.js e credential.js. */
+/* Opsteira Design System 4/5: componentes. O comportamento fica em js/core/ui.js, table.js e credential.js. */
 
 /* ── superfície ── */
 .card{background:var(--surface);border:1px solid var(--edge);border-radius:var(--r);padding:18px 20px}

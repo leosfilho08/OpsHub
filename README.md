@@ -3,7 +3,7 @@
 <h1>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo-fundo-escuro.svg">
-<img src="docs/img/logo-fundo-claro.svg" alt="OpsHub" width="360">
+<img src="docs/img/logo-fundo-claro.svg" alt="Opsteira" width="360">
 </picture>
 </h1>
 
@@ -16,9 +16,9 @@
 
 </div>
 
-O OpsHub publica aplicações a partir do GitHub ou do GitLab, no estilo do Render e do Vercel, mas na sua própria máquina. Ele testa, constrói e coloca a versão nova no ar. Se algo falha, a versão antiga continua funcionando.
+A Opsteira publica aplicações a partir do GitHub ou do GitLab, no estilo do Render e do Vercel, mas na sua própria máquina. Ela testa, constrói e coloca a versão nova no ar. Se algo falha, a versão antiga continua funcionando.
 
-![Visão geral do OpsHub, com o que precisa de atenção e a situação de cada aplicação](docs/img/visao-geral.png)
+![Visão geral da Opsteira, com o que precisa de atenção e a situação de cada aplicação](docs/img/visao-geral.png)
 
 Projeto Integrador DevOps, Grupo 01: Leonardo, Emerson, Halanna e Emanuella.
 
@@ -80,8 +80,8 @@ Depois, baixe a branch `develop`, que recebe primeiro cada versão nova. Para ac
 
 ```bash
 cd ~
-git clone -b develop <endereço do repositório> opshub
-cd opshub
+git clone -b develop <endereço do repositório> opsteira
+cd opsteira
 ```
 
 ### Passo 2: instalar
@@ -111,7 +111,7 @@ O painel vira um serviço e liga junto com o computador. Se o Docker foi instala
 Saia da sessão do Linux e entre de novo, para o seu usuário poder usar o Docker. Depois:
 
 ```bash
-cd ~/opshub
+cd ~/opsteira
 make panel                    # liga o painel e mostra a senha do admin
 ```
 
@@ -155,16 +155,16 @@ Espere cerca de 1 minuto e abra **http://127.0.0.1:8099**, com o usuário `admin
 
 ## Comandos do dia a dia
 
-Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
+Rode dentro da pasta `opsteira`. Valem para a instalação no Ubuntu ou no Debian.
 
 | Quero… | Comando |
 |---|---|
 | ver se está tudo ligado | `make status` |
 | ligar ou desligar tudo | `make up` ou `make down` |
-| ver as senhas de novo | `./scripts/opshub.sh password` |
-| conferir o que falta na máquina | `./scripts/opshub.sh doctor` |
+| ver as senhas de novo | `./scripts/opsteira.sh password` |
+| conferir o que falta na máquina | `./scripts/opsteira.sh doctor` |
 | ver os logs do painel | `make logs` |
-| atualizar para a versão nova | `./scripts/opshub.sh update` |
+| atualizar para a versão nova | `./scripts/opsteira.sh update` |
 
 ## Problemas comuns
 
@@ -174,7 +174,7 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 | `permission denied` ao falar com o Docker | Saia da sessão do Linux e entre de novo. No Windows, veja se o Docker Desktop está aberto e se o Ubuntu está ligado em *WSL Integration* |
 | `Address already in use` | A porta já tem dono. Se o painel já é um serviço, use `make up` em vez de `make panel`. Se for outro programa, feche-o |
 | O Grafana não abre logo depois de instalar | Espere cerca de 1 minuto: ele demora mais que o painel na primeira vez |
-| Esqueci a senha do painel | No Ubuntu e no Debian, `./scripts/opshub.sh password` mostra a senha criada na instalação. No Fedora e no Windows, `.venv/bin/python -m panel reset-password admin` cria outra |
+| Esqueci a senha do painel | No Ubuntu e no Debian, `./scripts/opsteira.sh password` mostra a senha criada na instalação. No Fedora e no Windows, `.venv/bin/python -m panel reset-password admin` cria outra |
 | Outro problema | *Configurações, Diagnóstico* mostra o que falta, instala as ferramentas opcionais com um botão e diz o comando para o resto |
 
 > **Não abra a porta 8090 para a internet.** Na mesma rede, use o IP da máquina. De fora dela, use um túnel SSH ou um domínio com HTTPS, como explica a [Instalação](docs/INSTALACAO.md#3-acesso-de-outro-aparelho).
@@ -184,8 +184,8 @@ Rode dentro da pasta `opshub`. Valem para a instalação no Ubuntu ou no Debian.
 Na pasta do projeto:
 
 ```bash
-./scripts/opshub.sh uninstall          # tira o painel e o monitoramento
-./scripts/opshub.sh uninstall --tudo   # apaga também aplicações, bancos, volumes, backups locais e dados do painel
+./scripts/opsteira.sh uninstall          # tira o painel e o monitoramento
+./scripts/opsteira.sh uninstall --tudo   # apaga também aplicações, bancos, volumes, backups locais e dados do painel
 ```
 
 Os dois mostram a lista do que vai sair e perguntam antes. No primeiro, as aplicações e os bancos continuam no ar, e uma instalação nova encontra tudo como estava. **O segundo não tem volta:** ele só começa depois que você escreve `APAGAR TUDO`.
@@ -199,7 +199,7 @@ Para ver a lista sem apagar nada, acrescente `--ver`. No Fedora e no Windows, fe
 | fazer as tarefas mais comuns | [Guia rápido](docs/GUIA-RAPIDO.md) |
 | instalar em servidores, usar domínio próprio ou mudar configurações | [Instalação](docs/INSTALACAO.md) |
 | entender, usar ou explicar uma parte | [Manual](docs/MANUAL-DA-PLATAFORMA.md) |
-| chamar o OpsHub de outro programa | [API](docs/API.md) |
+| chamar a Opsteira de outro programa | [API](docs/API.md) |
 | saber o que mudou | [CHANGELOG](CHANGELOG.md) |
 | trabalhar no projeto | [CONTRIBUTING](CONTRIBUTING.md) |
 | avisar de uma falha de segurança | [SECURITY](SECURITY.md) |

@@ -1,11 +1,11 @@
-# Guia rápido do OpsHub
+# Guia rápido da Opsteira
 
 Para quem quer **usar**, não ler o manual inteiro. Detalhes no [manual](MANUAL-DA-PLATAFORMA.md).
 
 ## 0. Ver a demonstração, sem instalar
 Precisa só de Python 3.10 ou mais novo e git. Os dados são de exemplo e o Docker é imitado: nada sobe de verdade.
 ```bash
-git clone -b develop <endereço do repositório> opshub && cd opshub      # o botão Code do GitHub copia o endereço
+git clone -b develop <endereço do repositório> opsteira && cd opsteira      # o botão Code do GitHub copia o endereço
 PANEL_PORT=8099 python3 -m panel demo                                    # sem PANEL_PORT, usa a 8090
 ```
 Espere cerca de 1 minuto e abra `http://127.0.0.1:8099`. Usuário `admin`, senha `Demo-Painel-123`. `Ctrl+C` encerra e tudo some.
@@ -19,11 +19,11 @@ Espere cerca de 1 minuto e abra `http://127.0.0.1:8099`. Usuário `admin`, senha
 
 ## 1. Instalar (Ubuntu 22.04+/Debian 12+, usuário comum)
 ```bash
-git clone -b develop <endereço do repositório> opshub && cd opshub      # o botão Code do GitHub copia o endereço
+git clone -b develop <endereço do repositório> opsteira && cd opsteira      # o botão Code do GitHub copia o endereço
 ./scripts/install.sh                                                     # ou: make install-oneline
 ```
 No fim aparece o **diagnóstico** (o que falta instalar) e o endereço do painel, com o IP da máquina: `https://IP-da-máquina:8090`. O navegador avisa sobre o certificado na primeira vez.
-Senhas de novo: `./scripts/opshub.sh password`. Desinstalar: `./scripts/opshub.sh uninstall`. Outros sistemas, acesso de outro aparelho e servidores reais: [Instalação](INSTALACAO.md).
+Senhas de novo: `./scripts/opsteira.sh password`. Desinstalar: `./scripts/opsteira.sh uninstall`. Outros sistemas, acesso de outro aparelho e servidores reais: [Instalação](INSTALACAO.md).
 
 ## 2. Primeiro uso (10 minutos)
 1. Entre como `admin` e siga o guia que abre sozinho: ele vai da escolha do projeto até a aplicação no ar. Depois, o cartão **Primeiros passos** da Visão geral mostra o que falta.
@@ -46,11 +46,11 @@ Senhas de novo: `./scripts/opshub.sh password`. Desinstalar: `./scripts/opshub.s
 | configurar servidores com Ansible | **Ansible** (formulário gráfico, simulação antes de aplicar) |
 
 ## 3.1 Atualizar o painel
-O painel instalado roda **direto da pasta do repositório** (serviço `opshub-panel`, `WorkingDirectory` = essa pasta). Por isso:
-- **Atualizar** = instalar a próxima versão numerada da branch em que a pasta está **e reiniciar**. Duas formas equivalentes: Diagnóstico → *Atualização do painel* (pede a sua senha, faz backup do banco e volta sozinho se falhar) ou, no terminal, `./scripts/opshub.sh update` (mostra as novidades, recusa pasta com alterações e reinicia).
-- **Não troque de branch nessa pasta** nem edite arquivos nela: a atualização olha a branch em que a pasta está e recusa pasta suja. Para desenvolver, use outra cópia: `git worktree add ../opshub-dev minha-branch`.
-- Mexeu no código dessa pasta sem reiniciar? O painel só carrega o Python no início; reinicie com `sudo systemctl restart opshub-panel`.
-- Instalou antes de o projeto se chamar OpsHub? O serviço continua com o nome que tinha (`systemctl list-units '*-panel*'`); veja o capítulo 46 do manual.
+O painel instalado roda **direto da pasta do repositório** (serviço `opsteira-panel`, `WorkingDirectory` = essa pasta). Por isso:
+- **Atualizar** = instalar a próxima versão numerada da branch em que a pasta está **e reiniciar**. Duas formas equivalentes: Diagnóstico → *Atualização do painel* (pede a sua senha, faz backup do banco e volta sozinho se falhar) ou, no terminal, `./scripts/opsteira.sh update` (mostra as novidades, recusa pasta com alterações e reinicia).
+- **Não troque de branch nessa pasta** nem edite arquivos nela: a atualização olha a branch em que a pasta está e recusa pasta suja. Para desenvolver, use outra cópia: `git worktree add ../opsteira-dev minha-branch`.
+- Mexeu no código dessa pasta sem reiniciar? O painel só carrega o Python no início; reinicie com `sudo systemctl restart opsteira-panel`.
+- Instalou antes de o projeto se chamar Opsteira? O serviço continua com o nome que tinha (`systemctl list-units '*-panel*'`); veja o capítulo 46 do manual.
 
 ## 4. Segurança em 6 linhas
 - A sessão do navegador fica em cookie **HttpOnly** (o JavaScript não lê) com proteção CSRF.
@@ -65,9 +65,9 @@ O painel instalado roda **direto da pasta do repositório** (serviço `opshub-pa
 2. Pipeline falhou → abra o estágio, use **Só linhas de erro** e a dica em português logo acima.
 3. Esqueceu a senha do admin → `python -m panel reset-password admin` no servidor.
 4. SMTP fora do ar e ninguém entra (código por e-mail) → `python -m panel email-otp off`.
-5. Painel não sobe depois de atualizar → *Voltar à versão anterior* (se a tela abrir) ou `git reset --hard <commit anterior>` e `./scripts/opshub.sh restart`.
+5. Painel não sobe depois de atualizar → *Voltar à versão anterior* (se a tela abrir) ou `git reset --hard <commit anterior>` e `./scripts/opsteira.sh restart`.
 
 ## 6. Para quem desenvolve o projeto
 `make test-panel` (paralelo) · `make test-ui` (navegador) · `python -m pytest tests/docker -n 2` (Docker de verdade) · `make check-ui` · `make security-scan` · `make ci-local`.
 
-Para chamar o OpsHub de outro programa, veja a [API](API.md).
+Para chamar a Opsteira de outro programa, veja a [API](API.md).

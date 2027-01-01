@@ -77,7 +77,7 @@ def seed_phase2(p: Panel, admin, repo: Path) -> None:
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init", "-q", "-b", "main")
     (repo / "Dockerfile").write_text("FROM nginx:alpine\nHEALTHCHECK CMD true\nUSER nginx\n")
-    (repo / "opshub.toml").write_text('[deploy]\napproval = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm run lint"\n\n'
+    (repo / "opsteira.toml").write_text('[deploy]\napproval = true\n\n[[stage]]\nname = "lint"\nimage = "node:22-alpine"\ncommand = "npm run lint"\n\n'
                                         '[[stage]]\nname = "acessibilidade"\nimage = "node:22-alpine"\ncommand = "npx pa11y-ci"\nallow_failure = true\n')
 
     def commit(msg, author) -> None:
@@ -93,7 +93,7 @@ def seed_phase2(p: Panel, admin, repo: Path) -> None:
     s1 = p.machines.add_server(admin, "srv-recife", "127.0.0.1", "deploy", 22)
     s2 = p.machines.add_server(admin, "srv-natal", "127.0.0.1", "deploy", 22)
     try:   # cluster Kubernetes simulado (kubectl de mentira), só para a equipe ver o fluxo na interface
-        p.machines.add_cluster(admin, {"name": "k8s-lab", "context": "kind-opshub", "namespace": "opshub", "load_mode": "none", "ingress_class": "nginx"})
+        p.machines.add_cluster(admin, {"name": "k8s-lab", "context": "kind-opsteira", "namespace": "opsteira", "load_mode": "none", "ingress_class": "nginx"})
     except Exception:  # noqa: BLE001
         pass
     commit("Site novo com página de matrículas", "Carla Dias")
@@ -190,7 +190,7 @@ def seed_phase5(p: Panel, admin, tmp: Path) -> None:
     root = PROJECT_INFRA / "tofu"
     if root.is_dir():
         w = p.cloud.infra_create(admin, {"name": "laboratorio", "path": str(root), "var_file": "envs/floci.tfvars"})
-        p.cloud.infra_set_vars(admin, w["id"], {"values": {"ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAADEMO demo@opshub", "worker_count": "1"}})
+        p.cloud.infra_set_vars(admin, w["id"], {"values": {"ssh_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAADEMO demo@opsteira", "worker_count": "1"}})
     p.db.set_setting("public_url", "http://127.0.0.1:" + str(p.cfg.port))
     p.network.cert_fn = lambda host, ip, port: {"ok": True, "issuer": "Let's Encrypt", "issued_at": time.time() - 28 * 86400, "expires_at": time.time() + 62 * 86400}
     p.network.certs_tick()

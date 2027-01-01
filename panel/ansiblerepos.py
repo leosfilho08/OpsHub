@@ -3,7 +3,7 @@
 Um playbook é código: pode mudar os servidores e também rodar comandos na máquina do painel. Por isso:
 - só administrador cadastra e atualiza um repositório;
 - o painel roda sempre o commit que o administrador trouxe, nunca o mais novo do Git por conta própria;
-- o token fica cifrado no banco e não sobra na cópia local; os segredos do OpsHub nunca são entregues a esses playbooks.
+- o token fica cifrado no banco e não sobra na cópia local; os segredos da Opsteira nunca são entregues a esses playbooks.
 """
 import json
 import os
@@ -74,7 +74,7 @@ def find_playbooks(root) -> tuple[list[Any], Any]:
 
 
 def groups_needed(playbook) -> list[Any]:
-    """Grupos que o playbook pede e que não são os do OpsHub."""
+    """Grupos que o playbook pede e que não são os da Opsteira."""
     own = {g for g, _ in GROUPS}
     return [x for x in playbook["hosts"] if x not in NOT_GROUPS and x not in own and GROUP_RX.fullmatch(x)]
 

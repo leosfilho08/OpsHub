@@ -1,5 +1,5 @@
 {
- "uid": "opshub-panel",
+ "uid": "opsteira-panel",
  "title": "Operação do painel",
  "schemaVersion": 39,
  "version": 2,
@@ -10,7 +10,7 @@
  },
  "timezone": "browser",
  "tags": [
-  "opshub"
+  "opsteira"
  ],
  "panels": [
   {
@@ -53,7 +53,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_app_replicas_up)",
+     "expr": "sum(opsteira_app_replicas_up)",
      "legendFormat": "{{app}}",
      "instant": true,
      "range": false
@@ -117,7 +117,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_alerts_firing)",
+     "expr": "sum(opsteira_alerts_firing)",
      "legendFormat": "{{app}}",
      "instant": true,
      "range": false
@@ -177,7 +177,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_deploys_per_day",
+     "expr": "opsteira_deploys_per_day",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -241,7 +241,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_backups_failed_24h",
+     "expr": "opsteira_backups_failed_24h",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -301,7 +301,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "sum(opshub_server_up)",
+     "expr": "sum(opsteira_server_up)",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -361,7 +361,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_pipelines_running",
+     "expr": "opsteira_pipelines_running",
      "legendFormat": "",
      "instant": true,
      "range": false
@@ -406,7 +406,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_host_cpu_percent",
+     "expr": "opsteira_host_cpu_percent",
      "legendFormat": "CPU"
     }
    ],
@@ -447,7 +447,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * opshub_host_memory_used_bytes / opshub_host_memory_total_bytes",
+     "expr": "100 * opsteira_host_memory_used_bytes / opsteira_host_memory_total_bytes",
      "legendFormat": "memória"
     }
    ],
@@ -488,7 +488,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "100 * opshub_host_disk_used_bytes / opshub_host_disk_total_bytes",
+     "expr": "100 * opsteira_host_disk_used_bytes / opsteira_host_disk_total_bytes",
      "legendFormat": "disco"
     }
    ],
@@ -528,7 +528,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_app_replicas_up",
+     "expr": "opsteira_app_replicas_up",
      "legendFormat": "{{app}}"
     }
    ],
@@ -568,7 +568,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_app_latency_seconds",
+     "expr": "opsteira_app_latency_seconds",
      "legendFormat": "{{app}}"
     }
    ],
@@ -609,7 +609,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_app_cpu_percent",
+     "expr": "opsteira_app_cpu_percent",
      "legendFormat": "{{app}}"
     }
    ],
@@ -649,7 +649,7 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_app_memory_bytes",
+     "expr": "opsteira_app_memory_bytes",
      "legendFormat": "{{app}}"
     }
    ],
@@ -717,12 +717,12 @@
    "targets": [
     {
      "refId": "A",
-     "expr": "opshub_database_up",
+     "expr": "opsteira_database_up",
      "legendFormat": "{{database}}"
     },
     {
      "refId": "B",
-     "expr": "vector(-1) unless on() last_over_time(opshub_database_up[$__range] @ end())",
+     "expr": "vector(-1) unless on() last_over_time(opsteira_database_up[$__range] @ end())",
      "legendFormat": "Nenhum banco criado ainda"
     }
    ],

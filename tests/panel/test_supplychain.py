@@ -147,14 +147,14 @@ def test_mutable_tag_policy_and_registry_allowlist(panel, admin, repo):
     assert d["status"] == "failed" and "registry não permitido" in log_of(d, "scan")
 
 
-def test_repo_opshub_toml_can_tighten_but_not_loosen(panel, admin, repo):
-    repo.commit("t", **{"opshub.toml": '[security]\npolicy = "strict"\n', "cfg.js": LEAKED_JS})
+def test_repo_opsteira_toml_can_tighten_but_not_loosen(panel, admin, repo):
+    repo.commit("t", **{"opsteira.toml": '[security]\npolicy = "strict"\n', "cfg.js": LEAKED_JS})
     repo.commit("fix", **{"cfg.js": "x = 1\n"})
     aid = new_app(panel, admin, repo)
     d = deploy(panel, aid)
     assert d["status"] == "failed" and "política de segurança do repositório" in log_of(d, "source")      # histórico passou a bloquear
     panel.set_sec_policy_global(admin, {"preset": "strict"})
-    repo.commit("loosen", **{"opshub.toml": '[security]\npolicy = "basic"\n'})
+    repo.commit("loosen", **{"opsteira.toml": '[security]\npolicy = "basic"\n'})
     d = deploy(panel, aid)
     assert "mais frouxo" in log_of(d, "source")
 
@@ -538,14 +538,14 @@ def test_secops_routes_are_admin_only_and_work_over_http(panel, admin, repo):
 
 
 def test_toml_runtime_section_is_additive(panel, admin, repo, engine):
-    repo.commit("rt", **{"opshub.toml": '[runtime]\nread_only = true\ntmpfs = ["/var/cache"]\nuser = "10001:10001"\n'})
+    repo.commit("rt", **{"opsteira.toml": '[runtime]\nread_only = true\ntmpfs = ["/var/cache"]\nuser = "10001:10001"\n'})
     aid = new_app(panel, admin, repo)
     d = deploy(panel, aid)
     assert d["status"] == "success", d["note"]
     name = panel.placements(panel.get_app(aid), persist=False)[0][0]["name"]
     rt = engine.containers[name]["runtime"]
     assert rt["read_only"] is True and rt["user"] == "10001:10001" and "/var/cache" in rt["tmpfs"]
-    repo.commit("bad", **{"opshub.toml": '[runtime]\nuser = "root"\n'})
+    repo.commit("bad", **{"opsteira.toml": '[runtime]\nuser = "root"\n'})
     d = deploy(panel, aid)
     assert d["status"] == "failed" and stages(d)["source"] == "failed"
 

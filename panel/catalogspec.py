@@ -37,7 +37,7 @@ BUILTIN: list[dict[str, Any]] = [
          env=[dict(name="VALKEY_PASSWORD", label="Senha", secret=True)], command=["sh", "-c", 'exec valkey-server --requirepass "$VALKEY_PASSWORD" --save 300 1 --appendonly no']),
     dict(key="memcached", logo="/img/catalog/memcached.svg", title="Memcached", description="Cache em memória (sem persistência e sem senha: use só pela rede interna).", image="memcached:1.6-alpine", ports=[11211], volumes=[], env=[]),
     dict(key="semaphore", logo="/img/catalog/semaphore.svg", title="Semaphore UI", category="automation", is_db=False, image="semaphoreui/semaphore:v2.18.27",
-         description="Interface web para Ansible, Terraform e scripts, com usuários e segredos próprios. Opcional: o Ansible do OpsHub já tem repositórios, modelos, agenda e sequências.",
+         description="Interface web para Ansible, Terraform e scripts, com usuários e segredos próprios. Opcional: o Ansible da Opsteira já tem repositórios, modelos, agenda e sequências.",
          ports=[3000], volumes=["/var/lib/semaphore", "/etc/semaphore"],
          env=[dict(name="SEMAPHORE_ADMIN", label="Usuário administrador", default="admin"), dict(name="SEMAPHORE_ADMIN_PASSWORD", label="Senha do administrador", secret=True),
               dict(name="SEMAPHORE_ADMIN_NAME", label="Nome do administrador", default="Administrador"), dict(name="SEMAPHORE_ADMIN_EMAIL", label="E-mail do administrador", default="admin@localhost"),
@@ -83,7 +83,7 @@ def fetch(url, limit, allow_private=False, timeout=60):
         raise CatalogError("use https (http só é aceito para fontes na rede interna)")
     _check_host(u.hostname, allow_private)
     opener = urllib.request.build_opener(_Guard(allow_private))
-    req = urllib.request.Request(url, headers={"User-Agent": "OpsHub/1.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Opsteira/1.0"})
     try:
         with opener.open(req, timeout=timeout) as r:
             if int(r.headers.get("Content-Length") or 0) > limit:

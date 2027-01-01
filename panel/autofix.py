@@ -2,7 +2,7 @@
 
 A sugestão nasce junto com o diagnóstico (uma vez por falha, lendo só o clone que já está no computador) e diz o ajuste, o valor de agora e o
 novo. Aplicar é sempre um clique de uma pessoa, passa pelas mesmas regras de quem muda pela tela e só vale se o ajuste não mudou desde a falha.
-Ficam de fora os ajustes que o opshub.toml define: lá é o arquivo que vale, e a troca no painel não teria efeito."""
+Ficam de fora os ajustes que o opsteira.toml define: lá é o arquivo que vale, e a troca no painel não teria efeito."""
 import json
 import re
 from typing import Any

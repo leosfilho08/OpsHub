@@ -1,4 +1,4 @@
-/* OpsHub Design System 2/5: elementos HTML, texto e utilitários. */
+/* Opsteira Design System 2/5: elementos HTML, texto e utilitários. */
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 html.locked{overflow:hidden}html.locked body{padding-right:var(--sbw,0)}

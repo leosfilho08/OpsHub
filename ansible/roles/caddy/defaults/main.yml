@@ -1,7 +1,7 @@
 ---
 # HTTPS para o painel com certificado automático (Let's Encrypt). Desligado por padrão.
 caddy_enabled: false
-caddy_domain: ""            # ex.: opshub.suaempresa.com.br (o DNS precisa apontar para este servidor)
+caddy_domain: ""            # ex.: opsteira.suaempresa.com.br (o DNS precisa apontar para este servidor)
 caddy_email: ""             # e-mail para avisos do certificado
 caddy_hsts: true
 # ATENÇÃO: o proxy gerenciado do painel (Configurações → Domínios e HTTPS) também usa 80/443.

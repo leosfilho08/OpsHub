@@ -319,7 +319,7 @@ def test_http_flow(panel, repo, http):
     assert call(http, "GET", "/metrics")[0] == 401                      # sem token: negado
     assert call(http, "GET", "/metrics", token="errado")[0] == 401
     st, body, _ = call(http, "GET", "/metrics", token=panel.metrics_token())
-    assert st == 200 and b"opshub_apps 1" in body
+    assert st == 200 and b"opsteira_apps 1" in body
     assert call(http, "GET", "/metrics", token=tok)[0] == 200            # sessão válida também lê
     assert call(http, "GET", "/api/apps/999", token=tok)[0] == 404
     assert call(http, "GET", "/../../etc/passwd")[0] == 200       # cai no index.html, nunca no arquivo

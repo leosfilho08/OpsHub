@@ -1,4 +1,4 @@
-"""Lado a lado (CI do repositório × pipeline do OpsHub): o interruptor 'esperar o CI' e os dados que a tela usa."""
+"""Lado a lado (CI do repositório × pipeline da Opsteira): o interruptor 'esperar o CI' e os dados que a tela usa."""
 import pytest
 from helpers import new_app
 from test_ciview import gh, run  # noqa: F401  (fixture gh vem de test_ciview)

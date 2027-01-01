@@ -28,7 +28,7 @@ const SHARED = {
   },
 };
 
-/** O que o opshub.toml de uma aplicação aceita. */
+/** O que o opsteira.toml de uma aplicação aceita. */
 const APP_WORDS = {
   ...SHARED,
   app: { port: ['porta do container', ['3000', '8080']], health_path: ['endereço que diz se está no ar', ['"/health"', '"/"']] },

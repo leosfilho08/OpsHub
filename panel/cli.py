@@ -4,7 +4,7 @@
    python -m panel check      -> confere Docker, git e portas
    python -m panel trial [COMMIT]  -> ensaia esta versão com uma cópia do banco, sem mexer no painel que está no ar; com o commit de
                                  antes, deixa combinado voltar a ele se esta versão não abrir de verdade
-   python -m panel next-version             -> diz para qual versão o `opshub.sh update` vai e o que muda nela
+   python -m panel next-version             -> diz para qual versão o `opsteira.sh update` vai e o que muda nela
    python -m panel metrics-token [arquivo]  -> mostra (ou grava, com permissão 0600) o token do Prometheus
    python -m panel master-key [--new]       -> mostra a chave mestra (cifra dos segredos) ou gera uma para PANEL_MASTER_KEY
    python -m panel master-key --rotate      -> com o painel parado, troca PANEL_MASTER_KEY por PANEL_NEW_MASTER_KEY e cifra tudo de novo
@@ -94,7 +94,7 @@ def panel_is_open(cfg) -> bool:
     if free:
         free.close()
         return False
-    print("O painel está ligado. Pare com ./scripts/opshub.sh down (ou sudo systemctl stop opshub) e rode de novo.")
+    print("O painel está ligado. Pare com ./scripts/opsteira.sh down (ou sudo systemctl stop opsteira) e rode de novo.")
     return True
 
 
@@ -231,7 +231,7 @@ def run(guard):
         p.system.start_background()
         if not apart:
             threading.Thread(target=p.copies.rebuild_alert, daemon=True).start()
-    print(f"OpsHub {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
+    print(f"Opsteira {__version__}  →  {'https' if getattr(srv, 'is_tls', False) else 'http'}://{cfg.bind}:{cfg.port}")
     print(f"Chave mestra dos segredos: {p.db.key_source or 'sem cifra'} · logs em {cfg.logs_dir}")
     print(f"Docker: {'ok ' + ver if ok else 'INDISPONÍVEL (o painel abre, mas as publicações vão falhar)'}")
     first_access(p)

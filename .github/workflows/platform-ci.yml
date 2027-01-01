@@ -36,7 +36,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: GRAFANA_ADMIN_PASSWORD=x docker compose -f monitoring/docker-compose.yml config -q
-      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opshub-overview.json'))"
+      - run: python3 -c "import json;json.load(open('monitoring/grafana/dashboards/opsteira-overview.json'))"
       - name: promtool
         run: |
           docker run --rm -v "$PWD/monitoring:/m" --entrypoint promtool prom/prometheus:v3.13.7 check rules /m/alerts.yml

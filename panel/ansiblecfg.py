@@ -251,8 +251,8 @@ class AnsibleCfgMixin(AnsibleTasksMixin, AnsibleFilesMixin, AnsibleReposMixin, A
         self.require(actor, "viewer")
         values, inv = self._ans_values(), self._ans_inventory()
         secrets = self._ans_secrets()
-        vars_yaml = "---\n# Gerado pelo OpsHub (sem segredos)\n" + to_yaml(self._ans_extra_vars(values))
-        ini = ["# Gerado pelo OpsHub"]
+        vars_yaml = "---\n# Gerado pela Opsteira (sem segredos)\n" + to_yaml(self._ans_extra_vars(values))
+        ini = ["# Gerado pela Opsteira"]
         for g, _ in GROUPS:
             rows = [h for h in inv if h["group"] == g]
             if rows:

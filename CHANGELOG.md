@@ -1,4 +1,4 @@
-# O que mudou no OpsHub
+# O que mudou na Opsteira
 
 Cada versão tem um número: o primeiro muda quando algo deixa de ser compatível ou em um marco do projeto, o segundo quando entra função nova e o terceiro quando
 é só correção. O painel lê este arquivo para mostrar o que vem na próxima atualização.
@@ -8,6 +8,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## Próxima versão
 
+- **O projeto agora se chama Opsteira:** o nome e a logo novos estão nas telas, nos avisos, nos comandos e na documentação. Quem já usa atualiza como sempre, e nenhum dado, senha, endereço ou aplicação muda. O comando do terminal passa a ser `./scripts/opsteira.sh`, e o anterior continua funcionando. No GitHub e no GitLab, o status do commit passa a se chamar `opsteira/deploy`: se uma regra da branch exige o antigo, troque nela. Os gráficos prontos do Grafana recomeçam no dia da atualização. O resto está no capítulo 46 do manual.
 - **Página que ficava carregando para sempre na rede local:** de vez em quando, uma conexão aberta pelo IP da máquina era descartada no meio, enquanto a aplicação ainda preparava a resposta. Agora ela é mantida até o fim.
 - **Mais testes onde havia menos:** a parte que conversa com o Docker para publicar tem agora 95% das linhas conferidas (eram 40%), e a que constrói as imagens em outra máquina, 91% (não tinha nenhum teste). Os comandos do terminal foram de 26% para 91%.
 - **Código do painel dividido em áreas:** a classe principal, que juntava 110 partes, virou 18 áreas (aplicações, publicação, bancos, backups…). Cada uma declara de quais outras depende, e um teste confere. Nada muda nas telas nem na API.
@@ -15,7 +16,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## 3.6.0 (30/12/2026)
 
-- **Testes que o código tem e ninguém ligou:** a etapa *Testes* aparecia como "não rodou", sem dizer que nenhum teste estava ligado no OpsHub. Agora a Visão geral, a publicação e a aba *Testes* dizem isso, e o botão *Ligar os testes* cadastra todos de uma vez e já roda. Eles passam a rodar em toda publicação e só avisam se falharem; para barrar, edite o teste.
+- **Testes que o código tem e ninguém ligou:** a etapa *Testes* aparecia como "não rodou", sem dizer que nenhum teste estava ligado na Opsteira. Agora a Visão geral, a publicação e a aba *Testes* dizem isso, e o botão *Ligar os testes* cadastra todos de uma vez e já roda. Eles passam a rodar em toda publicação e só avisam se falharem; para barrar, edite o teste.
 - **Conectar o GitHub e o GitLab dentro do guia:** em *Nova aplicação*, *Usar o meu repositório*, a conta é conectada ali mesmo. O GitHub abre a página dele e devolve a pessoa ao guia; no GitLab, basta colar o token. O painel testa na hora, mostra os repositórios em uma lista e não guarda um token novo que foi recusado. Continua dando para colar só o endereço.
 - **Cada tela explica como funciona na primeira visita:** um quadro no canto diz para que ela serve e por onde começar, sem travar a página. Dá para fechar ou *Pular todas*. A escolha fica na conta, então vale em qualquer computador. Para rever: menu da conta, *Como funciona esta tela*, ou *Mostrar de novo* em Configurações, Acessibilidade.
 
@@ -24,13 +25,13 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Diagnóstico abre na hora:** a página perguntava a versão de cada ferramenta, uma por vez, antes de mostrar qualquer coisa, e levava de 2 a 4 segundos. Agora o painel guarda a resposta enquanto o programa for o mesmo e só pergunta de novo quando ele é atualizado. *Verificar de novo* continua conferindo todas de verdade, agora ao mesmo tempo.
 - **Backups, versões e verificações mais rápidos com muitas aplicações:** essas telas consultavam o Docker uma vez por container ou por imagem. Agora é uma consulta só. Com 100 aplicações, Backups passou de 2,7 s para 0,1 s.
 - **Aviso no console do Chrome:** a página passa a declarar `mobile-web-app-capable`, que o navegador pedia.
-- **A instalação não para mais por causa de um repositório de outro programa:** se o `apt` não conseguir atualizar um deles, por exemplo por falta da chave, o instalador diz qual é e segue com os outros. Só para se um pacote de que o OpsHub precisa não puder ser instalado. Nenhum repositório da máquina é alterado.
+- **A instalação não para mais por causa de um repositório de outro programa:** se o `apt` não conseguir atualizar um deles, por exemplo por falta da chave, o instalador diz qual é e segue com os outros. Só para se um pacote de que a Opsteira precisa não puder ser instalado. Nenhum repositório da máquina é alterado.
 
 ## 3.5.0 (29/12/2026)
 
 - **Instalar as ferramentas que faltam com um botão:** em *Diagnóstico*, *Instalar o que falta* baixa e instala de uma vez Trivy, Gitleaks, Semgrep, Ansible, restic, OpenTofu, kubectl e cosign, com o andamento e o registro na página. Não pede senha de administrador, dá para sair da tela, e uma que falha não impede as outras: o motivo aparece ali e em Notificações. Também dá para instalar uma só.
 - **Ferramenta instalada que não era reconhecida:** um programa instalado com `pipx`, `go install` ou Homebrew funcionava no terminal e aparecia como não instalado, porque o serviço do painel não procurava na pasta pessoal. Agora procura.
-- **Já vêm na instalação:** quem instala o OpsHub recebe essas ferramentas em segundo plano, depois que o painel abre. São cerca de 490 MB de download e 1,2 GB em disco; para não baixar, instale com `OPSHUB_TOOLS=0`. O cliente SSH também passa a vir junto.
+- **Já vêm na instalação:** quem instala a Opsteira recebe essas ferramentas em segundo plano, depois que o painel abre. São cerca de 490 MB de download e 1,2 GB em disco; para não baixar, instale com `OPSTEIRA_TOOLS=0`. O cliente SSH também passa a vir junto.
 - **caddy fora da lista do que falta:** o HTTPS roda em um container, então não ter o programa na máquina não faz falta.
 
 ## 3.4.3 (29/12/2026)
@@ -57,7 +58,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Aviso que é novidade:** a publicação que só repete avisos da versão anterior sai como sucesso, e o problema continua em Notificações até acabar. Vulnerabilidade, segredo encontrado e varredura que não rodou avisam sempre.
 - **Celular:** o Catálogo mostra 12 itens por vez e a Auditoria, duas linhas por registro, com o detalhe em um toque.
 - **Cores do menu mais calmas:** cada item continua com a sua cor, em tom mais suave, para o botão principal da tela aparecer mais. Notificações deixa de ser vermelho, que é a cor de erro.
-- **Tela de entrada:** no tema escuro, a logo do OpsHub ganha um brilho neon. Quem usa a própria logo não vê diferença.
+- **Tela de entrada:** no tema escuro, a logo da Opsteira ganha um brilho neon. Quem usa a própria logo não vê diferença.
 
 ## 3.3.1 (28/12/2026)
 
@@ -82,11 +83,11 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 
 ## 3.2.0 (28/12/2026)
 
-- **No IP da máquina, com HTTPS:** em uma instalação nova, o painel e o Grafana abrem no IP da máquina, para o celular e os outros computadores da mesma rede. Quem digita `http://` vai para `https://`. O certificado é criado aqui, por isso o navegador avisa na primeira vez; em Rede, Domínios está como tirar o aviso. Em quem já tem o painel instalado, nada abre sozinho: ligue em Rede, Domínios ou com `./scripts/opshub.sh lan on`. Prometheus e Alertmanager não têm senha e continuam só na máquina.
+- **No IP da máquina, com HTTPS:** em uma instalação nova, o painel e o Grafana abrem no IP da máquina, para o celular e os outros computadores da mesma rede. Quem digita `http://` vai para `https://`. O certificado é criado aqui, por isso o navegador avisa na primeira vez; em Rede, Domínios está como tirar o aviso. Em quem já tem o painel instalado, nada abre sozinho: ligue em Rede, Domínios ou com `./scripts/opsteira.sh lan on`. Prometheus e Alertmanager não têm senha e continuam só na máquina.
 - **Aplicações no IP da máquina:** sem domínio, a aplicação publicada também abre no IP da máquina. Há uma escolha geral em Rede, Domínios, e cada aplicação pode ter a sua em Configurar, Geral. Bancos de dados continuam fechados, e a aplicação que pede senha no domínio não abre pela porta.
 - **Publicação sem espera escondida:** o painel baixa antes, em segundo plano, o que toda publicação usa (o Git isolado, o scanner e a lista de vulnerabilidades). Se uma publicação começar no meio, a etapa mostra o download andando, em MB e em %. O Diagnóstico diz se já está tudo pronto.
 - **Publicação mais rápida:** programas em Python e Node que não tratam o pedido para encerrar faziam cada publicação esperar 10 segundos na versão de teste e mais 10 em cada réplica. A espera acabou. Projetos sem Dockerfile só reinstalam as dependências quando elas mudam, e os testes aproveitam os pacotes já baixados.
-- **Desinstalar:** `./scripts/opshub.sh uninstall` tira o painel e o monitoramento e deixa aplicações, bancos e dados. Com `--tudo`, apaga também o resto. Os dois mostram a lista e perguntam antes.
+- **Desinstalar:** `./scripts/opsteira.sh uninstall` tira o painel e o monitoramento e deixa aplicações, bancos e dados. Com `--tudo`, apaga também o resto. Os dois mostram a lista e perguntam antes.
 - **Etapa demorando:** quando uma etapa passa muito do tempo que costuma levar naquela aplicação, a tela mostra quanto seria o normal, o provável motivo e o botão de cancelar. Quem está fora da tela recebe um aviso novo, uma vez por etapa.
 - **CPU alta explicada:** o alerta e a Visão geral dizem quem mais usa o processador: a aplicação, o banco ou uma varredura.
 - **Ambiente à vista:** cada aplicação leva a etiqueta Produção, Teste ou Prévia do PR, na lista, nos cartões e na Visão geral, com filtro em Aplicações.
@@ -207,7 +208,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Aba Logs nova:** hora local, cor para avisos e erros, filtro por tipo e por palavra, e botão de pausar. Cabe no celular.
 - **Variável que ainda não vale:** depois de mudar uma variável, um grupo ou um banco, a aplicação mostra quais ainda não chegaram ao container, com o botão Reiniciar. Dá para colar um arquivo `.env` inteiro e ver quem mudou o quê, sem os valores.
 - **Parar e Ligar** no menu Ações da aplicação. Parada de propósito não conta como queda, não gera aviso e não religa com um commit novo.
-- **"Publicar" em todas as telas,** no lugar de "deploy". Os comandos da CLI e o `opshub.toml` continuam iguais.
+- **"Publicar" em todas as telas,** no lugar de "deploy". Os comandos da CLI e o `opsteira.toml` continuam iguais.
 - **Uma notificação por problema,** com a lista de aplicações em que ele aparece, no lugar de uma por publicação. O que vem da imagem base fica separado, com o botão "Atualizar imagem base". Quem já leu não lê de novo a cada publicação, e o aviso se resolve sozinho quando o problema some.
 - **Ansible com 4 abas,** no lugar de 8: Situação, Executar, Playbooks e Configuração. As pendências ficam só em Situação, cada uma com o botão Resolver, que abre o ponto exato.
 - **Regras de login em um lugar só:** tudo em Pessoas e acesso, Acesso e login. O login com o Google saiu de Integrações, e a exigência de duas etapas saiu de Configurações. Os endereços antigos continuam abrindo.
@@ -217,14 +218,14 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - Acabou o alarme falso de "capacidades extras" com o Docker 29.
 - Sites estáticos usam uma imagem do Nginx que ainda recebe correções, e um teste avisa antes de uma imagem ficar velha.
 - Contas de organização não veem mais links para telas que não podem abrir.
-- **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opshub.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
+- **AES-256-GCM obrigatório** para todo segredo guardado. O que versões antigas gravaram com outra cifra, em computador sem a biblioteca `python3-cryptography`, é convertido sozinho na primeira partida. O `opsteira.sh` instala a biblioteca se ela faltar; pelo botão de atualizar, o painel confere antes e diz o comando, sem sair do ar.
 - A troca da chave mestra não perde nada se a máquina desligar no meio. Quem guarda a chave em `PANEL_MASTER_KEY` troca com `python3 -m panel master-key --rotate`.
 - **Se o painel cair no meio de uma publicação,** ela vira falha com o motivo e a versão anterior volta sozinha. Antes, ficava "em andamento" para sempre, e a aplicação podia continuar fora do ar.
 - **O banco do painel se atualiza em passos numerados:** cada mudança roda uma vez, inteira ou nada, com uma cópia guardada antes. `python -m panel migrations` mostra o que já foi aplicado.
 - **Disco cheio:** o painel explica o que aconteceu, em vez de mostrar "erro interno".
 - **Publicações juntas não esgotam mais a memória.** A que não cabe na memória livre espera na fila, a tela diz por quê, e ela começa sozinha. O ajuste é `PANEL_BUILD_MEMORY_MB`.
 - **Banco do painel até 4 vezes menor** e telas com menos consultas: o Monitoramento com 100 aplicações passou de 346 para 35. Na primeira hora depois de atualizar, o painel compacta o histórico, e as telas podem esperar cerca de 1 segundo.
-- **Atualizar o painel não interrompe mais uma publicação.** As publicações e as rotinas de fundo rodam em um processo próprio, que termina o trabalho enquanto as telas reiniciam. Usa cerca de 50 MB a mais; `PANEL_ROUTINES_PROCESS=0` desliga. Atualize esta vez pelo terminal, com `./scripts/opshub.sh update`, para o serviço passar a permitir isso.
+- **Atualizar o painel não interrompe mais uma publicação.** As publicações e as rotinas de fundo rodam em um processo próprio, que termina o trabalho enquanto as telas reiniciam. Usa cerca de 50 MB a mais; `PANEL_ROUTINES_PROCESS=0` desliga. Atualize esta vez pelo terminal, com `./scripts/opsteira.sh update`, para o serviço passar a permitir isso.
 - **Outras máquinas podem construir (opcional).** Com um Redis e `python3 -m panel builder` em cada máquina, os testes e o build saem do servidor do painel, e a imagem volta pronta. Se a máquina ou o Redis cair, o painel termina sozinho. Passo a passo no manual, capítulo 50.7.
 - **Um comando no terminal não dá mais por interrompido** um playbook, um teste ou uma instalação em andamento.
 - **Uma aplicação travada não atrasa mais a leitura das outras** no Monitoramento.
@@ -234,7 +235,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Testes de carga** no repositório: `python -m tests.load`. O manual traz os limites medidos (capítulo 50).
 - **Revisão de segurança** da execução de comandos, das organizações, das permissões e dos endereços que o painel visita (MANUAL, capítulo 51). Atualize se você usa organizações ou publica código de outras pessoas.
 - **Mudou para organizações:** um repositório novo entra só por `https://`, e um privado precisa do token próprio da aplicação, também para mostrar o CI. As aplicações que já estavam cadastradas continuam publicando.
-- **Mudou para o perfil Desenvolvedor:** parar e reiniciar um container que não foi criado pelo OpsHub agora é só para administrador.
+- **Mudou para o perfil Desenvolvedor:** parar e reiniciar um container que não foi criado pela Opsteira agora é só para administrador.
 - `/metrics` responde ao token de métricas e à equipe. Contas de organização não veem mais.
 
 ## 2.4.1 (26/12/2026)
@@ -292,8 +293,8 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - A lista de aplicações mostra a organização de cada uma e filtra por ela.
 - As pessoas de uma organização acompanham os resultados dos testes das aplicações dela.
 - Publicar uma versão nova não recarrega mais o proxy sem necessidade. A recarga podia derrubar uma conexão, e a publicação com domínio termina 3 segundos antes.
-- Cada versão do OpsHub passa também por testes com Docker de verdade antes de sair.
-- O Grafana gasta menos da metade da memória, porque só liga as fontes de dados que o OpsHub usa. O manual (cap. 8) mostra como ligar as outras.
+- Cada versão da Opsteira passa também por testes com Docker de verdade antes de sair.
+- O Grafana gasta menos da metade da memória, porque só liga as fontes de dados que a Opsteira usa. O manual (cap. 8) mostra como ligar as outras.
 - **Documentação em um lugar só:** guia rápido, instalação, manual e uma página nova da API, com todas as rotas.
 
 ## 2.1.0 (26/12/2026)
@@ -304,7 +305,7 @@ Quando todos os testes passam, o GitHub cria a etiqueta e a página da versão s
 - **Cópia fora do servidor:** bancos, volumes e o painel vão cifrados para um armazenamento compatível com S3 ou para outro servidor.
 - **Backup dos serviços do Catálogo** e um teste mensal que restaura cada backup num container separado.
 - **Avisos por aplicação** de memória, CPU e resposta lenta, e aviso de certificado HTTPS perto de vencer.
-- **Aviso quando o próprio OpsHub cai,** por um serviço de fora.
+- **Aviso quando a própria Opsteira cai,** por um serviço de fora.
 - Aviso antes de sair de uma tela com mudanças não salvas.
 - O Diagrama cabe inteiro em telas de notebook.
 - O número ao lado de Notificações não conta mais o que já foi decidido.

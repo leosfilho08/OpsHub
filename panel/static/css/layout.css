@@ -1,4 +1,4 @@
-/* OpsHub Design System 3/5: estrutura da página. Menu lateral, cabeçalho, abas da página e celular. */
+/* Opsteira Design System 3/5: estrutura da página. Menu lateral, cabeçalho, abas da página e celular. */
 .shell{display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100dvh;background:var(--page)}
 #offline{position:fixed;z-index:60;bottom:calc(16px + var(--sab));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100vw - 24px);padding:10px 14px;border:1px solid var(--amber);border-radius:var(--r);background:var(--raised);color:var(--text);font-size:var(--t-sm);box-shadow:var(--shadow-pop)}
 /* o conteúdo de toda tela fica em um painel só. Dentro dele os valores de fundo sobem um tom, e nenhum componente precisa saber disso */
@@ -34,8 +34,8 @@
 .side-ver:hover{color:var(--text);background:var(--hover);text-decoration:none}
 a.brand,a.brand:hover{color:inherit;text-decoration:none}
 .brand .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* o nome OpsHub é um desenho pintado com a cor do texto: vale para os dois temas e não carrega outra fonte */
-.brand .bn.word{flex:none;height:17px;aspect-ratio:4.05;font-size:0;background:currentColor;mask:url(../img/opshub-nome.svg) center/contain no-repeat;transform:translateY(2px)}
+/* o nome Opsteira é um desenho pintado com a cor do texto: vale para os dois temas e não carrega outra fonte */
+.brand .bn.word{flex:none;height:17px;aspect-ratio:4.096;font-size:0;background:currentColor;mask:url(../img/opsteira-nome.svg) center/contain no-repeat;transform:translateY(2px)}
 .brand img.mark{width:28px;height:28px;border-radius:var(--rs);object-fit:contain}
 .brand img.logo{height:28px;width:auto;max-width:150px;object-fit:contain}
 .nav-q{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;min-height:32px;margin-bottom:12px;padding:4px 8px 4px 10px;border:1px solid var(--line);border-radius:var(--rs);color:var(--muted);font-size:var(--t-sm);cursor:pointer;transition:background var(--fast),color var(--fast)}
@@ -194,7 +194,7 @@ a.brand,a.brand:hover{color:inherit;text-decoration:none}
 .login .brand.hero{flex-direction:column;justify-content:center;text-align:center;gap:14px;padding-bottom:16px;font-size:var(--t-2xl);letter-spacing:-.02em}
 .brand.hero .bn.word{height:32px}
 .brand.hero img.mark{width:84px;height:84px;border-radius:14px}
-/* o brilho da logo do OpsHub na tela de entrada: só no tema escuro, e nunca na logo que a pessoa enviou */
+/* o brilho da logo da Opsteira na tela de entrada: só no tema escuro, e nunca na logo que a pessoa enviou */
 .brand.neon img.mark{filter:drop-shadow(0 0 1px var(--neon-a)) drop-shadow(0 0 7px var(--neon-a)) drop-shadow(0 0 22px var(--neon-b))}
 .brand.hero img.logo{height:44px;max-width:220px}
 .login .foot{margin-top:18px;font-size:var(--t-xs);color:var(--muted);text-align:center}

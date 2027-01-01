@@ -1,4 +1,4 @@
-/* Integrações: todas as contas e serviços de fora do OpsHub em um lugar só. Cada aba fica em views/integrations/. */
+/* Integrações: todas as contas e serviços de fora da Opsteira em um lugar só. Cada aba fica em views/integrations/. */
 import { api } from '../core/api';
 import { credentialState } from '../core/credential';
 import { h } from '../core/dom';
@@ -98,7 +98,7 @@ EXTRA.views.integrations = async parts => {
     node: h(
       'div',
       {},
-      head('Integrações', cur ? cur[2] : 'As contas e os serviços de fora que o OpsHub usa'),
+      head('Integrações', cur ? cur[2] : 'As contas e os serviços de fora que a Opsteira usa'),
       tabsNav(
         'Integrações',
         [['#/integrations', 'Todas'], ...tabs.map(t => ['#/integrations/' + t[0], t[1]])],

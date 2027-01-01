@@ -136,7 +136,7 @@ class PortsMixin(Area):
                 continue
             ip = next((i for i in sorted(ips) if i in ("0.0.0.0", "::")), None) or next((i for i in sorted(ips) if _is_public(i)), None) or sorted(ips)[0]  # nosec B104
             if port in (self.cfg.port, (self.p.monitoring.metrics_address() or (0, 0))[1]):
-                add(port, "tcp", ip, True, {"kind": "panel", "id": 0, "name": "OpsHub" if port == self.cfg.port else "Métricas do OpsHub"}, "", None)
+                add(port, "tcp", ip, True, {"kind": "panel", "id": 0, "name": "Opsteira" if port == self.cfg.port else "Métricas da Opsteira"}, "", None)
             else:
                 add(port, "tcp", ip, True, {"kind": "process", "id": 0, "name": names.get(port) or "Programa deste computador"}, "", None)
         return sorted(rows, key=lambda r: (r["port"], r["proto"], not r["active"]))
@@ -199,7 +199,7 @@ class PortsMixin(Area):
             return
         busy = next((r for r in self.port_rows() if r["port"] == new and r["proto"] == proto), None)
         if busy or new == self.cfg.port:
-            raise self.Error(f"a porta {new} já é de {busy['name'] if busy else 'OpsHub'}; escolha outra", 409)
+            raise self.Error(f"a porta {new} já é de {busy['name'] if busy else 'Opsteira'}; escolha outra", 409)
         was = self.engine.status(s["container"])
 
         def put(a, b) -> None:

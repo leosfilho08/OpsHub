@@ -32,7 +32,7 @@ HINTS = [
     (re.compile(r"\b(build|compile|tsc|webpack|vite)\b", re.I), "O build quebrou: confira dependências (lockfile), versão do Node/Python e variáveis exigidas na compilação."),
     (re.compile(r"\b(docker|image|container)\b", re.I), "Falha ao construir a imagem: revise o Dockerfile (versão da imagem base, COPY, comandos RUN)."),
     (re.compile(r"\b(codeql|security|trivy|audit|snyk|scan)\b", re.I), "A verificação de segurança encontrou algo: abra o relatório no provedor e atualize a dependência apontada."),
-    (re.compile(r"\b(deploy|release|publish)\b", re.I), "Falha ao publicar pelo próprio CI: lembre que o OpsHub também faz deploy; se ambos publicam, desative um deles."),
+    (re.compile(r"\b(deploy|release|publish)\b", re.I), "Falha ao publicar pelo próprio CI: lembre que a Opsteira também faz deploy; se ambos publicam, desative um deles."),
     (re.compile(r"\b(install|npm ci|pip|dependenc)", re.I), "Falha ao instalar dependências: confira o lockfile, a rede e se algum pacote foi removido."),
 ]
 

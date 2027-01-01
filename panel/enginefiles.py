@@ -19,7 +19,7 @@ WRITE = r"""cd -- "$1" || exit 3
 [ -d "$2" ] && exit 4
 [ -e "$2" ] && [ "$3" != sim ] && exit 5
 like=.; [ -e "$2" ] && like=$2
-part=".opshub-envio-$$"
+part=".opsteira-envio-$$"
 trap 'rm -f -- "$part"' EXIT
 cat > "$part" && chown "$(stat -c %u:%g -- "$like")" "$part" && chmod "$([ "$like" = . ] && echo 644 || stat -c %a -- "$like")" "$part" && mv -f -- "$part" "$2" """
 WHY = {3: "a pasta ou o arquivo não existe mais", 4: "já existe uma pasta com esse nome", 5: "já existe um arquivo com esse nome"}

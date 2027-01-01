@@ -2,7 +2,7 @@
 - name: Exigir senha do registry
   ansible.builtin.assert:
     that: registry_password | length >= 12
-    fail_msg: "Defina a senha do registry (vault_registry_password no vault, ou pela tela do OpsHub; mínimo 12 caracteres)."
+    fail_msg: "Defina a senha do registry (vault_registry_password no vault, ou pela tela da Opsteira; mínimo 12 caracteres)."
     quiet: true
   no_log: true
 

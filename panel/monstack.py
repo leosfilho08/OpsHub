@@ -1,6 +1,6 @@
 """Ligar e desligar o Prometheus, o Alertmanager e o Grafana pela tela, sem terminal.
 
-Ligar faz o mesmo que o `opshub.sh up`: abre a porta de métricas do painel para os containers, grava o token que o Prometheus usa, cria a
+Ligar faz o mesmo que o `opsteira.sh up`: abre a porta de métricas do painel para os containers, grava o token que o Prometheus usa, cria a
 senha do Grafana, sobe os containers da pasta monitoring/ e cadastra os endereços. Desligar remove só esses containers; o histórico fica."""
 import os
 import re

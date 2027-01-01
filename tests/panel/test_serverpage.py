@@ -76,8 +76,8 @@ def test_editing_only_keeps_an_address_that_answers_and_is_the_same_machine(pane
 
 
 def test_cluster_is_edited_with_its_own_fields(panel, admin):
-    sid = panel.add_cluster(admin, {"name": "k8s-lab", "context": "kind-opshub"})
-    panel.server_edit(admin, sid, {"name": "k8s-casa", "context": "kind-opshub", "namespace": "opshub", "ingress_class": "nginx"})
+    sid = panel.add_cluster(admin, {"name": "k8s-lab", "context": "kind-opsteira"})
+    panel.server_edit(admin, sid, {"name": "k8s-casa", "context": "kind-opsteira", "namespace": "opsteira", "ingress_class": "nginx"})
     row = panel._server(sid)
     assert (row["name"], row["kube_ingress_class"], row["kind"]) == ("k8s-casa", "nginx", "kubernetes")
     page = panel.server_page(admin, sid)

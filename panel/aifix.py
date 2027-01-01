@@ -20,7 +20,7 @@ MAX_FILES, MAX_FILE, MAX_TOTAL, MAX_EDITS, MAX_TREE = 8, 24_000, 70_000, 12, 150
 MAY_CREATE = ("Dockerfile", ".dockerignore")
 # o que define a build ajuda em quase toda falha; vai depois dos arquivos citados no log
 ALWAYS = ("Dockerfile", "package.json", "requirements.txt", "pyproject.toml", "pom.xml", "build.gradle", "go.mod", "Cargo.toml", "composer.json", "Gemfile", "CMakeLists.txt", "Makefile", "docker-compose.yml", "compose.yaml")
-NEVER = re.compile(r"(?:^|/)(?:\.env[^/]*|\.git(?:hub|lab)?(?:/.*)?|\.gitlab-ci\.yml|\.circleci/.*|Jenkinsfile|azure-pipelines\.yml|bitbucket-pipelines\.yml|\.npmrc|\.pypirc|id_[a-z0-9]+|[^/]+\.(?:pem|key|p12|pfx|jks|lock)|package-lock\.json|pnpm-lock\.yaml|opshub\.toml)$")
+NEVER = re.compile(r"(?:^|/)(?:\.env[^/]*|\.git(?:hub|lab)?(?:/.*)?|\.gitlab-ci\.yml|\.circleci/.*|Jenkinsfile|azure-pipelines\.yml|bitbucket-pipelines\.yml|\.npmrc|\.pypirc|id_[a-z0-9]+|[^/]+\.(?:pem|key|p12|pfx|jks|lock)|package-lock\.json|pnpm-lock\.yaml|opsteira\.toml)$")
 SKIP = {"node_modules", ".git", "vendor", "dist", "build", "target", "venv", ".venv", "__pycache__"}
 IN_LOG = re.compile(r"[A-Za-z0-9_@./-]+\.[A-Za-z][A-Za-z0-9]{0,9}\b")
 SYSTEM = """Você corrige falhas de publicação em projetos de software. Receberá o log de uma falha e alguns arquivos do repositório.
@@ -155,5 +155,5 @@ class AiFixMixin(Area):
             return {"status": "nothing", "detail": {"note": explain or "A IA não achou a correção nos arquivos do projeto.", "sent": sorted(sent)}}
         title = " ".join(str(answer.get("title") or "").split())[:70] or "Corrigir a falha da publicação"
         body = "\n".join([f"Proposta da IA para a falha da publicação #{d['id']} de {a['name']} (commit {sha[:7]}).", "", explain.replace("@", "@\u200b"), "",
-                          "Arquivos mudados: " + ", ".join(f"`{p}`" for p in sorted(files)) + ".", "", f"Escrita por {self.ai_active()['model']}. Leia a mudança e confira os testes antes de juntar: o OpsHub não publica nada sozinho a partir daqui."])
-        return {**self.p.git._propose(a, client, owner, repo, f"opshub/correcao-{a['slug']}-{d['id']}", files, title, body, modes, new), "detail": {"note": explain, "changed": sorted(files), "sent": sorted(sent)}}
+                          "Arquivos mudados: " + ", ".join(f"`{p}`" for p in sorted(files)) + ".", "", f"Escrita por {self.ai_active()['model']}. Leia a mudança e confira os testes antes de juntar: a Opsteira não publica nada sozinha a partir daqui."])
+        return {**self.p.git._propose(a, client, owner, repo, f"opsteira/correcao-{a['slug']}-{d['id']}", files, title, body, modes, new), "detail": {"note": explain, "changed": sorted(files), "sent": sorted(sent)}}

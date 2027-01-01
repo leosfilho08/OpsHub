@@ -1,4 +1,4 @@
-# API do OpsHub
+# API da Opsteira
 
 Tudo o que as telas fazem passa por esta API, então outro programa também pode fazer. Ela fala JSON e fica no mesmo endereço do painel.
 

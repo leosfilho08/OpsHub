@@ -105,7 +105,7 @@ def detect_php(p: Project):
     return Stack("php", "Laravel" if laravel else "PHP (Apache)", "composer.json" if composer else ("index.php" if pub == "." else f"{pub}/index.php"),
                  f"{stages}FROM php:{ver}-apache\n{libs}RUN docker-php-ext-install -j\"$(nproc)\" opcache mysqli pdo_mysql{' pdo_pgsql pgsql' if pg else ''}\n"
                  f"RUN a2enmod rewrite && sed -ri 's/^Listen 80$/Listen {p.port}/' /etc/apache2/ports.conf && sed -ri 's!:80>!:{p.port}>!; s!DocumentRoot .*!DocumentRoot {root}!' /etc/apache2/sites-available/000-default.conf "
-                 f"&& printf '<Directory /var/www/>\\nAllowOverride All\\n</Directory>\\nServerName localhost\\n' > /etc/apache2/conf-enabled/opshub.conf\nWORKDIR /var/www/html\nCOPY . .\n{after}"
+                 f"&& printf '<Directory /var/www/>\\nAllowOverride All\\n</Directory>\\nServerName localhost\\n' > /etc/apache2/conf-enabled/opsteira.conf\nWORKDIR /var/www/html\nCOPY . .\n{after}"
                  + p.footer("www-data", f"curl -fsS -o /dev/null http://127.0.0.1:{p.port}{p.health} || exit 1", ["apache2-foreground"]), keeps=keeps)
 
 

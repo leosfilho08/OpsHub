@@ -70,7 +70,7 @@ def unseal(source, target, passphrase) -> None:
     """Decifra `source` em `target` (arquivos abertos). CryptError se a senha não serve ou se o arquivo foi alterado."""
     head = source.read(HEADER)
     if len(head) != HEADER or not head.startswith(MAGIC):
-        raise CryptError("este arquivo não é uma cópia feita pelo OpsHub")
+        raise CryptError("este arquivo não é uma cópia feita pela Opsteira")
     salt, prefix = head[len(MAGIC):-PREFIX], head[-PREFIX:]
     cipher, number, piece = _cipher(passphrase, salt), 0, _exactly(source, CHUNK + TAG)
     while True:

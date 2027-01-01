@@ -61,7 +61,7 @@ function varsField(list, saved) {
       h('label', {}, 'Variáveis do playbook'),
       box,
       btn('Adicionar variável', () => (rows.push({ name: '', value: '', secret: false }), draw()), 'sm mt2', { icon: 'plus' }),
-      h('div', { class: 'hint' }, 'Os segredos do OpsHub não são enviados a playbooks de fora. Defina aqui o que ele precisar.'),
+      h('div', { class: 'hint' }, 'Os segredos da Opsteira não são enviados a playbooks de fora. Defina aqui o que ele precisar.'),
     ),
     value: () => rows.filter(v => v.name || v.value).map(({ name, value, secret: s }) => ({ name, value, secret: s })),
   };

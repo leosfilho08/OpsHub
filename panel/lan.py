@@ -100,7 +100,7 @@ def _authority(folder, host) -> tuple[Any, Any]:
         cert = x509.load_pem_x509_certificate(cert_file.read_bytes())
         if _days_left(cert) > CERT_DAYS:
             return cert, serialization.load_pem_private_key(key_file.read_bytes(), None)
-    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"OpsHub em {host}"[:64])])
+    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, f"Opsteira em {host}"[:64])])
     allowed = [x509.IPAddress(n) for n in PRIVATE] + [x509.DNSName(n) for n in dict.fromkeys(("localhost", "local", host))]
     cert = (_builder(name, name, key.public_key(), CA_DAYS).add_extension(x509.BasicConstraints(True, 0), True).add_extension(_usage(key_cert_sign=True, crl_sign=True), True)
             .add_extension(x509.NameConstraints(allowed, None), True).add_extension(x509.SubjectKeyIdentifier.from_public_key(key.public_key()), False).sign(key, hashes.SHA256()))
@@ -118,7 +118,7 @@ def ensure_cert(folder, ip) -> tuple[Any, Any, bool]:
     """→ (certificado, chave, foi trocado). Serve para o IP de agora; troca quando o IP muda ou a validade chega perto do fim."""
     folder.mkdir(parents=True, exist_ok=True)
     folder.chmod(0o700)
-    host = "".join(c for c in socket.gethostname().split(".")[0].lower() if c.isascii() and (c.isalnum() or c == "-")).strip("-")[:40] or "opshub"
+    host = "".join(c for c in socket.gethostname().split(".")[0].lower() if c.isascii() and (c.isalnum() or c == "-")).strip("-")[:40] or "opsteira"
     ca, ca_key = _authority(folder, host)
     cert_file, key_file = folder / "painel.crt", folder / "painel.key"
     with contextlib.suppress(OSError, ValueError, x509.ExtensionNotFound):
@@ -129,7 +129,7 @@ def ensure_cert(folder, ip) -> tuple[Any, Any, bool]:
             return cert_file, key_file, False
     key, names = ec.generate_private_key(ec.SECP256R1()), dict.fromkeys(("localhost", host, host + ".local"))
     san = [x509.IPAddress(ipaddress.ip_address(i)) for i in dict.fromkeys((ip, "127.0.0.1"))] + [x509.DNSName(n) for n in names]
-    cert = (_builder(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "OpsHub")]), ca.subject, key.public_key(), CERT_DAYS)
+    cert = (_builder(x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Opsteira")]), ca.subject, key.public_key(), CERT_DAYS)
             .add_extension(x509.BasicConstraints(False, None), True).add_extension(x509.SubjectAlternativeName(san), False).add_extension(_usage(digital_signature=True), True)
             .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), False)
             .add_extension(x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), False).sign(ca_key, hashes.SHA256()))

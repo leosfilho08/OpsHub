@@ -27,7 +27,7 @@ def caddyfile(panel):
 
 
 def test_down_page_has_the_brand_and_cannot_break_the_file(panel, admin, site):
-    assert "Voltamos já" in caddyfile(panel) and caddyfile(panel).count("import opshub_down") == 2
+    assert "Voltamos já" in caddyfile(panel) and caddyfile(panel).count("import opsteira_down") == 2
     panel.brand_set(admin, {"name": "Loja } `{$HOME}` <b>"})
     text = caddyfile(panel)
     assert "Loja &#125; &#96;&#123;$HOME&#125;&#96; &lt;b&gt;" in text

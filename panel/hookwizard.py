@@ -37,7 +37,7 @@ def default_dns(host) -> list[Any]:
 def default_public_ip() -> str:
     for url in ("https://api.ipify.org", "https://ifconfig.me/ip"):
         try:
-            with urllib.request.urlopen(urllib.request.Request(security.http_only(url), headers={"User-Agent": "opshub-panel"}), timeout=5) as r:  # nosec B310
+            with urllib.request.urlopen(urllib.request.Request(security.http_only(url), headers={"User-Agent": "opsteira-panel"}), timeout=5) as r:  # nosec B310
                 ip = r.read(64).decode().strip()
             ipaddress.ip_address(ip)
             return ip

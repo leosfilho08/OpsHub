@@ -189,7 +189,7 @@ def test_restart_note_of_the_installer(tmp_path, monkeypatch):
     note.touch()
     os.utime(note, (0, 0))
     assert not routines.leaving_work(tmp_path)
-    script = (ROOT / "scripts" / "opshub.sh").read_text()
+    script = (ROOT / "scripts" / "opsteira.sh").read_text()
     assert f"data/{routines.STAY}" in script and "KillMode=process" in script
 
 
@@ -197,7 +197,7 @@ def test_service_that_ends_both(tmp_path, monkeypatch):
     group = tmp_path / "cgroup"
     group.write_text("0::/user.slice\n")
     assert routines.keeps_children(group)                                 # fora do systemd
-    group.write_text("0::/system.slice/opshub.service\n")
+    group.write_text("0::/system.slice/opsteira.service\n")
     for mode, kept in (("control-group", False), ("process", True)):
         monkeypatch.setattr(routines.subprocess, "run", lambda args, mode=mode, **k: type("R", (), {"stdout": mode + "\n"}))
         assert routines.keeps_children(group) is kept

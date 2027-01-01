@@ -293,8 +293,8 @@ def test_install_generic_service_on_chosen_disk(panel, admin, loaded, disk, engi
     assert res["kind"] == "service" and res["bind"] == "127.0.0.1" and res["ports"]
     svc = next(s for s in panel.services_list() if s["name"] == "cofre")
     assert svc["status"] in ("running", "ok") or svc["status"]
-    assert svc["storage"]["name"] == "ssd1" and svc["data_base"] == f"{disk}/opshub/svc-cofre"
-    assert any(os.path.isdir(os.path.join(disk, "opshub/svc-cofre", d)) for d in os.listdir(f"{disk}/opshub/svc-cofre"))     # pastas criadas no disco
+    assert svc["storage"]["name"] == "ssd1" and svc["data_base"] == f"{disk}/opsteira/svc-cofre"
+    assert any(os.path.isdir(os.path.join(disk, "opsteira/svc-cofre", d)) for d in os.listdir(f"{disk}/opsteira/svc-cofre"))     # pastas criadas no disco
     run = engine.dbs["tb-svc-cofre"]
     assert run["bind"] == "127.0.0.1" and all(src_.startswith(disk) for src_, _ in run["mounts"])
     assert detail["image"] == run["image"]
@@ -331,7 +331,7 @@ def test_install_official_postgres_uses_integrated_path(panel, admin, loaded, di
     assert res["kind"] == "database"
     db = next(d for d in panel.databases(admin) if d["id"] == res["id"])
     assert db["engine"] == "postgres" and db["storage"]["name"] == "ssd1" and db["image"].startswith("postgres:")
-    assert os.path.isdir(f"{disk}/opshub/db-pgloja/data")
+    assert os.path.isdir(f"{disk}/opsteira/db-pgloja/data")
     assert panel.db_url(panel._db(res["id"]))                                         # backup/URL/vínculo continuam funcionando
     assert [(r["kind"], r["name"]) for r in panel.installed_elsewhere(admin)] == [("database", "pgloja")]
     shown = next(i for i in panel.catalog_page(q="postgresql", source="casaos-local")["items"] if i["id"] == it["id"])
@@ -396,11 +396,11 @@ def test_service_lifecycle_and_remove_keeps_data_by_default(panel, admin, loaded
     with pytest.raises(PanelError):
         panel.storage_remove(admin, loaded)                                              # local em uso
     panel.service_remove(admin, sid)
-    assert os.path.isdir(f"{disk}/opshub/svc-cofre")                                   # dados preservados
+    assert os.path.isdir(f"{disk}/opsteira/svc-cofre")                                   # dados preservados
     assert not panel.services_list() and not panel.db.q("SELECT 1 FROM service_ports")
     sid2 = panel.catalog_install(admin, it["id"], {"name": "cofre2", "storage_id": loaded})["id"]
     panel.service_remove(admin, sid2, delete_data=True)
-    assert not os.path.exists(f"{disk}/opshub/svc-cofre2") and os.path.isdir(f"{disk}/opshub/svc-cofre")
+    assert not os.path.exists(f"{disk}/opsteira/svc-cofre2") and os.path.isdir(f"{disk}/opsteira/svc-cofre")
 
 
 def test_start_failure_is_reported_and_marked(panel, admin, loaded, engine, monkeypatch):
@@ -433,7 +433,7 @@ def test_http_flow_storage_catalog_install(panel, disk):
         s, det, _ = req(base, f"/api/catalog/items/{mem['id']}", token=tok)
         assert s == 200 and det["image"].startswith("valkey/") and det["volumes"]
         s, r, _ = req(base, f"/api/catalog/items/{mem['id']}/install", "POST", {"name": "valkey1", "storage_id": lid}, tok)
-        assert s == 200 and r["generated"] and os.path.isdir(f"{disk}/opshub/svc-valkey1")
+        assert s == 200 and r["generated"] and os.path.isdir(f"{disk}/opsteira/svc-valkey1")
         s, svcs, _ = req(base, "/api/services", token=tok)
         assert svcs[0]["name"] == "valkey1" and "env" not in svcs[0] and r["generated"][next(iter(r["generated"]))] not in json.dumps(svcs)
         s, rv, _ = req(base, f"/api/services/{r['id']}/reveal", "POST", {}, tok)
@@ -446,7 +446,7 @@ def test_http_flow_storage_catalog_install(panel, disk):
         assert req(base, f"/api/services/{r['id']}/reveal", "POST", {}, dtok)[0] == 403
         assert req(base, "/api/catalog/sources", token=dtok)[0] == 403
         s, _, _ = req(base, f"/api/services/{r['id']}?delete_data=1", "DELETE", token=tok)
-        assert s == 200 and not os.path.exists(f"{disk}/opshub/svc-valkey1")
+        assert s == 200 and not os.path.exists(f"{disk}/opsteira/svc-valkey1")
     finally:
         srv.shutdown()
         srv.server_close()                     # serve(port=0) cai em cfg.port: liberar a porta para os testes seguintes

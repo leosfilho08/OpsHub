@@ -5,7 +5,7 @@
   tasks:
     - name: SSH endurecido existe
       ansible.builtin.stat:
-        path: /etc/ssh/sshd_config.d/99-opshub.conf
+        path: /etc/ssh/sshd_config.d/99-opsteira.conf
       register: sshd_conf
     - name: Conferir
       ansible.builtin.assert:

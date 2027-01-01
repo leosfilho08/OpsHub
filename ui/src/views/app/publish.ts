@@ -29,7 +29,7 @@ const chooseMoment = w =>
     const body = h(
       'div',
       {},
-      h('p', {}, `Esta aplicação publica em: ${sayWindow(w.text)}. Agora são ${w.now} no relógio do OpsHub.`),
+      h('p', {}, `Esta aplicação publica em: ${sayWindow(w.text)}. Agora são ${w.now} no relógio da Opsteira.`),
       option('queue', 'Deixar na fila', `Sai ${w.opens}. Se chegar um commit novo antes, vai o mais recente.`, true),
       w.can_skip
         ? option('now', 'Publicar agora mesmo', 'Fora do horário. Fica registrado na auditoria.')

@@ -1,0 +1,9 @@
+[Unit]
+Description=Opsteira - verificação do backup (teste de restauração)
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/opsteira-backup-verify
+Nice=10
+IOSchedulingClass=idle

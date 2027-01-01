@@ -2,7 +2,7 @@
 - name: Exigir senha do Grafana
   ansible.builtin.assert:
     that: grafana_admin_password | length >= 8
-    fail_msg: "Defina a senha do Grafana (vault_grafana_admin_password no vault, ou pela tela do OpsHub; mínimo 8 caracteres)."
+    fail_msg: "Defina a senha do Grafana (vault_grafana_admin_password no vault, ou pela tela da Opsteira; mínimo 8 caracteres)."
   no_log: true
 
 - name: Copiar a stack de monitoramento do repositório
@@ -16,10 +16,9 @@
 
 - name: Tirar os painéis do Grafana que mudaram de nome
   ansible.builtin.file:
-    path: "{{ monitoring_dir }}/grafana/dashboards/{{ opshub_name }}-{{ item }}.json"
+    path: "{{ monitoring_dir }}/grafana/dashboards/{{ item.0 }}-{{ item.1 }}.json"
     state: absent
-  loop: [overview, panel, seguranca-entrega]
-  when: opshub_name != 'opshub'
+  loop: "{{ ['opshub', 'terabits'] | product(['overview', 'panel', 'seguranca-entrega']) | list }}"
 
 - name: Gerar o token de métricas do painel (Prometheus e Alertmanager o usam)
   ansible.builtin.command: "python3 -m panel metrics-token {{ panel_data_dir }}/metrics.token"

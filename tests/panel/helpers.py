@@ -56,7 +56,7 @@ def wait_until(ready, what="a tarefa", seconds=12):
 
 def catalog_service(panel, disk, name="midia", dsts=("/config", "/cache", "/media")):
     """Um serviço do catálogo no ar, com uma pasta de verdade para cada lugar de dados: (id, {lugar no container: pasta})."""
-    base = Path(disk["path"]) / "opshub" / f"svc-{name}"
+    base = Path(disk["path"]) / "opsteira" / f"svc-{name}"
     mounts = [(str(base / f"{i}-{dst.strip('/').replace('/', '-')}"), dst) for i, dst in enumerate(dsts, 1)]
     for src, _ in mounts:
         os.makedirs(src)

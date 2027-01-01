@@ -1,7 +1,7 @@
 """Locais de armazenamento: discos/pastas do computador do painel onde bancos e serviços do catálogo guardam seus dados.
 
 Por que existe: o volume nomeado do Docker cai no disco do sistema e a pessoa não escolhe onde. Aqui o administrador cadastra pastas
-(ex.: /mnt/ssd1) e, ao instalar, escolhe o local. O painel só grava em `<local>/opshub/<nome>/…`.
+(ex.: /mnt/ssd1) e, ao instalar, escolhe o local. O painel só grava em `<local>/opsteira/<nome>/…`.
 
 Proteções: caminho absoluto sem caracteres perigosos; nunca raiz, pastas do sistema ou do próprio Docker; o disco precisa estar montado
 (se ele desmontar depois, a instalação é recusada em vez de gravar no disco do sistema sem avisar); sistemas de arquivos sem permissões Linux
@@ -66,7 +66,7 @@ def validate_path(path):
     if path == "/":
         raise ValueError("a raiz do sistema não pode ser um local de armazenamento")
     if path == "/var/tmp" or path.startswith("/var/tmp/"):
-        raise ValueError("/var/tmp é uma pasta temporária: o sistema pode apagar arquivos antigos dela sozinho. Use outra pasta, como /srv/opshub")
+        raise ValueError("/var/tmp é uma pasta temporária: o sistema pode apagar arquivos antigos dela sozinho. Use outra pasta, como /srv/opsteira")
     for p in (path, os.path.realpath(path)):       # o atalho /mnt/x -> /etc também é /etc
         if p == "/":
             raise ValueError("este caminho é um atalho para a raiz do sistema e não pode ser usado")
@@ -107,7 +107,7 @@ def plan(path) -> dict[str, Any]:
         raise ValueError(f"{base} é um arquivo, não uma pasta")
     exists, state = base == real, probe(base)
     if not exists and any(_inside(real, f) for f in NO_CREATE):
-        raise ValueError("esta pasta fica dentro de uma área usada por outros programas do sistema. Use outra, como /srv/opshub")
+        raise ValueError("esta pasta fica dentro de uma área usada por outros programas do sistema. Use outra, como /srv/opsteira")
     return {"path": path, "real": real, "exists": exists, "parent": base, "needs_permission": not exists and not can_write(base),
             "system_disk": state["system_disk"], "looks_unmounted": not exists and state["system_disk"] and real.startswith(("/mnt/", "/media/")),
             "mountpoint": state["mountpoint"], "device": state["device"], "fstype": state["fstype"], "free": state["free"], "blocked": state["blocked"]}
@@ -158,7 +158,7 @@ def discover() -> list[Any]:
         except OSError:
             continue
         out.append({"device": dev, "mountpoint": mp, "fstype": fs, "total": total, "free": free, "system_disk": mp == "/",
-                    "blocked": fs in BLOCK_FS, "suggestion": {"/": "/srv/opshub"}.get(mp, mp + "/opshub" if mp in ("/home", "/var", "/srv", "/opt") else mp)})
+                    "blocked": fs in BLOCK_FS, "suggestion": {"/": "/srv/opsteira"}.get(mp, mp + "/opsteira" if mp in ("/home", "/var", "/srv", "/opt") else mp)})
     return sorted(out, key=lambda x: x["mountpoint"])
 
 

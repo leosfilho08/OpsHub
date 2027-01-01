@@ -3,7 +3,7 @@
 # confere /health e /version e prova que BREAK=true derruba o health check (503).
 set -euo pipefail
 cd "$(dirname "$0")/.."
-IMG=opshub/hello-api:local
+IMG=opsteira/hello-api:local
 OK_PORT=13000; BAD_PORT=13001
 cleanup() { docker rm -f tb-hello-ok tb-hello-bad >/dev/null 2>&1 || true; }
 trap cleanup EXIT

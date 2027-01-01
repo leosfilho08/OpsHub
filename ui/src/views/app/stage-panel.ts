@@ -1,4 +1,4 @@
-/* Detalhe da etapa clicada: passos, log e de quem ela depende. Serve para o OpsHub, o GitHub e o GitLab. */
+/* Detalhe da etapa clicada: passos, log e de quem ela depende. Serve para a Opsteira, o GitHub e o GitLab. */
 import { asError } from '../../core/errors';
 import { stateIcon } from '../../core/icons';
 import { api } from '../../core/api';
@@ -95,10 +95,10 @@ function stagePanel(a, d) {
     if (now === drawn) return; // nada mudou: não recria o link nem os passos
     drawn = now;
     el.className = 'card mb4 ' + (s.job ? 'src-ci' : 'src-own'); // o mesmo tom da pipeline de onde a etapa veio
-    const where = s.job ? providerName(s.provider) : 'OpsHub';
+    const where = s.job ? providerName(s.provider) : 'Opsteira';
     fill(
       title,
-      sourceIcon(s.job ? s.provider : 'opshub'),
+      sourceIcon(s.job ? s.provider : 'opsteira'),
       h('h2', { class: 'm0' }, s.label),
       badge(s.status),
       h('span', { class: 'muted' }, where),

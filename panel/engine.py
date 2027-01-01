@@ -193,7 +193,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         new = pkgcache.with_mounts(text, pkgcache.slug_of(image))
         if new == text or os.environ.get("DOCKER_BUILDKIT") == "0" or self._run(["buildx", "version"], timeout=15)[0] != 0:
             return None
-        folder = Path(tempfile.mkdtemp(prefix="opshub-build-"))
+        folder = Path(tempfile.mkdtemp(prefix="opsteira-build-"))
         copy = folder / "Dockerfile"
         copy.write_text(new)
         ignore = Path(f"{dockerfile}.dockerignore")         # o Docker procura esta lista ao lado do Dockerfile que recebe
@@ -572,7 +572,7 @@ class DockerEngine(CopiesMixin, FilesMixin, PitrEngineMixin, DockerLogsMixin, Co
         """Serviço do catálogo: várias portas (host, container, proto) e várias pastas (origem absoluta, destino). Sem privilégios extras."""
         self._run(["rm", "-f", name], timeout=60)
         args = ["run", "-d", "--name", name, "--network", self.network, "--restart", "unless-stopped", "--memory", memory, "--pids-limit", "1024", *self._log_args(),
-                "--security-opt", "no-new-privileges", "--label", "opshub.service=" + name]
+                "--security-opt", "no-new-privileges", "--label", "opsteira.service=" + name]
         for hp, cp, proto in ports:
             args += ["-p", f"{bind}:{hp}:{cp}/{proto}"]
         for src, dst in mounts:

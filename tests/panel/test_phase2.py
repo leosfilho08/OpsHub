@@ -1,4 +1,4 @@
-"""Fase 2: pipeline como código (opshub.toml), aprovação, réplicas/servidores, domínios/HTTPS e notificações."""
+"""Fase 2: pipeline como código (opsteira.toml), aprovação, réplicas/servidores, domínios/HTTPS e notificações."""
 import json
 import threading
 import time
@@ -36,9 +36,9 @@ def status_of(d):
     return {s["name"]: s["status"] for s in d["stages"]}
 
 
-# ------------------------------------------------------------------ opshub.toml
+# ------------------------------------------------------------------ opsteira.toml
 def test_repoconfig_valid(tmp_path):
-    (tmp_path / "opshub.toml").write_text('''
+    (tmp_path / "opsteira.toml").write_text('''
 [app]
 port = 8080
 health_path = "/ready"
@@ -74,14 +74,14 @@ allow_failure = true
     ("isto não é toml ===", "inválido"),
 ])
 def test_repoconfig_rejects(tmp_path, body, msg):
-    (tmp_path / "opshub.toml").write_text(body)
+    (tmp_path / "opsteira.toml").write_text(body)
     with pytest.raises(repoconfig.ConfigError) as e:
         repoconfig.load(tmp_path)
     assert msg in str(e.value)
 
 
 def test_custom_stages_run_in_order_and_override_settings(panel, admin, repo, engine):
-    repo.commit("config", **{"opshub.toml": '[app]\nhealth_path = "/health"\n[test]\nimage="node:22-alpine"\ncommand="echo ok"\n'
+    repo.commit("config", **{"opsteira.toml": '[app]\nhealth_path = "/health"\n[test]\nimage="node:22-alpine"\ncommand="echo ok"\n'
                                               '[[stage]]\nname="lint"\nimage="node:22-alpine"\ncommand="echo lint"\n'
                                               '[[stage]]\nname="e2e"\nimage="node:22-alpine"\ncommand="echo e2e"\n'})
     aid = new_app(panel, admin, repo)
@@ -94,7 +94,7 @@ def test_custom_stages_run_in_order_and_override_settings(panel, admin, repo, en
 
 
 def test_failing_custom_stage_stops_before_build(panel, admin, repo, engine):
-    repo.commit("c", **{"opshub.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\n'})
+    repo.commit("c", **{"opsteira.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\n'})
     d = run(panel, new_app(panel, admin, repo))
     assert d["status"] == "failed" and "lint" in d["note"]
     st = status_of(d)
@@ -103,13 +103,13 @@ def test_failing_custom_stage_stops_before_build(panel, admin, repo, engine):
 
 
 def test_allow_failure_continues_with_warning(panel, admin, repo):
-    repo.commit("c", **{"opshub.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\nallow_failure=true\n'})
+    repo.commit("c", **{"opsteira.toml": '[[stage]]\nname="lint"\nimage="x"\ncommand="exit 1"\nallow_failure=true\n'})
     d = run(panel, new_app(panel, admin, repo))
     assert d["status"] == "success" and status_of(d)["lint"] == "warning"
 
 
 def test_invalid_repo_config_fails_at_source(panel, admin, repo):
-    repo.commit("c", **{"opshub.toml": '[app]\nport = 99999\n'})
+    repo.commit("c", **{"opsteira.toml": '[app]\nport = 99999\n'})
     d = run(panel, new_app(panel, admin, repo))
     assert d["status"] == "failed" and status_of(d)["source"] == "failed"
     assert "port" in [s for s in d["stages"] if s["name"] == "source"][0]["log"]
@@ -177,7 +177,7 @@ def test_rollback_skips_approval(panel, admin, repo):
 
 
 def test_approval_from_repo_file(panel, admin, repo):
-    repo.commit("c", **{"opshub.toml": "[deploy]\napproval = true\n"})
+    repo.commit("c", **{"opsteira.toml": "[deploy]\napproval = true\n"})
     aid = new_app(panel, admin, repo)
     did = panel.start_deploy("teste", aid)
     wait_status(panel, did, "pending")
@@ -371,7 +371,7 @@ def test_notifications_on_success_failure_rollback(panel, admin, repo, hook):
     panel.notify_configure(admin, {"webhook": hook.url})
     aid = new_app(panel, admin, repo)
     run(panel, aid)
-    repo.commit("quebra", TESTFAIL="x", **{"opshub.toml": '[test]\nimage="x"\ncommand="t"\n'})
+    repo.commit("quebra", TESTFAIL="x", **{"opsteira.toml": '[test]\nimage="x"\ncommand="t"\n'})
     run(panel, aid)
     panel.start_rollback(admin, aid) if False else None
     events = [g["event"] for g in hook.got]

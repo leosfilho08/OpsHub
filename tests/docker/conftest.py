@@ -2,7 +2,7 @@
 
 Ficam fora do `pytest` comum (pytest.ini), porque baixam imagens e ocupam a máquina. Para rodar: python -m pytest tests/docker -n 2
 Tudo o que é criado leva um código sorteado no nome, e só o que tem esse código é apagado no fim. Sem Docker, os testes são pulados;
-no GitHub, OPSHUB_REAL_DOCKER=1 faz a falta do Docker virar erro."""
+no GitHub, OPSTEIRA_REAL_DOCKER=1 faz a falta do Docker virar erro."""
 import os
 import socket
 import subprocess
@@ -21,7 +21,7 @@ from panel.config import Config  # noqa: E402
 from panel.engine import DockerEngine  # noqa: E402
 from panel.service import Panel  # noqa: E402
 
-REQUIRED = os.environ.get("OPSHUB_REAL_DOCKER") == "1"
+REQUIRED = os.environ.get("OPSTEIRA_REAL_DOCKER") == "1"
 
 
 def docker(*args, timeout=120):

@@ -30,16 +30,16 @@
 
 - name: Reinício automático após atualizações (opcional)
   ansible.builtin.template:
-    src: 52opshub-unattended.j2
-    dest: /etc/apt/apt.conf.d/52opshub-unattended
+    src: 52opsteira-unattended.j2
+    dest: /etc/apt/apt.conf.d/52opsteira-unattended
     owner: root
     group: root
     mode: "0644"
 
 - name: Fail2ban configurado
   ansible.builtin.template:
-    src: fail2ban-opshub.local.j2
-    dest: /etc/fail2ban/jail.d/opshub.local
+    src: fail2ban-opsteira.local.j2
+    dest: /etc/fail2ban/jail.d/opsteira.local
     owner: root
     group: root
     mode: "0644"
@@ -59,18 +59,30 @@
 
 - name: SSH endurecido (sem senha, sem root, limites de tentativas)
   ansible.builtin.template:
-    src: sshd-opshub.conf.j2
-    dest: /etc/ssh/sshd_config.d/99-opshub.conf
+    src: sshd-opsteira.conf.j2
+    dest: /etc/ssh/sshd_config.d/99-opsteira.conf
     owner: root
     group: root
     mode: "0644"
   notify: Reiniciar sshd
 
-- name: Remover a configuração SSH antiga (nome anterior)
+- name: Remover a configuração SSH antiga (nomes anteriores)
   ansible.builtin.file:
-    path: /etc/ssh/sshd_config.d/99-terabits.conf
+    path: "/etc/ssh/sshd_config.d/99-{{ item }}.conf"
     state: absent
+  loop: [opshub, terabits]
   notify: Reiniciar sshd
+
+- name: Remover os outros ajustes do nome anterior (os mesmos já estão nos arquivos novos)
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/apt/apt.conf.d/52opshub-unattended
+    - /etc/fail2ban/jail.d/opshub.local
+    - /etc/sysctl.d/60-opshub.conf
+    - /etc/sysctl.d/61-opshub-swap.conf
+    - /etc/audit/rules.d/opshub.rules
 
 - name: Pasta de separação de privilégios do sshd (o "sshd -t" exige; o systemd cria ao iniciar o ssh)
   ansible.builtin.file:
@@ -88,7 +100,7 @@
   ansible.posix.sysctl:
     name: "{{ item.key }}"
     value: "{{ item.value }}"
-    sysctl_file: /etc/sysctl.d/60-opshub.conf
+    sysctl_file: /etc/sysctl.d/60-opsteira.conf
     reload: true
     sysctl_set: true
   loop: "{{ common_sysctl | dict2items }}"
@@ -96,8 +108,8 @@
 
 - name: Regras de auditoria (arquivos de acesso e do Docker)
   ansible.builtin.template:
-    src: opshub.rules.j2
-    dest: /etc/audit/rules.d/opshub.rules
+    src: opsteira.rules.j2
+    dest: /etc/audit/rules.d/opsteira.rules
     owner: root
     group: root
     mode: "0640"

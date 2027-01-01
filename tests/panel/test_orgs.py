@@ -8,7 +8,7 @@ from panel.gitops import repo_host
 from panel.service import PanelError
 from test_clientaccess import PW, http, req, token  # noqa: F401  (http é uma fixture)
 
-COMMON = "opshub"
+COMMON = "opsteira"
 
 
 def user(panel, name):

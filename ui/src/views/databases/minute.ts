@@ -9,7 +9,7 @@ import { alertBox, ask, btn, drawer, field, item, kv, menu, sel, toast } from '.
 
 const days = n => count(n, 'dia', 'dias');
 
-/** "2026-12-26T14:32:05", no relógio do OpsHub, vira "26/12/2026, 14:32:05" */
+/** "2026-12-26T14:32:05", no relógio da Opsteira, vira "26/12/2026, 14:32:05" */
 const clock = iso => iso.replace(/^(\d+)-(\d+)-(\d+)T/, '$3/$2/$1, ');
 
 /** Ainda desligado: o que é, quanto custa e por quanto tempo guardar */

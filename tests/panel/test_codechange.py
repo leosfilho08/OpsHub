@@ -119,7 +119,7 @@ def test_tool_command_refuses_names_that_are_not_names():
 def test_pull_request_with_updated_requirements(panel, admin, shop):
     c = finished(panel, panel.deps_start(admin, shop["id"])["id"])
     assert c["status"] == "open" and c["url"] == f"{URL}/pull/1", c
-    files = shop["gh"].files("opshub/dependencias-loja")
+    files = shop["gh"].files("opsteira/dependencias-loja")
     assert files == {"requirements.txt": "# web\nFlask[async]==2.2.5 ; python_version > '3'  # fixo\njinja2==3.1.0\nrequests>=2\n"}
     pr = shop["gh"].pulls[0]
     assert pr["base"] == "main" and "`Flask`" in pr["body"] and "jinja2" in pr["body"].split("Ficaram de fora")[1]
@@ -130,9 +130,9 @@ def test_pull_request_with_updated_requirements(panel, admin, shop):
 
 def test_branch_touched_by_someone_is_left_alone(panel, admin, shop):
     finished(panel, panel.deps_start(admin, shop["id"])["id"])
-    shop["gh"].refs["opshub/dependencias-loja"] = "commit-da-ana"
+    shop["gh"].refs["opsteira/dependencias-loja"] = "commit-da-ana"
     finished(panel, panel.deps_start(admin, shop["id"])["id"])
-    assert shop["gh"].refs["opshub/dependencias-loja"] == "commit-da-ana" and len(shop["gh"].pulls) == 2
+    assert shop["gh"].refs["opsteira/dependencias-loja"] == "commit-da-ana" and len(shop["gh"].pulls) == 2
 
 
 def test_token_without_write_permission_is_explained(panel, admin, shop):
@@ -159,7 +159,7 @@ def test_lockfile_comes_from_the_tool(panel, admin, shop, engine, monkeypatch):
     monkeypatch.setattr(engine, "run_isolated", run)
     c = finished(panel, panel.deps_start(admin, shop["id"])["id"])
     assert "--ignore-scripts" in seen["command"] and seen["env"] == {} and c["detail"]["changed"][0]["after"] == "2.3.0"
-    assert list(shop["gh"].files("opshub/dependencias-loja")) == ["package-lock.json"]            # o package.json não mudou
+    assert list(shop["gh"].files("opsteira/dependencias-loja")) == ["package-lock.json"]            # o package.json não mudou
 
 
 def test_who_may_ask_and_the_weekly_check(panel, admin, shop):
@@ -195,8 +195,8 @@ def test_gitlab_speaks_the_same_language():
             return 404, "{}", {}
         return (200, "[]", {}) if method == "GET" else (201, json.dumps({"id": "abc", "iid": 7, "web_url": "https://gitlab.com/a/b/-/merge_requests/7"}), {})
     c = GitLab("t", "gitlab.com", http)
-    assert codechange.branch_tip(c, "a", "b", "opshub/x") == ""
-    out = codechange.open_change(c, "a", "b", "main", "opshub/x", {"a.txt": "1", "Dockerfile": "FROM x"}, "T", "corpo", new={"Dockerfile"})
+    assert codechange.branch_tip(c, "a", "b", "opsteira/x") == ""
+    out = codechange.open_change(c, "a", "b", "main", "opsteira/x", {"a.txt": "1", "Dockerfile": "FROM x"}, "T", "corpo", new={"Dockerfile"})
     assert out == {"sha": "abc", "number": 7, "url": "https://gitlab.com/a/b/-/merge_requests/7"}
     assert [a["action"] for a in sent[1][2]["actions"]] == ["create", "update"] and sent[1][2]["start_branch"] == "main"
 
@@ -236,7 +236,7 @@ def test_ai_opens_a_pull_request_and_secrets_never_leave(panel, admin, broken):
     panel.ai_use(admin, {"fix": True})
     c = finished(panel, panel.ai_fix_start(admin, broken["dep"])["id"])
     assert c["status"] == "open" and c["deployment_id"] == broken["dep"], c
-    branch = f"opshub/correcao-loja-{broken['dep']}"
+    branch = f"opsteira/correcao-loja-{broken['dep']}"
     assert broken["gh"].files(branch) == {"app.js": "const x = require('fs')\n"}
     sent = broken["asked"][0]
     assert "supersecreta99" not in sent and "bbbbbbbb" not in sent and "A=1" not in sent and 'caminho="app.js"' in sent and 'caminho="config.js"' not in sent

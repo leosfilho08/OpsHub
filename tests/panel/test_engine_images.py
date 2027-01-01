@@ -59,7 +59,7 @@ def test_generated_dockerfile_gets_the_package_cache_and_leaves_no_copy(eng, doc
         return ""
     docker.on(r"^build ", look)
     assert eng.build("tb/loja:1", tmp_path, df, {})[0]
-    assert "--mount=type=cache,id=opshub-loja-npm" in used["text"] and used["ignore"] == "node_modules\n" and used["path"] != str(df)
+    assert "--mount=type=cache,id=opsteira-loja-npm" in used["text"] and used["ignore"] == "node_modules\n" and used["path"] != str(df)
     assert not os.path.exists(os.path.dirname(used["path"])) and "--mount" not in df.read_text()
     docker.on(r"buildx version", code=1)                     # sem BuildKit, o arquivo vai como está
     docker.on(r"^build ")

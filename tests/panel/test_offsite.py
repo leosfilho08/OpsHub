@@ -137,7 +137,7 @@ def ssh(tmp_path, monkeypatch):
 
 
 def three_stores(tmp_path, s3, ssh):
-    return [Folder(tmp_path / "disco" / "opshub"), S3(s3, "sa-east-1", "turma", "opshub", ACCESS, SECRET), Server({"ssh_user": "ana", "host": "outro", "ssh_port": 22}, "cópia da turma")]
+    return [Folder(tmp_path / "disco" / "opsteira"), S3(s3, "sa-east-1", "turma", "opsteira", ACCESS, SECRET), Server({"ssh_user": "ana", "host": "outro", "ssh_port": 22}, "cópia da turma")]
 
 
 def test_every_place_keeps_lists_returns_and_deletes(tmp_path, s3, ssh, monkeypatch):
@@ -183,7 +183,7 @@ def test_failed_transfer_leaves_nothing_behind(tmp_path, s3, ssh, monkeypatch):
         with pytest.raises((StoreError, CryptError)):
             store.put("x" + SUFFIX, short)
         assert store.files() == []
-    assert not list((tmp_path / "disco" / "opshub").iterdir()) and not list((ssh / "cópia da turma").iterdir()) and FakeS3.uploads == {}
+    assert not list((tmp_path / "disco" / "opsteira").iterdir()) and not list((ssh / "cópia da turma").iterdir()) and FakeS3.uploads == {}
 
 
 def test_name_of_the_file_says_the_item():
@@ -280,7 +280,7 @@ def test_place_is_tested_before_saving_and_changes_send_again(panel, admin, fold
                      ({"kind": "s3", "endpoint": "ftp://x"}, "endereço"), ({"kind": "folder", "path": str(folder), "passphrase": "curta"}, "pelo menos 12"), ({}, "escolha onde")):
         with pytest.raises(PanelError, match=why):
             panel.offsite_save(admin, {"passphrase": PASS, **bad})
-    cloud = {"kind": "s3", "endpoint": s3, "region": "sa-east-1", "bucket": "turma", "prefix": "opshub", "access_key": ACCESS, "passphrase": PASS}
+    cloud = {"kind": "s3", "endpoint": s3, "region": "sa-east-1", "bucket": "turma", "prefix": "opsteira", "access_key": ACCESS, "passphrase": PASS}
     with pytest.raises(PanelError, match="chave secreta não confere"):
         panel.offsite_save(admin, {**cloud, "secret_key": "errada"})
     assert not panel.offsite_view(admin)["on"]
@@ -327,10 +327,10 @@ def test_new_machine_comes_back_from_the_recovery_sheet(panel, admin, tmp_path, 
 
 def test_sheet_brings_the_server_address(panel, admin, ssh):
     sid = panel.db.x("INSERT INTO servers(name,host,ssh_user,ssh_port,created_at) VALUES('reserva','outro','ana',2222,1)")
-    panel.offsite_save(admin, {"kind": "server", "server_id": sid, "path": "opshub-backup", "passphrase": PASS})
+    panel.offsite_save(admin, {"kind": "server", "server_id": sid, "path": "opsteira-backup", "passphrase": PASS})
     settle(panel)
     c = kit.read(panel.offsite_kit(admin)["text"])
-    assert (c["host"], c["ssh_user"], c["ssh_port"], c["path"], c["passphrase"]) == ("outro", "ana", "2222", "opshub-backup", PASS)
+    assert (c["host"], c["ssh_user"], c["ssh_port"], c["path"], c["passphrase"]) == ("outro", "ana", "2222", "opsteira-backup", PASS)
     assert sorted(f["name"][:5] for f in make_store(c, c["secret"], c).files()) == ["panel", "pasta"]
     panel.db.x("DELETE FROM servers WHERE id=?", (sid,))
     with pytest.raises(PanelError, match="removido"):

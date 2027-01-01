@@ -33,7 +33,7 @@ const until = ts => {
 };
 
 function show(token, label) {
-  const line = `curl -H "Authorization: Bearer $OPSHUB_TOKEN" ${location.origin}/api/me`;
+  const line = `curl -H "Authorization: Bearer $OPSTEIRA_TOKEN" ${location.origin}/api/me`;
   drawer(
     'Token criado: ' + label,
     'Copie agora. Ele não aparece de novo.',
@@ -46,7 +46,7 @@ function show(token, label) {
         { class: 'mt3' },
         btn('Copiar token', () => copy(token), 'pri', { icon: 'copy' }),
       ),
-      h('p', { class: 'hint mt5' }, 'Guarde como segredo no GitHub ou no GitLab, por exemplo com o nome OPSHUB_TOKEN. Para testar:'),
+      h('p', { class: 'hint mt5' }, 'Guarde como segredo no GitHub ou no GitLab, por exemplo com o nome OPSTEIRA_TOKEN. Para testar:'),
       h('pre', { class: 'log' }, line),
     ),
   );
@@ -113,7 +113,7 @@ function tokensCard() {
         actions: rows.length > 0 && btn('Novo token', () => create(load), 'sm', { icon: 'plus' }),
         none: empty(
           'Nenhum token',
-          'Crie um para o seu CI ou um programa falar com o OpsHub.',
+          'Crie um para o seu CI ou um programa falar com a Opsteira.',
           btn('Novo token', () => create(load), 'pri', { icon: 'plus' }),
         ),
         columns: [
@@ -135,7 +135,7 @@ function tokensCard() {
     );
   };
   load().catch(e => fill(box, h('p', { class: 'muted' }, e.message)));
-  return section('Tokens de API', 'Para o seu CI ou um programa falar com o OpsHub sem a sua senha.', box);
+  return section('Tokens de API', 'Para o seu CI ou um programa falar com a Opsteira sem a sua senha.', box);
 }
 
 export { tokensCard };

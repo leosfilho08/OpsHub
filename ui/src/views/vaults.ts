@@ -45,7 +45,7 @@ const KINDS = {
     fields: [
       ['config', 'url', 'Endereço', 'https://bao.exemplo.com.br:8200'],
       ['config', 'mount', 'Motor KV', 'secret'],
-      ['config', 'prefix', 'Pasta (opcional)', 'opshub'],
+      ['config', 'prefix', 'Pasta (opcional)', 'opsteira'],
       ['config', 'namespace', 'Namespace (opcional)', ''],
       ['config', 'role_id', 'AppRole: role_id', ''],
       ['secrets', 'secret_id', 'AppRole: secret_id'],

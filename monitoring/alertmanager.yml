@@ -1,18 +1,18 @@
-# Alertmanager: recebe os alertas do Prometheus e entrega ao OpsHub (que avisa por tela, webhook e e-mail).
+# Alertmanager: recebe os alertas do Prometheus e entrega à Opsteira (que avisa por tela, webhook e e-mail).
 # O painel recebe em /alertmanager/webhook no listener de métricas (mesmo token do /metrics) e resolve o alerta quando o Prometheus o resolve.
 route:
-  receiver: opshub-panel
+  receiver: opsteira-panel
   group_by: [alertname, severity]
   group_wait: 10s
   group_interval: 1m
   repeat_interval: 4h
   routes:
     - matchers: [severity="critical"]
-      receiver: opshub-panel
+      receiver: opsteira-panel
       repeat_interval: 1h
 
 receivers:
-  - name: opshub-panel
+  - name: opsteira-panel
     webhook_configs:
       - url: http://host.docker.internal:9101/alertmanager/webhook   # PANEL_METRICS_PORT; no servidor, host-gateway = ponte do Docker
         send_resolved: true

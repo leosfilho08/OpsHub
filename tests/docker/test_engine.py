@@ -81,7 +81,7 @@ def test_files_and_folders_keep_their_owner(engine, box, tag, tmp_path):
     (tmp_path / "a.txt").write_text("conteúdo")
     assert engine.cp_to(box, tmp_path / "a.txt", "/tmp/a.txt")[0] and in_box(box, "cat /tmp/a.txt") == "conteúdo"
     assert engine.cp_from(box, "/tmp/a.txt", tmp_path / "b.txt")[0] and (tmp_path / "b.txt").read_text() == "conteúdo"
-    old, new, rel = tmp_path / "velho", tmp_path / "novo", f"opshub/svc-{tag}"
+    old, new, rel = tmp_path / "velho", tmp_path / "novo", f"opsteira/svc-{tag}"
     old.mkdir()
     new.mkdir()
     try:

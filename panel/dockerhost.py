@@ -83,7 +83,7 @@ class DockerHostMixin(Area):
             raise self.Error("ação inválida")
         self._container(name)
         if actor["role"] != "admin" and name not in self._owner_map():
-            raise self.Error("este container não foi criado pelo OpsHub; só um administrador pode mexer nele", 403)
+            raise self.Error("este container não foi criado pela Opsteira; só um administrador pode mexer nele", 403)
         ok, out = self.engine.container_action(name, action)
         self.db.audit(actor["username"], f"docker.{action}", name, "" if ok else out)
         if not ok:

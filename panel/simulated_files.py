@@ -17,7 +17,7 @@ class SimulatedFilesMixin(Part):
         made = self.shared.setdefault("volume_dirs", {})
         key = (self.name, src)
         if key not in made:
-            made[key] = Path(tempfile.mkdtemp(prefix="opshub-volume-"))
+            made[key] = Path(tempfile.mkdtemp(prefix="opsteira-volume-"))
             if self.volumes.get(src):
                 (made[key] / "dados.txt").write_text(self.volumes[src])
         return made[key]

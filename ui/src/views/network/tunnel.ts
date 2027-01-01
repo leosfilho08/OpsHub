@@ -46,7 +46,7 @@ function openGuide() {
       ),
       step(
         2,
-        'Crie uma chave para o OpsHub',
+        'Crie uma chave para a Opsteira',
         h('p', {}, 'Em “Create Token”, escolha “Create Custom Token” e dê estas três permissões:'),
         kv({ Account: 'Cloudflare Tunnel, Edit', 'Zone ': 'DNS, Edit', Zone: 'Zone, Read' }),
         h('p', { class: 'mt3' }, ext('https://dash.cloudflare.com/profile/api-tokens', 'Abrir a página das chaves')),

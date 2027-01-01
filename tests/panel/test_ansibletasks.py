@@ -131,7 +131,7 @@ def test_dependencias_do_repositorio(panel, admin, books, repo_id):
 
 
 # ------------------------------------------------------------------ execução de playbooks de fora
-def test_playbook_de_fora_nao_recebe_segredos_nem_variaveis_do_opshub(panel, admin, repo_id):
+def test_playbook_de_fora_nao_recebe_segredos_nem_variaveis_do_opsteira(panel, admin, repo_id):
     panel.ansible_repo_update(admin, repo_id, {"vault_password": "cofre-forte"})
     seen = {}
     fake = FakeRun(changed=2, lines=["senha: valor-secreto cofre-forte"])
@@ -154,7 +154,7 @@ def test_playbook_de_fora_nao_recebe_segredos_nem_variaveis_do_opshub(panel, adm
     assert not left & {"vault.txt", "secrets.json", "vars.json", "inventory.yml"}
 
 
-def test_mudanca_em_playbook_de_fora_nao_vira_desvio_do_opshub(panel, admin, repo_id):
+def test_mudanca_em_playbook_de_fora_nao_vira_desvio_do_opsteira(panel, admin, repo_id):
     panel.ansible_runner = FakeRun(changed=3)
     wait_job(panel, admin, panel.ansible_start(admin, {"repo": repo_id, "playbook": "tudo.yml"})["id"])
     idle(panel, admin)
@@ -337,5 +337,5 @@ def test_pastas_sao_do_usuario_da_imagem():
     from panel.engine import DockerEngine
     e, calls = DockerEngine.__new__(DockerEngine), []
     e._run = lambda args, **k: calls.append(args) or (0, "1001\n" if args[0] == "image" else "")
-    assert e.ensure_dirs("/dados", ["opshub/svc-x/1"], "img:1")[0]
-    assert calls[1][:5] == ["run", "--rm", "--user", "0", "--entrypoint"] and calls[1][-2:] == ["1001", "/b/opshub/svc-x/1"]
+    assert e.ensure_dirs("/dados", ["opsteira/svc-x/1"], "img:1")[0]
+    assert calls[1][:5] == ["run", "--rm", "--user", "0", "--entrypoint"] and calls[1][-2:] == ["1001", "/b/opsteira/svc-x/1"]

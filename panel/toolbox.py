@@ -5,7 +5,7 @@ usuário do painel, eles alcançariam o Docker, o banco do painel e as chaves. A
 que enxerga só as pastas de que precisa, nos mesmos caminhos da máquina (assim o comando é igual ao de antes). O Docker nunca entra nele.
 
 - Git: baixar e abrir o código de endereços http(s). Repositório local e por SSH usam as chaves daqui e só a equipe cadastra: seguem na máquina.
-- Ansible: playbooks de repositórios da pessoa. Os do próprio OpsHub configuram os servidores e seguem na máquina.
+- Ansible: playbooks de repositórios da pessoa. Os da própria Opsteira configuram os servidores e seguem na máquina.
 - OpenTofu e Terraform: sempre, na mesma versão instalada na máquina, porque o arquivo de estado depende dela."""
 import hashlib
 import os
@@ -17,15 +17,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from . import halt, progress
+from . import halt, legacy, progress
 
-LABEL = "opshub.tool"
+LABEL = "opsteira.tool"
 GIT_IMAGE = "alpine/git:v2.49.1"
 TOFU_IMAGE, TERRAFORM_IMAGE, TOFU_VERSION = "ghcr.io/opentofu/opentofu", "hashicorp/terraform", "1.10.6"
 ANSIBLE_FILE = """FROM ubuntu:24.04
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ansible openssh-client sshpass git ca-certificates python3-jmespath && rm -rf /var/lib/apt/lists/*
 """
-ANSIBLE_IMAGE = "opshub/ansible:" + hashlib.sha256(ANSIBLE_FILE.encode()).hexdigest()[:12]
+ANSIBLE_IMAGE = "opsteira/ansible:" + hashlib.sha256(ANSIBLE_FILE.encode()).hexdigest()[:12]
 NAMES = {GIT_IMAGE: "o Git", ANSIBLE_IMAGE: "o Ansible"}
 IDLE_SECONDS = 120          # download parado: a publicação não espera mais que isto por tentativa
 RETRY_SECONDS = 600         # uma publicação chama o Git várias vezes; sem isto, cada chamada esperaria o mesmo download que não anda
@@ -97,7 +97,7 @@ class Toolbox:
     # ------------------------------------------------------------------ montar o comando
     def _user_file(self):
         """O ssh não funciona para um usuário sem nome, e o do painel não existe dentro da imagem."""
-        f, line = self.folder / "passwd", f"opshub:x:{os.getuid()}:{os.getgid()}::{home()}:/bin/sh\n"
+        f, line = self.folder / "passwd", f"opsteira:x:{os.getuid()}:{os.getgid()}::{home()}:/bin/sh\n"
         if not f.is_file() or f.read_text() != line:
             self.folder.mkdir(parents=True, exist_ok=True)
             part = f.with_name(f"passwd.{uuid.uuid4().hex[:6]}")
@@ -128,7 +128,7 @@ class Toolbox:
 
     def clean(self) -> None:
         """Sobras de um painel que caiu no meio."""
-        found = self._docker(["ps", "-aq", "--filter", f"label={LABEL}=1"], 30)[1].split() if self.on else []
+        found = list(dict.fromkeys(c for mark in legacy.marks("tool") for c in self._docker(["ps", "-aq", "--filter", f"label={mark}=1"], 30)[1].split())) if self.on else []
         if found:
             self._docker(["rm", "-f", "-v", *found], 120)
 

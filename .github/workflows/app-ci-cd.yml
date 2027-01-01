@@ -80,7 +80,7 @@ jobs:
           cache-from: type=gha
 
   deploy:
-    name: 3. Deploy pelo OpsHub (aprovação, smoke test e rollback automático)
+    name: 3. Deploy pela Opsteira (aprovação, smoke test e rollback automático)
     needs: build
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 # Usado pelos scripts de instalação (source). Quem chama define as cores; aqui só a lista de pacotes.
 # Um repositório de outro programa com problema (chave que falta, endereço fora do ar) faz o `apt-get update` falhar,
-# mesmo com os outros atualizados. Isso não impede instalar o OpsHub: avisa qual é e segue. Quem para é a instalação, se faltar pacote.
+# mesmo com os outros atualizados. Isso não impede instalar a Opsteira: avisa qual é e segue. Quem para é a instalação, se faltar pacote.
 apt_update() {
   local log bad; log="$(mktemp)"
   if sudo apt-get update -y 2>&1 | tee "$log"; then rm -f "$log"; return 0; fi

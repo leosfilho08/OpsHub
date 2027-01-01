@@ -54,7 +54,7 @@ def make_store(c, secret, server=None):
 
 def probe(store, passphrase, salt) -> None:
     """Grava, lista, lê, confere e apaga um arquivo pequeno: descobre agora o que só apareceria no dia de restaurar."""
-    name, text = f"teste-{secrets.token_hex(4)}{SUFFIX}", b"teste do OpsHub"
+    name, text = f"teste-{secrets.token_hex(4)}{SUFFIX}", b"teste da Opsteira"
     store.put(name, Sealed(io.BytesIO(text), len(text), passphrase, salt))
     back = io.BytesIO()
     try:
@@ -126,14 +126,14 @@ class OffsiteMixin(Area):
         if kind == "folder":
             path = os.path.normpath(text("path") or "x")
             if not os.path.isabs(path):
-                raise self.Error("informe o caminho completo da pasta (ex.: /mnt/backup-externo/opshub)")
+                raise self.Error("informe o caminho completo da pasta (ex.: /mnt/backup-externo/opsteira)")
             if (Path(path) / "x").is_relative_to(self.cfg.data_dir):
                 raise self.Error("esta pasta fica dentro da pasta de dados do próprio painel; escolha uma de outro disco")
             return {**c, "path": path}
         if kind == "server":
-            path, sid = text("path") or "opshub-backup", d.get("server_id")
+            path, sid = text("path") or "opsteira-backup", d.get("server_id")
             if not SERVER_PATH.fullmatch(path) or ".." in path:
-                raise self.Error("pasta inválida: use letras, números, ponto, hífen e barra (ex.: opshub-backup)")
+                raise self.Error("pasta inválida: use letras, números, ponto, hífen e barra (ex.: opsteira-backup)")
             if not self.db.one("SELECT 1 FROM servers WHERE id=? AND COALESCE(kind,'docker')<>'kubernetes'", (sid,)):
                 raise self.Error("escolha um servidor da lista")
             return {**c, "server_id": int(sid), "path": path.rstrip("/")}

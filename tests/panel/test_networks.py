@@ -49,7 +49,7 @@ def test_create_connect_disconnect_and_remove(panel, admin, engine):
     assert [a["action"] for a in panel.audit_log()][:4] == ["rede.removida", "rede.desligada", "rede.ligada", "rede.criada"]
 
 
-@pytest.mark.parametrize("name", ["tb-org-1", "bridge", "host", "A b", "x", "opshub", "-a-", "--internal"])
+@pytest.mark.parametrize("name", ["tb-org-1", "bridge", "host", "A b", "x", "opsteira", "-a-", "--internal"])
 def test_reserved_or_invalid_names_are_refused(panel, admin, name):
     with pytest.raises(PanelError):
         panel.network_create(admin, {"name": name})
@@ -72,12 +72,12 @@ def test_full_address_pool_has_a_readable_message(panel, admin, engine):
 def test_panel_networks_cannot_be_touched(panel, admin, engine):
     ext(engine, "legado")
     panel.create_database(admin, "cache", "redis")
-    for change in (lambda: panel.network_remove(admin, "opshub"), lambda: panel.network_remove(admin, "bridge"),
-                   lambda: panel.network_disconnect(admin, "opshub", "tb-db-cache"), lambda: panel.network_connect(admin, "bridge", "tb-db-cache")):
+    for change in (lambda: panel.network_remove(admin, "opsteira"), lambda: panel.network_remove(admin, "bridge"),
+                   lambda: panel.network_disconnect(admin, "opsteira", "tb-db-cache"), lambda: panel.network_connect(admin, "bridge", "tb-db-cache")):
         with pytest.raises(PanelError):
             change()
-    panel.network_connect(admin, "opshub", "legado")          # algo de fora pode entrar na comum, para alcançar um banco
-    panel.network_disconnect(admin, "opshub", "legado")
+    panel.network_connect(admin, "opsteira", "legado")          # algo de fora pode entrar na comum, para alcançar um banco
+    panel.network_disconnect(admin, "opsteira", "legado")
 
 
 def test_warns_before_cutting_who_uses_whom(panel, admin, engine):
@@ -106,10 +106,10 @@ def test_app_keeps_its_networks_after_a_new_deploy(panel, admin, repo, engine):
     panel.network_connect(admin, "parceiros", "tb-demo-app")
     repo.commit("dois")
     assert deploy(panel, aid)["status"] == "success"
-    assert engine.container_networks("tb-demo-app") == {"opshub", "parceiros"}
+    assert engine.container_networks("tb-demo-app") == {"opsteira", "parceiros"}
     engine.shared["networks"].pop("parceiros")                  # alguém apagou pelo terminal: volta na próxima publicação
     engine._nets()[("local", "tb-demo-app")].discard("parceiros")
-    assert net(panel, "opshub") and panel.extra_networks("app", aid) == ["parceiros"]
+    assert net(panel, "opsteira") and panel.extra_networks("app", aid) == ["parceiros"]
     panel.delete_app(admin, aid)
     assert panel.db.q("SELECT * FROM network_links") == []
 

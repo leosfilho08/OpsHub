@@ -1,4 +1,4 @@
-"""Aviso de queda do próprio OpsHub. Com o painel fora do ar, nenhum canal de aviso funciona, então quem avisa tem de estar em outro lugar.
+"""Aviso de queda da própria Opsteira. Com o painel fora do ar, nenhum canal de aviso funciona, então quem avisa tem de estar em outro lugar.
 
 O painel visita, de tempos em tempos, um endereço de um serviço de fora (Healthchecks.io, Uptime Kuma e outros). Quando as visitas param,
 é ele que manda a mensagem. A visita só acontece com o painel saudável: banco, cofre e disco. Um painel travado também para de visitar."""
@@ -24,7 +24,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def visit(url) -> None:
     """Visita o endereço. Um redirecionamento conta como erro: quase sempre é a página de login, e não o endereço das visitas."""
-    req = urllib.request.Request(security.http_only(url), headers={"User-Agent": "opshub-panel"})
+    req = urllib.request.Request(security.http_only(url), headers={"User-Agent": "opsteira-panel"})
     with urllib.request.build_opener(_NoRedirect).open(req, timeout=10) as r:
         r.read(1024)
 
@@ -92,4 +92,4 @@ class HeartbeatMixin(Area):
         self._heartbeat_alert(self._heartbeat["fails"] >= FAILS, error)
 
     def _heartbeat_alert(self, firing, detail="") -> None:
-        self.set_alert("heartbeat.failed", firing, "warning", "O aviso de queda do OpsHub não está funcionando", f"o painel não consegue visitar o serviço de fora: {detail}")
+        self.set_alert("heartbeat.failed", firing, "warning", "O aviso de queda da Opsteira não está funcionando", f"o painel não consegue visitar o serviço de fora: {detail}")

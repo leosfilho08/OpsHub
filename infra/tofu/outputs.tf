@@ -12,7 +12,7 @@ output "worker_ids" {
 }
 
 output "worker_public_ips" {
-  description = "Cadastre estes IPs em Servidores no OpsHub"
+  description = "Cadastre estes IPs em Servidores na Opsteira"
   value       = aws_instance.worker[*].public_ip
 }
 

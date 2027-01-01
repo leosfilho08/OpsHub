@@ -9,7 +9,7 @@ import secrets as _secrets
 import time
 from typing import Any
 
-from . import proxy as proxymod
+from . import legacy, proxy as proxymod
 from .area import Area
 from .db import next_id
 from .secretvault import SecretVaultError
@@ -18,8 +18,8 @@ from .secretvault.bwcrypto import require_library
 from .secretvault.net import call
 
 IMAGE = "vaultwarden/server:1.38.0"
-ITEM_KEY = "opshub-cofre"
-ACCOUNT = "painel@opshub.local"
+ITEM_KEY = legacy.HOSTED_VAULT
+ACCOUNT = "painel@opsteira.local"
 PORT, MEMORY = 80, "256m"
 BACKUP_EVERY, BACKUP_KEEP = 24 * 3600, 7
 START_TIMEOUT = 60

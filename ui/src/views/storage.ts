@@ -50,12 +50,12 @@ function authorize(plan, send) {
       h(
         'div',
         { class: 'mt4' },
-        field('Sua senha do OpsHub', password, '', 'A senha com que você entra neste painel, não a do computador.'),
+        field('Sua senha da Opsteira', password, '', 'A senha com que você entra neste painel, não a do computador.'),
       ),
     ),
     async () => {
       if (!password.value) {
-        return invalid(password, 'Digite a sua senha do OpsHub');
+        return invalid(password, 'Digite a sua senha da Opsteira');
       }
       return (await send({ authorize: plan.real, password: password.value })) || false;
     },
@@ -93,7 +93,7 @@ function preview(p) {
   if (p.problem) return mark('bad', sentence(p.problem));
   if (p.exists) return mark('ok', `A pasta já existe. ${diskText(p)}.`);
   if (p.looks_unmounted) return mark('warn', UNMOUNTED);
-  return mark('ok', `A pasta não existe e o OpsHub vai criá-la${p.needs_permission ? ', com a sua autorização' : ''}. ${diskText(p)}.`);
+  return mark('ok', `A pasta não existe e a Opsteira vai criá-la${p.needs_permission ? ', com a sua autorização' : ''}. ${diskText(p)}.`);
 }
 
 /** `after` roda depois do cadastro; sem ele, a tela atual é atualizada. */
@@ -156,12 +156,12 @@ export async function addPlace(after?) {
   }
   const close = drawer(
     'Novo local de armazenamento',
-    'Uma pasta deste computador. Se ela não existir, o OpsHub cria.',
+    'Uma pasta deste computador. Se ela não existir, a Opsteira cria.',
     h(
       'div',
       {},
       field('Discos deste computador', pick),
-      field('Pasta', path, '', 'Caminho completo. Os dados ficam na subpasta opshub.'),
+      field('Pasta', path, '', 'Caminho completo. Os dados ficam na subpasta opsteira.'),
       says,
       field('Nome', name, '', 'Como este local aparece na hora de instalar.'),
     ),

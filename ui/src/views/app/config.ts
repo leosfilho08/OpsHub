@@ -222,7 +222,7 @@ async function tabConfig(a) {
   const [servers, groups] = await Promise.all([api('GET', '/api/servers'), api('GET', '/api/env-groups')]);
   const exportJson = async () => {
     const x = await act(() => api('GET', `/api/apps/${a.id}/export`));
-    if (x) saveJson(x, `${a.name}.opshub.json`);
+    if (x) saveJson(x, `${a.name}.opsteira.json`);
   };
   const node = h(
     'div',
@@ -249,7 +249,7 @@ async function tabConfig(a) {
       h(
         'details',
         { class: 'adv' },
-        h('summary', {}, 'Exemplo de opshub.toml'),
+        h('summary', {}, 'Exemplo de opsteira.toml'),
         h('p', { class: 'hint' }, 'Na raiz do repositório, este arquivo vale mais do que a tela a cada publicação.'),
         h('pre', { class: 'log' }, TOML),
       ),

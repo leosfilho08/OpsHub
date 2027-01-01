@@ -23,13 +23,13 @@ def has(args, part):
 # ---------------------------------------------------------------------- ligar uma aplicação
 def test_start_is_hardened_and_hides_the_secrets(eng, docker):
     docker.on(r"image inspect .*Entrypoint", 'null ["node","app.js"]').on(r"^run ", "abc123\n")
-    ok, out = eng.start("tb-loja-1", "tb/loja:1", {"SENHA": "s3gr3do $x"}, 20001, 3000, labels={"opshub.app": "loja"}, volumes=[("dados", "/data")], command="node 'meu app.js'")
+    ok, out = eng.start("tb-loja-1", "tb/loja:1", {"SENHA": "s3gr3do $x"}, 20001, 3000, labels={"opsteira.app": "loja"}, volumes=[("dados", "/data")], command="node 'meu app.js'")
     assert ok and out == "abc123"
     run = docker.one(r"^run ")
     assert run.vars == {"SENHA": "s3gr3do $x"}
     docker.never_said("s3gr3do")
     assert has(run.args, HARD) and "--init" in run.args and run.after("--memory") == ["512m"] and run.after("--pids-limit") == ["512"]
-    assert run.after("-p") == ["127.0.0.1:20001:3000"] and run.after("-v") == ["dados:/data"] and run.after("--network") == ["rede"] and run.after("--label") == ["opshub.app=loja"]
+    assert run.after("-p") == ["127.0.0.1:20001:3000"] and run.after("-v") == ["dados:/data"] and run.after("--network") == ["rede"] and run.after("--label") == ["opsteira.app=loja"]
     assert run.args[-3:] == ["tb/loja:1", "node", "meu app.js"]
     # o container anterior com o mesmo nome recebe o pedido para encerrar antes de sair
     assert docker.lines[:2] == ["stop -t 10 tb-loja-1", "rm -f tb-loja-1"]
@@ -237,9 +237,9 @@ def test_database_and_catalog_service(eng, docker):
 
 def test_folders_are_created_for_the_user_of_the_image(eng, docker):
     docker.on(r"Config.User", "app:app\n")
-    assert eng.ensure_dirs("/mnt/d", ["opshub/svc-a/1-config"], "img") == (True, "")
+    assert eng.ensure_dirs("/mnt/d", ["opsteira/svc-a/1-config"], "img") == (True, "")
     run = docker.one(r"^run ")
-    assert run.after("--mount") == ["type=bind,source=/mnt/d,target=/b"] and run.args[-2:] == ["app:app", "/b/opshub/svc-a/1-config"]
+    assert run.after("--mount") == ["type=bind,source=/mnt/d,target=/b"] and run.args[-2:] == ["app:app", "/b/opsteira/svc-a/1-config"]
     docker.on(r"Config.User", "0:0\n")                                  # roda como root: um mkdir simples basta
     eng.ensure_dirs("/mnt/d", ["x"], "img2")
     assert docker.one(r"^run .*img2").after("--entrypoint") == ["mkdir"]
@@ -256,18 +256,18 @@ def test_folder_helper_tries_a_second_image(eng, docker):
 
 
 def test_only_folders_of_the_panel_can_be_removed_or_copied(eng, docker):
-    for rel in ("", "..", "opshub/../etc", "/etc", "home"):
+    for rel in ("", "..", "opsteira/../etc", "/etc", "home"):
         assert eng.remove_dirs("/mnt/d", rel) == (False, "caminho recusado") and eng.copy_dir("/mnt/d", "/mnt/e", rel) == (False, "caminho recusado")
     assert docker.calls == []
-    assert eng.remove_dirs("/mnt/d", "opshub/svc-a") == (True, "") and docker.one(r"^run ").args[-2:] == ["-rf", "/b/opshub/svc-a"]
+    assert eng.remove_dirs("/mnt/d", "opsteira/svc-a") == (True, "") and docker.one(r"^run ").args[-2:] == ["-rf", "/b/opsteira/svc-a"]
 
 
 def test_folder_copy_retries_only_when_the_image_has_no_shell(eng, docker):
     docker.on(r"^run .* pelada ", code=127)
-    assert eng.copy_dir("/mnt/d", "/mnt/e", "opshub/svc-a", "pelada")[0] and docker.calls[-1].after("--mount") == ["type=bind,source=/mnt/d,target=/a,readonly", "type=bind,source=/mnt/e,target=/b"]
+    assert eng.copy_dir("/mnt/d", "/mnt/e", "opsteira/svc-a", "pelada")[0] and docker.calls[-1].after("--mount") == ["type=bind,source=/mnt/d,target=/a,readonly", "type=bind,source=/mnt/e,target=/b"]
     docker.on(r"^run ", code=9, err="já existe uma pasta")
     before = len(docker.calls)
-    assert eng.copy_dir("/mnt/d", "/mnt/e", "opshub/svc-a", "img") == (False, "já existe uma pasta") and len(docker.calls) == before + 1
+    assert eng.copy_dir("/mnt/d", "/mnt/e", "opsteira/svc-a", "img") == (False, "já existe uma pasta") and len(docker.calls) == before + 1
 
 
 def test_protected_folder(eng, docker):

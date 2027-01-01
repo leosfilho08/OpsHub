@@ -1,4 +1,4 @@
-/* Componentes compartilhados do Design System (OPSHUB_DESIGN_SYSTEM.md). Tabelas ficam em table.js e credenciais em credential.js. */
+/* Componentes compartilhados do Design System (OPSTEIRA_DESIGN_SYSTEM.md). Tabelas ficam em table.js e credenciais em credential.js. */
 import { edges } from './edges';
 import { h } from './dom';
 import { LABEL, outcome, outcomeText } from './format';

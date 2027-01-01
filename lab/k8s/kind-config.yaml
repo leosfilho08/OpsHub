@@ -1,8 +1,8 @@
-# Cluster Kubernetes local para testar o OpsHub (kind = Kubernetes dentro de containers Docker).
+# Cluster Kubernetes local para testar a Opsteira (kind = Kubernetes dentro de containers Docker).
 # Mapeia as portas 8081/8443 do computador para o Ingress do cluster: http://app.localhost:8081
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
-name: opshub
+name: opsteira
 nodes:
   - role: control-plane
     kubeadmConfigPatches:

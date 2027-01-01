@@ -5,7 +5,7 @@ import re
 from typing import Any
 
 TAGS = ["common", "docker", "panel", "caddy", "monitoring", "backup", "registry", "worker", "k3s", "register"]
-GROUPS = [("control", "Controle (OpsHub)"), ("workers", "Aplicação (workers)"), ("k3s_server", "Kubernetes: servidor"), ("k3s_agents", "Kubernetes: agentes")]
+GROUPS = [("control", "Controle (Opsteira)"), ("workers", "Aplicação (workers)"), ("k3s_server", "Kubernetes: servidor"), ("k3s_agents", "Kubernetes: agentes")]
 HOST_RX = re.compile(r"^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$")
 NAME_RX = re.compile(r"^[a-z][a-z0-9-]{0,30}$")
 USER_RX = re.compile(r"^[a-z_][a-z0-9_-]{0,31}$")
@@ -52,7 +52,7 @@ SECTIONS: list[dict[str, Any]] = [
          F("docker_data_root", "Pasta de dados do Docker", "text", "", "Só vale em servidor novo; não migra um Docker em uso. Ex.: /mnt/dados/docker", pattern=r"^(/[A-Za-z0-9._-]+){0,8}$", patmsg="caminho absoluto"),
          F("docker_registry_mirrors", "Espelhos de registry", "list", [], "Um https:// por linha.", item=r"^https://[A-Za-z0-9.-]+(:\d+)?(/[A-Za-z0-9._-]*)*$", itemmsg="URL https", max_items=5),
          F("docker_restart_on_change", "Reiniciar o Docker ao mudar a configuração", "bool", False, "Desligado: apenas recarrega. Ligar derruba containers sem live-restore.", danger=True)]},
-    {"id": "painel", "title": "OpsHub (painel)", "icon": "panel", "tags": ["panel"],
+    {"id": "painel", "title": "Opsteira (painel)", "icon": "panel", "tags": ["panel"],
      "desc": "De onde vem o código, em qual porta roda e como economiza recursos.", "fields": [
          F("panel_repo_url", "Repositório do código", "text", "", "Vazio = o mesmo repositório de onde este painel foi instalado.", pattern=r"^(https://[A-Za-z0-9.-]+(:\d+)?/[A-Za-z0-9._/-]+)?$", patmsg="URL https do Git"),
          F("panel_repo_version", "Versão (tag ou commit)", "text", "develop", "Em produção fixe uma tag ou commit; uma branch muda a cada push.", pattern=r"^[A-Za-z0-9._/-]{1,100}$", patmsg="tag, branch ou commit"),
@@ -67,7 +67,7 @@ SECTIONS: list[dict[str, Any]] = [
     {"id": "https", "title": "HTTPS (Caddy)", "icon": "lock", "tags": ["caddy"],
      "desc": "Publica o painel num domínio com certificado automático. O DNS precisa apontar para o servidor de controle.", "fields": [
          F("caddy_enabled", "Ativar HTTPS para o painel", "bool", False, "Usa as portas 80/443. Não ligue junto com o proxy gerenciado do painel nas mesmas portas."),
-         F("caddy_domain", "Domínio", "text", "", pattern=r"^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$", patmsg="ex.: opshub.suaempresa.com.br", requires=("caddy_enabled", True), placeholder="opshub.suaempresa.com.br"),
+         F("caddy_domain", "Domínio", "text", "", pattern=r"^([A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?\.)+[A-Za-z]{2,}$", patmsg="ex.: opsteira.suaempresa.com.br", requires=("caddy_enabled", True), placeholder="opsteira.suaempresa.com.br"),
          F("caddy_email", "E-mail do certificado", "text", "", pattern=r"^([^@\s{}'\"$`\\]+@[^@\s{}'\"$`\\]+\.[^@\s{}'\"$`\\]+)?$", patmsg="e-mail válido", requires=("caddy_enabled", True)),
          F("caddy_hsts", "Cabeçalho HSTS", "bool", True, requires=("caddy_enabled", True))]},
     {"id": "registry", "title": "Registry de imagens", "icon": "archive", "tags": ["registry"],
@@ -75,7 +75,7 @@ SECTIONS: list[dict[str, Any]] = [
          F("registry_enabled", "Instalar o registry", "bool", False),
          F("registry_bind", "Endereço de escuta", "text", "127.0.0.1", "127.0.0.1 = só neste servidor (recomendado). Para outros servidores use o proxy HTTPS ou túnel SSH.", pattern=r"^(\d{1,3}\.){3}\d{1,3}$", patmsg="IPv4, ex.: 127.0.0.1", requires=("registry_enabled", True)),
          F("registry_port", "Porta", "int", 5000, min=1024, max=65535, requires=("registry_enabled", True)),
-         F("registry_user", "Usuário", "text", "opshub", pattern=r"^[a-zA-Z0-9_.-]{3,32}$", patmsg="3 a 32 caracteres", requires=("registry_enabled", True))]},
+         F("registry_user", "Usuário", "text", "opsteira", pattern=r"^[a-zA-Z0-9_.-]{3,32}$", patmsg="3 a 32 caracteres", requires=("registry_enabled", True))]},
     {"id": "backup", "title": "Backup externo", "icon": "archive", "tags": ["backup"],
      "desc": "Cópia cifrada (restic) dos dados do painel para fora do servidor, com teste mensal de restauração.", "fields": [
          F("backup_enabled", "Ativar backup externo", "bool", False),
@@ -89,7 +89,7 @@ SECTIONS: list[dict[str, Any]] = [
      "desc": "Cluster Kubernetes leve como destino de publicação. Defina os servidores no bloco Servidores.", "fields": [
          F("k3s_enabled", "Instalar o k3s", "bool", False),
          F("k3s_version", "Versão do k3s", "text", "", "Vazio = canal estável. Ex.: v1.31.4+k3s1", pattern=r"^(v\d+\.\d+\.\d+\+k3s\d+)?$", patmsg="ex.: v1.31.4+k3s1", requires=("k3s_enabled", True)),
-         F("k3s_disable_traefik", "Desligar o Traefik embutido", "bool", True, "O OpsHub publica as aplicações pelo próprio proxy.", requires=("k3s_enabled", True))]},
+         F("k3s_disable_traefik", "Desligar o Traefik embutido", "bool", True, "A Opsteira publica as aplicações pelo próprio proxy.", requires=("k3s_enabled", True))]},
     {"id": "execucao", "title": "Execução", "icon": "play", "tags": [],
      "desc": "Como o painel roda o Ansible: chave SSH, segurança do primeiro contato, ordem nos workers e verificação automática de desvios.", "fields": [
          F("ssh_key_path", "Chave SSH do painel (caminho)", "text", "", "O painel não guarda a chave, só o caminho no servidor dele. Vazio = ~/.ssh/id_ed25519 do usuário do painel.", pattern=r"^(/[A-Za-z0-9._ -]+){0,10}$", patmsg="caminho absoluto", panel_only=True),
@@ -100,7 +100,7 @@ SECTIONS: list[dict[str, Any]] = [
          F("run_timeout_minutes", "Tempo máximo de uma execução (min)", "int", 45, min=5, max=240, panel_only=True)]},
 ]
 SECRETS: list[dict[str, Any]] = [
-    {"key": "panel_admin_password", "label": "Senha do administrador do OpsHub", "section": "painel", "min": 10, "required": True, "help": "10+ caracteres com maiúscula, minúscula e número.", "complex": True},
+    {"key": "panel_admin_password", "label": "Senha do administrador da Opsteira", "section": "painel", "min": 10, "required": True, "help": "10+ caracteres com maiúscula, minúscula e número.", "complex": True},
     {"key": "panel_repo_token", "label": "Token do repositório do painel (se for privado)", "section": "painel", "min": 0, "required": False, "help": "Token do GitHub ou GitLab com leitura do código. Vai só na hora de baixar; não fica gravado no servidor."},
     {"key": "panel_api_token", "label": "Token de API do painel (opcional)", "section": "painel", "min": 20, "required": False, "help": "Para cadastrar os workers sem usar a senha do admin. Crie em Configurações, Minha conta."},
     {"key": "grafana_admin_password", "label": "Senha do Grafana", "section": "monitoramento", "min": 8, "required": "monitoring_enabled", "help": "8+ caracteres."},

@@ -1,4 +1,4 @@
-"""Mede o OpsHub nesta máquina, em uma pasta temporária, sem tocar no painel instalado.
+"""Mede a Opsteira nesta máquina, em uma pasta temporária, sem tocar no painel instalado.
 
   python -m tests.load telas [--apps 10,100] [--pessoas 200,1000] [--limite MS]   tempo de resposta com muita gente de painel aberto
   python -m tests.load consultas [--apps 10,100]                                  consultas de cada tela e as que varrem uma tabela inteira
@@ -96,7 +96,7 @@ def main():
     ap.add_argument("--juntas", default="1,4,8")
     ap.add_argument("--por-vez", type=int, default=None)
     a = ap.parse_args()
-    with tempfile.TemporaryDirectory(prefix="opshub-carga-") as tmp:
+    with tempfile.TemporaryDirectory(prefix="opsteira-carga-") as tmp:
         return {"telas": screens_cmd, "consultas": queries_cmd, "consumo": consumption_cmd, "publicacoes": deploys_cmd}[a.medida](a, Path(tmp))
 
 

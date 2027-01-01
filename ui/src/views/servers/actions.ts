@@ -66,11 +66,11 @@ const clusterForm = (sv?) =>
       ['Nome no painel', h('input', { placeholder: 'k8s-lab', value: sv ? sv.name : '' }), 'name'],
       [
         'Contexto do kubeconfig',
-        h('input', { placeholder: 'kind-opshub', value: sv ? sv.kube_context : '' }),
+        h('input', { placeholder: 'kind-opsteira', value: sv ? sv.kube_context : '' }),
         'context',
         'Para ver a lista: kubectl config get-contexts',
       ],
-      ['Namespace', h('input', { value: sv ? sv.kube_namespace : 'opshub' }), 'namespace'],
+      ['Namespace', h('input', { value: sv ? sv.kube_namespace : 'opsteira' }), 'namespace'],
       [
         'Registry de imagens',
         h('input', { placeholder: 'ghcr.io/empresa', value: sv ? sv.kube_registry : '' }),

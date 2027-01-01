@@ -11,7 +11,7 @@ from .area import Area
 from . import geoip
 from . import proxy as proxymod
 
-LOG = "/data/opshub/acessos.log"
+LOG = "/data/opsteira/acessos.log"
 READ_MAX = 16 << 20              # por vez; com mais que isso acumulado, começa do fim: melhor perder um pedaço que travar
 PATHS_MAX = 150                  # páginas diferentes por aplicação e dia; o resto entra em OTHERS
 OTHERS = "(outras)"

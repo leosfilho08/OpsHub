@@ -8,7 +8,7 @@ Conte em particular, sem abrir uma Issue: enquanto não há correção, um relat
 2. Diga a versão (aparece em *Diagnóstico*), o que acontece, como repetir e o que alguém conseguiria fazer com isso.
 3. Troque senhas, tokens, domínios e endereços reais por valores inventados.
 
-O relato só é visto por quem cuida do projeto. O OpsHub é mantido por estudantes: respondemos assim que possível, avisamos quando a correção sair e citamos o seu nome no [CHANGELOG](CHANGELOG.md), se você quiser.
+O relato só é visto por quem cuida do projeto. A Opsteira é mantida por estudantes: respondemos assim que possível, avisamos quando a correção sair e citamos o seu nome no [CHANGELOG](CHANGELOG.md), se você quiser.
 
 ## Versões com correção
 

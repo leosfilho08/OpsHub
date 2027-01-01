@@ -196,7 +196,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
                 self.db.x("DELETE FROM stages WHERE id=?", (r["id"],))
 
     def _apply_repo_config(self, cfg, log) -> None:
-        """opshub.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
+        """opsteira.toml sobrescreve a configuração cadastrada no painel e fica registrado no app. Regra obrigatória vale mais que ele."""
         name = repoconfig.file_in(self.repo) or repoconfig.FILENAME
         if name != repoconfig.FILENAME:
             log(f"o arquivo {name} continua valendo; quando puder, renomeie para {repoconfig.FILENAME}")
@@ -227,7 +227,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             log("⚠ " + n)
         if sec_repo:
             log(f"{name}: política de segurança do repositório aplicada (só endurece): " + ", ".join(sorted(sec_repo)))
-        self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # opshub.toml vence a tela
+        self.extra = cfg.get("stages") or json.loads(self.app["custom_stages"] or "[]")   # opsteira.toml vence a tela
         self._plan(stage_names(bool(self.app["require_approval"]), [e["name"] for e in self.extra], bool(self.app["backup_before_deploy"]), bool(self.app["release_command"]), bool(self.app["require_ci"]), self._strategy(), bool(self.db.setting("image_publish_ref")), self.p.testing.tests_after(self.app, self.dep["trigger"])))
         if self.extra:
             log(f"{len(self.extra)} estágio(s) extra: " + ", ".join(e["name"] for e in self.extra))
@@ -282,7 +282,7 @@ class Run(ChecksStages, TestStages, PromoteStages, ReleaseStages):
             raise StageFailed(str(err)) from None
         with self.stop.firm():          # cortado no meio, o container nasceria sem ninguém para remover
             ok, out = e.start(name, image, env, port, 0 if worker else self.app["container_port"],
-                              labels={"opshub.app": self.slug, "opshub.deployment": str(self.id)},
+                              labels={"opsteira.app": self.slug, "opsteira.deployment": str(self.id)},
                               memory=self.app["memory"], cpus=self.app["cpus"], bind=bind, volumes=volumes,
                               command=(self.app["run_command"] or None) if self.app["kind"] == "worker" else None, runtime=rt, **({"k8s": k8s} if k8s else {}))
         if not ok:

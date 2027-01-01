@@ -173,7 +173,7 @@ def test_file_upload_explains_the_refusal(eng, docker, tmp_path):
 
 # ---------------------------------------------------------------------- redes
 def test_networks_and_who_is_in_them(eng, docker):
-    docker.on(r"^network ls", "n1\n").on(r"^network inspect n1", json.dumps([{"Name": "minha", "Driver": "bridge", "Internal": True, "IPAM": {"Config": [{"Subnet": "10.9.0.0/24"}, {}]}, "Labels": {"opshub.custom": "1"}}]))
+    docker.on(r"^network ls", "n1\n").on(r"^network inspect n1", json.dumps([{"Name": "minha", "Driver": "bridge", "Internal": True, "IPAM": {"Config": [{"Subnet": "10.9.0.0/24"}, {}]}, "Labels": {"opsteira.custom": "1"}}]))
     assert eng.list_networks() == [{"name": "minha", "driver": "bridge", "internal": True, "subnets": ["10.9.0.0/24"], "project": "", "custom": True}]
     on = {"Id": "0123456789abcdef", "Name": "/a", "State": {"Status": "running"}, "Config": {"Image": "img", "Env": ["A=1"]}, "HostConfig": {"NetworkMode": "minha"},
           "NetworkSettings": {"Networks": {"minha": {"IPAddress": "10.9.0.2", "Aliases": ["loja", "0123456789ab"]}}, "Ports": {"80/tcp": [{"HostIp": "::", "HostPort": "8080"}, {"HostIp": "0.0.0.0", "HostPort": "8080"}], "53/udp": None}}}
@@ -200,7 +200,7 @@ def test_creating_and_removing_networks(eng, docker):
     docker.on(r"^network inspect", code=1)
     eng.ensure_network()
     assert docker.lines[-1] == "network create rede" and eng.ensure_net("org")[0] and docker.lines[-1].startswith("network create --label ")
-    assert eng.create_network("m", internal=True, subnet="10.1.0.0/24")[0] and docker.lines[-1] == "network create --label opshub.custom=1 --internal --subnet 10.1.0.0/24 m"
+    assert eng.create_network("m", internal=True, subnet="10.1.0.0/24")[0] and docker.lines[-1] == "network create --label opsteira.custom=1 --internal --subnet 10.1.0.0/24 m"
     docker.on(r"^network rm", code=1, err="has active endpoints")
     assert eng.remove_net("m") == (False, "has active endpoints") and "network disconnect m tb-proxy" in docker.lines
     docker.on(r"^network disconnect", code=1, err="container a is not connected to network m")

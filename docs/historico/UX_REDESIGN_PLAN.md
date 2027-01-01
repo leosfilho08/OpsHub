@@ -1,4 +1,4 @@
-# Reestruturação de UX/UI do OpsHub
+# Reestruturação de UX/UI da Opsteira
 
 Documento vivo: diagnóstico, regras do Design System, plano por módulo e o que já foi concluído.
 Uma tela só é marcada como concluída depois de funcionar de verdade (backend, console sem erros, computador e celular).
@@ -19,7 +19,7 @@ A arquitetura é boa e será mantida. O problema está na camada visual e em alg
 Retrato de antes da reestruturação. O que mudou está na seção 7.
 
 ### Inconsistências visuais
-1. **Cinco temas empilhados.** `style.css` (vidro), `theme.css`, `opshub.css`, `dio.css` e `ui.css` se sobrescrevem, com 81 `!important` nesses arquivos. Botões, abas e cartões são redefinidos em até cinco lugares, e restos dos temas antigos vazam (exemplo: cartões cinza-claro em Nova aplicação e em Verificações).
+1. **Cinco temas empilhados.** `style.css` (vidro), `theme.css`, `opsteira.css`, `dio.css` e `ui.css` se sobrescrevem, com 81 `!important` nesses arquivos. Botões, abas e cartões são redefinidos em até cinco lugares, e restos dos temas antigos vazam (exemplo: cartões cinza-claro em Nova aplicação e em Verificações).
 2. **Três visuais para abas** (sublinhado, cápsula e caixa) e **dois para indicadores** (cartões soltos e faixa única).
 3. **550 estilos escritos direto no JavaScript**, quase todos de margem, cada tela com o seu número.
 4. **Símbolos de texto no lugar de ícones** (✓ ✕ ⚠ ⛔ ▶ ⏸ ⬇), que mudam de forma em cada sistema.
@@ -63,7 +63,7 @@ Retrato de antes da reestruturação. O que mudou está na seção 7.
 
 ## 4. Design System
 
-Referência visual: a linguagem do Linear no tema escuro, com a identidade do OpsHub. Valores, componentes, regras e o checklist de todas as páginas estão em [OPSHUB_DESIGN_SYSTEM.md](../../OPSHUB_DESIGN_SYSTEM.md).
+Referência visual: a linguagem do Linear no tema escuro, com a identidade da Opsteira. Valores, componentes, regras e o checklist de todas as páginas estão em [OPSTEIRA_DESIGN_SYSTEM.md](../../OPSTEIRA_DESIGN_SYSTEM.md).
 
 ## 5. Plano por módulo
 

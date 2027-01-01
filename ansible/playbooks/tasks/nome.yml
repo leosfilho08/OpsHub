@@ -1,12 +1,13 @@
 ---
-# O projeto já teve outro nome. Um servidor instalado naquela época continua com o usuário, o serviço e as pastas que já tem:
+# O projeto já teve outros nomes. Um servidor instalado naquela época continua com o usuário, o serviço e as pastas que já tem:
 # assim nenhum dado muda de lugar e não aparece um segundo painel ao lado do primeiro.
-- name: Este servidor foi instalado com o nome anterior?
+- name: Este servidor foi instalado com um nome anterior?
   ansible.builtin.stat:
-    path: /opt/terabits
-  register: opshub_before
+    path: "/opt/{{ item }}"
+  loop: [opshub, terabits]
+  register: opsteira_before
 
 - name: Continuar com o nome anterior
   ansible.builtin.set_fact:
-    opshub_name: terabits
-  when: opshub_before.stat.exists
+    opsteira_name: "{{ opsteira_before.results | selectattr('stat.exists') | map(attribute='item') | first }}"
+  when: opsteira_before.results | selectattr('stat.exists') | list | length > 0

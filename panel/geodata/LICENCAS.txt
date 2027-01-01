@@ -4,7 +4,7 @@ Dados: IP to Country Lite, de DB-IP (https://db-ip.com), edição de dezembro de
 (https://creativecommons.org/licenses/by/4.0/legalcode). Copyright 2014-2026 Eris Networks S.A.S / DB-IP.
 
 O que foi mudado aqui: os endereços foram juntados em blocos de 256 (IPv4) e de 80 bits (IPv6), e o arquivo foi compactado. Quem faz isso é
-scripts/geo/build.py. A DB-IP não participa do OpsHub nem o recomenda.
+scripts/geo/build.py. A DB-IP não participa da Opsteira nem o recomenda.
 
 Os pontos do globo e o centro de cada país (ui/src/globe-data.ts) vêm do Natural Earth, em domínio público, pelo pacote world-atlas 2.0.2 (licença ISC,
 copyright 2013-2019 Michael Bostock).

@@ -36,7 +36,7 @@ def env(panel, admin, repo, tmp_path, monkeypatch):
     monkeypatch.delenv("TB_URL", raising=False)
     monkeypatch.delenv("TB_TOKEN", raising=False)
     monkeypatch.setenv("TB_PASSWORD", ADMIN_PW)
-    yield {"base": base, "aid": aid, "cfg": tmp_path / "cfg" / "opshub" / "config.json"}
+    yield {"base": base, "aid": aid, "cfg": tmp_path / "cfg" / "opsteira" / "config.json"}
     srv.shutdown()
 
 
@@ -208,7 +208,7 @@ def test_whoever_creates_the_panel_shows_the_first_password(tmp_path):
 
 @pytest.mark.parametrize("release,accepted", [("ID=debian", True), ("ID=ubuntu\nID_LIKE=debian", True), ("ID=linuxmint\nID_LIKE='ubuntu debian'", True), ("ID=fedora", False)])
 def test_installer_accepts_debian_and_ubuntu(tmp_path, release, accepted):
-    line = next(x for x in (ROOT / "scripts" / "opshub.sh").read_text(encoding="utf-8").splitlines() if ". /etc/os-release" in x)
+    line = next(x for x in (ROOT / "scripts" / "opsteira.sh").read_text(encoding="utf-8").splitlines() if ". /etc/os-release" in x)
     (tmp_path / "os").write_text(release + "\n")
     r = subprocess.run(["bash", "-uc", "die() { exit 9; }\n" + line.replace("/etc/os-release", str(tmp_path / "os"))], capture_output=True)
     assert r.returncode == (0 if accepted else 9)

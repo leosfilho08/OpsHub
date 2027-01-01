@@ -1,7 +1,7 @@
 # Cada regra diz, em português, o que houve (nome da regra, titulo e summary do aviso) e o que fazer (acao): é esse texto que aparece no painel e nos avisos.
 # origem: painel = o próprio painel já avisa disso. A regra aparece no Prometheus, mas não gera um segundo aviso.
 groups:
-  - name: opshub
+  - name: opsteira
     rules:
       - alert: ErrosHTTP5xx
         expr: >-
@@ -38,10 +38,10 @@ groups:
           summary: "Restam {{ $value | humanizePercentage }} de espaço livre"
           acao: "Apague imagens que não usa em Containers; builds do Docker ocupam muito espaço"
 
-  - name: opshub-panel
+  - name: opsteira-panel
     rules:
       - alert: PainelAppForaDoAr
-        expr: opshub_app_replicas_up == 0 and opshub_app_replicas_total > 0
+        expr: opsteira_app_replicas_up == 0 and opsteira_app_replicas_total > 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -50,7 +50,7 @@ groups:
           summary: "Nenhuma réplica responde"
           acao: "Veja o motivo em Monitoramento e os logs da aplicação"
       - alert: PainelAppDegradada
-        expr: opshub_app_replicas_up < opshub_app_replicas_total and opshub_app_replicas_up > 0
+        expr: opsteira_app_replicas_up < opsteira_app_replicas_total and opsteira_app_replicas_up > 0
         for: 3m
         labels: { severity: warning, origem: painel }
         annotations:
@@ -59,7 +59,7 @@ groups:
           summary: "Parte das réplicas não responde"
           acao: "Veja os logs das réplicas que pararam"
       - alert: PainelServicoForaDoAr
-        expr: opshub_workload_up{type="catalogo"} == 0
+        expr: opsteira_workload_up{type="catalogo"} == 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -68,7 +68,7 @@ groups:
           summary: "O container deste serviço do catálogo não está em execução"
           acao: "Ligue de novo em Catálogo, Instalados"
       - alert: PainelBancoParado
-        expr: opshub_database_up == 0
+        expr: opsteira_database_up == 0
         for: 1m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -77,7 +77,7 @@ groups:
           summary: "O container do banco não está em execução"
           acao: "Ligue de novo em Bancos de dados"
       - alert: PainelBackupAtrasado
-        expr: opshub_database_backup_late == 1
+        expr: opsteira_database_backup_late == 1
         for: 10m
         labels: { severity: warning, origem: painel }
         annotations:
@@ -86,7 +86,7 @@ groups:
           summary: "Passou mais de duas vezes o intervalo configurado sem um backup novo"
           acao: "Faça um backup agora em Bancos de dados e veja por que o automático falhou"
       - alert: PainelBackupFalhou
-        expr: opshub_backups_failed_24h > 0
+        expr: opsteira_backups_failed_24h > 0
         labels: { severity: warning }
         annotations:
           nome: "Backup com falha"
@@ -94,7 +94,7 @@ groups:
           summary: "{{ $value }} backup(s) falharam nas últimas 24 horas"
           acao: "Abra Backups para ver o motivo de cada um"
       - alert: PainelServidorInacessivel
-        expr: opshub_server_up == 0
+        expr: opsteira_server_up == 0
         for: 2m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -103,7 +103,7 @@ groups:
           summary: "O painel não consegue falar com o Docker desse servidor"
           acao: "Confira se a máquina está ligada e se o SSH responde"
       - alert: PainelDeployRecenteFalhou
-        expr: opshub_app_last_deploy_success == 0
+        expr: opsteira_app_last_deploy_success == 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -112,10 +112,10 @@ groups:
           summary: "A versão anterior, se havia uma, continua no ar"
           acao: "Abra a aplicação e veja em que etapa o pipeline parou"
 
-  - name: opshub-seguranca
+  - name: opsteira-seguranca
     rules:
       - alert: SegurancaAchadoCritico
-        expr: sum(opshub_findings{severity="critical"}) > 0
+        expr: sum(opsteira_findings{severity="critical"}) > 0
         for: 2m
         labels: { severity: critical }
         annotations:
@@ -124,7 +124,7 @@ groups:
           summary: "{{ $value }} achado(s) crítico(s) sem correção"
           acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: SegurancaAchadoAlto
-        expr: sum(opshub_findings{severity="high"}) > 0
+        expr: sum(opsteira_findings{severity="high"}) > 0
         for: 10m
         labels: { severity: warning }
         annotations:
@@ -133,7 +133,7 @@ groups:
           summary: "{{ $value }} achado(s) de severidade alta sem correção"
           acao: "Abra Verificações: cada achado diz como corrigir"
       - alert: PortaDeAppSemResposta
-        expr: opshub_port_up == 0
+        expr: opsteira_port_up == 0
         for: 2m
         labels: { severity: critical, origem: painel }
         annotations:
@@ -142,7 +142,7 @@ groups:
           summary: "A porta {{ $labels.port }} da réplica {{ $labels.replica }} não responde"
           acao: "Veja os logs da aplicação e reinicie"
       - alert: VerificacoesParadas
-        expr: time() - opshub_checks_last_run_timestamp_seconds > 1800 and opshub_checks_last_run_timestamp_seconds > 0
+        expr: time() - opsteira_checks_last_run_timestamp_seconds > 1800 and opsteira_checks_last_run_timestamp_seconds > 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -151,10 +151,10 @@ groups:
           summary: "Não rodam há mais de 30 minutos"
           acao: "Reinicie o painel e abra Verificações"
 
-  - name: opshub-entrega
+  - name: opsteira-entrega
     rules:
       - alert: GitHubCIFalhando
-        expr: opshub_github_last_ci_success == 0
+        expr: opsteira_github_last_ci_success == 0
         for: 5m
         labels: { severity: warning }
         annotations:
@@ -163,7 +163,7 @@ groups:
           summary: "O último workflow do GitHub Actions terminou com erro"
           acao: "Abra a aplicação, aba CI, e veja a etapa que falhou"
       - alert: AnsibleUltimaExecucaoFalhou
-        expr: opshub_ansible_last_run_success == 0
+        expr: opsteira_ansible_last_run_success == 0
         for: 1m
         labels: { severity: critical }
         annotations:
@@ -172,7 +172,7 @@ groups:
           summary: "Pelo menos uma tarefa terminou com erro"
           acao: "Abra Ansible e veja a tarefa que falhou"
       - alert: AnsibleDrift
-        expr: opshub_ansible_drift_tasks > 0
+        expr: opsteira_ansible_drift_tasks > 0
         for: 10m
         labels: { severity: warning }
         annotations:
@@ -181,7 +181,7 @@ groups:
           summary: "{{ $value }} mudança(s) pendente(s)"
           acao: "Abra Ansible, confira as mudanças e aplique"
       - alert: AnsibleSemExecucaoRecente
-        expr: opshub_ansible_last_run_timestamp_seconds > 0 and time() - opshub_ansible_last_run_timestamp_seconds > 14 * 86400
+        expr: opsteira_ansible_last_run_timestamp_seconds > 0 and time() - opsteira_ansible_last_run_timestamp_seconds > 14 * 86400
         labels: { severity: warning }
         annotations:
           nome: "Ansible sem rodar há mais de 14 dias"
@@ -189,7 +189,7 @@ groups:
           summary: "Os servidores podem ter saído da configuração definida"
           acao: "Abra Ansible e rode uma verificação"
       - alert: PrometheusSemPainel
-        expr: up{job="opshub-panel"} == 0
+        expr: up{job="opsteira-panel"} == 0
         for: 2m
         labels: { severity: critical }
         annotations:

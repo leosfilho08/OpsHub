@@ -9,6 +9,7 @@ from helpers import catalog_service
 from panel import servicebackup
 from panel.backups import file_sha
 from panel.errors import PanelError
+from panel.hostedvault import ITEM_KEY
 
 HOUR, GB = 3600, 1024 ** 3
 
@@ -85,7 +86,7 @@ def test_vault_and_installs_in_progress_are_refused(panel, admin, engine, disk):
         panel.backup_service_now(admin, sid)
     panel.services_backup_tick(10 ** 9)
     assert not panel.backups("service", sid)
-    panel.db.x("UPDATE services SET item_key='opshub-cofre' WHERE id=?", (sid,))
+    panel.db.x("UPDATE services SET item_key=? WHERE id=?", (ITEM_KEY, sid))
     with pytest.raises(PanelError, match="Cofres de segredos"):
         panel.service_backup_view(admin, sid)
 
@@ -106,7 +107,7 @@ def test_new_machine_gets_the_folders_back(panel, admin, engine, disk):
     sid, at = catalog_service(panel, disk)
     (at["/config"] / "biblioteca.db").write_text("meus filmes")
     panel.backup_service_now(admin, sid)
-    shutil.rmtree(Path(disk["path"]) / "opshub")
+    shutil.rmtree(Path(disk["path"]) / "opsteira")
     engine.stop("tb-svc-midia")
     assert [(i["kind"], i["action"]) for i in panel.rebuild_plan()] == [("service", "recriar e restaurar o último backup")]
     steps = panel.rebuild_run("admin")

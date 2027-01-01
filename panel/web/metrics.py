@@ -33,7 +33,7 @@ def create_metrics_app(panel):
     def healthz(): return PlainTextResponse("ok")
 
     @app.get("/metrics", dependencies=token)
-    def metrics(names: str = ""): return Response(panel.monitoring.prometheus_text(names == "current"), media_type=PROMETHEUS)
+    def metrics(names: str = ""): return Response(panel.monitoring.prometheus_text(names == "opsteira"), media_type=PROMETHEUS)
 
     @app.get("/sd/apps", dependencies=token)
     def apps(request: Request): return Response(json.dumps(panel.monitoring.metrics_targets(request.headers.get("host", ""))), media_type="application/json")

@@ -15,7 +15,7 @@ function news(p) {
   ];
 }
 
-const named = p => `OpsHub ${p.version}` + (p.exact ? '' : ', com mudanças ainda sem número');
+const named = p => `Opsteira ${p.version}` + (p.exact ? '' : ', com mudanças ainda sem número');
 
 /** O texto para pedir ajuda: só versões, sem endereço, nome de pessoa ou senha. */
 const report = (p, tools) =>

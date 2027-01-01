@@ -1,4 +1,4 @@
-/* Configurações, Avisos: quem avisa quando o próprio OpsHub cai. */
+/* Configurações, Avisos: quem avisa quando a própria Opsteira cai. */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { ago, count } from '../../core/format';
@@ -15,7 +15,7 @@ function form(o) {
       o.every,
     );
   modal(
-    'Aviso de queda do OpsHub',
+    'Aviso de queda da Opsteira',
     h(
       'div',
       {},
@@ -45,7 +45,8 @@ function form(o) {
 }
 
 async function turnOff() {
-  if (!(await ask('Desligar o aviso de queda? Pause também o monitor no serviço de fora, senão ele vai achar que o OpsHub caiu.'))) return;
+  if (!(await ask('Desligar o aviso de queda? Pause também o monitor no serviço de fora, senão ele vai achar que a Opsteira caiu.')))
+    return;
   if (await act(() => api('DELETE', '/api/heartbeat'), 'Aviso de queda desligado')) render();
 }
 
@@ -53,7 +54,7 @@ export function heartbeatSection(o) {
   const about = 'Com o painel fora do ar, nenhum canal daqui funciona. Um serviço de fora percebe a falta dele e avisa.';
   if (!o.on)
     return section(
-      'Se o próprio OpsHub cair',
+      'Se a própria Opsteira cair',
       about,
       alertBox(
         'warn',
@@ -63,7 +64,7 @@ export function heartbeatSection(o) {
       ),
     );
   return section(
-    'Se o próprio OpsHub cair',
+    'Se a própria Opsteira cair',
     about,
     o.error && alertBox('bad', 'A última visita falhou', o.error),
     kv({

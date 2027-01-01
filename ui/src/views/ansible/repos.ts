@@ -32,7 +32,7 @@ function form(r) {
         alertBox(
           'warn',
           'Use só repositórios em que você confia',
-          'Um playbook muda os servidores e pode rodar comandos na máquina do painel. O OpsHub roda sempre o commit que você trouxe; novidades só valem depois de você atualizar.',
+          'Um playbook muda os servidores e pode rodar comandos na máquina do painel. A Opsteira roda sempre o commit que você trouxe; novidades só valem depois de você atualizar.',
         ),
       ),
       field('Nome', name),
@@ -113,7 +113,7 @@ async function remove(r) {
 function books(r) {
   const close = drawer(
     'Playbooks de ' + r.name,
-    r.local ? 'Escritos no OpsHub' : `Commit ${sha7(r.sha)}`,
+    r.local ? 'Escritos na Opsteira' : `Commit ${sha7(r.sha)}`,
     h(
       'div',
       { class: 'rows' },
@@ -167,7 +167,7 @@ export async function tabRepositorios() {
         sort: r => r.name,
         cell: r => [
           h('b', { class: 'block' }, r.name),
-          r.local ? h('span', { class: 'hint block' }, 'Escritos no OpsHub') : h('span', { class: 'hint mono block wrap' }, r.url),
+          r.local ? h('span', { class: 'hint block' }, 'Escritos na Opsteira') : h('span', { class: 'hint mono block wrap' }, r.url),
           r.deps_error && h('span', { class: 'hint block wrap' }, mark('warn', r.deps_error)),
         ],
       },

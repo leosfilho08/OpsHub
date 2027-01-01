@@ -25,4 +25,4 @@ if ! command -v tofu >/dev/null; then
 fi
 echo
 echo "Pronto. Feche e reabra o terminal (para o grupo docker valer) e rode:"
-echo "  cd ~/opshub-platform && make setup && make doctor && make panel"
+echo "  cd ~/opsteira-platform && make setup && make doctor && make panel"

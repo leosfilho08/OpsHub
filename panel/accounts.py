@@ -13,7 +13,7 @@ from . import security
 
 def env_steps(line) -> tuple[str, str, str, str]:
     """Passo a passo do que se muda em uma variável do painel."""
-    return ("No servidor do painel, abra o arquivo `~/.opshub/panel.env`", f"Acrescente ou corrija a linha `{line}` e salve", "Reinicie o painel com `./scripts/opshub.sh restart`", "Volte aqui e confira")
+    return ("No servidor do painel, abra o arquivo `~/.opsteira/panel.env`", f"Acrescente ou corrija a linha `{line}` e salve", "Reinicie o painel com `./scripts/opsteira.sh restart`", "Volte aqui e confira")
 
 
 def scan_link(apps) -> str:
@@ -38,10 +38,10 @@ class AccountMixin(Area):
             p = str(d["backup_copy_to"]).strip()
             if p:
                 if not os.path.isabs(p):
-                    raise self.Error("informe um caminho absoluto (ex.: /mnt/backup-externo/opshub)")
+                    raise self.Error("informe um caminho absoluto (ex.: /mnt/backup-externo/opsteira)")
                 try:
                     os.makedirs(p, exist_ok=True)
-                    probe = os.path.join(p, ".opshub-write-test")
+                    probe = os.path.join(p, ".opsteira-write-test")
                     open(probe, "w").write("ok")
                     os.unlink(probe)
                 except OSError as e:
@@ -168,7 +168,7 @@ class AccountMixin(Area):
 
         # dados e segredos
         left = len(self.db.not_aes()) if self.db.vault else 0
-        add("Segredos", "Segredos cifrados em repouso (AES-256-GCM)", self.db.vault is not None and left == 0, "reinicie o painel para cifrar os valores restantes", "crit", steps=("No servidor do painel, rode `./scripts/opshub.sh restart`", "Ao ligar, o painel cifra o que faltava. Volte aqui e confira"))
+        add("Segredos", "Segredos cifrados em repouso (AES-256-GCM)", self.db.vault is not None and left == 0, "reinicie o painel para cifrar os valores restantes", "crit", steps=("No servidor do painel, rode `./scripts/opsteira.sh restart`", "Ao ligar, o painel cifra o que faltava. Volte aqui e confira"))
         key_env = bool(os.environ.get("PANEL_MASTER_KEY"))
         add("Segredos", "Chave mestra fora do disco do painel (PANEL_MASTER_KEY)", key_env, "hoje a chave está em data/master.key, junto do banco. Guarde uma cópia fora desta máquina (gerenciador de senhas) e, idealmente, entregue-a por variável de ambiente",
             steps=("No servidor, rode `python3 -m panel master-key` para ver a chave atual", "Guarde uma cópia em um gerenciador de senhas, fora desta máquina: sem ela, os segredos não abrem mais", *env_steps("PANEL_MASTER_KEY=a chave que apareceu"), "Confira se as aplicações continuam com as variáveis e só então apague `data/master.key`"))
@@ -203,7 +203,7 @@ class AccountMixin(Area):
         ok, _ = self.engine.available()
         add("Operação", "Docker respondendo", ok, "verifique o serviço docker", "crit", steps=("No servidor, rode `sudo systemctl status docker` e leia o motivo", "Ligue de novo com `sudo systemctl restart docker`", "Volte aqui e confira"))
         add("Operação", "Canal de notificação configurado (Slack, Teams, WhatsApp, Telegram ou e-mail)", bool(g("notify_webhook") or g("tg_token") or g("smtp_host") or g("wa_phone_id") or g("notify_urls")), "configure em Integrações, Canais de aviso", go="#/integrations/canais")
-        add("Operação", "Alguém de fora avisa se o OpsHub cair", (g("heartbeat_url") and not (self.p.monitoring._heartbeat or {}).get("error")) or now - float(g("readyz_seen") or 0) < 900, "ligue o aviso de queda em Configurações, Avisos", go="#/settings/avisos")
+        add("Operação", "Alguém de fora avisa se a Opsteira cair", (g("heartbeat_url") and not (self.p.monitoring._heartbeat or {}).get("error")) or now - float(g("readyz_seen") or 0) < 900, "ligue o aviso de queda em Configurações, Avisos", go="#/settings/avisos")
         apps = self.db.q("SELECT id,trivy FROM apps WHERE preview_of IS NULL")
         add("Operação", "Varredura de vulnerabilidades ativa em todas as aplicações", apps and all(a["trivy"] for a in apps), "ative nas configurações de cada aplicação", go=scan_link(apps))
         crit = [c for c in out if not c["ok"] and c["level"] == "crit"]

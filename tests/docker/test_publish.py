@@ -129,8 +129,8 @@ def test_variables_limits_volume_logs_and_hardening(panel, admin, app, repo):
 
 def test_domain_changes_version_without_dropping_a_request(panel, admin, app, repo, ports):
     if "tb-proxy" in docker("ps", "-a", "--format", "{{.Names}}").split():
-        pytest.skip("este computador já tem o proxy do OpsHub no ar, e o teste não mexe nele")
-    domain, web = "site.opshub.internal", ports + 1301
+        pytest.skip("este computador já tem o proxy da Opsteira no ar, e o teste não mexe nele")
+    domain, web = "site.opsteira.internal", ports + 1301
     panel.update_app(admin, app, {"domain": domain})
     try:
         panel.proxy_configure(admin, True, web - 1, web)
@@ -158,7 +158,7 @@ def test_tests_run_isolated_and_stop_a_bad_version(panel, admin, app, repo):
     dep = publish(panel, app)
     assert dep["status"] == "failed" and get(port_of(panel, app)) == "v2"
     assert [r["status"] for r in panel.tests_overview(app)["tests"][0]["history"]] == ["failed", "passed"] and test
-    assert not docker("ps", "-aq", "--filter", "label=opshub.test=1", "--filter", f"name={panel.get_app(app)['slug']}")
+    assert not docker("ps", "-aq", "--filter", "label=opsteira.test=1", "--filter", f"name={panel.get_app(app)['slug']}")
 
 
 def test_scheduled_job_runs_once_and_keeps_its_output(panel, admin, repo, tag):

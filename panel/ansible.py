@@ -12,7 +12,7 @@ STATUS = ("ok", "changed", "failed")
 
 class AnsibleMixin(Area):
     def ansible_report(self, actor, d, external=False) -> dict[str, Any]:
-        """`external`: playbook de um repositório da pessoa. Entra no histórico, mas não diz se os servidores estão no estado que o OpsHub deseja."""
+        """`external`: playbook de um repositório da pessoa. Entra no histórico, mas não diz se os servidores estão no estado que a Opsteira deseja."""
         self.require(actor, "dev")
         pb = str(d.get("playbook", "")).strip()[:200]
         if not pb:

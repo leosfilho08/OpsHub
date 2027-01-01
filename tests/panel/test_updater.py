@@ -219,7 +219,7 @@ def test_version_that_never_opens_goes_back_and_warns(updated, admin):
     updated.update_undone()
     undone = updated.update_status(admin)["undone"]
     assert undone["from"] == updated.before[:7] and undone["why"] == "RuntimeError: defeito ao abrir"
-    assert updated.db.one("SELECT 1 FROM inbox WHERE title='A atualização do OpsHub foi desfeita' AND severity='critical'")
+    assert updated.db.one("SELECT 1 FROM inbox WHERE title='A atualização da Opsteira foi desfeita' AND severity='critical'")
     assert bootguard.begin().note is None and updated.db.setting("update_prev_sha") == ""       # e não fica tentando de novo
 
 

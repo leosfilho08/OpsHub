@@ -1,4 +1,4 @@
-"""Testes de cada aplicação: quantos a equipe quiser, do próprio repositório, de outro repositório ou prontos do OpsHub.
+"""Testes de cada aplicação: quantos a equipe quiser, do próprio repositório, de outro repositório ou prontos da Opsteira.
 
 Aqui ficam o cadastro, a execução e o histórico. O container que roda o teste mora em enginetests.py, os prontos em testkinds.py e a
 passagem pela pipeline em pipelinetests.py. As cópias de uma aplicação (ambiente de teste e prévias) usam os testes da original."""

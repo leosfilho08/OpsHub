@@ -67,7 +67,7 @@ _MONGO_RENAMED = 'OLD=$1; NEW=$2\n' + _MONGO_RESTORE + ' --nsFrom="$OLD.*" --nsT
 _MONGO_READY = r'''const e = process.env, p = e.MONGO_INITDB_ROOT_PASSWORD || e.MONGODB_ROOT_PASSWORD;
 if (p) db.getSiblingDB("admin").auth(e.MONGO_INITDB_ROOT_USERNAME || e.MONGODB_ROOT_USER || "root", p); db.adminCommand({ping: 1}).ok'''
 # A imagem 4.4 não traz o mongosh, e sim o `mongo`, que não conhece process.env nem EJSON.
-_MONGO_OLD = 'var process = {env: {}}; ' + json.dumps(["MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_USER", "MONGODB_ROOT_PASSWORD", "OPSHUB_NOVA"]) + '''.forEach(k => { process.env[k] = _getEnv(k) });
+_MONGO_OLD = 'var process = {env: {}}; ' + json.dumps(["MONGO_INITDB_ROOT_USERNAME", "MONGO_INITDB_ROOT_PASSWORD", "MONGODB_ROOT_USER", "MONGODB_ROOT_PASSWORD", "OPSTEIRA_NOVA"]) + '''.forEach(k => { process.env[k] = _getEnv(k) });
 var EJSON = {stringify: v => JSON.stringify(v), parse: t => JSON.parse(t, (k, v) => !v || typeof v !== "object" ? v : v.$oid ? ObjectId(v.$oid) : v.$date ? new Date(v.$date) : v.$numberLong ? NumberLong(v.$numberLong)
  : v.$numberInt ? NumberInt(v.$numberInt) : v.$numberDouble ? Number(v.$numberDouble) : v.$numberDecimal ? NumberDecimal(v.$numberDecimal) : v)};
 '''

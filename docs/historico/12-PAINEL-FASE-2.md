@@ -1,4 +1,4 @@
-# OpsHub: fase 2
+# Opsteira: fase 2
 
 A fase 2 acrescenta ao painel três capacidades: **pipeline como código com aprovação e notificações**, **vários servidores e réplicas** e **domínios com HTTPS automático**.
 Tudo continua usando só a biblioteca padrão do Python e o Docker CLI.
@@ -6,7 +6,7 @@ Tudo continua usando só a biblioteca padrão do Python e o Docker CLI.
 > **Estado de verificação.** Os 50 testes automatizados do painel passam usando o motor Docker *simulado*.
 > Nada da fase 2 foi executado ainda contra um Docker real, um servidor remoto por SSH ou o Caddy real. A seção "O que ainda não foi testado" lista o que conferir.
 
-## 1. Pipeline como código — `opshub.toml`
+## 1. Pipeline como código — `opsteira.toml`
 
 Um arquivo na raiz do repositório define o pipeline. Ele é lido a cada deploy, logo depois do estágio *Código*, e **sobrescreve** o que está cadastrado na tela (os valores ficam gravados no app e aparecem no log do estágio).
 

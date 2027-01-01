@@ -10,9 +10,10 @@ import re
 import shlex
 from typing import Any
 
+from . import legacy
 from .dbengines import _MARIA, _MONGO_READY, mongo_js
 
-READER = "opshub_leitura"
+READER = "opsteira_leitura"
 MAX_ROWS = 200
 MAX_CELL = 2000
 MAX_QUERY = 20_000
@@ -140,7 +141,8 @@ def prepare_reader(d):
     """Cria a conta que só lê, ou acerta a que já existe. Devolve None nos bancos em que a leitura é garantida pelo comando."""
     name, pw = d["db_name"], reader_password(d["db_password"])
     if d["engine"] == "postgres":
-        return _psql(d["db_user"], d, "-q"), f"""DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{READER}') THEN CREATE ROLE {READER} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE; END IF; END $$;
+        renamed = "".join(f"IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{old}') AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{READER}') THEN ALTER ROLE {old} RENAME TO {READER}; END IF; " for old in legacy.DB_READERS)
+        return _psql(d["db_user"], d, "-q"), f"""DO $$ BEGIN {renamed}IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='{READER}') THEN CREATE ROLE {READER} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE; END IF; END $$;
 GRANT pg_read_all_data TO {READER};
 GRANT CONNECT ON DATABASE {_ident(name)} TO {READER};
 ALTER ROLE {READER} SET default_transaction_read_only = on;
@@ -148,7 +150,8 @@ ALTER ROLE {READER} SET statement_timeout = '{SECONDS}s';
 """
     if d["engine"] in SQL:
         who = f"'{READER}'@'localhost'"
-        return _mysql(d), f"CREATE USER IF NOT EXISTS {who} IDENTIFIED BY '{pw}'; ALTER USER {who} IDENTIFIED BY '{pw}'; GRANT SELECT, SHOW VIEW ON {_tick(name).replace('_', chr(92) + '_')}.* TO {who};"
+        gone = "".join(f"DROP USER IF EXISTS '{old}'@'localhost'; " for old in legacy.DB_READERS)
+        return _mysql(d), f"{gone}CREATE USER IF NOT EXISTS {who} IDENTIFIED BY '{pw}'; ALTER USER {who} IDENTIFIED BY '{pw}'; GRANT SELECT, SHOW VIEW ON {_tick(name).replace('_', chr(92) + '_')}.* TO {who};"
     return None
 
 
@@ -200,8 +203,8 @@ def password_command(d, new, root):
         users = {d["db_user"], "root"} if root else {d["db_user"]}
         return _mysql(d), "".join(f"ALTER USER IF EXISTS {_text(u)}@'{h}' IDENTIFIED BY {_text(new)};\n" for u in sorted(users) for h in ("%", "localhost"))
     if d["engine"] == "mongo":
-        script = MONGO_LOGIN + f"db.getSiblingDB('admin').changeUserPassword({json.dumps(d['db_user'])}, e.OPSHUB_NOVA)"
-        return mongo_js(script, before="IFS= read -r OPSHUB_NOVA; export OPSHUB_NOVA; "), new + "\n"
+        script = MONGO_LOGIN + f"db.getSiblingDB('admin').changeUserPassword({json.dumps(d['db_user'])}, e.OPSTEIRA_NOVA)"
+        return mongo_js(script, before="IFS= read -r OPSTEIRA_NOVA; export OPSTEIRA_NOVA; "), new + "\n"
     return ["redis-cli", "SAVE"], None                   # a senha do Redis é uma opção de partida: basta guardar os dados e recriar o container
 
 

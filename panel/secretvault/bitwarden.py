@@ -7,6 +7,7 @@ import re
 import uuid
 from typing import Any
 
+from .. import legacy
 from . import bwcrypto as crypto
 from .base import ITEM_LIMIT, Provider, SecretVaultError, pick_field
 from .net import HttpError, call, clean_url
@@ -64,7 +65,7 @@ class BitwardenProvider(Provider):
     def _login(self) -> None:
         identity, _ = endpoints(self.config)
         email, password = self.config["email"].strip().lower(), self.secrets["password"]
-        device = {"device_identifier": str(uuid.uuid5(uuid.NAMESPACE_URL, f"opshub:{identity}:{email}")), "device_name": "OpsHub", "device_type": LINUX_CLI}
+        device = {"device_identifier": str(uuid.uuid5(uuid.NAMESPACE_URL, f"{legacy.DEVICE}:{identity}:{email}")), "device_name": "Opsteira", "device_type": LINUX_CLI}
         try:
             if self.config.get("client_id"):
                 answer = call("POST", f"{identity}/connect/token", CLIENT_HEADERS, form={
@@ -237,5 +238,5 @@ def register_account(base_url, email, password) -> None:
     """Cria a conta do painel em um Vaultwarden recém-instalado."""
     account = crypto.new_account(email, password)
     identity = f"{clean_url(base_url)}/identity"
-    token = call("POST", f"{identity}/accounts/register/send-verification-email", CLIENT_HEADERS, data={"email": email, "name": "OpsHub", "receiveMarketingEmails": False})
+    token = call("POST", f"{identity}/accounts/register/send-verification-email", CLIENT_HEADERS, data={"email": email, "name": "Opsteira", "receiveMarketingEmails": False})
     call("POST", f"{identity}/accounts/register/finish", CLIENT_HEADERS, data={**account, "emailVerificationToken": token})

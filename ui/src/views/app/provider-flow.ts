@@ -1,4 +1,4 @@
-/* Pipeline do GitHub Actions ou do GitLab CI do mesmo commit, desenhada como a do OpsHub, e a frase que liga as duas. */
+/* Pipeline do GitHub Actions ou do GitLab CI do mesmo commit, desenhada como a da Opsteira, e a frase que liga as duas. */
 import { asError } from '../../core/errors';
 import { act, api } from '../../core/api';
 import { fill, h } from '../../core/dom';
@@ -16,7 +16,7 @@ const providerName = p => (p === 'gitlab' ? 'GitLab CI' : 'GitHub Actions');
 const siteName = p => (p === 'gitlab' ? 'GitLab' : 'GitHub');
 const isBusy = st => ['running', 'queued', 'pending'].includes(st);
 
-/** Job do provedor no formato das etapas do OpsHub */
+/** Job do provedor no formato das etapas da Opsteira */
 const asStage = (run, provider) => j => ({
   source: 'ci',
   provider,
@@ -56,7 +56,7 @@ function relation(d, ci, jobs) {
   const ended = { success: 'passou', failed: 'falhou', cancelled: 'foi cancelado' }[state];
   if (['rollback', 'scale', 'promote'].includes(d.trigger))
     return ['skipped', `Esta publicação reaproveita uma versão já pronta, por isso não depende do ${who}.`];
-  if (d.trigger === 'check') return ['skipped', `As duas conferem o mesmo commit. Esta validação do OpsHub não publica nada.`];
+  if (d.trigger === 'check') return ['skipped', `As duas conferem o mesmo commit. Esta validação da Opsteira não publica nada.`];
   if (gate) {
     if (gate.status === 'running') return ['waiting', `A publicação está esperando o ${who} terminar${doing}.`];
     if (gate.status === 'success') return ['success', `O ${who} passou e liberou a publicação.`];
@@ -89,7 +89,7 @@ function relation(d, ci, jobs) {
   if (going) return ['success', `O ${who} já passou. A publicação segue por conta própria.`];
   return d.status === 'success'
     ? ['success', `As duas pipelines deste commit passaram.`]
-    : ['failed', `O ${who} passou, mas o OpsHub não publicou esta versão.`];
+    : ['failed', `O ${who} passou, mas a Opsteira não publicou esta versão.`];
 }
 
 const setupHelp = a =>
@@ -275,7 +275,7 @@ function providerFlow(a, d, { onPick, onData }) {
       selected = name;
       shown().forEach(flowOf);
     },
-    /** O OpsHub avançou: a frase pode ter mudado */
+    /** A Opsteira avançou: a frase pode ter mudado */
     deployment: nd => {
       dep = nd;
       paint();

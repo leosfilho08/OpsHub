@@ -126,7 +126,7 @@ const EXAMPLES = [
       ansible.builtin.copy:
         dest: /etc/motd
         content: |
-          Servidor cuidado pelo OpsHub.
+          Servidor cuidado pela Opsteira.
         mode: "0644"
 `,
   ],

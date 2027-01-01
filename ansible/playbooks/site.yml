@@ -3,7 +3,7 @@
 #   ansible-playbook playbooks/site.yml --ask-vault-pass
 #   ansible-playbook playbooks/site.yml --check --diff     # simula sem alterar
 #   ansible-playbook playbooks/site.yml --tags panel,caddy
-# Segredos: playbooks/group_vars/all/vault.yml (ansible-vault). Mais fácil: tela "Ansible" do OpsHub, que monta tudo isto.
+# Segredos: playbooks/group_vars/all/vault.yml (ansible-vault). Mais fácil: tela "Ansible" da Opsteira, que monta tudo isto.
 - name: Validar as variáveis antes de tocar em qualquer servidor
   hosts: all
   gather_facts: false
@@ -39,7 +39,7 @@
     - { role: common, tags: [common] }
     - { role: docker, tags: [docker] }
 
-- name: Servidor de controle (OpsHub, HTTPS, monitoramento e backup)
+- name: Servidor de controle (Opsteira, HTTPS, monitoramento e backup)
   hosts: control
   become: true
   pre_tasks:
@@ -81,7 +81,7 @@
   become: false
   tags: [register]
   vars:
-    panel_known_hosts: "{{ panel_data_dir | default('/var/lib/' ~ (opshub_name | default('opshub'))) }}/.ssh/known_hosts"
+    panel_known_hosts: "{{ panel_data_dir | default('/var/lib/' ~ (opsteira_name | default('opsteira'))) }}/.ssh/known_hosts"
   tasks:
     - name: Identidade de cada worker conhecida pelo painel (a chave veio pela conexão do Ansible, já verificada)
       ansible.builtin.known_hosts:
@@ -91,7 +91,7 @@
       loop: "{{ groups['workers'] | default([]) }}"
       when: hostvars[item].ansible_facts['ssh_host_key_ed25519_public'] is defined
       become: true
-      become_user: "{{ panel_user | default(opshub_name | default('opshub')) }}"
+      become_user: "{{ panel_user | default(opsteira_name | default('opsteira')) }}"
     - name: Entrar no painel (senha do admin)
       ansible.builtin.uri:
         url: "http://127.0.0.1:{{ panel_port | default(8090) }}/api/login"

@@ -68,7 +68,7 @@ class GitLab:
         self.token, self.host, self.transport = token, host, transport or urllib_transport
 
     def request(self, method, path, payload=None) -> tuple[Any, Any, Any]:
-        headers = {"Accept": "application/json", "User-Agent": "opshub-panel", "PRIVATE-TOKEN": self.token}
+        headers = {"Accept": "application/json", "User-Agent": "opsteira-panel", "PRIVATE-TOKEN": self.token}
         body = None
         if payload is not None:
             body = json.dumps(payload).encode()
@@ -143,7 +143,7 @@ class GitLab:
     def job_log(self, owner, repo, job_id) -> tuple[Any, Any]:
         """(código, texto) do log de um job; também funciona com o job rodando."""
         st, text, _ = self.transport("GET", self._url(f"/v4/projects/{self.pid(owner, repo)}/jobs/{job_id}/trace"),
-                                     {"User-Agent": "opshub-panel", "PRIVATE-TOKEN": self.token}, None)
+                                     {"User-Agent": "opsteira-panel", "PRIVATE-TOKEN": self.token}, None)
         return st, text
 
     def graph(self, owner, repo, run_id) -> tuple[list[Any], dict[Any, Any]]:
@@ -151,7 +151,7 @@ class GitLab:
         query = """query($path: ID!, $id: CiPipelineID!) { project(fullPath: $path) { pipeline(id: $id) {
           stages { nodes { name } } jobs(first: 100) { nodes { name needs { nodes { name } } } } } } }"""
         body = json.dumps({"query": query, "variables": {"path": f"{owner}/{repo}", "id": f"gid://gitlab/Ci::Pipeline/{run_id}"}}).encode()
-        st, text, _ = self.transport("POST", self._url("/graphql"), {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "opshub-panel", "PRIVATE-TOKEN": self.token}, body)
+        st, text, _ = self.transport("POST", self._url("/graphql"), {"Accept": "application/json", "Content-Type": "application/json", "User-Agent": "opsteira-panel", "PRIVATE-TOKEN": self.token}, body)
         try:
             pipe = json.loads(text)["data"]["project"]["pipeline"] if st == 200 else {}
             return ([s["name"] for s in pipe["stages"]["nodes"]],
@@ -209,7 +209,7 @@ class GitLab:
         st, d, _ = self.request("POST", "/projects", payload)
         return st, d
 
-    def push_files(self, owner, repo, files, branch="main", message="OpsHub: código inicial") -> tuple[Any, Any, Any]:
+    def push_files(self, owner, repo, files, branch="main", message="Opsteira: código inicial") -> tuple[Any, Any, Any]:
         """Um único commit com todos os arquivos (a API de commits do GitLab aceita lote)."""
         actions = [{"action": "create", "file_path": n, "content": t} for n, t in files.items()]
         return self.request("POST", f"/projects/{self.pid(owner, repo)}/repository/commits",

@@ -23,7 +23,7 @@ NO_CACHE = re.compile(r" --no-cache(?:-dir)?\b(?=.*$)")
 RUN = re.compile(r"(?m)^RUN (?!--)(.+)$")
 
 FOLDER = "/tb-cache"
-VOLUME, LABEL = "tb-pacotes-", "opshub.pacotes"
+VOLUME, LABEL = "tb-pacotes-", "opsteira.pacotes"
 KEEP_DAYS = 30              # depois disto o volume é refeito: cache só cresce, e a aplicação pode nem existir mais
 # Onde cada ferramenta guarda o que baixa. As que misturam resultado com download (Go, Gradle, Poetry) ficam de fora ou só com o download
 TEST_ENV = {"npm_config_cache": "npm", "YARN_CACHE_FOLDER": "yarn", "BUN_INSTALL_CACHE_DIR": "bun", "PIP_CACHE_DIR": "pip", "UV_CACHE_DIR": "uv", "GOMODCACHE": "go", "COMPOSER_CACHE_DIR": "composer",
@@ -48,7 +48,7 @@ def with_mounts(dockerfile, slug):
             return m[0]
         if any(name in ("pip", "uv") for name, _ in found):
             cmd = NO_CACHE.sub("", cmd)
-        return "RUN " + " ".join(f"--mount=type=cache,id=opshub-{slug}-{name},target={folder}" for name, folder in found) + " " + cmd
+        return "RUN " + " ".join(f"--mount=type=cache,id=opsteira-{slug}-{name},target={folder}" for name, folder in found) + " " + cmd
     return RUN.sub(add, dockerfile).replace(" UV_NO_CACHE=1", "")
 
 

@@ -10,13 +10,13 @@ from .stores import StoreError
 
 FIELDS = [("kind", "Tipo"), ("endpoint", "Endereço"), ("region", "Região"), ("bucket", "Bucket"), ("prefix", "Pasta no bucket"), ("access_key", "Chave de acesso"), ("secret", "Chave secreta"),
           ("host", "Servidor"), ("ssh_user", "Usuário SSH"), ("ssh_port", "Porta SSH"), ("path", "Pasta"), ("passphrase", "Senha da cópia")]
-TITLE = "OpsHub: folha de recuperação"
+TITLE = "Opsteira: folha de recuperação"
 HELP = """Guarde esta folha FORA do servidor: em um gerenciador de senhas ou impressa em lugar seguro.
-Quem tem esta folha consegue abrir as cópias. Sem ela, ninguém consegue, nem quem fez o OpsHub.
+Quem tem esta folha consegue abrir as cópias. Sem ela, ninguém consegue, nem quem fez a Opsteira.
 
 Para restaurar em uma máquina nova:
-  1. Instale o OpsHub (docs/INSTALACAO.md) e pare o painel: sudo systemctl stop opshub-panel, ou Ctrl+C se ele roda no terminal.
-  2. Copie esta folha para a máquina e, na pasta do OpsHub, com o usuário que roda o painel, rode:
+  1. Instale a Opsteira (docs/INSTALACAO.md) e pare o painel: sudo systemctl stop opsteira-panel, ou Ctrl+C se ele roda no terminal.
+  2. Copie esta folha para a máquina e, na pasta da Opsteira, com o usuário que roda o painel, rode:
        python3 -m panel offsite-restore folha-de-recuperacao.txt
   3. Ligue o painel e entre com o usuário e a senha de antes.
      Em Backups, clique em Reconstruir nesta máquina.
@@ -36,7 +36,7 @@ def read(text) -> dict[str, Any]:
         if found and label.strip() in labels:
             out[labels[label.strip()]] = value.strip()
     if out.get("kind") not in ("s3", "server", "folder") or not out.get("passphrase"):
-        raise ValueError("este arquivo não é uma folha de recuperação do OpsHub")
+        raise ValueError("este arquivo não é uma folha de recuperação da Opsteira")
     return {"region": "", "prefix": "", "secret": "", **out}
 
 

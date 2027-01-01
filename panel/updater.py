@@ -77,7 +77,7 @@ class UpdaterMixin(Area):
     def update_status(self, actor) -> dict[str, Any]:
         self.require(actor, "admin")
         if not (Path(self.update_root) / ".git").exists():
-            return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/opshub.sh update) ou baixando a nova versão."}
+            return {"supported": False, "reason": "Esta instalação não é um clone do git; atualize pelo instalador (scripts/opsteira.sh update) ou baixando a nova versão."}
         rc, sha = self._g("rev-parse", "HEAD")
         sha, branch, channel = sha.strip(), self._update_branch(), self.update_channel()
         rc2, dirty = self._g("status", "--porcelain")
@@ -195,7 +195,7 @@ class UpdaterMixin(Area):
         self.db.set_setting("update_undone", json.dumps({"from": old, "to": new, "why": why, "at": note["at"]}))
         self.db.set_setting("update_prev_sha", "")
         self.db.audit("sistema", "painel.atualizacao_revertida", f"{new} → {old}", why)
-        self.p.notifier.send("alert.firing", "A atualização do OpsHub foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
+        self.p.notifier.send("alert.firing", "A atualização da Opsteira foi desfeita", f"A versão {new} não abriu, e o painel voltou sozinho para a {old}. Motivo: {why}", link="#/doctor", severity="critical", about="update")
 
     def update_rollback(self, actor, d) -> dict[str, Any]:
         self._update_guard(actor, d)

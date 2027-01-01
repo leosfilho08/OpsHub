@@ -2,7 +2,7 @@
 - name: Exigir o token do cluster
   ansible.builtin.assert:
     that: k3s_token | length >= 16
-    fail_msg: "Defina k3s_token (16+ caracteres) no vault ou pela tela do OpsHub."
+    fail_msg: "Defina k3s_token (16+ caracteres) no vault ou pela tela da Opsteira."
   no_log: true
 
 - name: Baixar o instalador oficial do k3s
@@ -47,6 +47,6 @@
 
 - name: Dica do kubeconfig
   ansible.builtin.debug:
-    msg: "No servidor k3s: sudo cat /etc/rancher/k3s/k3s.yaml (troque 127.0.0.1 pelo IP do servidor) e cole em Migração → Kubernetes do OpsHub."
+    msg: "No servidor k3s: sudo cat /etc/rancher/k3s/k3s.yaml (troque 127.0.0.1 pelo IP do servidor) e cole em Migração → Kubernetes da Opsteira."
   when: inventory_hostname in groups['k3s_server']
   run_once: true

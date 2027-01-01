@@ -57,7 +57,7 @@ def register(route, panel) -> None:
             raise PanelError("esta área é só da equipe que administra a plataforma", 403)
         if not tok or (who is None and not hmac.compare_digest(tok.encode(), panel.monitoring.metrics_token().encode())):
             raise PanelError("não autenticado (use o token de métricas)", 401)
-        return (panel.monitoring.prometheus_text(ctx.query.get("names") == "current"), "text/plain; version=0.0.4")
+        return (panel.monitoring.prometheus_text(ctx.query.get("names") == "opsteira"), "text/plain; version=0.0.4")
 
     @route("GET", "/api/monitoring", "viewer")
     def mon(ctx) -> dict[str, Any]: return panel.monitoring.monitoring_overview(min(float(ctx.query.get("hours", 6)), 72))

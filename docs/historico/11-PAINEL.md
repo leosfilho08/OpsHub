@@ -40,7 +40,7 @@ flowchart LR
 ## Arquitetura
 Um processo Python (`panel/`) com: SQLite (estado e auditoria), módulo `engine` (fala com o Docker pela CLI), `gitops` (git),
 `pipeline` (estágios), `service` (regras e perfis), `api` (HTTP + arquivos estáticos) e rotinas em segundo plano (coleta de métricas e
-verificação de commits). As variáveis chegam ao Docker por arquivo temporário (0600), nunca pela linha de comando. Os containers das aplicações rodam na rede Docker `opshub`, publicados em `127.0.0.1:131xx`, com
+verificação de commits). As variáveis chegam ao Docker por arquivo temporário (0600), nunca pela linha de comando. Os containers das aplicações rodam na rede Docker `opsteira`, publicados em `127.0.0.1:131xx`, com
 `no-new-privileges`, capacidades mínimas e limites de CPU/memória.
 
 ## Verificado e não verificado

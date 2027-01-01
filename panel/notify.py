@@ -107,7 +107,7 @@ class Notifier:
 
     def _post(self, url, body, headers=None) -> None:
         # o Discord bloqueia o User-Agent padrão do Python
-        self.opener(urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "OpsHub-Notificacoes/1.0", **(headers or {})}))
+        self.opener(urllib.request.Request(url, data=json.dumps(body).encode(), method="POST", headers={"Content-Type": "application/json", "User-Agent": "Opsteira-Notificacoes/1.0", **(headers or {})}))
 
     def _targets(self, c, event, title, text) -> Iterator[Any]:
         """Cada destino configurado: (canal, nome do destino, função que envia)."""
@@ -173,7 +173,7 @@ class Notifier:
         if not c["smtp_host"]:
             raise ValueError("SMTP não configurado")
         m = EmailMessage()
-        m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'OpsHub'}] {subject}", c["smtp_from"] or c["smtp_user"] or "opshub@localhost", ", ".join(to if isinstance(to, (list, tuple)) else [to])
+        m["Subject"], m["From"], m["To"] = f"[{self.db.setting('brand_name') or 'Opsteira'}] {subject}", c["smtp_from"] or c["smtp_user"] or "opsteira@localhost", ", ".join(to if isinstance(to, (list, tuple)) else [to])
         m.set_content(text)
         secure = c["smtp_port"] == 465          # 465 já começa cifrada; as outras portas pedem STARTTLS
         with (smtplib.SMTP_SSL(c["smtp_host"], 465, timeout=15, context=ssl.create_default_context()) if secure else smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=15)) as s:

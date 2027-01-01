@@ -1,46 +1,47 @@
 #!/usr/bin/env bash
-# Desinstala o OpsHub. Rode na pasta do projeto, como o usuário que instalou.
-#   ./scripts/opshub.sh uninstall          tira o painel e o monitoramento; aplicações, bancos e dados do painel ficam
-#   ./scripts/opshub.sh uninstall --tudo   apaga também as aplicações, os bancos, os volumes, os backups locais e os dados do painel
-#   ./scripts/opshub.sh uninstall --ver    só mostra o que cada opção tiraria (com --tudo, a lista completa)
+# Desinstala a Opsteira. Rode na pasta do projeto, como o usuário que instalou.
+#   ./scripts/opsteira.sh uninstall          tira o painel e o monitoramento; aplicações, bancos e dados do painel ficam
+#   ./scripts/opsteira.sh uninstall --tudo   apaga também as aplicações, os bancos, os volumes, os backups locais e os dados do painel
+#   ./scripts/opsteira.sh uninstall --ver    só mostra o que cada opção tiraria (com --tudo, a lista completa)
 # O Docker, os programas instalados pelo sistema e a pasta do projeto nunca são apagados: no fim aparece como tirar cada um.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-STATE="${OPSHUB_HOME:-$HOME/.opshub}"
-OLD=terabits            # nome antigo do projeto: quem instalou naquela época ainda tem a pasta, o serviço e a rede com ele
-if [ ! -f "$STATE/panel.env" ] && [ -f "$HOME/.$OLD/panel.env" ]; then STATE="$HOME/.$OLD"; fi
-case "$STATE" in /|"$HOME"|"$HOME/"|"") printf 'OPSHUB_HOME aponta para uma pasta que não é só do OpsHub: %s\n' "$STATE" >&2; exit 1 ;; esac
+CUSTOM="${OPSTEIRA_HOME:-${OPSHUB_HOME:-}}"; STATE="${CUSTOM:-$HOME/.opsteira}"
+OLD="opshub terabits"   # nomes antigos do projeto: quem instalou naquela época ainda tem a pasta, o serviço e a rede com eles
+ANY="opsteira|${OLD// /|}"
+for n in $OLD; do [ -f "$STATE/panel.env" ] || [ ! -f "$HOME/.$n/panel.env" ] || STATE="$HOME/.$n"; done
+case "$STATE" in /|"$HOME"|"$HOME/"|"") printf 'OPSTEIRA_HOME aponta para uma pasta que não é só da Opsteira: %s\n' "$STATE" >&2; exit 1 ;; esac
 ALL=0 LOOK=0
 for a in "$@"; do case "$a" in --tudo) ALL=1 ;; --ver) LOOK=1 ;; *) sed -n '3,5p' "$0"; exit 1 ;; esac; done
 
 say() { printf '\033[1;36m▸ %s\033[0m\n' "$*"; }
 die() { printf '\033[1;31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 show() { local title="$1"; shift; [ $# -eq 0 ] || { echo "  $title ($#):"; printf '    %s\n' "$@"; }; }
-[ "$(id -u)" -ne 0 ] || [ -n "${OPSHUB_HOME:-}" ] || die "Rode com o usuário que instalou, sem sudo na frente. O script pede a senha só onde precisa."
+[ "$(id -u)" -ne 0 ] || [ -n "$CUSTOM" ] || die "Rode com o usuário que instalou, sem sudo na frente. O script pede a senha só onde precisa."
 
 DOCKER=(docker)
 if ! docker info >/dev/null 2>&1; then
-  command -v docker >/dev/null || die "O Docker não está instalado; sem ele não dá para ver o que o OpsHub criou."
+  command -v docker >/dev/null || die "O Docker não está instalado; sem ele não dá para ver o que a Opsteira criou."
   sudo docker info >/dev/null 2>&1 || die "O Docker não está respondendo. Ligue-o (sudo systemctl start docker) e rode de novo."
   DOCKER=(sudo docker)
 fi
 d() { "${DOCKER[@]}" "$@"; }
 
-# ── o que é do OpsHub ─────────────────────────────────────────────────────────────────────────────
+# ── o que é da Opsteira ─────────────────────────────────────────────────────────────────────────────
 # Só o nome não basta: outro programa pode ter um container «tb-…». Vale a rede do painel, o rótulo ou o Compose que ele criou.
 mapfile -t MON < <(d ps -aq --filter "label=com.docker.compose.project.working_dir=$ROOT/monitoring" | xargs -r "${DOCKER[@]}" inspect -f '{{slice .Name 1}}')
 mapfile -t OURS < <(d ps -aq | xargs -r "${DOCKER[@]}" inspect -f '{{slice .Name 1}} {{range $k, $v := .NetworkSettings.Networks}}rede:{{$k}} {{end}}{{range $k, $v := .Config.Labels}}{{if eq $k "com.docker.compose.project"}}projeto:{{$v}} {{else}}{{$k}} {{end}}{{end}}' \
-  | grep -E "^tb-" | grep -E " (rede:(opshub|$OLD|tb-org-|tb-app-|tb-testes)|projeto:tb-|(opshub|$OLD)\.)" | cut -d' ' -f1)
+  | grep -E "^tb-" | grep -E " (rede:($ANY|tb-org-|tb-app-|tb-testes)|projeto:tb-|($ANY)\.)" | cut -d' ' -f1)
 volumes_of() { [ $# -eq 0 ] || d inspect -f '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' "$@" | grep . || true; }
-folders_of() { [ $# -eq 0 ] || d inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$@" | grep -E "/(opshub|$OLD)/" | grep -v "^$STATE/" | sort -u || true; }
+folders_of() { [ $# -eq 0 ] || d inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{.Source}}{{"\n"}}{{end}}{{end}}' "$@" | grep -E "/($ANY)/" | grep -v "^$STATE/" | sort -u || true; }
 mapfile -t MONVOL < <(volumes_of "${MON[@]}" | sort -u)
 mapfile -t VOL < <({ volumes_of "${OURS[@]}" | grep '^tb-' || true; d volume ls -q | grep -E '^tb-(vol-|db-|svc-|caddy-(data|config)$|trivy-cache$|pacotes-)' || true; } | sort -u)
-mapfile -t NET < <({ d network ls --format '{{.Name}}' | grep -E "^(opshub|$OLD|tb-(org|app)-.+|tb-testes)$" || true; d network ls --filter label=opshub.custom=1 --format '{{.Name}}'; } | sort -u)
+mapfile -t NET < <({ d network ls --format '{{.Name}}' | grep -E "^($ANY|tb-(org|app)-.+|tb-testes)$" || true; for n in opsteira $OLD; do d network ls --filter "label=$n.custom=1" --format '{{.Name}}'; done; } | sort -u)
 mapfile -t IMG < <(d image ls --format '{{.Repository}}:{{.Tag}}' | grep -E '^tb(-maquina|/[^:]+):' | grep -v ':<none>$' || true)
 mapfile -t OUTSIDE < <(folders_of "${OURS[@]}"; volumes_of "${OURS[@]}" | grep -v '^tb-' | sort -u | sed 's/^/volume /' || true)         # um banco trazido de fora continua no volume que já tinha
-mapfile -t UNITS < <(for u in opshub-panel "$OLD-panel"; do [ ! -f "/etc/systemd/system/$u.service" ] || echo "$u"; done)
-DATA=(); for x in "$STATE" "$ROOT/panel/data" "$HOME/.config/opshub"; do [ ! -e "$x" ] || DATA+=("$x"); done
+mapfile -t UNITS < <(for n in opsteira $OLD; do [ ! -f "/etc/systemd/system/$n-panel.service" ] || echo "$n-panel"; done)
+DATA=(); for x in "$STATE" "$ROOT/panel/data" "$HOME/.config/opsteira" "$HOME/.config/opshub"; do [ ! -e "$x" ] || DATA+=("$x"); done
 
 echo
 echo "Sai agora:"
@@ -58,7 +59,7 @@ else
   echo "Fica como está, e volta a aparecer no painel se você instalar de novo:"
   show "Aplicações, bancos e serviços, que continuam no ar" "${OURS[@]}"
   show "Dados do painel" "${DATA[@]}"
-  echo "  Para apagar também isto: ./scripts/opshub.sh uninstall --tudo"
+  echo "  Para apagar também isto: ./scripts/opsteira.sh uninstall --tudo"
 fi
 [ ${#OUTSIDE[@]} -eq 0 ] || { echo; show "Dados em outro lugar, que este script não apaga" "${OUTSIDE[@]}"; }
 echo
@@ -69,7 +70,7 @@ for p in $(pgrep -f 'python[0-9.]* -m panel' || true); do
 done
 
 if [ "$ALL" = 1 ]; then
-  echo "Isto não tem volta. Se quiser guardar algo, responda não e copie antes, por exemplo: cp -r $STATE ~/copia-opshub"
+  echo "Isto não tem volta. Se quiser guardar algo, responda não e copie antes, por exemplo: cp -r $STATE ~/copia-opsteira"
   read -r -p "Para apagar tudo, escreva APAGAR TUDO: " said || said=""
   [ "$said" = "APAGAR TUDO" ] || die "Nada foi alterado."
 else
@@ -100,7 +101,7 @@ if [ "$ALL" = 1 ]; then
   for i in "${IMG[@]}"; do gone d image rm -f "$i"; done
   say "Apagando os dados do painel"
   for x in "${DATA[@]}"; do
-    case "$x" in "$STATE"|"$ROOT/panel/data"|"$HOME/.config/opshub") ;; *) continue ;; esac
+    case "$x" in "$STATE"|"$ROOT/panel/data"|"$HOME/.config/opsteira"|"$HOME/.config/opshub") ;; *) continue ;; esac
     # há arquivos de containers, que pertencem ao root
     rm -rf -- "$x" 2>/dev/null || sudo rm -rf -- "$x"
   done
@@ -108,10 +109,10 @@ if [ "$ALL" = 1 ]; then
 fi
 
 echo
-if [ "$left" = 1 ]; then echo "  ⚠ Quase tudo saiu. O que está marcado acima ainda está em uso; rode de novo depois de fechar quem usa."; else echo "  ✔ OpsHub desinstalado."; fi
+if [ "$left" = 1 ]; then echo "  ⚠ Quase tudo saiu. O que está marcado acima ainda está em uso; rode de novo depois de fechar quem usa."; else echo "  ✔ Opsteira desinstalada."; fi
 echo "  Para tirar o que sobrou, se você não usa em outra coisa:"
 if [ "$ALL" = 1 ] || [ ! -e "$ROOT/panel/data" ]; then echo "    pasta do projeto ... rm -rf $ROOT"; fi
 echo "    imagens baixadas ... docker image prune -a      (apaga toda imagem sem uso, também as de outros projetos)"
 echo "    Docker ............. o guia do sistema: https://docs.docker.com/engine/install/ubuntu/#uninstall-docker-engine"
-[ "$ALL" = 1 ] || echo "  Para voltar atrás: ./scripts/opshub.sh install"
+[ "$ALL" = 1 ] || echo "  Para voltar atrás: ./scripts/opsteira.sh install"
 [ "$left" = 0 ]

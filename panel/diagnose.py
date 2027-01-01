@@ -22,7 +22,7 @@ def own_service():
         m = re.search(r"/system\.slice/([\w-]+-panel)\.service", Path("/proc/self/cgroup").read_text())
     except OSError:
         m = None
-    return m[1] if m else "opshub-panel"
+    return m[1] if m else "opsteira-panel"
 
 
 # (id, estágios onde faz sentido ou None, regex, causa, [correções])
@@ -30,29 +30,29 @@ RULES = [
     ("not_linux", ("preflight",), r"não roda em container Linux: ", "Este projeto não roda em container Linux.",
      ["Siga o caminho indicado acima, envie o commit e publique de novo.", "Se o projeto roda em Linux e o painel se enganou, acrescente um Dockerfile ao repositório: ele sempre vale no lugar do reconhecimento."]),
     ("no_dockerfile", ("preflight", "build"), r"Dockerfile n[ãa]o encontrado|failed to read dockerfile|unable to prepare context: .*Dockerfile|no such file or directory.*Dockerfile",
-     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e o OpsHub não reconheceu a tecnologia para gerar um sozinho (ele reconhece Node.js, Python, Java, Go, .NET, PHP, Ruby, Rust, C, C++, programas prontos para Linux e sites estáticos).",
+     "O repositório não tem o arquivo de build (Dockerfile) no caminho configurado, e a Opsteira não reconheceu a tecnologia para gerar um sozinha (ela reconhece Node.js, Python, Java, Go, .NET, PHP, Ruby, Rust, C, C++, programas prontos para Linux e sites estáticos).",
      ["Confira, em Configuração da aplicação, a pasta (contexto) e o nome do Dockerfile; repositórios com subpastas costumam precisar de ex.: `backend`.", "Se a linguagem é outra, um administrador pode cadastrá-la em Pipeline padrão, Linguagens, e publicar de novo.", "Se o projeto não tem Dockerfile, crie um na raiz (ou escolha um modelo na tela de criação da aplicação (ele sugere o Dockerfile)) e faça commit.", "Confirme que o commit que falhou é o esperado: o painel clona a branch configurada, não a sua pasta local."]),
     ("disk", ("preflight", "build", "test", "candidate", "deploy", "backup"), r"no space left on device|ENOSPC|pouco espaço em disco", "Acabou o espaço em disco da máquina.",
      ["Em Containers, use a limpeza de imagens e do cache de build que ninguém usa.", "Veja em Monitoramento o que ocupa o disco e reduza a guarda de backups e logs.", "Se o projeto é grande, aumente o disco do servidor."]),
     ("dockerhub_rate", None, r"toomanyrequests|pull rate limit|increase-rate-limit",
      "O Docker Hub recusou o download de uma imagem por limite de downloads: sem login, cada IP pode baixar 100 imagens a cada 6 horas, e publicações seguidas esgotam esse limite.",
-     ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, o OpsHub baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "O OpsHub reaproveita a cópia local da imagem base nas próximas publicações; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça a publicação."]),
+     ["Em Integrações, Docker Hub e registries, entre com uma conta gratuita (usuário e token de acesso): o limite passa a ser da conta e o login é usado em todo pipeline.", "Na mesma tela, deixe o espelho público ligado: quando o Docker Hub recusar, a Opsteira baixa a mesma imagem de mirror.gcr.io ou do ECR Public.", "A Opsteira reaproveita a cópia local da imagem base nas próximas publicações; depois do primeiro download bem-sucedido o limite deixa de ser problema.", "Sem login nem espelho, aguarde algumas horas e refaça a publicação."]),
     ("net_dns", None, r"Could not resolve (host|proxy)|Temporary failure in name resolution|Name or service not known|getaddrinfo (EAI_AGAIN|ENOTFOUND)|no such host|nodename nor servname|lookup [\w.-]+ on [\d.:]+: (no such host|server misbehaving)",
-     "O servidor do OpsHub não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
+     "O servidor da Opsteira não conseguiu resolver um nome de rede (DNS): sem internet, DNS quebrado ou proxy errado.",
      ["Teste na máquina do painel: `getent hosts github.com` e `ping -c1 1.1.1.1`. Se o ping funciona e o nome não, o problema é o DNS.", "Veja o DNS em uso: `resolvectl status` e `cat /etc/resolv.conf`; tente 1.1.1.1 ou 8.8.8.8.", "Use o botão “Testar conexão do repositório” nesta página: ele mostra onde a rede falha."]),
     ("net_tls", None, r"SSL certificate problem|certificate verify failed|x509: certificate (signed by unknown|has expired|is not valid)|(?:unable to get (?:local )?issuer|self[- ]signed) certificate|SELF_SIGNED_CERT|UNABLE_TO_(?:GET_ISSUER|VERIFY_LEAF)|CERT_HAS_EXPIRED|CERTIFICATE_VERIFY_FAILED|invalid peer certificate|UnknownIssuer|SSL_ERROR|TLS handshake (error|failure)",
      "Falha de certificado/TLS ao falar com o servidor (certificado desconhecido, vencido ou rede que intercepta HTTPS).",
      ["Confira a data e hora da máquina do painel (certificado “vencido” costuma ser relógio errado): `timedatectl`.", "Em rede de empresa/escola com inspeção de HTTPS, instale o certificado da rede: `sudo cp ca.crt /usr/local/share/ca-certificates/ && sudo update-ca-certificates`.", "Nunca desligue a verificação (`sslVerify=false`): isso abre a porta para interceptação."]),
     ("net_timeout", None, r"Connection timed out|Operation timed out|timed out after|Failed to connect to [\w.-]+ port|Network is unreachable|No route to host|i/o timeout|Connection reset by peer|early EOF|RPC failed|The requested URL returned error: 5\d\d|TLS handshake timeout|HTTP/2 stream .* not closed cleanly",
      "A conexão com o servidor (Git, registry ou internet) demorou demais ou foi interrompida.",
-     ["Costuma ser instabilidade passageira: refaça a publicação. O OpsHub já tenta de novo sozinho na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
+     ["Costuma ser instabilidade passageira: refaça a publicação. A Opsteira já tenta de novo sozinha na etapa do código.", "Se repete: teste a rota com “Testar conexão do repositório” e veja firewall/proxy/VPN da máquina do painel.", "Em repositórios muito grandes use clone raso (shallow) ou aumente `http.lowSpeedTime`."]),
     ("git_branch", ("source",), r"Remote branch .* not found|couldn't find remote ref|fatal: invalid reference|--detach does not take a path argument|pathspec .* did not match|origin/[\w./-]+' is not a commit|unknown revision",
      "A branch (ou commit) configurada não existe no repositório.",
      ["Abra Configuração e confira o nome da branch (maiúsculas importam; algumas contas usam “master” em vez de “main”).", "No repositório: `git branch -r` mostra as branches disponíveis.", "Se a publicação é de um commit específico, confira se ele não foi apagado por um force-push."]),
     ("git_rate", ("source", "ci"), r"rate limit|API rate|429|secondary rate", "O GitHub/GitLab limitou as requisições (rate limit).",
      ["Cadastre um token em Integrações, GitHub e GitLab: com token o limite é muito maior.", "Espere alguns minutos e refaça; evite várias publicações simultâneos do mesmo repositório."]),
     ("docker_daemon", None, r"Cannot connect to the Docker daemon|permission denied while trying to connect to the (Docker|docker) daemon|docker: command not found|Is the docker daemon running",
-     "O OpsHub não consegue falar com o Docker desta máquina.",
+     "A Opsteira não consegue falar com o Docker desta máquina.",
      ["Confira se o Docker está ativo: `systemctl status docker` (e `sudo systemctl start docker`).", "O usuário que roda o painel precisa estar no grupo docker: `sudo usermod -aG docker $USER` e reiniciar o serviço.", "O Diagnóstico mostra o que falta e o comando para corrigir."]),
     ("secret_in_code", ("security", "scan"), r"possível segredo|possíveis? segredo", "O código contém algo que parece uma senha, chave ou token.",
      ["Remova o valor do código e do histórico do Git (git filter-repo) ou invalide a credencial.", "Cadastre o valor em Variáveis (marcado como segredo) e leia de process.env / os.environ.", "Troque a credencial: ela já esteve no repositório."]),
@@ -73,13 +73,13 @@ RULES = [
      "Não foi possível baixar uma imagem (nome errado, privada ou limite do Docker Hub).", ["Confira o nome e a tag da imagem no Dockerfile e nas etapas de teste.", "Se for privada, faça `docker login` na máquina do painel.", "Se for limite de downloads, use um espelho (mirror) ou faça login no Docker Hub."]),
     ("test_cmd_path", ("test",), r"Cannot find module '(/[^']*/)?(test|tests|__tests__|spec)/?'",
      "O comando de teste aponta para uma PASTA, mas o Node 21+ trata esse argumento como um arquivo (não varre pastas): a dependência não está faltando.",
-     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opshub.toml, seção [test]) ajuste o campo `command`; o ajuste vale na próxima publicação."]),
+     ["Troque o comando de teste por `node --test` (sem argumento, ele acha os arquivos *.test.js e a pasta test/ sozinho) ou use um padrão: `node --test \"test/**/*.test.js\"`.", "Em Configurar pipeline (ou no opsteira.toml, seção [test]) ajuste o campo `command`; o ajuste vale na próxima publicação."]),
     ("no_program", ("build", "test", "release", "candidate", "deploy"), r"(?:sh|bash)(?::(?: line)? ?\d+)?: ([\w@./-]+): (?:command )?not found|exec: \"([^\"]+)\": executable file not found",
      "Um comando do projeto usa um programa que não existe na imagem.",
      ["Se o programa é uma ferramenta do projeto, acrescente-a às dependências e envie o commit.", "Com Dockerfile próprio, instale o programa nele ou troque a imagem da linha FROM por uma que já o traga.", "Nos testes, confira a imagem de teste em Configurar, Pipeline."]),
     ("py_folders", ("build", "test"), r"Multiple top-level (?:packages|modules) discovered in a flat-layout|Unable to determine which files to ship",
      "O projeto em Python tem várias pastas na raiz, e o instalador não sabe qual delas é o pacote.",
-     ["Sem Dockerfile no repositório, o OpsHub instala só as dependências: apague o Dockerfile, se ele não for necessário, e publique de novo.", "Com Dockerfile próprio, instale as dependências em vez do projeto: `pip install -r requirements.txt` ou `uv sync --no-install-project`.",
+     ["Sem Dockerfile no repositório, a Opsteira instala só as dependências: apague o Dockerfile, se ele não for necessário, e publique de novo.", "Com Dockerfile próprio, instale as dependências em vez do projeto: `pip install -r requirements.txt` ou `uv sync --no-install-project`.",
       "Se o projeto deve mesmo virar um pacote, diga a pasta em `[tool.setuptools] packages = [\"minha_pasta\"]`."]),
     ("lang_version", None, r"Composer detected issues in your platform|Your Composer dependencies require a PHP version|requires a different Python|Unsupported engine|EBADENGINE.*\n.*npm (?:ERR|error)|The engine \"node\" is incompatible|PHP Parse error: |syntax error, unexpected (?:token|identifier)|requires go >= ",
      "A versão da linguagem na imagem não é a que o projeto pede.",
@@ -105,7 +105,7 @@ RULES = [
      "A aplicação subiu e respondeu, mas com erro interno (5xx).", ["Veja os logs do container no final deste estágio: a causa costuma estar ali.", "Confira se o banco, as variáveis e as tabelas que ela usa existem.", "Se o caminho da verificação de saúde consulta o banco, um banco fora do ar também dá esse erro."]),
     ("streamlit", ("candidate", "deploy", "smoke"), r"streamlit run |missing ScriptRunContext",
      "Este é um projeto Streamlit, e ele não liga com `python arquivo.py`.",
-     ["Sem Dockerfile no repositório, o OpsHub monta o Streamlit sozinho: publique de novo.", "Com Dockerfile próprio, troque o CMD por: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0"]),
+     ["Sem Dockerfile no repositório, a Opsteira monta o Streamlit sozinha: publique de novo.", "Com Dockerfile próprio, troque o CMD por: streamlit run app.py --server.port=$PORT --server.address=0.0.0.0"]),
     ("file_db", ("candidate", "deploy", "smoke", "release"), r"unable to open database file|attempt to write a readonly database|SQLITE_(?:CANTOPEN|READONLY)",
      "O projeto guarda os dados em um arquivo (SQLite), e o container não consegue gravar nele.",
      ["Para dados que não podem sumir, crie um banco PostgreSQL e vincule em Variáveis e bancos.", "Para continuar com o arquivo, crie uma pasta guardada em Configurar, Geral, e aponte o projeto para ela."]),
@@ -118,7 +118,7 @@ RULES = [
     ("dev_server", ("candidate", "deploy", "smoke"), r"^(?![\s\S]*(?:Network:\s+https?://\d|all addresses \(0\.0\.0\.0\)))[\s\S]*?(?:(?:Local|Local URL):\s+https?://(?:localhost|127\.0\.0\.1)|use --host to expose|website is running at:? ?.?https?://localhost|"
      r"(?:Running|running|listening|started) (?:on|at):? ?https?://(?:localhost|127\.0\.0\.1))",
      "O programa ligou, mas só atende dentro do próprio container (localhost). Costuma ser o servidor de desenvolvimento.",
-     ["Sem Dockerfile no repositório, o OpsHub já monta a versão de produção de Vite, Angular, Astro, Docusaurus, SvelteKit, Nuxt e Next.js: publique de novo.", "Com Dockerfile próprio, use o comando de produção no CMD, e não o de desenvolvimento.",
+     ["Sem Dockerfile no repositório, a Opsteira já monta a versão de produção de Vite, Angular, Astro, Docusaurus, SvelteKit, Nuxt e Next.js: publique de novo.", "Com Dockerfile próprio, use o comando de produção no CMD, e não o de desenvolvimento.",
       "Se é um servidor seu, faça-o escutar em 0.0.0.0 e na porta da variável PORT."]),
     ("wrong_port", ("candidate", "deploy", "smoke"), r"não ficou saudável|health check .* não ficou|sem resposta",
      "A aplicação subiu, mas não respondeu à verificação de saúde.", ["Confira se a porta do container (Publicação) é a mesma em que o app escuta.", "Confira se o app escuta em 0.0.0.0 e não só em 127.0.0.1.", "Confira o caminho da verificação de saúde (ex.: /health) e se ele responde 200 sem login.", "Veja os logs do container no final deste estágio: costuma haver o erro de inicialização."]),
@@ -130,7 +130,7 @@ RULES = [
      "O comando de release (migração do banco) falhou.", ["Restaure o backup do banco (tela Backups) se a migração foi parcial.", "Rode a migração localmente contra uma cópia do banco para ver o erro.", "Corrija a migração e publique de novo; a produção não foi alterada."]),
     ("git_auth", ("source",), r"Authentication failed|could not read Username|Permission denied \(publickey\)|Repository not found|403|fatal: repository",
      "O painel não conseguiu acessar o repositório.", ["Confira o endereço do repositório e a branch.", "Em repositório privado, informe um token com permissão de leitura (em Configurar, Geral, da aplicação).", "Token expirado? Gere outro no GitHub ou GitLab."]),
-    ("toml", ("source",), rf"({legacy.NAME}|{legacy.OLD})\.toml|seção desconhecida|chave desconhecida", "O arquivo opshub.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
+    ("toml", ("source",), rf"({legacy.ANY})\.toml|seção desconhecida|chave desconhecida", "O arquivo opsteira.toml tem erro de formato.", ["Abra Configurar, Pipeline para validar o texto com os erros por linha."]),
     ("ci_gate", ("ci",), r"CI|checks|workflow", "O CI do GitHub/GitLab não ficou verde para este commit.", ["Abra o workflow (GitHub Actions) ou o pipeline (GitLab CI) e corrija o teste/lint que falhou.", "Se o CI é opcional para esta aplicação, desligue \"Exigir CI\"."]),
     ("approval", ("approval",), r"rejeitado|tempo de aprovação", "A publicação não foi aprovada a tempo (ou foi rejeitada).", ["Peça a um administrador para aprovar em Publicações, e refaça a publicação."]),
     ("perm", ("build", "candidate", "deploy", "test"), r"permission denied|EACCES", "Permissão negada dentro do container.", ["Ajuste dono/permissão no Dockerfile (chown) para o USER usado.", "Em volume montado, o usuário do container precisa poder escrever."]),
@@ -212,7 +212,7 @@ def analyze(stage, log, note="") -> dict[str, Any]:
         if rid == "no_program" and (name := m[1] or m[2]):
             cause = f"O projeto chama o programa «{name}», que não existe na imagem."
             if name in ("bun", "bunx"):
-                fixes = ["Envie o arquivo bun.lock do projeto: com ele, o OpsHub usa a imagem do Bun sozinho.", *fixes[1:]]
+                fixes = ["Envie o arquivo bun.lock do projeto: com ele, a Opsteira usa a imagem do Bun sozinha.", *fixes[1:]]
         if rid == "missing_env" and (name := _ENV_NAME.search(text)):
             cause, fixes = f"O projeto pede a variável {name[1] or name[2]}, e ela não foi cadastrada.", [f"Cadastre {name[1] or name[2]} em Variáveis e bancos e publique de novo.", *fixes[1:]]
         pat = re.compile(RULES[[r[0] for r in RULES].index(rid)][2], re.I)
@@ -262,7 +262,7 @@ def refine(r, preflight_log="", scan_log=""):
         hist = _HISTORY_FOUND.search(scan_log or "")
         if hit:
             what, where = hit.groups()
-            r["cause"] = f"O código tem «{what}» em {where}. O OpsHub bloqueia a publicação para a senha não ir parar em produção."
+            r["cause"] = f"O código tem «{what}» em {where}. A Opsteira bloqueia a publicação para a senha não ir parar em produção."
             fixes = [f"Abra {where.split(':')[0]}" + (f" na linha {where.split(':')[1]}" if ":" in where else "") + " e troque o valor fixo por uma variável de ambiente."]
             if where.split(":")[0].startswith(("test", "tests", "spec")) or "/test" in where:
                 fixes.append("Se for só uma senha de teste inventada, peça a um administrador uma exceção com validade em Regras de segurança, Exceções.")

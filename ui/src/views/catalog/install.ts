@@ -114,7 +114,7 @@ export async function installDialog(it) {
       h(
         'div',
         {},
-        h('p', {}, `${d.title} grava dados em disco. Escolha um disco ou uma pasta deste computador; se ela não existir, o OpsHub cria.`),
+        h('p', {}, `${d.title} grava dados em disco. Escolha um disco ou uma pasta deste computador; se ela não existir, a Opsteira cria.`),
       ),
       () => void addPlace(() => installDialog(it)), // cadastra ali mesmo e volta para a instalação
       'Escolher a pasta',

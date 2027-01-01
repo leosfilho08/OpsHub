@@ -1,4 +1,4 @@
-/* Ligar, desligar e abrir o Grafana e o Prometheus que vêm com o OpsHub, sem terminal. */
+/* Ligar, desligar e abrir o Grafana e o Prometheus que vêm com a Opsteira, sem terminal. */
 import { act, api } from '../../core/api';
 import { h } from '../../core/dom';
 import { linked } from '../../core/places';
@@ -46,7 +46,7 @@ const turnOn = async () => {
 
 const turnOff = async () => {
   const yes = await ask(
-    'Desligar o Grafana e o Prometheus? O histórico e os gráficos salvos ficam guardados. O Monitoramento do OpsHub e os avisos dele continuam.',
+    'Desligar o Grafana e o Prometheus? O histórico e os gráficos salvos ficam guardados. O Monitoramento da Opsteira e os avisos dele continuam.',
     { ok: 'Desligar' },
   );
   if (yes && (await act(() => api('DELETE', PATH)))) render();
@@ -85,7 +85,7 @@ async function powerCard(address) {
     empty(
       'Gráficos com histórico longo',
       linked(
-        `O Grafana e o Prometheus são opcionais e já vêm com os painéis prontos do OpsHub. ${SIZE} Já tem os seus? Informe os endereços em Integrações, Grafana e Prometheus.`,
+        `O Grafana e o Prometheus são opcionais e já vêm com os painéis prontos da Opsteira. ${SIZE} Já tem os seus? Informe os endereços em Integrações, Grafana e Prometheus.`,
       ),
       can('admin') && btn('Ligar', turnOn, 'pri', { icon: 'play' }),
     ),

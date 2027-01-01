@@ -150,13 +150,13 @@ class MigrationMixin(CutoverMixin):
             return out
         out["connected"] = True
         tests = {
-            "s3": lambda: a.s3_list("opshub-probe-inexistente"),
-            "secretsmanager": lambda: a.secret_get("opshub-probe/inexistente"),
-            "ssm": lambda: a.param_get("/opshub-probe/inexistente"),
-            "logs": lambda: a.log_groups("/opshub-probe"),
-            "ecr": lambda: a.ecr_exists("opshub-probe-inexistente"),
-            "ecs": lambda: a.ecs("DescribeServices", {"cluster": "opshub-probe", "services": ["x"]}),
-            "rds": lambda: a.rds_describe("opshub-probe-inexistente"),
+            "s3": lambda: a.s3_list("opsteira-probe-inexistente"),
+            "secretsmanager": lambda: a.secret_get("opsteira-probe/inexistente"),
+            "ssm": lambda: a.param_get("/opsteira-probe/inexistente"),
+            "logs": lambda: a.log_groups("/opsteira-probe"),
+            "ecr": lambda: a.ecr_exists("opsteira-probe-inexistente"),
+            "ecs": lambda: a.ecs("DescribeServices", {"cluster": "opsteira-probe", "services": ["x"]}),
+            "rds": lambda: a.rds_describe("opsteira-probe-inexistente"),
             "route53": lambda: a.r53_records("ZPROBEINEXISTENTE"),
         }
         for svc, fn in tests.items():
@@ -405,17 +405,17 @@ class MigrationMixin(CutoverMixin):
                 return f"maior que {p['max_mb']} MB: use 'aws s3 cp' (multipart) fora do painel", {}, "pulado"
             sha = _sha_file(f)
             key = f"{b['kind']}/{_safe(b['ref_name'])}/{b['file']}"
-            a.s3_put(p["bucket"], key, f.read_bytes(), {"sha256": sha, "origem": "opshub"})
+            a.s3_put(p["bucket"], key, f.read_bytes(), {"sha256": sha, "origem": "opsteira"})
             return f"{key} · {f.stat().st_size} bytes · sha256 {sha[:12]}…", {"bucket": p["bucket"], "key": key}, "ok"
         if k == "secret_app":
             sec, _ = self._app_env_split(p["app_id"])
             values = self.p.vaults.runtime_env(p["app_id"])         # o que está num cofre externo vai com o valor de verdade
             sec = {k: values[k] for k in sec}
-            a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "opshub"})
+            a.secret_put(p["name"], json.dumps(sec, sort_keys=True), {"origem": "opsteira"})
             return f"{len(sec)} variáveis ({', '.join(sorted(sec)[:6])}{'…' if len(sec) > 6 else ''})", {"secret": p["name"]}, "ok"
         if k == "secret_db":
             d = self.db.one("SELECT * FROM databases WHERE id=?", (p["db_id"],))
-            a.secret_put(p["name"], json.dumps({"engine": d["engine"], "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}, sort_keys=True), {"origem": "opshub"})
+            a.secret_put(p["name"], json.dumps({"engine": d["engine"], "user": d["db_user"], "password": d["db_password"], "database": d["db_name"]}, sort_keys=True), {"origem": "opsteira"})
             return "usuário, senha e nome do banco", {"secret": p["name"]}, "ok"
         if k == "ssm_app":
             _, plain = self._app_env_split(p["app_id"])
@@ -433,7 +433,7 @@ class MigrationMixin(CutoverMixin):
                 if e.code not in ("DBInstanceNotFound", "DBInstanceNotFoundFault"):
                     raise
             pw = _secrets.token_urlsafe(24)
-            a.secret_put(p["secret"], json.dumps({"username": "tbadmin", "password": pw, "engine": p["engine"]}), {"origem": "opshub"})
+            a.secret_put(p["secret"], json.dumps({"username": "tbadmin", "password": pw, "engine": p["engine"]}), {"origem": "opsteira"})
             a.rds_create(p["ident"], p["engine"], "tbadmin", pw)
             return f"instância {p['ident']} criada (cifrada, backup 7 dias); a senha mestra nova está em {p['secret']}. Falta restaurar os dados do dump", {"rds": p["ident"], "secret": p["secret"]}, "ok"
         if k == "ecs_cluster":

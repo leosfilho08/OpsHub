@@ -73,7 +73,7 @@ const TEXT: Record<string, [string, ...[string, (() => boolean)?][]]> = {
     ['Conecte um cofre que você já usa ou instale um nesta máquina.'],
   ],
   integrations: [
-    'As contas de outros serviços que o OpsHub usa.',
+    'As contas de outros serviços que a Opsteira usa.',
     ['GitHub e GitLab deixam o painel baixar o seu código e mostrar o resultado em cada commit.'],
     ['Canais de aviso define por onde você fica sabendo de uma falha.', admin],
     ['Nenhuma é obrigatória. Conecte só o que for usar.'],

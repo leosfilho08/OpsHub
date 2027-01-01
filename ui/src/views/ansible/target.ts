@@ -5,7 +5,7 @@ import { alertBox, badge, field } from '../../core/ui';
 const TAGLAB = {
   common: 'Base e segurança',
   docker: 'Docker',
-  panel: 'OpsHub',
+  panel: 'Opsteira',
   caddy: 'HTTPS (Caddy)',
   monitoring: 'Monitoramento',
   backup: 'Backup',
@@ -62,10 +62,10 @@ export const picks = (options, list, set) => {
 
 const OWN = [
   ['site', 'Configurar tudo (site.yml)'],
-  ['update', 'Atualizar o OpsHub, com volta automática (update.yml)'],
+  ['update', 'Atualizar a Opsteira, com volta automática (update.yml)'],
 ];
 
-/** Lista com os playbooks do OpsHub e os dos repositórios. `t` tem repo e playbook; trocar limpa o que era do anterior. */
+/** Lista com os playbooks da Opsteira e os dos repositórios. `t` tem repo e playbook; trocar limpa o que era do anterior. */
 export function playbookPicker(t, repos, changed) {
   const value = (repo, path) => JSON.stringify([repo || null, path]);
   const now = value(t.repo, t.playbook);
@@ -81,7 +81,7 @@ export function playbookPicker(t, repos, changed) {
     },
     h(
       'optgroup',
-      { label: 'Do OpsHub' },
+      { label: 'Da Opsteira' },
       OWN.map(([k, name]) => opt(null, k, name)),
     ),
     repos
@@ -117,7 +117,7 @@ export function externalScope(t, repos, cfg) {
         alertBox(
           'warn',
           'Este repositório também roda tarefas na máquina do painel',
-          'Confira o código antes: elas usam o mesmo usuário do OpsHub.',
+          'Confira o código antes: elas usam o mesmo usuário da Opsteira.',
         ),
       ),
     !servers.length &&

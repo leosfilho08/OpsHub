@@ -10,7 +10,7 @@ from conftest import ADMIN_PW, skip_intro
 
 ROUTES = ["#/", "#/apps", "#/inbox", "#/doctor", "#/settings", "#/access", "#/backups", "#/backups/historico", "#/backups/ajustes", "#/audit", "#/users", "#/docker", "#/databases",
           "#/apps/new", "#/monitoring", "#/devsecops", "#/security", "#/diagram", "#/infra", "#/servers", "#/groups", "#/ansible", "#/migration", "#/catalog", "#/clients", "#/org",
-          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opshub", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/settings/sobre", "#/monitoring/acessos", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
+          "#/integrations", "#/integrations/codigo", "#/integrations/registries", "#/access/google", "#/integrations/monitoramento", "#/checks", "#/ansible/modelos", "#/ansible/repositorios", "#/ansible/executar", "#/network", "#/network/redes", "#/network/redes/opsteira", "#/network/dominios", "#/network/ajustes", "#/start", "#/start/pronto", "#/start/repo", "#/settings/avisos", "#/settings/seguranca", "#/settings/marca", "#/settings/sobre", "#/monitoring/acessos", "#/pipeline", "#/pipeline/codigo", "#/pipeline/aplicacoes", "#/pipeline/linguagens", "#/storage"]
 
 
 def as_json(data):
@@ -163,7 +163,7 @@ def test_about_page_and_the_text_to_ask_for_help(page, panel_url):
     page.get_by_role("button", name="Copiar informações").click()
     page.get_by_text("Informações copiadas").wait_for()
     text = page.evaluate("navigator.clipboard.readText()")
-    assert text.startswith("OpsHub ") and "\nPython: 3." in text and "admin" not in text and panel_url not in text
+    assert text.startswith("Opsteira ") and "\nPython: 3." in text and "admin" not in text and panel_url not in text
     # quem não é administrador recebe do servidor a página sem versões
     bare = {"made_with": [{"id": "python", "name": "Python", "why": "A linguagem do painel", "where": "No servidor", "logo": ""}], "project": {"home": "", "manual": ""}}
     page.route("**/api/about", lambda r: r.fulfill(**as_json(bare)))
@@ -296,7 +296,7 @@ def test_offsite_copy_is_turned_on_and_offers_the_recovery_sheet(page, panel_url
     page.get_by_role("button", name="Ligar cópia").click()
     drawer = page.locator(".drawer")
     drawer.get_by_role("button", name="Pasta", exact=True).click()
-    drawer.get_by_placeholder("/mnt/backup-externo/opshub").fill(str(tmp_path / "disco"))
+    drawer.get_by_placeholder("/mnt/backup-externo/opsteira").fill(str(tmp_path / "disco"))
     drawer.get_by_role("button", name="Gerar").click()
     drawer.get_by_role("button", name="Testar e salvar").click()
     with page.expect_download() as d:
@@ -796,7 +796,7 @@ def test_the_logo_leads_to_the_overview(page, panel_url):
         page.wait_for_selector("h1:has-text('Backups')")
         if rail:
             page.get_by_role("button", name="Recolher o menu").click()
-        page.get_by_role("link", name="OpsHub: ir para a Visão geral").click()
+        page.get_by_role("link", name="Opsteira: ir para a Visão geral").click()
         page.wait_for_selector("h1:has-text('Visão geral')")
 
 
@@ -898,7 +898,7 @@ def test_quick_search_finds_completes_and_opens(page, panel_url):
 
 
 def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
-    """GitHub e OpsHub no topo, com todas as etapas; o log embaixo é o da etapa clicada; a frase explica quem espera quem."""
+    """GitHub e Opsteira no topo, com todas as etapas; o log embaixo é o da etapa clicada; a frase explica quem espera quem."""
     now = time.time()
 
     def stage(name, label, status):
@@ -922,7 +922,7 @@ def test_both_pipelines_share_the_drawing_and_the_log(page, panel_url):
     page.route("**/api/apps/1/ci-log/1", lambda r: r.fulfill(json={"available": True, "log": "lint sem erros", "truncated": False, "reason": ""}))
     login(page, panel_url)
     page.goto(panel_url + "/#/apps/1/pipelines/9")
-    git, ops = page.get_by_role("region", name="Pipeline do repositório"), page.get_by_role("region", name="Pipeline do OpsHub")
+    git, ops = page.get_by_role("region", name="Pipeline do repositório"), page.get_by_role("region", name="Pipeline da Opsteira")
     git.locator(".node").first.wait_for(timeout=5000)
     assert git.locator(".col .nm").all_inner_texts() == ["Lint", "Testes", "Imagem"] and ops.locator(".node").count() == 4
     assert git.bounding_box()["y"] < ops.bounding_box()["y"] < page.locator("pre.log").bounding_box()["y"]
@@ -1076,7 +1076,7 @@ def test_version_waits_for_the_publishing_hours(page, panel_url):
         page.get_by_label("Horário para publicar", exact=True).select_option("set")
         page.get_by_label("Sáb").check()
         page.get_by_label("Às", exact=True).fill("17:30")
-        page.get_by_text("No relógio do OpsHub são").wait_for(timeout=5000)
+        page.get_by_text("No relógio da Opsteira são").wait_for(timeout=5000)
         page.get_by_role("button", name="Salvar pipeline").click()
         page.get_by_text("Pipeline salva").wait_for(timeout=5000)
         assert page.evaluate(API, ["GET", f"/api/apps/{aid}"])["deploy_window"] == "seg-sab 08:00-17:30"
@@ -1466,8 +1466,8 @@ def test_storage_has_its_own_page_and_says_what_will_happen_to_the_folder(page, 
     page.get_by_role("button", name="Novo local").first.click()
     folder = page.locator(".drawer input.mono")
     folder.fill("/srv/pasta-que-nao-existe")
-    page.wait_for_selector(".drawer >> text=o OpsHub vai criá-la", timeout=5000)
-    folder.fill("/etc/opshub")
+    page.wait_for_selector(".drawer >> text=a Opsteira vai criá-la", timeout=5000)
+    folder.fill("/etc/opsteira")
     page.wait_for_selector(".drawer >> text=/etc é pasta do sistema", timeout=5000)
     assert page.errors == []
 
@@ -1566,10 +1566,10 @@ def test_failed_publication_offers_the_ready_fix_and_the_ai(page, panel_url):
     # a página da pipeline oferece a mesma correção
     page.route("**/api/deployments/5/history", lambda r: r.fulfill(json={"total": 0}))
     page.goto(panel_url + "/#/apps/9/pipelines/5")
-    page.get_by_role("region", name="Pipeline do OpsHub").wait_for()          # já é a página da pipeline, não a do guia
+    page.get_by_role("region", name="Pipeline da Opsteira").wait_for()          # já é a página da pipeline, não a do guia
     page.wait_for_selector("text=Correção pronta: Porta do container, de 3000 para 4000")
     # a causa e o conserto vêm antes do desenho das etapas, e o único botão azul é o que ajuda a consertar
-    cause, chain = page.get_by_text("Causa provável", exact=True), page.get_by_role("region", name="Pipeline do OpsHub")
+    cause, chain = page.get_by_text("Causa provável", exact=True), page.get_by_role("region", name="Pipeline da Opsteira")
     assert cause.bounding_box()["y"] < chain.bounding_box()["y"]
     assert page.locator("#main .btn.pri:visible").all_inner_texts() == ["Corrigir e publicar de novo"]
 
@@ -1649,7 +1649,7 @@ def test_pipeline_says_when_the_image_did_not_reach_the_registry(page, panel_url
     page.route("**/api/apps/1", lambda r: r.fulfill(json=app))
     page.route("**/api/deployments/9", lambda r: r.fulfill(json=dep))
     page.route("**/api/deployments/9/history", lambda r: r.fulfill(json={"total": 0}))
-    ops, told = page.get_by_role("region", name="Pipeline do OpsHub"), page.get_by_role("note").filter(has_text="A imagem não foi para o registry")
+    ops, told = page.get_by_role("region", name="Pipeline da Opsteira"), page.get_by_role("note").filter(has_text="A imagem não foi para o registry")
     fix = told.get_by_role("link", name="Conferir o login do registry")
 
     def reopen():

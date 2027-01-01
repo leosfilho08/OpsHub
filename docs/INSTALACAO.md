@@ -7,25 +7,25 @@ O painel precisa de **Python 3.10 ou mais novo, Docker e git**. Para só conhece
 Vale para Ubuntu 22.04 ou mais novo e Debian 12 ou mais novo, com um usuário comum (não o root).
 
 ```bash
-git clone -b develop <endereço do repositório> opshub && cd opshub      # o botão Code do GitHub copia o endereço
+git clone -b develop <endereço do repositório> opsteira && cd opsteira      # o botão Code do GitHub copia o endereço
 ./scripts/install.sh
 ```
 
 Não precisa de conta no GitHub. Se usar uma cópia privada, rode antes `gh auth login` (pacote `gh`) com uma conta que tenha acesso. O passo a passo com imagens, inclusive para Windows, está no [README](../README.md#instalar-na-sua-máquina).
 
-O script instala o que faltar, gera as senhas em `~/.opshub/panel.env` (só você lê), registra o serviço `opshub-panel`, que liga com o computador, e sobe Prometheus, Alertmanager, Grafana, cAdvisor e Node exporter. No fim, mostra o diagnóstico e o endereço.
+O script instala o que faltar, gera as senhas em `~/.opsteira/panel.env` (só você lê), registra o serviço `opsteira-panel`, que liga com o computador, e sobe Prometheus, Alertmanager, Grafana, cAdvisor e Node exporter. No fim, mostra o diagnóstico e o endereço.
 
 | Comando | O que faz |
 |---|---|
 | `make up` e `make down` | liga e desliga tudo |
 | `make status` | mostra o que está rodando |
 | `make logs` ou `make logs S=grafana` | logs do painel ou de outro serviço |
-| `./scripts/opshub.sh password` | mostra as senhas |
-| `./scripts/opshub.sh update` | instala a próxima versão numerada e reinicia |
+| `./scripts/opsteira.sh password` | mostra as senhas |
+| `./scripts/opsteira.sh update` | instala a próxima versão numerada e reinicia |
 
 O painel abre em `https://IP-da-máquina:8090` e o Grafana em `https://IP-da-máquina:3001`, para qualquer aparelho da mesma rede. O navegador avisa sobre o certificado na primeira vez, porque ele é criado aqui (capítulo 56 do [manual](MANUAL-DA-PLATAFORMA.md)). Prometheus (`:9090`) e Alertmanager (`:9093`) não têm senha e só abrem na própria máquina.
 
-Para deixar tudo só neste computador: `./scripts/opshub.sh lan off`.
+Para deixar tudo só neste computador: `./scripts/opsteira.sh lan off`.
 
 Na primeira vez com Docker, feche a sessão do Linux e entre de novo, para o grupo `docker` valer.
 
@@ -49,7 +49,7 @@ No primeiro uso, o painel cria o usuário `admin` e mostra a senha no terminal. 
 
 **Nunca deixe a porta do painel aberta na internet.** Há três caminhos seguros.
 
-**Na mesma rede,** pelo IP da máquina, com HTTPS: já vem ligado na instalação do Ubuntu e do Debian. Em um painel instalado antes da 3.2.0, ligue em *Rede, Domínios*, com `./scripts/opshub.sh lan on` ou rodando `./scripts/install.sh` de novo.
+**Na mesma rede,** pelo IP da máquina, com HTTPS: já vem ligado na instalação do Ubuntu e do Debian. Em um painel instalado antes da 3.2.0, ligue em *Rede, Domínios*, com `./scripts/opsteira.sh lan on` ou rodando `./scripts/install.sh` de novo.
 
 **Túnel SSH,** sem abrir nada: no seu computador, rode `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e abra `http://127.0.0.1:8090`. Variações no capítulo 10 do [manual](MANUAL-DA-PLATAFORMA.md).
 
@@ -80,7 +80,7 @@ Para criar os servidores numa nuvem, use OpenTofu em `infra/tofu` (`tofu init &&
 
 ## 5. Variáveis de ambiente
 
-O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./scripts/opshub.sh restart`.
+O painel instalado lê `~/.opsteira/panel.env`. Depois de mudar, reinicie com `./scripts/opsteira.sh restart`.
 
 | Variável | Para que serve | Padrão |
 |---|---|---|
@@ -108,7 +108,7 @@ O painel instalado lê `~/.opshub/panel.env`. Depois de mudar, reinicie com `./s
 | `PANEL_ROUTINES_PROCESS` | com `1`, publicações e rotinas de fundo rodam em um processo separado das telas (MANUAL, capítulo 50); com `0`, um processo só, com cerca de 50 MB a menos | `1` |
 | `PANEL_ECO_IDLE_FACTOR` | quantas vezes mais devagar o painel trabalha sem ninguém usando; `1` desliga | `3` |
 | `PANEL_LOG_MAX` | tamanho de cada um dos 3 arquivos de log de um container | `20m` |
-| `PANEL_NETWORK` | nome da rede do Docker | `opshub` |
+| `PANEL_NETWORK` | nome da rede do Docker | `opsteira` |
 | `PANEL_METRICS_BIND` e `PANEL_METRICS_PORT` | porta só de métricas, para o Prometheus | desligada |
 | `PANEL_GRAFANA_URL`, `PANEL_PROMETHEUS_URL` e `PANEL_ALERTMANAGER_URL` | endereços do monitoramento | os do instalador |
 | `PANEL_INFRA_DIR` | outra pasta com arquivos do OpenTofu | vazio |
@@ -125,18 +125,18 @@ Para levar tudo para outra máquina, veja o capítulo 30 do manual.
 
 ## 7. Desinstalar
 
-| | `./scripts/opshub.sh uninstall` | `./scripts/opshub.sh uninstall --tudo` |
+| | `./scripts/opsteira.sh uninstall` | `./scripts/opsteira.sh uninstall --tudo` |
 |---|---|---|
 | Serviço do painel | sai | sai |
 | Prometheus, Grafana, Alertmanager, cAdvisor e Node exporter | saem; o histórico deles fica nos volumes | saem, com o histórico |
 | Aplicações, bancos e serviços do catálogo | **continuam no ar** | são apagados, com os volumes |
-| Contas, senhas, histórico e backups locais (`~/.opshub`) | ficam | são apagados |
+| Contas, senhas, histórico e backups locais (`~/.opsteira`) | ficam | são apagados |
 | Dados em outro disco (*Armazenamento*) e volumes trazidos de fora | ficam | ficam; o script mostra onde estão |
 | Servidores ligados ao painel, Kubernetes e nuvem | não são tocados | não são tocados |
 | Docker, pasta do projeto e programas do sistema | ficam | ficam; o script mostra os comandos |
 
 - `--ver` só mostra a lista. `make uninstall` é o mesmo que o primeiro comando.
-- O script só reconhece como do OpsHub o que está na rede dele, tem o rótulo dele ou foi criado pelo Compose dele. Containers de outros projetos ficam.
-- Antes do `--tudo`, guarde o que importa: baixe os backups em *Backups* ou copie `~/.opshub`. Sem a chave que está ali, os segredos guardados não abrem mais.
+- O script só reconhece como da Opsteira o que está na rede dela, tem o rótulo dela ou foi criado pelo Compose dela. Containers de outros projetos ficam.
+- Antes do `--tudo`, guarde o que importa: baixe os backups em *Backups* ou copie `~/.opsteira`. Sem a chave que está ali, os segredos guardados não abrem mais.
 - Quem instalou o certificado do painel no celular ou no computador (capítulo 56 do manual) pode removê-lo nas configurações do aparelho. Se abriu portas no firewall, feche com `sudo ufw status numbered` e `sudo ufw delete`.
 - Em cada servidor ligado ao painel, as aplicações são containers com nome `tb-…`: `docker ps --filter name=tb-` mostra quais.

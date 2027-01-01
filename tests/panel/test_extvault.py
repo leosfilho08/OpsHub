@@ -338,7 +338,7 @@ def test_permissions(panel, admin, repo, sim):
     panel.set_env(dev, a1, [{"key": "S", "value": REF}, {"key": "OUTRA", "value": "1"}])          # a que já estava lá pode ficar
     assert panel.runtime_env(a1)["S"] == "s3cr&t$"
     panel.db.x("UPDATE apps SET repo_env=? WHERE id=?", (json.dumps({"T": REF}), a1))
-    with pytest.raises(PanelError, match="opshub.toml"):
+    with pytest.raises(PanelError, match="opsteira.toml"):
         panel.runtime_env(a1)
     with pytest.raises(PanelError):
         panel.vault_create(dev, {"name": "abc", "kind": "simulado"})
@@ -356,7 +356,7 @@ def test_move_to_vault(panel, admin, repo, sim):
     aid = app(panel, admin, repo)
     panel.set_env(admin, aid, [{"key": "A", "value": "um"}, {"key": "B", "value": "dois"}])
     assert panel.vault_move(admin, aid, sim, ["A", "B", "NADA"])["moved"] == ["A", "B"]
-    assert SimulatedProvider.store["principal"]["OpsHub: loja"] == {"A": "um", "B": "dois"} and panel.runtime_env(aid)["B"] == "dois"
+    assert SimulatedProvider.store["principal"]["Opsteira: loja"] == {"A": "um", "B": "dois"} and panel.runtime_env(aid)["B"] == "dois"
     assert all(r["vault"] for r in panel.get_env(admin, aid))
     with pytest.raises(PanelError, match="ao menos uma"):
         panel.vault_move(admin, aid, sim, ["A"])

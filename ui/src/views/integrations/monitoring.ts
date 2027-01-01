@@ -21,7 +21,7 @@ export async function monitoringTab() {
     'div',
     { class: 'sections' },
     section(
-      'Os que vêm com o OpsHub',
+      'Os que vêm com a Opsteira',
       'Grafana e Prometheus prontos, nesta mesma máquina.',
       power.running && power.kind ? progress(power.kind) : h('p', {}, badge(on ? 'success' : 'skipped', on ? 'ligados' : 'desligados')),
       can('admin') &&

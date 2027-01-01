@@ -14,7 +14,7 @@ Configurações → **Marca** (somente administrador).
 - "Restaurar padrão" volta tudo ao visual original.
 
 ## 2. Visual de produto
-O visual atual está descrito em [OPSHUB_DESIGN_SYSTEM.md](../../OPSHUB_DESIGN_SYSTEM.md): escuro por padrão, com temas claro e automático, linhas finas, uma cor de destaque (a da marca) e sem gradientes, brilhos, vidro ou emojis.
+O visual atual está descrito em [OPSTEIRA_DESIGN_SYSTEM.md](../../OPSTEIRA_DESIGN_SYSTEM.md): escuro por padrão, com temas claro e automático, linhas finas, uma cor de destaque (a da marca) e sem gradientes, brilhos, vidro ou emojis.
 
 ## 3. Segurança e robustez entregues nesta etapa
 | Item | Como funciona |

@@ -1,4 +1,4 @@
-"""Lê opshub.toml na raiz do repositório: pipeline configurável como código."""
+"""Lê opsteira.toml na raiz do repositório: pipeline configurável como código."""
 import json
 import re
 import tomllib
@@ -13,7 +13,7 @@ IMAGE = re.compile(r"^[A-Za-z0-9._/:@-]+$")
 NAME = re.compile(r"^[a-z0-9][a-z0-9 _-]{0,30}$")
 KNOWN: dict[str, Any] = {"app": {"port", "health_path"}, "test": {"image", "command"}, "build": {"context", "dockerfile"},
          "security": {"trivy", "trivy_block", "policy"}, "runtime": {"read_only", "tmpfs", "user", "network_isolation", "pids_limit"}, "deploy": {"approval", "backup", "require_ci"}, "release": {"command"}, "resources": {"memory", "cpus"}, "env": None}
-FILENAME = "opshub.toml"
+FILENAME = "opsteira.toml"
 HEALTH = re.compile(r"^/[A-Za-z0-9._~/%-]*$")
 
 
@@ -27,8 +27,8 @@ def _relpath(v) -> bool:
 
 
 def file_in(repo: Path) -> str:
-    """Nome do arquivo de configuração que vale neste repositório ("" se não houver). O nome antigo só é lido quando o atual não existe."""
-    return next((n for n in (FILENAME, legacy.REPO_FILE) if (repo / n).exists()), "")
+    """Nome do arquivo de configuração que vale neste repositório ("" se não houver). Um nome antigo só é lido quando o atual não existe."""
+    return next((n for n in (FILENAME, *legacy.REPO_FILES) if (repo / n).exists()), "")
 
 
 def load(repo: Path) -> dict:
@@ -163,7 +163,7 @@ def parse_data(data: dict) -> dict:
 
 
 def normalize_stages(stages) -> tuple[list[Any], list[Any]]:
-    """Valida a lista de estágios extras (de opshub.toml ou da tela). Devolve (lista normalizada, erros)."""
+    """Valida a lista de estágios extras (de opsteira.toml ou da tela). Devolve (lista normalizada, erros)."""
     errs = []
     if len(stages) > MAX_STAGES:
         errs.append(f"no máximo {MAX_STAGES} estágios extras")

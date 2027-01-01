@@ -45,7 +45,7 @@ WAIT_SECONDS = 15            # quanto um pedido espera o processo ligar
 ALONE_SECONDS = 120          # sem o processo das telas e sem trabalho, este não fica para trás
 STOP_SECONDS = 20
 AWAY = "as rotinas do painel estão reiniciando; tente de novo em alguns segundos"
-STAY = "rotinas-ficam"       # bilhete do opshub.sh: o serviço vai só reiniciar, e o trabalho continua
+STAY = "rotinas-ficam"       # bilhete do opsteira.sh: o serviço vai só reiniciar, e o trabalho continua
 
 
 def code_version():
@@ -398,7 +398,7 @@ def keeps_children(cgroup=Path("/proc/self/cgroup")) -> bool:
 
 
 def leaving_work(data_dir) -> bool:
-    """O opshub.sh deixou o bilhete de que o serviço só vai reiniciar? Vale uma vez, e por pouco tempo."""
+    """O opsteira.sh deixou o bilhete de que o serviço só vai reiniciar? Vale uma vez, e por pouco tempo."""
     note = Path(data_dir) / STAY
     try:
         fresh = time.time() - note.stat().st_mtime < 60

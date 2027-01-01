@@ -1,8 +1,8 @@
 ---
-# Atualiza SÓ o OpsHub (painel) com backup antes e volta sozinho para a versão anterior se algo falhar.
+# Atualiza SÓ a Opsteira (painel) com backup antes e volta sozinho para a versão anterior se algo falhar.
 #   ansible-playbook playbooks/update.yml -e panel_repo_version=v2.1.0
 #   ansible-playbook playbooks/update.yml -e panel_repo_version=<commit> --check
-- name: Atualizar o OpsHub com reversão automática
+- name: Atualizar a Opsteira com reversão automática
   hosts: control
   become: true
   serial: 1

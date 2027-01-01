@@ -47,7 +47,7 @@ def test_backup_is_rehearsed_and_brings_the_data_back(panel, admin, tag, engine)
     panel.restore_backup(admin, backup["id"], d["name"])
     ready(panel, did)
     assert in_box(d["container"], count).splitlines()[-1] == want
-    assert not docker("ps", "-aq", "--filter", "label=opshub.trial=1", "--filter", f"name={tag}")
+    assert not docker("ps", "-aq", "--filter", "label=opsteira.trial=1", "--filter", f"name={tag}")
     panel.delete_database(admin, did)
     assert docker("volume", "ls", "-q", "--filter", f"name={tag}") == d["container"] and not docker("ps", "-aq", "--filter", f"name={tag}")      # remover o banco não apaga os dados
 
@@ -102,9 +102,9 @@ def test_service_folders_come_back_with_owner_and_permissions(panel, admin, tag,
     disk = tmp_path / "disco"
     disk.mkdir()
     lid = panel.db.x("INSERT INTO storage_locations(name,path) VALUES('disco',?)", (str(disk),))
-    name, box, base = f"midia-{tag}", f"tb-svc-midia-{tag}", disk / "opshub" / f"svc-midia-{tag}"
+    name, box, base = f"midia-{tag}", f"tb-svc-midia-{tag}", disk / "opsteira" / f"svc-midia-{tag}"
     mounts = [[str(base / "1-config"), "/config"], [str(base / "2-dados"), "/srv/meus dados"]]
-    assert panel.engine.ensure_dirs(str(disk), [f"opshub/svc-{name}/{d}" for d in ("1-config", "2-dados")], "busybox:1.36")[0]
+    assert panel.engine.ensure_dirs(str(disk), [f"opsteira/svc-{name}/{d}" for d in ("1-config", "2-dados")], "busybox:1.36")[0]
     keep = ["sh", "-c", "trap 'exit 0' TERM; sleep 9999 & wait"]
     panel.engine.start_service(box, "busybox:1.36", {}, [], mounts, keep)
     sid = panel.db.x("INSERT INTO services(name,title,image,container,env,storage_id,data_base,mounts,status,source,item_key,created_at,command) VALUES(?,'Mídia','busybox:1.36',?,?,?,?,?,'running','x','midia',1,?)",
@@ -118,7 +118,7 @@ def test_service_folders_come_back_with_owner_and_permissions(panel, admin, tag,
     in_box(box, "cd /config && rm -rf 'com espaço' atalho && echo depois > a.txt && echo novo > novo")
     panel.restore_backup(admin, backup["id"], name)
     assert in_box(box, look) == before and panel.engine.status(box) == "running"
-    docker("run", "--rm", "-v", f"{disk}:/d", "busybox:1.36", "rm", "-rf", "/d/opshub")        # arquivos de outro dono: o pytest não conseguiria apagar
+    docker("run", "--rm", "-v", f"{disk}:/d", "busybox:1.36", "rm", "-rf", "/d/opsteira")        # arquivos de outro dono: o pytest não conseguiria apagar
 
 
 WRITER = """FROM mongo:7

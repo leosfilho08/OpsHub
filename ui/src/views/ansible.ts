@@ -26,7 +26,7 @@ EXTRA.views.ansible = async parts => {
     node: h(
       'div',
       { 'data-free': true },
-      head('Ansible', 'Configure os servidores por formulários e rode playbooks, do OpsHub ou seus, com um clique ou num horário'),
+      head('Ansible', 'Configure os servidores por formulários e rode playbooks, da Opsteira ou seus, com um clique ou num horário'),
       tabsNav(
         'Ansible',
         TABS.map(([k, name]) => ['#/ansible/' + k, name, k === 'config' && dirty() ? 'não salvo' : null]),

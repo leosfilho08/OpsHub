@@ -24,7 +24,7 @@ def is_internal(d: str) -> bool:
 
 # o que o registro de acessos guarda: nem quem acessou, nem os cabeçalhos, nem o que vem depois do "?". Do endereço fica só o começo, o
 # suficiente para saber o país (geoip.py): 200.147.3.41 vira 200.147.3.0
-LOGS = """(opshub_log) {
+LOGS = """(opsteira_log) {
 	log {
 		output file %s {
 			roll_size 24MiB
@@ -67,10 +67,10 @@ def render(entries, email="", down="", log="") -> str:
     if log:
         out += [LOGS % log]
     if down:
-        out += ["(opshub_down) {", "\thandle_errors {", "\t\t@down expression `{err.status_code} in [502, 503, 504]`", "\t\thandle @down {", *_html(503, down, "\t\t\t"), "\t\t}", "\t}", "}", ""]
-    out += [":80 {", '\trespond "OpsHub: nenhuma aplicação neste domínio" 404', "}", ""]
+        out += ["(opsteira_down) {", "\thandle_errors {", "\t\t@down expression `{err.status_code} in [502, 503, 504]`", "\t\thandle @down {", *_html(503, down, "\t\t\t"), "\t\t}", "\t}", "}", ""]
+    out += [":80 {", '\trespond "Opsteira: nenhuma aplicação neste domínio" 404', "}", ""]
     if tunnel:
-        out += [f":{TUNNEL_PORT} {{", '\trespond "OpsHub: nenhuma aplicação neste domínio" 404', "}", ""]
+        out += [f":{TUNNEL_PORT} {{", '\trespond "Opsteira: nenhuma aplicação neste domínio" 404', "}", ""]
     for e in entries:
         d = e["domain"]
         site = f"http://{d}:{TUNNEL_PORT}" if e.get("tunnel") else d
@@ -88,16 +88,16 @@ def render(entries, email="", down="", log="") -> str:
         if is_internal(d):
             out.append("\ttls internal")
         if log:
-            out.append("\timport opshub_log")
+            out.append("\timport opsteira_log")
         if e.get("maintenance") and "`" not in e["maintenance"]:
             out += [*_html(503, e["maintenance"], "\t"), "}", ""]
             continue
         if down:
-            out.append("\timport opshub_down")
+            out.append("\timport opsteira_down")
         if e.get("auth"):
             user, made = e["auth"]
             if not ACCESS_USER.match(user) or not ACCESS_HASH.match(made):
-                out += ["\trespond \"OpsHub: a senha deste endereço precisa ser criada de novo\" 503", "}", ""]
+                out += ["\trespond \"Opsteira: a senha deste endereço precisa ser criada de novo\" 503", "}", ""]
                 continue            # sem a senha certa, melhor fechado que aberto
             out += ["\tbasic_auth {", f"\t\t{user} {made}", "\t}"]
         out += ["\tencode zstd gzip", f"\treverse_proxy {' '.join(ups)} {{", (f"\t\tlb_policy weighted_round_robin {' '.join(map(str, weights))}" if weights else "\t\tlb_policy round_robin"), *([f"\t\thealth_uri {hp}", f"\t\thealth_interval {HEALTH_SECONDS}s", "\t\thealth_timeout 3s"] if hp else []), f"\t\tfail_duration {HEALTH_SECONDS}s", "\t\tlb_try_duration 5s", "\t}", "\theader {",

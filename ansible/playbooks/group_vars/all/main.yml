@@ -1,5 +1,5 @@
 ---
-# Valores padrão (SEM segredos). A tela "Ansible → Configuração" do OpsHub gera um arquivo igual a este
+# Valores padrão (SEM segredos). A tela "Ansible → Configuração" da Opsteira gera um arquivo igual a este
 # (vars.yml) a partir do que você preenche; na linha de comando, sobrescreva com -e ou edite aqui.
 admin_cidr: ""                # OBRIGATÓRIO: seu IP/32 ou a faixa da VPN. Vazio ou 0.0.0.0/0 é recusado (veja allow_open_ssh).
 allow_open_ssh: false         # true só em laboratório: permite SSH aberto para o mundo

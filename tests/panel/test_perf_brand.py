@@ -1,4 +1,4 @@
-"""Marca OpsHub (logo padrão) e economia de recursos: gzip/ETag, modo econômico, uma sondagem por réplica e pragmas do SQLite."""
+"""Marca Opsteira (logo padrão) e economia de recursos: gzip/ETag, modo econômico, uma sondagem por réplica e pragmas do SQLite."""
 import gzip
 import threading
 import time
@@ -34,26 +34,26 @@ def get(url, **headers):
 
 
 # ------------------------------------------------------------------ marca
-def test_default_brand_is_opshub_with_logo(panel, admin, base):
+def test_default_brand_is_opsteira_with_logo(panel, admin, base):
     b = panel.brand()
-    assert b["name"] == "OpsHub" and b["logo"] == "" and not b["custom"]
-    assert b["logo_url"] == "/img/opshub.svg" and b["hero_url"] == "/img/opshub.svg" and b["color"] == "#3F6AE0"
+    assert b["name"] == "Opsteira" and b["logo"] == "" and not b["custom"]
+    assert b["logo_url"] == "/img/opsteira.svg" and b["hero_url"] == "/img/opsteira.svg" and b["color"] == "#3F6AE0"
     st, hdr, body = get(base + b["logo_url"])
     assert st == 200 and hdr["Content-Type"] == "image/svg+xml" and b"<svg" in body
     assert get(base + b["hero_url"])[0] == 200
     html = get(base + "/")[2].decode()
-    assert "<title>OpsHub</title>" in html and 'href="/img/opshub-64.png"' in html and "/css/tokens.css" in html and "/app/main.js" in html
+    assert "<title>Opsteira</title>" in html and 'href="/img/opsteira-64.png"' in html and "/css/tokens.css" in html and "/app/main.js" in html
 
 
 def test_custom_brand_still_editable_and_logo_overrides_default(panel, admin):
-    png = (STATIC / "img" / "opshub-64.png").read_bytes()
+    png = (STATIC / "img" / "opsteira-64.png").read_bytes()
     import base64
     r = panel.brand_logo_set(admin, base64.b64encode(png).decode(), "x.png")
     assert r["logo_url"].startswith("/brand/logo?v=") and r["hero_url"] == r["logo_url"]
     panel.brand_set(admin, {"name": "Minha Marca", "color": "#7c3aed"})
     assert panel.brand()["name"] == "Minha Marca" and panel.brand()["custom"]
     r = panel.brand_reset(admin)
-    assert r["name"] == "OpsHub" and r["logo_url"] == "/img/opshub.svg"
+    assert r["name"] == "Opsteira" and r["logo_url"] == "/img/opsteira.svg"
 
 
 # ------------------------------------------------------------------ HTTP: gzip e cache

@@ -59,7 +59,7 @@ class Panel:
         self.db = DB(self.cfg.db_path)
         legacy.remember(self.db)
         if legacy.is_old(self.db) and not self.cfg.network_chosen:
-            self.cfg.network = legacy.OLD       # o Docker não renomeia uma rede, e os bancos e as aplicações se acham por ela
+            self.cfg.network = legacy.born_as(self.db)       # o Docker não renomeia uma rede, e os bancos e as aplicações se acham por ela
         self.engine = engine or DockerEngine(self.cfg.network)
         self.limiter = security.LoginLimiter()
         self.machines._terminal_init()

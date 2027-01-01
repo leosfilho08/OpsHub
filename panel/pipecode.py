@@ -6,7 +6,7 @@ from typing import Any
 
 from . import publishwindow, repoconfig
 
-# seção e chave no código → ajuste da Pipeline padrão. As seções que o opshub.toml também tem são escritas do mesmo jeito
+# seção e chave no código → ajuste da Pipeline padrão. As seções que o opsteira.toml também tem são escritas do mesmo jeito
 KEYS = {("deploy", "auto"): "auto_deploy", ("deploy", "window"): "deploy_window", ("test", "image"): "test_image", ("test", "command"): "test_command", ("security", "trivy"): "trivy", ("security", "trivy_block"): "trivy_block",
         ("deploy", "require_ci"): "require_ci", ("deploy", "approval"): "require_approval", ("deploy", "backup"): "backup_before_deploy", ("release", "command"): "release_command",
         ("deploy", "strategy"): "strategy", ("resources", "memory"): "memory", ("resources", "cpus"): "cpus"}

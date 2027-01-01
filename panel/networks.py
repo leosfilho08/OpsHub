@@ -72,7 +72,7 @@ class NetworksMixin(Area):
         """(tipo, nome para ler, para que serve). O que não é do painel diz isso."""
         name = n["name"]
         if name == self.cfg.network:
-            return "common", "Rede comum do OpsHub", "Onde ficam as aplicações, os bancos e os serviços sem organização separada."
+            return "common", "Rede comum da Opsteira", "Onde ficam as aplicações, os bancos e os serviços sem organização separada."
         if m := re.fullmatch(r"tb-org-(\d+)", name):
             org = self.db.one("SELECT name FROM clients WHERE id=?", (int(m[1]),))
             return "org", f"Organização {org['name']}" if org else "Organização removida", "Rede separada: quem é de fora não alcança."

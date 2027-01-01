@@ -24,9 +24,9 @@ const SITUATION = {
 const orDash = (value, text) => (value != null ? text(value) : muted('—'));
 
 const BOARDS = [
-  ['opshub-overview', 'Aplicações'],
-  ['opshub-panel', 'Operação'],
-  ['opshub-seguranca-entrega', 'Segurança e entregas'],
+  ['opsteira-overview', 'Aplicações'],
+  ['opsteira-panel', 'Operação'],
+  ['opsteira-seguranca-entrega', 'Segurança e entregas'],
 ];
 
 /** Endereço do dashboard sem os menus do Grafana, no tema do painel. Se o cadastro já aponta para um dashboard, vale o cadastro. */

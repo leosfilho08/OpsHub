@@ -1,4 +1,4 @@
-# Manual do OpsHub
+# Manual da Opsteira
 
 **Para quem é:** todo o grupo (Leonardo, Emerson, Halanna, Emanuella) e qualquer pessoa que precise entender, usar ou apresentar a plataforma.
 **Como ler:** os capítulos 1 a 3 bastam para explicar o projeto em 10 minutos. Os outros explicam cada parte: o que ela é, **por que existe**, **como foi construída** e **como se usa**. O capítulo 15 é o roteiro de apresentação, e o 47 traz as mudanças mais novas.
@@ -29,8 +29,8 @@
 18. Comandos de bolso
 19. Acesso e login: captcha, entrada com Google e recuperação de senha
 20. GitHub e GitLab, e o histórico de commits de cada publicação
-21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
-22. Ansible: papéis reforçados e configuração gráfica no OpsHub
+21. Opsteira: identidade visual, interface, economia de recursos e `.gitignore`
+22. Ansible: papéis reforçados e configuração gráfica na Opsteira
 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
 24. Hospedagem gratuita ou barata: Oracle Cloud (ARM), AWS e máquinas de 1 GB
 25. Visual editorial, diagnóstico do ambiente e primeiros passos; o que falta para produção
@@ -77,14 +77,14 @@ O que o gerente faz em termos técnicos:
 - **Guarda** bancos de dados, backups, variáveis secretas e tudo que a aplicação precisa;
 - **Vigia**: CPU, memória, disponibilidade, alertas.
 
-Decisão importante do grupo: **construímos nosso próprio painel** (hoje chamado **OpsHub**; o nome e a logo são editáveis em Configurações → Marca) em vez de adotar o Coolify. Motivos: aprender e demonstrar a engenharia por trás, controlar cada decisão de segurança e não depender de software de terceiros para o núcleo do produto.
+Decisão importante do grupo: **construímos nosso próprio painel** (hoje chamado **Opsteira**; o nome e a logo são editáveis em Configurações → Marca) em vez de adotar o Coolify. Motivos: aprender e demonstrar a engenharia por trás, controlar cada decisão de segurança e não depender de software de terceiros para o núcleo do produto.
 
 ---
 
 ## 2. Visão geral e arquitetura
 
 ```
- Pessoa ──navegador──▶ ┌──────────────────────────── OpsHub (1 processo Python) ───────────────────────────┐
+ Pessoa ──navegador──▶ ┌──────────────────────────── Opsteira (1 processo Python) ───────────────────────────┐
  Pessoa ──CLI tb─────▶ │  API HTTP (JSON, token Bearer)      Página web (HTML+JS puro, sem build)          │
  GitHub ──webhook────▶ │  ┌────────────┐ ┌─────────────┐ ┌─────────────┐ ┌──────────┐ ┌────────────────┐   │
                        │  │ Pipeline   │ │ Segurança   │ │ Monitor /   │ │ Backups  │ │ Terminal web   │   │
@@ -145,13 +145,13 @@ Tudo fica em `panel/` (cerca de 11 mil linhas). Leia nesta ordem para entender o
 | `docs/GUIA-RAPIDO.md`, `docs/INSTALACAO.md`, `docs/API.md` | Guia curto, instalação e API. A lista de rotas da API sai do código (`apidoc.py`) |
 | `doctor.py`, `extras.py` | **Diagnóstico do ambiente** e instalação das ferramentas opcionais (cap. 25) |
 | `firststeps.py` | **Primeiro acesso guiado**: leitura do repositório e primeiros passos (cap. 25.3) |
-| `static/css/`, `ui/src/core/` | Design System da interface (cap. 25.1 e `OPSHUB_DESIGN_SYSTEM.md`) |
+| `static/css/`, `ui/src/core/` | Design System da interface (cap. 25.1 e `OPSTEIRA_DESIGN_SYSTEM.md`) |
 | `ansiblecfg.py`, `ansiblespec.py` (campos e validação), `ansiblejobs.py` (execução), `ansiblerepos.py` (playbooks de repositórios Git), `ansibletasks.py` (modelos, agenda e sequências), `ui/src/views/ansible/` | **Ansible gráfico** (cap. 22): catálogo de variáveis, validação, cofre de segredos, execução (validar/simular/aplicar) com log ao vivo, versões; a tela *Notificações* fica em `ui/src/views/inbox.ts` |
 | `inbox.py`, `diagnose.py` | **Central de notificações** e **diagnóstico de erros** (cap. 23): regras de causa (rede, DNS/proxy, TLS, Git, Docker…), resumo, teste de conexão do repositório |
 | `gitlab.py`, `github.py`, `history.py`, `ui/src/views/app/history.ts` | **Git e histórico** (cap. 20): GitHub + GitLab (status, CI, previews, webhooks), captura e tela do histórico de commits |
 | `devsecops/`, `secops.py`, `imagetrust.py`, `runtimesec.py` | **DevSecOps** (cap. 14): scanners de segredos/SAST/SCA, política por preset, exceções com validade, registries isolados, SBOM + atestado, runtime endurecido, postura do host, rotação da chave mestra. |
 | `kube.py` | `KubeEngine`: gera os manifestos Kubernetes e fala com o cluster pelo `kubectl` (cap. 12). |
-| `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `opshub.toml` (pipeline como código). |
+| `gitops.py`, `repoconfig.py` | Clonar/atualizar repositórios; ler o `opsteira.toml` (pipeline como código). |
 | `appconfig.py`, `templates.py` | Modelos por linguagem, grupos de variáveis, volumes, exportar/importar; templates de um clique. |
 | `versions.py`, `rollout.py` | Central de versões/rollback; canário e blue-green. |
 | `pipedefaults.py` | Pipeline padrão: os ajustes que valem para todas as aplicações que seguem o padrão. |
@@ -227,7 +227,7 @@ Código → Pré-verificação → Análise do código → Testes → [seus est�
 
 **Gatilhos:** commit novo detectado (a cada 60 s por `git ls-remote`, ou webhook do GitHub com assinatura HMAC), botão "Publicar", `tb deploy`, rollback e escala.
 
-**Pipeline como código:** o arquivo `opshub.toml` na raiz do repositório vale mais que a tela. Também dá para editar tudo em *Configurar, Pipeline*, por formulário ou por código. Tudo o que o arquivo aceita, e todo campo é opcional:
+**Pipeline como código:** o arquivo `opsteira.toml` na raiz do repositório vale mais que a tela. Também dá para editar tudo em *Configurar, Pipeline*, por formulário ou por código. Tudo o que o arquivo aceita, e todo campo é opcional:
 
 ```toml
 [app]
@@ -274,7 +274,7 @@ LOG_LEVEL = "info"
 
 Um erro no arquivo para a publicação na etapa *Código*, com a lista do que corrigir. Sem mexer na produção.
 
-**De onde vem o valor de uma variável,** da que vale menos para a que vale mais: variáveis comuns (grupos), `[env]` do `opshub.toml`, variáveis da aplicação e endereços dos bancos vinculados.
+**De onde vem o valor de uma variável,** da que vale menos para a que vale mais: variáveis comuns (grupos), `[env]` do `opsteira.toml`, variáveis da aplicação e endereços dos bancos vinculados.
 
 **Testes que cobrem:** `test_panel.py`, `test_phase2.py` a `test_phase6.py` (fluxo completo, falhas, aprovação, CI, canário, previews, workers).
 
@@ -335,7 +335,7 @@ Funcionam como os outros bancos: backup a cada 24 h (guarda 7), restauração pr
 
 Em *Bancos de dados*, o nome abre a página do banco. **Resumo** mostra tamanho, memória, conexões, quem usa e a última cópia. **Tabelas** (ou coleções, ou chaves) mostra o que há nele; para o administrador, o nome abre as primeiras linhas. **Consulta** aceita um comando que só lê, até 200 linhas e 15 segundos.
 
-- **Só leitura de verdade:** no PostgreSQL, no MySQL e no MariaDB a consulta entra com a conta `opshub_leitura`, que o próprio banco impede de mudar dados. No MongoDB só há busca com filtro, e no Redis só uma lista de comandos que leem. Cada leitura vai para a Auditoria com o texto da consulta (`dbquery.py`, `dbpage.py`).
+- **Só leitura de verdade:** no PostgreSQL, no MySQL e no MariaDB a consulta entra com a conta `opsteira_leitura`, que o próprio banco impede de mudar dados. No MongoDB só há busca com filtro, e no Redis só uma lista de comandos que leem. Cada leitura vai para a Auditoria com o texto da consulta (`dbquery.py`, `dbpage.py`).
 - **Trocar a senha:** o painel cria outra, troca no banco, recria o container com ela e reinicia as aplicações vinculadas, se a pessoa quiser. Quem copiou a senha à mão precisa receber a nova.
 - **Trazer um banco de fora:** crie o banco na mesma versão do servidor antigo, ou em uma mais nova, e use *Importar um arquivo*. Aceita `.sql`, `.sql.gz` e `.dump` (PostgreSQL), `.sql` e `.sql.gz` (MySQL e MariaDB), `.archive` e `.archive.gz` (MongoDB) e `.rdb` (Redis). Linhas de dono, permissão e nome de banco do outro servidor são retiradas. O conteúdo anterior vira um backup, que volta se o arquivo for recusado (`dbimport.py`).
 
@@ -383,13 +383,13 @@ O painel lê o `.env.example`, o `docker-compose.yml` e o código, também em su
 
 - **Dentro do painel:** CPU, memória, latência e disponibilidade por aplicação e por servidor, coletados a cada intervalo (`monitor.py`); métricas DORA; diagrama da plataforma.
 - **Prometheus + Grafana** (opcional): o administrador liga e desliga em Monitoramento, aba Grafana ou Prometheus. A primeira vez baixa cerca de 700 MB; ligado, usa perto de 300 MB de memória. A senha do Grafana é criada pelo painel e aparece na tela. Desligar guarda o histórico. Pelo terminal continua valendo `make monitoring-up`. o painel expõe `/metrics` **protegido por token** (`make metrics-token`).
-- **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `opshub_workload_up`. A aplicação não precisa ter nada instalado.
+- **De onde vem "no ar":** do próprio painel, que testa cada aplicação publicada e cada serviço do catálogo a cada 15 segundos e entrega o resultado ao Prometheus em `opsteira_workload_up`. A aplicação não precisa ter nada instalado.
 - **Aplicações e serviços do catálogo são contados à parte,** com os mesmos nomes no painel e no Grafana: "Aplicações no ar" (o que sai dos seus repositórios) e "Serviços do catálogo no ar" (programas instalados pelo Catálogo, como o Jellyfin). A Visão geral lista os serviços com a situação e o botão Abrir. Serviço desligado de propósito não conta como fora do ar. Contas de organização não veem os serviços, que são da plataforma.
 - **Métricas próprias (opcional):** se a aplicação publica `/metrics`, o painel descobre sozinho e o Prometheus passa a ler, através do painel (`/sd/apps` e `/app-metrics/<aplicação>/<réplica>` na porta de métricas, com o mesmo token), porque ela escuta só em 127.0.0.1. É daí que saem requisições e erros 5xx por segundo. Não há endereço para editar no `prometheus.yml`. Em cluster ainda não funciona.
 - **Tela Monitoramento, aba Prometheus:** mostra o que é lido, o que falhou, por quê e o que fazer. Comece por ela quando um gráfico aparecer vazio (`observability.py`).
 - **Depois de atualizar o painel:** ele percebe em alguns minutos que `prometheus.yml`, `alerts.yml` ou `alertmanager.yml` mudaram e reinicia só o Prometheus ou o Alertmanager criados por esta pasta. O histórico fica.
-- **Versões dos programas:** Prometheus 3.13 (linha com suporte longo, até julho de 2027), Alertmanager 0.35, Grafana 13.4 e Node exporter 1.13. Quando uma atualização do painel traz versões novas, a aba Prometheus avisa e o botão **Atualizar** baixa e recria só esses containers, com a mesma senha do Grafana e o mesmo histórico (`monversions.py`). Sem internet, as versões atuais continuam no ar. Pelo terminal, `./scripts/opshub.sh up` faz o mesmo. O Grafana não baixa plugins extras nem envia estatísticas de uso.
-- **Memória do Grafana:** na versão 13, cada tipo de fonte de dados é um programa separado e sempre ligado. O OpsHub usa só o Prometheus e o Alertmanager e desliga os outros 14; assim o Grafana usa cerca de 140 MB no lugar de 320. Se vocês ligam o Grafana direto a outro banco, ao Loki ou ao CloudWatch, escrevam `GRAFANA_DISABLE_PLUGINS=` (vazio) em `monitoring/.env` e rodem `./scripts/opshub.sh up`.
+- **Versões dos programas:** Prometheus 3.13 (linha com suporte longo, até julho de 2027), Alertmanager 0.35, Grafana 13.4 e Node exporter 1.13. Quando uma atualização do painel traz versões novas, a aba Prometheus avisa e o botão **Atualizar** baixa e recria só esses containers, com a mesma senha do Grafana e o mesmo histórico (`monversions.py`). Sem internet, as versões atuais continuam no ar. Pelo terminal, `./scripts/opsteira.sh up` faz o mesmo. O Grafana não baixa plugins extras nem envia estatísticas de uso.
+- **Memória do Grafana:** na versão 13, cada tipo de fonte de dados é um programa separado e sempre ligado. A Opsteira usa só o Prometheus e o Alertmanager e desliga os outros 14; assim o Grafana usa cerca de 140 MB no lugar de 320. Se vocês ligam o Grafana direto a outro banco, ao Loki ou ao CloudWatch, escrevam `GRAFANA_DISABLE_PLUGINS=` (vazio) em `monitoring/.env` e rodem `./scripts/opsteira.sh up`.
 - **Alertas:** regras em `monitoring/alerts.yml` e Alertmanager; cada regra diz o que houve e o que fazer. As marcadas com `origem: painel` não geram segundo aviso, porque o painel já avisa disso; notificações do painel por webhook (Slack/Teams/Discord) e e-mail.
 - **Verificações contínuas** (`checks.py`, a cada 5 min): portas, aplicações e postura de segurança, gerando "achados" com severidade e recomendação.
 - **Em cluster:** a saúde é medida pelo **proxy do API server** do Kubernetes (`kubectl get --raw /api/v1/namespaces/<ns>/services/<nome>:<porta>/proxy/<caminho>`), sem precisar abrir NodePort.
@@ -425,7 +425,7 @@ O painel lê o `.env.example`, o `docker-compose.yml` e o código, também em su
 ## 10. Acesso remoto (túnel SSH) e a CLI `tb`
 
 - **SSH:** o painel fica em `127.0.0.1`; a pessoa abre `ssh -N -L 8090:127.0.0.1:8090 usuario@servidor` e usa `http://127.0.0.1:8090`. Decisão: **não** criamos um servidor SSH no painel (seria código de segurança novo e sem revisão); usamos o SSH que já existe, e o painel não guarda chave nenhuma.
-- **CLI `tb`** (`scripts/tb`, só Python padrão): `login`, `apps`, `status`, `deploy` (acompanha os estágios, código de saída 0/1), `rollback`, `scale`, `restart`, `logs`, `env`, `shell`. O `login` troca a senha por um **token de API de 90 dias** e encerra a sessão usada para entrar; o token fica em `~/.config/opshub/config.json` (0600). O `shell` fala o mesmo protocolo WebSocket do navegador (cliente mínimo escrito à mão, modo raw do terminal, redimensionamento por `SIGWINCH`).
+- **CLI `tb`** (`scripts/tb`, só Python padrão): `login`, `apps`, `status`, `deploy` (acompanha os estágios, código de saída 0/1), `rollback`, `scale`, `restart`, `logs`, `env`, `shell`. O `login` troca a senha por um **token de API de 90 dias** e encerra a sessão usada para entrar; o token fica em `~/.config/opsteira/config.json` (0600). O `shell` fala o mesmo protocolo WebSocket do navegador (cliente mínimo escrito à mão, modo raw do terminal, redimensionamento por `SIGWINCH`).
 - **Testes:** `tests/panel/test_cli.py` (9) sobem o servidor HTTP real do painel com motor simulado e executam o `tb` como processo: login, token 0600, comandos, deploy acompanhado, deploy que falha, escala, rollback e shell.
 
 **Túnel SSH, caso a caso** (deixe o comando rodando no seu computador):
@@ -517,7 +517,7 @@ Espere que **alguns serviços** apareçam como `nao_suportado` (emuladores gratu
 | Termo | Em uma frase | Equivalente na plataforma |
 |---|---|---|
 | **Cluster** | O conjunto de máquinas gerenciado pelo Kubernetes | Um item em *Servidores* do tipo Kubernetes |
-| **Namespace** | Uma "pasta" isolada dentro do cluster | `opshub` (configurável) |
+| **Namespace** | Uma "pasta" isolada dentro do cluster | `opsteira` (configurável) |
 | **Pod** | A menor unidade: um ou mais containers juntos | Uma réplica da aplicação |
 | **Deployment** | "Quero N pods desta imagem" e o Kubernetes mantém e atualiza | A aplicação inteira, com suas réplicas |
 | **Service** | Endereço estável para os pods | O que o proxy/health check usa |
@@ -538,7 +538,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | Objeto | Detalhes |
 |---|---|
 | **Secret** `tb-loja-env` | Todas as variáveis de ambiente (`stringData`). O Deployment só **referencia** o Secret (`envFrom`): o valor nunca aparece no Deployment. |
-| **Deployment** `tb-loja` | 3 réplicas; `RollingUpdate` com `maxUnavailable: 0` e `maxSurge: 1` (nunca fica abaixo da capacidade); anotação `opshub/env-hash` (quando uma variável muda, o hash muda e o Kubernetes **reinicia os pods**, porque Secret sozinho não reinicia nada); sondas de *readiness* e *liveness* no `health_path`. |
+| **Deployment** `tb-loja` | 3 réplicas; `RollingUpdate` com `maxUnavailable: 0` e `maxSurge: 1` (nunca fica abaixo da capacidade); anotação `opsteira/env-hash` (quando uma variável muda, o hash muda e o Kubernetes **reinicia os pods**, porque Secret sozinho não reinicia nada); sondas de *readiness* e *liveness* no `health_path`. |
 | **Endurecimento do container** | `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]` com apenas `NET_BIND_SERVICE` de volta (permite portas abaixo de 1024), `seccompProfile: RuntimeDefault`, `automountServiceAccountToken: false`, `requests` e `limits` de CPU e memória. |
 | **Service** `tb-loja` | `ClusterIP` na porta do container. |
 | **PersistentVolumeClaim** | Um por volume, `ReadWriteOnce`, 1Gi. |
@@ -571,7 +571,7 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 | **Logs** | `kubectl logs`. |
 | **Terminal web** | `kubectl exec -it deployment/<nome>` (mesmas travas do cap. 9). |
 | **Parar / retomar** | Escala para 0 e volta. |
-| **Excluir a aplicação** | Remove tudo com o rótulo `opshub.workload=<nome>` (Deployment, Service, Ingress, PDB, Secret). |
+| **Excluir a aplicação** | Remove tudo com o rótulo `opsteira.workload=<nome>` (Deployment, Service, Ingress, PDB, Secret). |
 | **Mover entre Docker e cluster** | Ao trocar o destino, o painel **remove o workload antigo** (container local ou Deployment) na próxima publicação. |
 | **Bancos vinculados** | São containers da máquina do painel; **não são alcançáveis de dentro do cluster**. O log da publicação avisa; o caminho recomendado é apontar para um banco acessível (ex.: RDS, ver cap. 11). |
 
@@ -581,15 +581,15 @@ Para a aplicação `loja`, com `replicas=3` e domínio `loja.exemplo.com.br`:
 ### 12.7 Laboratório real com `kind` (**ainda não executado**)
 Pré-requisitos: Docker, [kind](https://kind.sigs.k8s.io/) e `kubectl`.
 ```bash
-make k8s-lab-up        # cria o cluster "opshub" (kind + Ingress NGINX)
+make k8s-lab-up        # cria o cluster "opsteira" (kind + Ingress NGINX)
 ```
 No painel: **Servidores → Adicionar cluster Kubernetes**
-- Nome `k8s-lab` · Contexto `kind-opshub` · Namespace `opshub`
+- Nome `k8s-lab` · Contexto `kind-opsteira` · Namespace `opsteira`
 - Como enviar a imagem: **kind load** · Classe do Ingress: `nginx`
 
 Depois: **Nova aplicação** (por exemplo o template de um clique) → em *Servidores* marque **só** `k8s-lab` → *Publicar*. Conferir:
 ```bash
-kubectl --context kind-opshub -n opshub get deploy,po,svc,ing
+kubectl --context kind-opsteira -n opsteira get deploy,po,svc,ing
 curl -H "Host: <seu-dominio>" http://127.0.0.1:8081/health
 ```
 Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto do Ingress NGINX do site do kind; **confira a URL na versão que for usar**.
@@ -605,14 +605,14 @@ Ao final: `make k8s-lab-down`. O roteiro `scripts/k8s-lab.sh` baixa o manifesto 
 ### 13.1 Locais de armazenamento (*Infraestrutura → Armazenamento*)
 - Um **local** é uma pasta num disco do computador do painel (ex.: `/mnt/ssd1`). O administrador cadastra; o painel confere o sistema de arquivos, o espaço livre e se o disco é diferente do disco do sistema.
 - **Pasta que não existe:** o painel cria. A tela diz antes o que vai acontecer com o caminho escrito.
-- **Pasta que precisa de permissão** (ex.: `/srv/opshub`): abre uma janela com o caminho, o disco e o pedido de autorização. O administrador confirma com a **senha do OpsHub**, e quem cria é o Docker, que já roda como root. O container usado enxerga só a pasta nova, sem rede, e a entrega ao usuário do painel. A senha do computador nunca é pedida nem guardada. Cinco senhas erradas travam por 10 minutos; criação e senha errada vão para a auditoria.
+- **Pasta que precisa de permissão** (ex.: `/srv/opsteira`): abre uma janela com o caminho, o disco e o pedido de autorização. O administrador confirma com a **senha da Opsteira**, e quem cria é o Docker, que já roda como root. O container usado enxerga só a pasta nova, sem rede, e a entrega ao usuário do painel. A senha do computador nunca é pedida nem guardada. Cinco senhas erradas travam por 10 minutos; criação e senha errada vão para a auditoria.
 - Mesmo com autorização, nada é criado em pastas do sistema nem em `/var/lib`, `/var/log`, `/var/cache`, `/var/spool`, `/var/mail` e `/var/backups`. Atalhos (links) que levam a essas pastas também são recusados.
 - Se a pasta de um local já cadastrado sumir, o menu da linha oferece *Criar a pasta*. Se o que sumiu foi o disco, o painel recusa e pede para montá-lo.
 - Docker Desktop e Docker instalado por snap não enxergam todas as pastas do computador: nesse caso o painel avisa que a pasta não apareceu.
-- Os dados ficam em `<local>/opshub/db-<nome>/data` (bancos) e `<local>/opshub/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `opshub/`.
+- Os dados ficam em `<local>/opsteira/db-<nome>/data` (bancos) e `<local>/opsteira/svc-<nome>/…` (serviços do catálogo). O painel só escreve dentro de `opsteira/`.
 - **Travas:** caminho absoluto sem caracteres perigosos; nunca `/`, `/etc`, `/usr`, `/var/lib/docker`…; NTFS, exFAT, FAT e CIFS são **recusados** (não guardam permissões Linux); no disco do sistema só com confirmação; **se o disco for desmontado, a instalação é recusada** em vez de gravar em silêncio no disco errado; um local em uso não pode ser removido.
 - Apenas discos **desta máquina**. Discos de outros servidores (NFS, SSH) ficam fora desta fase (NFS é aceito com aviso).
-- A criação das pastas e a limpeza são feitas por um container descartável (`mkdir`/`rm -rf` só em `opshub/<nome>`), sem o painel precisar ser root.
+- A criação das pastas e a limpeza são feitas por um container descartável (`mkdir`/`rm -rf` só em `opsteira/<nome>`), sem o painel precisar ser root.
 
 ### 13.2 Bancos no disco escolhido
 Em *Bancos de dados → Novo banco* há agora **“Onde guardar os dados”**. Sem escolher, continua o volume do Docker de antes. Ao recriar um container (reiniciar após sumir), o painel usa a **mesma imagem e a mesma pasta** gravadas. Remover um banco **preserva os dados**; apagar exige marcar “Apagar também os dados” (fica na auditoria).
@@ -636,7 +636,7 @@ A lista de uma loja só é baixada quando o administrador clica em **Atualizar**
 
 ### 13.4 Como o painel trata conteúdo de terceiros
 O arquivo de uma loja **nunca é executado**. O painel lê um subconjunto seguro (imagem, portas, variáveis, pastas de dados, comando) com um leitor de YAML próprio (`miniyaml.py`, só biblioteca padrão, conferido contra o PyYAML em 18 arquivos reais da loja do CasaOS) e **recusa**: `privileged`, `cap_add`, `devices`, `network_mode`/`pid`/`ipc` do host, `security_opt: unconfined`, GPU/runtime, `entrypoint` próprio, `build`, `docker.sock` e pastas do sistema. Âncoras e aliases são aceitos com limite de cópias; tags são recusadas. Cada item mostra o **motivo** do bloqueio. No catálogo real do CasaOS usado nos testes, 7 dos 18 apps foram bloqueados (Home Assistant, Pi-hole, Jellyfin, Plex, Portainer, Open WebUI e o stack Immich).
-- Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/opshub/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
+- Pastas do host viram pastas **dentro do disco escolhido** (ex.: `/DATA/AppData/x` → `<local>/opsteira/svc-x/1-data`); pastas “compartilhadas” da loja (ex.: `/DATA/Downloads`) também são criadas lá, com aviso.
 - **Senhas:** variáveis com nome de senha/segredo/token e valor vazio ou fraco (`casaos`, `password`, `admin`…) são **substituídas por senhas aleatórias**; elas aparecem **uma vez** ao instalar e depois só um administrador as revela (auditado). As variáveis ficam **cifradas** no banco do painel.
 - Redes: o serviço só abre portas em `127.0.0.1`; **“abrir para a rede”** é uma escolha explícita e fica na auditoria.
 - Downloads: bloqueio de SSRF (endereços de metadados `169.254.x.x` nunca; rede interna só se o administrador ligar), https obrigatório fora da rede interna, redirecionamentos conferidos de novo, limites de tamanho (JSON 8 MB, zip 400 MB, compose 2 MB).
@@ -671,8 +671,8 @@ PostgreSQL/MySQL/MariaDB/MongoDB/Redis **oficiais** entram pelo caminho integrad
 **Aplicativos com vários serviços** (ex.: WordPress com banco): o painel converte o compose da loja em um compose seguro e cria uma **aplicação** de verdade, com publicação, logs, backup dos volumes e rollback. Na conversão, pastas do host viram volumes, portas ficam só em `127.0.0.1`, permissões extras saem e senhas fracas são trocadas por senhas fortes. O que não pode ser convertido com segurança aparece bloqueado, com o motivo. Se sobraram dados de uma instalação anterior com o mesmo nome, o painel pergunta antes de apagar.
 
 ### 13.6 Como testar de verdade (checklist)
-1. Cadastre `/srv/opshub` sem criar a pasta antes: deve pedir a sua senha do OpsHub e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
-2. Instale PostgreSQL nele e verifique `ls <local>/opshub/db-<nome>/data` e `docker inspect` (mount do tipo bind).
+1. Cadastre `/srv/opsteira` sem criar a pasta antes: deve pedir a sua senha da Opsteira e criar. Cadastre também um disco real (`/mnt/…`) e confira o espaço e o sistema de arquivos na tela.
+2. Instale PostgreSQL nele e verifique `ls <local>/opsteira/db-<nome>/data` e `docker inspect` (mount do tipo bind).
 3. Desmonte o disco e tente instalar: deve recusar. Monte de novo.
 4. Atualize a fonte Portainer e a CasaOS (precisa de internet) e confira as contagens; instale um app simples (ex.: Vaultwarden) e acesse por túnel SSH em `127.0.0.1:<porta>`.
 5. Tente instalar Home Assistant (privilegiado): deve mostrar o motivo do bloqueio.
@@ -740,7 +740,7 @@ Cada achado tem uma **impressão digital** `categoria:regra:alvo` (ex.: `sca:CVE
 | Exceção: validade máxima | 90 d | 90 d | **30 d** |
 
 - **Global** (tela *Regras de segurança → Política*) e **por aplicação** (aba *Aplicações*; “herdar” é o padrão). Só administrador altera; **afrouxar o preset global exige motivo** e fica na auditoria.
-- **No repositório**, `opshub.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
+- **No repositório**, `opsteira.toml` pode pedir `[security] policy = "strict"` e endurecer o container com `[runtime]` (`read_only`, `tmpfs`, `user`, `network_isolation`, `pids_limit`). **Só endurece**: pedir um preset mais frouxo é ignorado (o log diz) — um colaborador não consegue desligar a segurança pelo código.
 - Cada verificação pode ser ajustada individualmente (desligado / avisa / bloqueia) por cima do preset.
 
 ### 14.4 Exceções formais (waivers)
@@ -765,7 +765,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 2. Rode um deploy: o log de **Análise do código** lista cada achado com arquivo, linha, como corrigir e o `id`.
 3. Corrigiu? Publique de novo. Risco aceito? *Exceções → Nova exceção* com prazo e motivo.
 4. Imagens privadas: *Integrações, Docker Hub e registries → Novo registry → Testar*.
-5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `opshub.toml`.
+5. Endurecer o container: *Aplicações → Política* (rootfs somente leitura, rede própria, seccomp) ou `[runtime]` no `opsteira.toml`.
 6. *Postura e runtime*: confira o host e os desvios.
 
 ### 14.8 O que **não** está nesta versão (honestidade)
@@ -778,7 +778,7 @@ Para o risco **aceito**: administrador, **motivo (mín. 10 caracteres)**, **vali
 
 ### 14.9 Trivy ligado por padrão
 - Toda imagem passa pelo Trivy, que roda em um container (`aquasec/trivy`, versão fixa). Não é preciso instalar nada no servidor.
-- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e a publicação segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `opshub.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
+- **Aviso ou bloqueio:** por padrão, uma vulnerabilidade CRITICAL com correção disponível gera **aviso** e a publicação segue. Para barrar, marque *Bloquear* na configuração da aplicação ou use `trivy_block = true` em `[security]` no `opsteira.toml`. Aplicações que já usavam o Trivy continuam bloqueando.
 - A base de vulnerabilidades fica em um volume. A primeira análise baixa a base; as seguintes levam menos de um segundo. Sem internet, usa a base guardada.
 
 ### 14.10 Gitleaks, Semgrep e assinatura de imagens
@@ -809,7 +809,7 @@ São programas opcionais, instalados na máquina do painel. *Diagnóstico* mostr
 
 ### 13.1 Roteiro de 5 minutos
 1. **Problema (30 s):** "Publicar uma aplicação à mão é lento e arriscado. O cliente quer algo como Render/Vercel, mas aberto e barato."
-2. **Solução (30 s):** "Construímos o OpsHub: aponta o repositório e ele publica sozinho, com testes, segurança e rollback."
+2. **Solução (30 s):** "Construímos a Opsteira: aponta o repositório e ela publica sozinha, com testes, segurança e rollback."
 3. **Demonstração (2 min):** `make panel-demo` → mostrar *Aplicações* → uma publicação com os estágios → *Versões e rollback* → *Monitoramento*.
 4. **Diferenciais (1 min):** segurança (cofre, 2FA), terminal web com auditoria, migração para a AWS simulada, Kubernetes como destino.
 5. **Honestidade (1 min):** "Publicar, copiar e restaurar são testados com Docker de verdade a cada mudança. Ainda faltam um domínio público com HTTPS e uma revisão de segurança independente."
@@ -894,7 +894,7 @@ São programas opcionais, instalados na máquina do painel. *Diagnóstico* mostr
 **Perguntas frequentes**
 - *Esqueci a senha do admin:* outro administrador redefine em Usuários. Se for o único, rode no servidor `python -m panel reset-password USUARIO`, que mostra uma senha provisória.
 - *O terminal não abre:* política desligada, terminal desligado na aplicação, sem 2FA ativo, container parado ou painel atrás de um proxy que não repassa WebSocket.
-- *Aplicação não sobe no cluster:* `kubectl -n opshub describe pod ...` (ImagePullBackOff = imagem inacessível; veja `kube_load_mode`).
+- *Aplicação não sobe no cluster:* `kubectl -n opsteira describe pod ...` (ImagePullBackOff = imagem inacessível; veja `kube_load_mode`).
 - *A migração AWS mostra `nao_suportado`:* o emulador não implementa aquele serviço; registre no relatório.
 
 ---
@@ -995,7 +995,7 @@ Uma aplicação pode vir do **GitHub** ou do **GitLab** (gitlab.com ou um GitLab
 
 | Recurso | GitHub | GitLab |
 |---|---|---|
-| Status do commit (`opshub/deploy`) | Commit status | `POST /projects/:id/statuses/:sha` |
+| Status do commit (`opsteira/deploy`) | Commit status | `POST /projects/:id/statuses/:sha` |
 | Porta de qualidade "exigir CI" | check-runs + statuses | statuses do commit (jobs com `allow_failure` não reprovam; o status do próprio painel é ignorado) |
 | Métricas de CI | workflow runs | pipelines (os do tipo `external`, criados pelo próprio painel, são ignorados) |
 | Previews por PR | Pull requests | **Merge requests** (MR de fork é pulado, como no GitHub) |
@@ -1029,7 +1029,7 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 
 ### 20.4 Roteiro de validação no GitLab real
 1. *Integrações, GitHub e GitLab* → token do GitLab → **Testar GitLab** (deve mostrar seu usuário).
-2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e publique; confira o status `opshub/deploy` no commit, no GitLab.
+2. Crie a aplicação com o endereço do projeto (e o token Git da aplicação se for privado) e publique; confira o status `opsteira/deploy` no commit, no GitLab.
 3. Ligue "Exigir CI", quebre um job de propósito e veja o estágio `ci` reprovar sem tocar a produção.
 4. Cadastre o webhook e dê um `git push`: a publicação deve começar na hora (`created_by = gitlab`).
 5. Abra um merge request com previews ligados; confira o ambiente e o comentário no MR.
@@ -1040,18 +1040,18 @@ API: `GET /api/apps/{id}/history` (`q`, `author`, `deployment`, `limit`, `offset
 ### 20.5 CI da própria aplicação dentro do painel (GitHub Actions / GitLab CI)
 
 Na aba **Publicações** de cada aplicação, a faixa **CI do repositório** lista as últimas execuções do CI do repositório (workflow, commit, evento, duração, status). Clique numa execução para ver os **jobs e passos**; o job que falhou abre sozinho, com um resumo ("Falhou no job «test», passo «Run npm test»"), uma dica pelo tipo de falha e o link para o log completo no provedor. Dentro de cada publicação, o CI daquele commit aparece desenhado por inteiro (seção 26.10).
-- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; a publicação continua sendo da pipeline do OpsHub.
-- Para ver o CI e as etapas do OpsHub juntos no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
-- **Quando o quadro não abre,** ele diz o motivo e onde resolver: conta não cadastrada, token recusado (401), token sem permissão (403), repositório não encontrado (404), limite de consultas, site fora do ar ou servidor sem internet. Um GitLab próprio precisa estar no campo *GitLab próprio*, em Integrações, GitHub e GitLab. O quadro do OpsHub continua funcionando em todos os casos.
+- **Somente leitura**: usa o token já cadastrado (GitHub: permissão de leitura de *Actions* e *Contents*; GitLab: `read_api`). O painel nunca roda nem altera workflows; a publicação continua sendo da pipeline da Opsteira.
+- Para ver o CI e as etapas da Opsteira juntos no mesmo commit, veja a seção 26.10. Atualiza sozinho enquanto algo está rodando; as consultas ficam em cache por 12 s para respeitar o limite de requisições do provedor.
+- **Quando o quadro não abre,** ele diz o motivo e onde resolver: conta não cadastrada, token recusado (401), token sem permissão (403), repositório não encontrado (404), limite de consultas, site fora do ar ou servidor sem internet. Um GitLab próprio precisa estar no campo *GitLab próprio*, em Integrações, GitHub e GitLab. O quadro da Opsteira continua funcionando em todos os casos.
 - **Tempo da execução:** soma só os períodos com job rodando. A espera por um job manual fica de fora.
 - **Aviso:** quando o CI da aplicação falha, vai um item para *Notificações* (uma vez por execução; ao ligar o recurso, falhas antigas não geram aviso).
 - Segurança: o id da execução só aceita dígitos e a consulta é sempre dentro do repositório da aplicação; textos passam pelo removedor de segredos e são exibidos como texto; links só aparecem se forem https do próprio provedor.
 - Limite: a dica vem do nome do job/passo (regras simples), não de análise do log. Validado só com respostas simuladas das APIs (`tests/panel/test_ciview.py`), não com um GitHub/GitLab real.
 
-## 21. OpsHub: identidade visual, interface, economia de recursos e `.gitignore`
+## 21. Opsteira: identidade visual, interface, economia de recursos e `.gitignore`
 
 ### 21.1 Marca
-O painel agora se chama **OpsHub** e usa a logo da nuvem com o laço infinito (arquivos em `panel/static/img/`, versões de 320, 96 e 64 px para pesar pouco). A logo é o centro da tela de entrada (grande, com brilho) e o ícone do menu e da aba do navegador. Continua possível trocar **nome, logo, cores e textos** em *Configurações → Marca* (ou voltar ao padrão): a logo enviada por você substitui a padrão, e "restaurar" volta ao OpsHub.
+O painel agora se chama **Opsteira** e usa a logo da nuvem com o laço infinito (arquivos em `panel/static/img/`, versões de 320, 96 e 64 px para pesar pouco). A logo é o centro da tela de entrada (grande, com brilho) e o ícone do menu e da aba do navegador. Continua possível trocar **nome, logo, cores e textos** em *Configurações → Marca* (ou voltar ao padrão): a logo enviada por você substitui a padrão, e "restaurar" volta à Opsteira.
 
 ### 21.2 Interface
 - **Menu lateral em grupos recolhíveis** (Início, Projetos, Acompanhamento, Segurança, Infraestrutura, Administração), cada um numa moldura e com a explicação de cada item na dica. Telas parecidas dividem um item e viram abas no alto da página: *Variáveis e segredos* (Variáveis comuns e Cofres), *Proteção* (Situação, Verificações automáticas e Regras de segurança), *Automação* (Ansible, Infraestrutura como código e Migração AWS), *Pessoas e acesso* (Usuários, Organizações e Acesso e login) e *Configurações* (com o Diagnóstico), que fica embaixo, sempre à vista. Os endereços de cada tela não mudaram. O menu tem **busca** (tecla `/`; Enter abre o primeiro resultado), o grupo da página atual sempre aberto e o estado lembrado no navegador. No celular há uma barra fixa embaixo com Início, Aplicações, Containers, Alertas e Menu; o Menu abre a tela cheia com busca, recentes e as mesmas seções.
@@ -1122,7 +1122,7 @@ Como: os containers das aplicações sobem com um processo inicial (`--init`) qu
 
 Como: o Diagnóstico guarda a versão que cada ferramenta respondeu, com a marca do arquivo dela (caminho, data e tamanho), e só pergunta de novo quando o arquivo muda; a rotina das ferramentas deixa isso pronto na partida. `inspect_runtimes`, `statuses` e `images_present`, em `engine.py`, fazem um pedido ao Docker para todos os containers ou imagens, em vez de um para cada. As outras telas abrem em até 0,4 s; a mais lenta é *Configurações, Sobre*, que consulta o git.
 
-## 22. Ansible: papéis reforçados e configuração gráfica no OpsHub
+## 22. Ansible: papéis reforçados e configuração gráfica na Opsteira
 
 > **O que rodou de verdade (24/12/2026):** `site.yml` completo em dois servidores Ubuntu 24.04 (containers com systemd e SSH): do zero em cerca de 2 minutos, com painel, monitoramento, registry, backup `restic` e um servidor de aplicação já cadastrado e recebendo deploy. Também rodaram a segunda execução, o `update.yml` e a restauração em máquina nova (cap. 30). **Não rodaram:** `caddy`, `k3s`, `auditd`, o endurecimento de `sysctl` e uma VM de nuvem.
 
@@ -1131,13 +1131,13 @@ Como: o Diagnóstico guarda a versão que cada ferramenta respondeu, com a marca
 |---|---|
 | `common` | fuso, `sysctl` de endurecimento, `auditd`, `chrony`, `fail2ban`, SSH (`MaxAuthTries`, sessão ociosa, `AllowUsers` com trava contra se bloquear fora), atualizações automáticas e UFW. **Recusa rodar sem `admin_cidr`** (ou sem `allow_open_ssh` explícito). |
 | `docker` | repositório apt oficial (`deb822`), versão opcional fixada, `daemon.json` com rotação de logs, `live-restore`, espelhos de registry. Só *recarrega* o Docker (reiniciar exige `docker_restart_on_change`). |
-| `panel` | instala/atualiza o OpsHub na versão indicada (padrão `develop`; em produção use uma tag ou commit), serviço systemd, fator de economia. Repositório **privado**: preencha o segredo `panel_repo_token`; ele só existe na memória durante o download. |
+| `panel` | instala/atualiza a Opsteira na versão indicada (padrão `develop`; em produção use uma tag ou commit), serviço systemd, fator de economia. Repositório **privado**: preencha o segredo `panel_repo_token`; ele só existe na memória durante o download. |
 | `caddy` | HTTPS automático com domínio (Caddyfile validado antes de recarregar). |
 | `monitoring` | Prometheus/Grafana/Alertmanager, retenção configurável. (Os workers **não** recebem node-exporter: o painel já coleta as métricas deles por SSH.) |
-| `backup` | `restic` cifrado com *timer* diário, verificação e **teste mensal de restauração** do banco do painel; instala também o `opshub-restore` (cap. 30). |
+| `backup` | `restic` cifrado com *timer* diário, verificação e **teste mensal de restauração** do banco do painel; instala também o `opsteira-restore` (cap. 30). |
 | `k3s` | Kubernetes leve; portas liberadas só entre os nós. |
 
-Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers_serial` — parando se algo falhar) e `update.yml` (atualiza o OpsHub com backup do SQLite antes, *health check* e **rollback automático** do código; o banco só é restaurado com `restore_db`). Há inventário dinâmico a partir do OpenTofu (`inventory/tofu_inventory.py`), `requirements.yml`, `.ansible-lint`, `.yamllint`, cenário Molecule e CI (GitHub Actions e GitLab CI).
+Playbooks: `site.yml` (tudo; workers **um de cada vez** por padrão — `workers_serial` — parando se algo falhar) e `update.yml` (atualiza a Opsteira com backup do SQLite antes, *health check* e **rollback automático** do código; o banco só é restaurado com `restore_db`). Há inventário dinâmico a partir do OpenTofu (`inventory/tofu_inventory.py`), `requirements.yml`, `.ansible-lint`, `.yamllint`, cenário Molecule e CI (GitHub Actions e GitLab CI).
 
 Segredos (`vault_*`): `ansible/playbooks/group_vars/all/vault.yml.example` mostra os nomes; o `vault.yml` real é ignorado pelo Git. Todos os segredos usam `no_log`.
 
@@ -1152,7 +1152,7 @@ A página tem quatro abas. Endereços antigos (`#/ansible/servidores`, `segredos
    - *Opções:* formulários gerados do catálogo (`ansiblecfg.SECTIONS`), com ajuda, marca **alterado** ou **personalizado** e “voltar ao padrão”. Enquanto há mudança não salva, o painel mostra no alto o que ela causaria, por exemplo um `AllowUsers` que trancaria você para fora. Há **perfis** prontos que só preenchem o formulário; nada é gravado até **Salvar**.
    - *Versões e arquivos gerados:* cada vez que alguém salva vira uma versão com o antes e o depois, e o botão **Restaurar**; abaixo, os arquivos **sem segredos** (comando, inventário, variáveis) para rodar à mão.
 
-O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporária (`0700`/`0600`) a cada execução, chama `ansible-playbook` e **apaga os arquivos ao terminar**. A verificação automática de desvio (`drift_every_days`) roda `--check` sozinha e alerta se algo saiu do estado desejado. O OpsHub precisa do `ansible-playbook` instalado na máquina dele (`sudo apt install -y ansible`); sem ele a tela avisa.
+O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporária (`0700`/`0600`) a cada execução, chama `ansible-playbook` e **apaga os arquivos ao terminar**. A verificação automática de desvio (`drift_every_days`) roda `--check` sozinha e alerta se algo saiu do estado desejado. A Opsteira precisa do `ansible-playbook` instalado na máquina dela (`sudo apt install -y ansible`); sem ele a tela avisa.
 
 ### 22.3 Segurança desta parte
 - Segredos cifrados no cofre do painel; **nunca** em linha de comando, variável de ambiente, log ou histórico de versões. O log é varrido e os valores, mascarados.
@@ -1164,7 +1164,7 @@ O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporár
 ### 22.4 Seus playbooks, modelos, agenda e sequências
 > **O que rodou de verdade (25/12/2026):** dois servidores Ubuntu 24.04 (containers com SSH), um repositório Git local com dois playbooks, um modelo com variável secreta, uma sequência de dois modelos e a agenda disparando sozinha. **Não rodaram:** repositório privado no GitHub com token, `ansible-galaxy` baixando coleções da internet e arquivos do `ansible-vault` reais.
 
-**Playbooks.** A aba junta os que você escreve no próprio painel (capítulo 42) e os que vêm de um repositório. Para trazer um repositório, cadastre um endereço Git (com token, se for privado) e o painel lista os playbooks que encontrar. Ele roda sempre o commit que um administrador trouxe: *Ver novidades* mostra os commits novos e só *Usar este código* passa a usá-los. Se houver `requirements.yml`, os papéis e coleções são instalados numa pasta só daquele repositório. Quando o playbook pede um grupo que o OpsHub não tem (`hosts: web`), a tela pergunta quais servidores fazem esse papel.
+**Playbooks.** A aba junta os que você escreve no próprio painel (capítulo 42) e os que vêm de um repositório. Para trazer um repositório, cadastre um endereço Git (com token, se for privado) e o painel lista os playbooks que encontrar. Ele roda sempre o commit que um administrador trouxe: *Ver novidades* mostra os commits novos e só *Usar este código* passa a usá-los. Se houver `requirements.yml`, os papéis e coleções são instalados numa pasta só daquele repositório. Quando o playbook pede um grupo que a Opsteira não tem (`hosts: web`), a tela pergunta quais servidores fazem esse papel.
 
 **Modelos.** Uma execução pronta: playbook, modo (validar, simular ou aplicar), servidores, tags e variáveis. *Rodar* usa um clique; se algum passo aplica mudanças, pede confirmação. Em *Executar*, *Salvar como modelo* aproveita o que está preenchido.
 
@@ -1173,17 +1173,17 @@ O painel gera `inventory.yml`, `vars.json` e `secrets.json` numa pasta temporár
 **Sequência.** *Quando terminar bem, rodar* liga um modelo a outro. Simulação que encontra mudanças conta como terminar bem; falha, cancelamento, tempo esgotado ou nenhum servidor atingido param a sequência.
 
 **Segurança**
-- Um playbook é código e pode rodar comandos na máquina do painel, com o usuário do OpsHub. Use só repositórios em que você confia. A tela avisa quando encontra tarefas locais no código, mas essa busca é por texto e pode deixar passar algo.
+- Um playbook é código e pode rodar comandos na máquina do painel, com o usuário da Opsteira. Use só repositórios em que você confia. A tela avisa quando encontra tarefas locais no código, mas essa busca é por texto e pode deixar passar algo.
 - Só administrador cadastra repositórios, cria modelos, define agenda e aplica. Desenvolvedor roda modelos que não aplicam nada em nenhum passo da sequência.
-- Os segredos do OpsHub nunca vão para playbooks de fora: eles recebem os servidores (endereço, usuário e caminho da chave) e as variáveis do modelo. As secretas ficam cifradas, não voltam para a tela e são mascaradas no log.
+- Os segredos da Opsteira nunca vão para playbooks de fora: eles recebem os servidores (endereço, usuário e caminho da chave) e as variáveis do modelo. As secretas ficam cifradas, não voltam para a tela e são mascaradas no log.
 - O token do Git não fica na cópia local do repositório.
 
-Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*). Ele tem usuários e segredos próprios, separados do OpsHub.
+Quem já usa o Semaphore pode instalá-lo pelo Catálogo (busque *Semaphore UI*). Ele tem usuários e segredos próprios, separados da Opsteira.
 
 ## 23. Erros de pipeline: diagnóstico, repetição automática, log e central de notificações
 
 ### 23.1 O que acontece quando um pipeline falha
-1. **Falha passageira de rede** (DNS, tempo esgotado, conexão reiniciada, erro 5xx) ao baixar o código: o OpsHub **tenta de novo sozinho, até 3 vezes**, e o log registra “falha passageira de rede… tentando de novo (2/3)”. Erros de verdade (senha errada, branch inexistente, teste que falha) **não** são repetidos.
+1. **Falha passageira de rede** (DNS, tempo esgotado, conexão reiniciada, erro 5xx) ao baixar o código: a Opsteira **tenta de novo sozinha, até 3 vezes**, e o log registra “falha passageira de rede… tentando de novo (2/3)”. Erros de verdade (senha errada, branch inexistente, teste que falha) **não** são repetidos.
 2. Se continuar falhando, o cartão **Causa provável** mostra: um **resumo em uma frase** (“Código falhou: …”), a **categoria** (rede, repositório, build, testes, segurança, configuração…), a **primeira linha de erro** em destaque, a causa, **passos para corrigir** e os trechos do log que levaram à conclusão. O cartão vem no alto da página, logo depois do aviso de falha, com o botão para corrigir ou para ver o log da etapa. Se uma publicação mais nova já deu certo, a página diz que a falha é antiga e leva até ela. Se não houver regra para o erro, o resumo aponta a linha que parece ser a causa.
 3. O **log completo** da etapa continua abaixo, com **Copiar**, **Baixar .txt**, **Baixar tudo** (todas as etapas) e **Só linhas de erro**. Segredos já vêm mascarados.
 4. Para erros de rede aparece **Testar conexão do repositório**: resolve o DNS do host do repositório, tenta conectar, testa a internet por IP e lista os **proxies** configurados (variáveis de ambiente e `git config`, com a senha oculta), dizendo se o nome do proxy resolve. É o caso típico de `Could not resolve host: Rede10`: o nome *Rede10* não é o GitHub, e sim um **proxy** configurado na máquina; o teste aponta isso e o diagnóstico traz os comandos (`git config --global --unset http.proxy`, revisar `HTTP(S)_PROXY`, `NO_PROXY`, `systemctl edit`).
@@ -1214,7 +1214,7 @@ O diagnóstico por regras reconhece os casos comuns; o resto recebe só o resumo
 **Como usar.** Em *Ansible → Configuração → Hospedagem e memória* (ou o preset **VM de 1 GB**), escolha onde o servidor está e o swap. Tudo vira variáveis do papel `common`: `cloud_provider`, `common_swap_mb`, `common_swappiness`.
 
 ### 24.1 O que cada nuvem oferece (conferido em fontes oficiais em 16/12/2026)
-| Opção | Situação | Para o OpsHub |
+| Opção | Situação | Para a Opsteira |
 |---|---|---|
 | **Oracle Cloud – Always Free (ARM Ampere A1)** | Até **4 OCPU e 24 GB** de RAM no total, em 1 a 4 VMs (3.000 OCPU-h e 18.000 GB-h/mês), **200 GB** de disco; boot mínimo de **47 GB**; não expira. Passou de 4 OCPU/24 GB: as VMs A1 são desligadas e apagadas após 30 dias. As 2 VMs AMD *E2.1.Micro* (1 GB) também são gratuitas. | **A melhor opção**: dá para rodar painel, builds e apps com folga. Exige cartão de crédito no cadastro. |
 | **AWS** | Contas criadas **depois de 15/07/2025** não têm mais "12 meses de t2/t3.micro grátis": recebem **US$ 100 de crédito (+ até US$ 100)** e o plano gratuito acaba em **6 meses** ou quando o crédito termina. Contas antigas seguem no modelo antigo. | Serve para testes e migração (cap. 11). Uma t3.micro/t4g.micro tem **1 GB**: use swap. |
@@ -1239,7 +1239,7 @@ Nada disso foi executado em uma VM real da Oracle ou da AWS (o ambiente de desen
 ## 25. Visual, diagnóstico do ambiente e primeiros passos; o que falta para produção
 
 ### 25.1 Visual
-O visual segue o OpsHub Design System: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSHUB_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
+O visual segue o Design System da Opsteira: fundo grafite, linhas finas, azul só para interação e poucos cartões (referência: Linear no tema escuro). O escuro é o padrão; claro e automático ficam no menu da conta, no rodapé do menu lateral. Os valores estão em `panel/static/css/tokens.css`, e as regras de uso em `OPSTEIRA_DESIGN_SYSTEM.md`, na raiz do repositório. A cor principal continua sendo a da marca (*Configurações → Marca*).
 
 ### 25.2 Diagnóstico do ambiente (*Configurações, Diagnóstico*)
 A conferência não executa nada além de `ferramenta --version`: Python, `git`, `docker` (e se o serviço responde ao painel), `ssh`, `ansible-playbook`, `tofu`, `kubectl`, `restic`, `caddy`, `trivy`, `gitleaks`, `semgrep`, `cosign`, DNS e espaço em disco. Cada falta mostra o comando para corrigir; itens obrigatórios (git, docker, Python, disco) são separados dos opcionais. A versão de quem está funcionando fica guardada enquanto o programa for o mesmo; *Verificar de novo* pergunta a todas outra vez, e uma ferramenta com falha é conferida a cada visita. No servidor: `python -m panel doctor` (retorna código 1 se algo obrigatório faltar — útil em scripts de instalação).
@@ -1252,8 +1252,8 @@ A conferência não executa nada além de `ferramenta --version`: Python, `git`,
 - A versão e a soma SHA-256 de cada arquivo estão fixadas no código. Arquivo diferente é recusado, e um programa que não abre nesta máquina não substitui o anterior.
 - Queda de rede é tentada três vezes. Uma ferramenta que falha não impede as outras; o motivo fica na página, no registro e em Notificações.
 - Quando uma versão nova do painel traz uma ferramenta mais nova, aparece *Atualizar ferramentas*.
-- Uma instalação nova do OpsHub já faz isso em segundo plano. Para não fazer: `OPSHUB_TOOLS=0 ./scripts/install.sh`.
-- `git`, `docker` e `ssh` precisam do sistema e vêm do instalador do OpsHub.
+- Uma instalação nova da Opsteira já faz isso em segundo plano. Para não fazer: `OPSTEIRA_TOOLS=0 ./scripts/install.sh`.
+- `git`, `docker` e `ssh` precisam do sistema e vêm do instalador da Opsteira.
 - Para tirar as que o painel instalou, apague a pasta `programas/`.
 
 **Onde o painel procura.** Um serviço não conhece o PATH do seu terminal. Além das pastas do sistema, o painel olha `~/.local/bin` (pipx), `~/bin`, `~/go/bin` e o Homebrew, do usuário que roda o serviço. Instalado com `sudo pipx`, o programa fica na pasta do root, e o painel não o vê. Código em `panel/extras.py` e `panel/extras_reqs/`, testes em `test_extras.py`.
@@ -1297,7 +1297,7 @@ Este capítulo fecha a lista do 25.4 **no que dá para fazer sem infraestrutura 
 - **Testes de interface** (`tests/ui/`): sobem o painel de verdade em outra porta, entram com um navegador real (Chromium), visitam as páginas principais e falham se houver erro de JavaScript. Pulam sozinhos se Playwright/Chromium não estiverem instalados (`pip install -r requirements-dev.txt && playwright install chromium`).
 
 ### 26.2 Instalação em um comando
-`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): usa o clone atual (ou baixa o projeto, com `OPSHUB_REPO=<endereço do repositório>`), roda o instalador existente (`opshub.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `make install-oneline`. Variáveis: `OPSHUB_REPO`, `OPSHUB_BRANCH` (padrão `develop`), `OPSHUB_DIR` (padrão `~/opshub`) e `OPSHUB_TOOLS` (`0` não baixa as ferramentas opcionais).
+`scripts/install.sh` (Ubuntu/Debian, usuário comum, usa `sudo` só onde precisa): usa o clone atual (ou baixa o projeto, com `OPSTEIRA_REPO=<endereço do repositório>`), roda o instalador existente (`opsteira.sh install`: Docker, serviço do painel, monitoramento) e termina com o **diagnóstico** (`python -m panel doctor`). Também: `make install-oneline`. Variáveis: `OPSTEIRA_REPO`, `OPSTEIRA_BRANCH` (padrão `develop`), `OPSTEIRA_DIR` (padrão `~/opsteira`) e `OPSTEIRA_TOOLS` (`0` não baixa as ferramentas opcionais).
 
 ### 26.3 Atualização do próprio painel (Diagnóstico → Atualização do painel)
 Só **administrador** e só em instalações feitas com `git clone`.
@@ -1305,7 +1305,7 @@ Só **administrador** e só em instalações feitas com `git clone`.
 2. **Atualizar:** exige a **senha** (e o código de 2 etapas, se ativo); recusa se houver alterações locais nos arquivos; uma publicação em andamento continua (cap. 50.4); faz **backup do banco do painel**; avança só em *fast-forward* (nunca sobrescreve commit local); confere que o código compila; **ensaia a versão nova** e só então reinicia (o systemd sobe de novo).
    - **Ensaio** (`panel/trial.py`): a versão nova abre em outra porta, com uma cópia do banco, enquanto a atual continua no ar. No ensaio não há Docker, tarefas de fundo nem avisos para fora. Se ela não abrir, a atualização é cancelada com o motivo, **sem o painel sair do ar**.
    - **Vigia** (`panel/bootguard.py`): depois do reinício, a versão nova tem três tentativas para abrir, com até 60 segundos em cada. Se não conseguir, o código volta sozinho ao commit anterior, e o Diagnóstico e as Notificações mostram o motivo. O banco não é trocado; o backup feito antes fica em *Backups*.
-   - Pelo terminal, `./scripts/opshub.sh update` faz o mesmo ensaio e a mesma vigia. Para ensaiar à mão a versão que está na pasta: `python -m panel trial`.
+   - Pelo terminal, `./scripts/opsteira.sh update` faz o mesmo ensaio e a mesma vigia. Para ensaiar à mão a versão que está na pasta: `python -m panel trial`.
 3. **Voltar à versão anterior:** restaura o commit guardado e reinicia (o banco não é revertido; use o backup do painel se precisar).
 Tentativas erradas de senha são limitadas (5 em 15 min) e tudo fica na auditoria (`painel.atualizado`, `painel.revertido`…). Nada usa shell: o painel chama `git` com argumentos fixos.
 
@@ -1333,7 +1333,7 @@ Tamanho mínimo (8 a 64), símbolo obrigatório (opcional), bloqueio de senhas c
 Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hashes MD5/SHA-1 usados só por protocolo (handshake WebSocket, ETag, id de job) e foram marcados como não criptográficos; no SQL montado por texto, os nomes de coluna agora passam por `db.ident()` (só `[a-z0-9_]`), e as chamadas de saída (`urlopen`) só aceitam `http(s)://`. O que ficou aceito de propósito está em `bandit.yaml`, com o motivo de cada regra. **Isso não substitui uma revisão externa.**
 
 ### 26.9 O que continua faltando (lista honesta)
-1. **Validação em ambiente real** continua valendo muito. A tabela do cap. 16.1 mostra o que já rodou de verdade e o que falta (Ansible nos servidores, domínio com certificado, GitHub/GitLab e SMTP). Há o roteiro do laboratório (OpsHub Lab) e o `install.sh`/diagnóstico para o primeiro teste numa VM de verdade.
+1. **Validação em ambiente real** continua valendo muito. A tabela do cap. 16.1 mostra o que já rodou de verdade e o que falta (Ansible nos servidores, domínio com certificado, GitHub/GitLab e SMTP). Há o roteiro do laboratório (Opsteira Lab) e o `install.sh`/diagnóstico para o primeiro teste numa VM de verdade.
 2. **Revisão de segurança externa** (pentest): só fizemos revisão interna.
 3. **Escala/HA:** continua um processo único com SQLite; PostgreSQL e várias réplicas **não** foram implementados.
 4. **Front-end sem build:** o JavaScript continua em arquivos simples (agora com checagem automática de sintaxe e testes de interface), sem modularização/empacotamento.
@@ -1341,14 +1341,14 @@ Rodamos o **bandit** em todo o painel: os 5 achados de severidade alta eram hash
 6. Entre servidores Docker a imagem ainda vai por `docker save | load`; o registry (cap. 29) guarda as versões e abastece o Kubernetes.
 
 ### 26.10 As duas pipelines do mesmo commit (página da pipeline)
-No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mesmo desenho de etapas ligadas: primeiro a do repositório (**GitHub Actions** ou **GitLab CI**), depois a do **OpsHub**. As duas atualizam sozinhas a cada 4 s enquanto algo estiver rodando.
+No topo da página de cada pipeline ficam as duas, uma sobre a outra e com o mesmo desenho de etapas ligadas: primeiro a do repositório (**GitHub Actions** ou **GitLab CI**), depois a da **Opsteira**. As duas atualizam sozinhas a cada 4 s enquanto algo estiver rodando.
 
-- **Uma cor e um ícone para cada uma:** o bloco do GitHub ou do GitLab tem fundo azul-petróleo, e o do OpsHub usa a cor da marca. O quadro do log repete a cor da pipeline da etapa clicada.
+- **Uma cor e um ícone para cada uma:** o bloco do GitHub ou do GitLab tem fundo azul-petróleo, e o da Opsteira usa a cor da marca. O quadro do log repete a cor da pipeline da etapa clicada.
 - **A frase no alto** diz como uma depende da outra naquele momento, por exemplo "A publicação está esperando o GitHub Actions terminar: Testes" ou "O GitHub Actions falhou, mas esta versão foi publicada, porque a publicação não espera por ele".
 - **Todos os jobs aparecem.** No GitHub, a ordem vem do `needs` do arquivo do workflow naquele commit, e os jobs que ainda não começaram entram como pendentes. No GitLab, as colunas são os estágios. Se o arquivo do workflow não puder ser lido (falta a permissão de leitura de *Contents* no token, ou é uma análise automática do GitHub), os jobs aparecem numa coluna só, com aviso.
 - **Clique em qualquer etapa**, das duas, para ver embaixo os passos, o log e de quais jobs ela depende. O GitHub só entrega o log quando o job termina; o GitLab entrega também durante a execução. Os commits da publicação vêm logo depois.
 - Se o commit tem mais de um workflow, cada um tem o seu desenho (até 6). De um workflow refeito, vale a execução mais nova.
-- **Esperar o CI antes de publicar:** chave no fim do bloco do OpsHub (papel *dev* ou superior). Ligada, as próximas publicações ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
+- **Esperar o CI antes de publicar:** chave no fim do bloco da Opsteira (papel *dev* ou superior). Ligada, as próximas publicações ganham a etapa **CI**, que aguarda o CI daquele commit ficar verde; se falhar ou estourar o tempo, a produção não é alterada.
 - **Repositório local:** no lugar da pipeline do provedor aparecem os passos para ligar a aplicação a um repositório no GitHub. O painel não faz esse vínculo sozinho.
 - Segurança: só leitura, com os mesmos cuidados da seção 20.5. O log passa pelo removedor de segredos e mostra só o final (200 mil caracteres). O GitHub entrega o log por outro servidor, e o token não vai junto.
 - Validação: `tests/panel/test_ciview.py`, `test_sidebyside.py` e `tests/ui`. O desenho foi conferido com as APIs reais do GitHub (este repositório, com log) e do GitLab (projeto público, sem log, que exige token).
@@ -1364,7 +1364,7 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 - **Antes de salvar**, a tela mostra o que muda em cada aplicação, e avisa quando exigir CI faria falhar uma aplicação sem token do GitHub ou GitLab. A mudança vale na próxima publicação (o publicação automática vale na hora).
 - **Aplicações novas** nascem seguindo tudo, menos o que for escolhido diferente no cadastro. **As que já existiam** antes desta função não seguem nada até alguém ligar, na aba *Aplicações* (uma ou todas) ou na própria aplicação.
 - **Em cada aplicação** (*Configurar*, *Pipeline* e *Tipo e estratégia*), cada ajuste diz se segue o padrão. O que o código da aplicação define aparece travado no campo, com o aviso. Mexer em um ajuste faz valer só ali; *Seguir o padrão* desfaz.
-- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `opshub.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele na publicação seguinte.
+- **Quem vale mais**, do menor para o maior: padrão, ajuste da aplicação, código da pipeline cadastrado no painel, `opsteira.toml` do repositório, regra obrigatória (capítulo 41). Se o arquivo sair do repositório, o ajuste que segue o padrão volta para ele na publicação seguinte.
 - **Não se aplica:** estratégia só vale para aplicações web e exigir CI só para repositórios do GitHub e do GitLab; nas outras, o padrão não muda nada. Prévias de Pull Request copiam a aplicação de origem, e aplicativos do catálogo ficam de fora.
 - **Trava:** sem o cadeado, um desenvolvedor da equipe pode trocar o ajuste na própria aplicação. Com ele, ninguém troca (capítulo 41). As trocas ficam na *Auditoria* (`pipeline.padrao_alterado`, `pipeline.padrao_seguido`, `app.alterada`).
 
@@ -1377,7 +1377,7 @@ Em *Projetos → Pipeline padrão* (`#/pipeline`) ficam os ajustes que valem par
 | `POST /api/pipeline-defaults/follow` com `{"app_ids": [1], "dry_run": true}` | faz as aplicações seguirem tudo; com `dry_run`, só mostra (administrador) |
 | `PATCH /api/apps/{id}` com `{"pipeline_follow": {"memory": true}}` | liga ou desliga um ajuste em uma aplicação |
 
-Seções aceitas no código do padrão (as mesmas do `opshub.toml`, mais `auto`, `strategy` e `[rollout]`; `[app]`, `[build]`, `[env]`, `[runtime]` e `policy` são recusados, com a explicação de onde configurar):
+Seções aceitas no código do padrão (as mesmas do `opsteira.toml`, mais `auto`, `strategy` e `[rollout]`; `[app]`, `[build]`, `[env]`, `[runtime]` e `policy` são recusados, com a explicação de onde configurar):
 
 ```toml
 [deploy]
@@ -1417,7 +1417,7 @@ command = "npm ci && npm run lint"
 ### 27.1 Como usar
 Em **Nova aplicação**, escolha *Docker Compose* em "Como o projeto roda" (ou o modelo **Site + Redis com Docker Compose**). O painel encontra `compose.yaml`, `compose.yml`, `docker-compose.yml` ou `docker-compose.yaml` na pasta do código.
 
-- **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `opshub.main: "true"`.
+- **Serviço principal:** é o que recebe as visitas. O painel escolhe pela porta; para escolher você, preencha o nome na aba *Serviços* ou use o rótulo `opsteira.main: "true"`.
 - **Variáveis:** as da aba *Variáveis* preenchem os `${NOMES}` do arquivo e chegam ao serviço principal. Um serviço com `env_file: .env` que não está no Git recebe essas mesmas variáveis.
 - **Migração de banco:** crie um serviço que roda e termina, e faça o principal esperar por ele com `condition: service_completed_successfully`.
 - **Volumes:** ficam entre publicações e entram nos backups. Uma pasta como `./dados`, que não está no Git, vira volume sozinha.
@@ -1445,7 +1445,7 @@ Roda neste computador, com uma cópia de cada serviço (sem réplicas, servidore
 ### 28.1 A ideia
 A variável deixa de guardar a senha e passa a guardar o **caminho** até ela: `cofre://<conexão>/<item>#<campo>`. O valor é lido na hora de publicar, reiniciar ou rodar uma tarefa. Trocar a senha vira: mudar no cofre e reiniciar a aplicação.
 
-A referência funciona na aba *Variáveis*, em *Variáveis comuns* e no `[env]` do `opshub.toml`.
+A referência funciona na aba *Variáveis*, em *Variáveis comuns* e no `[env]` do `opsteira.toml`.
 
 ### 28.2 Quais cofres
 | Cofre | Como o painel entra | Grava? |
@@ -1466,7 +1466,7 @@ A instalação cria a conta do painel, conecta, **fecha os cadastros** e liga o 
 ### 28.4 Segurança
 - O protocolo do Bitwarden é falado direto pelo painel (`panel/secretvault/`). A senha mestra não sai daqui: o servidor só recebe um derivado dela.
 - As credenciais da conexão ficam cifradas no banco do painel e nunca voltam para a tela. Mudar o endereço exige digitá-las de novo.
-- O administrador decide se desenvolvedores usam o cofre e em quais aplicações. A regra é conferida ao salvar **e** ao publicar, inclusive para grupos e `opshub.toml`.
+- O administrador decide se desenvolvedores usam o cofre e em quais aplicações. A regra é conferida ao salvar **e** ao publicar, inclusive para grupos e `opsteira.toml`.
 - Use uma conta só para o painel, vendo apenas o necessário. Quem pode publicar uma aplicação consegue, pelo código dela, ler os segredos que ela recebe.
 
 ### 28.5 Quando algo dá errado
@@ -1496,7 +1496,7 @@ No GHCR o login é o usuário do GitHub com um token que tenha a permissão `wri
 - O login usado fica num arquivo temporário apagado no fim; não sobra credencial no Docker do servidor.
 
 ### 29.3 Kubernetes com registry privado
-Se o cluster usa um registry cadastrado com login, o painel cria o Secret `opshub-registry` no namespace e os pods passam a baixar a imagem com ele.
+Se o cluster usa um registry cadastrado com login, o painel cria o Secret `opsteira-registry` no namespace e os pods passam a baixar a imagem com ele.
 
 ### 29.3-A A página de um servidor
 
@@ -1513,13 +1513,13 @@ O Docker 29 guarda as imagens de outro jeito e dá outro identificador para a me
 
 ## 30. Restaurar tudo em uma máquina nova
 
-O servidor queimou ou vai ser trocado? O caminho é: instalar o OpsHub vazio, trazer a pasta de dados e mandar reconstruir. O painel recria sozinho os bancos (com as mesmas senhas), o cofre, os volumes e as aplicações (no mesmo commit que estava no ar).
+O servidor queimou ou vai ser trocado? O caminho é: instalar a Opsteira vazia, trazer a pasta de dados e mandar reconstruir. O painel recria sozinho os bancos (com as mesmas senhas), o cofre, os volumes e as aplicações (no mesmo commit que estava no ar).
 
 ### 30.1 Com a folha de recuperação (o mais simples)
 Vale para quem ligou a **Cópia fora deste servidor** (cap. 47.5) e guardou a folha.
 
-1. Instale o OpsHub na máquina nova e pare o painel (`sudo systemctl stop opshub-panel`, ou Ctrl+C se ele roda no terminal).
-2. Leve a folha para a máquina e rode, na pasta do OpsHub e com o mesmo usuário e a mesma `PANEL_DATA` do painel: `python3 -m panel offsite-restore folha-de-recuperacao.txt`. O comando traz o banco do painel, a chave mestra, os repositórios próprios e o último backup de cada banco, volume e serviço.
+1. Instale a Opsteira na máquina nova e pare o painel (`sudo systemctl stop opsteira-panel`, ou Ctrl+C se ele roda no terminal).
+2. Leve a folha para a máquina e rode, na pasta da Opsteira e com o mesmo usuário e a mesma `PANEL_DATA` do painel: `python3 -m panel offsite-restore folha-de-recuperacao.txt`. O comando traz o banco do painel, a chave mestra, os repositórios próprios e o último backup de cada banco, volume e serviço.
 3. Ligue o painel, entre com o usuário e a senha de antes e clique em **Reconstruir nesta máquina**, em *Backups*.
 4. Apague a folha da máquina.
 
@@ -1527,12 +1527,12 @@ Vale para quem ligou a **Cópia fora deste servidor** (cap. 47.5) e guardou a fo
 1. Rode o `site.yml` na máquina nova com o **mesmo** `backup_repository` e a mesma senha do restic.
 2. Entre nela por SSH e rode:
    ```bash
-   sudo opshub-restore --list     # mostra as cópias
-   sudo opshub-restore            # restaura a mais recente (ou informe o ID)
+   sudo opsteira-restore --list     # mostra as cópias
+   sudo opsteira-restore            # restaura a mais recente (ou informe o ID)
    ```
 3. Entre no painel com o usuário e a senha de antes.
 
-Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/opshub.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
+Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/opsteira.antes-<data>`. Faça isso no mesmo dia da instalação, antes que a máquina nova grave a primeira cópia dela no repositório; se já gravou, escolha a cópia certa pelo ID.
 
 ### 30.3 Com a pasta de dados da máquina antiga
 1. Pare o painel e copie a pasta de dados inteira da máquina antiga (`panel/data` ou o que estiver em `PANEL_DATA`), com o arquivo `master.key`. Se você só tem o backup do banco do painel, use `python -m panel restore-panel arquivo.sqlite.gz` e copie também `master.key`, `backups/` e `managed-repos/`.
@@ -1546,7 +1546,7 @@ Os dados que estavam na máquina nova não são apagados: ficam em `/var/lib/ops
 - Sem a chave mestra (`master.key`), os segredos não abrem. Guarde uma cópia fora do servidor.
 - Aplicações com aprovação obrigatória esperam a sua aprovação.
 
-**Teste feito em 24/12/2026:** servidor antigo desligado; servidor novo montado pelo Ansible; `opshub-restore` levou 1 min 24 s. Conferido um a um: 5.000 linhas no PostgreSQL, tabela no MySQL, chave no Redis, arquivo de 3 MB com o mesmo hash, 20.000 linhas no banco de um aplicativo do catálogo, login do cofre e o segundo servidor respondendo.
+**Teste feito em 24/12/2026:** servidor antigo desligado; servidor novo montado pelo Ansible; `opsteira-restore` levou 1 min 24 s. Conferido um a um: 5.000 linhas no PostgreSQL, tabela no MySQL, chave no Redis, arquivo de 3 MB com o mesmo hash, 20.000 linhas no banco de um aplicativo do catálogo, login do cofre e o segundo servidor respondendo.
 
 **Testes:** `tests/panel/test_rebuild.py`.
 
@@ -1872,7 +1872,7 @@ A Pipeline padrão era um ponto de partida: qualquer pessoa da equipe podia troc
 | *Sempre desligado* | O mesmo, quando a opção está desligada: ninguém liga em uma aplicação só |
 
 - **Alcance:** vale também para quem não seguia o padrão. Antes de salvar, a tela mostra o que muda em cada aplicação. Prévias de Pull Request e aplicativos do catálogo ficam de fora; o ambiente de teste segue as regras da produção, porque é nele que a versão é construída.
-- **O código não escapa:** o que o `opshub.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado na publicação, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
+- **O código não escapa:** o que o `opsteira.toml` ou o código cadastrado disser sobre um ajuste obrigatório é ignorado na publicação, e o log da etapa *Código* diz o que foi ignorado. O resto do arquivo continua valendo.
 - **Testes:** obrigatório quer dizer ter testes, não ter os mesmos. Cada aplicação pode usar os próprios, no comando da pipeline ou na aba *Testes* (capítulo 43); sem eles, usa os do padrão. Se não houver nenhum dos dois, a publicação para na etapa *Testes*, com a explicação. A tela avisa antes quais aplicações estão nessa situação.
 - **Etapas extras:** todas rodam as do padrão, e só elas.
 - **Destravar** não muda valor nenhum: cada aplicação volta a poder escolher.
@@ -1903,7 +1903,7 @@ Os campos de código ganharam um editor no estilo do VS Code: cores, linhas nume
 
 Atalhos: Ctrl+F busca, Ctrl+espaço sugere, Ctrl+S salva, Ctrl+Z desfaz, Tab recua, Esc e depois Tab sai do campo (para quem usa só o teclado). *Tela cheia* aumenta o editor.
 
-**Escrever um playbook.** *Escrever playbook* abre um arquivo com um exemplo que já funciona, e *Inserir exemplo* traz outros. Dá para ter vários arquivos, com pastas (`roles/web/tasks/main.yml`, `templates/site.j2`). *Salvar e escolher servidores* leva para *Executar* no modo que só mostra o que mudaria. O texto fica no banco do painel, dentro do backup dele. Só administradores escrevem; desenvolvedores leem, e as regras de segurança são as mesmas dos repositórios: os segredos do OpsHub não são entregues.
+**Escrever um playbook.** *Escrever playbook* abre um arquivo com um exemplo que já funciona, e *Inserir exemplo* traz outros. Dá para ter vários arquivos, com pastas (`roles/web/tasks/main.yml`, `templates/site.j2`). *Salvar e escolher servidores* leva para *Executar* no modo que só mostra o que mudaria. O texto fica no banco do painel, dentro do backup dele. Só administradores escrevem; desenvolvedores leem, e as regras de segurança são as mesmas dos repositórios: os segredos da Opsteira não são entregues.
 
 - O que é digitado e não é salvo continua lá se você trocar de tela, com o aviso *Não salvo*, até recarregar a página.
 - Arquivo com erro de escrita não é salvo. A conferência da tela pega os erros mais comuns (recuo, tabulação, `{{ }}` sem aspas, falta de `hosts`); a completa é o modo *Sintaxe*, em *Executar*, feita pelo próprio Ansible.
@@ -1924,7 +1924,7 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 |---|---|
 | Do repositório da aplicação | *Novo teste* mostra o que o código já tem: npm, Vitest, `node --test`, pytest, Django, Maven, Gradle, Go, PHPUnit, RSpec, Rust, .NET, Playwright e Cypress. Clique e confira o comando |
 | De outro repositório | Informe o endereço (e um token, se for privado) e clique em *Procurar testes*. O código da aplicação vai junto, na pasta `/app` |
-| Prontos do OpsHub | *Páginas abrem*, *Tempo de resposta*, *Links quebrados*, *Várias pessoas ao mesmo tempo*, *HTTPS válido* e *Abrir no navegador* (Chromium). Só preencher |
+| Prontos da Opsteira | *Páginas abrem*, *Tempo de resposta*, *Links quebrados*, *Várias pessoas ao mesmo tempo*, *HTTPS válido* e *Abrir no navegador* (Chromium). Só preencher |
 
 **Testes desligados.** Os testes que já estão no código só rodam na publicação depois de ligados aqui, mesmo que rodem no GitHub ou no GitLab. Enquanto nenhum estiver cadastrado, a etapa *Testes* da Visão geral mostra *desligados*, e o botão *Ligar os testes* cadastra todos e já roda na versão no ar. Eles só avisam se falharem; para barrar a publicação, edite o teste. Os que abrem a aplicação (Playwright, Cypress) ficam de fora do botão, porque podem criar dados. Código: `panel/idletests.py`.
 
@@ -1950,7 +1950,7 @@ Na página da aplicação, a aba **Testes** guarda quantos testes você quiser (
 
 **Limites**
 
-- O teste alcança a internet, para baixar dependências, e portanto também as portas que o computador do OpsHub deixa abertas para a rede. Não cadastre teste de quem você não confia.
+- O teste alcança a internet, para baixar dependências, e portanto também as portas que o computador da Opsteira deixa abertas para a rede. Não cadastre teste de quem você não confia.
 - Docker Compose só tem uma cópia no ar por vez: teste que abre a aplicação roda só depois de publicar. Worker e tarefa agendada só aceitam testes de código. Aplicativos do Catálogo não têm a aba.
 - Num cluster Kubernetes, o teste chega pelo domínio da aplicação. Sem domínio, ele fica como *não se aplica*.
 - *Abrir no navegador* baixa uma imagem de cerca de 1 GB na primeira vez.
@@ -1981,7 +1981,7 @@ Dá para ter até 7 horários (por exemplo, segunda a sexta de 08:00 a 18:00 e s
 
 **A fila serve também para o commit que chega durante uma publicação.** Antes ele era ignorado até o commit seguinte; agora espera e sai quando a publicação em andamento terminar. Há uma posição por aplicação, e ela continua lá se o painel reiniciar. Uma promoção na fila só sai se o teste ainda estiver na mesma versão; se não sair, chega um aviso.
 
-**Fuso.** Ao lado de cada campo de horário aparece que horas são no relógio do OpsHub, e o administrador muda o fuso ali. Vale também para as tarefas agendadas, os testes e o Ansible.
+**Fuso.** Ao lado de cada campo de horário aparece que horas são no relógio da Opsteira, e o administrador muda o fuso ali. Vale também para as tarefas agendadas, os testes e o Ansible.
 
 **No código da Pipeline padrão:** `window = "seg-sex 08:00-18:00; sab 09:00-12:00"`, em `[deploy]`. O arquivo do repositório não define o horário, porque ele é conferido antes de o código ser baixado.
 
@@ -2012,30 +2012,30 @@ Aplicativos do Catálogo, ambientes de teste e prévias não são duplicados: in
 
 ## 46. Mudança de nome: o que continua igual em quem já usa
 
-O projeto já teve outro nome e hoje é só **OpsHub**. Quem instala agora não encontra o nome antigo em lugar nenhum. Quem já tinha instalado atualiza como sempre (*Diagnóstico → Atualização do painel*) e não precisa fazer nada: nenhum dado, senha, endereço ou aplicação muda.
+O projeto já teve outros nomes e hoje é só **Opsteira**. Quem instala agora não encontra um nome antigo em lugar nenhum. Quem já tinha instalado atualiza como sempre (*Diagnóstico → Atualização do painel*) e não precisa fazer nada: nenhum dado, senha, endereço ou aplicação muda.
 
-**O que continua com o nome antigo numa instalação que já existia,** porque trocar exigiria parar tudo ou mudar dados de lugar:
+**O que continua com o nome da época numa instalação que já existia,** porque trocar exigiria parar tudo ou mudar dados de lugar:
 
 | Continua | Por quê |
 |---|---|
 | A rede do Docker das aplicações e dos bancos | O Docker não renomeia uma rede, e é por ela que a aplicação encontra o banco |
-| As pastas de bancos e serviços que já estão no disco | Os dados ficam onde estão; o que for instalado depois vai para a pasta `opshub/` do mesmo local |
+| As pastas de bancos e serviços que já estão no disco | Os dados ficam onde estão; o que for instalado depois vai para a pasta `opsteira/` do mesmo local |
 | O namespace e os rótulos nos clusters já cadastrados | O Kubernetes não deixa trocar o seletor de um Deployment; cluster cadastrado depois já usa o nome novo |
-| A pasta de configuração na sua conta e o serviço do systemd | O `./scripts/opshub.sh` reconhece os dois; veja o nome com `systemctl list-units '*-panel*'` |
+| A pasta do projeto, a de configuração na sua conta e o serviço do systemd | O `./scripts/opsteira.sh` reconhece todos; veja o nome com `systemctl list-units '*-panel*'` |
 | Usuário, pastas e serviço de um servidor preparado pelo Ansible | O playbook percebe que o servidor é anterior e continua com os nomes de lá, sem criar um segundo painel |
 | Usuário do registry próprio e prefixo dos recursos do OpenTofu, se já estavam em uso | Trocar derrubaria os logins feitos e recriaria os servidores |
 
-**O que passou a aceitar os dois nomes:** o arquivo de configuração no repositório (vale o `opshub.toml`; o antigo só é lido quando ele não existe, e o log da etapa *Código* lembra de renomear), o arquivo de exportação de aplicações, os rótulos de containers e redes, o comentário que ignora um achado de segurança (`opshub-ignore`) e o login da CLI `tb`.
+**O que aceita o nome novo e os antigos:** o arquivo de configuração no repositório (vale o `opsteira.toml`; um antigo só é lido quando ele não existe, e o log da etapa *Código* lembra de renomear), o arquivo de exportação de aplicações, os rótulos de containers e redes, o comentário que ignora um achado de segurança (`opsteira-ignore`), as variáveis do instalador e o login da CLI `tb`.
 
 **O que muda e pode pedir uma ação sua:**
 
-- **Terminal:** o comando agora é `./scripts/opshub.sh`. Se você atualizar pelo comando antigo, ele baixa a versão nova e para no fim, porque o arquivo mudou de nome; rode `./scripts/opshub.sh up` uma vez.
-- **GitHub e GitLab:** o status publicado no commit passou a se chamar `opshub/deploy`. Se uma regra de proteção da branch exige o status antigo, troque o nome nela.
-- **Grafana:** os três painéis mudaram de endereço e leem as métricas `opshub_*`, então o histórico deles recomeça no dia da atualização. O Prometheus que ainda não releu a configuração continua recebendo também os nomes antigos, e nenhum aviso para. Para ele usar só os novos, rode `./scripts/opshub.sh up`.
-- **Consultas próprias:** quem escreveu consultas ou alertas com as métricas antigas deve trocar o começo do nome por `opshub_`.
+- **Terminal:** o comando agora é `./scripts/opsteira.sh`. O anterior continua funcionando e chama o novo.
+- **GitHub e GitLab:** o status publicado no commit passou a se chamar `opsteira/deploy`. Se uma regra de proteção da branch exige o status antigo, troque o nome nela.
+- **Grafana:** os três painéis mudaram de endereço e leem as métricas `opsteira_*`, então os gráficos deles recomeçam no dia da atualização. O Prometheus que ainda não releu a configuração continua recebendo também os nomes antigos, e nenhum aviso para. Para ele usar só os novos, rode `./scripts/opsteira.sh up`.
+- **Consultas próprias:** quem escreveu consultas ou alertas com as métricas antigas deve trocar o começo do nome por `opsteira_`.
 - **Laboratório Kubernetes:** o cluster criado antes continua com o nome dele; para apagar, `K8S_LAB_NAME=<nome> scripts/k8s-lab.sh down` (`kind get clusters` mostra o nome).
 
-**Código:** `panel/legacy.py` é o único arquivo do painel que conhece o nome antigo; fora dele, só o `scripts/opshub.sh`, a CLI `tb` e duas tarefas do Ansible, todos para reconhecer uma instalação anterior. **Testes:** `tests/panel/test_legacy.py`, que também recusa o nome antigo em qualquer outro arquivo do repositório.
+**Código:** `panel/legacy.py` é o único arquivo do painel que conhece os nomes antigos; fora dele, só os scripts de instalar e desinstalar, a CLI `tb` e algumas tarefas do Ansible, todos para reconhecer uma instalação anterior. **Testes:** `tests/panel/test_legacy.py`, que também recusa um nome antigo em qualquer outro arquivo do repositório.
 
 ---
 
@@ -2066,13 +2066,13 @@ O desenho com as três colunas aparece inteiro em qualquer largura. Quando não 
 Em *Integrações, Canais de aviso, Telegram*. Funciona como o WhatsApp, o e-mail e o Slack: recebe os avisos escolhidos em *Configurações, Avisos*, tem o próprio salvar e o próprio teste. É grátis.
 
 1. No Telegram, abra o **@BotFather**, envie `/newbot`, escolha o nome e copie o token.
-2. Cole o token no OpsHub e salve. O painel confere o token na hora e mostra o nome do bot.
+2. Cole o token na Opsteira e salve. O painel confere o token na hora e mostra o nome do bot.
 3. Quem vai receber abre o bot e toca em **Iniciar**. Em um **grupo**, coloque o bot nele e envie `/start`. Em um **canal**, coloque o bot como administrador e publique uma mensagem.
 4. Clique em **Procurar conversas**, escolha quem recebe e envie um teste.
 
 - O Telegram não deixa um bot começar a conversa: sem o passo 3, a mensagem não chega. A procura mostra só quem escreveu nas últimas 24 horas; quem já está na lista continua recebendo.
 - *Aprovar* e *Voltar versão* chegam como botões e abrem a confirmação no painel, com login. Se o endereço do painel for `localhost`, o Telegram recusa o botão e o link vai escrito na mensagem.
-- Use um bot só para o OpsHub. Um bot que já responde por outro programa não mostra as conversas; nesse caso, informe o número da conversa à mão.
+- Use um bot só para a Opsteira. Um bot que já responde por outro programa não mostra as conversas; nesse caso, informe o número da conversa à mão.
 - Quando uma pessoa bloqueia o bot, as outras continuam recebendo e a tela diz quem falhou.
 - O token fica cifrado no banco e nunca volta para a tela.
 - **Para quem desenvolve:** `panel/telegram.py` fala com a Bot API; `panel/notifyconfig.py` guarda; a tela é `views/integrations/telegram.ts`.
@@ -2095,7 +2095,7 @@ Em *Backups, Cópia fora deste servidor*. Antes, só o backup do próprio painel
 - **Trazer de volta:** em *Ver cópias*, o botão **Trazer** baixa o arquivo para o histórico. De lá ele é restaurado como qualquer outro.
 - Se um envio falha, aparece um alerta e o painel tenta de novo sozinho, em 10 min, 30 min, 2 h e depois a cada 6 h.
 - A cópia antiga (só o painel, sem cifra, em uma pasta) continua funcionando para quem já usava. A tela mostra e oferece desligar.
-- Na nuvem, crie uma chave só para isto, com acesso só a este bucket. Use uma pasta diferente para cada OpsHub.
+- Na nuvem, crie uma chave só para isto, com acesso só a este bucket. Use uma pasta diferente para cada instalação da Opsteira.
 - **Para quem desenvolve:** `panel/offsite/` (`crypt.py` a cifra, `stores.py` os lugares, `kit.py` a folha e o comando). Um lugar novo precisa só de `put`, `get`, `files` e `delete`.
 
 ### 47.6 Backup dos serviços do Catálogo e teste de restauração
@@ -2153,9 +2153,9 @@ Ao apagar uma aplicação, os alertas dela saem da tela na hora.
 
 - **Para quem desenvolve:** `panel/usagealerts.py` e `panel/certwatch.py`. Testes: `test_usagealerts.py` e `test_certwatch.py`, este com um servidor TLS de verdade.
 
-### 47.8 Aviso quando o próprio OpsHub cai
+### 47.8 Aviso quando a própria Opsteira cai
 
-Com o painel fora do ar, nenhum canal de aviso dele funciona. Por isso quem avisa precisa estar em outro lugar. Em *Configurações, Avisos, Se o próprio OpsHub cair*, o painel visita um endereço de fora a cada 1, 5 ou 15 minutos. Quando as visitas param, o serviço de fora manda a mensagem.
+Com o painel fora do ar, nenhum canal de aviso dele funciona. Por isso quem avisa precisa estar em outro lugar. Em *Configurações, Avisos, Se a própria Opsteira cair*, o painel visita um endereço de fora a cada 1, 5 ou 15 minutos. Quando as visitas param, o serviço de fora manda a mensagem.
 
 | Serviço | Quando usar |
 |---|---|
@@ -2178,13 +2178,13 @@ Com o painel fora do ar, nenhum canal de aviso dele funciona. Por isso quem avis
 
 ### 47.9 Versões numeradas, com a lista do que mudou
 
-Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele passado nos testes ou não. Agora o OpsHub tem versões com número, e a atualização instala só elas.
+Antes, o botão de atualizar trazia o último envio da `develop`, tivesse ele passado nos testes ou não. Agora a Opsteira tem versões com número, e a atualização instala só elas.
 
 - *Diagnóstico, Atualização do painel* mostra a versão instalada, a próxima e **o que muda**, antes de instalar.
 - Uma versão só ganha número depois que **todos** os testes passam no GitHub.
-- No menu de três pontos: o que mudou em cada versão, voltar para a anterior e **Escolher o que receber**. Quem desenvolve o OpsHub pode escolher *Cada mudança, sem esperar a versão*.
+- No menu de três pontos: o que mudou em cada versão, voltar para a anterior e **Escolher o que receber**. Quem desenvolve a Opsteira pode escolher *Cada mudança, sem esperar a versão*.
 - Se já há mudanças na branch, mas ainda sem número, a tela avisa e mostra o botão **Receber sem esperar a versão**, que faz essa mesma escolha.
-- `./scripts/opshub.sh update` segue a mesma escolha.
+- `./scripts/opsteira.sh update` segue a mesma escolha.
 - Se o servidor já tem mudanças mais novas que a última versão, ele espera a próxima. Atualizar nunca volta o código.
 
 **Como lançar uma versão**
@@ -2209,7 +2209,7 @@ O backup agendado guarda uma foto de tempos em tempos. Se alguém apaga uma tabe
 
 - O momento é montado em um banco de ensaio isolado. O banco do ar continua atendendo até a troca, que leva um instante.
 - Dá para voltar de novo, até para um minuto **antes** da volta. O histórico não se perde.
-- A hora digitada vale no fuso do OpsHub, que aparece embaixo do campo.
+- A hora digitada vale no fuso da Opsteira, que aparece embaixo do campo.
 - Só o **PostgreSQL** criado pelo painel tem esta opção. Os outros bancos continuam com o backup agendado.
 - O histórico fica **neste servidor**, junto do banco. Se o servidor se perder, o que vale é a cópia de fora (47.5).
 - Se o banco não conseguir guardar as mudanças, sai um alerta crítico. Sem espaço em disco, elas se acumulam na pasta de dados.
@@ -2246,7 +2246,7 @@ Uma versão numerada só sai quando estes testes também passam. As regras do Pr
 
 **O que os testes já acharam.** O proxy recarregava em toda publicação, mesmo sem nada para mudar, e cada recarga podia derrubar uma conexão que acabava de chegar. Agora ele só recarrega quando um domínio muda, e a publicação com domínio ficou 3 segundos mais rápida.
 
-- **Para rodar no seu computador:** `python -m pytest tests/docker -n 2`. Tudo o que é criado tem um código sorteado no nome e some no fim. O teste do domínio é pulado se o proxy do OpsHub já estiver no ar.
+- **Para rodar no seu computador:** `python -m pytest tests/docker -n 2`. Tudo o que é criado tem um código sorteado no nome e some no fim. O teste do domínio é pulado se o proxy da Opsteira já estiver no ar.
 - **O que não entra:** servidores remotos por SSH, Kubernetes e a busca de falhas conhecidas, que dependem de outros computadores ou de sites de fora.
 - **Para quem desenvolve:** `tests/docker/` e o trabalho `docker` em `.github/workflows/panel-tests.yml`.
 
@@ -2256,7 +2256,7 @@ A pasta `docs/` tinha 17 arquivos, muitos escritos em fases antigas, e alguns di
 
 - **[Guia rápido](GUIA-RAPIDO.md):** ver a demonstração, publicar a primeira aplicação e achar cada coisa.
 - **[Instalação](INSTALACAO.md):** computador, servidor, HTTPS, Ansible e todas as variáveis de ambiente.
-- **Este manual,** que recebeu o que só existia nos textos antigos: o `opshub.toml` completo (cap. 4), o túnel SSH e a CLI (cap. 10) e o uso do terminal (cap. 9).
+- **Este manual,** que recebeu o que só existia nos textos antigos: o `opsteira.toml` completo (cap. 4), o túnel SSH e a CLI (cap. 10) e o uso do terminal (cap. 9).
 - **[API](API.md),** nova: como entrar, os pedidos mais usados, os erros e a lista de todas as rotas, com quem pode usar cada uma.
 
 Os textos antigos não foram apagados. Estão em [historico](historico/), com o aviso de que não valem como instrução.
@@ -2317,7 +2317,7 @@ Quando a publicação falha e a causa tem uma correção certa em um ajuste da a
 | Sem acesso ao repositório | usar a conta Git conectada |
 | `node --test pasta/` no Node 21 ou mais novo | o comando que acha os testes sozinho |
 
-A correção some se alguém mudar o ajuste ou publicar depois. Ela respeita o cadeado da Pipeline padrão (cap. 41), o `opshub.toml` e o que cada perfil pode mudar.
+A correção some se alguém mudar o ajuste ou publicar depois. Ela respeita o cadeado da Pipeline padrão (cap. 41), o `opsteira.toml` e o que cada perfil pode mudar.
 
 ### 48.4 Linguagens: as de fábrica e as que você cadastra
 
@@ -2492,7 +2492,7 @@ O painel roda em dois processos. Um atende as telas e a API. O outro publica, fa
 - **Atualizar não interrompe uma publicação.** As telas reiniciam com a versão nova, e o outro processo termina o que está fazendo com a versão antiga. Quando não há mais nada em andamento, nem pedido de aprovação aberto, ele sai e o da versão nova entra no lugar.
 - **Parar o painel para os dois.** As publicações têm 20 segundos para terminar.
 - **Se o segundo não abrir na versão nova,** a atualização é desfeita, como já acontecia com as telas.
-- **Quem instalou uma versão antiga** precisa atualizar uma vez pelo terminal (`./scripts/opshub.sh update`), para o serviço do systemd deixar de encerrar os dois juntos. Até lá, o botão de atualizar espera as publicações, como antes.
+- **Quem instalou uma versão antiga** precisa atualizar uma vez pelo terminal (`./scripts/opsteira.sh update`), para o serviço do systemd deixar de encerrar os dois juntos. Até lá, o botão de atualizar espera as publicações, como antes.
 - **Custa cerca de 50 MB.** Em uma máquina pequena, `PANEL_ROUTINES_PROCESS=0` volta a um processo só.
 
 A migração da AWS ainda roda junto com as telas: não atualize o painel no meio de uma.
@@ -2522,7 +2522,7 @@ O comando de release e as tarefas agendadas também têm limite de memória: 2 G
 
 ### 50.6 Se algo cair
 
-| O que aconteceu | O que o OpsHub faz | Conferido |
+| O que aconteceu | O que a Opsteira faz | Conferido |
 |---|---|---|
 | Só o processo das telas morreu ou reiniciou | a publicação termina sozinha, e o painel volta mostrando o andamento | `kill -9`, com Docker real |
 | Só o processo das publicações morreu | o das telas liga outro em segundos, e a publicação interrompida é recuperada como nas linhas abaixo | `kill -9` |
@@ -2543,7 +2543,7 @@ Só o processo das publicações recupera o que ficou pela metade. Um comando no
 
 1. Suba um Redis que o painel e as máquinas alcancem, com senha e em uma rede privada: `docker run -d --name fila-redis --restart unless-stopped -p IP-PRIVADO:6379:6379 redis:7-alpine redis-server --requirepass SENHA --save ""`.
 2. Gere a chave da fila, uma vez só: `python3 -m panel builder --key`.
-3. No painel, acrescente ao arquivo de configuração (`scripts/opshub.sh` mostra onde ele fica) e reinicie: `PANEL_REDIS_URL=redis://:SENHA@IP-PRIVADO:6379` e `PANEL_QUEUE_KEY=a-chave`.
+3. No painel, acrescente ao arquivo de configuração (`scripts/opsteira.sh` mostra onde ele fica) e reinicie: `PANEL_REDIS_URL=redis://:SENHA@IP-PRIVADO:6379` e `PANEL_QUEUE_KEY=a-chave`.
 4. Em cada máquina de build, com Docker, Python 3.10 ou mais novo e `python3-cryptography`, baixe este repositório, defina as mesmas duas variáveis e rode `python3 -m panel builder`. `PANEL_BUILDER_NAME` dá um nome a ela. Para ficar sempre ligada, registre como serviço do systemd.
 5. Confira em Diagnóstico, ou com `python3 -m panel doctor`: a linha "Máquinas de build ligadas à fila" traz os nomes. O log do build também diz onde ele rodou.
 
@@ -2583,21 +2583,21 @@ A cada envio, o GitHub abre 200 telas e falha se 95% dos pedidos não couberem e
 
 ## 51. Revisão de segurança
 
-Uma aplicação publicada no OpsHub é código de outra pessoa rodando no seu servidor. Este capítulo diz o que ela não consegue fazer, como isso
+Uma aplicação publicada na Opsteira é código de outra pessoa rodando no seu servidor. Este capítulo diz o que ela não consegue fazer, como isso
 foi testado e o que ainda depende de você.
 
 ### 51.1 O código do repositório
 
 - Os testes da pipeline rodam em um container sem privilégios. A pasta do código aceita gravação, mas o histórico do Git (`.git`) é só para leitura.
 - Antes de reaproveitar um código já baixado, o painel confere a configuração do Git dessa pasta. Se algo foi alterado por fora, apaga e baixa de novo. Ganchos do repositório não rodam no servidor.
-- Atalhos (links) que apontam para fora do repositório não são lidos: contexto, `Dockerfile`, `opshub.toml`, `.env.example` e os arquivos do Compose.
+- Atalhos (links) que apontam para fora do repositório não são lidos: contexto, `Dockerfile`, `opsteira.toml`, `.env.example` e os arquivos do Compose.
 
 **Ferramentas em containers próprios.** O Git, o Ansible e o OpenTofu também executam ou abrem código de outras pessoas. Cada execução ganha um container descartável, sem privilégios, com 2 GB de memória no máximo (`PANEL_RELEASE_MEMORY`), que não vê o banco do painel nem o Docker.
 
 | Ferramenta | O que vai para o container | O que ele enxerga | Continua na máquina |
 |---|---|---|---|
 | Git | baixar, atualizar e abrir código de endereços `http(s)` | só a pasta daquele código | repositório local ou por SSH; quando o Git da máquina tem login guardado; a consulta por commits novos; a leitura do histórico |
-| Ansible | playbooks e dependências dos seus repositórios | a pasta do repositório, a da execução e a chave SSH dos servidores | os playbooks do próprio OpsHub |
+| Ansible | playbooks e dependências dos seus repositórios | a pasta do repositório, a da execução e a chave SSH dos servidores | os playbooks da própria Opsteira |
 | OpenTofu, Terraform | todas as ações | a pasta do código, a do estado e `~/.aws`, só para leitura | nada |
 
 - O OpenTofu usa a mesma versão instalada na máquina, porque o arquivo de estado depende dela. Sem nada instalado, vem a 1.10.6.
@@ -2619,7 +2619,7 @@ foi testado e o que ainda depende de você.
 
 | Ação | Quem pode |
 |---|---|
-| Parar, iniciar e reiniciar container de aplicação, banco ou serviço do OpsHub | Desenvolvedor da equipe |
+| Parar, iniciar e reiniciar container de aplicação, banco ou serviço da Opsteira | Desenvolvedor da equipe |
 | Fazer o mesmo com qualquer outro container do computador | Administrador |
 | Ler `/metrics` | Token de métricas ou alguém da equipe |
 
@@ -2641,7 +2641,7 @@ foi testado e o que ainda depende de você.
 
 ### A versão da linguagem
 
-Sem Dockerfile, o OpsHub monta a imagem com a versão que o projeto pede:
+Sem Dockerfile, a Opsteira monta a imagem com a versão que o projeto pede:
 
 | Linguagem | Onde o painel lê, nesta ordem | Sem pedido |
 |---|---|---|
@@ -2655,7 +2655,7 @@ As regras estão em `panel/langversions.py`. O mesmo arquivo guarda até quando 
 
 ### Projetos em Node.js
 
-| Projeto | O que o OpsHub publica |
+| Projeto | O que a Opsteira publica |
 |---|---|
 | Vite, Angular, Astro, Docusaurus, Gatsby, Create React App | os arquivos prontos, servidos pelo Nginx. Um endereço interno do site abre direto |
 | Next.js, Nuxt, SvelteKit, Angular e Astro com servidor | o servidor de produção do próprio projeto |
@@ -2746,7 +2746,7 @@ quando a aplicação deixa de usar o endereço.
 ### 53.5 Aplicativos do Catálogo que chamam outro serviço
 
 Alguns aplicativos têm uma tela que fala com outro serviço direto do navegador, em um endereço como `http://localhost:5000`. Na instalação, o
-painel abre uma porta para esse serviço e escreve o endereço certo nas variáveis. Os endereços valem no computador do OpsHub: para usar de
+painel abre uma porta para esse serviço e escreve o endereço certo nas variáveis. Os endereços valem no computador da Opsteira: para usar de
 outro, dê um domínio e troque os endereços em *Variáveis*. Quem instalou antes da 2.6.0 precisa instalar de novo.
 
 ### 53.6 Backups em três abas
@@ -2787,7 +2787,7 @@ arrastar, parar e girar de novo; clicar em um país da lista leva até ele. A ab
   porque o Docker esconde o endereço de quem chega.
 - **Privacidade:** o proxy já escreve o endereço sem o fim (200.147.3.41 vira 200.147.3.0). O painel usa esse começo para achar o país, soma um e
   esquece. Nada é enviado para fora.
-- **Quando erra:** com VPN aparece o país da VPN. Se o domínio passa pela Cloudflare sem o túnel do OpsHub, aparece o país da Cloudflare.
+- **Quando erra:** com VPN aparece o país da VPN. Se o domínio passa pela Cloudflare sem o túnel da Opsteira, aparece o país da Cloudflare.
 - **Consumo:** a tabela de países ocupa 0,5 MB no disco e uns 7 MB de memória, só enquanto soma, uma vez por minuto e se houve acesso. O globo tem
   4 KB, baixa só nessa aba e não gasta nada parado, fora da vista ou com a aba escondida. Com "Menos movimento", ele não gira sozinho.
 - **Para quem desenvolve:** `panel/geoip.py`, `panel/visits.py`, `ui/src/globe.ts` e `ui/src/views/monitoring/visits.ts`. A tabela é da DB-IP, com
@@ -2870,7 +2870,7 @@ O cartão mostra o ícone da tecnologia. Para usar a logo da sua aplicação, ab
 
 | O quê | Endereço | Quem decide |
 |---|---|---|
-| Painel | `https://IP-da-máquina:8090` | *Rede, Domínios, Rede local*, ou `./scripts/opshub.sh lan on` e `lan off` |
+| Painel | `https://IP-da-máquina:8090` | *Rede, Domínios, Rede local*, ou `./scripts/opsteira.sh lan on` e `lan off` |
 | Grafana | `https://IP-da-máquina:3001` | abre e fecha junto com o painel |
 | Aplicações com porta | `https://IP-da-máquina:porta`, e também por `http://` | escolha geral na mesma tela, e a de cada uma em *Configurar, Geral, Rede local* |
 | Bancos de dados | só na máquina | *Expor*, em cada banco, como antes |

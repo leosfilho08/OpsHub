@@ -137,7 +137,7 @@ def one_shots(services) -> set[Any]:
 
 
 def pick_main(services, configured="", port=0):
-    """Qual serviço recebe as visitas? O escolhido na tela, o marcado com opshub.main, o único com porta ou o que usa a porta cadastrada."""
+    """Qual serviço recebe as visitas? O escolhido na tela, o marcado com opsteira.main, o único com porta ou o que usa a porta cadastrada."""
     if configured:
         if configured not in services:
             raise ComposeError(f"o serviço principal «{configured}» não existe no compose (existem: {', '.join(services)})")
@@ -287,7 +287,7 @@ class _Builder:
         # comando vazio de propósito (entrypoint: []) precisa continuar vazio
         out.update({k: [] for k in ("command", "entrypoint") if s.get(k) == []})
         out["container_name"] = container(self.slug, name, self.o["main"])
-        out["labels"] = {**{k: v for k, v in (s.get("labels") or {}).items() if not k.startswith(("com.docker.", f"{legacy.NAME}.", f"{legacy.OLD}."))}, "opshub.app": self.slug, "opshub.service": name}
+        out["labels"] = {**{k: v for k, v in (s.get("labels") or {}).items() if not k.startswith(("com.docker.", *legacy.marks("")))}, "opsteira.app": self.slug, "opsteira.service": name}
         env = {k: "" if v is None else str(v) for k, v in (s.get("environment") or {}).items()}
         esc = {k: str(v).replace("$", "$$") for k, v in self.o["env"].items()}
         if name in self.o["env_missing"]:      # pediu um .env que não está no repositório: recebe as variáveis cadastradas no painel

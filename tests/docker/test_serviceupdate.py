@@ -22,7 +22,7 @@ def test_update_and_return_with_a_real_registry(panel, tag, shelf, tmp_path):
     admin = dict(panel.db.one("SELECT * FROM users WHERE username='admin'"))
     panel.update_web_seconds = 15
     ref = shelf(PAGE % (SERVE % "um"))
-    data, port = tmp_path / "opshub" / "dados", docker_port()
+    data, port = tmp_path / "opsteira" / "dados", docker_port()
     data.mkdir(parents=True)
     docker("pull", ref)
     box = f"tb-svc-{tag}"
@@ -51,7 +51,7 @@ def test_update_and_return_with_a_real_registry(panel, tag, shelf, tmp_path):
         bad = finish(panel, admin, panel.service_update_start(admin, sid))
         assert bad["status"] == "failed" and "A anterior voltou, com os dados de antes" in bad["error"], bad["error"] + bad["log"]
         for _ in range(20):
-            if "opshub" not in docker("inspect", box, "-f", "{{.State.Running}}") and docker("inspect", box, "-f", "{{.State.Running}}") == "true":
+            if "opsteira" not in docker("inspect", box, "-f", "{{.State.Running}}") and docker("inspect", box, "-f", "{{.State.Running}}") == "true":
                 break
             time.sleep(0.5)
         time.sleep(1)

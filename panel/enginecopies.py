@@ -10,7 +10,7 @@ from . import legacy
 from .engine_env import env_file
 from .part import Part
 
-LIST = ".opshub-pastas"          # primeiro arquivo da cópia de um serviço: quais pastas estão nela
+LIST = ".opsteira-pastas"          # primeiro arquivo da cópia de um serviço: quais pastas estão nela
 TRIAL_NET = f"{legacy.NAME}-ensaio"
 
 
@@ -91,12 +91,12 @@ class CopiesMixin(Part):
         self.drop_trial(name)
         self._run(["network", "create", "--internal", TRIAL_NET], timeout=30)
         with env_file(env) as ef:
-            rc, out = self._run(["run", "-d", "--name", name, "--network", TRIAL_NET, "--memory", "1g", "--label", "opshub.trial=1", *self._log_args(), "--env-file", ef, image, *list(command or [])], timeout=300)
+            rc, out = self._run(["run", "-d", "--name", name, "--network", TRIAL_NET, "--memory", "1g", "--label", "opsteira.trial=1", *self._log_args(), "--env-file", ef, image, *list(command or [])], timeout=300)
         return rc == 0, out.strip()[-600:]
 
     def drop_trial(self, name="") -> None:
         """Apaga o banco de ensaio com os dados dele; sem nome, os que sobraram de um painel que parou no meio."""
-        rc, out = (0, name) if name else self._run(["ps", "-aq", "--filter", "label=opshub.trial=1"], timeout=20)
-        if rc == 0 and out.split():
-            self._run(["rm", "-f", "-v", *out.split()], timeout=90)
+        found = [name] if name else self._marked("ps", "trial")
+        if found:
+            self._run(["rm", "-f", "-v", *found], timeout=90)
         self._run(["network", "rm", TRIAL_NET], timeout=20)
