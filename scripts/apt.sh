@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Usado pelos scripts de instalação (source). Quem chama define as cores; aqui só a lista de pacotes.
 # Um repositório de outro programa com problema (chave que falta, endereço fora do ar) faz o `apt-get update` falhar,
 # mesmo com os outros atualizados. Isso não impede instalar a Opsteira: avisa qual é e segue. Quem para é a instalação, se faltar pacote.
